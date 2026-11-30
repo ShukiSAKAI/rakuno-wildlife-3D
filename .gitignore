@@ -7,3 +7,6 @@ fetch.log
 Thumbs.db
 .vscode/
 node_modules/
+
+# 手元だけで使う計画メモ（GitHub には送らない）
+docs/ROADMAP.md
