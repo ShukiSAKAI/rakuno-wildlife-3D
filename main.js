@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { makeCow, makePerson } from "./models.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -11,6 +12,16 @@ const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
 const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
 const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
 const PASS_H = 2.2;           // 建物の下がこの高さ以上あいていれば通れる (m)
+const EYE_RIDE = 2.6;         // 牛に乗ったときの目の高さ (m)
+const RIDE_WALK = 5, RIDE_RUN = 14; // 牛に乗ったときの速さ (m/s)
+const RIDE_REACH = 4;         // この距離まで近づけば牛に乗れる (m)
+// 視点: 1人称 → 3人称（すぐ後ろ）→ 引き（離れて見下ろす）→ 上空
+const VIEWS = [
+  { name: "1人称" },
+  { name: "3人称", dist: 5, lift: 0.3 },
+  { name: "引き", dist: 18, lift: 4 },
+  { name: "上空" },
+];
 
 const GROUPS = {
   Plantae: ["植物", "#3f9b4a"],
@@ -160,9 +171,37 @@ const inCampus = (x, z) => campusPolys.some((p) => pointInPoly(x, z, p));
 // 建物は 1 つのジオメトリにまとめて描く（8000 棟以上あるため）
 const buildingGeos = [];
 const col = new THREE.Color();
+// 建物が「部分」（building:part）に分けて描かれていれば、外形は描かずに部分だけを描く（OSM の 3D 建物の決まり）
+// 部分が外形の 9 割以上を覆っているときだけ外形を省く（一部しか描かれていない建物が欠けないように）
+const polyArea = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
+const partCenters = osm.buildings.filter((b) => b.part).map((b) => {
+  const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
+  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length, polyArea(pts), b.height || 0];
+});
+const hasParts = (pts) => {
+  const covered = partCenters.filter(([x, z]) => pointInPoly(x, z, pts)).reduce((s, c) => s + c[2], 0);
+  return covered >= polyArea(pts) * 0.9;
+};
+const partsMaxH = (pts) => Math.max(0, ...partCenters.filter(([x, z]) => pointInPoly(x, z, pts)).map((c) => c[3]));
 for (const b of osm.buildings) {
   const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
   if (pts.length < 4) continue;
+  // 外形を省く建物も、名前と位置（ラベル・「〇〇付近」・スタート地点）には使う
+  if (!b.part && partCenters.length && hasParts(pts)) {
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name, kind: b.kind, solid: false };
+    fp.cx = (fp.minX + fp.maxX) / 2; fp.cz = (fp.minZ + fp.maxZ) / 2;
+    fp.campus = inCampus(fp.cx, fp.cz);
+    buildingFootprints.push(fp);
+    if (b.name && fp.campus) {
+      let base = Infinity;
+      for (const [x, z] of pts) base = Math.min(base, heightAt(x, z));
+      const s = makeLabel(b.name);
+      s.position.set(fp.cx, base + (partsMaxH(pts) || b.height || DEFAULT_BUILDING_H) + 5, fp.cz);
+      scene.add(s); labelSprites.push(s);
+    }
+    continue;
+  }
   const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
   // 屋根だけの建物（ひさし・車寄せ）は高さ約3.5mの薄い板、渡り廊下などは minHeight の高さから上だけを描く
   const roofOnly = b.kind === "roof";
@@ -174,8 +213,9 @@ for (const b of osm.buildings) {
   for (const [x, z] of pts) base = Math.min(base, heightAt(x, z));
   geo.translate(0, minH ? base + minH : base - 0.5, 0);
   const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
-  const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name };
+  const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name, kind: b.kind };
   fp.solid = minH < PASS_H; // 下を人が通れる高さがあれば、ぶつからない
+  fp.top = base + h;        // 屋上の高さ（カメラが建物に入り込まないようにするため）
   fp.cx = (fp.minX + fp.maxX) / 2; fp.cz = (fp.minZ + fp.maxZ) / 2;
   fp.campus = inCampus(fp.cx, fp.cz);
   buildingFootprints.push(fp);
@@ -209,9 +249,26 @@ for (const f of buildingFootprints.filter((f) => f.solid))
       if (!cells.has(k)) cells.set(k, []);
       cells.get(k).push(f);
     }
+// 建物の下をくぐる道（OSM の tunnel=building_passage）に沿った幅 3m ほどは通れる
+const passages = osm.roads.filter((r) => r.tunnel === "building_passage").map((r) => r.pts.map(([lon, lat]) => toXZ(lon, lat)));
+function nearPassage(x, z) {
+  for (const p of passages)
+    for (let i = 0; i < p.length - 1; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[i + 1];
+      const L = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L));
+      if (Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) < 1.6) return true;
+    }
+  return false;
+}
 const insideBuilding = (x, z) =>
   (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
     (f) => x > f.minX - 0.3 && x < f.maxX + 0.3 && z > f.minZ - 0.3 && z < f.maxZ + 0.3 && pointInPoly(x, z, f.pts)
+  ) && !(passages.length && nearPassage(x, z));
+// 点 (x, y, z) が建物の中か（高さも見る）
+const insideBuilding3D = (x, y, z) =>
+  (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
+    (f) => y < f.top + 0.3 && x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && pointInPoly(x, z, f.pts)
   );
 
 // --- 木（林の範囲にランダム配置） ---
@@ -349,18 +406,25 @@ function drawMinimap(x, z, yaw) {
 const TOUCH = matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
 document.body.classList.toggle("touch", TOUCH);
 
-const controls = new PointerLockControls(camera, document.body);
+// 「顔の向き」はカメラと別に持つ（head）。カメラは視点に合わせて、毎フレーム head から位置と向きを決める
+const head = new THREE.Object3D();
+const controls = new PointerLockControls(head, document.body);
+// 真上・真下ちょうどを向くと左右の向き（コンパス）が決まらなくなるので、少し手前で止める
+controls.minPolarAngle = 0.15;
+controls.maxPolarAngle = Math.PI - 0.15;
 const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 let touchPlaying = false;
+let viewMode = 0, lastGroundView = 0, zoom = 1;
+const isBird = () => viewMode === 3;
 function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
 playBtn.onclick = () => {
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
   else controls.lock();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
-controls.addEventListener("unlock", () => { if (!birdView) pause(); });
-const isActive = () => controls.isLocked || birdView || touchPlaying;
+controls.addEventListener("unlock", () => { if (!isBird()) pause(); });
+const isActive = () => controls.isLocked || isBird() || touchPlaying;
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
 const named = buildingFootprints.filter((f) => f.name && f.campus);
@@ -371,38 +435,111 @@ if (insideBuilding(player.x, player.z)) player.z += 15;
 player.y = heightAt(player.x, player.z) + EYE;
 camera.position.copy(player);
 camera.lookAt(startB.cx, player.y + 3, startB.cz);
+head.quaternion.copy(camera.quaternion);
 // ?at=緯度,経度 でその場所から始める（場所を指して確認・共有するため）
 const at = new URLSearchParams(location.search).get("at")?.split(",").map(Number);
 if (at?.length === 2 && at.every(Number.isFinite)) {
   const [ax, az] = toXZ(at[1], at[0]);
   player.set(ax, heightAt(ax, az) + EYE, az);
-  camera.position.copy(player);
+}
+
+// 顔の向き: yaw（左右。北が 0 で、反時計回りが正）と、水平の前・右の向き
+const euler = new THREE.Euler(0, 0, 0, "YXZ");
+const yawOf = () => euler.setFromQuaternion(head.quaternion).y;
+const flatFwd = (y) => new THREE.Vector3(-Math.sin(y), 0, -Math.cos(y));
+const flatRight = (y) => new THREE.Vector3(Math.cos(y), 0, -Math.sin(y));
+
+// ---- 自分のアバターと牛 ----
+const avatar = makePerson();
+scene.add(avatar);
+let bodyYaw = yawOf(), walkPhase = 0;
+
+const cows = [];
+function addCow(x, z, yaw) {
+  const mesh = makeCow(cows.length + 7);
+  scene.add(mesh);
+  const c = { mesh, x, z, yaw, phase: 0 };
+  cows.push(c);
+  return c;
+}
+// 牛舎のそばに1頭ずつ、ほかにスタート地点の近くにも1頭置く
+const freeSpotNear = (f) => {
+  for (const [x, z] of [[f.cx, f.maxZ + 5], [f.cx, f.minZ - 5], [f.maxX + 5, f.cz], [f.minX - 5, f.cz]])
+    if (!insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3)) return [x, z];
+  return null;
+};
+for (const f of buildingFootprints.filter((f) => f.campus && (f.kind === "cowshed" || /牛舎/.test(f.name || ""))).slice(0, 8)) {
+  const s = freeSpotNear(f);
+  if (s) addCow(s[0], s[1], Math.random() * Math.PI * 2);
+}
+{
+  const y = yawOf(), f = flatFwd(y), r = flatRight(y);
+  const x = player.x + f.x * 7 + r.x * 4, z = player.z + f.z * 7 + r.z * 4;
+  addCow(insideBuilding(x, z) ? player.x + r.x * 4 : x, insideBuilding(x, z) ? player.z + r.z * 4 : z, y + Math.PI / 2);
+}
+let riding = null; // 乗っている牛
+const eyeH = () => (riding ? EYE_RIDE : EYE);
+const nearestCow = () => {
+  let best = null, bd = RIDE_REACH;
+  for (const c of cows) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } }
+  return best;
+};
+function toggleRide() {
+  if (riding) {
+    // 牛の右に降りる（建物があれば左）
+    const r = flatRight(riding.yaw);
+    let x = riding.x + r.x * 1.6, z = riding.z + r.z * 1.6;
+    if (insideBuilding(x, z)) { x = riding.x - r.x * 1.6; z = riding.z - r.z * 1.6; }
+    riding = null;
+    player.set(x, heightAt(x, z) + EYE, z);
+  } else {
+    const c = nearestCow();
+    if (!c) return;
+    riding = c;
+    player.set(c.x, heightAt(c.x, c.z) + EYE_RIDE, c.z);
+    bodyYaw = c.yaw;
+  }
+  vy = 0;
 }
 
 const keys = {};
-let vy = 0, birdView = false;
-function jump() { if (Math.abs(player.y - (heightAt(player.x, player.z) + EYE)) < 0.05) vy = 5; }
+let vy = 0;
+function jump() { if (Math.abs(player.y - (heightAt(player.x, player.z) + eyeH())) < 0.05) vy = riding ? 4 : 5; }
 function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
-// 上空モードではカメラ姿勢を保つため、通常視点に戻るとき向きを元に戻す
-let savedQuat = null;
-function toggleBirdView() {
-  if (!birdView) savedQuat = camera.quaternion.clone();
-  else if (savedQuat) camera.quaternion.copy(savedQuat);
-  birdView = !birdView;
+const viewBtn = document.getElementById("t-view");
+function setView(m) {
+  viewMode = m;
+  if (m !== 3) lastGroundView = m;
+  showToast(`視点: ${VIEWS[m].name}`);
 }
+const cycleView = () => setView((viewMode + 1) % VIEWS.length);
+const toggleBirdView = () => setView(isBird() ? lastGroundView : 3);
 addEventListener("keydown", (e) => {
   keys[e.code] = true;
   if (e.code === "Space") jump();
   if (e.code === "KeyF") showNearest();
   if (e.code === "KeyM") toggleBirdView();
+  if (e.code === "KeyV") cycleView();
+  if (e.code === "KeyE") toggleRide();
 });
 addEventListener("keyup", (e) => (keys[e.code] = false));
+// マウスのホイールで、3人称・引きのカメラの距離を変える
+addEventListener("wheel", (e) => {
+  if (viewMode === 1 || viewMode === 2) zoom = Math.max(0.4, Math.min(3, zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
+}, { passive: true });
+
+// 画面下の短い知らせ
+const toastEl = document.getElementById("toast");
+let toastTimer = 0;
+function showToast(text) {
+  toastEl.textContent = text; toastEl.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.hidden = true), 1500);
+}
 
 // ---- タッチ操作 ----
 // 左下のスティックで歩く、画面のほかの所をなぞって見回す、軽くタップした目印の詳細を出す
 const stick = { x: 0, y: 0, id: null };
 const look = { id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0 };
-const euler = new THREE.Euler(0, 0, 0, "YXZ");
 if (TOUCH) {
   const stickEl = document.getElementById("stick");
   const knob = document.getElementById("knob");
@@ -433,12 +570,12 @@ if (TOUCH) {
     capture(canvas, e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== look.id || birdView) return;
+    if (e.pointerId !== look.id) return;
     const k = 0.005; // 1px あたりの回転 (rad)
-    euler.setFromQuaternion(camera.quaternion);
+    euler.setFromQuaternion(head.quaternion);
     euler.y -= (e.clientX - look.x) * k;
     euler.x = Math.max(-1.4, Math.min(1.4, euler.x - (e.clientY - look.y) * k));
-    camera.quaternion.setFromEuler(euler);
+    head.quaternion.setFromEuler(euler);
     look.x = e.clientX; look.y = e.clientY;
   });
   const endLook = (e) => {
@@ -452,7 +589,8 @@ if (TOUCH) {
 
   document.getElementById("t-info").onclick = showNearest;
   document.getElementById("t-jump").onclick = jump;
-  document.getElementById("t-bird").onclick = toggleBirdView;
+  viewBtn.onclick = cycleView;
+  document.getElementById("t-ride").onclick = toggleRide;
   document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
 }
 
@@ -465,7 +603,7 @@ addEventListener("mousedown", () => {
 // 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央
 function pickAt(px, py) {
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
-  ray.far = birdView ? 400 : 80;
+  ray.far = isBird() ? 400 : 80 + (VIEWS[viewMode].dist || 0) * zoom;
   const hit = ray.intersectObject(balls)[0];
   if (hit) showDetail(visibleObs[hit.instanceId]);
 }
@@ -515,47 +653,112 @@ function updateHud() {
   hereEl.textContent = b && b.d < 60 ? `📍 ${b.f.name} 付近` : "";
 }
 
+const hintEl = document.getElementById("hint");
+const rideBtn = document.getElementById("t-ride");
+const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3();
+let elapsed = 0;
+
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+  const yaw = yawOf();
+  let moved = 0;
   if (isActive()) {
-    let speed = keys.ShiftLeft || keys.ShiftRight ? RUN : WALK;
-    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-    right.crossVectors(fwd, camera.up);
+    const [walk, run] = riding ? [RIDE_WALK, RIDE_RUN] : [WALK, RUN];
+    let speed = keys.ShiftLeft || keys.ShiftRight ? run : walk;
+    fwd.copy(flatFwd(yaw)); right.copy(flatRight(yaw));
     let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
     // スティック: 倒した量で速さが変わり、いちばん端まで倒すと走る
     const sMag = Math.min(1, Math.hypot(stick.x, stick.y));
     if (sMag > 0.15) {
       mx = stick.x; mz = -stick.y;
-      speed = sMag > 0.95 ? RUN : WALK * sMag;
+      speed = sMag > 0.95 ? run : walk * sMag;
     }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
       step.normalize().multiplyScalar(speed * dt);
+      const x0 = player.x, z0 = player.z;
       // 建物にぶつかったら、通れる方向だけ進む（壁ずり）
       if (!insideBuilding(player.x + step.x, player.z + step.z)) { player.x += step.x; player.z += step.z; }
       else if (!insideBuilding(player.x + step.x, player.z)) player.x += step.x;
       else if (!insideBuilding(player.x, player.z + step.z)) player.z += step.z;
       player.x = Math.max(gx0 + 5, Math.min(gx1 - 5, player.x));
       player.z = Math.max(gz0 + 5, Math.min(gz1 - 5, player.z));
+      moved = Math.hypot(player.x - x0, player.z - z0);
+      // 体は進む向きへ少しずつ回す
+      const target = Math.atan2(-step.x, -step.z);
+      let d = target - bodyYaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      bodyYaw += d * Math.min(1, dt * 10);
     }
-    const ground = heightAt(player.x, player.z) + EYE;
+    const ground = heightAt(player.x, player.z) + eyeH();
     vy -= 14 * dt; player.y += vy * dt;
     if (player.y < ground) { player.y = ground; vy = 0; }
   }
 
-  if (birdView) {
-    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-    camera.position.set(player.x - fwd.x * 120, player.y + 160, player.z - fwd.z * 120);
+  // アバターと牛の位置・動き
+  const footY = player.y - eyeH();
+  const speedNow = moved / Math.max(dt, 1e-4);
+  if (riding) {
+    riding.x = player.x; riding.z = player.z; riding.yaw = bodyYaw;
+    riding.phase += moved * 1.6;
+  }
+  for (const c of cows) {
+    const amp = c === riding ? Math.min(0.5, speedNow * 0.06) : 0;
+    c.mesh.position.set(c.x, c === riding ? footY : heightAt(c.x, c.z), c.z);
+    c.mesh.rotation.y = c.yaw;
+    c.mesh.userData.animate(c.phase, amp, elapsed);
+  }
+  walkPhase += moved * 2.2;
+  avatar.visible = viewMode !== 0;
+  avatar.rotation.y = bodyYaw;
+  if (riding) {
+    avatar.position.set(player.x, footY + riding.mesh.userData.saddleY - avatar.userData.seatOffset + 0.05, player.z);
+    avatar.userData.animate(0, 0, true);
+  } else {
+    avatar.position.set(player.x, footY, player.z);
+    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12), false);
+  }
+
+  // カメラ
+  if (viewMode === 0) {
+    camera.position.copy(player);
+    camera.quaternion.copy(head.quaternion);
+  } else if (isBird()) {
+    const f = flatFwd(yaw);
+    camera.position.set(player.x - f.x * 120, player.y + 160, player.z - f.z * 120);
     camera.lookAt(player.x, player.y, player.z);
   } else {
-    camera.position.copy(player);
+    // 3人称・引き: 頭の後ろ上から、顔の向きと同じ方向を見る
+    const v = VIEWS[viewMode];
+    camTarget.set(player.x, footY + (riding ? 2.3 : 1.5), player.z);
+    camDir.set(0, 0, -1).applyQuaternion(head.quaternion);
+    // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
+    const full = v.dist * zoom;
+    let d = 0.5;
+    for (; d <= full; d += 0.5) {
+      const k = d / full;
+      if (insideBuilding3D(camTarget.x - camDir.x * d, camTarget.y - camDir.y * d + v.lift * zoom * k, camTarget.z - camDir.z * d)) break;
+    }
+    d = Math.max(0.8, Math.min(full, d - 0.6));
+    camera.position.copy(camTarget).addScaledVector(camDir, -d);
+    camera.position.y += v.lift * zoom * (d / full);
+    camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.5);
+    camera.lookAt(camTarget);
   }
 
   const now = performance.now();
-  if (now - lastHud > 250) { updateHud(); lastHud = now; }
-  camera.getWorldDirection(fwd);
-  drawMinimap(player.x, player.z, Math.atan2(fwd.x, -fwd.z));
+  if (now - lastHud > 250) {
+    updateHud(); lastHud = now;
+    // 牛に乗る・降りるの案内
+    const near = !riding && nearestCow();
+    rideBtn.classList.toggle("hidden-soft", !riding && !near);
+    rideBtn.textContent = riding ? "⬇" : "🐄";
+    hintEl.textContent = riding ? `${TOUCH ? "⬇" : "E"}：牛から降りる` : near ? `${TOUCH ? "🐄" : "E"}：牛に乗る` : "";
+  }
+  // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
+  drawMinimap(player.x, player.z, -yaw);
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }

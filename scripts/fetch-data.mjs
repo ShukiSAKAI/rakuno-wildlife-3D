@@ -77,6 +77,7 @@ const q = `[out:json][timeout:60];
 (
   way["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   relation["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
+  way["building:part"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["highway"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["natural"~"water|wood"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["landuse"~"forest|grass|meadow|farmland"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
@@ -125,9 +126,9 @@ async function fetchOsmViaMainApi(b) {
   return { elements };
 }
 
-// 取得済みの生データがあれば再利用（取り直すときは data/osm-raw.json を消す）
+// 取得済みの生データがあれば再利用（OSM を直したあとは --refresh-osm を付けて取り直す）
 const RAW = new URL("../data/osm-raw.json", import.meta.url);
-let osm = existsSync(RAW) ? JSON.parse(await readFile(RAW, "utf8")) : null;
+let osm = existsSync(RAW) && !process.argv.includes("--refresh-osm") ? JSON.parse(await readFile(RAW, "utf8")) : null;
 if (osm) console.log("osm: data/osm-raw.json を再利用");
 for (let attempt = 0; attempt < 3 && !osm; attempt++) {
   const url = OVERPASS[attempt % OVERPASS.length];
@@ -157,14 +158,14 @@ for (const el of osm.elements) {
   for (const g of rings) {
     if (!g) continue;
     const pts = g.map((p) => [p.lon, p.lat]);
-    if (tags.building) {
+    if (tags.building || tags["building:part"]) {
       const lv = parseFloat(tags["building:levels"]);
       const h = parseFloat(tags.height);
       // 渡り廊下などの「宙に浮いた部分」: building:min_level（何階分あいているか）や min_height (m)
       const minLv = parseFloat(tags["building:min_level"]);
       const minH = parseFloat(tags.min_height) || (minLv ? minLv * 3.5 : 0);
-      features.buildings.push({ pts, name: tags.name || "", height: h || (lv ? lv * 3.5 : null), minHeight: minH || 0, kind: tags.building });
-    } else if (tags.highway) features.roads.push({ pts, kind: tags.highway, name: tags.name || "" });
+      features.buildings.push({ pts, name: tags.name || "", height: h || (lv ? lv * 3.5 : null), minHeight: minH || 0, kind: tags.building || "part", part: !!tags["building:part"] && !tags.building });
+    } else if (tags.highway) features.roads.push({ pts, kind: tags.highway, name: tags.name || "", ...(tags.tunnel ? { tunnel: tags.tunnel } : {}) });
     else if (tags.waterway) features.waterways.push({ pts });
     else if (tags.natural === "water") features.water.push({ pts });
     else if (tags.natural === "wood" || tags.landuse === "forest") features.woods.push({ pts });

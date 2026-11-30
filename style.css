@@ -55,8 +55,19 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
   display: grid; grid-template-columns: 56px 56px; gap: 10px; z-index: 6; }
 #t-buttons button, #t-pause { width: 56px; height: 56px; border: 0; border-radius: 50%; font-size: 24px;
   background: rgba(255,255,255,.85); color: #2d5a3a; box-shadow: 0 2px 8px rgba(0,0,0,.25); touch-action: manipulation; }
-#t-info { grid-column: 1 / 3; justify-self: center; }
+#t-info { justify-self: center; }
 #t-pause { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: 222px; width: 44px; height: 44px; font-size: 18px; z-index: 6; }
+
+#t-ride { justify-self: center; }
+#t-buttons .hidden-soft { visibility: hidden; }
+
+/* 牛に乗る案内と、視点を変えたときの知らせ */
+#hint, #toast { position: fixed; left: 50%; transform: translateX(-50%); z-index: 6; pointer-events: none;
+  border-radius: 999px; padding: 6px 14px; font-size: 13px; white-space: nowrap; }
+#hint { bottom: calc(40px + env(safe-area-inset-bottom)); background: rgba(45,90,58,.88); color: #fff; }
+#hint:empty { display: none; }
+#toast { top: 40%; background: rgba(0,0,0,.6); color: #fff; font-size: 15px; }
+#toast[hidden] { display: none; }
 
 /* 小さい画面: 情報を詰め、詳細パネルは下から出す */
 @media (max-width: 700px) {
