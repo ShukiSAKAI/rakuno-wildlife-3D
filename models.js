@@ -401,16 +401,20 @@ function makeEagle(c) {
   const bodyMat = lambert(c.body), headMat = lambert(c.head), white = lambert("#f4f3ee");
   const beakMat = lambert(c.beak), legMat = lambert("#e8c23a"), dark = lambert("#141414");
 
+  // 胴体（体・頭・尾・翼）は腰を中心に回す。地上では体を起こし、飛ぶときは水平にする。脚は回さない
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.32, 0.02);
+  inner.add(torso);
   const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), bodyMat);
-  body.scale.set(0.17, 0.16, 0.38); body.position.set(0, 0.45, 0);
-  inner.add(body);
+  body.scale.set(0.17, 0.16, 0.38); body.position.set(0, 0.13, -0.02);
+  torso.add(body);
   if (c.thighs) { // オオワシ: 白いもも
     const t = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), white);
-    t.scale.set(0.15, 0.09, 0.14); t.position.set(0, 0.34, 0.05);
-    inner.add(t);
+    t.scale.set(0.15, 0.09, 0.14); t.position.set(0, 0.02, 0.03);
+    torso.add(t);
   }
   const head = new THREE.Group();
-  head.position.set(0, 0.55, -0.36);
+  head.position.set(0, 0.23, -0.38);
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), headMat);
   skull.scale.set(1, 1, 1.15);
   head.add(skull);
@@ -418,10 +422,10 @@ function makeEagle(c) {
   beak.rotation.x = -Math.PI / 2 - 0.35; beak.position.set(0, -0.02, -0.15);
   head.add(beak);
   for (const s of [-1, 1]) head.add(box(0.02, 0.02, 0.02, dark, s * 0.07, 0.03, -0.06));
-  inner.add(head);
+  torso.add(head);
   // 尾（白い扇形）
-  const tail = box(0.22, 0.025, 0.24, white, 0, 0.45, 0.48);
-  inner.add(tail);
+  const tail = box(0.22, 0.025, 0.24, white, 0, 0.13, 0.46);
+  torso.add(tail);
   // 脚（付け根で回す。飛んでいるときは後ろへたたむ）
   const legs = [];
   for (const s of [-1, 1]) {
@@ -436,11 +440,11 @@ function makeEagle(c) {
   const wings = [];
   for (const s of [-1, 1]) {
     const w = new THREE.Group();
-    w.position.set(s * 0.14, 0.52, -0.08);
+    w.position.set(s * 0.14, 0.2, -0.1);
     w.add(box(0.55, 0.03, 0.34, bodyMat, s * 0.28, 0, 0.04));             // 内側
     w.add(box(0.5, 0.025, 0.26, lambert(c.tip), s * 0.8, 0, 0.08));      // 風切り羽
     if (c.shoulder) w.add(box(0.3, 0.035, 0.1, white, s * 0.2, 0.005, -0.1)); // オオワシ: 肩の白
-    inner.add(w); wings.push({ w, s });
+    torso.add(w); wings.push({ w, s });
   }
   inner.scale.setScalar(S);
   e.add(inner);
@@ -448,15 +452,23 @@ function makeEagle(c) {
   e.userData.flying = false;
   e.userData.animate = (phase, amp, t) => {
     if (e.userData.flying) {
-      // 羽ばたき（amp が大きいほど大きく）。滑空中は少し上に反らせる
-      for (const { w, s } of wings) { w.rotation.set(0, 0, s * (0.08 + Math.sin(phase) * (0.15 + amp))); }
-      inner.rotation.x = 0;
-      tail.rotation.x = 0;
+      // 羽ばたき（amp が大きいほど大きく）
+      for (const { w, s } of wings) {
+        w.position.x = s * 0.14;
+        w.rotation.set(0, 0, s * (0.08 + Math.sin(phase) * (0.15 + amp)), "XYZ");
+      }
+      torso.rotation.x = 0;
+      head.rotation.x = 0;
       for (const l of legs) l.rotation.x = -1.4;
     } else {
-      for (const { w, s } of wings) w.rotation.set(0, s * 1.35, s * -0.25);
+      // 地上: 翼は縦にして体の両脇に沿わせ、先を後ろへ向けてたたむ（回す順: 翼の軸で90度 → 後ろへ）
+      for (const { w, s } of wings) {
+        w.position.x = s * 0.17;
+        w.rotation.set(Math.PI / 2, -s * 1.52, 0, "YZX");
+      }
+      torso.rotation.x = 0.75;  // 体を起こす（止まっているワシの姿勢）
+      head.rotation.x = -0.65;  // 頭は水平に戻して前を見る
       for (const l of legs) l.rotation.x = 0;
-      inner.rotation.x = -0.25; // 立っているときは体を起こす
     }
     head.rotation.y = Math.sin(t * 0.5) * 0.25;
   };

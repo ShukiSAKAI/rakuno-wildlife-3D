@@ -264,6 +264,21 @@ const insideBuilding = (x, z) =>
   (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
     (f) => x > f.minX - 0.3 && x < f.maxX + 0.3 && z > f.minZ - 0.3 && z < f.maxZ + 0.3 && pointInPoly(x, z, f.pts)
   ) && !(passages.length && nearPassage(x, z));
+// ---- 屋上も地面として扱う ----
+const STEP = 0.6; // この高さまでの段差は上れる (m)
+const buildingsAt = (x, z) =>
+  (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).filter(
+    (f) => x > f.minX - 0.3 && x < f.maxX + 0.3 && z > f.minZ - 0.3 && z < f.maxZ + 0.3 && pointInPoly(x, z, f.pts)
+  );
+// 足元の高さ feetY から見た地面: 標高と、足元より下にある屋上のうち高いほう
+function groundAt(x, z, feetY = -Infinity) {
+  let g = heightAt(x, z);
+  for (const f of buildingsAt(x, z)) if (f.top <= feetY + STEP && f.top > g) g = f.top;
+  return g;
+}
+// 足元が feetY のとき (x, z) へ進めないか（屋上より低い所で建物の壁にぶつかる）
+const blockedAt = (x, z, feetY) =>
+  buildingsAt(x, z).some((f) => f.top > feetY + STEP) && !(passages.length && nearPassage(x, z));
 // 点 (x, y, z) が建物の中か（高さも見る）
 const insideBuilding3D = (x, y, z) =>
   (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
@@ -469,7 +484,7 @@ const cows = []; // 乗れる動物すべて（相棒と、牛舎のそばの牛
 function addCow(x, z, yaw, kind = "cow") {
   const mesh = kind === "cow" ? makeCow(cows.length + 7) : MOUNT_TYPES[kind].make();
   scene.add(mesh);
-  const c = { kind, mesh, x, z, yaw, phase: 0, coming: false, stuck: 0 };
+  const c = { kind, mesh, x, y: heightAt(x, z), z, yaw, phase: 0, coming: false, stuck: 0 }; // y は足元の高さ（屋上にいることもある）
   cows.push(c);
   return c;
 }
@@ -503,7 +518,8 @@ const nearestCow = () => {
 // 飛んでいる最中か（ワシに乗っていて、地面から離れている）
 let landing = false, flySpeed = 0, climbBoost = 0, viewBeforeFlight = null;
 const flying = () => riding && typeOf(riding).fly;
-const altitude = () => player.y - eyeH() - heightAt(player.x, player.z);
+const feetY = () => player.y - eyeH();
+const altitude = () => feetY() - groundAt(player.x, player.z, feetY());
 function toggleRide() {
   // 空中で降りようとしたら、まず着陸する
   if (flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
@@ -514,17 +530,20 @@ function toggleRide() {
       scene.fog.far = 900;
     }
     landing = false;
-    // 動物の右に降りる（建物があれば左）
+    // 動物の右に降りる（壁があれば左、両方ともだめなら動物のいた所）。屋上にいれば屋上に降りる
+    const foot = feetY();
+    riding.y = foot;
     const r = flatRight(riding.yaw);
     let x = riding.x + r.x * 1.8, z = riding.z + r.z * 1.8;
-    if (insideBuilding(x, z)) { x = riding.x - r.x * 1.8; z = riding.z - r.z * 1.8; }
+    if (blockedAt(x, z, foot)) { x = riding.x - r.x * 1.8; z = riding.z - r.z * 1.8; }
+    if (blockedAt(x, z, foot)) { x = riding.x; z = riding.z; }
     riding = null;
-    player.set(x, heightAt(x, z) + EYE, z);
+    player.set(x, groundAt(x, z, foot) + EYE, z);
   } else {
     const c = nearestCow();
     if (!c) return;
     riding = c; c.coming = false;
-    player.set(c.x, heightAt(c.x, c.z) + eyeH(), c.z);
+    player.set(c.x, c.y + eyeH(), c.z);
     bodyYaw = c.yaw;
     if (typeOf(c).fly) {
       // 遊覧飛行: 少し浮かせて飛び立つ。景色が見渡せるよう「引き」の視点にし、霧を遠くする
@@ -543,6 +562,7 @@ function setBuddyKind(kind) {
   // 飛んでいる最中は、地上の動物に変えられない
   if (riding === buddy && flying() && !MOUNT_TYPES[kind].fly) { showToast("着陸してから変えてください"); return; }
   const wasFlying = riding === buddy && flying();
+  const foot = feetY();
   scene.remove(buddy.mesh);
   buddy.kind = kind;
   buddy.mesh = MOUNT_TYPES[kind].make();
@@ -550,8 +570,8 @@ function setBuddyKind(kind) {
   if (wasFlying) buddy.mesh.userData.flying = true;
   else if (riding === buddy) {
     // 地上で乗ったまま種類を変えた: ワシになったら飛び立つため、いったん降りて乗り直す
-    if (MOUNT_TYPES[kind].fly) { riding = null; toggleRide(); }
-    else player.y = heightAt(player.x, player.z) + eyeH();
+    if (MOUNT_TYPES[kind].fly) { buddy.y = foot; riding = null; toggleRide(); }
+    else player.y = foot + eyeH();
   }
   updatePicker();
   showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : "（口笛で呼べます）"}`);
@@ -565,6 +585,7 @@ function whistle() {
     const f = flatFwd(yawOf());
     buddy.x = player.x - f.x * 60; buddy.z = player.z - f.z * 60;
     if (insideBuilding(buddy.x, buddy.z)) { buddy.x = player.x - f.x * 8; buddy.z = player.z - f.z * 8; }
+    buddy.y = heightAt(buddy.x, buddy.z);
   }
   buddy.coming = true; buddy.stuck = 0;
   showToast(`ピューイ♪ ${nameOf(buddy)}がやってくる`);
@@ -661,7 +682,7 @@ const keys = {};
 let vy = 0;
 function jump() {
   if (flying()) { climbBoost = 0.8; return; } // 飛行中は上昇
-  if (Math.abs(player.y - (heightAt(player.x, player.z) + eyeH())) < 0.05) vy = riding ? 4 : 5;
+  if (Math.abs(feetY() - groundAt(player.x, player.z, feetY())) < 0.05) vy = riding ? 4 : 5;
 }
 function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
 const viewBtn = document.getElementById("t-view");
@@ -681,6 +702,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyE") toggleRide();
   if (e.code === "KeyQ" && !e.repeat) whistle();
   if (e.code === "KeyR" && !e.repeat) callCritters();
+  if (e.code === "KeyT" && !e.repeat) toggleTour();
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
   if (n >= 0) setBuddyKind(MOUNT_KEYS[n]);
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
@@ -743,6 +765,7 @@ if (TOUCH) {
     euler.x = Math.max(-1.4, Math.min(1.4, euler.x - (e.clientY - look.y) * k));
     head.quaternion.setFromEuler(euler);
     look.x = e.clientX; look.y = e.clientY;
+    lastLook = elapsed;
   });
   const endLook = (e) => {
     if (e.pointerId !== look.id) return;
@@ -760,6 +783,7 @@ if (TOUCH) {
   document.getElementById("t-whistle").onclick = whistle;
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
+  document.getElementById("t-tour").onclick = toggleTour;
   document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
 }
 
@@ -849,45 +873,109 @@ function updateHud() {
 // ---- 遊覧飛行 ----
 // 見ている方向（上下も含む）へ進む。前に倒すと加速、後ろで減速、左右で旋回。上昇は Space/⤒、下降は C
 let flapping = false, flyPitch = 0, flyBank = 0;
+
+// ---- 自動遊覧飛行 ----
+// 高度 100m まで上がり、大学の建物の上を順番にゆっくり巡る。巡る順は、敷地の中心から見た向きの順（ぐるっと一周）
+const TOUR_ALT = 100, TOUR_SPEED = 12, TOUR_TURN = 0.35; // 高さ (m)、速さ (m/s)、曲がる速さ (rad/s)
+const tourStops = (() => {
+  const named = buildingFootprints.filter((f) => f.name && f.campus);
+  if (!named.length) return [];
+  const cx = named.reduce((s, f) => s + f.cx, 0) / named.length, cz = named.reduce((s, f) => s + f.cz, 0) / named.length;
+  const out = [];
+  for (const { f } of named.map((f) => ({ f, a: Math.atan2(f.cz - cz, f.cx - cx) })).sort((a, b) => a.a - b.a))
+    if (!out.some((o) => Math.hypot(o.cx - f.cx, o.cz - f.cz) < 120)) out.push(f); // 近すぎる建物は間引く
+  return out;
+})();
+let tour = null;     // { i: 次に向かう建物の番号, yaw: 進む向き }
+let lastLook = -10;  // 最後に自分で見回した時刻（しばらく見回さなければ、カメラを進む向きに戻す）
+controls.addEventListener("change", () => (lastLook = elapsed));
+function toggleTour() {
+  if (tour) { tour = null; showToast("手動の飛行に戻ります"); return; }
+  if (!riding || !typeOf(riding).fly) {
+    if (riding || !nearestCow() || !typeOf(nearestCow()).fly) {
+      showToast(`ワシに乗ってから使えます（相棒をオジロワシかオオワシにして、${TOUCH ? "🎵 で呼び、🦅" : "Q で呼び、E"} で乗る）`, 4000);
+      return;
+    }
+    toggleRide(); // そばにワシがいれば乗って飛び立つ
+  }
+  landing = false;
+  let best = 0;
+  tourStops.forEach((f, i) => { if (Math.hypot(f.cx - player.x, f.cz - player.z) < Math.hypot(tourStops[best].cx - player.x, tourStops[best].cz - player.z)) best = i; });
+  tour = { i: best, yaw: bodyYaw };
+  showToast(`自動遊覧飛行: 高度 ${TOUR_ALT}m で大学を巡ります（${TOUCH ? "🛫" : "T"} でやめる）`, 3500);
+}
+
 function flyStep(dt) {
   const t = typeOf(riding);
   const running = runLock || keys.ShiftLeft || keys.ShiftRight;
   let thr = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
   let turn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if (Math.hypot(stick.x, stick.y) > 0.15) { thr = -stick.y; turn = stick.x; }
-  if (turn) {
-    euler.setFromQuaternion(head.quaternion);
-    euler.y -= turn * 1.1 * dt;
-    head.quaternion.setFromEuler(euler);
-  }
-  const fast = running ? t.run : t.walk * 2;
-  const target = landing ? 6 : thr > 0 ? t.walk + (fast - t.walk) * thr : thr < 0 ? Math.max(3, t.walk * (1 + thr * 0.8)) : running ? t.run : t.walk;
-  flySpeed += (target - flySpeed) * Math.min(1, dt * 1.5);
-
-  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
-  // 着陸中は水平に進みながら、秒速 12m で降りる
-  if (landing) { dir.y = 0; dir.normalize(); }
+  // 自分で操作したら、自動遊覧はやめる
+  if (tour && (thr > 0.2 || thr < -0.2 || turn || landing || !tourStops.length)) { tour = null; showToast("手動の飛行に戻ります"); }
   climbBoost -= dt;
-  const climb = !landing && (keys.Space || climbBoost > 0) ? 8 : 0;
-  const sink = landing ? 12 : keys.KeyC ? 8 : 0;
-  const nx = player.x + dir.x * flySpeed * dt, nz = player.z + dir.z * flySpeed * dt;
-  let ny = player.y + (dir.y * flySpeed + climb - sink) * dt;
-  // 建物の中には入らない（屋上より高ければ上を飛べる）
+  const foot = feetY();
+  let vx, vz, vyy, climb = 0;
+
+  if (tour) {
+    // 次の建物へ向きを少しずつ変え、高度 100m を保つ
+    const f = tourStops[tour.i];
+    const dx = f.cx - player.x, dz = f.cz - player.z;
+    if (Math.hypot(dx, dz) < 40) { showToast(`${f.name} の上空`); tour.i = (tour.i + 1) % tourStops.length; }
+    let d = Math.atan2(-dx, -dz) - tour.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    tour.yaw += Math.max(-TOUR_TURN * dt, Math.min(TOUR_TURN * dt, d));
+    flySpeed += (TOUR_SPEED - flySpeed) * Math.min(1, dt);
+    const fw = flatFwd(tour.yaw);
+    vx = fw.x * flySpeed; vz = fw.z * flySpeed;
+    vyy = Math.max(-5, Math.min(6, (heightAt(player.x, player.z) + TOUR_ALT - foot) * 0.4));
+    turn = Math.sign(-d) * Math.min(1, Math.abs(d)); // 旋回の傾きに使う
+    // しばらく見回していなければ、カメラを進む向きと少し見下ろす向きへ戻す
+    if (elapsed - lastLook > 2) {
+      euler.setFromQuaternion(head.quaternion);
+      let dy = tour.yaw - euler.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      euler.y += dy * Math.min(1, dt * 1.2);
+      euler.x += (-0.3 - euler.x) * Math.min(1, dt * 1.2);
+      head.quaternion.setFromEuler(euler);
+    }
+  } else {
+    if (turn) {
+      euler.setFromQuaternion(head.quaternion);
+      euler.y -= turn * 1.1 * dt;
+      head.quaternion.setFromEuler(euler);
+    }
+    const fast = running ? t.run : t.walk * 2;
+    const target = landing ? 6 : thr > 0 ? t.walk + (fast - t.walk) * thr : thr < 0 ? Math.max(3, t.walk * (1 + thr * 0.8)) : running ? t.run : t.walk;
+    flySpeed += (target - flySpeed) * Math.min(1, dt * 1.5);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
+    // 着陸中は水平に進みながら、秒速 12m で降りる
+    if (landing) { dir.y = 0; dir.normalize(); }
+    climb = !landing && (keys.Space || climbBoost > 0) ? 8 : 0;
+    const sink = landing ? 12 : keys.KeyC ? 8 : 0;
+    vx = dir.x * flySpeed; vz = dir.z * flySpeed;
+    vyy = dir.y * flySpeed + climb - sink;
+  }
+
+  // 建物の壁にはぶつかり、屋上より高ければ上を飛べる。屋上にも降りられる
   const ox = player.x, oz = player.z;
-  if (!insideBuilding3D(nx, ny - eyeH(), nz)) { player.x = nx; player.z = nz; }
-  else if (insideBuilding3D(player.x, ny - eyeH(), player.z)) ny = player.y;
+  let ny = player.y + vyy * dt;
+  const newFoot = ny - eyeH();
+  const nx = player.x + vx * dt, nz = player.z + vz * dt;
+  if (!blockedAt(nx, nz, newFoot)) { player.x = nx; player.z = nz; }
+  else if (!blockedAt(nx, player.z, newFoot)) player.x = nx;
+  else if (!blockedAt(player.x, nz, newFoot)) player.z = nz;
   player.x = Math.max(gx0 + 5, Math.min(gx1 - 5, player.x));
   player.z = Math.max(gz0 + 5, Math.min(gz1 - 5, player.z));
-  const ground = heightAt(player.x, player.z) + eyeH();
+  const ground = groundAt(player.x, player.z, Math.max(newFoot, foot)) + eyeH();
   ny = Math.min(ny, ground + FLY_MAX_ALT);
   if (ny <= ground) {
     ny = ground;
     if (landing) { player.y = ny; landing = false; toggleRide(); showToast("着陸しました"); return 0; }
   }
   player.y = ny; vy = 0;
-  bodyYaw = yawOf();
-  flapping = climb > 0 || thr > 0.2 || flySpeed < t.walk * 0.8;
-  flyPitch = Math.asin(Math.max(-1, Math.min(1, dir.y))) * 0.8;
+  bodyYaw = tour ? tour.yaw : yawOf();
+  flapping = climb > 0 || vyy > 1.5 || thr > 0.2 || flySpeed < t.walk * 0.8;
+  flyPitch = Math.atan2(vyy, Math.hypot(vx, vz) || 1) * 0.8;
   flyBank += (-turn * 0.45 - flyBank) * Math.min(1, dt * 4);
   return Math.hypot(player.x - ox, player.z - oz);
 }
@@ -919,11 +1007,11 @@ function tick() {
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
       step.normalize().multiplyScalar(speed * dt);
-      const x0 = player.x, z0 = player.z;
-      // 建物にぶつかったら、通れる方向だけ進む（壁ずり）
-      if (!insideBuilding(player.x + step.x, player.z + step.z)) { player.x += step.x; player.z += step.z; }
-      else if (!insideBuilding(player.x + step.x, player.z)) player.x += step.x;
-      else if (!insideBuilding(player.x, player.z + step.z)) player.z += step.z;
+      const x0 = player.x, z0 = player.z, ft = feetY();
+      // 建物にぶつかったら、通れる方向だけ進む（壁ずり）。屋上にいるときは、その建物にはぶつからない
+      if (!blockedAt(player.x + step.x, player.z + step.z, ft)) { player.x += step.x; player.z += step.z; }
+      else if (!blockedAt(player.x + step.x, player.z, ft)) player.x += step.x;
+      else if (!blockedAt(player.x, player.z + step.z, ft)) player.z += step.z;
       player.x = Math.max(gx0 + 5, Math.min(gx1 - 5, player.x));
       player.z = Math.max(gz0 + 5, Math.min(gz1 - 5, player.z));
       moved = Math.hypot(player.x - x0, player.z - z0);
@@ -933,7 +1021,8 @@ function tick() {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       bodyYaw += d * Math.min(1, dt * 10);
     }
-    const ground = heightAt(player.x, player.z) + eyeH();
+    // 屋上の端から出たら、下の地面まで落ちる
+    const ground = groundAt(player.x, player.z, feetY()) + eyeH();
     vy -= 14 * dt; player.y += vy * dt;
     if (player.y < ground) { player.y = ground; vy = 0; }
   }
@@ -942,7 +1031,7 @@ function tick() {
   const footY = player.y - eyeH();
   const speedNow = moved / Math.max(dt, 1e-4);
   if (riding) {
-    riding.x = player.x; riding.z = player.z; riding.yaw = bodyYaw;
+    riding.x = player.x; riding.y = footY; riding.z = player.z; riding.yaw = bodyYaw;
     riding.phase += flying() ? dt * (flapping ? 9 : 2.5) : moved * 1.6;
   }
   recordTrail();
@@ -956,22 +1045,24 @@ function tick() {
         const s = Math.min(typeOf(c).run, d * 2) * dt;
         const sx = (dx / d) * s, sz = (dz / d) * s;
         const ox = c.x, oz = c.z;
-        if (!insideBuilding(c.x + sx, c.z + sz)) { c.x += sx; c.z += sz; }
-        else if (!insideBuilding(c.x + sx, c.z)) c.x += sx;
-        else if (!insideBuilding(c.x, c.z + sz)) c.z += sz;
+        if (!blockedAt(c.x + sx, c.z + sz, c.y)) { c.x += sx; c.z += sz; }
+        else if (!blockedAt(c.x + sx, c.z, c.y)) c.x += sx;
+        else if (!blockedAt(c.x, c.z + sz, c.y)) c.z += sz;
+        c.y = groundAt(c.x, c.z, c.y); // 屋上から出たら地面へ
         const m = Math.hypot(c.x - ox, c.z - oz);
         // 建物に引っかかって 1 秒進めなければ、自分の後ろまで来たことにする
         c.stuck = m < s * 0.2 ? c.stuck + dt : 0;
         if (c.stuck > 1) {
           const f = flatFwd(bodyYaw);
           c.x = player.x - f.x * 4; c.z = player.z - f.z * 4; c.stuck = 0;
+          c.y = groundAt(c.x, c.z, feetY());
         }
         c.yaw = Math.atan2(-dx, -dz);
         c.phase += m * 1.6;
         amp = Math.min(0.5, (m / Math.max(dt, 1e-4)) * 0.06);
       }
     }
-    c.mesh.position.set(c.x, c === riding ? footY : heightAt(c.x, c.z), c.z);
+    c.mesh.position.set(c.x, c === riding ? footY : c.y, c.z);
     // 飛んでいるワシは、上り下りで機首を上下し、旋回で傾く
     const air = c === riding && flying();
     c.mesh.rotation.set(air ? flyPitch : 0, c.yaw, air ? flyBank : 0, "YXZ");
@@ -1069,6 +1160,10 @@ addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
+if (new URLSearchParams(location.search).has("debug"))
+  window.__dbg = { player, head, groundAt, buildingFootprints, feetY, altitude, get riding() { return riding; }, get tour() { return tour; } };
 
 rebuildMarkers();
 document.getElementById("loading").textContent =
