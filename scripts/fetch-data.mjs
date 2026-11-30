@@ -186,15 +186,29 @@ async function tile(layer, x, y) {
   if (!res.ok) return null;
   return (await res.text()).trim().split("\n").map((l) => l.split(",").map((v) => (v === "e" ? null : +v)));
 }
+// 5m の標高は場所によって種類が違う（A: 航空レーザー、B・C: 航空写真など）。キャンパスは B だけ。
+// 10m（DEM10B）はズーム14までしか配信されていないので、1つ上の階層のタイルから読む
+async function tile10(x, y) {
+  const t = await tile("dem10b", x >> 1, y >> 1);
+  if (!t) return null;
+  const ox = (x & 1) * 128, oy = (y & 1) * 128;
+  return Array.from({ length: 256 }, (_, j) => Array.from({ length: 256 }, (_, i) => t[oy + (j >> 1)]?.[ox + (i >> 1)] ?? null));
+}
+const demSource = {};
 for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-  const a = await tile("dem5a", tx, ty);
-  const b = await tile("dem10b", tx, ty);
+  const layers = [await tile("dem5a", tx, ty), await tile("dem5b", tx, ty), await tile("dem5c", tx, ty), await tile10(tx, ty)];
+  const names = ["dem5a", "dem5b", "dem5c", "dem10b"];
   for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-    const v = a?.[j]?.[i] ?? b?.[j]?.[i] ?? null;
+    let v = null;
+    for (let k = 0; k < layers.length && v == null; k++) {
+      v = layers[k]?.[j]?.[i] ?? null;
+      if (v != null) demSource[names[k]] = (demSource[names[k]] || 0) + 1;
+    }
     grid[((ty - y0) * 256 + j) * W + (tx - x0) * 256 + i] = v;
   }
   await sleep(200);
 }
+console.log("標高の出どころ（マス数）", demSource, "欠損", grid.filter((v) => v == null).length);
 // 欠損を周囲の平均で埋める
 const valid = grid.filter((v) => v != null);
 const mean = valid.reduce((s, v) => s + v, 0) / valid.length;
