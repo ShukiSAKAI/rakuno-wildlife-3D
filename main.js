@@ -382,6 +382,9 @@ document.getElementById("close").onclick = () => (detail.hidden = true);
 function showDetail(o) {
   document.getElementById("d-photo").src = o.photo || "";
   document.getElementById("d-photo").style.display = o.photo ? "" : "none";
+  document.getElementById("d-credit").textContent = o.photo
+    ? `写真 ${o.photoCredit || ""}`
+    : o.photoRestricted ? "写真は撮影者の権利保護のため、iNaturalist でご覧ください" : "";
   document.getElementById("d-name").textContent = o.name;
   document.getElementById("d-sci").textContent = o.sci;
   const grade = { research: "研究用", needs_id: "要同定", casual: "カジュアル" }[o.grade] || o.grade;

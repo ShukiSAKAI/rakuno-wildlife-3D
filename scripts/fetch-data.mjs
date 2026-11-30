@@ -43,6 +43,9 @@ for (;;) {
     if (!o.location) continue;
     const [lat, lng] = o.location.split(",").map(Number);
     const t = o.taxon || {};
+    // 写真は CC ライセンス（license_code あり）のものだけ使う。null は「全権利保持」なので表示しない
+    const p = (o.photos || []).find((x) => x.license_code && !x.hidden);
+    const anyPhoto = (o.photos || []).length > 0;
     obs.push({
       id: o.id,
       lat, lng,
@@ -51,13 +54,22 @@ for (;;) {
       sci: t.name || "",
       iconic: t.iconic_taxon_name || "Unknown",
       date: o.observed_on || "",
-      photo: o.photos?.[0]?.url?.replace("square", "small") || null,
+      photo: p ? p.url.replace("square", "small") : null,
+      photoCredit: p ? p.attribution : null,        // 例: "(c) 名前, some rights reserved (CC BY-NC)"
+      photoRestricted: !p && anyPhoto,              // 写真はあるが使えないライセンス
       user: o.user?.login || "",
       grade: o.quality_grade,
     });
   }
   console.log("observations", obs.length, "/", d.total_results);
   await sleep(1100); // API への負荷を抑える（1秒1リクエスト程度）
+}
+
+// --obs-only: 観察記録だけ更新して終わる（地図・標高の取り直しは数分かかるため）
+if (process.argv.includes("--obs-only")) {
+  await writeFile(new URL("observations.json", OUT), JSON.stringify({ fetched: new Date().toISOString(), bbox, observations: obs }));
+  console.log("observations.json を更新しました（--obs-only）");
+  process.exit(0);
 }
 
 // ---------- 3. OpenStreetMap ----------

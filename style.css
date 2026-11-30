@@ -31,6 +31,8 @@ canvas#scene { display: block; }
 #detail { position: fixed; right: 12px; bottom: 40px; width: 300px; background: #fbfaf5; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.3); z-index: 10; }
 #detail img { width: 100%; height: 220px; object-fit: cover; display: block; background: #ddd; }
 #detail .d-body { padding: 10px 14px 14px; }
+#d-credit { margin: 0; padding: 3px 14px 0; font-size: 10px; color: #777; }
+#d-credit:empty { display: none; }
 #detail h2 { margin: 0; font-size: 18px; }
 #d-sci { margin: 2px 0 6px; font-style: italic; color: #666; font-size: 13px; }
 #d-meta { margin: 0 0 8px; font-size: 12px; color: #444; }
