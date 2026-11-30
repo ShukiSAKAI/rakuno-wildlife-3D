@@ -10,6 +10,11 @@ function audio() {
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
+// 録画用: 音の部品（AudioContext と、すべての音が通る出口）を渡す。BGM やナレーションを同じ経路で鳴らすため
+export function getAudio() {
+  audio();
+  return { ctx, out };
+}
 // 録画用: 効果音を MediaStream としても取り出す
 export function captureAudioStream() {
   audio();

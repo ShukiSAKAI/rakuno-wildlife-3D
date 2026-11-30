@@ -876,7 +876,10 @@ let flapping = false, flyPitch = 0, flyBank = 0;
 
 // ---- 自動遊覧飛行 ----
 // 高度 100m まで上がり、大学の建物の上を順番にゆっくり巡る。巡る順は、敷地の中心から見た向きの順（ぐるっと一周）
-const TOUR_ALT = 100, TOUR_SPEED = 12, TOUR_TURN = 0.35; // 高さ (m)、速さ (m/s)、曲がる速さ (rad/s)
+const TOUR_ALT = 100, TOUR_SPEED = 12, TOUR_TURN = 0.6; // 高さ (m)、速さ (m/s)、曲がる速さ (rad/s)
+// 次の建物まで TOUR_ARRIVE (m) 以内に来たら、その次へ向かう。旋回の半径（速さ÷曲がる速さ = 20m）より十分大きくして、
+// 建物のまわりを回り続けないようにする
+const TOUR_ARRIVE = 60;
 const tourStops = (() => {
   const named = buildingFootprints.filter((f) => f.name && f.campus);
   if (!named.length) return [];
@@ -921,7 +924,7 @@ function flyStep(dt) {
     // 次の建物へ向きを少しずつ変え、高度 100m を保つ
     const f = tourStops[tour.i];
     const dx = f.cx - player.x, dz = f.cz - player.z;
-    if (Math.hypot(dx, dz) < 40) { showToast(`${f.name} の上空`); tour.i = (tour.i + 1) % tourStops.length; }
+    if (Math.hypot(dx, dz) < TOUR_ARRIVE) { showToast(`${f.name} の上空`); tour.i = (tour.i + 1) % tourStops.length; }
     let d = Math.atan2(-dx, -dz) - tour.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     tour.yaw += Math.max(-TOUR_TURN * dt, Math.min(TOUR_TURN * dt, d));
@@ -983,6 +986,7 @@ function flyStep(dt) {
 const hintEl = document.getElementById("hint");
 const rideBtn = document.getElementById("t-ride");
 const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3(), seatLocal = new THREE.Vector3();
+const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカメラの向き（なめらかに追う）
 let elapsed = 0;
 
 function tick() {
@@ -1125,6 +1129,13 @@ function tick() {
     const v = VIEWS[viewMode];
     camTarget.set(player.x, footY + (riding ? riding.mesh.userData.saddleY + 0.9 : 1.5), player.z);
     camDir.set(0, 0, -1).applyQuaternion(head.quaternion);
+    if (flying()) {
+      // 飛んでいるときは、機首を上げてもカメラがワシの下に回り込まないよう、いつも少し上から見下ろす。
+      // 向きの急な変化は、なめらかに追う（画面が大きく揺れないように）
+      const y = yawOf(), p = Math.min(euler.setFromQuaternion(head.quaternion).x, -0.2);
+      flyCamDir.lerp(new THREE.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)), Math.min(1, dt * 3)).normalize();
+      camDir.copy(flyCamDir);
+    } else flyCamDir.copy(camDir);
     // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
     const full = v.dist * zoom;
     let d = 0.5;
@@ -1169,6 +1180,7 @@ if (new URLSearchParams(location.search).has("debug"))
     setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
     get followers() { return followers; }, get visibleObs() { return visibleObs; }, get viewMode() { return viewMode; },
+    critters, tourStops, // 呼び寄せる動物と、自動遊覧で巡る建物（録画の台本で中身を入れ替える）
     onFrame: null, // 毎フレームの描画のあとに呼ぶ（録画用）
   };
 
