@@ -9,6 +9,8 @@ const EYE = 1.6;              // 目の高さ (m)
 const WALK = 4.5, RUN = 12;   // 速さ (m/s)
 const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
 const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
+const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
+const PASS_H = 2.2;           // 建物の下がこの高さ以上あいていれば通れる (m)
 
 const GROUPS = {
   Plantae: ["植物", "#3f9b4a"],
@@ -162,14 +164,18 @@ for (const b of osm.buildings) {
   const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
   if (pts.length < 4) continue;
   const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const h = b.height || DEFAULT_BUILDING_H;
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+  // 屋根だけの建物（ひさし・車寄せ）は高さ約3.5mの薄い板、渡り廊下などは minHeight の高さから上だけを描く
+  const roofOnly = b.kind === "roof";
+  const h = b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
+  const minH = roofOnly ? Math.max(b.minHeight || 0, h - 0.4) : Math.min(b.minHeight || 0, h - 0.5);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 0.5), bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
   let base = Infinity;
   for (const [x, z] of pts) base = Math.min(base, heightAt(x, z));
-  geo.translate(0, base - 0.5, 0);
+  geo.translate(0, minH ? base + minH : base - 0.5, 0);
   const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
   const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name };
+  fp.solid = minH < PASS_H; // 下を人が通れる高さがあれば、ぶつからない
   fp.cx = (fp.minX + fp.maxX) / 2; fp.cz = (fp.minZ + fp.maxZ) / 2;
   fp.campus = inCampus(fp.cx, fp.cz);
   buildingFootprints.push(fp);
@@ -196,7 +202,7 @@ buildingGeos.forEach((g) => g.dispose());
 // 当たり判定用に 50m 四方の区画へ振り分け
 const CELL = 50, cells = new Map();
 const cellKey = (i, j) => i * 100000 + j;
-for (const f of buildingFootprints)
+for (const f of buildingFootprints.filter((f) => f.solid))
   for (let i = Math.floor(f.minX / CELL); i <= Math.floor(f.maxX / CELL); i++)
     for (let j = Math.floor(f.minZ / CELL); j <= Math.floor(f.maxZ / CELL); j++) {
       const k = cellKey(i, j);
@@ -365,6 +371,13 @@ if (insideBuilding(player.x, player.z)) player.z += 15;
 player.y = heightAt(player.x, player.z) + EYE;
 camera.position.copy(player);
 camera.lookAt(startB.cx, player.y + 3, startB.cz);
+// ?at=緯度,経度 でその場所から始める（場所を指して確認・共有するため）
+const at = new URLSearchParams(location.search).get("at")?.split(",").map(Number);
+if (at?.length === 2 && at.every(Number.isFinite)) {
+  const [ax, az] = toXZ(at[1], at[0]);
+  player.set(ax, heightAt(ax, az) + EYE, az);
+  camera.position.copy(player);
+}
 
 const keys = {};
 let vy = 0, birdView = false;

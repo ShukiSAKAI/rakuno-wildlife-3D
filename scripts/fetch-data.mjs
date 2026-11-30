@@ -160,7 +160,10 @@ for (const el of osm.elements) {
     if (tags.building) {
       const lv = parseFloat(tags["building:levels"]);
       const h = parseFloat(tags.height);
-      features.buildings.push({ pts, name: tags.name || "", height: h || (lv ? lv * 3.5 : null), kind: tags.building });
+      // 渡り廊下などの「宙に浮いた部分」: building:min_level（何階分あいているか）や min_height (m)
+      const minLv = parseFloat(tags["building:min_level"]);
+      const minH = parseFloat(tags.min_height) || (minLv ? minLv * 3.5 : 0);
+      features.buildings.push({ pts, name: tags.name || "", height: h || (lv ? lv * 3.5 : null), minHeight: minH || 0, kind: tags.building });
     } else if (tags.highway) features.roads.push({ pts, kind: tags.highway, name: tags.name || "" });
     else if (tags.waterway) features.waterways.push({ pts });
     else if (tags.natural === "water") features.water.push({ pts });
