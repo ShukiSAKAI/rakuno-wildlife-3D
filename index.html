@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
@@ -17,7 +17,13 @@
     <div class="card">
       <h1>酪農学園大学 いきもの散歩</h1>
       <p class="sub">キャンパスを歩いて、iNaturalist に記録された生き物を探そう（デモ版）</p>
-      <ul class="keys">
+      <ul class="keys touch-only">
+        <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
+        <li><b>画面をなぞる</b>：見回す</li>
+        <li><b>目印をタップ</b>：生き物の詳細</li>
+        <li><b>右下のボタン</b>：近くの生き物／ジャンプ／上空から見る</li>
+      </ul>
+      <ul class="keys pc-only">
         <li><b>W A S D</b> / 矢印キー：歩く</li>
         <li><b>マウス</b>：見回す</li>
         <li><b>Shift</b>：走る　<b>Space</b>：ジャンプ</li>
@@ -36,6 +42,15 @@
     <div id="here"></div>
   </div>
   <div id="crosshair"></div>
+
+  <!-- タッチ操作（スマホ・タブレットのときだけ表示） -->
+  <div id="stick" class="touch-only"><div id="knob"></div></div>
+  <div id="t-buttons" class="touch-only">
+    <button id="t-info" aria-label="近くの生き物の詳細">ⓘ</button>
+    <button id="t-jump" aria-label="ジャンプ">⤒</button>
+    <button id="t-bird" aria-label="上空から見る／歩くに戻る">🗺</button>
+  </div>
+  <button id="t-pause" class="touch-only" aria-label="一時停止">⏸</button>
   <canvas id="minimap" width="200" height="200"></canvas>
 
   <div id="detail" hidden>

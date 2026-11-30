@@ -339,12 +339,22 @@ function drawMinimap(x, z, yaw) {
 // ---------------------------------------------------------------
 // 操作
 // ---------------------------------------------------------------
+// スマホ・タブレット（指で操作する端末）はタッチ操作にする。PC でも URL に ?touch=1 を付ければ試せる
+const TOUCH = matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
+document.body.classList.toggle("touch", TOUCH);
+
 const controls = new PointerLockControls(camera, document.body);
 const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
-playBtn.onclick = () => controls.lock();
+let touchPlaying = false;
+function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
+playBtn.onclick = () => {
+  if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
+  else controls.lock();
+};
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
-controls.addEventListener("unlock", () => { if (!birdView) { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; } });
+controls.addEventListener("unlock", () => { if (!birdView) pause(); });
+const isActive = () => controls.isLocked || birdView || touchPlaying;
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
 const named = buildingFootprints.filter((f) => f.name && f.campus);
@@ -358,23 +368,94 @@ camera.lookAt(startB.cx, player.y + 3, startB.cz);
 
 const keys = {};
 let vy = 0, birdView = false;
+function jump() { if (Math.abs(player.y - (heightAt(player.x, player.z) + EYE)) < 0.05) vy = 5; }
+function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
+// 上空モードではカメラ姿勢を保つため、通常視点に戻るとき向きを元に戻す
+let savedQuat = null;
+function toggleBirdView() {
+  if (!birdView) savedQuat = camera.quaternion.clone();
+  else if (savedQuat) camera.quaternion.copy(savedQuat);
+  birdView = !birdView;
+}
 addEventListener("keydown", (e) => {
   keys[e.code] = true;
-  if (e.code === "Space" && Math.abs(player.y - (heightAt(player.x, player.z) + EYE)) < 0.05) vy = 5;
-  if (e.code === "KeyF") nearestObs[0] && showDetail(nearestObs[0].o);
-  if (e.code === "KeyM") birdView = !birdView;
+  if (e.code === "Space") jump();
+  if (e.code === "KeyF") showNearest();
+  if (e.code === "KeyM") toggleBirdView();
 });
 addEventListener("keyup", (e) => (keys[e.code] = false));
+
+// ---- タッチ操作 ----
+// 左下のスティックで歩く、画面のほかの所をなぞって見回す、軽くタップした目印の詳細を出す
+const stick = { x: 0, y: 0, id: null };
+const look = { id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0 };
+const euler = new THREE.Euler(0, 0, 0, "YXZ");
+if (TOUCH) {
+  const stickEl = document.getElementById("stick");
+  const knob = document.getElementById("knob");
+  const R = 50; // スティックが動ける半径 (px)
+  const moveStick = (e) => {
+    const r = stickEl.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > R) { dx *= R / len; dy *= R / len; }
+    stick.x = dx / R; stick.y = dy / R;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+  // 指が部品の外に出ても追い続ける（使えない環境では無視して続ける）
+  const capture = (el, id) => { try { el.setPointerCapture(id); } catch {} };
+  stickEl.addEventListener("pointerdown", (e) => { stick.id = e.pointerId; capture(stickEl, e.pointerId); moveStick(e); });
+  stickEl.addEventListener("pointermove", (e) => e.pointerId === stick.id && moveStick(e));
+  const releaseStick = (e) => {
+    if (e.pointerId !== stick.id) return;
+    stick.id = null; stick.x = stick.y = 0; knob.style.transform = "";
+  };
+  stickEl.addEventListener("pointerup", releaseStick);
+  stickEl.addEventListener("pointercancel", releaseStick);
+
+  const canvas = renderer.domElement;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (look.id !== null) return;
+    look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
+    capture(canvas, e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== look.id || birdView) return;
+    const k = 0.005; // 1px あたりの回転 (rad)
+    euler.setFromQuaternion(camera.quaternion);
+    euler.y -= (e.clientX - look.x) * k;
+    euler.x = Math.max(-1.4, Math.min(1.4, euler.x - (e.clientY - look.y) * k));
+    camera.quaternion.setFromEuler(euler);
+    look.x = e.clientX; look.y = e.clientY;
+  });
+  const endLook = (e) => {
+    if (e.pointerId !== look.id) return;
+    look.id = null;
+    const tap = performance.now() - look.t < 300 && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 10;
+    if (tap && e.type === "pointerup") pickAt(e.clientX, e.clientY);
+  };
+  canvas.addEventListener("pointerup", endLook);
+  canvas.addEventListener("pointercancel", endLook);
+
+  document.getElementById("t-info").onclick = showNearest;
+  document.getElementById("t-jump").onclick = jump;
+  document.getElementById("t-bird").onclick = toggleBirdView;
+  document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
+}
 
 // 画面中央の目印をクリックで詳細
 const ray = new THREE.Raycaster();
 addEventListener("mousedown", () => {
   if (!controls.isLocked) return;
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
-  ray.far = 80;
+  pickAt(innerWidth / 2, innerHeight / 2);
+});
+// 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央
+function pickAt(px, py) {
+  ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
+  ray.far = birdView ? 400 : 80;
   const hit = ray.intersectObject(balls)[0];
   if (hit) showDetail(visibleObs[hit.instanceId]);
-});
+}
 
 // 詳細パネル
 const detail = document.getElementById("detail");
@@ -410,7 +491,7 @@ function updateHud() {
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
   nearbyEl.innerHTML = nearestObs.length
-    ? `<h3>近くの生き物（F で詳細）</h3><ol>${nearestObs
+    ? `<h3>近くの生き物（${TOUCH ? "ⓘ" : "F"} で詳細）</h3><ol>${nearestObs
         .map((e, i) => `<li class="${i ? "" : "first"}"><span style="color:${GROUPS[e.o.group][1]}">●</span> ${e.o.name} <small>${Math.round(e.d)}m</small></li>`)
         .join("")}</ol>`
     : "";
@@ -423,12 +504,18 @@ function updateHud() {
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (controls.isLocked || birdView) {
-    const speed = keys.ShiftLeft || keys.ShiftRight ? RUN : WALK;
+  if (isActive()) {
+    let speed = keys.ShiftLeft || keys.ShiftRight ? RUN : WALK;
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
     right.crossVectors(fwd, camera.up);
-    const mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    const mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    // スティック: 倒した量で速さが変わり、いちばん端まで倒すと走る
+    const sMag = Math.min(1, Math.hypot(stick.x, stick.y));
+    if (sMag > 0.15) {
+      mx = stick.x; mz = -stick.y;
+      speed = sMag > 0.95 ? RUN : WALK * sMag;
+    }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
       step.normalize().multiplyScalar(speed * dt);
@@ -459,14 +546,6 @@ function tick() {
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
-
-// 上空モードではカメラ姿勢を保つため、通常視点に戻るとき向きを水平に戻す
-let savedQuat = null;
-addEventListener("keydown", (e) => {
-  if (e.code !== "KeyM") return;
-  if (birdView) savedQuat = camera.quaternion.clone();
-  else if (savedQuat) camera.quaternion.copy(savedQuat);
-});
 
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();

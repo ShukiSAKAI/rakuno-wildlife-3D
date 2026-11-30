@@ -39,5 +39,41 @@ canvas#scene { display: block; }
 #d-link { font-size: 13px; color: #2d6a9f; }
 #close { position: absolute; right: 8px; top: 8px; border: 0; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; cursor: pointer; }
 
+/* ---------- タッチ操作（body.touch のとき） ---------- */
+.touch-only { display: none; }
+body.touch .touch-only { display: block; }
+body.touch .pc-only, body.touch #crosshair { display: none; }
+body.touch canvas#scene { touch-action: none; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+#stick { position: fixed; left: calc(20px + env(safe-area-inset-left)); bottom: calc(44px + env(safe-area-inset-bottom));
+  width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.25); border: 2px solid rgba(255,255,255,.6);
+  z-index: 6; touch-action: none; }
+#knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%;
+  background: rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.3); pointer-events: none; }
+body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: 56px 56px; gap: 10px; z-index: 6; }
+#t-buttons button, #t-pause { width: 56px; height: 56px; border: 0; border-radius: 50%; font-size: 24px;
+  background: rgba(255,255,255,.85); color: #2d5a3a; box-shadow: 0 2px 8px rgba(0,0,0,.25); touch-action: manipulation; }
+#t-info { grid-column: 1 / 3; justify-self: center; }
+#t-pause { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: 222px; width: 44px; height: 44px; font-size: 18px; z-index: 6; }
+
+/* 小さい画面: 情報を詰め、詳細パネルは下から出す */
+@media (max-width: 700px) {
+  #hud { top: calc(8px + env(safe-area-inset-top)); left: 8px; gap: 6px; }
+  #filters { flex-wrap: nowrap; overflow-x: auto; max-width: calc(100vw - 130px); pointer-events: auto; touch-action: pan-x; }
+  #filters { scrollbar-width: none; }
+  #filters::-webkit-scrollbar { display: none; }
+  #filters button { flex: none; }
+  #nearby { min-width: 0; max-width: 60vw; font-size: 12px; padding: 6px 10px; }
+  #nearby li:nth-child(n+4) { display: none; }
+  #minimap { width: 110px; height: 110px; right: 8px; top: calc(8px + env(safe-area-inset-top)); }
+  #t-pause { top: calc(126px + env(safe-area-inset-top)); right: 8px; }
+  #detail { left: 8px; right: 8px; width: auto; bottom: 8px; max-height: 70vh; overflow-y: auto; z-index: 15; }
+  #detail img { height: 180px; }
+  #close { width: 36px; height: 36px; }
+  #credits { font-size: 9px; }
+}
+
 #credits { position: fixed; left: 0; right: 0; bottom: 0; font-size: 11px; padding: 4px 10px; background: rgba(255,255,255,.75); z-index: 5; }
 #credits a { color: #2d5a3a; }
