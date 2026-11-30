@@ -1,0 +1,59 @@
+// 効果音。録音は使わず、ブラウザの Web Audio で音を合成する。
+// ブラウザは、ユーザーがキーやボタンを押したあとでないと音を出さないので、呼び出しは操作の中から行う。
+let ctx = null;
+function audio() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+
+// 音量の山（立ち上がり → 保つ → 消える）
+function envelope(g, t0, attack, hold, release, peak) {
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+  g.gain.setValueAtTime(peak, t0 + attack + hold);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + hold + release);
+}
+
+// 指笛「ピューイ」: 高い音が上がって、少し下がる
+export function playWhistle() {
+  const a = audio(), t = a.currentTime + 0.02;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(1500, t);
+  o.frequency.exponentialRampToValueAtTime(2700, t + 0.28);
+  o.frequency.setValueAtTime(2700, t + 0.34);
+  o.frequency.exponentialRampToValueAtTime(2300, t + 0.62);
+  // 息のゆらぎ（小さなビブラート）
+  const lfo = a.createOscillator(), lg = a.createGain();
+  lfo.frequency.value = 9; lg.gain.value = 25;
+  lfo.connect(lg).connect(o.frequency);
+  envelope(g, t, 0.04, 0.5, 0.12, 0.25);
+  o.connect(g).connect(a.destination);
+  o.start(t); lfo.start(t);
+  o.stop(t + 0.75); lfo.stop(t + 0.75);
+}
+
+// キツネを呼ぶ声「るーるるるる」: 口を閉じたハミングに近い音で、最初を長く、あとを短く刻む
+export function playRururu() {
+  const a = audio();
+  let t = a.currentTime + 0.03;
+  const syllables = [[0.55, 1], [0.16, 0.97], [0.16, 0.97], [0.16, 0.95], [0.38, 0.9]];
+  const base = 320; // 声の高さ (Hz)
+  for (const [len, k] of syllables) {
+    const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(base * k, t);
+    o.frequency.linearRampToValueAtTime(base * k * 0.985, t + len);
+    // 「る」らしく、こもった響きにする
+    f.type = "bandpass"; f.frequency.value = 650; f.Q.value = 1.4;
+    const lfo = a.createOscillator(), lg = a.createGain();
+    lfo.frequency.value = 6; lg.gain.value = 4;
+    lfo.connect(lg).connect(o.frequency);
+    envelope(g, t, 0.03, len - 0.06, 0.06, 0.5);
+    o.connect(f).connect(g).connect(a.destination);
+    o.start(t); lfo.start(t);
+    o.stop(t + len + 0.05); lfo.stop(t + len + 0.05);
+    t += len + 0.04;
+  }
+}

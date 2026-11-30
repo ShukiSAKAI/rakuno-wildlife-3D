@@ -104,7 +104,7 @@ export function makeCow(seed = 1) {
   const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), black);
   tuft.position.y = -0.86; tuft.scale.y = 1.6;
   tail.add(tailRod, tuft);
-  tail.rotation.x = 0.15;
+  tail.rotation.x = -0.15;
   cow.add(tail);
 
   // phase: 歩いた量で進む角度、amp: 脚の振り幅（0 で止まる）、t: 経過時間（尾と頭をゆらす）
@@ -115,7 +115,225 @@ export function makeCow(seed = 1) {
     head.rotation.x = amp > 0.05 ? Math.sin(phase * 2) * 0.05 : 0.08 + Math.sin(t * 0.6 + seed) * 0.08;
   };
   cow.userData.saddleY = 1.42; // 背中の高さ（人が座る位置）
+  cow.userData.halfWidth = 0.4; // 胴の半分の幅（またがる脚の開き方を決める）
   return cow;
+}
+
+// ---------------------------------------------------------------
+// 四つ足の動物の組み立て役。o の数値はメートル。正面は -Z
+// ---------------------------------------------------------------
+function makeQuadruped(o) {
+  const a = new THREE.Group();
+  const fur = lambert(o.color), legMat = lambert(o.legColor || o.color), footMat = lambert(o.footColor || "#2a2420");
+  const dark = lambert("#151515");
+  const sx = o.sx ?? 1, sy = o.sy ?? 1;
+
+  // 胴
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(o.r, o.len, 6, 12), fur);
+  body.rotation.x = Math.PI / 2;
+  body.scale.set(sx, 1, sy);
+  body.position.y = o.bodyY;
+  a.add(body);
+  const front = -(o.len / 2 + o.r * 0.6), rear = o.len / 2 + o.r * 0.7;
+
+  // 脚
+  const hipY = o.bodyY - o.r * sy * 0.45;
+  const legs = [];
+  for (const [x, z] of [[-o.legX, -o.legZ], [o.legX, -o.legZ], [-o.legX, o.legZ2 ?? o.legZ], [o.legX, o.legZ2 ?? o.legZ]]) {
+    const leg = new THREE.Group();
+    leg.position.set(x, hipY, z);
+    const L = hipY - o.legR * 0.6;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(o.legR, o.legR * 0.8, L, 7), legMat);
+    shin.position.y = -L / 2;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(o.legR * 0.85, o.legR * 0.95, o.legR * 1.2, 7), footMat);
+    foot.position.y = -L - o.legR * 0.1;
+    leg.add(shin, foot);
+    a.add(leg); legs.push(leg);
+  }
+
+  // 首（胴の前の上から頭まで、円柱を斜めに渡す）
+  const headPos = new THREE.Vector3(0, o.headY, o.headZ);
+  const neckFrom = new THREE.Vector3(0, o.bodyY + o.r * sy * 0.3, front * 0.85);
+  const neckVec = headPos.clone().sub(neckFrom);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(o.neckR * 0.8, o.neckR, neckVec.length(), 8), lambert(o.neckColor || o.color));
+  neck.position.copy(neckFrom).addScaledVector(neckVec, 0.5);
+  neck.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), neckVec.clone().normalize());
+  a.add(neck);
+
+  // 頭（頭の箱・鼻先・鼻・目・耳）
+  const head = new THREE.Group();
+  head.position.copy(headPos);
+  head.rotation.x = -(o.headTilt || 0); // headTilt が正なら鼻先を下げる
+  const [hw, hh, hd] = o.head;
+  head.add(box(hw, hh, hd, fur, 0, 0, -hd * 0.25));
+  const [nw, nh, nd] = o.snout;
+  const snoutZ = -hd * 0.75 - nd / 2 + 0.01;
+  head.add(box(nw, nh, nd, lambert(o.snoutColor || o.color), 0, -hh * 0.18, snoutZ));
+  head.add(box(nw * 0.55, nh * 0.35, 0.02, dark, 0, -hh * 0.1, snoutZ - nd / 2));
+  for (const s of [-1, 1]) {
+    head.add(box(hw * 0.12, hw * 0.12, hw * 0.12, dark, s * hw * 0.42, hh * 0.18, -hd * 0.55));
+    let ear;
+    if (o.ears === "round") {
+      ear = new THREE.Mesh(new THREE.SphereGeometry(o.earSize, 8, 6), lambert(o.earColor || o.color));
+      ear.scale.z = 0.5;
+    } else {
+      ear = new THREE.Mesh(new THREE.ConeGeometry(o.earSize * 0.5, o.earSize * 1.6, 5), lambert(o.earColor || o.color));
+      ear.rotation.z = s * -0.35;
+    }
+    ear.position.set(s * hw * 0.36, hh * 0.5 + o.earSize * 0.4, -hd * 0.1);
+    head.add(ear);
+  }
+  a.add(head);
+
+  // 尾（付け根で回す。tailAngle: 0 で真下、π/2 で真後ろ、π 近くで上向き）
+  const tail = new THREE.Group();
+  tail.position.set(0, o.bodyY + o.r * sy * 0.4, rear);
+  const tl = o.tailLen;
+  const rod = o.bushy
+    ? new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), lambert(o.tailColor || o.color))
+    : new THREE.Mesh(new THREE.CylinderGeometry(o.tailR, o.tailR * 0.7, tl, 6), lambert(o.tailColor || o.color));
+  if (o.bushy) rod.scale.set(o.tailR, tl / 2, o.tailR);
+  rod.position.y = -tl / 2;
+  tail.add(rod);
+  if (o.tailTip) {
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(o.tailR * 0.75, 8, 6), lambert(o.tailTip));
+    tip.position.y = -tl * 0.92;
+    tail.add(tip);
+  }
+  tail.rotation.x = -(o.tailAngle ?? 0.3);
+  a.add(tail);
+
+  if (o.extras) o.extras(a, { head, body, hw, hh, hd, front, rear, mats: { fur, dark } });
+
+  const seed = Math.random() * 10;
+  const baseTail = tail.rotation.x;
+  a.userData.animate = (phase, amp, t) => {
+    legs[0].rotation.x = legs[3].rotation.x = Math.sin(phase) * amp;
+    legs[1].rotation.x = legs[2].rotation.x = -Math.sin(phase) * amp;
+    tail.rotation.z = Math.sin(t * 2.1 + seed) * 0.2;
+    tail.rotation.x = baseTail + (amp > 0.05 ? Math.sin(phase * 2) * 0.1 : 0);
+    head.rotation.x = -(o.headTilt || 0) + (amp > 0.05 ? Math.sin(phase * 2) * 0.05 : Math.sin(t * 0.7 + seed) * 0.05);
+  };
+  a.userData.saddleY = o.bodyY + o.r * sy;
+  a.userData.halfWidth = o.r * sx;
+  return a;
+}
+
+// 馬（体高 約1.6m。鹿毛＝茶色の体に黒いたてがみと尾）
+export function makeHorse() {
+  return makeQuadruped({
+    color: "#7a4a2a", legColor: "#4a2c19", footColor: "#1e1e1e",
+    r: 0.36, len: 1.25, sy: 1.08, bodyY: 1.25, legX: 0.19, legZ: 0.62, legR: 0.07,
+    neckR: 0.2, headY: 1.95, headZ: -1.25, headTilt: 0.55,
+    head: [0.24, 0.28, 0.42], snout: [0.2, 0.2, 0.24], snoutColor: "#5e3820",
+    ears: "point", earSize: 0.09,
+    tailLen: 0.85, tailR: 0.07, tailColor: "#1e1a18", tailAngle: 0.35,
+    extras: (a, { mats }) => {
+      // たてがみ（首の上に沿った黒い板）
+      const mane = box(0.07, 0.75, 0.16, lambert("#1e1a18"), 0, 1.72, -0.98);
+      mane.rotation.x = -0.75;
+      a.add(mane);
+    },
+  });
+}
+
+// ヒグマ（四つ足で肩の高さ 約1.2m。肩の盛り上がりが目印）
+export function makeBear() {
+  return makeQuadruped({
+    color: "#4b3221", legColor: "#3a261a", footColor: "#241710",
+    r: 0.52, len: 0.85, sx: 1.05, sy: 0.95, bodyY: 0.95, legX: 0.3, legZ: 0.42, legR: 0.15,
+    neckR: 0.32, headY: 1.02, headZ: -1.08, headTilt: 0.1,
+    head: [0.46, 0.4, 0.42], snout: [0.24, 0.2, 0.2], snoutColor: "#6b4a33",
+    ears: "round", earSize: 0.09,
+    tailLen: 0.12, tailR: 0.07, tailAngle: 1.2,
+    extras: (a) => {
+      const hump = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), lambert("#553a27"));
+      hump.position.set(0, 1.32, -0.42); hump.scale.set(1.1, 0.7, 1);
+      a.add(hump);
+    },
+  });
+}
+
+// エゾシカ（オス。体高 約1.2m。おしりの白い毛と、枝分かれした角）
+export function makeDeer() {
+  return makeQuadruped({
+    color: "#7b5f45", legColor: "#6a513b", footColor: "#1e1a16",
+    r: 0.3, len: 0.95, sy: 1.05, bodyY: 1.15, legX: 0.15, legZ: 0.5, legR: 0.045,
+    neckR: 0.13, headY: 1.75, headZ: -0.98, headTilt: 0.35,
+    head: [0.18, 0.2, 0.32], snout: [0.12, 0.12, 0.16], snoutColor: "#4e3b2b",
+    ears: "point", earSize: 0.1,
+    tailLen: 0.14, tailR: 0.05, tailColor: "#f2efe8", tailAngle: 0.5,
+    extras: (a, { head, hh }) => {
+      // おしりの白い毛
+      const rump = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert("#f2efe8"));
+      rump.rotation.x = Math.PI / 2; rump.position.set(0, 1.2, 0.72); rump.scale.set(1, 0.5, 1);
+      a.add(rump);
+      // 角: 左右に1本ずつ太い幹、それぞれに枝を3本
+      const antler = lambert("#d9c7a0");
+      const stick = (len, r) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r, len, 5), antler); m.geometry.translate(0, len / 2, 0); return m; };
+      for (const s of [-1, 1]) {
+        const beam = new THREE.Group();
+        beam.position.set(s * 0.06, hh * 0.5, -0.02);
+        beam.rotation.set(0.5, 0, s * -0.45);
+        beam.add(stick(0.62, 0.025));
+        for (const [y, tilt] of [[0.12, -0.9], [0.3, -0.8], [0.5, 0.7]]) {
+          const tine = stick(0.2, 0.015);
+          tine.position.y = y; tine.rotation.x = tilt;
+          beam.add(tine);
+        }
+        head.add(beam);
+      }
+    },
+  });
+}
+
+// キタキツネ（体長 約0.6m。赤茶色の体に黒い脚、先の白いふさふさの尾）
+export function makeFox() {
+  return makeQuadruped({
+    color: "#c8692a", legColor: "#2a2420", footColor: "#1c1814",
+    r: 0.12, len: 0.34, bodyY: 0.38, legX: 0.07, legZ: 0.17, legR: 0.024,
+    neckR: 0.07, headY: 0.5, headZ: -0.33, headTilt: 0.05,
+    head: [0.14, 0.12, 0.14], snout: [0.06, 0.05, 0.12],
+    ears: "point", earSize: 0.06, earColor: "#3a2a20",
+    tailLen: 0.42, tailR: 0.08, bushy: true, tailTip: "#f4f1ea", tailAngle: 1.25,
+    extras: (a) => {
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), lambert("#f4f1ea"));
+      chest.position.set(0, 0.36, -0.3); chest.scale.set(0.9, 1, 0.6);
+      a.add(chest);
+    },
+  });
+}
+
+// エゾタヌキ（体長 約0.55m。冬毛でまるい体、目のまわりの黒い模様）
+export function makeTanuki() {
+  return makeQuadruped({
+    color: "#7f6d56", legColor: "#2b241d", footColor: "#1c1814",
+    r: 0.17, len: 0.26, sx: 1.15, sy: 1.05, bodyY: 0.34, legX: 0.09, legZ: 0.14, legR: 0.03,
+    neckR: 0.11, headY: 0.43, headZ: -0.33, headTilt: 0,
+    head: [0.18, 0.15, 0.15], snout: [0.07, 0.06, 0.08], snoutColor: "#cbbfa8",
+    ears: "round", earSize: 0.035, earColor: "#2b241d",
+    tailLen: 0.22, tailR: 0.07, bushy: true, tailTip: "#2b241d", tailAngle: 0.6,
+    extras: (a, { head, hw, hh, hd }) => {
+      head.add(box(hw * 1.02, hh * 0.28, 0.02, lambert("#1d1915"), 0, hh * 0.1, -hd * 0.76)); // 目のまわりの黒い帯
+    },
+  });
+}
+
+// エゾリス（体長 約0.25m。冬毛の灰褐色、大きく立てた尾と耳の房毛）
+export function makeSquirrel() {
+  return makeQuadruped({
+    color: "#6a594b", legColor: "#5a4a3d", footColor: "#3a2f27",
+    r: 0.055, len: 0.09, bodyY: 0.12, legX: 0.04, legZ: 0.05, legR: 0.012,
+    neckR: 0.03, headY: 0.18, headZ: -0.11, headTilt: -0.1,
+    head: [0.065, 0.06, 0.07], snout: [0.03, 0.03, 0.03],
+    ears: "point", earSize: 0.022, earColor: "#3a2f27",
+    tailLen: 0.24, tailR: 0.05, bushy: true, tailAngle: 2.7,
+    extras: (a) => {
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), lambert("#efe9df"));
+      belly.position.set(0, 0.1, -0.06); belly.scale.set(0.8, 1, 0.6);
+      a.add(belly);
+    },
+  });
 }
 
 // ---------------------------------------------------------------
@@ -156,11 +374,13 @@ export function makePerson() {
   crown.position.y = 1.7;
   p.add(crown, box(0.2, 0.025, 0.14, cap, 0, 1.71, -0.17));       // 帽子とつば
 
-  // walk: 歩きの姿勢（phase・amp は牛と同じ意味）、ride: 牛にまたがる姿勢
-  p.userData.animate = (phase, amp, ride) => {
-    if (ride) {
-      legs.forEach((l, i) => { l.rotation.x = -1.1; l.rotation.z = (i ? 1 : -1) * 0.35; });
-      arms.forEach((a) => { a.rotation.x = -0.6; a.rotation.z = 0; });
+  // 歩きの姿勢（phase・amp は動物と同じ意味）。rideHalfWidth に乗る動物の胴の半分の幅を渡すと、またがる姿勢になる
+  p.userData.animate = (phase, amp, rideHalfWidth = 0) => {
+    if (rideHalfWidth) {
+      // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
+      const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.86));
+      legs.forEach((l, i) => { l.rotation.set(-0.35, 0, (i ? 1 : -1) * spread); });
+      arms.forEach((a, i) => { a.rotation.set(-0.75, 0, (i ? -1 : 1) * 0.18); });
       return;
     }
     legs.forEach((l, i) => { l.rotation.x = Math.sin(phase) * amp * (i ? -1 : 1); l.rotation.z = 0; });

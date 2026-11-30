@@ -21,17 +21,20 @@
         <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
         <li><b>画面をなぞる</b>：見回す</li>
         <li><b>目印をタップ</b>：生き物の詳細</li>
-        <li><b>右下のボタン</b>：ⓘ 近くの生き物／⤒ ジャンプ／🎥 視点の切り替え</li>
-        <li><b>🐄</b>：牛のそばで押すと乗る（もう一度で降りる）</li>
+        <li><b>右下のボタン</b>：ⓘ 近くの生き物／⤒ ジャンプ／🎥 視点の切り替え／🏃 走りっぱなし</li>
+        <li><b>🐄</b>：動物のそばで押すと乗る（もう一度で降りる）</li>
+        <li><b>画面下</b>：相棒にする動物（牛・馬・ヒグマ・エゾシカ）を選ぶ</li>
+        <li><b>🎵</b>：口笛で相棒を呼ぶ　<b>🦊</b>：「るーるるるる」で動物を呼び寄せる</li>
       </ul>
       <ul class="keys pc-only">
         <li><b>W A S D</b> / 矢印キー：歩く</li>
         <li><b>マウス</b>：見回す</li>
-        <li><b>Shift</b>：走る　<b>Space</b>：ジャンプ</li>
+        <li><b>Shift</b>：走る（すばやく2回で走りっぱなし）　<b>Space</b>：ジャンプ</li>
         <li><b>F</b>：近くの生き物の詳細</li>
         <li><b>V</b>：視点の切り替え（1人称→3人称→引き→上空）　<b>ホイール</b>：カメラの距離</li>
         <li><b>M</b>：上空から見る／もとの視点に戻る</li>
-        <li><b>E</b>：牛のそばで乗る／降りる</li>
+        <li><b>E</b>：動物のそばで乗る／降りる　<b>1〜4</b>：相棒を選ぶ（牛・馬・ヒグマ・エゾシカ）</li>
+        <li><b>Q</b>：口笛で相棒を呼ぶ　<b>R</b>：「るーるるるる」で動物を呼び寄せる（もう一度で解散）</li>
         <li><b>Esc</b>：一時停止</li>
       </ul>
       <button id="play">散歩をはじめる</button>
@@ -53,7 +56,11 @@
     <button id="t-ride" class="hidden-soft" aria-label="牛に乗る／降りる">🐄</button>
     <button id="t-jump" aria-label="ジャンプ">⤒</button>
     <button id="t-view" aria-label="視点を切り替える">🎥</button>
+    <button id="t-whistle" aria-label="口笛で相棒を呼ぶ">🎵</button>
+    <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）">🦊</button>
+    <button id="t-run" aria-label="走りっぱなし">🏃</button>
   </div>
+  <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
   <div id="hint"></div>
   <div id="toast" hidden></div>
   <button id="t-pause" class="touch-only" aria-label="一時停止">⏸</button>

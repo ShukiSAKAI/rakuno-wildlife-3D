@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCow, makePerson } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson } from "./models.js";
+import { playWhistle, playRururu } from "./sounds.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -12,9 +13,7 @@ const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
 const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
 const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
 const PASS_H = 2.2;           // 建物の下がこの高さ以上あいていれば通れる (m)
-const EYE_RIDE = 2.6;         // 牛に乗ったときの目の高さ (m)
-const RIDE_WALK = 5, RIDE_RUN = 14; // 牛に乗ったときの速さ (m/s)
-const RIDE_REACH = 4;         // この距離まで近づけば牛に乗れる (m)
+const RIDE_REACH = 4;         // この距離まで近づけば動物に乗れる (m)
 // 視点: 1人称 → 3人称（すぐ後ろ）→ 引き（離れて見下ろす）→ 上空
 const VIEWS = [
   { name: "1人称" },
@@ -454,11 +453,19 @@ const avatar = makePerson();
 scene.add(avatar);
 let bodyYaw = yawOf(), walkPhase = 0;
 
-const cows = [];
-function addCow(x, z, yaw) {
-  const mesh = makeCow(cows.length + 7);
+// 乗れる動物。相棒（buddy）は 1〜4 キーか画面下のボタンで種類を選べ、口笛で呼べる
+const MOUNT_TYPES = {
+  cow: { name: "牛", icon: "🐄", make: () => makeCow(7), walk: 5, run: 14 },
+  horse: { name: "馬", icon: "🐴", make: makeHorse, walk: 7, run: 22 },
+  bear: { name: "ヒグマ", icon: "🐻", make: makeBear, walk: 5, run: 16 },
+  deer: { name: "エゾシカ", icon: "🦌", make: makeDeer, walk: 6, run: 18 },
+};
+const MOUNT_KEYS = Object.keys(MOUNT_TYPES);
+const cows = []; // 乗れる動物すべて（相棒と、牛舎のそばの牛）
+function addCow(x, z, yaw, kind = "cow") {
+  const mesh = kind === "cow" ? makeCow(cows.length + 7) : MOUNT_TYPES[kind].make();
   scene.add(mesh);
-  const c = { mesh, x, z, yaw, phase: 0 };
+  const c = { kind, mesh, x, z, yaw, phase: 0, coming: false, stuck: 0 };
   cows.push(c);
   return c;
 }
@@ -472,13 +479,18 @@ for (const f of buildingFootprints.filter((f) => f.campus && (f.kind === "cowshe
   const s = freeSpotNear(f);
   if (s) addCow(s[0], s[1], Math.random() * Math.PI * 2);
 }
+// 相棒: スタート地点の近くに置く
+let buddy;
 {
   const y = yawOf(), f = flatFwd(y), r = flatRight(y);
   const x = player.x + f.x * 7 + r.x * 4, z = player.z + f.z * 7 + r.z * 4;
-  addCow(insideBuilding(x, z) ? player.x + r.x * 4 : x, insideBuilding(x, z) ? player.z + r.z * 4 : z, y + Math.PI / 2);
+  buddy = addCow(insideBuilding(x, z) ? player.x + r.x * 4 : x, insideBuilding(x, z) ? player.z + r.z * 4 : z, y + Math.PI / 2);
 }
-let riding = null; // 乗っている牛
-const eyeH = () => (riding ? EYE_RIDE : EYE);
+let riding = null; // 乗っている動物
+const typeOf = (c) => MOUNT_TYPES[c.kind];
+const nameOf = (c) => typeOf(c).name;
+// 乗ったときの目の高さ: 背中の高さ + 座った人の目まで
+const eyeH = () => (riding ? riding.mesh.userData.saddleY + 1.05 : EYE);
 const nearestCow = () => {
   let best = null, bd = RIDE_REACH;
   for (const c of cows) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } }
@@ -486,21 +498,131 @@ const nearestCow = () => {
 };
 function toggleRide() {
   if (riding) {
-    // 牛の右に降りる（建物があれば左）
+    // 動物の右に降りる（建物があれば左）
     const r = flatRight(riding.yaw);
-    let x = riding.x + r.x * 1.6, z = riding.z + r.z * 1.6;
-    if (insideBuilding(x, z)) { x = riding.x - r.x * 1.6; z = riding.z - r.z * 1.6; }
+    let x = riding.x + r.x * 1.8, z = riding.z + r.z * 1.8;
+    if (insideBuilding(x, z)) { x = riding.x - r.x * 1.8; z = riding.z - r.z * 1.8; }
     riding = null;
     player.set(x, heightAt(x, z) + EYE, z);
   } else {
     const c = nearestCow();
     if (!c) return;
-    riding = c;
-    player.set(c.x, heightAt(c.x, c.z) + EYE_RIDE, c.z);
+    riding = c; c.coming = false;
+    player.set(c.x, heightAt(c.x, c.z) + eyeH(), c.z);
     bodyYaw = c.yaw;
   }
   vy = 0;
 }
+// 相棒の種類を変える（乗っているときはその場で乗り換える）
+function setBuddyKind(kind) {
+  if (buddy.kind === kind) return;
+  scene.remove(buddy.mesh);
+  buddy.kind = kind;
+  buddy.mesh = MOUNT_TYPES[kind].make();
+  scene.add(buddy.mesh);
+  if (riding === buddy) player.y = heightAt(player.x, player.z) + eyeH();
+  updatePicker();
+  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : "（口笛で呼べます）"}`);
+}
+// 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
+function whistle() {
+  playWhistle();
+  if (riding) { showToast("ピューイ♪"); return; }
+  const d = Math.hypot(buddy.x - player.x, buddy.z - player.z);
+  if (d > 150) {
+    const f = flatFwd(yawOf());
+    buddy.x = player.x - f.x * 60; buddy.z = player.z - f.z * 60;
+    if (insideBuilding(buddy.x, buddy.z)) { buddy.x = player.x - f.x * 8; buddy.z = player.z - f.z * 8; }
+  }
+  buddy.coming = true; buddy.stuck = 0;
+  showToast(`ピューイ♪ ${nameOf(buddy)}がやってくる`);
+}
+
+// ---- 呼び寄せる動物（キタキツネ・エゾタヌキ・エゾリス） ----
+const CRITTER_TYPES = {
+  fox: { name: "キタキツネ", make: makeFox, speed: 9, count: 7 },
+  tanuki: { name: "エゾタヌキ", make: makeTanuki, speed: 6, count: 5 },
+  squirrel: { name: "エゾリス", make: makeSquirrel, speed: 7, count: 6 },
+};
+const critters = [];
+{
+  // 大学の敷地の中で、建物のない所にばらまく
+  const xs = campusPolys.flat().map((p) => p[0]), zs = campusPolys.flat().map((p) => p[1]);
+  const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  for (const [kind, t] of Object.entries(CRITTER_TYPES))
+    for (let n = 0, tries = 0; n < t.count && tries < 500; tries++) {
+      const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
+      if (!inCampus(x, z) || insideBuilding(x, z)) continue;
+      const mesh = t.make();
+      scene.add(mesh);
+      critters.push({ kind, mesh, x, z, hx: x, hz: z, yaw: Math.random() * 6.28, phase: 0, following: false, tx: x, tz: z, wait: Math.random() * 4 });
+      n++;
+    }
+}
+const followers = []; // ついてくる順
+let warnedFox = false;
+// 「るーるるるる」: 近くの動物が集まって後ろについてくる。ついてきているときにもう一度呼ぶと、解散する
+function callCritters() {
+  playRururu();
+  if (followers.length) {
+    for (const c of followers) { c.following = false; c.hx = c.x; c.hz = c.z; }
+    followers.length = 0;
+    showToast("るーるるるる… みんな森へ帰っていった");
+    return;
+  }
+  const byDist = critters.map((c) => ({ c, d: Math.hypot(c.x - player.x, c.z - player.z) })).sort((a, b) => a.d - b.d);
+  // 250m 以内の動物が来る。だれもいなければ、近い順に3匹
+  const coming = byDist.filter((e) => e.d < 250);
+  for (const { c } of coming.length ? coming : byDist.slice(0, 3)) { c.following = true; followers.push(c); }
+  const names = [...new Set(followers.map((c) => CRITTER_TYPES[c.kind].name))].join("・");
+  showToast(`るーるるるる… ${names}が ${followers.length} 匹ついてくる`);
+  if (!warnedFox && followers.some((c) => c.kind === "fox")) {
+    warnedFox = true;
+    setTimeout(() => showToast("本物のキタキツネには近づかず、えさもあげないでね（エキノコックス症のおそれがあります）", 5000), 2200);
+  }
+}
+// 自分が歩いた跡。ついてくる動物は、この跡をたどって列になる
+const trail = [];
+function recordTrail() {
+  const last = trail[trail.length - 1];
+  if (!last || Math.hypot(last[0] - player.x, last[1] - player.z) > 0.25) {
+    trail.push([player.x, player.z]);
+    if (trail.length > 800) trail.shift();
+  }
+}
+// 跡を、いまの位置から d メートル戻った点
+function trailPoint(d) {
+  let x = player.x, z = player.z;
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const [px, pz] = trail[i];
+    const s = Math.hypot(px - x, pz - z);
+    if (s >= d) { const k = d / s; return [x + (px - x) * k, z + (pz - z) * k]; }
+    d -= s; x = px; z = pz;
+  }
+  return [x, z];
+}
+
+// ---- 走りっぱなし（Shift を素早く2回、スマホは 🏃） ----
+let runLock = false, lastShift = 0;
+function toggleRunLock() {
+  runLock = !runLock;
+  document.getElementById("t-run")?.classList.toggle("on", runLock);
+  showToast(runLock ? "走りっぱなし ON" : "走りっぱなし OFF");
+}
+
+// ---- 相棒を選ぶボタン ----
+const pickerEl = document.getElementById("picker");
+MOUNT_KEYS.forEach((k, i) => {
+  const b = document.createElement("button");
+  b.dataset.kind = k;
+  b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? "" : i + 1 + " "}${MOUNT_TYPES[k].name}</small>`;
+  b.onclick = (e) => { e.stopPropagation(); setBuddyKind(k); b.blur(); };
+  pickerEl.append(b);
+});
+function updatePicker() {
+  for (const b of pickerEl.children) b.classList.toggle("on", b.dataset.kind === buddy.kind);
+}
+updatePicker();
 
 const keys = {};
 let vy = 0;
@@ -521,6 +643,14 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyM") toggleBirdView();
   if (e.code === "KeyV") cycleView();
   if (e.code === "KeyE") toggleRide();
+  if (e.code === "KeyQ" && !e.repeat) whistle();
+  if (e.code === "KeyR" && !e.repeat) callCritters();
+  const n = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(e.code);
+  if (n >= 0) setBuddyKind(MOUNT_KEYS[n]);
+  if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
+    const now = performance.now();
+    if (now - lastShift < 350) { toggleRunLock(); lastShift = 0; } else lastShift = now;
+  }
 });
 addEventListener("keyup", (e) => (keys[e.code] = false));
 // マウスのホイールで、3人称・引きのカメラの距離を変える
@@ -531,9 +661,9 @@ addEventListener("wheel", (e) => {
 // 画面下の短い知らせ
 const toastEl = document.getElementById("toast");
 let toastTimer = 0;
-function showToast(text) {
+function showToast(text, ms = 1800) {
   toastEl.textContent = text; toastEl.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.hidden = true), 1500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
 }
 
 // ---- タッチ操作 ----
@@ -591,6 +721,9 @@ if (TOUCH) {
   document.getElementById("t-jump").onclick = jump;
   viewBtn.onclick = cycleView;
   document.getElementById("t-ride").onclick = toggleRide;
+  document.getElementById("t-whistle").onclick = whistle;
+  document.getElementById("t-call").onclick = callCritters;
+  document.getElementById("t-run").onclick = toggleRunLock;
   document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
 }
 
@@ -664,8 +797,9 @@ function tick() {
   const yaw = yawOf();
   let moved = 0;
   if (isActive()) {
-    const [walk, run] = riding ? [RIDE_WALK, RIDE_RUN] : [WALK, RUN];
-    let speed = keys.ShiftLeft || keys.ShiftRight ? run : walk;
+    const [walk, run] = riding ? [typeOf(riding).walk, typeOf(riding).run] : [WALK, RUN];
+    const running = runLock || keys.ShiftLeft || keys.ShiftRight;
+    let speed = running ? run : walk;
     fwd.copy(flatFwd(yaw)); right.copy(flatRight(yaw));
     let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     let mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -673,7 +807,7 @@ function tick() {
     const sMag = Math.min(1, Math.hypot(stick.x, stick.y));
     if (sMag > 0.15) {
       mx = stick.x; mz = -stick.y;
-      speed = sMag > 0.95 ? run : walk * sMag;
+      speed = runLock ? run * sMag : sMag > 0.95 ? run : walk * sMag;
     }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
@@ -704,21 +838,74 @@ function tick() {
     riding.x = player.x; riding.z = player.z; riding.yaw = bodyYaw;
     riding.phase += moved * 1.6;
   }
+  recordTrail();
   for (const c of cows) {
-    const amp = c === riding ? Math.min(0.5, speedNow * 0.06) : 0;
+    let amp = c === riding ? Math.min(0.5, speedNow * 0.06) : 0;
+    // 口笛で呼ばれた相棒は、自分のそばまで走ってくる
+    if (c.coming && c !== riding) {
+      const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
+      if (d < 3) c.coming = false;
+      else {
+        const s = Math.min(typeOf(c).run, d * 2) * dt;
+        const sx = (dx / d) * s, sz = (dz / d) * s;
+        const ox = c.x, oz = c.z;
+        if (!insideBuilding(c.x + sx, c.z + sz)) { c.x += sx; c.z += sz; }
+        else if (!insideBuilding(c.x + sx, c.z)) c.x += sx;
+        else if (!insideBuilding(c.x, c.z + sz)) c.z += sz;
+        const m = Math.hypot(c.x - ox, c.z - oz);
+        // 建物に引っかかって 1 秒進めなければ、自分の後ろまで来たことにする
+        c.stuck = m < s * 0.2 ? c.stuck + dt : 0;
+        if (c.stuck > 1) {
+          const f = flatFwd(bodyYaw);
+          c.x = player.x - f.x * 4; c.z = player.z - f.z * 4; c.stuck = 0;
+        }
+        c.yaw = Math.atan2(-dx, -dz);
+        c.phase += m * 1.6;
+        amp = Math.min(0.5, (m / Math.max(dt, 1e-4)) * 0.06);
+      }
+    }
     c.mesh.position.set(c.x, c === riding ? footY : heightAt(c.x, c.z), c.z);
     c.mesh.rotation.y = c.yaw;
     c.mesh.userData.animate(c.phase, amp, elapsed);
+  }
+  // 呼び寄せた動物は列になってついてくる。それ以外は、すみかのまわりをうろうろする
+  const gap = riding ? 2.2 : 1.4;
+  followers.forEach((c, i) => { [c.tx, c.tz] = trailPoint(gap * (i + 1) + (riding ? 1 : 0)); });
+  for (const c of critters) {
+    if (Math.abs(c.x - player.x) > 400 || Math.abs(c.z - player.z) > 400) continue; // 遠くの動物は止めておく
+    if (!c.following) {
+      c.wait -= dt;
+      if (c.wait < 0) {
+        c.wait = 3 + Math.random() * 6;
+        c.tx = c.hx + (Math.random() - 0.5) * 16; c.tz = c.hz + (Math.random() - 0.5) * 16;
+        if (insideBuilding(c.tx, c.tz)) { c.tx = c.x; c.tz = c.z; }
+      }
+    }
+    const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz);
+    let m = 0;
+    if (d > 0.05) {
+      const max = c.following ? CRITTER_TYPES[c.kind].speed * (d > 6 ? 1.6 : 1) : 1.2;
+      m = Math.min(d, Math.min(max, c.following ? d * 4 : max) * dt);
+      c.x += (dx / d) * m; c.z += (dz / d) * m;
+      if (m > 0.002) {
+        let a = Math.atan2(-dx, -dz) - c.yaw;
+        c.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 8);
+      }
+    }
+    c.phase += m * (c.kind === "squirrel" ? 9 : 5);
+    c.mesh.position.set(c.x, heightAt(c.x, c.z), c.z);
+    c.mesh.rotation.y = c.yaw;
+    c.mesh.userData.animate(c.phase, Math.min(0.6, (m / Math.max(dt, 1e-4)) * 0.15), elapsed);
   }
   walkPhase += moved * 2.2;
   avatar.visible = viewMode !== 0;
   avatar.rotation.y = bodyYaw;
   if (riding) {
     avatar.position.set(player.x, footY + riding.mesh.userData.saddleY - avatar.userData.seatOffset + 0.05, player.z);
-    avatar.userData.animate(0, 0, true);
+    avatar.userData.animate(0, 0, riding.mesh.userData.halfWidth);
   } else {
     avatar.position.set(player.x, footY, player.z);
-    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12), false);
+    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12));
   }
 
   // カメラ
@@ -754,8 +941,8 @@ function tick() {
     // 牛に乗る・降りるの案内
     const near = !riding && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near);
-    rideBtn.textContent = riding ? "⬇" : "🐄";
-    hintEl.textContent = riding ? `${TOUCH ? "⬇" : "E"}：牛から降りる` : near ? `${TOUCH ? "🐄" : "E"}：牛に乗る` : "";
+    rideBtn.textContent = riding ? "⬇" : near ? typeOf(near).icon : "🐄";
+    hintEl.textContent = riding ? `${TOUCH ? "⬇" : "E"}：${nameOf(riding)}から降りる` : near ? `${TOUCH ? typeOf(near).icon : "E"}：${nameOf(near)}に乗る` : "";
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, -yaw);
