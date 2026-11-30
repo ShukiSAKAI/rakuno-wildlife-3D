@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 
 // ---------------------------------------------------------------
@@ -422,8 +422,8 @@ playBtn.onclick = () => {
   else controls.lock();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
-controls.addEventListener("unlock", () => { if (!isBird()) pause(); });
-const isActive = () => controls.isLocked || isBird() || touchPlaying;
+controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree) pause(); });
+const isActive = () => controls.isLocked || isBird() || touchPlaying || ctrlFree;
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
 const named = buildingFootprints.filter((f) => f.name && f.campus);
@@ -455,11 +455,15 @@ let bodyYaw = yawOf(), walkPhase = 0;
 
 // 乗れる動物。相棒（buddy）は 1〜4 キーか画面下のボタンで種類を選べ、口笛で呼べる
 const MOUNT_TYPES = {
-  cow: { name: "牛", icon: "🐄", make: () => makeCow(7), walk: 5, run: 14 },
-  horse: { name: "馬", icon: "🐴", make: makeHorse, walk: 7, run: 22 },
-  bear: { name: "ヒグマ", icon: "🐻", make: makeBear, walk: 5, run: 16 },
-  deer: { name: "エゾシカ", icon: "🦌", make: makeDeer, walk: 6, run: 18 },
+  cow: { name: "牛", short: "牛", icon: "🐄", make: () => makeCow(7), walk: 5, run: 14 },
+  horse: { name: "馬", short: "馬", icon: "🐴", make: makeHorse, walk: 7, run: 22 },
+  bear: { name: "ヒグマ", short: "ヒグマ", icon: "🐻", make: makeBear, walk: 5, run: 16 },
+  deer: { name: "エゾシカ", short: "シカ", icon: "🦌", make: makeDeer, walk: 6, run: 18 },
+  // ワシは乗ると空を飛ぶ（遊覧飛行）。walk は巡航、run は Shift を押したときの速さ
+  ojiro: { name: "オジロワシ", short: "オジロ", icon: "🦅", make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
+  oowashi: { name: "オオワシ", short: "オオワシ", icon: "🦅", make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
 };
+const FLY_MAX_ALT = 400; // 地面からの高さの上限 (m)
 const MOUNT_KEYS = Object.keys(MOUNT_TYPES);
 const cows = []; // 乗れる動物すべて（相棒と、牛舎のそばの牛）
 function addCow(x, z, yaw, kind = "cow") {
@@ -496,8 +500,20 @@ const nearestCow = () => {
   for (const c of cows) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } }
   return best;
 };
+// 飛んでいる最中か（ワシに乗っていて、地面から離れている）
+let landing = false, flySpeed = 0, climbBoost = 0, viewBeforeFlight = null;
+const flying = () => riding && typeOf(riding).fly;
+const altitude = () => player.y - eyeH() - heightAt(player.x, player.z);
 function toggleRide() {
+  // 空中で降りようとしたら、まず着陸する
+  if (flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
   if (riding) {
+    if (typeOf(riding).fly) {
+      riding.mesh.userData.flying = false;
+      if (viewBeforeFlight !== null) { viewMode = viewBeforeFlight; viewBeforeFlight = null; }
+      scene.fog.far = 900;
+    }
+    landing = false;
     // 動物の右に降りる（建物があれば左）
     const r = flatRight(riding.yaw);
     let x = riding.x + r.x * 1.8, z = riding.z + r.z * 1.8;
@@ -510,17 +526,33 @@ function toggleRide() {
     riding = c; c.coming = false;
     player.set(c.x, heightAt(c.x, c.z) + eyeH(), c.z);
     bodyYaw = c.yaw;
+    if (typeOf(c).fly) {
+      // 遊覧飛行: 少し浮かせて飛び立つ。景色が見渡せるよう「引き」の視点にし、霧を遠くする
+      c.mesh.userData.flying = true;
+      player.y += 3; flySpeed = typeOf(c).walk;
+      if (viewMode === 0 || viewMode === 1) { viewBeforeFlight = viewMode; viewMode = 2; }
+      scene.fog.far = 2600;
+      showToast(`${nameOf(c)}で遊覧飛行！ ${TOUCH ? "スティック前で加速、⤒で上昇" : "W で加速、Space で上昇、C で下降"}`, 3500);
+    }
   }
   vy = 0;
 }
 // 相棒の種類を変える（乗っているときはその場で乗り換える）
 function setBuddyKind(kind) {
   if (buddy.kind === kind) return;
+  // 飛んでいる最中は、地上の動物に変えられない
+  if (riding === buddy && flying() && !MOUNT_TYPES[kind].fly) { showToast("着陸してから変えてください"); return; }
+  const wasFlying = riding === buddy && flying();
   scene.remove(buddy.mesh);
   buddy.kind = kind;
   buddy.mesh = MOUNT_TYPES[kind].make();
   scene.add(buddy.mesh);
-  if (riding === buddy) player.y = heightAt(player.x, player.z) + eyeH();
+  if (wasFlying) buddy.mesh.userData.flying = true;
+  else if (riding === buddy) {
+    // 地上で乗ったまま種類を変えた: ワシになったら飛び立つため、いったん降りて乗り直す
+    if (MOUNT_TYPES[kind].fly) { riding = null; toggleRide(); }
+    else player.y = heightAt(player.x, player.z) + eyeH();
+  }
   updatePicker();
   showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : "（口笛で呼べます）"}`);
 }
@@ -615,7 +647,8 @@ const pickerEl = document.getElementById("picker");
 MOUNT_KEYS.forEach((k, i) => {
   const b = document.createElement("button");
   b.dataset.kind = k;
-  b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? "" : i + 1 + " "}${MOUNT_TYPES[k].name}</small>`;
+  // スマホは短い名前（ワシは絵が同じなので、名前で見分ける）
+  b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? MOUNT_TYPES[k].short : i + 1 + " " + MOUNT_TYPES[k].name}</small>`;
   b.onclick = (e) => { e.stopPropagation(); setBuddyKind(k); b.blur(); };
   pickerEl.append(b);
 });
@@ -626,7 +659,10 @@ updatePicker();
 
 const keys = {};
 let vy = 0;
-function jump() { if (Math.abs(player.y - (heightAt(player.x, player.z) + eyeH())) < 0.05) vy = riding ? 4 : 5; }
+function jump() {
+  if (flying()) { climbBoost = 0.8; return; } // 飛行中は上昇
+  if (Math.abs(player.y - (heightAt(player.x, player.z) + eyeH())) < 0.05) vy = riding ? 4 : 5;
+}
 function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
 const viewBtn = document.getElementById("t-view");
 function setView(m) {
@@ -645,7 +681,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyE") toggleRide();
   if (e.code === "KeyQ" && !e.repeat) whistle();
   if (e.code === "KeyR" && !e.repeat) callCritters();
-  const n = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(e.code);
+  const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
   if (n >= 0) setBuddyKind(MOUNT_KEYS[n]);
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
     const now = performance.now();
@@ -729,16 +765,40 @@ if (TOUCH) {
 
 // 画面中央の目印をクリックで詳細
 const ray = new THREE.Raycaster();
-addEventListener("mousedown", () => {
-  if (!controls.isLocked) return;
-  pickAt(innerWidth / 2, innerHeight / 2);
+// PC: Ctrl を押すとマウスのカーソルが出て、目印をクリックして詳細を見られる。Ctrl を放したあとのクリックで歩行に戻る
+let ctrlFree = false;
+const ctrlHint = document.getElementById("ctrl-hint");
+addEventListener("keydown", (e) => {
+  if ((e.code === "ControlLeft" || e.code === "ControlRight") && controls.isLocked) {
+    ctrlFree = true; ctrlHint.hidden = false;
+    controls.unlock();
+  }
 });
-// 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央
+addEventListener("mousedown", (e) => {
+  if (TOUCH || e.button !== 0) return;
+  if (controls.isLocked) { pickAt(innerWidth / 2, innerHeight / 2); return; }
+  if (!ctrlFree || e.target !== renderer.domElement) return;
+  if (e.ctrlKey) pickAt(e.clientX, e.clientY);
+  else { ctrlFree = false; ctrlHint.hidden = true; controls.lock(); }
+});
+// 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央か Ctrl+クリックした所
+const proj = new THREE.Vector3();
 function pickAt(px, py) {
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
-  ray.far = isBird() ? 400 : 80 + (VIEWS[viewMode].dist || 0) * zoom;
+  ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
   const hit = ray.intersectObject(balls)[0];
-  if (hit) showDetail(visibleObs[hit.instanceId]);
+  if (hit) return showDetail(visibleObs[hit.instanceId]);
+  // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
+  let best = null, bd = 28;
+  for (const o of visibleObs) {
+    const dist = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
+    if (dist > ray.far) continue;
+    proj.set(o.x, o.y + 2.2 + o.stack, o.z).project(camera);
+    if (proj.z > 1) continue; // カメラの後ろ
+    const d = Math.hypot((proj.x + 1) / 2 * innerWidth - px, (1 - proj.y) / 2 * innerHeight - py);
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (best) showDetail(best);
 }
 
 // 詳細パネル
@@ -786,9 +846,55 @@ function updateHud() {
   hereEl.textContent = b && b.d < 60 ? `📍 ${b.f.name} 付近` : "";
 }
 
+// ---- 遊覧飛行 ----
+// 見ている方向（上下も含む）へ進む。前に倒すと加速、後ろで減速、左右で旋回。上昇は Space/⤒、下降は C
+let flapping = false, flyPitch = 0, flyBank = 0;
+function flyStep(dt) {
+  const t = typeOf(riding);
+  const running = runLock || keys.ShiftLeft || keys.ShiftRight;
+  let thr = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  let turn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  if (Math.hypot(stick.x, stick.y) > 0.15) { thr = -stick.y; turn = stick.x; }
+  if (turn) {
+    euler.setFromQuaternion(head.quaternion);
+    euler.y -= turn * 1.1 * dt;
+    head.quaternion.setFromEuler(euler);
+  }
+  const fast = running ? t.run : t.walk * 2;
+  const target = landing ? 6 : thr > 0 ? t.walk + (fast - t.walk) * thr : thr < 0 ? Math.max(3, t.walk * (1 + thr * 0.8)) : running ? t.run : t.walk;
+  flySpeed += (target - flySpeed) * Math.min(1, dt * 1.5);
+
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
+  // 着陸中は水平に進みながら、秒速 12m で降りる
+  if (landing) { dir.y = 0; dir.normalize(); }
+  climbBoost -= dt;
+  const climb = !landing && (keys.Space || climbBoost > 0) ? 8 : 0;
+  const sink = landing ? 12 : keys.KeyC ? 8 : 0;
+  const nx = player.x + dir.x * flySpeed * dt, nz = player.z + dir.z * flySpeed * dt;
+  let ny = player.y + (dir.y * flySpeed + climb - sink) * dt;
+  // 建物の中には入らない（屋上より高ければ上を飛べる）
+  const ox = player.x, oz = player.z;
+  if (!insideBuilding3D(nx, ny - eyeH(), nz)) { player.x = nx; player.z = nz; }
+  else if (insideBuilding3D(player.x, ny - eyeH(), player.z)) ny = player.y;
+  player.x = Math.max(gx0 + 5, Math.min(gx1 - 5, player.x));
+  player.z = Math.max(gz0 + 5, Math.min(gz1 - 5, player.z));
+  const ground = heightAt(player.x, player.z) + eyeH();
+  ny = Math.min(ny, ground + FLY_MAX_ALT);
+  if (ny <= ground) {
+    ny = ground;
+    if (landing) { player.y = ny; landing = false; toggleRide(); showToast("着陸しました"); return 0; }
+  }
+  player.y = ny; vy = 0;
+  bodyYaw = yawOf();
+  flapping = climb > 0 || thr > 0.2 || flySpeed < t.walk * 0.8;
+  flyPitch = Math.asin(Math.max(-1, Math.min(1, dir.y))) * 0.8;
+  flyBank += (-turn * 0.45 - flyBank) * Math.min(1, dt * 4);
+  return Math.hypot(player.x - ox, player.z - oz);
+}
+
 const hintEl = document.getElementById("hint");
 const rideBtn = document.getElementById("t-ride");
-const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3();
+const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3(), seatLocal = new THREE.Vector3();
 let elapsed = 0;
 
 function tick() {
@@ -796,7 +902,8 @@ function tick() {
   elapsed += dt;
   const yaw = yawOf();
   let moved = 0;
-  if (isActive()) {
+  if (isActive() && flying()) moved = flyStep(dt);
+  else if (isActive()) {
     const [walk, run] = riding ? [typeOf(riding).walk, typeOf(riding).run] : [WALK, RUN];
     const running = runLock || keys.ShiftLeft || keys.ShiftRight;
     let speed = running ? run : walk;
@@ -836,11 +943,11 @@ function tick() {
   const speedNow = moved / Math.max(dt, 1e-4);
   if (riding) {
     riding.x = player.x; riding.z = player.z; riding.yaw = bodyYaw;
-    riding.phase += moved * 1.6;
+    riding.phase += flying() ? dt * (flapping ? 9 : 2.5) : moved * 1.6;
   }
   recordTrail();
   for (const c of cows) {
-    let amp = c === riding ? Math.min(0.5, speedNow * 0.06) : 0;
+    let amp = c === riding ? (flying() ? (flapping ? 0.45 : 0.05) : Math.min(0.5, speedNow * 0.06)) : 0;
     // 口笛で呼ばれた相棒は、自分のそばまで走ってくる
     if (c.coming && c !== riding) {
       const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
@@ -865,7 +972,10 @@ function tick() {
       }
     }
     c.mesh.position.set(c.x, c === riding ? footY : heightAt(c.x, c.z), c.z);
-    c.mesh.rotation.y = c.yaw;
+    // 飛んでいるワシは、上り下りで機首を上下し、旋回で傾く
+    const air = c === riding && flying();
+    c.mesh.rotation.set(air ? flyPitch : 0, c.yaw, air ? flyBank : 0, "YXZ");
+    if (typeOf(c).fly) c.mesh.userData.flying = air || c.coming;
     c.mesh.userData.animate(c.phase, amp, elapsed);
   }
   // 呼び寄せた動物は列になってついてくる。それ以外は、すみかのまわりをうろうろする
@@ -899,11 +1009,14 @@ function tick() {
   }
   walkPhase += moved * 2.2;
   avatar.visible = viewMode !== 0;
-  avatar.rotation.y = bodyYaw;
   if (riding) {
-    avatar.position.set(player.x, footY + riding.mesh.userData.saddleY - avatar.userData.seatOffset + 0.05, player.z);
+    // 乗っている動物の背中の上に、動物と同じ傾きで座る
+    riding.mesh.updateMatrixWorld();
+    avatar.position.copy(riding.mesh.localToWorld(seatLocal.set(0, riding.mesh.userData.saddleY - avatar.userData.seatOffset + 0.05, 0)));
+    avatar.rotation.copy(riding.mesh.rotation);
     avatar.userData.animate(0, 0, riding.mesh.userData.halfWidth);
   } else {
+    avatar.rotation.set(0, bodyYaw, 0);
     avatar.position.set(player.x, footY, player.z);
     avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12));
   }
@@ -919,7 +1032,7 @@ function tick() {
   } else {
     // 3人称・引き: 頭の後ろ上から、顔の向きと同じ方向を見る
     const v = VIEWS[viewMode];
-    camTarget.set(player.x, footY + (riding ? 2.3 : 1.5), player.z);
+    camTarget.set(player.x, footY + (riding ? riding.mesh.userData.saddleY + 0.9 : 1.5), player.z);
     camDir.set(0, 0, -1).applyQuaternion(head.quaternion);
     // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
     const full = v.dist * zoom;
@@ -942,7 +1055,9 @@ function tick() {
     const near = !riding && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near);
     rideBtn.textContent = riding ? "⬇" : near ? typeOf(near).icon : "🐄";
-    hintEl.textContent = riding ? `${TOUCH ? "⬇" : "E"}：${nameOf(riding)}から降りる` : near ? `${TOUCH ? typeOf(near).icon : "E"}：${nameOf(near)}に乗る` : "";
+    hintEl.textContent = riding
+      ? flying() && altitude() > 1 ? `${TOUCH ? "⬇" : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? "⬇" : "E"}：${nameOf(riding)}から降りる`
+      : near ? `${TOUCH ? typeOf(near).icon : "E"}：${nameOf(near)}に乗る` : "";
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, -yaw);

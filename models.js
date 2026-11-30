@@ -379,8 +379,9 @@ export function makePerson() {
     if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
       const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.86));
-      legs.forEach((l, i) => { l.rotation.set(-0.35, 0, (i ? 1 : -1) * spread); });
-      arms.forEach((a, i) => { a.rotation.set(-0.75, 0, (i ? -1 : 1) * 0.18); });
+      // rotation.x は正で前（-Z）へ振る
+      legs.forEach((l, i) => { l.rotation.set(0.3, 0, (i ? 1 : -1) * spread); });
+      arms.forEach((a, i) => { a.rotation.set(0.85, 0, (i ? -1 : 1) * 0.18); });
       return;
     }
     legs.forEach((l, i) => { l.rotation.x = Math.sin(phase) * amp * (i ? -1 : 1); l.rotation.z = 0; });
@@ -389,3 +390,84 @@ export function makePerson() {
   p.userData.seatOffset = 0.86; // 座ったとき、腰（脚の付け根）から足元までの高さ
   return p;
 }
+
+// ---------------------------------------------------------------
+// ワシ（人が乗れるように実物の約3倍。翼を広げると約6m）
+// ---------------------------------------------------------------
+function makeEagle(c) {
+  const e = new THREE.Group();
+  const inner = new THREE.Group(); // 実物大で組み立て、最後に拡大する
+  const S = 2.8;
+  const bodyMat = lambert(c.body), headMat = lambert(c.head), white = lambert("#f4f3ee");
+  const beakMat = lambert(c.beak), legMat = lambert("#e8c23a"), dark = lambert("#141414");
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), bodyMat);
+  body.scale.set(0.17, 0.16, 0.38); body.position.set(0, 0.45, 0);
+  inner.add(body);
+  if (c.thighs) { // オオワシ: 白いもも
+    const t = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), white);
+    t.scale.set(0.15, 0.09, 0.14); t.position.set(0, 0.34, 0.05);
+    inner.add(t);
+  }
+  const head = new THREE.Group();
+  head.position.set(0, 0.55, -0.36);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), headMat);
+  skull.scale.set(1, 1, 1.15);
+  head.add(skull);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(c.beakR, 0.14, 8), beakMat);
+  beak.rotation.x = -Math.PI / 2 - 0.35; beak.position.set(0, -0.02, -0.15);
+  head.add(beak);
+  for (const s of [-1, 1]) head.add(box(0.02, 0.02, 0.02, dark, s * 0.07, 0.03, -0.06));
+  inner.add(head);
+  // 尾（白い扇形）
+  const tail = box(0.22, 0.025, 0.24, white, 0, 0.45, 0.48);
+  inner.add(tail);
+  // 脚（付け根で回す。飛んでいるときは後ろへたたむ）
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(s * 0.07, 0.32, 0.02);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.3, 6), legMat);
+    shin.position.y = -0.17;
+    leg.add(shin, box(0.07, 0.02, 0.08, legMat, 0, -0.31, -0.03));
+    inner.add(leg); legs.push(leg);
+  }
+  // 翼: 肩を中心に回す。たたむと体に沿って後ろへ、広げると左右へ
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const w = new THREE.Group();
+    w.position.set(s * 0.14, 0.52, -0.08);
+    w.add(box(0.55, 0.03, 0.34, bodyMat, s * 0.28, 0, 0.04));             // 内側
+    w.add(box(0.5, 0.025, 0.26, lambert(c.tip), s * 0.8, 0, 0.08));      // 風切り羽
+    if (c.shoulder) w.add(box(0.3, 0.035, 0.1, white, s * 0.2, 0.005, -0.1)); // オオワシ: 肩の白
+    inner.add(w); wings.push({ w, s });
+  }
+  inner.scale.setScalar(S);
+  e.add(inner);
+
+  e.userData.flying = false;
+  e.userData.animate = (phase, amp, t) => {
+    if (e.userData.flying) {
+      // 羽ばたき（amp が大きいほど大きく）。滑空中は少し上に反らせる
+      for (const { w, s } of wings) { w.rotation.set(0, 0, s * (0.08 + Math.sin(phase) * (0.15 + amp))); }
+      inner.rotation.x = 0;
+      tail.rotation.x = 0;
+      for (const l of legs) l.rotation.x = -1.4;
+    } else {
+      for (const { w, s } of wings) w.rotation.set(0, s * 1.35, s * -0.25);
+      for (const l of legs) l.rotation.x = 0;
+      inner.rotation.x = -0.25; // 立っているときは体を起こす
+    }
+    head.rotation.y = Math.sin(t * 0.5) * 0.25;
+  };
+  e.userData.saddleY = 0.61 * S;
+  e.userData.halfWidth = 0.17 * S;
+  return e;
+}
+
+// オジロワシ: 茶色の体、淡い色の頭、白い尾、黄色いくちばし
+export const makeWhiteTailedEagle = () =>
+  makeEagle({ body: "#5c4733", head: "#cdbf9f", tip: "#3a2c20", beak: "#e8c23a", beakR: 0.035 });
+// オオワシ: 黒褐色の体、肩ともも・尾が白、大きなオレンジ色のくちばし
+export const makeStellersSeaEagle = () =>
+  makeEagle({ body: "#2a2420", head: "#2e2824", tip: "#1c1816", beak: "#f09a1e", beakR: 0.05, shoulder: true, thighs: true });
