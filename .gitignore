@@ -1,0 +1,9 @@
+# データ取得の途中ファイル（scripts/fetch-data.mjs で再作成できる）
+data/osm-raw.json
+fetch.log
+
+# OS・エディタが作るファイル
+.DS_Store
+Thumbs.db
+.vscode/
+node_modules/
