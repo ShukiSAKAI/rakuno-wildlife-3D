@@ -1153,6 +1153,7 @@ function tick() {
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, -yaw);
   renderer.render(scene, camera);
+  window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
 }
 
@@ -1163,7 +1164,13 @@ addEventListener("resize", () => {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { player, head, groundAt, buildingFootprints, feetY, altitude, get riding() { return riding; }, get tour() { return tour; } };
+  window.__dbg = {
+    player, head, stick, keys, camera, renderer, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+    setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
+    get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
+    get followers() { return followers; }, get visibleObs() { return visibleObs; }, get viewMode() { return viewMode; },
+    onFrame: null, // 毎フレームの描画のあとに呼ぶ（録画用）
+  };
 
 rebuildMarkers();
 document.getElementById("loading").textContent =

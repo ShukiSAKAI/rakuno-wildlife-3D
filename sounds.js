@@ -1,10 +1,21 @@
 // 効果音。録音は使わず、ブラウザの Web Audio で音を合成する。
 // ブラウザは、ユーザーがキーやボタンを押したあとでないと音を出さないので、呼び出しは操作の中から行う。
-let ctx = null;
+let ctx = null, out = null;
 function audio() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    out = ctx.createGain(); // すべての音はここを通ってスピーカーへ（録画のときはここから音を分ける）
+    out.connect(ctx.destination);
+  }
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
+}
+// 録画用: 効果音を MediaStream としても取り出す
+export function captureAudioStream() {
+  audio();
+  const dest = ctx.createMediaStreamDestination();
+  out.connect(dest);
+  return dest.stream;
 }
 
 // 音量の山（立ち上がり → 保つ → 消える）
@@ -29,7 +40,7 @@ export function playWhistle() {
   lfo.frequency.value = 9; lg.gain.value = 25;
   lfo.connect(lg).connect(o.frequency);
   envelope(g, t, 0.04, 0.5, 0.12, 0.25);
-  o.connect(g).connect(a.destination);
+  o.connect(g).connect(out);
   o.start(t); lfo.start(t);
   o.stop(t + 0.75); lfo.stop(t + 0.75);
 }
@@ -51,7 +62,7 @@ export function playRururu() {
     lfo.frequency.value = 6; lg.gain.value = 4;
     lfo.connect(lg).connect(o.frequency);
     envelope(g, t, 0.03, len - 0.06, 0.06, 0.5);
-    o.connect(f).connect(g).connect(a.destination);
+    o.connect(f).connect(g).connect(out);
     o.start(t); lfo.start(t);
     o.stop(t + len + 0.05); lfo.stop(t + len + 0.05);
     t += len + 0.04;
