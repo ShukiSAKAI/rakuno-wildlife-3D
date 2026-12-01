@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612012023" />
+  <link rel="stylesheet" href="style.css?v=202612012027" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612012023",
-      "./sounds.js": "./sounds.js?v=202612012023",
-      "./environment.js": "./environment.js?v=202612012023",
-      "./vegetation.js": "./vegetation.js?v=202612012023",
-      "./net.js": "./net.js?v=202612012023",
-      "./chat.js": "./chat.js?v=202612012023",
-      "./quests.js": "./quests.js?v=202612012023",
-      "./gestures.js": "./gestures.js?v=202612012023"
+      "./models.js": "./models.js?v=202612012027",
+      "./sounds.js": "./sounds.js?v=202612012027",
+      "./environment.js": "./environment.js?v=202612012027",
+      "./vegetation.js": "./vegetation.js?v=202612012027",
+      "./net.js": "./net.js?v=202612012027",
+      "./chat.js": "./chat.js?v=202612012027",
+      "./quests.js": "./quests.js?v=202612012027",
+      "./gestures.js": "./gestures.js?v=202612012027"
     } }
   </script>
 </head>
@@ -39,6 +39,7 @@
         <li><b>🎵</b>：口笛で相棒を呼ぶ　<b>🦊</b>：「るーるるるる」で動物を呼び寄せる</li>
         <li><b>🗨️</b>：頭に「！」の出ている人のそばで押すと話しかける（生き物クエスト）</li>
         <li><b>📜 クエスト</b>（左上）：受けているクエストを確かめる（同時に5つまで）</li>
+        <li><b>ミニマップをタップ</b>：全体図　<b>🟢 オンライン</b>（左上）：つながっている人の一覧と居場所</li>
         <li><b>💬</b>：チャット（定型文から選んで話す）</li>
         <li><b>🙂</b>：ジェスチャー（お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
         <li><b>⏸</b>：一時停止（ここでアバターも選び直せる）</li>
@@ -71,7 +72,8 @@
     <div id="nearby"></div>
     <div id="here"></div>
     <div id="clock"></div>
-    <div id="online"></div>
+    <button type="button" id="online" title="オンラインの人の一覧（O キー）"></button>
+    <div id="online-list" hidden></div>
     <div id="questlog"></div>
   </div>
   <div id="crosshair"></div>
@@ -95,6 +97,13 @@
   <div id="chat" hidden aria-label="チャットの定型文を選ぶ"></div>
   <div id="quest" hidden role="dialog" aria-label="クエスト"></div>
   <div id="journal" hidden role="dialog" aria-label="クエストの確認"></div>
+  <div id="bigmap" hidden role="dialog" aria-label="全体図">
+    <div class="bm-head"><b>🗺 全体図</b>
+      <span class="bm-legend"><i class="me"></i>あなた <i class="npc"></i>クエストの人（！依頼 ？報告）<i class="peer"></i>オンラインの人 <i class="hint"></i>ヒントの場所</span>
+      <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
+    <canvas id="bigmap-cv"></canvas>
+    <p class="bm-help"><kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
+  </div>
   <div id="chatlog" aria-live="polite"></div>
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
   <div id="keyhint" class="pc-only"><kbd>H</kbd> 操作説明</div>
@@ -123,6 +132,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612012023"></script>
+  <script type="module" src="main.js?v=202612012027"></script>
 </body>
 </html>

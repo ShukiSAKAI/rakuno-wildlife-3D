@@ -172,6 +172,6 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       }
     },
     // ミニマップなどに使う他の人の位置
-    positions() { return [...peers.values()].filter((p) => p.cur).map((p) => [p.cur.x, p.cur.z, p.name]); },
+    positions() { return [...peers.values()].filter((p) => p.cur).map((p) => [p.cur.x, p.cur.z, p.name, p.style]); },
   };
 }

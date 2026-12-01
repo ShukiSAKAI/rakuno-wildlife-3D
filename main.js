@@ -1161,7 +1161,7 @@ function panelOpened() {
 function panelClosed() {
   if (!uiFree) return;
   uiFree = false;
-  if (chatEl.hidden && gestureEl.hidden && !quests.open) controls.lock();
+  if (chatEl.hidden && gestureEl.hidden && !quests.open && bigmapEl.hidden) controls.lock();
 }
 
 // ---- チャット（定型文だけ） ----
@@ -1231,6 +1231,7 @@ const KEY_HELP = [
     [K("V"), "視点を切り替え（1人称→3人称→引き→上空）"],
     [K("ホイール"), "カメラの距離"],
     [K("M"), "上空から見る／戻る"],
+    [K("N"), "全体図（ミニマップのクリックでも）"],
   ]],
   ["生き物を見る", [
     [K("F"), "いちばん近い生き物の詳細"],
@@ -1251,6 +1252,7 @@ const KEY_HELP = [
   ["みんなと交流", [
     [K("E"), "そばの人（！や？の印）に話しかける"],
     [K("J"), "クエストの確認"],
+    [K("O"), "オンラインの人の一覧と居場所"],
     [K("Enter"), "チャット（定型文）→ 数字で送る"],
     [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
     [K("B"), "アバターの見た目を切り替え"],
@@ -1322,6 +1324,7 @@ function interact() {
 // 中継サーバーのアドレス（server/ を Cloudflare にデプロイしたもの）。手元で試すときは ?relay=ws://localhost:8787/ws
 const RELAY_URL = new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws";
 const onlineEl = document.getElementById("online");
+onlineEl.addEventListener("click", (e) => { e.stopPropagation(); toggleOnlineList(); });
 const onlineChk = document.getElementById("online-on");
 const nameInput = document.getElementById("online-name");
 const onlineNote = document.getElementById("online-note");
@@ -1334,7 +1337,7 @@ const net = createNet({
     : { x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, yaw: avatar.rotation.y, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
-  onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人` : ""; },
+  onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人 ▾` : ""; if (!n) onlineListEl.hidden = true; },
   onStatus: (st) => {
     onlineNote.textContent = { unavailable: "（準備中）", off: "", connecting: "つないでいます…", retrying: "つなぎ直しています…", online: "つながりました" }[st] || "";
     if (st !== "online") onlineEl.textContent = st === "connecting" || st === "retrying" ? "🟡 オンライン（接続中）" : "";
@@ -1351,6 +1354,87 @@ nameInput.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userD
 net.setProfile(myName(), avatar.userData.style);
 net.setEnabled(onlineChk.checked);
 addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
+
+// ---- 全体図（N キー / ミニマップをクリック）と、オンラインの人の一覧（O キー / 人数の表示を押す） ----
+const bigmapEl = document.getElementById("bigmap");
+const bigCv = document.getElementById("bigmap-cv");
+const bg = bigCv.getContext("2d");
+const onlineListEl = document.getElementById("online-list");
+const campusNamed = buildingFootprints.filter((f) => f.name && f.campus);
+const DIRS = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
+// 自分から見た方角（x が東、z が南）と、いちばん近い名前のある建物
+function whereIs(x, z) {
+  const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz);
+  const dir = DIRS[Math.round(((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360 / 45) % 8];
+  const b = campusNamed.reduce((m, f) => { const e = Math.hypot(f.cx - x, f.cz - z); return e < m.e ? { f, e } : m; }, { f: null, e: Infinity });
+  return { near: b.f && b.e < 120 ? `${b.f.name}付近` : "キャンパスの外れ", far: d < 8 ? "すぐそば" : `${dir} ${Math.round(d)}m` };
+}
+function drawBigMap() {
+  const size = Math.min(innerWidth - 40, innerHeight - 90, 900);
+  const dpr = Math.min(devicePixelRatio, 2);
+  if (bigCv.width !== Math.round(size * dpr)) {
+    bigCv.width = bigCv.height = Math.round(size * dpr);
+    bigCv.style.width = bigCv.style.height = `${size}px`;
+  }
+  const W = bigCv.width, sx = W / (gx1 - gx0), sz = W / (gz1 - gz0);
+  const X = (x) => (x - gx0) * sx, Z = (z) => (z - gz0) * sz;
+  bg.drawImage(miniBase, 0, 0, W, W);
+  const k = dpr;
+  // 探すあたり（ヒントを使ったクエスト）
+  for (const t of quests.targets()) {
+    bg.strokeStyle = "rgba(255,190,0,.95)"; bg.fillStyle = "rgba(255,210,60,.3)"; bg.lineWidth = 2 * k;
+    bg.beginPath(); bg.arc(X(t.x), Z(t.z), Math.max(8 * k, t.r * sx), 0, Math.PI * 2); bg.fill(); bg.stroke();
+  }
+  // NPC（！ は依頼あり、？ は報告できる）
+  bg.textAlign = "center";
+  for (const [nx, nz, m] of quests.npcPositions()) {
+    bg.fillStyle = "#b8740a"; bg.strokeStyle = "#fff"; bg.lineWidth = 1.5 * k;
+    bg.beginPath(); bg.arc(X(nx), Z(nz), 4.5 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
+    if (m) { bg.font = `bold ${13 * k}px sans-serif`; bg.fillStyle = "#3a2500"; bg.fillText(m === "!" ? "！" : "？", X(nx), Z(nz) - 7 * k); }
+  }
+  // オンラインの人（名前つき）
+  bg.font = `bold ${12 * k}px system-ui, sans-serif`;
+  for (const [px, pz, name] of net.positions()) {
+    bg.fillStyle = "#1f6fd1"; bg.strokeStyle = "#fff"; bg.lineWidth = 2 * k;
+    bg.beginPath(); bg.arc(X(px), Z(pz), 6 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
+    bg.lineWidth = 3 * k; bg.strokeStyle = "rgba(255,255,255,.9)"; bg.strokeText(name, X(px), Z(pz) - 10 * k);
+    bg.fillStyle = "#123c75"; bg.fillText(name, X(px), Z(pz) - 10 * k);
+  }
+  // 自分（向いている方へ矢印）
+  bg.save(); bg.translate(X(player.x), Z(player.z)); bg.rotate(-yawOf()); bg.scale(k * 1.3, k * 1.3);
+  bg.fillStyle = "#d33"; bg.strokeStyle = "#fff"; bg.lineWidth = 1.5;
+  bg.beginPath(); bg.moveTo(0, -10); bg.lineTo(7, 7); bg.lineTo(0, 3); bg.lineTo(-7, 7); bg.closePath(); bg.fill(); bg.stroke();
+  bg.restore();
+  bg.textAlign = "start";
+  bg.fillStyle = "#333"; bg.font = `bold ${14 * k}px sans-serif`; bg.fillText("N ↑", 10 * k, 22 * k);
+}
+let bigmapTimer = 0;
+function toggleBigMap(open = bigmapEl.hidden) {
+  if (open === !bigmapEl.hidden) return;
+  bigmapEl.hidden = !open;
+  clearInterval(bigmapTimer);
+  if (open) { drawBigMap(); bigmapTimer = setInterval(drawBigMap, 250); panelOpened(); } else panelClosed();
+}
+document.getElementById("bigmap-close").onclick = (e) => { e.stopPropagation(); toggleBigMap(false); };
+document.getElementById("minimap").addEventListener("click", (e) => { e.stopPropagation(); toggleBigMap(true); });
+bigmapEl.addEventListener("click", (e) => e.stopPropagation());
+
+// オンラインの人の一覧
+function renderOnlineList() {
+  if (onlineListEl.hidden) return;
+  const me = whereIs(player.x, player.z);
+  const rows = [`<li class="me">🙂 ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
+  for (const [x, z, name] of net.positions()) {
+    const w = whereIs(x, z);
+    rows.push(`<li>🧑 ${escapeHtml(name)}<small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
+  }
+  onlineListEl.innerHTML = net.online ? `<ul>${rows.join("")}</ul>` : "<p>オンラインにつながっていません（スタート画面の「他の人と一緒に歩く」）</p>";
+}
+function toggleOnlineList(open = onlineListEl.hidden) {
+  onlineListEl.hidden = !open;
+  renderOnlineList();
+}
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
@@ -1389,6 +1473,9 @@ addEventListener("keydown", (e) => {
   if (chatKey(e)) return;
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
   if (e.code === "KeyH" && !e.repeat) toggleKeyHelp();
+  if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
+  if (e.code === "KeyO" && !e.repeat) toggleOnlineList();
+  if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
   if (e.code === "Escape" && !gestureEl.hidden) toggleGestures(false);
   keys[e.code] = true;
   if (e.code === "Space") jump();
@@ -1509,6 +1596,7 @@ addEventListener("mousedown", (e) => {
     if (!chatEl.hidden) toggleChat(false);
     if (!gestureEl.hidden) toggleGestures(false);
     if (quests.open) quests.close();
+    if (!bigmapEl.hidden) toggleBigMap(false);
     uiFree = false; controls.lock();
     return;
   }
@@ -1885,7 +1973,7 @@ function tick() {
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
   veg.setVisible(!isBird());
-  if (now - lastClock > 1000) { updateClock(); lastClock = now; }
+  if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   renderer.render(scene, camera);
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
