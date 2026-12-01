@@ -344,12 +344,16 @@ const balls = new THREE.InstancedMesh(ballGeo, new THREE.MeshBasicMaterial(), al
 const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshBasicMaterial({ color: "#ffffff" }), allObs.length);
 scene.add(balls, poles);
 let visibleObs = [];
+// 写真モード: 近くの目印の上に写真を浮かべる。写真のある目印は玉を小さくし、重なる記録の間隔を広げる
+const PHOTO = { size: 1.7, range: 120, max: 48 }; // 写真の大きさ (m)、表示する距離 (m)、同時に出す枚数
+let photoMode = (() => { try { return localStorage.getItem("markerMode") === "photo"; } catch { return false; } })();
+const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.5 : 1.0);
 function rebuildMarkers() {
   visibleObs = allObs.filter((o) => enabled.has(o.group));
   const m = new THREE.Matrix4(), c = new THREE.Color();
   visibleObs.forEach((o, i) => {
-    const top = 2.2 + o.stack * 1.0;
-    m.makeTranslation(o.x, o.y + top, o.z); balls.setMatrixAt(i, m);
+    const top = markerTop(o), sc = photoMode && o.photo ? 0.4 : 1;
+    m.makeScale(sc, sc, sc).setPosition(o.x, o.y + top, o.z); balls.setMatrixAt(i, m);
     balls.setColorAt(i, c.set(GROUPS[o.group][1]));
     m.makeScale(1, top, 1).setPosition(o.x, o.y, o.z); poles.setMatrixAt(i, m);
   });
@@ -358,6 +362,92 @@ function rebuildMarkers() {
   if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
   balls.computeBoundingSphere(); poles.computeBoundingSphere();
   drawMinimapBase();
+  for (const sp of activePhotos.values()) placePhoto(sp, sp.userData.obs);
+  updatePhotos();
+}
+
+// 写真のテクスチャ。分類の色の枠をつけた正方形にする。読み込むまでは枠の色だけを出す
+const photoTex = new Map(); // 観察 id → テクスチャ（新しく使ったものほど後ろ）
+const placeholderTex = {};
+function frameCanvas(color) {
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 256;
+  const g = cv.getContext("2d");
+  g.fillStyle = color; g.fillRect(0, 0, 256, 256);
+  return [cv, g];
+}
+function placeholderFor(group) {
+  if (!placeholderTex[group]) {
+    const [cv, g] = frameCanvas(GROUPS[group][1]);
+    g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(14, 14, 228, 228);
+    placeholderTex[group] = new THREE.CanvasTexture(cv);
+    placeholderTex[group].colorSpace = THREE.SRGBColorSpace;
+  }
+  return placeholderTex[group];
+}
+function photoTextureFor(o) {
+  const cached = photoTex.get(o.id);
+  if (cached) { photoTex.delete(o.id); photoTex.set(o.id, cached); return cached; }
+  const [cv, g] = frameCanvas(GROUPS[o.group][1]);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.loaded = false;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    const s = Math.min(img.width, img.height); // 中央を正方形に切り抜く
+    g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 14, 14, 228, 228);
+    tex.needsUpdate = true; tex.userData.loaded = true;
+    for (const sp of activePhotos.values()) if (sp.userData.obs.id === o.id) sp.material.map = tex;
+  };
+  img.src = o.photo;
+  photoTex.set(o.id, tex);
+  // 古いものから捨てる（いま浮かべている写真は残す）
+  for (const [id, t] of photoTex) {
+    if (photoTex.size <= 200) break;
+    if (activePhotos.has(id)) continue;
+    t.dispose(); photoTex.delete(id);
+  }
+  return tex;
+}
+
+const activePhotos = new Map(); // 観察 id → スプライト
+const photoPool = [];
+function placePhoto(sp, o) {
+  sp.position.set(o.x, o.y + markerTop(o) + 0.25 + PHOTO.size / 2, o.z);
+}
+function updatePhotos() {
+  const want = new Map();
+  if (photoMode) {
+    visibleObs
+      .filter((o) => o.photo)
+      .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
+      .filter((e) => e.d < PHOTO.range)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, PHOTO.max)
+      .forEach((e) => want.set(e.o.id, e.o));
+  }
+  for (const [id, sp] of activePhotos) {
+    if (want.has(id)) continue;
+    sp.visible = false; photoPool.push(sp); activePhotos.delete(id);
+  }
+  for (const [id, o] of want) {
+    if (activePhotos.has(id)) continue;
+    let sp = photoPool.pop();
+    if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial()); sp.scale.set(PHOTO.size, PHOTO.size, 1); scene.add(sp); }
+    const tex = photoTextureFor(o);
+    sp.material.map = tex.userData.loaded ? tex : placeholderFor(o.group);
+    sp.userData.obs = o; sp.visible = true;
+    placePhoto(sp, o);
+    activePhotos.set(id, sp);
+  }
+}
+function setPhotoMode(on) {
+  photoMode = on;
+  try { localStorage.setItem("markerMode", on ? "photo" : "ball"); } catch { /* 保存できなくても続ける */ }
+  photoBtn.classList.toggle("on", on);
+  rebuildMarkers();
+  showToast(on ? "目印: 写真" : "目印: 玉");
 }
 
 // 絞り込みボタン
@@ -375,6 +465,13 @@ Object.entries(GROUPS).forEach(([key, [label, color]]) => {
   };
   filtersEl.append(b);
 });
+const photoBtn = document.createElement("button");
+photoBtn.className = "mode";
+photoBtn.title = "目印を写真で表示する（P キー）";
+photoBtn.textContent = "🖼 写真で表示";
+photoBtn.classList.toggle("on", photoMode);
+photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
+filtersEl.prepend(photoBtn);
 
 // ---------------------------------------------------------------
 // ミニマップ
@@ -731,6 +828,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR" && !e.repeat) callCritters();
   if (e.code === "KeyT" && !e.repeat) toggleTour();
   if (e.code === "KeyB" && !e.repeat) cycleAvatar();
+  if (e.code === "KeyP" && !e.repeat) setPhotoMode(!photoMode);
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
   if (n >= 0) setBuddyKind(MOUNT_KEYS[n]);
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
@@ -838,14 +936,14 @@ const proj = new THREE.Vector3();
 function pickAt(px, py) {
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
-  const hit = ray.intersectObject(balls)[0];
-  if (hit) return showDetail(visibleObs[hit.instanceId]);
+  const hit = ray.intersectObjects([balls, ...activePhotos.values()], false)[0];
+  if (hit) return showDetail(hit.object.isSprite ? hit.object.userData.obs : visibleObs[hit.instanceId]);
   // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
   let best = null, bd = 28;
   for (const o of visibleObs) {
     const dist = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     if (dist > ray.far) continue;
-    proj.set(o.x, o.y + 2.2 + o.stack, o.z).project(camera);
+    proj.set(o.x, o.y + markerTop(o), o.z).project(camera);
     if (proj.z > 1) continue; // カメラの後ろ
     const d = Math.hypot((proj.x + 1) / 2 * innerWidth - px, (1 - proj.y) / 2 * innerHeight - py);
     if (d < bd) { bd = d; best = o; }
@@ -1180,7 +1278,7 @@ function tick() {
 
   const now = performance.now();
   if (now - lastHud > 250) {
-    updateHud(); lastHud = now;
+    updateHud(); updatePhotos(); lastHud = now;
     // 牛に乗る・降りるの案内
     const near = !riding && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near);
