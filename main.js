@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 
 // ---------------------------------------------------------------
@@ -464,8 +464,35 @@ const flatFwd = (y) => new THREE.Vector3(-Math.sin(y), 0, -Math.cos(y));
 const flatRight = (y) => new THREE.Vector3(Math.cos(y), 0, -Math.sin(y));
 
 // ---- 自分のアバターと牛 ----
-const avatar = makePerson();
+// 見た目は学類ごとに選べる（スタート画面か B キー）。選んだものはブラウザに覚えておく
+const AVATAR_KEYS = Object.keys(AVATAR_STYLES);
+const savedStyle = (() => { try { return localStorage.getItem("avatarStyle"); } catch { return null; } })();
+let avatar = makePerson(AVATAR_KEYS.includes(savedStyle) ? savedStyle : AVATAR_KEYS[0]);
 scene.add(avatar);
+const avatarPickerEl = document.getElementById("avatar-picker");
+function setAvatarStyle(id, announce = false) {
+  if (!AVATAR_STYLES[id]) return;
+  const old = avatar;
+  avatar = makePerson(id);
+  avatar.position.copy(old.position); avatar.rotation.copy(old.rotation); avatar.visible = old.visible;
+  scene.remove(old);
+  old.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  scene.add(avatar);
+  try { localStorage.setItem("avatarStyle", id); } catch { /* 保存できなくても続ける */ }
+  for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === id);
+  if (announce) showToast(`アバター: ${AVATAR_STYLES[id].name}`);
+}
+for (const id of AVATAR_KEYS) {
+  const st = AVATAR_STYLES[id];
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.style = id;
+  b.title = `${st.group} ${st.name}（${st.outfit}）`;
+  b.innerHTML = `<span class="sw" style="background:${st.swatch}"></span><span>${st.name}<small>${st.outfit}</small></span>`;
+  b.onclick = (e) => { e.stopPropagation(); setAvatarStyle(id); };
+  avatarPickerEl.append(b);
+}
+for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === avatar.userData.style);
+const cycleAvatar = () => setAvatarStyle(AVATAR_KEYS[(AVATAR_KEYS.indexOf(avatar.userData.style) + 1) % AVATAR_KEYS.length], true);
 let bodyYaw = yawOf(), walkPhase = 0;
 
 // 乗れる動物。相棒（buddy）は 1〜4 キーか画面下のボタンで種類を選べ、口笛で呼べる
@@ -703,6 +730,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyQ" && !e.repeat) whistle();
   if (e.code === "KeyR" && !e.repeat) callCritters();
   if (e.code === "KeyT" && !e.repeat) toggleTour();
+  if (e.code === "KeyB" && !e.repeat) cycleAvatar();
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
   if (n >= 0) setBuddyKind(MOUNT_KEYS[n]);
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {

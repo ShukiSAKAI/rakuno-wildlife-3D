@@ -1,4 +1,4 @@
-// 牛（ホルスタイン種）と人のアバターの3Dモデル。外部の素材は使わず、単純な形を組み合わせて作る。
+// 動物と人のアバターの3Dモデル。外部の素材は使わず、単純な形を組み合わせて作る。
 // どちらも足元が原点、正面が -Z 方向。rotation.y = θ のとき正面は (-sinθ, 0, -cosθ) を向く。
 import * as THREE from "three";
 
@@ -339,25 +339,43 @@ export function makeSquirrel() {
 // ---------------------------------------------------------------
 // 人のアバター（身長 約1.7m。つなぎ・長靴・帽子の作業着姿）
 // ---------------------------------------------------------------
-export function makePerson() {
+// ---------------------------------------------------------------
+// 人のアバター。学類ごとに服装と持ち物を変える
+// ---------------------------------------------------------------
+// top: 上着と袖 / pants: 脚 / shoes: 靴 / hair: 髪 / swatch: 選択ボタンの色
+export const AVATAR_STYLES = {
+  junkan: { name: "循環農学類", group: "農食環境学群", outfit: "つなぎ・長靴・麦わら帽子",
+    top: "#2d4f86", pants: "#2d4f86", shoes: "#f3f3f3", hair: "#3a2a20", swatch: "#3c7a4d" },
+  shoku: { name: "食と健康学類", group: "農食環境学群", outfit: "白衣・衛生帽・エプロン",
+    top: "#f6f6f2", pants: "#8b8f96", shoes: "#2a2a2a", hair: "#2a1d16", swatch: "#e07a3a" },
+  kankyo: { name: "環境共生学類", group: "農食環境学群", outfit: "フィールドベスト・双眼鏡・リュック",
+    top: "#d9cba4", pants: "#6b5a3e", shoes: "#5a3a22", hair: "#4a3424", swatch: "#6f8f3a" },
+  jui: { name: "獣医学類", group: "獣医学群", outfit: "白衣・聴診器",
+    top: "#f7f7f7", pants: "#25395e", shoes: "#2a2a2a", hair: "#1f1a17", swatch: "#2d6a9f" },
+  kango: { name: "獣医保健看護学類", group: "獣医学群", outfit: "スクラブ・スクラブキャップ",
+    top: "#3aa6a0", pants: "#3aa6a0", shoes: "#f3f3f3", hair: "#3a2a20", swatch: "#e5739c" },
+};
+
+export function makePerson(styleId = "junkan") {
+  const st = AVATAR_STYLES[styleId] || AVATAR_STYLES.junkan;
   const p = new THREE.Group();
-  const suit = lambert("#2d4f86"), skin = lambert("#f0c6a2"), boot = lambert("#f3f3f3"), cap = lambert("#3c7a4d"), hair = lambert("#3a2a20");
+  const top = lambert(st.top), pants = lambert(st.pants), skin = lambert("#f0c6a2"), boot = lambert(st.shoes), hair = lambert(st.hair);
+  const black = lambert("#1d1d1d"), white = lambert("#f8f8f6");
 
   const legs = [];
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(s * 0.11, 0.86, 0);
-    leg.add(box(0.17, 0.62, 0.19, suit, 0, -0.31, 0));
-    leg.add(box(0.19, 0.3, 0.26, boot, 0, -0.71, -0.03));
+    leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
+    leg.add(box(0.19, styleId === "junkan" ? 0.3 : 0.12, 0.26, boot, 0, styleId === "junkan" ? -0.71 : -0.8, -0.03)); // 循環農は長靴
     p.add(leg); legs.push(leg);
   }
-  p.add(box(0.44, 0.62, 0.25, suit, 0, 1.17, 0));                 // 胴
-  p.add(box(0.3, 0.12, 0.02, lambert("#24406e"), 0, 1.25, -0.13)); // 胸ポケット
+  p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0));                  // 胴
   const arms = [];
   for (const s of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(s * 0.29, 1.44, 0);
-    arm.add(box(0.12, 0.56, 0.13, suit, 0, -0.28, 0));
+    arm.add(box(0.12, 0.56, 0.13, top, 0, -0.28, 0));
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), skin);
     hand.position.y = -0.6;
     arm.add(hand);
@@ -370,9 +388,59 @@ export function makePerson() {
   const back = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), hair);
   back.position.set(0, 1.66, 0.02); back.rotation.x = 0.5;
   p.add(back);
-  const crown = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cap);
-  crown.position.y = 1.7;
-  p.add(crown, box(0.2, 0.025, 0.14, cap, 0, 1.71, -0.17));       // 帽子とつば
+  const dome = (mat, y = 1.7, r = 0.14) => {                     // 頭頂を覆う半球（帽子・髪）
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+    m.position.y = y; return m;
+  };
+  const cyl = (rt, rb, h, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 16), mat);
+    m.position.set(x, y, z); return m;
+  };
+  const stethoscope = () => {                                     // 首にかけた聴診器
+    const tube = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 6, 16, Math.PI), black);
+    tube.position.set(0, 1.43, -0.135); tube.rotation.z = Math.PI;
+    const chest = cyl(0.03, 0.03, 0.015, lambert("#b8bcc2"), 0.11, 1.33, -0.14);
+    chest.rotation.x = Math.PI / 2;
+    p.add(tube, chest, box(0.012, 0.09, 0.012, black, 0.11, 1.39, -0.137));
+  };
+
+  if (styleId === "junkan") {
+    // 作業つなぎに胸ポケット、首にタオル、麦わら帽子
+    const straw = lambert("#e2c87a");
+    p.add(box(0.3, 0.12, 0.02, lambert("#24406e"), 0, 1.25, -0.13));
+    p.add(box(0.34, 0.06, 0.28, white, 0, 1.49, 0));
+    p.add(cyl(0.27, 0.27, 0.02, straw, 0, 1.72, 0), cyl(0.12, 0.14, 0.12, straw, 0, 1.79, 0),
+      cyl(0.142, 0.142, 0.03, lambert("#b23a2e"), 0, 1.75, 0));
+  } else if (styleId === "shoku") {
+    // 白衣にオレンジのエプロン、マスク、衛生帽
+    p.add(box(0.38, 0.56, 0.02, lambert(st.swatch), 0, 1.06, -0.135));
+    p.add(box(0.15, 0.07, 0.03, white, 0, 1.6, -0.12));
+    p.add(cyl(0.145, 0.135, 0.17, white, 0, 1.77, 0));
+  } else if (styleId === "kankyo") {
+    // ベストとポケット、双眼鏡、リュック、つば広のハット
+    const olive = lambert("#5d6b3a");
+    p.add(box(0.46, 0.5, 0.27, olive, 0, 1.2, 0));
+    for (const s of [-1, 1]) {
+      p.add(box(0.13, 0.11, 0.02, lambert("#4c5830"), s * 0.12, 1.08, -0.145));
+      const lens = cyl(0.035, 0.035, 0.11, black, s * 0.04, 1.3, -0.19);
+      lens.rotation.x = Math.PI / 2; p.add(lens);
+    }
+    p.add(box(0.34, 0.44, 0.16, lambert("#b5652e"), 0, 1.17, 0.21));
+    p.add(cyl(0.23, 0.23, 0.02, olive, 0, 1.72, 0), cyl(0.13, 0.145, 0.1, olive, 0, 1.77, 0));
+  } else if (styleId === "jui") {
+    // 白衣（裾は膝まで）、胸の名札、聴診器。帽子はかぶらない
+    p.add(box(0.47, 0.34, 0.28, top, 0, 0.74, 0));
+    p.add(box(0.08, 0.05, 0.02, lambert(st.swatch), -0.12, 1.3, -0.13));
+    stethoscope();
+    p.add(dome(hair, 1.68, 0.138));
+  } else if (styleId === "kango") {
+    // スクラブ（V首）、ピンクのスクラブキャップ、聴診器
+    p.add(box(0.12, 0.1, 0.02, skin, 0, 1.43, -0.12));
+    p.add(box(0.12, 0.1, 0.02, lambert("#2e8a85"), 0.12, 1.12, -0.13));
+    stethoscope();
+    p.add(dome(lambert(st.swatch), 1.69, 0.142));
+  }
+  p.userData.style = styleId in AVATAR_STYLES ? styleId : "junkan";
 
   // 歩きの姿勢（phase・amp は動物と同じ意味）。rideHalfWidth に乗る動物の胴の半分の幅を渡すと、またがる姿勢になる
   p.userData.animate = (phase, amp, rideHalfWidth = 0) => {
