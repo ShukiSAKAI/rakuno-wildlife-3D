@@ -1,0 +1,212 @@
+// 時間帯と天気。空の色・太陽の位置と明るさ・霧・雨や雪の粒をまとめて動かす。
+// 時間は「昼で固定」「実際の時刻（日本時間）」「早回し（1時間が5分）」から選ぶ。
+// 天気は「おまかせ」にすると、季節ごとの起こりやすさに沿ってときどき移り変わる。
+import * as THREE from "three";
+
+export const SEASONS = {
+  all: { name: "すべて" },
+  spring: { name: "春", months: [3, 4, 5], day: 105 },  // day: 太陽の高さの計算に使う日（その季節のまん中、1月1日が 0）
+  summer: { name: "夏", months: [6, 7, 8], day: 196 },
+  autumn: { name: "秋", months: [9, 10, 11], day: 288 },
+  winter: { name: "冬", months: [12, 1, 2], day: 15 },
+};
+export const seasonOfMonth = (m) => Object.keys(SEASONS).find((k) => SEASONS[k].months?.includes(m));
+
+export const TIME_MODES = {
+  fixed: { name: "昼で固定" },
+  real: { name: "実際の時刻" },
+  fast: { name: "早回し（1時間＝5分）" },
+};
+
+export const WEATHERS = {
+  clear: { name: "晴れ", icon: "☀️" },
+  cloudy: { name: "くもり", icon: "☁️" },
+  rain: { name: "雨", icon: "🌧️" },
+  snow: { name: "雪", icon: "🌨️" },
+  fog: { name: "霧", icon: "🌫️" },
+};
+// おまかせのときの起こりやすさ（江別の気候をおおまかに）
+const WEATHER_ODDS = {
+  spring: { clear: 45, cloudy: 30, rain: 18, fog: 7 },
+  summer: { clear: 45, cloudy: 25, rain: 22, fog: 8 },
+  autumn: { clear: 35, cloudy: 35, rain: 25, fog: 5 },
+  winter: { clear: 25, cloudy: 30, snow: 45 },
+};
+// 天気ごとの見た目。sky: 空に混ぜる色と割合、sun: 日差しの強さの倍率、fog: 霧の始まりと終わり (m)
+const LOOK = {
+  clear: { tint: "#bcd9ec", mix: 0, sun: 1, hemi: 1, fog: [150, 900] },
+  cloudy: { tint: "#a7adb3", mix: 0.65, sun: 0.35, hemi: 0.85, fog: [110, 650] },
+  rain: { tint: "#7d858d", mix: 0.8, sun: 0.18, hemi: 0.7, fog: [60, 380] },
+  snow: { tint: "#c9ced4", mix: 0.8, sun: 0.3, hemi: 0.9, fog: [45, 320] },
+  fog: { tint: "#d6dadc", mix: 0.85, sun: 0.3, hemi: 0.9, fog: [12, 150] },
+};
+
+const LAT = 43.07 * Math.PI / 180;   // 江別の緯度
+const SOLAR_NOON = 11.6;              // 江別（東経141.5度）の南中時刻（日本時間）
+const FAST = 12;                      // 早回しの倍率（1時間が5分）
+
+// 日本時間の「時（小数）」と、1月1日からの日数
+function jstNow() {
+  const d = new Date(Date.now() + 9 * 3600e3);
+  const start = Date.UTC(d.getUTCFullYear(), 0, 1);
+  return { hour: d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600, day: Math.floor((d - start) / 864e5), month: d.getUTCMonth() + 1 };
+}
+
+// 太陽の高度と方位（ラジアン）。方位は北が 0、東回り
+function sunAngles(hour, day) {
+  const decl = 23.44 * Math.PI / 180 * Math.sin(2 * Math.PI * (284 + day) / 365);
+  const h = (hour - SOLAR_NOON) * 15 * Math.PI / 180;
+  const sinEl = Math.sin(LAT) * Math.sin(decl) + Math.cos(LAT) * Math.cos(decl) * Math.cos(h);
+  const el = Math.asin(sinEl);
+  const az = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(LAT) - Math.tan(decl) * Math.cos(LAT)) + Math.PI;
+  return { el, az };
+}
+
+const NIGHT = new THREE.Color("#0b1430"), DUSK = new THREE.Color("#e8a07a"), DAY = new THREE.Color("#bcd9ec");
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function createEnvironment({ scene, camera, sun, hemi }) {
+  const settings = { season: "all", time: "fixed", weather: "clear" };
+  let gameHour = 13, current = "clear", nextChange = 0, wide = false;
+  const look = { ...LOOK.clear, tint: new THREE.Color(LOOK.clear.tint), fog: [...LOOK.clear.fog] }; // いまの見た目（目標へ少しずつ近づける）
+  const listeners = [];
+
+  // ---- 雨（線）と雪（点）。カメラのまわり 70m の箱の中で降らせ、はみ出たら反対側へ戻す ----
+  const BOX = 70, H = 40;
+  const N_RAIN = 5000, N_SNOW = 4000;
+  const rainPos = new Float32Array(N_RAIN * 6);
+  const rainSeed = new Float32Array(N_RAIN * 3);
+  for (let i = 0; i < N_RAIN; i++) rainSeed.set([Math.random() * BOX, Math.random() * H, Math.random() * BOX], i * 3);
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: "#c8d4e0", transparent: true, opacity: 0.55 }));
+  rain.frustumCulled = false; rain.visible = false;
+  const snowPos = new Float32Array(N_SNOW * 3);
+  const snowSeed = new Float32Array(N_SNOW * 4);
+  for (let i = 0; i < N_SNOW; i++) snowSeed.set([Math.random() * BOX, Math.random() * H, Math.random() * BOX, Math.random() * 6.28], i * 4);
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
+  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 0.14, transparent: true, opacity: 0.9 }));
+  snow.frustumCulled = false; snow.visible = false;
+  // 夜の星（晴れているときだけ）
+  const starPos = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) {
+    const a = Math.random() * Math.PI * 2, e = Math.asin(0.08 + Math.random() * 0.92);
+    starPos.set([Math.cos(e) * Math.cos(a) * 3000, Math.sin(e) * 3000, Math.cos(e) * Math.sin(a) * 3000], i * 3);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  stars.frustumCulled = false;
+  scene.add(rain, snow, stars);
+  let rainAmt = 0, snowAmt = 0, t = 0;
+
+  const seasonForWeather = () => settings.season !== "all" ? settings.season : seasonOfMonth(jstNow().month);
+  function pickWeather() {
+    const odds = WEATHER_ODDS[seasonForWeather()];
+    // 今の天気は少し続きやすくする
+    const w = Object.entries(odds).map(([k, v]) => [k, v * (k === current ? 1.6 : 1)]);
+    let r = Math.random() * w.reduce((s, [, v]) => s + v, 0);
+    for (const [k, v] of w) if ((r -= v) < 0) return k;
+    return "clear";
+  }
+  function setWeatherNow(w, announce) {
+    const changed = w !== current;
+    current = w;
+    if (changed && announce) listeners.forEach((f) => f({ type: "weather", weather: w }));
+  }
+  function apply(next = {}) {
+    Object.assign(settings, next);
+    if ("time" in next && settings.time === "fast") gameHour = jstNow().hour; // 早回しは今の時刻から始める
+    if (settings.weather === "auto") {
+      if ("weather" in next || "season" in next) { setWeatherNow(pickWeather(), false); nextChange = t + 90 + Math.random() * 150; }
+      // 選んだ季節に雪がなければ（または冬なのに雨なら）、その季節の天気に変える
+      else if (!WEATHER_ODDS[seasonForWeather()][current]) setWeatherNow(pickWeather(), false);
+    } else setWeatherNow(settings.weather, false);
+  }
+
+  function hourNow() {
+    if (settings.time === "real") return jstNow().hour;
+    if (settings.time === "fast") return gameHour;
+    return 13;
+  }
+
+  function update(dt) {
+    t += dt;
+    if (settings.time === "fast") gameHour = (gameHour + dt * FAST / 3600) % 24;
+    if (settings.weather === "auto" && t > nextChange) {
+      nextChange = t + 90 + Math.random() * 150; // 1分半〜4分ごとに天気を見直す
+      setWeatherNow(pickWeather(), true);
+    }
+    // 見た目を目標の天気へ数秒かけて近づける
+    const target = LOOK[current], k = 1 - Math.exp(-dt * 0.6);
+    look.tint.lerp(new THREE.Color(target.tint), k);
+    for (const key of ["mix", "sun", "hemi"]) look[key] += (target[key] - look[key]) * k;
+    look.fog[0] += (target.fog[0] - look.fog[0]) * k; look.fog[1] += (target.fog[1] - look.fog[1]) * k;
+    rainAmt += ((current === "rain" ? 1 : 0) - rainAmt) * k;
+    snowAmt += ((current === "snow" ? 1 : 0) - snowAmt) * k;
+
+    // 太陽の位置と空の色
+    const day = settings.season !== "all" ? SEASONS[settings.season].day : jstNow().day;
+    const { el, az } = sunAngles(hourNow(), day);
+    const elDeg = el * 180 / Math.PI;
+    const daylight = smooth(-6, 8, elDeg);           // 0: 夜、1: 昼
+    const dusk = smooth(-6, 2, elDeg) * (1 - smooth(2, 14, elDeg)); // 朝焼け・夕焼け
+    const sky = NIGHT.clone().lerp(DAY, daylight).lerp(DUSK, dusk * 0.6 * (1 - look.mix));
+    sky.lerp(look.tint.clone().multiplyScalar(0.12 + 0.88 * daylight), look.mix);
+    scene.background.copy(sky);
+    scene.fog.color.copy(sky);
+    scene.fog.near = wide ? look.fog[0] * 2 : look.fog[0];
+    scene.fog.far = wide ? Math.max(look.fog[1] * 2.9, 400) : look.fog[1];
+
+    const sunEl = Math.max(el, 0.05);
+    sun.position.set(Math.sin(az) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(az) * Math.cos(sunEl)).multiplyScalar(600);
+    sun.intensity = 1.6 * smooth(-2, 12, elDeg) * look.sun;
+    sun.color.set("#fff6e0").lerp(new THREE.Color("#ffb070"), dusk);
+    hemi.intensity = (0.35 + 1.25 * daylight) * look.hemi;
+    hemi.color.set("#eef6ff").lerp(new THREE.Color("#5d6f9e"), 1 - daylight);
+    stars.material.opacity = (1 - smooth(-12, -2, elDeg)) * (1 - look.mix) * 0.9;
+    stars.position.copy(camera.position);
+
+    // 雨と雪
+    const cx = camera.position.x - BOX / 2, cy = camera.position.y - H / 2, cz = camera.position.z - BOX / 2;
+    rain.visible = rainAmt > 0.02;
+    if (rain.visible) {
+      rain.material.opacity = 0.55 * rainAmt;
+      const fall = t * 22;
+      for (let i = 0; i < N_RAIN; i++) {
+        const x = ((rainSeed[i * 3] - cx) % BOX + BOX) % BOX + cx;
+        const y = ((rainSeed[i * 3 + 1] - fall - cy) % H + H) % H + cy;
+        const z = ((rainSeed[i * 3 + 2] - cz) % BOX + BOX) % BOX + cz;
+        rainPos.set([x, y, z, x + 0.08, y + 0.7, z], i * 6);
+      }
+      rainGeo.attributes.position.needsUpdate = true;
+    }
+    snow.visible = snowAmt > 0.02;
+    if (snow.visible) {
+      snow.material.opacity = 0.9 * snowAmt;
+      const fall = t * 1.3;
+      for (let i = 0; i < N_SNOW; i++) {
+        const ph = snowSeed[i * 4 + 3];
+        const x = ((snowSeed[i * 4] + Math.sin(t * 0.7 + ph) * 0.8 - cx) % BOX + BOX) % BOX + cx;
+        const y = ((snowSeed[i * 4 + 1] - fall * (0.7 + (ph % 1) * 0.6) - cy) % H + H) % H + cy;
+        const z = ((snowSeed[i * 4 + 2] + Math.cos(t * 0.5 + ph) * 0.8 - cz) % BOX + BOX) % BOX + cz;
+        snowPos.set([x, y, z], i * 3);
+      }
+      snowGeo.attributes.position.needsUpdate = true;
+    }
+  }
+
+  return {
+    settings,
+    apply,
+    update,
+    // 遊覧飛行中は遠くまで見えるように霧を遠ざける
+    setWide(on) { wide = on; },
+    // 早回しの時刻を合わせる（動作確認用）
+    setHour(h) { gameHour = ((h % 24) + 24) % 24; },
+    onChange(f) { listeners.push(f); },
+    get weather() { return current; },
+    get hour() { return hourNow(); },
+  };
+}

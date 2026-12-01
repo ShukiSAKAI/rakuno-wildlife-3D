@@ -3,6 +3,7 @@ import { PointerLockControls } from "three/addons/controls/PointerLockControls.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
+import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -83,10 +84,19 @@ const SKY = new THREE.Color("#bcd9ec");
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 150, 900);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000);
-scene.add(new THREE.HemisphereLight("#eef6ff", "#5b6b45", 1.6));
+const hemi = new THREE.HemisphereLight("#eef6ff", "#5b6b45", 1.6);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight("#fff6e0", 1.6);
 sun.position.set(-300, 500, 200);
 scene.add(sun);
+// 時間帯・天気・季節（設定はスタート画面で選び、ブラウザに覚えておく）
+const env = createEnvironment({ scene, camera, sun, hemi });
+const savedEnv = (() => { try { return JSON.parse(localStorage.getItem("envSettings")) || {}; } catch { return {}; } })();
+env.apply({
+  season: savedEnv.season in SEASONS ? savedEnv.season : "all",
+  time: savedEnv.time in TIME_MODES ? savedEnv.time : "fixed",
+  weather: savedEnv.weather === "auto" || savedEnv.weather in WEATHERS ? savedEnv.weather : "clear",
+});
 
 // --- 地面: 地形メッシュ + OSM を描いたテクスチャ ---
 const [gx0, gz0] = toXZ(dem.west, dem.north);
@@ -348,8 +358,11 @@ let visibleObs = [];
 const PHOTO = { size: 1.7, range: 120, max: 48 }; // 写真の大きさ (m)、表示する距離 (m)、同時に出す枚数
 let photoMode = (() => { try { return localStorage.getItem("markerMode") === "photo"; } catch { return false; } })();
 const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.5 : 1.0);
+// 季節の絞り込み: 観察日の月で決める（日付のない記録は「すべて」のときだけ出す）
+const inSeason = (o) => env.settings.season === "all" || SEASONS[env.settings.season].months.includes(Number(o.date?.slice(5, 7)));
 function rebuildMarkers() {
-  visibleObs = allObs.filter((o) => enabled.has(o.group));
+  visibleObs = allObs.filter((o) => enabled.has(o.group) && inSeason(o));
+  updateFilterCounts();
   const m = new THREE.Matrix4(), c = new THREE.Color();
   visibleObs.forEach((o, i) => {
     const top = markerTop(o), sc = photoMode && o.photo ? 0.4 : 1;
@@ -454,10 +467,18 @@ function setPhotoMode(on) {
 const filtersEl = document.getElementById("filters");
 const counts = {};
 allObs.forEach((o) => (counts[o.group] = (counts[o.group] || 0) + 1));
+const filterBtns = {};
+// ボタンの数字は、選んでいる季節の記録の数
+function updateFilterCounts() {
+  const n = {};
+  for (const o of allObs) if (inSeason(o)) n[o.group] = (n[o.group] || 0) + 1;
+  for (const [key, b] of Object.entries(filterBtns)) b.querySelector(".n").textContent = n[key] || 0;
+}
 Object.entries(GROUPS).forEach(([key, [label, color]]) => {
   if (!counts[key]) return;
   const b = document.createElement("button");
-  b.innerHTML = `<span class="dot" style="background:${color}"></span>${label} ${counts[key]}`;
+  filterBtns[key] = b;
+  b.innerHTML = `<span class="dot" style="background:${color}"></span>${label} <span class="n">${counts[key]}</span>`;
   b.onclick = () => {
     enabled.has(key) ? enabled.delete(key) : enabled.add(key);
     b.classList.toggle("off", !enabled.has(key));
@@ -651,7 +672,7 @@ function toggleRide() {
     if (typeOf(riding).fly) {
       riding.mesh.userData.flying = false;
       if (viewBeforeFlight !== null) { viewMode = viewBeforeFlight; viewBeforeFlight = null; }
-      scene.fog.far = 900;
+      env.setWide(false);
     }
     landing = false;
     // 動物の右に降りる（壁があれば左、両方ともだめなら動物のいた所）。屋上にいれば屋上に降りる
@@ -674,7 +695,7 @@ function toggleRide() {
       c.mesh.userData.flying = true;
       player.y += 3; flySpeed = typeOf(c).walk;
       if (viewMode === 0 || viewMode === 1) { viewBeforeFlight = viewMode; viewMode = 2; }
-      scene.fog.far = 2600;
+      env.setWide(true);
       showToast(`${nameOf(c)}で遊覧飛行！ ${TOUCH ? "スティック前で加速、⤒で上昇" : "W で加速、Space で上昇、C で下降"}`, 3500);
     }
   }
@@ -786,6 +807,40 @@ function toggleRunLock() {
   document.getElementById("t-run")?.classList.toggle("on", runLock);
   showToast(runLock ? "走りっぱなし ON" : "走りっぱなし OFF");
 }
+
+// ---- 時間帯・天気・季節の設定（スタート画面） ----
+const clockEl = document.getElementById("clock");
+function updateClock() {
+  const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+  const w = WEATHERS[env.weather];
+  const time = env.settings.time === "fixed" ? "" : `🕐 ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
+  const season = env.settings.season === "all" ? "" : `　${SEASONS[env.settings.season].name}の記録`;
+  clockEl.textContent = `${time}${w.icon} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`;
+}
+const ENV_OPTIONS = {
+  season: Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])),
+  time: Object.fromEntries(Object.entries(TIME_MODES).map(([k, v]) => [k, v.name])),
+  weather: { auto: "おまかせ", ...Object.fromEntries(Object.entries(WEATHERS).map(([k, v]) => [k, `${v.icon} ${v.name}`])) },
+};
+for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
+  const row = document.getElementById(`env-${key}`);
+  for (const [val, label] of Object.entries(opts)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.val = val; b.textContent = label;
+    b.classList.toggle("on", env.settings[key] === val);
+    b.onclick = (e) => {
+      e.stopPropagation();
+      env.apply({ [key]: val });
+      for (const c of row.children) c.classList.toggle("on", c === b);
+      try { localStorage.setItem("envSettings", JSON.stringify(env.settings)); } catch { /* 保存できなくても続ける */ }
+      if (key === "season") rebuildMarkers();
+      updateClock();
+    };
+    row.append(b);
+  }
+}
+env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); });
+updateClock();
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
@@ -1115,6 +1170,7 @@ const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3(), seatLocal =
 const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカメラの向き（なめらかに追う）
 let elapsed = 0;
 
+let lastClock = 0;
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
@@ -1289,6 +1345,8 @@ function tick() {
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, -yaw);
+  env.update(dt);
+  if (now - lastClock > 1000) { updateClock(); lastClock = now; }
   renderer.render(scene, camera);
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
@@ -1303,7 +1361,7 @@ addEventListener("resize", () => {
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = {
     player, head, stick, keys, camera, renderer, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
-    setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
+    env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
     get followers() { return followers; }, get visibleObs() { return visibleObs; }, get viewMode() { return viewMode; },
     critters, tourStops, // 呼び寄せる動物と、自動遊覧で巡る建物（録画の台本で中身を入れ替える）
