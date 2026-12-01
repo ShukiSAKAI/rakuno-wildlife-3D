@@ -57,6 +57,8 @@ const [obsData, osm, dem, boundary] = await Promise.all(
 const hints = await fetch(withV("data/landcover.json")).then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
 // 区画の形は OSM の土地利用に合わせ、種類だけを空中写真でなぞった区画から決める
 const land = { polys: classifyFields(osm.fields, hints.polys) };
+// 生き物クエストの設定（NPC と、クエストに出す生き物）
+const questConfig = await fetch(withV("data/quests.json")).then((r) => (r.ok ? r.json() : { npcs: [] })).catch(() => ({ npcs: [] }));
 // OSM の階数から出した高さ（1階 3.5m）が実物と合わない建物は、ここで直す (m)
 const HEIGHT_OVERRIDES = { 中央館: 39 };
 for (const b of osm.buildings) if (HEIGHT_OVERRIDES[b.name] && !b.part) b.height = HEIGHT_OVERRIDES[b.name];
@@ -355,8 +357,10 @@ const insideBuilding3D = (x, y, z) =>
 // 白樺並木（大学のシンボル）。国道12号側の入口から本館の前へ続く道の両側に植える
 // 道の位置は OSM の way 344951870。並木の木は 2025〜2033年に順に植え替えている（2026年にはライラックも植樹）
 // ---------------------------------------------------------------
+// 白樺並木の道（国道12号側 → 本館側）
+const AVENUE = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]];
 const birches = (() => {
-  const road = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]].map(([lon, lat]) => toXZ(lon, lat));
+  const road = AVENUE.map(([lon, lat]) => toXZ(lon, lat));
   const SIDE = 5.5, STEP = 6.5;          // 道の中心から木までの距離、木の間隔 (m)
   const spots = [], lilacs = [];
   // 国道などの広い道（と歩道ぶんの 3.5m）にかかる所には植えない
@@ -824,11 +828,21 @@ const isActive = () => controls.isLocked || isBird() || touchPlaying || ctrlFree
 const named = buildingFootprints.filter((f) => f.name && f.campus);
 const startB = named.find((f) => f.name === "酪農学園本館") ||
   (named.length ? named : buildingFootprints).reduce((a, f) => (Math.hypot(f.cx, f.cz) < Math.hypot(a.cx, a.cz) ? f : a));
-const player = new THREE.Vector3(startB.cx, 0, startB.maxZ + 8);
-if (insideBuilding(player.x, player.z)) player.z += 15;
+// 始めの立ち位置: 白樺並木の前（本館側の入口から 12m 手前）に立ち、並木の奥（国道12号側）を向く。
+// その場所が建物の中なら、本館の前にする
+const [avW, avE] = [toXZ(...AVENUE[0]), toXZ(...AVENUE[AVENUE.length - 1])];
+const avLen = Math.hypot(avE[0] - avW[0], avE[1] - avW[1]);
+const avDir = [(avE[0] - avW[0]) / avLen, (avE[1] - avW[1]) / avLen];
+const player = new THREE.Vector3(avE[0] + avDir[0] * 12, 0, avE[1] + avDir[1] * 12);
+let lookAt = [avW[0], avW[1]];
+if (insideBuilding(player.x, player.z)) {
+  player.set(startB.cx, 0, startB.maxZ + 8);
+  if (insideBuilding(player.x, player.z)) player.z += 15;
+  lookAt = [startB.cx, startB.cz];
+}
 player.y = heightAt(player.x, player.z) + EYE;
 camera.position.copy(player);
-camera.lookAt(startB.cx, player.y + 3, startB.cz);
+camera.lookAt(lookAt[0], player.y, lookAt[1]);
 head.quaternion.copy(camera.quaternion);
 // ?at=緯度,経度 でその場所から始める（場所を指して確認・共有するため）
 const at = new URLSearchParams(location.search).get("at")?.split(",").map(Number);
@@ -897,9 +911,9 @@ function addCow(x, z, yaw, kind = "cow") {
   return c;
 }
 // 牛舎のそばに1頭ずつ、ほかにスタート地点の近くにも1頭置く
-const freeSpotNear = (f) => {
+const freeSpotNear = (f, skip = 0) => {
   for (const [x, z] of [[f.cx, f.maxZ + 5], [f.cx, f.minZ - 5], [f.maxX + 5, f.cz], [f.minX - 5, f.cz]])
-    if (!insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3)) return [x, z];
+    if (!insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3) && skip-- <= 0) return [x, z];
   return null;
 };
 for (const f of buildingFootprints.filter((f) => f.campus && (f.kind === "cowshed" || /牛舎/.test(f.name || ""))).slice(0, 8)) {
@@ -1098,7 +1112,7 @@ for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
       try { localStorage.setItem("envSettings", JSON.stringify(env.settings)); } catch { /* 保存できなくても続ける */ }
       if (key === "season") rebuildMarkers();
       updateBirches();
-      if (key === "season") updateLand();
+      if (key === "season") { updateLand(); quests.setSeason(val); }
       updateClock();
     };
     row.append(b);
@@ -1256,8 +1270,11 @@ const quests = createQuests({
   scene, makePerson, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
   spotNear: freeSpotNear,
+  config: questConfig,
+  inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
   ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed },
 });
+quests.setSeason(env.settings.season);
 // E キー・🗨️ ボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
 function interact() {
   const npc = !riding && quests.nearby(player.x, player.z);
@@ -1821,7 +1838,7 @@ function tick() {
       : near ? `${TOUCH ? typeOf(near).icon : "E"}：${nameOf(near)}に乗る` : "";
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
-  drawMinimap(player.x, player.z, -yaw);
+  drawMinimap(player.x, player.z, yaw);
   env.update(dt);
   veg.update(player.x, player.z);
   net.update(dt);
