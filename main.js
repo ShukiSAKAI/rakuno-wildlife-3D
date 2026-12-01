@@ -8,6 +8,7 @@ import { paintLandcover, createVegetation, classifyFields } from "./vegetation.j
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
+import { createQuests } from "./quests.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -764,6 +765,18 @@ function drawMinimap(x, z, yaw) {
   mg.save(); mg.beginPath(); mg.arc(100, 100, 98, 0, Math.PI * 2); mg.clip();
   mg.drawImage(miniBase, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
   mg.restore();
+  // クエストで探している生き物のあたり（黄色い円）と NPC
+  for (const t of quests.targets()) {
+    const a = 100 + ((t.x - x) / MINI_RANGE) * 100, b = 100 + ((t.z - z) / MINI_RANGE) * 100;
+    mg.strokeStyle = "rgba(255,190,0,.95)"; mg.fillStyle = "rgba(255,210,60,.25)"; mg.lineWidth = 2;
+    mg.beginPath(); mg.arc(a, b, Math.max(6, (t.r / MINI_RANGE) * 100), 0, Math.PI * 2); mg.fill(); mg.stroke();
+  }
+  for (const [nx, nz, m] of quests.npcPositions()) {
+    const a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
+    if (Math.hypot(a - 100, b - 100) > 94) continue;
+    mg.fillStyle = "#b8740a"; mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill();
+    if (m) { mg.fillStyle = "#3a2500"; mg.font = "bold 12px sans-serif"; mg.textAlign = "center"; mg.fillText(m === "!" ? "！" : "？", a, b - 7); mg.textAlign = "start"; }
+  }
   // オンラインの他の人（青い点）
   for (const [px, pz] of net.positions()) {
     const a = 100 + ((px - x) / MINI_RANGE) * 100, b = 100 + ((pz - z) / MINI_RANGE) * 100;
@@ -1134,7 +1147,7 @@ function panelOpened() {
 function panelClosed() {
   if (!uiFree) return;
   uiFree = false;
-  if (chatEl.hidden && gestureEl.hidden) controls.lock();
+  if (chatEl.hidden && gestureEl.hidden && !quests.open) controls.lock();
 }
 
 // ---- チャット（定型文だけ） ----
@@ -1222,6 +1235,7 @@ const KEY_HELP = [
     [`${K("Space")} / ${K("C")}`, "上昇／下降"], [K("E"), "着陸"],
   ]],
   ["みんなと交流", [
+    [K("E"), "そばの人（！や？の印）に話しかける"],
     [K("Enter"), "チャット（定型文）→ 数字で送る"],
     [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
     [K("B"), "アバターの見た目を切り替え"],
@@ -1236,6 +1250,19 @@ document.getElementById("pc-keys").innerHTML = keyHelpHtml;
 const keyHelpEl = document.getElementById("keyhelp");
 keyHelpEl.innerHTML = `<div class="keys">${keyHelpHtml}</div>`;
 const toggleKeyHelp = () => { keyHelpEl.hidden = !keyHelpEl.hidden; };
+
+// ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
+const quests = createQuests({
+  scene, makePerson, heightAt, obs: allObs,
+  buildings: buildingFootprints.filter((f) => f.name && f.campus),
+  spotNear: freeSpotNear,
+  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed },
+});
+// E キー・🗨️ ボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
+function interact() {
+  const npc = !riding && quests.nearby(player.x, player.z);
+  if (npc) npc.talk(); else toggleRide();
+}
 
 // ---- オンライン（他の人が見える） ----
 // 中継サーバーのアドレス（server/ を Cloudflare にデプロイしたもの）。手元で試すときは ?relay=ws://localhost:8787/ws
@@ -1300,6 +1327,7 @@ const cycleView = () => setView((viewMode + 1) % VIEWS.length);
 const toggleBirdView = () => setView(isBird() ? lastGroundView : 3);
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea")) return; // 名前の入力中は操作にしない
+  if (quests.key(e)) return;
   if (chatKey(e)) return;
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
   if (e.code === "KeyH" && !e.repeat) toggleKeyHelp();
@@ -1309,7 +1337,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyF") showNearest();
   if (e.code === "KeyM") toggleBirdView();
   if (e.code === "KeyV") cycleView();
-  if (e.code === "KeyE") toggleRide();
+  if (e.code === "KeyE") interact();
   if (e.code === "KeyQ" && !e.repeat) whistle();
   if (e.code === "KeyR" && !e.repeat) callCritters();
   if (e.code === "KeyT" && !e.repeat) toggleTour();
@@ -1394,7 +1422,7 @@ if (TOUCH) {
   document.getElementById("t-info").onclick = showNearest;
   document.getElementById("t-jump").onclick = jump;
   viewBtn.onclick = cycleView;
-  document.getElementById("t-ride").onclick = toggleRide;
+  document.getElementById("t-ride").onclick = interact;
   document.getElementById("t-whistle").onclick = whistle;
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
@@ -1422,6 +1450,7 @@ addEventListener("mousedown", (e) => {
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
     if (!chatEl.hidden) toggleChat(false);
     if (!gestureEl.hidden) toggleGestures(false);
+    if (quests.open) quests.close();
     uiFree = false; controls.lock();
     return;
   }
@@ -1464,6 +1493,7 @@ function showDetail(o) {
   document.getElementById("d-meta").textContent = `${GROUPS[o.group][0]}｜観察日 ${o.date || "不明"}｜${o.user}｜${grade}`;
   document.getElementById("d-link").href = `https://www.inaturalist.org/observations/${o.id}`;
   detail.hidden = false;
+  quests.onDetail(o);
 }
 
 // ---------------------------------------------------------------
@@ -1782,10 +1812,11 @@ function tick() {
   if (now - lastHud > 250) {
     updateHud(); updatePhotos(); lastHud = now;
     // 牛に乗る・降りるの案内
-    const near = !riding && nearestCow();
-    rideBtn.classList.toggle("hidden-soft", !riding && !near);
-    rideBtn.textContent = riding ? "⬇" : near ? typeOf(near).icon : "🐄";
-    hintEl.textContent = riding
+    const npc = !riding && quests.nearby(player.x, player.z);
+    const near = !riding && !npc && nearestCow();
+    rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
+    rideBtn.textContent = riding ? "⬇" : npc ? "🗨️" : near ? typeOf(near).icon : "🐄";
+    hintEl.textContent = npc ? `${TOUCH ? "🗨️" : "E"}：${npc.name}さんに話しかける` : riding
       ? flying() && altitude() > 1 ? `${TOUCH ? "⬇" : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? "⬇" : "E"}：${nameOf(riding)}から降りる`
       : near ? `${TOUCH ? typeOf(near).icon : "E"}：${nameOf(near)}に乗る` : "";
   }
@@ -1794,6 +1825,7 @@ function tick() {
   env.update(dt);
   veg.update(player.x, player.z);
   net.update(dt);
+  quests.update(dt, player.x, player.z, performance.now() / 1000);
   veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); lastClock = now; }
   renderer.render(scene, camera);

@@ -181,3 +181,30 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
   display: flex; flex-direction: column; align-items: center; gap: 3px; }
 #chatlog div { background: rgba(20,40,70,.78); color: #fff; border-radius: 999px; padding: 3px 12px; font-size: 13px; transition: opacity .6s; }
 #chatlog div.old { opacity: 0; }
+
+/* ---------- 生き物クエスト ---------- */
+#quest { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px); overflow-y: auto; background: #fffaf0; border: 3px solid #c98a1c; border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35); padding: 14px 16px; }
+#quest[hidden] { display: none; }
+#quest .q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+#quest .q-face { font-size: 34px; width: 52px; height: 52px; display: grid; place-items: center; background: #ffe7b0; border-radius: 50%; }
+#quest .q-head b { display: block; font-size: 17px; color: #6b3d00; }
+#quest .q-head small { color: #7a6a55; font-size: 12px; }
+#quest .q-body p { margin: 6px 0; font-size: 15px; line-height: 1.6; }
+#quest .q-reward { font-weight: bold; color: #b86a00; }
+#quest .q-target { display: flex; gap: 10px; margin: 10px 0 4px; padding: 8px; background: #fff; border-radius: 10px; border: 1px solid #ecd9b0; }
+#quest .q-target img { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; flex: none; background: #ddd; }
+#quest .q-target b { display: block; font-size: 16px; }
+#quest .q-target i { display: block; font-size: 12px; color: #666; margin-bottom: 4px; }
+#quest .q-target ul { margin: 0; padding-left: 0; list-style: none; font-size: 12.5px; line-height: 1.6; }
+#quest .q-target small { display: block; margin-top: 4px; font-size: 10px; color: #888; }
+#quest .q-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+#quest .q-buttons button { border: 0; border-radius: 999px; padding: 8px 16px; font-size: 14px; cursor: pointer; background: #eee5d3; }
+#quest .q-buttons button.primary { background: #c98a1c; color: #fff; }
+#quest .q-buttons kbd { margin-right: 6px; }
+body.touch #quest .q-buttons kbd { display: none; }
+#questlog { display: flex; flex-direction: column; gap: 3px; align-self: flex-start; }
+#questlog div { background: rgba(255,248,230,.92); border: 1px solid #e3c07a; border-radius: 8px; padding: 3px 10px; font-size: 12px; }
+#questlog div.found { background: #eaf7dc; border-color: #9ccf72; font-weight: bold; }
+@media (max-width: 520px) { #quest .q-target img { width: 84px; height: 84px; } }
