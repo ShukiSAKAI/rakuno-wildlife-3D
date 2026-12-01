@@ -1551,7 +1551,7 @@ function showDetail(o) {
   document.getElementById("d-meta").textContent = `${GROUPS[o.group][0]}｜観察日 ${o.date || "不明"}｜${o.user}｜${grade}`;
   document.getElementById("d-link").href = `https://www.inaturalist.org/observations/${o.id}`;
   detail.hidden = false;
-  quests.onDetail(o);
+  quests.onDetail(o, player.x, player.z);
 }
 
 // ---------------------------------------------------------------

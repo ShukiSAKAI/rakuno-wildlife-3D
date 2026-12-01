@@ -5,7 +5,8 @@
 import * as THREE from "three";
 
 const TALK_DIST = 3.5;     // 話しかけられる距離 (m)
-const FIND_DIST = 10;      // 記録の場所にここまで近づいたら「見つけた」(m)
+const OBSERVE_DIST = 8;    // 記録の目印をここまで近くで観察（詳細を開く）したら「見つけた」(m)
+const NEAR_HINT = 20;      // ここまで近づいたら「このあたりにいるかも」と知らせる (m)
 const SAVE_KEY = "quests3";
 // 種まで分かっていない記録（「〜科」など）は自動で選ぶときに使わない
 const NOT_SPECIES = /(界|門|綱|目|科|属|亜綱|亜目|上科|族)$/;
@@ -120,7 +121,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     }
   }
 
-  // ---- 進み具合: { 季節: { npcId: { done: [見つけて報告した種], active: 受けている種 | null, found: 見つけたか } } } ----
+  // ---- 進み具合: { 季節: { npcId: { done: [見つけて報告した種], active: 受けている種 | null, found: 見つけたか, hint: 地図のヒントを使ったか } } } ----
   let save = {};
   try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { save = {}; }
   const st = (n) => ((save[season] ||= {})[n.def.id] ||= { done: [], active: null, found: false });
@@ -140,13 +141,15 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   const logEl = document.getElementById("questlog");
   const journalEl = document.getElementById("journal");
   let talking = null;
-  const hints = (q) => [
+  // map: 地図のヒント（ミニマップの黄色い円）を使っているか
+  const hints = (q, map) => [
     q.where ? `📍 「${esc(q.where)}」のあたりで記録されているよ` : "📍 キャンパスのどこかで記録されているよ",
     q.months.length ? `🗓 ${q.months.join("月・")}月の記録が多いよ` : "",
-    "🗺 ミニマップの黄色い円のあたりを探してみて",
+    map ? "🗺 ミニマップの黄色い円のあたりを探してみて" : "",
+    `🔎 見つけたら、${OBSERVE_DIST}m 以内に近づいて目印を観察しよう（PC は F キーか Ctrl+クリック、スマホは ⓘ か目印をタップ）`,
   ].filter(Boolean).map((t) => `<li>${t}</li>`).join("");
-  const targetCard = (q) => `<div class="q-target"><img src="${esc(q.sample.photo)}" alt="${esc(q.name)}の写真" />
-      <div><b>${esc(q.name)}</b><i>${esc(q.sci || "")}</i><ul>${hints(q)}</ul>
+  const targetCard = (q, map = false) => `<div class="q-target"><img src="${esc(q.sample.photo)}" alt="${esc(q.name)}の写真" />
+      <div><b>${esc(q.name)}</b><i>${esc(q.sci || "")}</i><ul>${hints(q, map)}</ul>
       <small>写真 ${esc(q.sample.photoCredit || "")}（iNaturalist）</small></div></div>`;
 
   function showWindow(n, body, buttons) {
@@ -172,11 +175,13 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       buttons = full ? [["わかった", close]] : [["引き受ける", () => { s.active = q.name; s.found = false; persist(); ui.showToast(`🔍 クエスト開始：${q.name}を探そう（${activeCount()}/${MAX_ACTIVE}）`); close(); }], ["あとで", close]];
       ui.showBubble(n.mesh, "ちょっといいかな？");
     } else if (now === "active") {
-      body = `<p>${esc(q.name)}、見つかった？</p>${targetCard(q)}`;
-      buttons = [["探してくる", close], ["やめる", () => { s.active = null; s.found = false; persist(); close(); }]];
+      body = `<p>${esc(q.name)}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>${targetCard(q, s.hint)}`;
+      buttons = [["探してくる", close],
+        ...(s.hint ? [] : [["🗺 ヒントをもらう", () => { useMapHint(n); open(n); }]]),
+        ["やめる", () => { s.active = null; s.found = false; s.hint = false; persist(); close(); }]];
       ui.showBubble(n.mesh, "どうだった？");
     } else {
-      s.done.push(q.name); s.active = null; s.found = false; persist();
+      s.done.push(q.name); s.active = null; s.found = false; s.hint = false; persist();
       const next = current(n);
       const total = doneCount();
       const rare = npcs.find((r) => r.def.unlockAfter === total);
@@ -189,6 +194,12 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     }
     showWindow(n, body, buttons);
     renderLog();
+  }
+  function useMapHint(n) {
+    const s = st(n);
+    if (s.hint) return;
+    s.hint = true; persist();
+    ui.showToast(`🗺 ヒント：ミニマップの黄色い円のあたりに${current(n).name}がいるよ`, 3500);
   }
   function close() {
     if (el.hidden) return;
@@ -218,13 +229,18 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         return `<div class="j-card ${found ? "found" : ""}"><img src="${esc(q.sample.photo)}" alt="" /><div>
           <b>${found ? "✅" : "🔍"} ${esc(q.name)}</b><i>${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
-          ${found ? "" : `<ul>${hints(q)}</ul>`}</div></div>`;
+          ${found ? "" : `<ul>${hints(q, st(n).hint)}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">🗺 ヒント：地図に場所を出す</button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
       <h3>話しかけるとクエストをくれる人（${waiting.length}人）</h3>
       <ul class="j-npcs">${waiting.map((n) => `<li>${esc(n.def.face || "🙂")} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
       ${rare.map((n) => `<p class="j-rare">✨ ひみつの人：クエストをあと${n.def.unlockAfter - total}こ報告すると、だれかが現れるかも…</p>`).join("")}
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
+    journalEl.querySelectorAll(".j-hint").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const n = npcs.find((x) => x.def.id === b.dataset.npc);
+      if (n) { useMapHint(n); renderJournal(); }
+    }));
   }
   function toggleJournal() { if (journalEl.hidden) openJournal(); else closeJournal(); }
   function openJournal() {
@@ -247,7 +263,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   function rebuild() {
     build();
     // 受けていたクエストが今の条件で出せなくなったら、受けていないことにする
-    for (const n of npcs) { const s = st(n); if (s.active && !n.quests.some((q) => q.name === s.active)) { s.active = null; s.found = false; } }
+    for (const n of npcs) { const s = st(n); if (s.active && !n.quests.some((q) => q.name === s.active)) { s.active = null; s.found = false; s.hint = false; } }
     if (talking) close();
     renderLog();
     if (!journalEl.hidden) renderJournal();
@@ -286,11 +302,18 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     },
     close() { close(); closeJournal(); },
     toggleJournal,
-    onDetail(o) {
-      for (const n of npcs) { const q = current(n); if (q && state(n) === "active" && o.name === q.name) markFound(n, q); }
+    // 記録の詳細を開いたとき。対象の生き物を近くで観察していれば「見つけた」、遠ければ近づくよう知らせる
+    onDetail(o, px, pz) {
+      for (const n of npcs) {
+        const q = current(n);
+        if (!q || state(n) !== "active" || o.name !== q.name) continue;
+        const d = Math.hypot(o.x - px, o.z - pz);
+        if (d <= OBSERVE_DIST) markFound(n, q);
+        else ui.showToast(`🔎 ${q.name}だ！もっと近くで観察しよう（あと${Math.ceil(d - OBSERVE_DIST)}m）`, 2500);
+      }
     },
     targets() {
-      return npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ x: current(n).cx, z: current(n).cz, r: 40 }));
+      return npcs.filter((n) => unlocked(n) && state(n) === "active" && st(n).hint).map((n) => ({ x: current(n).cx, z: current(n).cz, r: 40 }));
     },
     npcPositions() {
       return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, s === "found" ? "?" : s === "none" ? "!" : ""]; });
@@ -314,7 +337,12 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
           m.position.y = 3.55 + Math.sin(t * 3) * 0.08;
         }
         n.mesh.userData.animate(0, 0);
-        if (s === "active" && q.records.some((o) => Math.hypot(o.x - px, o.z - pz) < FIND_DIST)) markFound(n, q);
+        // 記録の近くに来たら、いるかもしれないことだけ知らせる（通り過ぎるだけでは見つけたことにしない）
+        if (s === "active") {
+          const near = q.records.some((o) => Math.hypot(o.x - px, o.z - pz) < NEAR_HINT);
+          if (near && !n.hinted) { n.hinted = true; ui.showToast(`👀 このあたりに${q.name}がいるかも…目印を探して観察しよう`, 3000); }
+          if (!near && q.records.every((o) => Math.hypot(o.x - px, o.z - pz) > NEAR_HINT * 2)) n.hinted = false;
+        }
       }
     },
   };
