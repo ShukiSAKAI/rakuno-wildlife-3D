@@ -256,6 +256,8 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   return {
     setSeason(s) { season = s; rebuild(); },
     setAvoid(groups) { avoid = new Set(groups); rebuild(); },
+    // 進み具合（すべての季節の、見つけた生き物・受けているクエスト）を消す
+    reset() { save = {}; persist(); for (const n of npcs) n.greeted = false; rebuild(); },
     nearby(px, pz) {
       let best = null, bd = TALK_DIST;
       for (const n of npcs) {

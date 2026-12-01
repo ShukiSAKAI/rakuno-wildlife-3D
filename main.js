@@ -1296,6 +1296,22 @@ for (const [g, label] of AVOID_GROUPS) {
 }
 quests.setAvoid(avoidGroups);
 quests.setSeason(env.settings.season);
+// 進み具合のリセット。押し間違えないよう、4 秒以内にもう一度押したときだけ消す
+const resetBtn = document.getElementById("quest-reset");
+let resetArmed = 0;
+resetBtn.onclick = (e) => {
+  e.stopPropagation();
+  if (performance.now() - resetArmed < 4000) {
+    quests.reset();
+    resetArmed = 0;
+    resetBtn.textContent = "リセットしました";
+    setTimeout(() => (resetBtn.textContent = "クエストの進み具合をリセット"), 2500);
+    return;
+  }
+  resetArmed = performance.now();
+  resetBtn.textContent = "本当に消す？ もう一度押すとリセット";
+  setTimeout(() => { if (resetArmed && performance.now() - resetArmed >= 3900) { resetArmed = 0; resetBtn.textContent = "クエストの進み具合をリセット"; } }, 4000);
+};
 // E キー・🗨️ ボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
 function interact() {
   const npc = !riding && quests.nearby(player.x, player.z);

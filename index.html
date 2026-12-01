@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612012011" />
+  <link rel="stylesheet" href="style.css?v=202612012014" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612012011",
-      "./sounds.js": "./sounds.js?v=202612012011",
-      "./environment.js": "./environment.js?v=202612012011",
-      "./vegetation.js": "./vegetation.js?v=202612012011",
-      "./net.js": "./net.js?v=202612012011",
-      "./chat.js": "./chat.js?v=202612012011",
-      "./quests.js": "./quests.js?v=202612012011",
-      "./gestures.js": "./gestures.js?v=202612012011"
+      "./models.js": "./models.js?v=202612012014",
+      "./sounds.js": "./sounds.js?v=202612012014",
+      "./environment.js": "./environment.js?v=202612012014",
+      "./vegetation.js": "./vegetation.js?v=202612012014",
+      "./net.js": "./net.js?v=202612012014",
+      "./chat.js": "./chat.js?v=202612012014",
+      "./quests.js": "./quests.js?v=202612012014",
+      "./gestures.js": "./gestures.js?v=202612012014"
     } }
   </script>
 </head>
@@ -58,6 +58,7 @@
       </div>
       <h2 class="pick-title">苦手な生き物（生き物クエストに出さない）</h2>
       <div class="env-row avoid-row" id="avoid-groups"></div>
+      <div class="env-row"><button type="button" id="quest-reset" class="reset-btn">クエストの進み具合をリセット</button></div>
       <h2 class="pick-title">アバター（学類）を選ぶ</h2>
       <div id="avatar-picker" aria-label="アバターの見た目を選ぶ"></div>
       <button id="play">散歩をはじめる</button>
@@ -122,6 +123,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612012011"></script>
+  <script type="module" src="main.js?v=202612012014"></script>
 </body>
 </html>

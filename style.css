@@ -241,3 +241,5 @@ body.touch #journal .j-help { display: none; }
 #quest .q-warn { color: #b8484a; font-weight: bold; font-size: 13px; }
 #quest .q-rare { color: #6e2a8c; font-weight: bold; }
 @media (max-width: 520px) { #journal .j-npcs { columns: 1; } }
+.env-row .reset-btn { border-color: #e0c9c9; color: #8a2f31; }
+.env-row .reset-btn:hover { background: #fbeaea; }
