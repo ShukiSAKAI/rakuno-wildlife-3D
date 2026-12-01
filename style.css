@@ -281,3 +281,51 @@ body.touch #bigmap .bm-help { display: none; }
 #bigmap .bm-tools button { width: 36px; height: 36px; border: 0; border-radius: 8px; background: rgba(255,255,255,.92); font-size: 18px;
   box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; touch-action: manipulation; }
 #bigmap .bm-tools button:active { background: #dfeee2; }
+
+/* ---------- スマホの画面の整理（mobile-ui.js） ---------- */
+/* 左上: 「≡ 情報」で開け閉め。閉じているときは「〇〇付近」とクエストだけ */
+#hud-toggle, #fs-hud { pointer-events: auto; align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px;
+  font-weight: bold; background: rgba(255,255,255,.92); color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
+body.hud-min #filters, body.hud-min #nearby, body.hud-min #clock, body.hud-min #online, body.hud-min #online-list,
+body.hud-min #fs-hud { display: none !important; }
+/* 相棒の動物: 「🐾」で開く。選ぶ画面はそのボタンの上に縦に出す */
+#pick-toggle { display: none; }
+body.touch #pick-toggle { display: flex; flex-direction: column; align-items: center; justify-content: center; position: fixed; z-index: 6;
+  left: calc(20px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
+  width: 52px; height: 52px; border: 0; border-radius: 50%; background: rgba(255,255,255,.88); font-size: 22px; line-height: 1;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); touch-action: manipulation; }
+#pick-toggle small { font-size: 9px; color: #2d5a3a; }
+body.touch #picker { display: none; bottom: calc(236px + env(safe-area-inset-bottom)); }
+body.touch.pick-open #picker { display: flex; }
+/* 右下: よく使う4つと「…」。残りは「…」のメニューに */
+#t-more { font-size: 26px !important; font-weight: bold; }
+#t-more-menu { position: fixed; z-index: 7; right: calc(16px + env(safe-area-inset-right)); bottom: calc(250px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; padding: 10px; border-radius: 16px;
+  background: rgba(255,255,255,.7); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+#t-more-menu[hidden] { display: none; }
+/* 横向きなど高さの低い画面: 「…」のメニューは右下のボタンの左に出す */
+@media (max-height: 500px) {
+  #t-more-menu { bottom: calc(44px + env(safe-area-inset-bottom)); right: calc(190px + env(safe-area-inset-right)); }
+  /* ミニマップを小さくし、一時停止ボタンをその下へ（右下のボタンと重ならないように） */
+  body.touch #minimap { width: 110px; height: 110px; right: calc(8px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
+  body.touch #t-pause { top: calc(126px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
+}
+#t-more-menu label { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#t-more-menu button { width: 52px; height: 52px; border: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.95);
+  color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
+#t-more-menu button.on { background: #3c7a4d; color: #fff; }
+#t-more-menu small { font-size: 10px; color: #1d2a22; }
+/* 下の出典: ふだんは短い1行。押すと全文 */
+.credits-short { display: none; }
+#credits.compact .credits-short { display: inline; }
+#credits.compact { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#credits.compact .credits-full { display: none; }
+body.touch #credits { padding-bottom: calc(4px + env(safe-area-inset-bottom)); cursor: pointer; }
+/* 全画面ボタンと、ホーム画面に追加する案内（スタート画面） */
+.fs-start { width: 100%; margin-top: 8px; padding: 10px; font-size: 15px; border: 2px solid #3c7a4d; border-radius: 8px; background: #fff; color: #2d5a3a; }
+.a2hs-tip { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: #eef5ee; font-size: 12.5px; line-height: 1.6; color: #2d5a3a; }
+/* ホーム画面から開いたとき: 画面の一番上（時計など）に部品が重ならないよう、少し下げる */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  #hud { top: calc(8px + env(safe-area-inset-top)); }
+  #minimap { top: calc(8px + env(safe-area-inset-top)); }
+}

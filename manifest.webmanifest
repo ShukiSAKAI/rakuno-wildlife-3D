@@ -1,0 +1,18 @@
+{
+  "name": "酪農学園大学 いきもの散歩",
+  "short_name": "いきもの散歩",
+  "description": "酪農学園大学のキャンパスを3Dで歩いて、iNaturalist に記録された生き物を見て回る（β版）",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#2d5a3a",
+  "theme_color": "#2d5a3a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
