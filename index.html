@@ -6,7 +6,7 @@
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- ホーム画面に追加したとき、アプリとして全画面で開くための設定（manifest）とアイコン -->
   <link rel="manifest" href="manifest.webmanifest" />
-  <meta name="theme-color" content="#2d5a3a" />
+  <meta name="theme-color" content="#23392a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,19 +14,23 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612012239" />
+  <!-- 書体: BIZ UDPゴシック（読み間違えにくいように作られた書体。Google Fonts から読み込む。読めないときは端末の書体で表示する） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="style.css?v=202612020823" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612012239",
-      "./sounds.js": "./sounds.js?v=202612012239",
-      "./environment.js": "./environment.js?v=202612012239",
-      "./vegetation.js": "./vegetation.js?v=202612012239",
-      "./net.js": "./net.js?v=202612012239",
-      "./chat.js": "./chat.js?v=202612012239",
-      "./quests.js": "./quests.js?v=202612012239",
-      "./gestures.js": "./gestures.js?v=202612012239"
+      "./models.js": "./models.js?v=202612020823",
+      "./sounds.js": "./sounds.js?v=202612020823",
+      "./environment.js": "./environment.js?v=202612020823",
+      "./vegetation.js": "./vegetation.js?v=202612020823",
+      "./net.js": "./net.js?v=202612020823",
+      "./chat.js": "./chat.js?v=202612020823",
+      "./quests.js": "./quests.js?v=202612020823",
+      "./gestures.js": "./gestures.js?v=202612020823"
     } }
   </script>
 </head>
@@ -142,7 +146,7 @@
       <h2 id="d-name"></h2>
       <p id="d-sci"></p>
       <p id="d-meta"></p>
-      <a id="d-link" target="_blank" rel="noopener">iNaturalist で見る →</a>
+      <a id="d-link" target="_blank" rel="noopener">iNaturalist で記録を見る</a>
     </div>
   </div>
 
@@ -153,8 +157,8 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612012239"></script>
+  <script type="module" src="main.js?v=202612020823"></script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612012239"></script>
+  <script type="module" src="mobile-ui.js?v=202612020823"></script>
 </body>
 </html>

@@ -329,3 +329,170 @@ body.touch #credits { padding-bottom: calc(4px + env(safe-area-inset-bottom)); c
   #hud { top: calc(8px + env(safe-area-inset-top)); }
   #minimap { top: calc(8px + env(safe-area-inset-top)); }
 }
+
+/* =====================================================================
+   見た目のテーマ「野帳（フィールドノート）」
+   野外で記録をつける方眼の手帳を下敷きにする。
+   - いちばん目立たせるのはスタート画面（緑の表紙の帯＋方眼の紙）。遊んでいる間の部品は控えめにする
+   - 角の丸みは役割で分ける: 紙の画面 4px／画面に浮かぶ札 6px／指で押す丸ボタンは丸のまま
+   - 色の意味をそろえる: 牧草の緑＝選んでいる・進む、乾草の黄＝クエスト、空の青＝時刻・オンライン・チャット
+   ===================================================================== */
+:root {
+  --cover: #23392a;      /* 野帳の表紙（濃い緑） */
+  --pasture: #3d6b35;    /* 牧草（選んでいる・決定） */
+  --pasture-pale: #e6eee2;
+  --paper: #f6f7f3;      /* 白樺の紙 */
+  --grid: rgba(91, 143, 185, .16); /* 方眼の線 */
+  --rule: #c9d6dc;       /* 区切り線・枠 */
+  --ink: #1c1d1b;        /* ホルスタインの黒（文字） */
+  --ink-soft: #55605a;
+  --hay: #d9a521;        /* 乾草（クエスト） */
+  --hay-pale: #f8efd2;
+  --hay-ink: #7a5800;
+  --sky: #2c5d84;        /* 空（時刻・オンライン・チャット） */
+  --shadow: 0 2px 8px rgba(20, 35, 25, .22);
+}
+html, body { font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif; color: var(--ink); }
+button, input { font-family: inherit; }
+kbd { font-family: inherit; border-color: #aeb8b0; }
+:focus-visible { outline: 3px solid var(--hay); outline-offset: 2px; }
+
+/* ---------- スタート画面: 野帳の1ページ ---------- */
+#start { background: rgba(28, 46, 34, .5); }
+.card {
+  border-radius: 4px; padding: 0 28px 24px;
+  background-color: var(--paper);
+  /* 5mm 方眼 */
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 19px 19px; background-position: -1px -1px;
+  box-shadow: 0 1px 0 #d6dbd4, 0 14px 40px rgba(10, 25, 15, .35);
+}
+/* 表紙の帯: カードの端まで広げる。下の点線（縫い目）で表紙と紙の境目を表す */
+.card h1 {
+  margin: 0 -28px 16px; padding: 22px 28px 18px; position: sticky; top: 0; z-index: 1;
+  background: var(--cover); color: var(--paper);
+  font-size: 23px; font-weight: 700; letter-spacing: .06em; line-height: 1.35;
+  border-bottom: 2px dashed rgba(246, 247, 243, .35); box-shadow: 0 4px 0 var(--cover);
+}
+.sub { color: var(--ink-soft); font-size: 14px; line-height: 1.75; }
+.keys { line-height: 1.85; }
+.keys b { color: var(--cover); }
+/* 項目名は、記入欄の見出しのように下線を引く */
+.pick-title { margin: 16px 0 7px; padding-bottom: 3px; font-size: 13px; font-weight: 700; color: var(--cover);
+  border-bottom: 1px solid var(--cover); }
+.kh-group h3 { color: var(--cover); border-bottom-color: var(--rule); }
+/* 選択肢はチェック欄つきの札。選んでいるものは緑で塗り、✓ を付ける（色だけに頼らない） */
+.env-row { gap: 6px; }
+.env-row button { border: 1px solid #9fb2a5; border-radius: 3px; background: #fff; padding: 5px 10px; font-size: 13px; color: var(--ink); }
+.env-row button:hover { border-color: var(--pasture); }
+.env-row button.on { border-color: var(--pasture); background: var(--pasture); color: #fff; }
+.env-row button.on::before { content: "✓ "; }
+.avoid-row button.on { border-color: #a23f41; background: #a23f41; }
+.avoid-row button.on::before { content: "✕ "; }
+.env-row .reset-btn { border-color: #d7b9b9; color: #8a2f31; background: transparent; }
+.env-row .reset-btn::before { content: none; }
+.online-row input[type=text] { border: 1px solid #9fb2a5; border-radius: 3px; padding: 6px 8px; background: #fff; }
+#online-note { color: var(--ink-soft); }
+#avatar-picker button { border: 1px solid #b9c6bd; border-radius: 4px; padding: 7px 8px; color: var(--ink); }
+#avatar-picker button small { color: var(--ink-soft); }
+#avatar-picker button.on { border: 1px solid var(--pasture); background: var(--pasture-pale); box-shadow: inset 4px 0 0 var(--pasture); }
+#play { margin-top: 4px; padding: 14px; border-radius: 4px; background: var(--pasture); font-size: 17px; font-weight: 700; letter-spacing: .12em;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .22); }
+#play:hover:not(:disabled) { background: #335c2c; }
+#play:disabled { background: #9aa79d; }
+#loading { color: var(--ink-soft); }
+.fs-start { border: 1px solid var(--pasture); border-radius: 4px; color: var(--pasture); font-weight: 700; }
+.a2hs-tip { border-radius: 0 4px 4px 0; background: var(--pasture-pale); border-left: 3px solid var(--pasture); color: var(--cover); }
+
+/* ---------- 遊んでいる間: 画面に浮かぶ札 ---------- */
+#filters button, #nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint {
+  background: rgba(246, 247, 243, .94); color: var(--cover); border: 1px solid rgba(35, 57, 42, .16); border-radius: 6px;
+}
+#filters button { padding: 5px 10px; }
+#filters button.mode.on { background: var(--pasture); border-color: var(--pasture); color: #fff; }
+#nearby { border-left: 3px solid var(--pasture); }
+#nearby h3 { color: var(--ink-soft); }
+#nearby li.first { color: var(--cover); }
+#hud-toggle, #fs-hud { box-shadow: var(--shadow); }
+#here { background: rgba(35, 57, 42, .9); border-radius: 6px; }
+#clock { background: rgba(44, 93, 132, .88); border-radius: 6px; }
+#online-list li { border-bottom-color: var(--rule); }
+#online-list small, #online-list p { color: var(--ink-soft); }
+#minimap { border-radius: 6px; box-shadow: 0 0 0 2px rgba(246, 247, 243, .9), var(--shadow); }
+/* クエストの札は乾草の色 */
+#questlog div { background: rgba(248, 239, 210, .95); border: 1px solid rgba(217, 165, 33, .55); border-left: 3px solid var(--hay); border-radius: 6px; color: var(--ink); }
+#questlog div.found { background: #e6eee2; border-color: #8fb586; border-left-color: var(--pasture); }
+#questlog #journal-btn { border-radius: 6px; background: var(--hay); color: var(--ink); box-shadow: var(--shadow); }
+
+/* 指で押すボタン: 白樺の紙の色に表紙の緑。押しているものは牧草の緑 */
+#t-buttons button, #t-pause, #t-more-menu button, body.touch #pick-toggle {
+  background: rgba(246, 247, 243, .92); color: var(--cover); border: 1px solid rgba(35, 57, 42, .14); box-shadow: var(--shadow);
+}
+#t-buttons button.on, #t-more-menu button.on { background: var(--pasture); border-color: var(--pasture); color: #fff; }
+#pick-toggle small, #t-more-menu small { color: var(--cover); font-weight: 700; }
+#stick { background: rgba(246, 247, 243, .2); border-color: rgba(246, 247, 243, .7); }
+#knob { background: rgba(246, 247, 243, .9); box-shadow: var(--shadow); }
+/* 開いて選ぶ一覧（相棒・…・しぐさ） */
+#t-more-menu, #gestures { background: rgba(246, 247, 243, .82); border: 1px solid rgba(35, 57, 42, .12); border-radius: 8px; box-shadow: 0 6px 20px rgba(20, 35, 25, .25); }
+#gestures button, #picker button { background: rgba(246, 247, 243, .95); border: 1px solid rgba(35, 57, 42, .12); border-radius: 6px; color: var(--ink); }
+body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
+#gestures button small, #picker button small { color: var(--cover); }
+#gestures button:active, #picker button.on { background: var(--pasture); border-color: var(--pasture); }
+#picker button.on small, #gestures button:active small { color: #fff; }
+
+/* 知らせ */
+#hint, #toast { border-radius: 6px; }
+#hint { background: rgba(35, 57, 42, .9); }
+#toast { background: rgba(28, 29, 27, .78); }
+#ctrl-hint { background: rgba(44, 93, 132, .92); border-radius: 6px; }
+#chatlog div { background: rgba(44, 93, 132, .86); border-radius: 6px; }
+#credits { background: rgba(246, 247, 243, .82); color: var(--ink-soft); }
+#credits a { color: var(--pasture); }
+#keyhelp { background: rgba(246, 247, 243, .97); border-radius: 4px; border-top: 4px solid var(--cover); }
+
+/* ---------- 生き物の詳細: 標本ラベル ---------- */
+#detail { background: var(--paper); border-radius: 4px; box-shadow: 0 10px 30px rgba(10, 25, 15, .35); }
+#detail img { background: #d9ddd6; }
+#d-credit { color: var(--ink-soft); }
+/* 標本ラベルの二重線で、写真と記録を分ける */
+#detail .d-body { margin: 6px 10px 10px; padding: 10px 6px 4px; border-top: 3px double var(--cover); }
+#detail h2 { font-size: 19px; font-weight: 700; color: var(--ink); }
+#d-sci { color: var(--ink-soft); }
+#d-meta { color: var(--ink); line-height: 1.6; }
+#d-link { color: var(--pasture); font-weight: 700; text-underline-offset: 3px; }
+#close, #journal .j-close, #bigmap-close { border-radius: 4px; background: rgba(35, 57, 42, .85); }
+
+/* ---------- クエスト・確認画面: 乾草の帯の付いた紙 ---------- */
+#quest, #journal { background: var(--paper); border: 0; border-top: 6px solid var(--hay); border-radius: 4px; box-shadow: 0 14px 40px rgba(10, 25, 15, .38); }
+#quest .q-face { background: var(--hay-pale); border: 1px solid rgba(217, 165, 33, .5); }
+#quest .q-head b, #journal .j-head b { color: var(--ink); }
+#quest .q-head small, #journal .j-npcs small { color: var(--ink-soft); }
+#quest .q-reward, #journal .j-head span { color: var(--hay-ink); }
+#quest .q-target, #journal .j-card { background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
+#journal .j-card.found { background: var(--pasture-pale); border-color: #8fb586; }
+#quest .q-target img, #journal .j-card img { border-radius: 2px; }
+#quest .q-target small { color: var(--ink-soft); }
+#quest .q-buttons button { border-radius: 4px; background: #e6e9e3; color: var(--ink); font-weight: 700; }
+#quest .q-buttons button.primary { background: var(--hay); color: var(--ink); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .15); }
+#journal h3 { color: var(--cover); border-bottom-color: var(--cover); }
+#journal .j-hint { border: 1px solid var(--hay); border-radius: 4px; background: var(--hay-pale); color: var(--ink); }
+#journal .j-hint:hover { background: #f3e2ab; }
+#journal .j-empty, #journal .j-help { color: var(--ink-soft); }
+
+/* ---------- 全体図・チャット ---------- */
+#bigmap { background: var(--paper); border-radius: 4px; border-top: 4px solid var(--cover); }
+#bigmap .bm-head b { color: var(--cover); }
+#bigmap .bm-legend, #bigmap .bm-help { color: var(--ink-soft); }
+#bigmap canvas { border-radius: 2px; }
+#bigmap .bm-tools button { border-radius: 4px; background: rgba(246, 247, 243, .95); border: 1px solid rgba(35, 57, 42, .15); color: var(--cover); }
+#bigmap .bm-tools button:active { background: var(--pasture-pale); }
+#chat { background: rgba(246, 247, 243, .82); border: 1px solid rgba(35, 57, 42, .12); border-radius: 8px; }
+#chat .tabs button { border-radius: 4px; background: rgba(255, 255, 255, .9); color: var(--ink); }
+#chat .tabs button.on { background: var(--sky); color: #fff; }
+#chat .phrases button { border-radius: 4px; border: 1px solid var(--rule); color: var(--ink); }
+#chat .phrases button:active { background: #d5e3ee; }
+#chat .help { color: var(--ink-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
