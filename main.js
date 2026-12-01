@@ -1250,6 +1250,7 @@ const KEY_HELP = [
   ]],
   ["みんなと交流", [
     [K("E"), "そばの人（！や？の印）に話しかける"],
+    [K("J"), "クエストの確認"],
     [K("Enter"), "チャット（定型文）→ 数字で送る"],
     [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
     [K("B"), "アバターの見た目を切り替え"],
@@ -1269,11 +1270,31 @@ const toggleKeyHelp = () => { keyHelpEl.hidden = !keyHelpEl.hidden; };
 const quests = createQuests({
   scene, makePerson, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
-  spotNear: freeSpotNear,
+  // NPC は建物の外で、牛などの動物やスタート地点と重ならない所に立たせる
+  isFree: (x, z) => !insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3),
+  occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
   ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed },
 });
+// 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
+const AVOID_GROUPS = [["Insecta", "🐛 昆虫"], ["Arachnida", "🕷 クモ"], ["Reptilia", "🐍 ヘビ・トカゲ"], ["Amphibia", "🐸 カエル"], ["Mollusca", "🐌 カタツムリ・ナメクジ"], ["Fungi", "🍄 きのこ"]];
+let avoidGroups = (() => { try { return JSON.parse(localStorage.getItem("avoidGroups")) || []; } catch { return []; } })();
+const avoidRow = document.getElementById("avoid-groups");
+for (const [g, label] of AVOID_GROUPS) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = label;
+  b.classList.toggle("on", avoidGroups.includes(g));
+  b.onclick = (e) => {
+    e.stopPropagation();
+    avoidGroups = avoidGroups.includes(g) ? avoidGroups.filter((x) => x !== g) : [...avoidGroups, g];
+    b.classList.toggle("on", avoidGroups.includes(g));
+    try { localStorage.setItem("avoidGroups", JSON.stringify(avoidGroups)); } catch { /* 保存できなくても続ける */ }
+    quests.setAvoid(avoidGroups);
+  };
+  avoidRow.append(b);
+}
+quests.setAvoid(avoidGroups);
 quests.setSeason(env.settings.season);
 // E キー・🗨️ ボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
 function interact() {
@@ -1291,7 +1312,11 @@ const onlineNote = document.getElementById("online-note");
 let lastSpeed = 0;
 const net = createNet({
   url: RELAY_URL, scene,
-  getMe: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, yaw: avatar.rotation.y, sp: lastSpeed, ride: !!riding }),
+  // 動物に乗っているときは、動物の位置・向き・傾きと種類を送る（相手の画面で動物も出すため）
+  getMe: () => riding
+    ? { x: riding.mesh.position.x, y: riding.mesh.position.y, z: riding.mesh.position.z, yaw: riding.mesh.rotation.y, rx: riding.mesh.rotation.x, rz: riding.mesh.rotation.z, sp: lastSpeed, ride: riding.kind, fly: flying() }
+    : { x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, yaw: avatar.rotation.y, sp: lastSpeed, ride: null },
+  makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人` : ""; },
   onStatus: (st) => {

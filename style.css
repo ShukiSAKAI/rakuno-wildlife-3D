@@ -208,3 +208,36 @@ body.touch #quest .q-buttons kbd { display: none; }
 #questlog div { background: rgba(255,248,230,.92); border: 1px solid #e3c07a; border-radius: 8px; padding: 3px 10px; font-size: 12px; }
 #questlog div.found { background: #eaf7dc; border-color: #9ccf72; font-weight: bold; }
 @media (max-width: 520px) { #quest .q-target img { width: 84px; height: 84px; } }
+
+/* 苦手な生き物の選択（選んだものは赤っぽく） */
+.avoid-row button.on { border-color: #b8484a; background: #b8484a; color: #fff; }
+/* クエストの確認画面 */
+#questlog { pointer-events: auto; }
+#questlog #journal-btn { align-self: flex-start; border: 0; border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+  background: rgba(201,138,28,.95); color: #fff; font-weight: bold; }
+#questlog #journal-btn kbd { margin-left: 6px; font-size: 10px; padding: 0 4px; }
+body.touch #questlog #journal-btn kbd { display: none; }
+#journal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(600px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px); overflow-y: auto; background: #fffaf0; border: 3px solid #c98a1c; border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35); padding: 12px 16px; }
+#journal[hidden] { display: none; }
+#journal .j-head { display: flex; align-items: center; gap: 12px; }
+#journal .j-head b { font-size: 18px; color: #6b3d00; }
+#journal .j-head span { flex: 1; font-size: 13px; color: #b86a00; font-weight: bold; }
+#journal .j-close { border: 0; width: 32px; height: 32px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; cursor: pointer; }
+#journal h3 { margin: 12px 0 6px; font-size: 14px; color: #6b3d00; border-bottom: 1px solid #ecd9b0; }
+#journal .j-card { display: flex; gap: 10px; margin: 6px 0; padding: 8px; background: #fff; border-radius: 10px; border: 1px solid #ecd9b0; }
+#journal .j-card.found { background: #eaf7dc; border-color: #9ccf72; }
+#journal .j-card img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; flex: none; background: #ddd; }
+#journal .j-card b { display: block; font-size: 15px; }
+#journal .j-card i { display: block; font-size: 12px; color: #666; }
+#journal .j-card p { margin: 4px 0; font-size: 13px; }
+#journal .j-card ul { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.5; }
+#journal .j-npcs { margin: 0; padding-left: 4px; list-style: none; font-size: 13px; line-height: 1.8; columns: 2; }
+#journal .j-npcs small { color: #7a6a55; font-size: 11px; }
+#journal .j-rare { margin: 10px 0 0; font-size: 13px; color: #6e2a8c; font-weight: bold; }
+#journal .j-empty, #journal .j-help { font-size: 12px; color: #555; }
+body.touch #journal .j-help { display: none; }
+#quest .q-warn { color: #b8484a; font-weight: bold; font-size: 13px; }
+#quest .q-rare { color: #6e2a8c; font-weight: bold; }
+@media (max-width: 520px) { #journal .j-npcs { columns: 1; } }

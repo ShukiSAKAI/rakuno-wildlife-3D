@@ -23,7 +23,8 @@ function nameLabel(text) {
 }
 
 // url: 中継サーバーの wss://.../ws。getMe(): 自分の { x, y, z, yaw, sp, ride }。onCount(n): 人数が変わったとき
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat }) {
+// makeMount(kind): 乗れる動物の 3D モデルを作る（他の人が乗っている動物を出すため）
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
   let want = false, retry = 0, retryTimer = 0, pingTimer = 0, lastSend = 0, lastSent = "";
@@ -47,10 +48,20 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat }) {
     if (!p) return;
     scene.remove(p.mesh);
     p.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); o.material?.dispose?.(); });
+    setMount(p, null);
     peers.delete(id);
     count();
   }
   function clearPeers() { for (const id of [...peers.keys()]) removePeer(id); }
+  // 乗っている動物（種類が変わったら作り直す）
+  function setMount(p, kind) {
+    if (p.mount?.kind === kind) return;
+    if (p.mount) { scene.remove(p.mount.mesh); p.mount = null; }
+    if (kind && makeMount) {
+      const mesh = makeMount(kind);
+      if (mesh) { scene.add(mesh); p.mount = { kind, mesh }; }
+    }
+  }
 
   function onMessage(ev) {
     let m;
@@ -101,6 +112,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat }) {
   }
   const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 
+  const seat = new THREE.Vector3();
   return {
     get enabled() { return want; },
     setEnabled(on) {
@@ -122,7 +134,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat }) {
       const now = performance.now();
       if (ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
         const me = getMe();
-        const key = [me.x.toFixed(1), me.y.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(2), me.sp > 0.3, me.ride].join();
+        const key = [me.x.toFixed(1), me.y.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(2), me.sp > 0.3, me.ride, me.fly, (me.rx || 0).toFixed(2)].join();
         // 動いていないときは 2 秒に 1 回だけ送る
         if (key !== lastSent || now - lastSend > 2000) {
           send({ t: "s", ...me });
@@ -138,10 +150,25 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat }) {
         c.x += (s.x - c.x) * k; c.y += (s.y - c.y) * k; c.z += (s.z - c.z) * k;
         let dy = s.yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         c.yaw += dy * k;
-        p.mesh.position.set(c.x, c.y, c.z);
-        p.mesh.rotation.set(0, c.yaw, 0);
+        c.rx = (c.rx || 0) + ((s.rx || 0) - (c.rx || 0)) * k; c.rz = (c.rz || 0) + ((s.rz || 0) - (c.rz || 0)) * k;
         p.phase += (s.sp || 0) * dt * 2.2;
-        p.mesh.userData.animate(p.phase, s.ride ? 0 : Math.min(0.7, (s.sp || 0) * 0.12), s.ride ? 0.4 : 0);
+        setMount(p, s.ride || null);
+        if (p.mount) {
+          // 動物を置き、その背中に座らせる（自分が乗っているときと同じ置き方）
+          const m = p.mount.mesh;
+          m.position.set(c.x, c.y, c.z);
+          m.rotation.set(c.rx, c.yaw, c.rz);
+          m.userData.flying = !!s.fly;
+          m.userData.animate?.(p.phase * 2, s.fly ? 0.3 : Math.min(0.5, (s.sp || 0) * 0.06), now / 1000);
+          m.updateMatrixWorld();
+          p.mesh.position.copy(m.localToWorld(seat.set(0, m.userData.saddleY - p.mesh.userData.seatOffset + 0.05, 0)));
+          p.mesh.rotation.copy(m.rotation);
+          p.mesh.userData.animate(0, 0, m.userData.halfWidth);
+        } else {
+          p.mesh.position.set(c.x, c.y, c.z);
+          p.mesh.rotation.set(0, c.yaw, 0);
+          p.mesh.userData.animate(p.phase, Math.min(0.7, (s.sp || 0) * 0.12));
+        }
       }
     },
     // ミニマップなどに使う他の人の位置
