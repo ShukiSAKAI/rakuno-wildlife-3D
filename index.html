@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612012027" />
+  <link rel="stylesheet" href="style.css?v=202612012036" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612012027",
-      "./sounds.js": "./sounds.js?v=202612012027",
-      "./environment.js": "./environment.js?v=202612012027",
-      "./vegetation.js": "./vegetation.js?v=202612012027",
-      "./net.js": "./net.js?v=202612012027",
-      "./chat.js": "./chat.js?v=202612012027",
-      "./quests.js": "./quests.js?v=202612012027",
-      "./gestures.js": "./gestures.js?v=202612012027"
+      "./models.js": "./models.js?v=202612012036",
+      "./sounds.js": "./sounds.js?v=202612012036",
+      "./environment.js": "./environment.js?v=202612012036",
+      "./vegetation.js": "./vegetation.js?v=202612012036",
+      "./net.js": "./net.js?v=202612012036",
+      "./chat.js": "./chat.js?v=202612012036",
+      "./quests.js": "./quests.js?v=202612012036",
+      "./gestures.js": "./gestures.js?v=202612012036"
     } }
   </script>
 </head>
@@ -101,8 +101,16 @@
     <div class="bm-head"><b>🗺 全体図</b>
       <span class="bm-legend"><i class="me"></i>あなた <i class="npc"></i>クエストの人（！依頼 ？報告）<i class="peer"></i>オンラインの人 <i class="hint"></i>ヒントの場所</span>
       <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
-    <canvas id="bigmap-cv"></canvas>
-    <p class="bm-help"><kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
+    <div class="bm-wrap">
+      <canvas id="bigmap-cv"></canvas>
+      <div class="bm-tools">
+        <button type="button" id="bm-in" title="拡大（＋キー）">＋</button>
+        <button type="button" id="bm-out" title="縮小（−キー）">−</button>
+        <button type="button" id="bm-me" title="自分の位置へ">📍</button>
+        <button type="button" id="bm-all" title="全体に戻す">⤢</button>
+      </div>
+    </div>
+    <p class="bm-help">ホイール・<kbd>＋</kbd><kbd>−</kbd> で拡大縮小、ドラッグで移動　<kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
   </div>
   <div id="chatlog" aria-live="polite"></div>
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
@@ -132,6 +140,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612012027"></script>
+  <script type="module" src="main.js?v=202612012036"></script>
 </body>
 </html>

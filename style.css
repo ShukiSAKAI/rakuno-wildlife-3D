@@ -274,3 +274,10 @@ body.touch #journal .j-help { display: none; }
 #bigmap canvas { display: block; border-radius: 8px; }
 #bigmap .bm-help { margin: 6px 0 0; font-size: 11px; color: #555; }
 body.touch #bigmap .bm-help { display: none; }
+#bigmap .bm-wrap { position: relative; }
+#bigmap canvas { cursor: grab; }
+#bigmap canvas:active { cursor: grabbing; }
+#bigmap .bm-tools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+#bigmap .bm-tools button { width: 36px; height: 36px; border: 0; border-radius: 8px; background: rgba(255,255,255,.92); font-size: 18px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; touch-action: manipulation; }
+#bigmap .bm-tools button:active { background: #dfeee2; }

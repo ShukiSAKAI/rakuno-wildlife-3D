@@ -1369,17 +1369,77 @@ function whereIs(x, z) {
   const b = campusNamed.reduce((m, f) => { const e = Math.hypot(f.cx - x, f.cz - z); return e < m.e ? { f, e } : m; }, { f: null, e: Infinity });
   return { near: b.f && b.e < 120 ? `${b.f.name}付近` : "キャンパスの外れ", far: d < 8 ? "すぐそば" : `${dir} ${Math.round(d)}m` };
 }
+// 全体図の表示範囲: 中心 (vx, vz) と倍率 vZoom（1 で全体、最大 8 倍）。地図の外へははみ出さない
+const MAP_W = gx1 - gx0, MAP_H = gz1 - gz0, MAX_ZOOM = 8;
+let vZoom = 1, vx = (gx0 + gx1) / 2, vz = (gz0 + gz1) / 2;
+function clampView() {
+  vZoom = Math.min(MAX_ZOOM, Math.max(1, vZoom));
+  const hw = MAP_W / vZoom / 2, hh = MAP_H / vZoom / 2;
+  vx = Math.min(gx1 - hw, Math.max(gx0 + hw, vx));
+  vz = Math.min(gz1 - hh, Math.max(gz0 + hh, vz));
+}
+// 画面の点 (px, py)（キャンバスの CSS ピクセル）を固定したまま、倍率を f 倍にする
+function zoomAt(f, px, py) {
+  const size = bigCv.clientWidth;
+  const wx = vx + (px / size - 0.5) * (MAP_W / vZoom), wz = vz + (py / size - 0.5) * (MAP_H / vZoom);
+  vZoom *= f; clampView();
+  vx = wx - (px / size - 0.5) * (MAP_W / vZoom); vz = wz - (py / size - 0.5) * (MAP_H / vZoom);
+  clampView(); drawBigMap();
+}
+
+// 名前の札: 近くにいる人の名前は 1 つにまとめ、ほかの札と重なるときは少しずらして線でつなぐ
+function placeLabels(items, k) {
+  const groups = [];
+  for (const it of items) {
+    const g = groups.find((g) => Math.hypot(g.x - it.x, g.y - it.y) < 14 * k);
+    if (g) g.names.push(it.name); else groups.push({ x: it.x, y: it.y, names: [it.name] });
+  }
+  const boxes = [];
+  const hit = (b) => boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+  bg.font = `bold ${12 * k}px system-ui, sans-serif`;
+  for (const g of groups) {
+    const text = g.names.length > 3 ? `${g.names.slice(0, 3).join("・")} ほか${g.names.length - 3}人` : g.names.join("・");
+    const w = bg.measureText(text).width + 10 * k, h = 17 * k;
+    // 上 → 下 → 右 → 左 → もっと上 … の順に、空いている所を探す
+    const offs = [[0, -14], [0, 14], [1, 0], [-1, 0], [0, -32], [0, 32], [1, -18], [-1, -18], [1, 18], [-1, 18], [0, -50], [0, 50]];
+    let box = null;
+    for (const [ox, oy] of offs) {
+      const cx = g.x + (ox > 0 ? 10 * k + w / 2 : ox < 0 ? -10 * k - w / 2 : 0), cy = g.y + oy * k;
+      const b = { x: cx - w / 2, y: cy - h / 2, w, h };
+      if (!hit(b)) { box = b; break; }
+    }
+    box ||= { x: g.x - w / 2, y: g.y - 14 * k - h / 2, w, h };
+    boxes.push(box);
+    // 点から離れた札は線でつなぐ
+    const bx = Math.max(box.x, Math.min(g.x, box.x + w)), by = Math.max(box.y, Math.min(g.y, box.y + h));
+    if (Math.hypot(bx - g.x, by - g.y) > 8 * k) {
+      bg.strokeStyle = "rgba(18,60,117,.7)"; bg.lineWidth = 1.5 * k;
+      bg.beginPath(); bg.moveTo(g.x, g.y); bg.lineTo(bx, by); bg.stroke();
+    }
+    bg.fillStyle = "rgba(255,255,255,.92)"; bg.strokeStyle = "#1f6fd1"; bg.lineWidth = 1.5 * k;
+    bg.beginPath(); bg.roundRect(box.x, box.y, w, h, 5 * k); bg.fill(); bg.stroke();
+    bg.fillStyle = "#123c75"; bg.textAlign = "center"; bg.textBaseline = "middle";
+    bg.fillText(text, box.x + w / 2, box.y + h / 2 + 0.5 * k);
+    bg.textBaseline = "alphabetic";
+  }
+}
+
 function drawBigMap() {
-  const size = Math.min(innerWidth - 40, innerHeight - 90, 900);
+  const size = Math.min(innerWidth - 40, innerHeight - 110, 900);
   const dpr = Math.min(devicePixelRatio, 2);
   if (bigCv.width !== Math.round(size * dpr)) {
     bigCv.width = bigCv.height = Math.round(size * dpr);
     bigCv.style.width = bigCv.style.height = `${size}px`;
   }
-  const W = bigCv.width, sx = W / (gx1 - gx0), sz = W / (gz1 - gz0);
-  const X = (x) => (x - gx0) * sx, Z = (z) => (z - gz0) * sz;
-  bg.drawImage(miniBase, 0, 0, W, W);
-  const k = dpr;
+  clampView();
+  const W = bigCv.width, k = dpr;
+  const viewW = MAP_W / vZoom, viewH = MAP_H / vZoom, left = vx - viewW / 2, top = vz - viewH / 2;
+  const sx = W / viewW, sz = W / viewH;
+  const X = (x) => (x - left) * sx, Z = (z) => (z - top) * sz;
+  // 地図（miniBase は全体を 2048px に描いたもの）の、見えている部分だけを切り出して描く
+  const mbx = miniBase.width / MAP_W, mbz = miniBase.height / MAP_H;
+  bg.imageSmoothingEnabled = true;
+  bg.drawImage(miniBase, (left - gx0) * mbx, (top - gz0) * mbz, viewW * mbx, viewH * mbz, 0, 0, W, W);
   // 探すあたり（ヒントを使ったクエスト）
   for (const t of quests.targets()) {
     bg.strokeStyle = "rgba(255,190,0,.95)"; bg.fillStyle = "rgba(255,210,60,.3)"; bg.lineWidth = 2 * k;
@@ -1392,14 +1452,13 @@ function drawBigMap() {
     bg.beginPath(); bg.arc(X(nx), Z(nz), 4.5 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
     if (m) { bg.font = `bold ${13 * k}px sans-serif`; bg.fillStyle = "#3a2500"; bg.fillText(m === "!" ? "！" : "？", X(nx), Z(nz) - 7 * k); }
   }
-  // オンラインの人（名前つき）
-  bg.font = `bold ${12 * k}px system-ui, sans-serif`;
-  for (const [px, pz, name] of net.positions()) {
+  // オンラインの人（点を描いてから、重ならないように名前の札を置く）
+  const peers = net.positions().map(([px, pz, name]) => ({ x: X(px), y: Z(pz), name }));
+  for (const p of peers) {
     bg.fillStyle = "#1f6fd1"; bg.strokeStyle = "#fff"; bg.lineWidth = 2 * k;
-    bg.beginPath(); bg.arc(X(px), Z(pz), 6 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
-    bg.lineWidth = 3 * k; bg.strokeStyle = "rgba(255,255,255,.9)"; bg.strokeText(name, X(px), Z(pz) - 10 * k);
-    bg.fillStyle = "#123c75"; bg.fillText(name, X(px), Z(pz) - 10 * k);
+    bg.beginPath(); bg.arc(p.x, p.y, 6 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
   }
+  placeLabels(peers.filter((p) => p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < W + 50), k);
   // 自分（向いている方へ矢印）
   bg.save(); bg.translate(X(player.x), Z(player.z)); bg.rotate(-yawOf()); bg.scale(k * 1.3, k * 1.3);
   bg.fillStyle = "#d33"; bg.strokeStyle = "#fff"; bg.lineWidth = 1.5;
@@ -1407,17 +1466,74 @@ function drawBigMap() {
   bg.restore();
   bg.textAlign = "start";
   bg.fillStyle = "#333"; bg.font = `bold ${14 * k}px sans-serif`; bg.fillText("N ↑", 10 * k, 22 * k);
+  // 縮尺（100m）と倍率
+  const bar = 100 * sx;
+  bg.fillStyle = "rgba(255,255,255,.85)"; bg.fillRect(W - bar - 24 * k, W - 30 * k, bar + 16 * k, 22 * k);
+  bg.strokeStyle = "#333"; bg.lineWidth = 2 * k;
+  bg.beginPath(); bg.moveTo(W - bar - 16 * k, W - 14 * k); bg.lineTo(W - 16 * k, W - 14 * k); bg.stroke();
+  bg.fillStyle = "#333"; bg.font = `${11 * k}px sans-serif`; bg.textAlign = "center";
+  bg.fillText(`100m（${vZoom.toFixed(1)}倍）`, W - bar / 2 - 16 * k, W - 18 * k);
+  bg.textAlign = "start";
 }
 let bigmapTimer = 0;
 function toggleBigMap(open = bigmapEl.hidden) {
   if (open === !bigmapEl.hidden) return;
   bigmapEl.hidden = !open;
   clearInterval(bigmapTimer);
-  if (open) { drawBigMap(); bigmapTimer = setInterval(drawBigMap, 250); panelOpened(); } else panelClosed();
+  if (open) { vZoom = 1; drawBigMap(); bigmapTimer = setInterval(drawBigMap, 250); panelOpened(); } else panelClosed();
 }
 document.getElementById("bigmap-close").onclick = (e) => { e.stopPropagation(); toggleBigMap(false); };
 document.getElementById("minimap").addEventListener("click", (e) => { e.stopPropagation(); toggleBigMap(true); });
 bigmapEl.addEventListener("click", (e) => e.stopPropagation());
+// 拡大縮小のボタン
+const centerOf = () => bigCv.clientWidth / 2;
+document.getElementById("bm-in").onclick = (e) => { e.stopPropagation(); zoomAt(1.5, centerOf(), centerOf()); };
+document.getElementById("bm-out").onclick = (e) => { e.stopPropagation(); zoomAt(1 / 1.5, centerOf(), centerOf()); };
+document.getElementById("bm-me").onclick = (e) => { e.stopPropagation(); vZoom = Math.max(vZoom, 4); vx = player.x; vz = player.z; drawBigMap(); };
+document.getElementById("bm-all").onclick = (e) => { e.stopPropagation(); vZoom = 1; drawBigMap(); };
+// ホイール（マウスの位置を中心に）
+bigCv.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const r = bigCv.getBoundingClientRect();
+  zoomAt(e.deltaY < 0 ? 1.25 : 1 / 1.25, e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+// ドラッグで動かす。2 本指ならつまんで拡大縮小
+const mapPointers = new Map();
+let pinchDist = 0;
+bigCv.addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  bigCv.setPointerCapture(e.pointerId);
+  mapPointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (mapPointers.size === 2) { const [a, b] = [...mapPointers.values()]; pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+});
+bigCv.addEventListener("pointermove", (e) => {
+  const prev = mapPointers.get(e.pointerId);
+  if (!prev) return;
+  const r = bigCv.getBoundingClientRect(), size = bigCv.clientWidth;
+  if (mapPointers.size === 1) {
+    vx -= ((e.clientX - prev[0]) / size) * (MAP_W / vZoom);
+    vz -= ((e.clientY - prev[1]) / size) * (MAP_H / vZoom);
+    mapPointers.set(e.pointerId, [e.clientX, e.clientY]);
+    clampView(); drawBigMap();
+  } else if (mapPointers.size === 2) {
+    mapPointers.set(e.pointerId, [e.clientX, e.clientY]);
+    const [a, b] = [...mapPointers.values()];
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinchDist > 0) zoomAt(d / pinchDist, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+    pinchDist = d;
+  }
+});
+const endMapPointer = (e) => { mapPointers.delete(e.pointerId); pinchDist = 0; };
+bigCv.addEventListener("pointerup", endMapPointer);
+bigCv.addEventListener("pointercancel", endMapPointer);
+bigCv.style.touchAction = "none";
+// 全体図を開いているときのキー（＋／− で拡大縮小）。処理したら true
+function bigMapKey(e) {
+  if (bigmapEl.hidden) return false;
+  if (e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+") { zoomAt(1.5, centerOf(), centerOf()); return true; }
+  if (e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-") { zoomAt(1 / 1.5, centerOf(), centerOf()); return true; }
+  return false;
+}
 
 // オンラインの人の一覧
 function renderOnlineList() {
@@ -1473,6 +1589,7 @@ addEventListener("keydown", (e) => {
   if (chatKey(e)) return;
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
   if (e.code === "KeyH" && !e.repeat) toggleKeyHelp();
+  if (bigMapKey(e)) return;
   if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
   if (e.code === "KeyO" && !e.repeat) toggleOnlineList();
   if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
