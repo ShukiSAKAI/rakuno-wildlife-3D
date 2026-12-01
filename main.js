@@ -1634,6 +1634,38 @@ function showToast(text, ms = 1800) {
 // 左下のスティックで歩く、画面のほかの所をなぞって見回す、軽くタップした目印の詳細を出す
 const stick = { x: 0, y: 0, id: null };
 const look = { id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0 };
+// 自動で進む（スマホ）: 0 止まる → 1 歩き続ける → 2 走り続ける。▶ ボタンで切り替える
+let autoMove = 0;
+const AUTO_LABELS = ["▶", "🚶", "🏃"];
+function cycleAutoMove() {
+  autoMove = (autoMove + 1) % 3;
+  const b = document.getElementById("t-auto");
+  if (b) { b.textContent = AUTO_LABELS[autoMove]; b.classList.toggle("on", autoMove > 0); }
+  showToast(["自動で進むのをやめました", "向いている方向へ歩き続けます（画面をなぞると曲がります）", "向いている方向へ走り続けます"][autoMove], 2200);
+}
+// ピンチ（2本指）でカメラの距離を変える。広げると寄る、狭めると引く。1人称で引くと3人称に、3人称で寄りきると1人称になる
+const ptrs = new Map(); // 画面（3D の部分）に触れている指
+let pinch = null;       // { d0: 始めの指の間隔, z0: 始めの距離の倍率 }
+const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
+function pinchDistance() {
+  const [a, b] = [...ptrs.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+function applyPinch() {
+  const d = pinchDistance();
+  if (d < 10 || !pinch) return;
+  const ratio = pinch.d0 / d; // 1 より大きい = 指を狭めた（引く）
+  if (isBird()) return;       // 上空の視点では変えない
+  if (viewMode === 0) {
+    // 1人称で引いたら、3人称のいちばん近い所から始める
+    // 1人称で立ち止まって見回すと、頭だけが回って体は前の向きのまま。体も顔の向きにそろえてから3人称にする
+    if (ratio > 1.15) { bodyYaw = yawOf(); setView(1); zoom = ZOOM_MIN; pinch = { d0: d, z0: zoom }; }
+    return;
+  }
+  const z = pinch.z0 * ratio;
+  if (z < ZOOM_MIN * 0.8) { setView(0); pinch = { d0: d, z0: ZOOM_MIN }; return; } // 寄りきったら1人称へ
+  zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+}
 if (TOUCH) {
   const stickEl = document.getElementById("stick");
   const knob = document.getElementById("knob");
@@ -1659,11 +1691,16 @@ if (TOUCH) {
 
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (e) => {
-    if (look.id !== null) return;
-    look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     capture(canvas, e.pointerId);
+    // 2本目の指が触れたら、見回すのをやめてピンチにする
+    if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom }; return; }
+    if (look.id !== null || pinch) return;
+    look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && ptrs.size >= 2) { applyPinch(); return; }
     if (e.pointerId !== look.id) return;
     const k = 0.005; // 1px あたりの回転 (rad)
     euler.setFromQuaternion(head.quaternion);
@@ -1674,6 +1711,9 @@ if (TOUCH) {
     lastLook = elapsed;
   });
   const endLook = (e) => {
+    ptrs.delete(e.pointerId);
+    // ピンチが終わったら（指が1本以下）、残った指では見回さない（指を全部離してから、また見回せる）
+    if (pinch) { if (ptrs.size < 2) pinch = null; look.id = null; return; }
     if (e.pointerId !== look.id) return;
     look.id = null;
     const tap = performance.now() - look.t < 300 && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 10;
@@ -1689,6 +1729,7 @@ if (TOUCH) {
   document.getElementById("t-whistle").onclick = whistle;
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
+  document.getElementById("t-auto").onclick = cycleAutoMove;
   document.getElementById("t-tour").onclick = toggleTour;
   gestureBtn.onclick = () => toggleGestures();
   document.getElementById("t-chat").onclick = () => toggleChat();
@@ -1926,6 +1967,10 @@ function tick() {
     if (sMag > 0.15) {
       mx = stick.x; mz = -stick.y;
       speed = runLock ? run * sMag : sMag > 0.95 ? run : walk * sMag;
+    } else if (autoMove && !mx && !mz) {
+      // 自動で進む: スティックやキーを触っていないときは、向いている方向へ歩き続ける・走り続ける
+      mz = 1;
+      speed = autoMove === 2 ? run : walk;
     }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {

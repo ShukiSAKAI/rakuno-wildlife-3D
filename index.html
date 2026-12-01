@@ -14,19 +14,19 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612012225" />
+  <link rel="stylesheet" href="style.css?v=202612012239" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612012225",
-      "./sounds.js": "./sounds.js?v=202612012225",
-      "./environment.js": "./environment.js?v=202612012225",
-      "./vegetation.js": "./vegetation.js?v=202612012225",
-      "./net.js": "./net.js?v=202612012225",
-      "./chat.js": "./chat.js?v=202612012225",
-      "./quests.js": "./quests.js?v=202612012225",
-      "./gestures.js": "./gestures.js?v=202612012225"
+      "./models.js": "./models.js?v=202612012239",
+      "./sounds.js": "./sounds.js?v=202612012239",
+      "./environment.js": "./environment.js?v=202612012239",
+      "./vegetation.js": "./vegetation.js?v=202612012239",
+      "./net.js": "./net.js?v=202612012239",
+      "./chat.js": "./chat.js?v=202612012239",
+      "./quests.js": "./quests.js?v=202612012239",
+      "./gestures.js": "./gestures.js?v=202612012239"
     } }
   </script>
 </head>
@@ -38,6 +38,8 @@
       <ul class="keys touch-only">
         <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
         <li><b>画面をなぞる</b>：見回す</li>
+        <li><b>▶</b>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける → 止まる。画面をなぞると、進む向きも変わる</li>
+        <li><b>2本指で広げる・狭める</b>：カメラを寄せる・引く（1人称と3人称も切り替わる）</li>
         <li><b>目印をタップ</b>：生き物の詳細</li>
         <li><b>≡ 情報</b>（左上）：押すと、分類の切り替え・近くの生き物・天気・オンラインなどを表示する</li>
         <li><b>🖼 写真で表示</b>（≡ 情報の中）：近くの目印の上に生き物の写真を浮かべる</li>
@@ -95,6 +97,7 @@
     <button id="t-ride" class="hidden-soft" aria-label="牛に乗る／降りる">🐄</button>
     <button id="t-jump" aria-label="ジャンプ">⤒</button>
     <button id="t-view" aria-label="視点を切り替える">🎥</button>
+    <button id="t-auto" aria-label="自動で進む（押すたびに 歩く・走る・止まる）">▶</button>
     <button id="t-whistle" aria-label="口笛で相棒を呼ぶ">🎵</button>
     <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）">🦊</button>
     <button id="t-run" aria-label="走りっぱなし">🏃</button>
@@ -150,8 +153,8 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612012225"></script>
+  <script type="module" src="main.js?v=202612012239"></script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612012225"></script>
+  <script type="module" src="mobile-ui.js?v=202612012239"></script>
 </body>
 </html>

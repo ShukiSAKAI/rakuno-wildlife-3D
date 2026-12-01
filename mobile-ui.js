@@ -20,6 +20,8 @@ function button(id, label, aria) {
 
 if (TOUCH) {
   document.body.classList.add("hud-min");
+  // iPhone で2本指を広げると、ページ全体が拡大されてしまう。ピンチはカメラの距離に使うので、ページの拡大は止める
+  for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 
   // ---- 左上の情報: 「≡」で開け閉めする。閉じているときは「〇〇付近」とクエストだけ ----
   const hud = $("hud");
