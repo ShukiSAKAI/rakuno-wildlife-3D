@@ -1,0 +1,12 @@
+{
+  "name": "rakuno-campus-relay",
+  "private": true,
+  "description": "いきもの散歩のオンライン中継サーバー（Cloudflare Workers + Durable Objects）",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

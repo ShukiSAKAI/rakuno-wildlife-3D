@@ -38,6 +38,12 @@ canvas#scene { display: block; }
 #here:empty { display: none; }
 #clock { background: rgba(20,40,70,.8); color: #fff; border-radius: 8px; padding: 4px 10px; font-size: 12px; align-self: flex-start; }
 #clock:empty { display: none; }
+#online { background: rgba(255,255,255,.88); color: #1d2a22; border-radius: 8px; padding: 4px 10px; font-size: 12px; align-self: flex-start; }
+#online:empty { display: none; }
+.online-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; font-size: 13px; }
+.online-row input[type=text] { flex: 1; min-width: 140px; padding: 4px 8px; border: 2px solid #dfe3da; border-radius: 6px; font-size: 13px;
+  -webkit-user-select: text; user-select: text; }
+#online-note { font-size: 11px; color: #777; }
 
 #crosshair { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.3); z-index: 4; pointer-events: none; }
 #minimap { position: fixed; right: 12px; top: 12px; z-index: 5; border-radius: 10px; background: rgba(255,255,255,.85); }

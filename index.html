@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612011815" />
+  <link rel="stylesheet" href="style.css?v=202612011838" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612011815",
-      "./sounds.js": "./sounds.js?v=202612011815",
-      "./environment.js": "./environment.js?v=202612011815",
-      "./vegetation.js": "./vegetation.js?v=202612011815",
-      "./gestures.js": "./gestures.js?v=202612011815"
+      "./models.js": "./models.js?v=202612011838",
+      "./sounds.js": "./sounds.js?v=202612011838",
+      "./environment.js": "./environment.js?v=202612011838",
+      "./vegetation.js": "./vegetation.js?v=202612011838",
+      "./net.js": "./net.js?v=202612011838",
+      "./gestures.js": "./gestures.js?v=202612011838"
     } }
   </script>
 </head>
@@ -60,6 +61,12 @@
       <div class="env-row" id="env-time"></div>
       <h2 class="pick-title">天気</h2>
       <div class="env-row" id="env-weather"></div>
+      <h2 class="pick-title">オンライン</h2>
+      <div class="online-row">
+        <label><input type="checkbox" id="online-on" /> 他の人と一緒に歩く</label>
+        <input type="text" id="online-name" maxlength="16" placeholder="表示名（空欄ならゲスト）" autocomplete="off" />
+        <span id="online-note"></span>
+      </div>
       <h2 class="pick-title">アバター（学類）を選ぶ</h2>
       <div id="avatar-picker" aria-label="アバターの見た目を選ぶ"></div>
       <button id="play">散歩をはじめる</button>
@@ -72,6 +79,7 @@
     <div id="nearby"></div>
     <div id="here"></div>
     <div id="clock"></div>
+    <div id="online"></div>
   </div>
   <div id="crosshair"></div>
 
@@ -115,6 +123,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612011815"></script>
+  <script type="module" src="main.js?v=202612011838"></script>
 </body>
 </html>

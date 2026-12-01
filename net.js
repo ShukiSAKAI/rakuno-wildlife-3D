@@ -1,0 +1,147 @@
+// オンライン: 中継サーバー（server/）に WebSocket でつなぎ、他の人のアバターを表示する。
+// 送るもの: 自分の位置・向き・歩く速さ・乗っているか（1 秒に最大 8 回）、ジェスチャー、表示名と見た目。
+import * as THREE from "three";
+import { makePerson } from "./models.js";
+
+const SEND_HZ = 8;
+
+// 名前の札（アバターの頭の上）
+function nameLabel(text) {
+  const c = document.createElement("canvas");
+  const g = c.getContext("2d");
+  g.font = "bold 32px system-ui, sans-serif";
+  const w = Math.ceil(g.measureText(text).width) + 28;
+  c.width = w; c.height = 48;
+  g.font = "bold 32px system-ui, sans-serif";
+  g.fillStyle = "rgba(20,40,70,.78)"; g.beginPath(); g.roundRect(0, 0, w, 48, 14); g.fill();
+  g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(text, 14, 26);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  s.scale.set(w / 110, 48 / 110, 1);
+  s.position.y = 2.35;
+  return s;
+}
+
+// url: 中継サーバーの wss://.../ws。getMe(): 自分の { x, y, z, yaw, sp, ride }。onCount(n): 人数が変わったとき
+export function createNet({ url, scene, getMe, onCount, onStatus }) {
+  const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
+  let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
+  let want = false, retry = 0, retryTimer = 0, pingTimer = 0, lastSend = 0, lastSent = "";
+
+  const status = (s) => onStatus?.(s);
+  const count = () => onCount?.(ws && ws.readyState === 1 ? peers.size + 1 : 0);
+
+  function addPeer({ id, name, style, s }) {
+    removePeer(id);
+    const mesh = makePerson(style);
+    const label = nameLabel(name);
+    mesh.add(label);
+    mesh.visible = !!s;
+    scene.add(mesh);
+    const p = { mesh, label, name, style, s, cur: s ? { ...s } : null, phase: 0 };
+    peers.set(id, p);
+    count();
+  }
+  function removePeer(id) {
+    const p = peers.get(id);
+    if (!p) return;
+    scene.remove(p.mesh);
+    p.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); o.material?.dispose?.(); });
+    peers.delete(id);
+    count();
+  }
+  function clearPeers() { for (const id of [...peers.keys()]) removePeer(id); }
+
+  function onMessage(ev) {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === "welcome") {
+      myId = m.id; retry = 0;
+      clearPeers();
+      for (const p of m.peers) addPeer(p);
+      status("online"); count();
+    } else if (m.t === "join") addPeer(m);
+    else if (m.t === "leave") removePeer(m.id);
+    else if (m.t === "s") {
+      const p = peers.get(m.id);
+      if (!p) return;
+      p.s = m;
+      if (!p.cur) p.cur = { ...m };
+      p.mesh.visible = true;
+    } else if (m.t === "g") peers.get(m.id)?.mesh.userData.playGesture(m.g);
+    else if (m.t === "p") {
+      const p = peers.get(m.id);
+      if (p && (p.name !== m.name || p.style !== m.style)) addPeer({ id: m.id, name: m.name, style: m.style, s: p.s });
+    }
+  }
+
+  function connect() {
+    if (!want || !url) return;
+    status("connecting");
+    const q = new URLSearchParams({ name: profile.name, style: profile.style });
+    try { ws = new WebSocket(`${url}?${q}`); } catch { scheduleRetry(); return; }
+    ws.onmessage = onMessage;
+    ws.onclose = () => {
+      clearInterval(pingTimer); clearPeers(); myId = null; ws = null; count();
+      if (want) scheduleRetry(); else status("off");
+    };
+    ws.onerror = () => { /* onclose で扱う */ };
+    ws.onopen = () => {
+      lastSent = "";
+      clearInterval(pingTimer);
+      pingTimer = setInterval(() => ws?.readyState === 1 && ws.send("ping"), 25000); // つながりを保つ
+    };
+  }
+  // つながらないときは、間を空けながらつなぎ直す（最長 30 秒）
+  function scheduleRetry() {
+    status("retrying");
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
+  }
+  const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+
+  return {
+    get enabled() { return want; },
+    setEnabled(on) {
+      want = !!on && !!url;
+      clearTimeout(retryTimer);
+      if (want && !ws) connect();
+      if (!want && ws) ws.close();
+      if (!want) status(url ? "off" : "unavailable");
+    },
+    setProfile(name, style) {
+      profile = { name, style };
+      send({ t: "p", name, style });
+    },
+    sendGesture(id) { send({ t: "g", id }); },
+    // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
+    update(dt) {
+      const now = performance.now();
+      if (ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
+        const me = getMe();
+        const key = [me.x.toFixed(1), me.y.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(2), me.sp > 0.3, me.ride].join();
+        // 動いていないときは 2 秒に 1 回だけ送る
+        if (key !== lastSent || now - lastSend > 2000) {
+          send({ t: "s", ...me });
+          lastSent = key; lastSend = now;
+        }
+      }
+      const k = 1 - Math.exp(-dt * 10);
+      for (const p of peers.values()) {
+        if (!p.s || !p.cur) continue;
+        const c = p.cur, s = p.s;
+        // 遠くへ一気に動いた（ワープ）ときは補間しない
+        if (Math.hypot(s.x - c.x, s.z - c.z) > 30) Object.assign(c, s);
+        c.x += (s.x - c.x) * k; c.y += (s.y - c.y) * k; c.z += (s.z - c.z) * k;
+        let dy = s.yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        c.yaw += dy * k;
+        p.mesh.position.set(c.x, c.y, c.z);
+        p.mesh.rotation.set(0, c.yaw, 0);
+        p.phase += (s.sp || 0) * dt * 2.2;
+        p.mesh.userData.animate(p.phase, s.ride ? 0 : Math.min(0.7, (s.sp || 0) * 0.12), s.ride ? 0.4 : 0);
+      }
+    },
+    // ミニマップなどに使う他の人の位置
+    positions() { return [...peers.values()].filter((p) => p.cur).map((p) => [p.cur.x, p.cur.z, p.name]); },
+  };
+}

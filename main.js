@@ -6,6 +6,7 @@ import { playWhistle, playRururu } from "./sounds.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
+import { createNet } from "./net.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -762,6 +763,13 @@ function drawMinimap(x, z, yaw) {
   mg.save(); mg.beginPath(); mg.arc(100, 100, 98, 0, Math.PI * 2); mg.clip();
   mg.drawImage(miniBase, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
   mg.restore();
+  // オンラインの他の人（青い点）
+  for (const [px, pz] of net.positions()) {
+    const a = 100 + ((px - x) / MINI_RANGE) * 100, b = 100 + ((pz - z) / MINI_RANGE) * 100;
+    if (Math.hypot(a - 100, b - 100) > 96) continue;
+    mg.fillStyle = "#1f6fd1"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
+    mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill(); mg.stroke();
+  }
   mg.save(); mg.translate(100, 100); mg.rotate(-yaw);
   mg.fillStyle = "#d33"; mg.beginPath(); mg.moveTo(0, -9); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill();
   mg.restore();
@@ -837,6 +845,7 @@ function setAvatarStyle(id, announce = false) {
   try { localStorage.setItem("avatarStyle", id); } catch { /* 保存できなくても続ける */ }
   for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === id);
   if (announce) showToast(`アバター: ${AVATAR_STYLES[id].name}`);
+  net.setProfile(myName(), id); // オンラインの相手にも見た目の変更を知らせる
 }
 for (const id of AVATAR_KEYS) {
   const st = AVATAR_STYLES[id];
@@ -1109,6 +1118,35 @@ GESTURE_KEYS.forEach((id, i) => {
   gestureEl.append(b);
 });
 
+// ---- オンライン（他の人が見える） ----
+// 中継サーバーのアドレス（server/ を Cloudflare にデプロイしたもの）。手元で試すときは ?relay=ws://localhost:8787/ws
+const RELAY_URL = new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws";
+const onlineEl = document.getElementById("online");
+const onlineChk = document.getElementById("online-on");
+const nameInput = document.getElementById("online-name");
+const onlineNote = document.getElementById("online-note");
+let lastSpeed = 0;
+const net = createNet({
+  url: RELAY_URL, scene,
+  getMe: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, yaw: avatar.rotation.y, sp: lastSpeed, ride: !!riding }),
+  onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人` : ""; },
+  onStatus: (st) => {
+    onlineNote.textContent = { unavailable: "（準備中）", off: "", connecting: "つないでいます…", retrying: "つなぎ直しています…", online: "つながりました" }[st] || "";
+    if (st !== "online") onlineEl.textContent = st === "connecting" || st === "retrying" ? "🟡 オンライン（接続中）" : "";
+  },
+});
+const savedOnline = (() => { try { return JSON.parse(localStorage.getItem("online")) || {}; } catch { return {}; } })();
+nameInput.value = savedOnline.name || "";
+onlineChk.checked = !!savedOnline.on && !!RELAY_URL;
+onlineChk.disabled = !RELAY_URL;
+const myName = () => nameInput.value.trim().slice(0, 16) || "ゲスト";
+function saveOnline() { try { localStorage.setItem("online", JSON.stringify({ name: nameInput.value.trim().slice(0, 16), on: onlineChk.checked })); } catch { /* 保存できなくても続ける */ } }
+onlineChk.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userData.style); net.setEnabled(onlineChk.checked); };
+nameInput.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userData.style); };
+net.setProfile(myName(), avatar.userData.style);
+net.setEnabled(onlineChk.checked);
+addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
+
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
 MOUNT_KEYS.forEach((k, i) => {
@@ -1141,6 +1179,7 @@ function setView(m) {
 const cycleView = () => setView((viewMode + 1) % VIEWS.length);
 const toggleBirdView = () => setView(isBird() ? lastGroundView : 3);
 addEventListener("keydown", (e) => {
+  if (e.target.closest?.("input, textarea")) return; // 名前の入力中は操作にしない
   keys[e.code] = true;
   if (e.code === "Space") jump();
   if (e.code === "KeyF") showNearest();
@@ -1488,6 +1527,7 @@ function tick() {
   // アバターと牛の位置・動き
   const footY = player.y - eyeH();
   const speedNow = moved / Math.max(dt, 1e-4);
+  lastSpeed = speedNow;
   if (riding) {
     riding.x = player.x; riding.y = footY; riding.z = player.z; riding.yaw = bodyYaw;
     riding.phase += flying() ? dt * (flapping ? 9 : 2.5) : moved * 1.6;
@@ -1621,6 +1661,7 @@ function tick() {
   drawMinimap(player.x, player.z, -yaw);
   env.update(dt);
   veg.update(player.x, player.z);
+  net.update(dt);
   veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); lastClock = now; }
   renderer.render(scene, camera);
