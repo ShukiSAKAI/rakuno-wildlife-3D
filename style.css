@@ -152,7 +152,9 @@ body.touch .keys.pc-only { display: none; }
 .kh-group h3 { margin: 0 0 4px; font-size: 12px; color: #2d5a3a; border-bottom: 1px solid #dfe3da; }
 .kh-group div { display: flex; align-items: baseline; gap: 6px; margin: 3px 0; line-height: 1.5; }
 .kh-group .k { flex: none; white-space: nowrap; }
-.kh-group .d { color: #333; }
+.kh-group .d { color: #333; flex: 1; min-width: 0; }
+/* PC はキーの説明を2列で並べるので、スタート画面のカードを広げる */
+body:not(.touch) .card { max-width: 720px; width: calc(100vw - 32px); }
 #keyhelp { position: fixed; left: 12px; top: 50%; transform: translateY(-50%); z-index: 8; width: 420px; max-height: 80vh; overflow-y: auto;
   background: rgba(251,250,245,.95); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 #keyhelp[hidden], body.touch #keyhelp { display: none; }
