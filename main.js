@@ -5,6 +5,7 @@ import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirr
 import { playWhistle, playRururu } from "./sounds.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
+import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -784,6 +785,7 @@ const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 let touchPlaying = false;
 let viewMode = 0, lastGroundView = 0, zoom = 1;
+let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
 function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
 playBtn.onclick = () => {
@@ -1080,6 +1082,33 @@ for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
 env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); updateBirches(); });
 updateClock();
 
+// ---- ジェスチャー ----
+// 自分のアバターに再生させ、avatar-gesture イベントでも知らせる（将来、複数人で同時につなぐときに相手へ送る）
+const gestureEl = document.getElementById("gestures");
+const gestureBtn = document.getElementById("t-gesture");
+function toggleGestures(open = gestureEl.hidden) {
+  gestureEl.hidden = !open;
+  gestureBtn?.classList.toggle("on", open);
+}
+function playGesture(id) {
+  toggleGestures(false);
+  if (riding && id === "lie") { showToast("乗っている間は寝転がれません"); return; }
+  // 寝転がっているときにもう一度選ぶと起きる
+  if (avatar.userData.gesture?.id === id && GESTURES[id].dur === Infinity) { avatar.userData.stopGesture(); return; }
+  const t0 = performance.now() / 1000;
+  avatar.userData.playGesture(id, t0);
+  if (viewMode === 0) { viewMode = 1; gestureViewBack = 0; } // 1人称では自分の姿が見えないので、その間だけ3人称に
+  showToast(`${GESTURES[id].icon} ${GESTURES[id].name}`);
+  dispatchEvent(new CustomEvent("avatar-gesture", { detail: { id, t0 } }));
+}
+GESTURE_KEYS.forEach((id, i) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.innerHTML = `${GESTURES[id].icon}<small>${TOUCH ? "" : i + 1 + " "}${GESTURES[id].name}</small>`;
+  b.onclick = (e) => { e.stopPropagation(); playGesture(id); };
+  gestureEl.append(b);
+});
+
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
 MOUNT_KEYS.forEach((k, i) => {
@@ -1105,6 +1134,7 @@ function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
 const viewBtn = document.getElementById("t-view");
 function setView(m) {
   viewMode = m;
+  gestureViewBack = null;
   if (m !== 3) lastGroundView = m;
   showToast(`視点: ${VIEWS[m].name}`);
 }
@@ -1122,8 +1152,11 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyT" && !e.repeat) toggleTour();
   if (e.code === "KeyB" && !e.repeat) cycleAvatar();
   if (e.code === "KeyP" && !e.repeat) setPhotoMode(!photoMode);
-  const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
-  if (n >= 0) setBuddyKind(MOUNT_KEYS[n]);
+  if (e.code === "KeyG" && !e.repeat) toggleGestures();
+  const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8"].indexOf(e.code);
+  // ジェスチャーの一覧を開いているときは、数字キーでジェスチャーを選ぶ。閉じているときは相棒を選ぶ
+  if (n >= 0 && !gestureEl.hidden) playGesture(GESTURE_KEYS[n]);
+  else if (n >= 0 && n < MOUNT_KEYS.length) setBuddyKind(MOUNT_KEYS[n]);
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
     const now = performance.now();
     if (now - lastShift < 350) { toggleRunLock(); lastShift = 0; } else lastShift = now;
@@ -1203,6 +1236,7 @@ if (TOUCH) {
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
   document.getElementById("t-tour").onclick = toggleTour;
+  gestureBtn.onclick = () => toggleGestures();
   document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
 }
 
@@ -1533,8 +1567,10 @@ function tick() {
   } else {
     avatar.rotation.set(0, bodyYaw, 0);
     avatar.position.set(player.x, footY, player.z);
+    if (speedNow > 0.8 && avatar.userData.gesture) avatar.userData.stopGesture(); // 歩き出したらやめる
     avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12));
   }
+  if (gestureViewBack !== null && !avatar.userData.gestureActive()) { viewMode = gestureViewBack; gestureViewBack = null; }
 
   // カメラ
   if (viewMode === 0) {

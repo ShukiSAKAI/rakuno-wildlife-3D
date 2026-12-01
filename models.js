@@ -1,6 +1,7 @@
 // 動物と人のアバターの3Dモデル。外部の素材は使わず、単純な形を組み合わせて作る。
 // どちらも足元が原点、正面が -Z 方向。rotation.y = θ のとき正面は (-sinθ, 0, -cosθ) を向く。
 import * as THREE from "three";
+import { rigPerson, applyGesture, gestureDone } from "./gestures.js";
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -470,6 +471,13 @@ export function makePerson(styleId = "junkan") {
     p.add(drone);
   }
   p.userData.style = styleId in AVATAR_STYLES ? styleId : "junkan";
+  // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
+  const rig = rigPerson(p, legs, arms, drone ? [drone] : []);
+  // ジェスチャー: { id, t0 }（t0 は performance.now() の秒）。同じ id と t0 なら誰の画面でも同じ動きになる
+  p.userData.gesture = null;
+  p.userData.playGesture = (id, t0 = performance.now() / 1000) => { p.userData.gesture = { id, t0 }; };
+  p.userData.stopGesture = () => { p.userData.gesture = null; };
+  p.userData.gestureActive = () => !!p.userData.gesture && !gestureDone(p.userData.gesture, performance.now() / 1000);
 
   // 歩きの姿勢（phase・amp は動物と同じ意味）。rideHalfWidth に乗る動物の胴の半分の幅を渡すと、またがる姿勢になる
   p.userData.animate = (phase, amp, rideHalfWidth = 0) => {
@@ -485,10 +493,14 @@ export function makePerson(styleId = "junkan") {
       // rotation.x は正で前（-Z）へ振る
       legs.forEach((l, i) => { l.rotation.set(0.3, 0, (i ? 1 : -1) * spread); });
       arms.forEach((a, i) => { a.rotation.set(0.85, 0, (i ? -1 : 1) * 0.18); });
-      return;
+    } else {
+      legs.forEach((l, i) => { l.rotation.set(Math.sin(phase) * amp * (i ? -1 : 1), 0, 0); });
+      arms.forEach((a, i) => { a.rotation.set(-Math.sin(phase) * amp * 0.8 * (i ? -1 : 1), 0, 0); });
     }
-    legs.forEach((l, i) => { l.rotation.x = Math.sin(phase) * amp * (i ? -1 : 1); l.rotation.z = 0; });
-    arms.forEach((a, i) => { a.rotation.x = -Math.sin(phase) * amp * 0.8 * (i ? -1 : 1); a.rotation.z = 0; });
+    // ジェスチャーは基本の姿勢の上に重ねる。終わったら消す
+    const now = performance.now() / 1000;
+    if (p.userData.gesture && gestureDone(p.userData.gesture, now)) p.userData.gesture = null;
+    applyGesture(rig, p.userData.gesture, now, !!rideHalfWidth);
   };
   p.userData.seatOffset = 0.86; // 座ったとき、腰（脚の付け根）から足元までの高さ
   return p;

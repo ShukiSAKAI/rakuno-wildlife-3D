@@ -76,6 +76,16 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
 #t-buttons .hidden-soft { visibility: hidden; }
 #t-buttons button.on { background: #3c7a4d; color: #fff; }
 
+/* ジェスチャーの一覧（G キー / 🙂 ボタンで開く） */
+#gestures { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(140px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(4, 76px); gap: 6px; z-index: 7; background: rgba(255,255,255,.55);
+  padding: 8px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+#gestures[hidden] { display: none; }
+#gestures button { border: 0; border-radius: 12px; padding: 6px 4px; background: rgba(255,255,255,.92); font-size: 24px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; cursor: pointer; touch-action: manipulation; }
+#gestures button small { font-size: 10px; color: #333; white-space: nowrap; }
+#gestures button:active { background: #3c7a4d; }
+
 /* 相棒にする動物を選ぶボタン（画面下の中央） */
 #picker { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom));
   display: flex; gap: 6px; z-index: 6; }

@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612011725" />
+  <link rel="stylesheet" href="style.css?v=202612011815" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612011725",
-      "./sounds.js": "./sounds.js?v=202612011725",
-      "./environment.js": "./environment.js?v=202612011725",
-      "./vegetation.js": "./vegetation.js?v=202612011725"
+      "./models.js": "./models.js?v=202612011815",
+      "./sounds.js": "./sounds.js?v=202612011815",
+      "./environment.js": "./environment.js?v=202612011815",
+      "./vegetation.js": "./vegetation.js?v=202612011815",
+      "./gestures.js": "./gestures.js?v=202612011815"
     } }
   </script>
 </head>
@@ -33,6 +34,7 @@
         <li><b>ワシに乗ると遊覧飛行</b>：スティック前で加速、左右で旋回、⤒ で上昇、⬇ で着陸</li>
         <li><b>🛫</b>：ワシに乗って、高度100mで大学を自動で巡る（もう一度でやめる）</li>
         <li><b>🎵</b>：口笛で相棒を呼ぶ　<b>🦊</b>：「るーるるるる」で動物を呼び寄せる</li>
+        <li><b>🙂</b>：ジェスチャー（お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
         <li><b>⏸</b>：一時停止（ここでアバターも選び直せる）</li>
       </ul>
       <ul class="keys pc-only">
@@ -48,6 +50,7 @@
         <li><b>Ctrl</b>：押している間はマウスで目印をクリックして詳細を見られる</li>
         <li><b>Q</b>：口笛で相棒を呼ぶ　<b>R</b>：「るーるるるる」で動物を呼び寄せる（もう一度で解散）</li>
         <li><b>P</b>：目印を写真で表示する／玉に戻す（左上の 🖼 ボタンでも）</li>
+        <li><b>G</b>：ジェスチャー（続けて 1〜8 で、お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
         <li><b>B</b>：アバターの見た目（学類）を切り替える</li>
         <li><b>Esc</b>：一時停止（ここでアバターも選び直せる）</li>
       </ul>
@@ -83,8 +86,10 @@
     <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）">🦊</button>
     <button id="t-run" aria-label="走りっぱなし">🏃</button>
     <button id="t-tour" aria-label="自動遊覧飛行">🛫</button>
+    <button id="t-gesture" aria-label="ジェスチャー">🙂</button>
   </div>
   <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
+  <div id="gestures" hidden aria-label="ジェスチャーを選ぶ"></div>
   <div id="hint"></div>
   <div id="ctrl-hint" hidden>Ctrl を押したまま目印をクリックすると詳細が出ます。Ctrl を放してクリックすると歩行に戻ります</div>
   <div id="toast" hidden></div>
@@ -110,6 +115,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612011725"></script>
+  <script type="module" src="main.js?v=202612011815"></script>
 </body>
 </html>
