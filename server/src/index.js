@@ -10,6 +10,8 @@ const MAX_MSG_BYTES = 1024;    // 1 通の大きさの上限
 const MAX_MSGS_PER_SEC = 20;   // 1 人が 1 秒に送れる数の上限（超えた分は捨てる）
 const STYLES = ["junkan", "shoku", "kankyo", "joho", "jui", "kango"];
 const GESTURES = ["bow", "wave", "joy", "angry", "sad", "point", "lie", "come"];
+// チャットは定型文の番号だけを受け付ける（自由な文章は送れない）。1 人 1.5 秒に 1 回まで
+const CHAT_IDS = 100, CHAT_GAP_MS = 1500;
 
 export default {
   async fetch(req, env) {
@@ -74,6 +76,7 @@ export class Room extends DurableObject {
       name: cleanName(url.searchParams.get("name")),
       style: cleanStyle(url.searchParams.get("style")),
       s: null,                 // 最後に届いた位置と姿勢
+      chatAt: 0,               // 最後にチャットを送った時刻
       win: Date.now(), n: 0,   // 送りすぎの判定（1 秒ごとの数）
     };
     server.serializeAttachment(a);
@@ -100,6 +103,11 @@ export class Room extends DurableObject {
       this.broadcast({ t: "s", id: a.id, ...a.s }, ws);
     } else if (m.t === "g" && GESTURES.includes(m.id)) {
       this.broadcast({ t: "g", id: a.id, g: m.id }, ws);
+    } else if (m.t === "c" && Number.isInteger(m.id) && m.id >= 0 && m.id < CHAT_IDS) {
+      if (now - a.chatAt >= CHAT_GAP_MS) {
+        a.chatAt = now;
+        this.broadcast({ t: "c", id: a.id, c: m.id }, ws);
+      }
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
       this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style }, ws);

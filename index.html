@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
-  <link rel="stylesheet" href="style.css?v=202612011838" />
+  <link rel="stylesheet" href="style.css?v=202612011925" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612011838",
-      "./sounds.js": "./sounds.js?v=202612011838",
-      "./environment.js": "./environment.js?v=202612011838",
-      "./vegetation.js": "./vegetation.js?v=202612011838",
-      "./net.js": "./net.js?v=202612011838",
-      "./gestures.js": "./gestures.js?v=202612011838"
+      "./models.js": "./models.js?v=202612011925",
+      "./sounds.js": "./sounds.js?v=202612011925",
+      "./environment.js": "./environment.js?v=202612011925",
+      "./vegetation.js": "./vegetation.js?v=202612011925",
+      "./net.js": "./net.js?v=202612011925",
+      "./chat.js": "./chat.js?v=202612011925",
+      "./gestures.js": "./gestures.js?v=202612011925"
     } }
   </script>
 </head>
@@ -35,26 +36,11 @@
         <li><b>ワシに乗ると遊覧飛行</b>：スティック前で加速、左右で旋回、⤒ で上昇、⬇ で着陸</li>
         <li><b>🛫</b>：ワシに乗って、高度100mで大学を自動で巡る（もう一度でやめる）</li>
         <li><b>🎵</b>：口笛で相棒を呼ぶ　<b>🦊</b>：「るーるるるる」で動物を呼び寄せる</li>
+        <li><b>💬</b>：チャット（定型文から選んで話す）</li>
         <li><b>🙂</b>：ジェスチャー（お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
         <li><b>⏸</b>：一時停止（ここでアバターも選び直せる）</li>
       </ul>
-      <ul class="keys pc-only">
-        <li><b>W A S D</b> / 矢印キー：歩く</li>
-        <li><b>マウス</b>：見回す</li>
-        <li><b>Shift</b>：走る（すばやく2回で走りっぱなし）　<b>Space</b>：ジャンプ</li>
-        <li><b>F</b>：近くの生き物の詳細</li>
-        <li><b>V</b>：視点の切り替え（1人称→3人称→引き→上空）　<b>ホイール</b>：カメラの距離</li>
-        <li><b>M</b>：上空から見る／もとの視点に戻る</li>
-        <li><b>E</b>：動物のそばで乗る／降りる　<b>1〜6</b>：相棒を選ぶ（牛・馬・ヒグマ・エゾシカ・オジロワシ・オオワシ）</li>
-        <li><b>ワシに乗ると遊覧飛行</b>：W で加速、A・D で旋回、マウスで上下、Space で上昇、C で下降、E で着陸</li>
-        <li><b>T</b>：ワシに乗って、高度100mで大学を自動で巡る（もう一度でやめる）</li>
-        <li><b>Ctrl</b>：押している間はマウスで目印をクリックして詳細を見られる</li>
-        <li><b>Q</b>：口笛で相棒を呼ぶ　<b>R</b>：「るーるるるる」で動物を呼び寄せる（もう一度で解散）</li>
-        <li><b>P</b>：目印を写真で表示する／玉に戻す（左上の 🖼 ボタンでも）</li>
-        <li><b>G</b>：ジェスチャー（続けて 1〜8 で、お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
-        <li><b>B</b>：アバターの見た目（学類）を切り替える</li>
-        <li><b>Esc</b>：一時停止（ここでアバターも選び直せる）</li>
-      </ul>
+      <div class="keys pc-only" id="pc-keys" aria-label="PC の操作"></div>
       <h2 class="pick-title">季節（表示する記録）</h2>
       <div class="env-row" id="env-season"></div>
       <h2 class="pick-title">時間帯</h2>
@@ -95,9 +81,14 @@
     <button id="t-run" aria-label="走りっぱなし">🏃</button>
     <button id="t-tour" aria-label="自動遊覧飛行">🛫</button>
     <button id="t-gesture" aria-label="ジェスチャー">🙂</button>
+    <button id="t-chat" aria-label="チャット">💬</button>
   </div>
   <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
   <div id="gestures" hidden aria-label="ジェスチャーを選ぶ"></div>
+  <div id="chat" hidden aria-label="チャットの定型文を選ぶ"></div>
+  <div id="chatlog" aria-live="polite"></div>
+  <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
+  <div id="keyhint" class="pc-only"><kbd>H</kbd> 操作説明</div>
   <div id="hint"></div>
   <div id="ctrl-hint" hidden>Ctrl を押したまま目印をクリックすると詳細が出ます。Ctrl を放してクリックすると歩行に戻ります</div>
   <div id="toast" hidden></div>
@@ -123,6 +114,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js?v=202612011838"></script>
+  <script type="module" src="main.js?v=202612011925"></script>
 </body>
 </html>

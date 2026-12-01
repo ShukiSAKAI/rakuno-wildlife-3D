@@ -23,7 +23,7 @@ function nameLabel(text) {
 }
 
 // url: 中継サーバーの wss://.../ws。getMe(): 自分の { x, y, z, yaw, sp, ride }。onCount(n): 人数が変わったとき
-export function createNet({ url, scene, getMe, onCount, onStatus }) {
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
   let want = false, retry = 0, retryTimer = 0, pingTimer = 0, lastSend = 0, lastSent = "";
@@ -69,6 +69,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus }) {
       if (!p.cur) p.cur = { ...m };
       p.mesh.visible = true;
     } else if (m.t === "g") peers.get(m.id)?.mesh.userData.playGesture(m.g);
+    else if (m.t === "c") { const p = peers.get(m.id); if (p) onChat?.(p.name, m.c, p.mesh); }
     else if (m.t === "p") {
       const p = peers.get(m.id);
       if (p && (p.name !== m.name || p.style !== m.style)) addPeer({ id: m.id, name: m.name, style: m.style, s: p.s });
@@ -114,6 +115,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus }) {
       send({ t: "p", name, style });
     },
     sendGesture(id) { send({ t: "g", id }); },
+    sendChat(id) { send({ t: "c", id }); },
+    get online() { return ws?.readyState === 1 && !!myId; },
     // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
     update(dt) {
       const now = performance.now();

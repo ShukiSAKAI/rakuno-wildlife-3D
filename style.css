@@ -143,3 +143,39 @@ body.touch #picker button small { font-size: 8px; }
 
 #credits { position: fixed; left: 0; right: 0; bottom: 0; font-size: 11px; padding: 4px 10px; background: rgba(255,255,255,.75); z-index: 5; }
 #credits a { color: #2d5a3a; }
+
+/* ---------- PC の操作説明（キーの絵つき） ---------- */
+kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; margin: 0 1px; border: 1px solid #b9c0b4; border-bottom-width: 3px;
+  border-radius: 6px; background: #fff; color: #1d2a22; font: bold 12px/1.5 system-ui, sans-serif; text-align: center; }
+.keys.pc-only { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0 0 18px; font-size: 12.5px; }
+body.touch .keys.pc-only { display: none; }
+.kh-group h3 { margin: 0 0 4px; font-size: 12px; color: #2d5a3a; border-bottom: 1px solid #dfe3da; }
+.kh-group div { display: flex; align-items: baseline; gap: 6px; margin: 3px 0; line-height: 1.5; }
+.kh-group .k { flex: none; white-space: nowrap; }
+.kh-group .d { color: #333; }
+#keyhelp { position: fixed; left: 12px; top: 50%; transform: translateY(-50%); z-index: 8; width: 420px; max-height: 80vh; overflow-y: auto;
+  background: rgba(251,250,245,.95); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+#keyhelp[hidden], body.touch #keyhelp { display: none; }
+#keyhelp .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px; }
+#keyhint { position: fixed; left: 12px; bottom: 28px; z-index: 5; background: rgba(255,255,255,.85); border-radius: 8px; padding: 3px 8px;
+  font-size: 12px; pointer-events: none; }
+body.touch #keyhint { display: none; }
+
+/* ---------- チャット（定型文） ---------- */
+#chat { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(140px + env(safe-area-inset-bottom)); z-index: 7;
+  width: min(560px, calc(100vw - 24px)); background: rgba(255,255,255,.6); padding: 8px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+#chat[hidden] { display: none; }
+#chat .tabs { display: flex; gap: 4px; margin-bottom: 6px; overflow-x: auto; }
+#chat .tabs button { flex: 1; border: 0; border-radius: 999px; padding: 5px 8px; background: rgba(255,255,255,.85); font-size: 13px; cursor: pointer; white-space: nowrap; }
+#chat .tabs button.on { background: #2f6fa8; color: #fff; }
+#chat .phrases { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+#chat .phrases button { border: 0; border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.95); font-size: 14px; text-align: left;
+  cursor: pointer; touch-action: manipulation; }
+#chat .phrases button:active { background: #cfe2f5; }
+#chat .phrases kbd { margin-right: 6px; }
+#chat .help { margin: 6px 2px 0; font-size: 11px; color: #333; }
+body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
+#chatlog { position: fixed; left: 50%; transform: translateX(-50%); top: 56px; z-index: 6; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; }
+#chatlog div { background: rgba(20,40,70,.78); color: #fff; border-radius: 999px; padding: 3px 12px; font-size: 13px; transition: opacity .6s; }
+#chatlog div.old { opacity: 0; }

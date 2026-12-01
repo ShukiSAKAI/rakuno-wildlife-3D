@@ -7,6 +7,7 @@ import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
+import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -801,8 +802,10 @@ playBtn.onclick = () => {
   else controls.lock();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
-controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree) pause(); });
-const isActive = () => controls.isLocked || isBird() || touchPlaying || ctrlFree;
+controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree && !uiFree) pause(); });
+// マウスの固定に戻せなかったとき（Esc の直後など）は、一時停止の画面を出してクリックで再開できるようにする
+document.addEventListener("pointerlockerror", () => { if (!TOUCH && !uiFree && !ctrlFree) pause(); });
+const isActive = () => controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree;
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
 const named = buildingFootprints.filter((f) => f.name && f.campus);
@@ -1096,8 +1099,10 @@ updateClock();
 const gestureEl = document.getElementById("gestures");
 const gestureBtn = document.getElementById("t-gesture");
 function toggleGestures(open = gestureEl.hidden) {
+  if (open && !chatEl.hidden) toggleChat(false);
   gestureEl.hidden = !open;
   gestureBtn?.classList.toggle("on", open);
+  if (open) panelOpened(); else panelClosed();
 }
 function playGesture(id) {
   toggleGestures(false);
@@ -1118,6 +1123,120 @@ GESTURE_KEYS.forEach((id, i) => {
   gestureEl.append(b);
 });
 
+// ---- パネル（チャット・ジェスチャー）を開いている間は、PC でもマウスで選べるようにする ----
+// マウスの固定を外すが、一時停止にはしない。閉じたら固定に戻す
+let uiFree = false;
+function panelOpened() {
+  if (TOUCH || !controls.isLocked) return;
+  uiFree = true;
+  controls.unlock();
+}
+function panelClosed() {
+  if (!uiFree) return;
+  uiFree = false;
+  if (chatEl.hidden && gestureEl.hidden) controls.lock();
+}
+
+// ---- チャット（定型文だけ） ----
+const chatEl = document.getElementById("chat");
+const chatLogEl = document.getElementById("chatlog");
+let chatTab = 0, lastChatAt = 0;
+function renderChat() {
+  const cat = CHAT_CATEGORIES[chatTab];
+  chatEl.innerHTML = `<div class="tabs">${CHAT_CATEGORIES.map((c, i) => `<button type="button" data-tab="${i}" class="${i === chatTab ? "on" : ""}">${c.icon} ${c.name}</button>`).join("")}</div>
+    <div class="phrases">${cat.phrases.map(([id, text], i) => `<button type="button" data-id="${id}"><kbd>${i + 1}</kbd>${text}</button>`).join("")}</div>
+    <p class="help"><kbd>1</kbd>〜<kbd>${cat.phrases.length}</kbd> で送る　<kbd>←</kbd><kbd>→</kbd> 種類を切り替え　<kbd>Enter</kbd> / <kbd>Esc</kbd> 閉じる</p>`;
+}
+chatEl.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.tab) { chatTab = Number(b.dataset.tab); renderChat(); }
+  else if (b.dataset.id) sendChat(Number(b.dataset.id));
+});
+function toggleChat(open = chatEl.hidden) {
+  if (open) { toggleGestures(false); renderChat(); }
+  chatEl.hidden = !open;
+  document.getElementById("t-chat")?.classList.toggle("on", open);
+  if (open) panelOpened(); else panelClosed();
+}
+function addChatLog(who, text) {
+  const d = document.createElement("div");
+  d.textContent = `${who}：${text}`;
+  chatLogEl.append(d);
+  while (chatLogEl.children.length > 4) chatLogEl.firstChild.remove();
+  setTimeout(() => d.classList.add("old"), 8000);
+  setTimeout(() => d.remove(), 8700);
+}
+function sendChat(id) {
+  const now = performance.now();
+  if (now - lastChatAt < 1500) { showToast("少し待ってから送ってね"); return; }
+  lastChatAt = now;
+  const text = phraseText(id);
+  showBubble(avatar, text);
+  addChatLog(myName(), text);
+  net.sendChat(id);
+  if (!net.online) showToast("オンラインではないので、自分の画面にだけ出ます");
+  toggleChat(false);
+}
+// チャットを開いているときのキー。処理したら true
+function chatKey(e) {
+  if (chatEl.hidden) return false;
+  const cat = CHAT_CATEGORIES[chatTab];
+  const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"].indexOf(e.code);
+  if (n >= 0 && n < cat.phrases.length) sendChat(cat.phrases[n][0]);
+  else if (e.code === "ArrowRight" || (e.code === "Tab" && !e.shiftKey)) { chatTab = (chatTab + 1) % CHAT_CATEGORIES.length; renderChat(); }
+  else if (e.code === "ArrowLeft" || (e.code === "Tab" && e.shiftKey)) { chatTab = (chatTab + CHAT_CATEGORIES.length - 1) % CHAT_CATEGORIES.length; renderChat(); }
+  else if (e.code === "Enter" || e.code === "Escape") toggleChat(false);
+  else return true; // ほかのキー（歩くなど）は、開いている間は効かせない
+  e.preventDefault();
+  return true;
+}
+
+// ---- PC の操作説明（スタート画面と、H キーで出す早見表に同じものを出す） ----
+const K = (...ks) => ks.map((k) => `<kbd>${k}</kbd>`).join("");
+const KEY_HELP = [
+  ["歩く・見る", [
+    [`${K("W", "A", "S", "D")} / ${K("↑", "↓", "←", "→")}`, "歩く"],
+    [K("マウス"), "見回す"],
+    [K("Shift"), "走る（2回すばやく押すと走りっぱなし）"],
+    [K("Space"), "ジャンプ"],
+    [K("V"), "視点を切り替え（1人称→3人称→引き→上空）"],
+    [K("ホイール"), "カメラの距離"],
+    [K("M"), "上空から見る／戻る"],
+  ]],
+  ["生き物を見る", [
+    [K("F"), "いちばん近い生き物の詳細"],
+    [`${K("Ctrl")}+クリック`, "目印を選んで詳細を見る"],
+    [K("P"), "目印を写真で表示／玉に戻す"],
+  ]],
+  ["動物と遊ぶ", [
+    [K("E"), "そばの動物に乗る／降りる"],
+    [`${K("1")}〜${K("6")}`, "相棒の動物を選ぶ"],
+    [K("Q"), "口笛で相棒を呼ぶ"],
+    [K("R"), "「るーるるるる」で動物を呼ぶ"],
+    [K("T"), "ワシで自動遊覧飛行"],
+  ]],
+  ["ワシで飛んでいるとき", [
+    [K("W"), "加速"], [K("A", "D"), "旋回"],
+    [`${K("Space")} / ${K("C")}`, "上昇／下降"], [K("E"), "着陸"],
+  ]],
+  ["みんなと交流", [
+    [K("Enter"), "チャット（定型文）→ 数字で送る"],
+    [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
+    [K("B"), "アバターの見た目を切り替え"],
+  ]],
+  ["そのほか", [
+    [K("H"), "この操作説明を出す／しまう"],
+    [K("Esc"), "一時停止（設定の変更）"],
+  ]],
+];
+const keyHelpHtml = KEY_HELP.map(([title, rows]) => `<section class="kh-group"><h3>${title}</h3>${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`).join("");
+document.getElementById("pc-keys").innerHTML = keyHelpHtml;
+const keyHelpEl = document.getElementById("keyhelp");
+keyHelpEl.innerHTML = `<div class="keys">${keyHelpHtml}</div>`;
+const toggleKeyHelp = () => { keyHelpEl.hidden = !keyHelpEl.hidden; };
+
 // ---- オンライン（他の人が見える） ----
 // 中継サーバーのアドレス（server/ を Cloudflare にデプロイしたもの）。手元で試すときは ?relay=ws://localhost:8787/ws
 const RELAY_URL = new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws";
@@ -1129,6 +1248,7 @@ let lastSpeed = 0;
 const net = createNet({
   url: RELAY_URL, scene,
   getMe: () => ({ x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, yaw: avatar.rotation.y, sp: lastSpeed, ride: !!riding }),
+  onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人` : ""; },
   onStatus: (st) => {
     onlineNote.textContent = { unavailable: "（準備中）", off: "", connecting: "つないでいます…", retrying: "つなぎ直しています…", online: "つながりました" }[st] || "";
@@ -1180,6 +1300,10 @@ const cycleView = () => setView((viewMode + 1) % VIEWS.length);
 const toggleBirdView = () => setView(isBird() ? lastGroundView : 3);
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea")) return; // 名前の入力中は操作にしない
+  if (chatKey(e)) return;
+  if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
+  if (e.code === "KeyH" && !e.repeat) toggleKeyHelp();
+  if (e.code === "Escape" && !gestureEl.hidden) toggleGestures(false);
   keys[e.code] = true;
   if (e.code === "Space") jump();
   if (e.code === "KeyF") showNearest();
@@ -1276,6 +1400,7 @@ if (TOUCH) {
   document.getElementById("t-run").onclick = toggleRunLock;
   document.getElementById("t-tour").onclick = toggleTour;
   gestureBtn.onclick = () => toggleGestures();
+  document.getElementById("t-chat").onclick = () => toggleChat();
   document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
 }
 
@@ -1293,6 +1418,13 @@ addEventListener("keydown", (e) => {
 addEventListener("mousedown", (e) => {
   if (TOUCH || e.button !== 0) return;
   if (controls.isLocked) { pickAt(innerWidth / 2, innerHeight / 2); return; }
+  // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
+  if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
+    if (!chatEl.hidden) toggleChat(false);
+    if (!gestureEl.hidden) toggleGestures(false);
+    uiFree = false; controls.lock();
+    return;
+  }
   if (!ctrlFree || e.target !== renderer.domElement) return;
   if (e.ctrlKey) pickAt(e.clientX, e.clientY);
   else { ctrlFree = false; ctrlHint.hidden = true; controls.lock(); }
