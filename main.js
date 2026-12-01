@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
+import { paintLandcover, createVegetation } from "./vegetation.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -45,6 +46,11 @@ const groupOf = (iconic) => (GROUPS[iconic] ? iconic : "Other");
 const [obsData, osm, dem, boundary] = await Promise.all(
   ["data/observations.json", "data/osm.json", "data/dem.json", "data/boundary.json"].map((p) => fetch(p).then((r) => r.json()))
 );
+// 牧草地・畑などの区画（空中写真を見てなぞったもの）。無くても動くようにする
+const land = await fetch("data/landcover.json").then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
+// OSM の階数から出した高さ（1階 3.5m）が実物と合わない建物は、ここで直す (m)
+const HEIGHT_OVERRIDES = { 中央館: 39 };
+for (const b of osm.buildings) if (HEIGHT_OVERRIDES[b.name] && !b.part) b.height = HEIGHT_OVERRIDES[b.name];
 
 // 経緯度 → ローカル座標 (m)。x=東, z=南（three.js では -z が北）
 const bbox = obsData.bbox;
@@ -69,6 +75,9 @@ function heightAtLonLat(lon, lat) {
   );
 }
 const heightAt = (x, z) => heightAtLonLat(x / MX + LON0, -z / MY + LAT0);
+
+// 道の幅 (m)。国道12号（trunk）は上下線が別の道になっているので、片側2車線ぶん
+const ROAD_W = { trunk: 8, primary: 9, secondary: 8, tertiary: 7, residential: 6, service: 4.5, unclassified: 6 };
 
 // ---------------------------------------------------------------
 // シーン
@@ -130,10 +139,11 @@ function drawMapCanvas(size, opts = {}) {
   const mpp = (gx1 - gx0) / size; // 1px あたりのメートル
   g.fillStyle = opts.base || "#8fae5f"; g.fillRect(0, 0, size, size);
   osm.fields.forEach((f) => poly(f.pts, f.kind === "farmland" ? "#b8b46a" : "#9cc06a"));
+  paintLandcover(g, land.polys, px, mpp, opts.season || "summer");
   osm.woods.forEach((f) => poly(f.pts, "#4f7a3a"));
   osm.water.forEach((f) => poly(f.pts, "#5d9ccc"));
   osm.waterways.forEach((f) => line(f.pts, "#5d9ccc", Math.max(1, 3 / mpp)));
-  const roadW = { primary: 9, secondary: 8, tertiary: 7, residential: 6, service: 4.5, unclassified: 6 };
+  const roadW = ROAD_W;
   osm.roads.forEach((r) => {
     const w = roadW[r.kind] || 2.2;
     line(r.pts, w > 3 ? "#9a9890" : "#c9b48c", Math.max(opts.minLine || 0.5, w / mpp));
@@ -141,7 +151,9 @@ function drawMapCanvas(size, opts = {}) {
   if (opts.buildings) osm.buildings.forEach((b) => poly(b.pts, "#d9d2c3"));
   return { canvas: c, px };
 }
-const groundTex = new THREE.CanvasTexture(drawMapCanvas(4096).canvas);
+// 地面の絵は季節で塗り直す（季節が「すべて」のときは夏）
+const landLook = () => (env.settings.season === "all" ? "summer" : env.settings.season);
+const groundTex = new THREE.CanvasTexture(drawMapCanvas(4096, { season: landLook() }).canvas);
 groundTex.colorSpace = THREE.SRGBColorSpace;
 groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 scene.add(new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map: groundTex })));
@@ -338,6 +350,14 @@ const birches = (() => {
   const road = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]].map(([lon, lat]) => toXZ(lon, lat));
   const SIDE = 5.5, STEP = 6.5;          // 道の中心から木までの距離、木の間隔 (m)
   const spots = [], lilacs = [];
+  // 国道などの広い道（と歩道ぶんの 3.5m）にかかる所には植えない
+  const mainRoads = osm.roads.filter((r) => r.kind === "trunk" || r.kind === "primary").map((r) => ({ w: ROAD_W[r.kind], pts: r.pts.map(([lon, lat]) => toXZ(lon, lat)) }));
+  const nearMainRoad = (x, z) => mainRoads.some(({ w, pts }) => pts.some(([ax, az], i) => {
+    if (i === 0) return false;
+    const [bx, bz] = pts[i - 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    return Math.hypot(x - ax - dx * t, z - az - dz * t) < w / 2 + 3.5;
+  }));
   let carry = 2;
   for (let i = 0; i < road.length - 1; i++) {
     const [x0, z0] = road[i], [x1, z1] = road[i + 1];
@@ -346,7 +366,7 @@ const birches = (() => {
       for (const side of [-1, 1]) {
         const j = (Math.random() - 0.5) * 0.8; // 少しだけ不揃いに
         const x = x0 + ux * d - uz * (SIDE + j) * side, z = z0 + uz * d + ux * (SIDE + j) * side;
-        if (!insideBuilding(x, z)) spots.push([x, z]);
+        if (!insideBuilding(x, z) && !nearMainRoad(x, z)) spots.push([x, z]);
       }
       carry = d + STEP - len;
     }
@@ -514,6 +534,15 @@ const birches = (() => {
 })();
 const updateBirches = () => birches.update(env.settings.season, env.weather);
 updateBirches();
+
+// 牧草地・畑・デントコーン畑などの作物と草（自分のまわりだけに置く）。地面の色は季節で塗り直す
+const veg = createVegetation({ scene, heightAt, polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })) });
+veg.setSeason(landLook());
+function updateLand() {
+  groundTex.image = drawMapCanvas(4096, { season: landLook() }).canvas;
+  groundTex.needsUpdate = true;
+  veg.setSeason(landLook());
+}
 
 // ---------------------------------------------------------------
 // 生き物の目印
@@ -1020,6 +1049,7 @@ for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
       try { localStorage.setItem("envSettings", JSON.stringify(env.settings)); } catch { /* 保存できなくても続ける */ }
       if (key === "season") rebuildMarkers();
       updateBirches();
+      if (key === "season") updateLand();
       updateClock();
     };
     row.append(b);
@@ -1532,6 +1562,7 @@ function tick() {
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, -yaw);
   env.update(dt);
+  veg.update(player.x, player.z);
   if (now - lastClock > 1000) { updateClock(); lastClock = now; }
   renderer.render(scene, camera);
   window.__dbg?.onFrame?.(dt);
