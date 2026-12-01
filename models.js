@@ -350,6 +350,8 @@ export const AVATAR_STYLES = {
     top: "#f6f6f2", pants: "#8b8f96", shoes: "#2a2a2a", hair: "#2a1d16", swatch: "#e07a3a" },
   kankyo: { name: "環境共生学類", group: "農食環境学群", outfit: "フィールドベスト・双眼鏡・リュック",
     top: "#d9cba4", pants: "#6b5a3e", shoes: "#5a3a22", hair: "#4a3424", swatch: "#6f8f3a" },
+  joho: { name: "農環境情報学類", group: "農食環境学群", outfit: "安全ベスト・ドローンと送信機",
+    top: "#4a5563", pants: "#3b4a66", shoes: "#f3f3f3", hair: "#2a1d16", swatch: "#1f9bd1" },
   jui: { name: "獣医学類", group: "獣医学群", outfit: "白衣・聴診器",
     top: "#f7f7f7", pants: "#25395e", shoes: "#2a2a2a", hair: "#1f1a17", swatch: "#2d6a9f" },
   kango: { name: "獣医保健看護学類", group: "獣医学群", outfit: "スクラブ・スクラブキャップ",
@@ -440,10 +442,43 @@ export function makePerson(styleId = "junkan") {
     stethoscope();
     p.add(dome(lambert(st.swatch), 1.69, 0.142));
   }
+  let drone = null;
+  if (styleId === "joho") {
+    // ドローンの操縦: 反射材つきの安全ベスト、キャップ、手に送信機、肩の上にドローン
+    const vest = lambert("#d4e63a"), refl = lambert("#e4e7ea"), dark = lambert("#2b2f36");
+    p.add(box(0.46, 0.5, 0.27, vest, 0, 1.2, 0));
+    p.add(box(0.47, 0.04, 0.28, refl, 0, 1.08, 0), box(0.47, 0.04, 0.28, refl, 0, 1.3, 0));
+    const capMat = lambert("#1f9bd1");
+    p.add(dome(capMat, 1.7), box(0.2, 0.025, 0.14, capMat, 0, 1.71, -0.17));
+    // 送信機（右手）。アンテナを2本立てる
+    const tx = new THREE.Group();
+    tx.position.set(0, -0.6, -0.08);
+    tx.add(box(0.16, 0.03, 0.1, dark), box(0.01, 0.08, 0.01, dark, -0.06, 0.05, 0.04), box(0.01, 0.08, 0.01, dark, 0.06, 0.05, 0.04));
+    arms[1].add(tx);
+    // ドローン（クアッドコプター）。プロペラが回り、上下にゆれる
+    drone = new THREE.Group();
+    drone.add(box(0.16, 0.05, 0.16, lambert("#eceff1")), box(0.08, 0.03, 0.03, dark, 0, -0.035, -0.08));
+    const rotors = [];
+    for (const [ax, az] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const arm = box(0.2, 0.015, 0.02, dark, ax * 0.08, 0, az * 0.08);
+      arm.rotation.y = ax * az > 0 ? -Math.PI / 4 : Math.PI / 4;
+      const rotor = cyl(0.075, 0.075, 0.004, lambert("#9aa4ad", { transparent: true, opacity: 0.55 }), ax * 0.14, 0.03, az * 0.14);
+      drone.add(arm, rotor); rotors.push(rotor);
+    }
+    drone.position.set(0.5, 2.1, 0.15);
+    drone.userData.rotors = rotors;
+    p.add(drone);
+  }
   p.userData.style = styleId in AVATAR_STYLES ? styleId : "junkan";
 
   // 歩きの姿勢（phase・amp は動物と同じ意味）。rideHalfWidth に乗る動物の胴の半分の幅を渡すと、またがる姿勢になる
   p.userData.animate = (phase, amp, rideHalfWidth = 0) => {
+    if (drone) {
+      const t = performance.now() / 1000;
+      drone.position.y = 2.1 + Math.sin(t * 1.7) * 0.06;
+      drone.rotation.z = Math.sin(t * 1.3) * 0.05;
+      for (const r of drone.userData.rotors) r.rotation.y = t * 40;
+    }
     if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
       const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.86));
