@@ -1334,7 +1334,8 @@ const net = createNet({
   // 動物に乗っているときは、動物の位置・向き・傾きと種類を送る（相手の画面で動物も出すため）
   getMe: () => riding
     ? { x: riding.mesh.position.x, y: riding.mesh.position.y, z: riding.mesh.position.z, yaw: riding.mesh.rotation.y, rx: riding.mesh.rotation.x, rz: riding.mesh.rotation.z, sp: lastSpeed, ride: riding.kind, fly: flying() }
-    : { x: avatar.position.x, y: avatar.position.y, z: avatar.position.z, yaw: avatar.rotation.y, sp: lastSpeed, ride: null },
+    // 歩いているときは自分の足元の位置（アバターは画面の描き直しのたびに動くので、裏のタブでは古いままのことがある）
+    : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人 ▾` : ""; if (!n) onlineListEl.hidden = true; },
