@@ -71,6 +71,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       clearPeers();
       for (const p of m.peers) addPeer(p);
       status("online"); count();
+      sendState(); // つないだらすぐ自分の位置を知らせる（画面が止まっている裏のタブでも見えるように）
     } else if (m.t === "join") addPeer(m);
     else if (m.t === "leave") removePeer(m.id);
     else if (m.t === "s") {
@@ -101,7 +102,11 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     ws.onopen = () => {
       lastSent = "";
       clearInterval(pingTimer);
-      pingTimer = setInterval(() => ws?.readyState === 1 && ws.send("ping"), 25000); // つながりを保つ
+      // つながりを保つ。位置をしばらく送っていなければ（裏のタブで画面が止まっているときなど）、ping の代わりに位置を送る
+      pingTimer = setInterval(() => {
+        if (ws?.readyState !== 1) return;
+        if (myId && performance.now() - lastSend > 20000) sendState(); else ws.send("ping");
+      }, 25000);
     };
   }
   // つながらないときは、間を空けながらつなぎ直す（最長 30 秒）
@@ -111,6 +116,10 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     retryTimer = setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
   }
   const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+  function sendState() {
+    if (!myId) return;
+    try { send({ t: "s", ...getMe() }); lastSend = performance.now(); } catch { /* まだ準備ができていない */ }
+  }
 
   const seat = new THREE.Vector3();
   return {
