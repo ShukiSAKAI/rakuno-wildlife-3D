@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
-import { paintLandcover, createVegetation } from "./vegetation.js";
+import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -43,11 +43,16 @@ const groupOf = (iconic) => (GROUPS[iconic] ? iconic : "Other");
 // ---------------------------------------------------------------
 // データ読み込み
 // ---------------------------------------------------------------
+// データも版番号つきで読む（index.html で main.js に付けた ?v= を使う）
+const V = new URL(import.meta.url).searchParams.get("v") || "";
+const withV = (p) => (V ? `${p}?v=${V}` : p);
 const [obsData, osm, dem, boundary] = await Promise.all(
-  ["data/observations.json", "data/osm.json", "data/dem.json", "data/boundary.json"].map((p) => fetch(p).then((r) => r.json()))
+  ["data/observations.json", "data/osm.json", "data/dem.json", "data/boundary.json"].map((p) => fetch(withV(p)).then((r) => r.json()))
 );
 // 牧草地・畑などの区画（空中写真を見てなぞったもの）。無くても動くようにする
-const land = await fetch("data/landcover.json").then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
+const hints = await fetch(withV("data/landcover.json")).then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
+// 区画の形は OSM の土地利用に合わせ、種類だけを空中写真でなぞった区画から決める
+const land = { polys: classifyFields(osm.fields, hints.polys) };
 // OSM の階数から出した高さ（1階 3.5m）が実物と合わない建物は、ここで直す (m)
 const HEIGHT_OVERRIDES = { 中央館: 39 };
 for (const b of osm.buildings) if (HEIGHT_OVERRIDES[b.name] && !b.part) b.height = HEIGHT_OVERRIDES[b.name];

@@ -4,11 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
-  <link rel="stylesheet" href="style.css" />
+  <!-- 版番号（?v=）: 公開ページを更新したら scripts/bump-version.mjs で書き換える。古いファイルがキャッシュから読まれるのを防ぐ -->
+  <link rel="stylesheet" href="style.css?v=202612011721" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "./models.js": "./models.js?v=202612011721",
+      "./sounds.js": "./sounds.js?v=202612011721",
+      "./environment.js": "./environment.js?v=202612011721",
+      "./vegetation.js": "./vegetation.js?v=202612011721"
     } }
   </script>
 </head>
@@ -105,6 +110,6 @@
     牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
   </footer>
 
-  <script type="module" src="main.js"></script>
+  <script type="module" src="main.js?v=202612011721"></script>
 </body>
 </html>

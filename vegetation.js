@@ -1,5 +1,6 @@
 // 牧草地・畑・デントコーン畑・雑草群落・水田の描き分け。
-// 区画は data/landcover.json（国土地理院の空中写真を見てなぞったもの）。
+// 区画の形は OSM の土地利用（landuse）に合わせ、種類は data/landcover.json（国土地理院の空中写真を見て
+// なぞった区画）から決める（classifyFields）。
 // 地面の色と筋は地図テクスチャに描き（paintLandcover）、作物や草の立体は自分のまわりだけに置く（createVegetation）。
 import * as THREE from "three";
 
@@ -10,7 +11,46 @@ export const LAND_KINDS = {
   weeds: "雑草群落",
   paddy: "水田",
   bare: "裸地（馬場・運動場）",
+  lawn: "芝地",
 };
+
+// OSM の landuse から決める種類（空中写真の手がかりが無いとき）。null は塗らない
+const FROM_OSM = { farmland: "field", meadow: "pasture", grass: "lawn", farmyard: "bare", greenfield: "weeds", brownfield: "weeds", construction: "bare" };
+
+function inPolyLL(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// OSM の区画ごとに種類を決める。区画の中に点を並べ、空中写真でなぞった区画のどれに入るかを数えて、
+// いちばん多い種類（区画の3割以上を占めるとき）にする。足りなければ OSM のタグから決める
+export function classifyFields(osmFields, hints) {
+  const out = [];
+  for (const f of osmFields) {
+    const fallback = FROM_OSM[f.kind];
+    if (fallback === undefined) continue;
+    const xs = f.pts.map((p) => p[0]), ys = f.pts.map((p) => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const near = hints.filter((h) => h.pts.some(([x, y]) => x > x0 - 0.002 && x < x1 + 0.002 && y > y0 - 0.002 && y < y1 + 0.002));
+    const votes = {};
+    let inside = 0;
+    const N = 16;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const x = x0 + (x1 - x0) * (i + 0.5) / N, y = y0 + (y1 - y0) * (j + 0.5) / N;
+      if (!inPolyLL(x, y, f.pts)) continue;
+      inside++;
+      const h = near.find((h) => inPolyLL(x, y, h.pts));
+      if (h) votes[h.kind] = (votes[h.kind] || 0) + 1;
+    }
+    const [best, n] = Object.entries(votes).sort((a, b) => b[1] - a[1])[0] || [null, 0];
+    out.push({ kind: inside && n / inside >= 0.3 ? best : fallback, pts: f.pts, osm: f.kind });
+  }
+  return out;
+}
 
 // 季節ごとの地面の色（冬は雪）。stripe: 畝や刈り跡の筋の色と間隔 (m)
 const GROUND = {
@@ -20,6 +60,7 @@ const GROUND = {
   weeds: { spring: "#91b05a", summer: "#7b9a46", autumn: "#a6975d", stripe: null },
   paddy: { spring: "#7ea6b8", summer: "#6aae4a", autumn: "#cdb05a", stripe: ["rgba(255,255,255,.12)", 1.5] },
   bare: { spring: "#b6a484", summer: "#b8a585", autumn: "#b3a283", stripe: null },
+  lawn: { spring: "#8fc25a", summer: "#7db552", autumn: "#9aab5a", stripe: null },
 };
 const SNOW = "#eef1f4";
 
