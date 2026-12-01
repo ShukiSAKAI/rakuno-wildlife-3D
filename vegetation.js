@@ -128,7 +128,7 @@ const PLANTS = {
   paddy: { tex: "grass", rows: 0.9, along: 0.9, w: 0.7, h: { spring: 0.25, summer: 0.8, autumn: 0.95 }, color: { spring: "#8fcf5a", summer: "#69ad45", autumn: "#d9b955" }, max: 30000 },
 };
 
-export function createVegetation({ scene, polys, heightAt }) {
+export function createVegetation({ scene, polys, heightAt, blocked = () => false }) {
   const R = 130;           // 自分のまわり何 m まで立体を置くか
   const MOVE = 35;         // これだけ動いたら置き直す
   const textures = { corn: cardTexture("corn"), grass: cardTexture("grass"), weeds: cardTexture("weeds") };
@@ -177,7 +177,7 @@ export function createVegetation({ scene, polys, heightAt }) {
           const r1 = hash(gu, gv), r2 = hash(gv, gu), r3 = hash(gu + 7.1, gv - 3.3);
           if (p.grid) { x += (r1 - 0.5) * p.grid; z += (r2 - 0.5) * p.grid; }
           if (x < a.minX || x > a.maxX || z < a.minZ || z > a.maxZ) continue;
-          if ((x - px) ** 2 + (z - pz) ** 2 > R * R || !inPoly(x, z, a.pts)) continue;
+          if ((x - px) ** 2 + (z - pz) ** 2 > R * R || !inPoly(x, z, a.pts) || blocked(x, z)) continue; // 道・建物・林・水の上には置かない
           const k = 0.8 + r3 * 0.4;
           m.compose(pos.set(x, heightAt(x, z) - 0.05, z), q.setFromAxisAngle(up, p.rows ? -a.ang + (r1 - 0.5) * 0.6 : r1 * Math.PI), s.set(k, h * (0.85 + r2 * 0.3), k));
           mesh.setMatrixAt(counts[a.kind]++, m);

@@ -536,7 +536,24 @@ const updateBirches = () => birches.update(env.settings.season, env.weather);
 updateBirches();
 
 // 牧草地・畑・デントコーン畑などの作物と草（自分のまわりだけに置く）。地面の色は季節で塗り直す
-const veg = createVegetation({ scene, heightAt, polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })) });
+// 作物や草を置かない所（道とその両側 1m、建物、林、水）。2m 四方のます目に塗っておき、すぐ引けるようにする
+const blocked = (() => {
+  const RES = 2;
+  const W = Math.ceil((gx1 - gx0) / RES), H = Math.ceil((gz1 - gz0) / RES);
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const path = (pts) => { g.beginPath(); pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"]((x - gx0) / RES, (z - gz0) / RES); }); };
+  g.fillStyle = g.strokeStyle = "#000"; g.lineCap = g.lineJoin = "round";
+  for (const f of [...osm.woods, ...osm.water, ...osm.buildings]) { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); }
+  for (const r of osm.roads) { path(r.pts); g.lineWidth = ((ROAD_W[r.kind] || 2.2) + 2) / RES; g.stroke(); }
+  const a = g.getImageData(0, 0, W, H).data;
+  return (x, z) => {
+    const i = Math.floor((x - gx0) / RES), j = Math.floor((z - gz0) / RES);
+    return i < 0 || j < 0 || i >= W || j >= H || a[(j * W + i) * 4 + 3] > 0;
+  };
+})();
+const veg = createVegetation({ scene, heightAt, blocked, polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })) });
 veg.setSeason(landLook());
 function updateLand() {
   groundTex.image = drawMapCanvas(4096, { season: landLook() }).canvas;
