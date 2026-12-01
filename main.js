@@ -1585,6 +1585,7 @@ function tick() {
   drawMinimap(player.x, player.z, -yaw);
   env.update(dt);
   veg.update(player.x, player.z);
+  veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); lastClock = now; }
   renderer.render(scene, camera);
   window.__dbg?.onFrame?.(dt);

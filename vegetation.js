@@ -238,5 +238,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     // 季節（spring / summer / autumn / winter）。冬は雪で何も出さない
     setSeason(l) { look = l; cx = cz = Infinity; }, // 次の update で置き直す
     update(px, pz) { if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz); },
+    // 上空から見ると置いた範囲の境目（円）が目立つので、そのときは隠す
+    setVisible(v) { for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0; },
   };
 }
