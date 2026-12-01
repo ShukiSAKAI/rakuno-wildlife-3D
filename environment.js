@@ -98,7 +98,29 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   stars.frustumCulled = false;
-  scene.add(rain, snow, stars);
+  // 空: 地平線（霧と同じ色）から真上へ、少しずつ濃い青にする。太陽のまわりはぼんやり明るくする
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uSun: { value: 0 },
+    },
+    vertexShader: `varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uHorizon, uZenith, uSunDir, uSunColor; uniform float uSun; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 col = mix(uHorizon, uZenith, pow(clamp(d.y, 0.0, 1.0), 0.55));
+        float s = max(dot(d, uSunDir), 0.0);
+        col += uSunColor * uSun * (pow(s, 900.0) * 3.0 + pow(s, 60.0) * 0.35 + pow(s, 8.0) * 0.12);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  skyDome.frustumCulled = false; skyDome.renderOrder = -10;
+  const ZENITH_DAY = new THREE.Color("#6f9fd0");
+  scene.add(skyDome, rain, snow, stars);
   let rainAmt = 0, snowAmt = 0, t = 0;
 
   const seasonForWeather = () => settings.season !== "all" ? settings.season : seasonOfMonth(jstNow().month);
@@ -167,6 +189,15 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     hemi.color.set("#eef6ff").lerp(new THREE.Color("#5d6f9e"), 1 - daylight);
     stars.material.opacity = (1 - smooth(-12, -2, elDeg)) * (1 - look.mix) * 0.9;
     stars.position.copy(camera.position);
+    // 空のグラデーションと太陽の光（晴れているほど、昼ほど、上が濃い青になる）
+    const u = skyDome.material.uniforms;
+    skyDome.position.copy(camera.position);
+    u.uHorizon.value.copy(sky);
+    u.uZenith.value.copy(sky).lerp(ZENITH_DAY, 0.75 * daylight * (1 - look.mix) * (1 - dusk));
+    if (daylight < 1) u.uZenith.value.multiplyScalar(0.75 + 0.25 * daylight);
+    u.uSunDir.value.copy(sun.position).normalize();
+    u.uSunColor.value.copy(sun.color);
+    u.uSun.value = smooth(-3, 4, elDeg) * look.sun;
 
     // 雨と雪
     const cx = camera.position.x - BOX / 2, cy = camera.position.y - H / 2, cz = camera.position.z - BOX / 2;

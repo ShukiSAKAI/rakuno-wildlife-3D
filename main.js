@@ -97,6 +97,12 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.domElement.id = "scene";
+// 色の調整（トーンマッピング）: 明るい所が白く飛ばないようにし、写真のような色の幅にする
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.05;
+// 影: 自分のまわりだけに落とす（下の updateShadows）。スマホは影の細かさを落として軽くする
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -108,7 +114,40 @@ const hemi = new THREE.HemisphereLight("#eef6ff", "#5b6b45", 1.6);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight("#fff6e0", 1.6);
 sun.position.set(-300, 500, 200);
-scene.add(sun);
+scene.add(sun, sun.target);
+{
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  const R = 70; // 影を落とす範囲（自分のまわりの半径 m）
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 1400 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.6;
+  sun.shadow.radius = 3;
+}
+// 影を落とす・受けるものを決める。動物や人はあとから増えるので、ときどき見直す
+function updateShadows() {
+  scene.traverse((o) => {
+    if (!o.isMesh || o.userData.shadowSet) return;
+    o.userData.shadowSet = true;
+    if (o.material?.isMeshBasicMaterial || o.material?.isShaderMaterial || o.material?.transparent) return;
+    o.castShadow = true; o.receiveShadow = true;
+  });
+}
+// 太陽の向きはそのまま、影を計算する場所を自分の足元へ動かす（env.update のあとに呼ぶ）
+const sunOffset = new THREE.Vector3();
+function followSun(x, y, z, wide) {
+  // 上空から見るときや飛んでいるときは、影の範囲の端が見えないように広げる（そのぶん影はぼやける）
+  const R = wide ? 300 : 70, c = sun.shadow.camera;
+  if (c.right !== R) { Object.assign(c, { left: -R, right: R, top: R, bottom: -R }); c.updateProjectionMatrix(); }
+  sunOffset.copy(sun.position).normalize().multiplyScalar(600);
+  // 影の細かさの1マスぶんずつ動かす（少しずつ動かすと、影のふちがちらつくため）
+  const step = (2 * R) / sun.shadow.mapSize.x;
+  x = Math.round(x / step) * step; z = Math.round(z / step) * step;
+  sun.target.position.set(x, y, z);
+  sun.position.set(x, y, z).add(sunOffset);
+}
 // 時間帯・天気・季節（設定はスタート画面で選び、ブラウザに覚えておく）
 const env = createEnvironment({ scene, camera, sun, hemi });
 const savedEnv = (() => { try { return JSON.parse(localStorage.getItem("envSettings")) || {}; } catch { return {}; } })();
@@ -1948,7 +1987,7 @@ const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3(), seatLocal =
 const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカメラの向き（なめらかに追う）
 let elapsed = 0;
 
-let lastClock = 0;
+let lastClock = 0, lastShadowScan = -1e9;
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
@@ -2132,6 +2171,8 @@ function tick() {
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, yaw);
   env.update(dt);
+  followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
+  if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
   veg.update(player.x, player.z);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
@@ -2150,7 +2191,7 @@ addEventListener("resize", () => {
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = {
-    player, head, stick, keys, camera, renderer, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+    player, head, stick, keys, camera, renderer, scene, sun, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
     get followers() { return followers; }, get visibleObs() { return visibleObs; }, get viewMode() { return viewMode; },

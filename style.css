@@ -493,6 +493,32 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
 #chat .phrases button:active { background: #d5e3ee; }
 #chat .help { color: var(--ink-soft); }
 
+/* ---------- 質感: 画面に浮かぶ部品は、すりガラスのように後ろの景色をぼかして透かす ---------- */
+#filters button, #nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint,
+#t-buttons button, #t-pause, #t-more-menu, body.touch #pick-toggle, #gestures, #chat, #picker button {
+  background-color: rgba(246, 247, 243, .7);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
+  border-color: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 4px 14px rgba(20, 35, 25, .18);
+}
+#t-more-menu button { background-color: rgba(255, 255, 255, .6); }
+#here, #clock, #hint, #toast, #chatlog div, #ctrl-hint {
+  -webkit-backdrop-filter: blur(8px) saturate(1.3); backdrop-filter: blur(8px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 4px 14px rgba(10, 20, 15, .2);
+}
+#here { background: rgba(35, 57, 42, .72); }
+#clock { background: rgba(44, 93, 132, .7); }
+#hint { background: rgba(35, 57, 42, .74); }
+#toast { background: rgba(28, 29, 27, .6); letter-spacing: .04em; }
+#chatlog div { background: rgba(44, 93, 132, .7); }
+#t-buttons button.on, #t-more-menu button.on, #filters button.mode.on, #picker button.on { background-color: rgba(61, 107, 53, .9); }
+#minimap { box-shadow: 0 0 0 2px rgba(255, 255, 255, .7), 0 6px 18px rgba(20, 35, 25, .25); }
+/* 紙の画面（詳細・クエスト・全体図）は、浮いている厚みが分かるように影を2段にする */
+#detail, #quest, #journal, #bigmap { box-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 18px 48px rgba(10, 25, 15, .34); }
+
+/* スマホ: 文字が 16px より小さい入力欄を押すと、iPhone が画面を拡大してしまう（ピンチを止めているので戻せない）。16px にして拡大させない */
+.online-row input[type=text] { font-size: 16px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
