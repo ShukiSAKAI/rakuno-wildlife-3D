@@ -361,71 +361,159 @@ const birches = (() => {
     }
   }
 
-  // 幹: 白い樹皮に黒い横すじと節のテクスチャ
+  // シラカンバの特徴: 白い樹皮に横長の皮目と黒い「への字」の枝跡、根元は黒くざらつく。
+  // 枝は幹から斜め上に伸び、細い枝先は黒っぽい。葉は三角形に近い卵形で、春は若葉、秋は黄葉
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  // 樹皮のテクスチャ（下が根元）
   const c = document.createElement("canvas");
-  c.width = 64; c.height = 256;
+  c.width = 64; c.height = 512;
   const g = c.getContext("2d");
-  g.fillStyle = "#eeebe3"; g.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 70; i++) {
-    g.fillStyle = `rgba(30,28,26,${0.5 + Math.random() * 0.5})`;
-    g.fillRect(Math.random() * 64, Math.random() * 256, 4 + Math.random() * 14, 1 + Math.random() * 2.5);
+  g.fillStyle = "#eeebe3"; g.fillRect(0, 0, 64, 512);
+  for (let i = 0; i < 160; i++) { // 横長の皮目
+    g.fillStyle = `rgba(35,32,30,${rnd(0.45, 0.95)})`;
+    g.fillRect(rnd(-8, 60), rnd(0, 480), rnd(4, 16), rnd(1, 2.5));
   }
-  for (let i = 0; i < 6; i++) { // 枝の落ちた跡（黒い「への字」）
-    const x = Math.random() * 56, y = Math.random() * 240;
-    g.fillStyle = "#1d1b19"; g.beginPath(); g.moveTo(x, y + 6); g.lineTo(x + 8, y); g.lineTo(x + 16, y + 6); g.lineTo(x + 8, y + 3); g.fill();
+  for (let i = 0; i < 9; i++) { // 枝の落ちた跡（黒い「への字」）
+    const x = rnd(0, 50), y = rnd(20, 440);
+    g.fillStyle = "#1b1917"; g.beginPath();
+    g.moveTo(x, y + 8); g.lineTo(x + 9, y); g.lineTo(x + 18, y + 8); g.lineTo(x + 9, y + 4); g.closePath(); g.fill();
   }
+  const base = g.createLinearGradient(0, 512, 0, 430); // 根元の黒い部分
+  base.addColorStop(0, "rgba(40,36,32,1)"); base.addColorStop(1, "rgba(40,36,32,0)");
+  g.fillStyle = base; g.fillRect(0, 430, 64, 82);
   const bark = new THREE.CanvasTexture(c);
   bark.colorSpace = THREE.SRGBColorSpace;
-  bark.wrapS = bark.wrapT = THREE.RepeatWrapping; bark.repeat.set(1, 3);
-  const trunkGeo = new THREE.CylinderGeometry(0.13, 0.2, 12, 8); trunkGeo.translate(0, 6, 0);
-  // 樹冠: 細長い卵形のかたまりを3つ重ねて、すき間のある軽い形にする
-  const clumps = [[0, 8.2, 0, 1.7], [0.5, 10.4, 0.3, 1.5], [-0.4, 12.2, -0.2, 1.1]].map(([x, y, z, r]) => {
-    const geo = new THREE.IcosahedronGeometry(r, 1);
-    geo.scale(1, 1.5, 1); geo.translate(x, y, z);
-    return geo;
+  bark.wrapS = THREE.RepeatWrapping;
+
+  // 葉のテクスチャ: 三角状の卵形の葉をたくさん描いた、すき間のある葉のかたまり。
+  // 色は白っぽく描いておき、季節の色をかけ合わせて使う
+  const lc = document.createElement("canvas");
+  lc.width = lc.height = 256;
+  const lg = lc.getContext("2d");
+  for (let i = 0; i < 150; i++) {
+    const r = Math.sqrt(Math.random()) * 112, a = Math.random() * Math.PI * 2;
+    const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.9, size = rnd(9, 14);
+    lg.save(); lg.translate(x, y); lg.rotate(rnd(0, Math.PI * 2));
+    const v = Math.round(rnd(165, 255));
+    lg.fillStyle = `rgb(${v},${v},${Math.round(v * 0.92)})`;
+    lg.beginPath(); // 付け根は幅広く、先はとがる
+    lg.moveTo(0, -size); lg.quadraticCurveTo(size * 0.75, -size * 0.1, size * 0.45, size * 0.55);
+    lg.quadraticCurveTo(0, size * 0.75, -size * 0.45, size * 0.55); lg.quadraticCurveTo(-size * 0.75, -size * 0.1, 0, -size);
+    lg.fill();
+    lg.strokeStyle = "rgba(0,0,0,.18)"; lg.lineWidth = 1; // 葉脈
+    lg.beginPath(); lg.moveTo(0, -size * 0.9); lg.lineTo(0, size * 0.6); lg.stroke();
+    lg.restore();
+  }
+  const leafTex = new THREE.CanvasTexture(lc);
+  leafTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 1本の木の形を作る（3通り作って使い回す）。枝は円柱、葉は交差させた板に葉のテクスチャを貼る
+  const up = new THREE.Vector3(0, 1, 0);
+  const stick = (from, dir, len, r0, r1, list) => {
+    const geo = new THREE.CylinderGeometry(r1, r0, len, 5, 1, true);
+    geo.translate(0, len / 2, 0);
+    geo.applyMatrix4(new THREE.Matrix4().compose(from, new THREE.Quaternion().setFromUnitVectors(up, dir), new THREE.Vector3(1, 1, 1)));
+    list.push(geo);
+    return from.clone().addScaledVector(dir, len);
+  };
+  function makeBirchShape() {
+    const H = rnd(13, 16);
+    const trunk = new THREE.CylinderGeometry(0.11, 0.22, H, 10);
+    trunk.translate(0, H / 2, 0);
+    const branches = [], twigs = [], leafCards = [];
+    const leafAt = (p, size) => {
+      for (let k = 0; k < 2; k++) {
+        const pl = new THREE.PlaneGeometry(size, size * rnd(0.8, 1.1));
+        pl.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd(-0.5, 0.5), rnd(0, Math.PI) + k * Math.PI / 2, rnd(-0.3, 0.3))));
+        pl.translate(p.x + rnd(-0.3, 0.3), p.y + rnd(-0.3, 0.3), p.z + rnd(-0.3, 0.3));
+        leafCards.push(pl);
+      }
+    };
+    const nB = 11 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < nB; i++) {
+      const f = i / (nB - 1);                         // 0: 下の枝、1: てっぺん
+      const h = 4.5 + f * (H - 5.5);
+      const az = i * 2.4 + rnd(-0.4, 0.4);              // 枝はらせん状につく
+      const tilt = 0.95 - f * 0.55 + rnd(-0.1, 0.1);    // 下ほど開き、上ほど立つ（斜め上）
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
+      const len = (3.4 - f * 2.2) * rnd(0.85, 1.15);
+      const start = new THREE.Vector3(0, h, 0);
+      const tip = stick(start, dir, len, 0.07, 0.025, branches);
+      // 小枝: 枝の途中と先から。先は少したれる
+      for (const t of [0.45, 0.75, 1]) {
+        const p = start.clone().lerp(tip, t);
+        for (let k = 0; k < 2; k++) {
+          const tw = dir.clone().add(new THREE.Vector3(rnd(-0.7, 0.7), rnd(-0.55, 0.2), rnd(-0.7, 0.7))).normalize();
+          const end = stick(p, tw, rnd(0.7, 1.3) * (1.2 - f * 0.5), 0.022, 0.008, twigs);
+          leafAt(p.clone().lerp(end, 0.7), rnd(1.3, 1.9) * (1.1 - f * 0.3));
+        }
+      }
+    }
+    leafAt(new THREE.Vector3(0, H + 0.2, 0), 1.6); // てっぺん
+    return {
+      trunk,
+      branches: mergeGeometries(branches),
+      twigs: mergeGeometries(twigs),
+      leaves: mergeGeometries(leafCards),
+    };
+  }
+  const shapes = [makeBirchShape(), makeBirchShape(), makeBirchShape()];
+  const trunkMat = new THREE.MeshLambertMaterial({ map: bark });
+  const branchMat = new THREE.MeshLambertMaterial({ color: "#d8d3c8" });  // 太い枝は白っぽい
+  const twigMat = new THREE.MeshLambertMaterial({ color: "#3a2c2a" });    // 細い枝は黒っぽい
+  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
+  const groups = shapes.map((sh, v) => {
+    const mine = spots.filter((_, i) => i % 3 === v);
+    const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, mine.length); scene.add(im); return im; };
+    return { mine, trunk: mk(sh.trunk, trunkMat), branches: mk(sh.branches, branchMat), twigs: mk(sh.twigs, twigMat), leaves: mk(sh.leaves, leafMat), shade: mine.map(() => rnd(0.85, 1.1)) };
   });
-  const crownGeo = mergeGeometries(clumps);
-  const n = spots.length;
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ map: bark }), n);
-  const crownMat = new THREE.MeshLambertMaterial({ color: "#ffffff", transparent: true, opacity: 1, flatShading: true });
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+  for (const gr of groups) {
+    gr.mine.forEach(([x, z], i) => {
+      const k = rnd(0.85, 1.1);
+      m.compose(pos.set(x, heightAt(x, z) - 0.1, z), q.setFromAxisAngle(up, rnd(0, Math.PI * 2)), sc.set(k, k * rnd(0.92, 1.08), k));
+      for (const part of [gr.trunk, gr.branches, gr.twigs, gr.leaves]) part.setMatrixAt(i, m);
+    });
+  }
+
+  // ライラック（低い株）
   const lilacGeo = new THREE.IcosahedronGeometry(1.1, 1); lilacGeo.scale(1, 0.85, 1); lilacGeo.translate(0, 1, 0);
   const lilacMesh = new THREE.InstancedMesh(lilacGeo, new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), lilacs.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const shade = spots.map(() => 0.85 + Math.random() * 0.3); // 木ごとの葉の色の濃さ
-  spots.forEach(([x, z], i) => {
-    const k = 0.8 + Math.random() * 0.35;
-    pos.set(x, heightAt(x, z) - 0.1, z); sc.set(k, k * (0.9 + Math.random() * 0.25), k);
-    q.setFromAxisAngle(up, Math.random() * Math.PI * 2);
-    m.compose(pos, q, sc); trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
-  });
   lilacs.forEach(([x, z], i) => {
-    m.compose(pos.set(x, heightAt(x, z) - 0.1, z), q.setFromAxisAngle(up, Math.random() * 6), sc.setScalar(0.9 + Math.random() * 0.3));
+    m.compose(pos.set(x, heightAt(x, z) - 0.1, z), q.setFromAxisAngle(up, rnd(0, 6)), sc.setScalar(rnd(0.9, 1.2)));
     lilacMesh.setMatrixAt(i, m);
   });
-  scene.add(trunks, crowns, lilacMesh);
+  scene.add(lilacMesh);
 
   // 名前の札（並木の中ほど）
   const mid = road[Math.floor(road.length / 2)];
   const label = makeLabel("白樺並木");
-  label.position.set(mid[0], heightAt(mid[0], mid[1]) + 17, mid[1]);
+  label.position.set(mid[0], heightAt(mid[0], mid[1]) + 19, mid[1]);
   scene.add(label); labelSprites.push(label);
 
-  // 季節で葉の色を変える。冬は葉を落とし、枝だけがうっすら見える
-  const LEAF = { spring: "#a6d46a", summer: "#4e8f3c", autumn: "#e2c23a", winter: "#6b5d52" };
-  const LILAC = { spring: "#b48ad8", summer: "#4f7f3e", autumn: "#7a7a3a", winter: null };
+  // 季節と天気に合わせる。冬か雪の日は葉が散って枝だけになる。
+  // 季節が「すべて」のときは夏の姿（雪の日を除く）
+  const LEAF = { spring: "#b9dd72", summer: "#5e9a45", autumn: "#f0c53c" };
+  const LILAC = { spring: "#b48ad8", summer: "#4f7f3e", autumn: "#7a7a3a" };
   const col = new THREE.Color();
-  function setSeason(season) {
-    shade.forEach((v, i) => crowns.setColorAt(i, col.set(LEAF[season]).multiplyScalar(v)));
-    crowns.instanceColor.needsUpdate = true;
-    crownMat.opacity = season === "winter" ? 0.28 : 1;
-    crownMat.depthWrite = season !== "winter";
-    lilacMesh.visible = !!LILAC[season];
-    if (LILAC[season]) lilacMesh.material.color.set(LILAC[season]);
+  function update(season, weather) {
+    const look = season === "all" ? "summer" : season;
+    const bare = look === "winter" || weather === "snow";
+    for (const gr of groups) {
+      gr.leaves.visible = !bare;
+      if (!bare) {
+        gr.shade.forEach((v, i) => gr.leaves.setColorAt(i, col.set(LEAF[look]).multiplyScalar(v)));
+        gr.leaves.instanceColor.needsUpdate = true;
+      }
+    }
+    lilacMesh.visible = !bare;
+    if (!bare) lilacMesh.material.color.set(LILAC[look]);
   }
-  return { setSeason, count: n };
+  return { update, count: spots.length };
 })();
-birches.setSeason(env.season);
+const updateBirches = () => birches.update(env.settings.season, env.weather);
+updateBirches();
 
 // ---------------------------------------------------------------
 // 生き物の目印
@@ -930,13 +1018,14 @@ for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
       env.apply({ [key]: val });
       for (const c of row.children) c.classList.toggle("on", c === b);
       try { localStorage.setItem("envSettings", JSON.stringify(env.settings)); } catch { /* 保存できなくても続ける */ }
-      if (key === "season") { rebuildMarkers(); birches.setSeason(env.season); }
+      if (key === "season") rebuildMarkers();
+      updateBirches();
       updateClock();
     };
     row.append(b);
   }
 }
-env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); });
+env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); updateBirches(); });
 updateClock();
 
 // ---- 相棒を選ぶボタン ----
