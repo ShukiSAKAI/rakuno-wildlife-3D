@@ -331,6 +331,103 @@ const insideBuilding3D = (x, y, z) =>
 }
 
 // ---------------------------------------------------------------
+// 白樺並木（大学のシンボル）。国道12号側の入口から本館の前へ続く道の両側に植える
+// 道の位置は OSM の way 344951870。並木の木は 2025〜2033年に順に植え替えている（2026年にはライラックも植樹）
+// ---------------------------------------------------------------
+const birches = (() => {
+  const road = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]].map(([lon, lat]) => toXZ(lon, lat));
+  const SIDE = 5.5, STEP = 6.5;          // 道の中心から木までの距離、木の間隔 (m)
+  const spots = [], lilacs = [];
+  let carry = 2;
+  for (let i = 0; i < road.length - 1; i++) {
+    const [x0, z0] = road[i], [x1, z1] = road[i + 1];
+    const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
+    for (let d = carry; d < len; d += STEP) {
+      for (const side of [-1, 1]) {
+        const j = (Math.random() - 0.5) * 0.8; // 少しだけ不揃いに
+        const x = x0 + ux * d - uz * (SIDE + j) * side, z = z0 + uz * d + ux * (SIDE + j) * side;
+        if (!insideBuilding(x, z)) spots.push([x, z]);
+      }
+      carry = d + STEP - len;
+    }
+  }
+  // ライラック: 入口側に左右5株ずつ、白樺の外側に
+  {
+    const [x0, z0] = road[0], [x1, z1] = road[road.length - 1];
+    const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
+    for (let k = 0; k < 5; k++) for (const side of [-1, 1]) {
+      const d = 5 + k * STEP;
+      lilacs.push([x0 + ux * d - uz * (SIDE + 2.2) * side, z0 + uz * d + ux * (SIDE + 2.2) * side]);
+    }
+  }
+
+  // 幹: 白い樹皮に黒い横すじと節のテクスチャ
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#eeebe3"; g.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = `rgba(30,28,26,${0.5 + Math.random() * 0.5})`;
+    g.fillRect(Math.random() * 64, Math.random() * 256, 4 + Math.random() * 14, 1 + Math.random() * 2.5);
+  }
+  for (let i = 0; i < 6; i++) { // 枝の落ちた跡（黒い「への字」）
+    const x = Math.random() * 56, y = Math.random() * 240;
+    g.fillStyle = "#1d1b19"; g.beginPath(); g.moveTo(x, y + 6); g.lineTo(x + 8, y); g.lineTo(x + 16, y + 6); g.lineTo(x + 8, y + 3); g.fill();
+  }
+  const bark = new THREE.CanvasTexture(c);
+  bark.colorSpace = THREE.SRGBColorSpace;
+  bark.wrapS = bark.wrapT = THREE.RepeatWrapping; bark.repeat.set(1, 3);
+  const trunkGeo = new THREE.CylinderGeometry(0.13, 0.2, 12, 8); trunkGeo.translate(0, 6, 0);
+  // 樹冠: 細長い卵形のかたまりを3つ重ねて、すき間のある軽い形にする
+  const clumps = [[0, 8.2, 0, 1.7], [0.5, 10.4, 0.3, 1.5], [-0.4, 12.2, -0.2, 1.1]].map(([x, y, z, r]) => {
+    const geo = new THREE.IcosahedronGeometry(r, 1);
+    geo.scale(1, 1.5, 1); geo.translate(x, y, z);
+    return geo;
+  });
+  const crownGeo = mergeGeometries(clumps);
+  const n = spots.length;
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ map: bark }), n);
+  const crownMat = new THREE.MeshLambertMaterial({ color: "#ffffff", transparent: true, opacity: 1, flatShading: true });
+  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, n);
+  const lilacGeo = new THREE.IcosahedronGeometry(1.1, 1); lilacGeo.scale(1, 0.85, 1); lilacGeo.translate(0, 1, 0);
+  const lilacMesh = new THREE.InstancedMesh(lilacGeo, new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), lilacs.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const shade = spots.map(() => 0.85 + Math.random() * 0.3); // 木ごとの葉の色の濃さ
+  spots.forEach(([x, z], i) => {
+    const k = 0.8 + Math.random() * 0.35;
+    pos.set(x, heightAt(x, z) - 0.1, z); sc.set(k, k * (0.9 + Math.random() * 0.25), k);
+    q.setFromAxisAngle(up, Math.random() * Math.PI * 2);
+    m.compose(pos, q, sc); trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
+  });
+  lilacs.forEach(([x, z], i) => {
+    m.compose(pos.set(x, heightAt(x, z) - 0.1, z), q.setFromAxisAngle(up, Math.random() * 6), sc.setScalar(0.9 + Math.random() * 0.3));
+    lilacMesh.setMatrixAt(i, m);
+  });
+  scene.add(trunks, crowns, lilacMesh);
+
+  // 名前の札（並木の中ほど）
+  const mid = road[Math.floor(road.length / 2)];
+  const label = makeLabel("白樺並木");
+  label.position.set(mid[0], heightAt(mid[0], mid[1]) + 17, mid[1]);
+  scene.add(label); labelSprites.push(label);
+
+  // 季節で葉の色を変える。冬は葉を落とし、枝だけがうっすら見える
+  const LEAF = { spring: "#a6d46a", summer: "#4e8f3c", autumn: "#e2c23a", winter: "#6b5d52" };
+  const LILAC = { spring: "#b48ad8", summer: "#4f7f3e", autumn: "#7a7a3a", winter: null };
+  const col = new THREE.Color();
+  function setSeason(season) {
+    shade.forEach((v, i) => crowns.setColorAt(i, col.set(LEAF[season]).multiplyScalar(v)));
+    crowns.instanceColor.needsUpdate = true;
+    crownMat.opacity = season === "winter" ? 0.28 : 1;
+    crownMat.depthWrite = season !== "winter";
+    lilacMesh.visible = !!LILAC[season];
+    if (LILAC[season]) lilacMesh.material.color.set(LILAC[season]);
+  }
+  return { setSeason, count: n };
+})();
+birches.setSeason(env.season);
+
+// ---------------------------------------------------------------
 // 生き物の目印
 // ---------------------------------------------------------------
 const [ex0, ez0] = [gx0, gz0], [ex1, ez1] = [gx1, gz1];
@@ -833,7 +930,7 @@ for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
       env.apply({ [key]: val });
       for (const c of row.children) c.classList.toggle("on", c === b);
       try { localStorage.setItem("envSettings", JSON.stringify(env.settings)); } catch { /* 保存できなくても続ける */ }
-      if (key === "season") rebuildMarkers();
+      if (key === "season") { rebuildMarkers(); birches.setSeason(env.season); }
       updateClock();
     };
     row.append(b);

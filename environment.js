@@ -207,6 +207,8 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     setHour(h) { gameHour = ((h % 24) + 24) % 24; },
     onChange(f) { listeners.push(f); },
     get weather() { return current; },
+    // 見た目に使う季節（「すべて」のときは今の季節）
+    get season() { return settings.season !== "all" ? settings.season : seasonOfMonth(jstNow().month); },
     get hour() { return hourNow(); },
   };
 }
