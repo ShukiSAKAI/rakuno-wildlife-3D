@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612021639" />
+  <link rel="stylesheet" href="style.css?v=202612021649" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -142,6 +142,11 @@
       <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
     <div class="bm-wrap">
       <div id="bigmap-gl"></div>
+      <p class="bm-pin-help">
+        <span data-icon="here" aria-hidden="true"></span>
+        <span class="pc-only">右クリックで目印を置く</span>
+        <span class="touch-only">長押しで目印を置く</span>
+      </p>
       <div class="bm-tools">
         <button type="button" id="bm-in" title="拡大（＋キー）" data-icon="plus" aria-label="拡大"></button>
         <button type="button" id="bm-out" title="縮小（−キー）" data-icon="minus" aria-label="縮小"></button>
@@ -151,7 +156,7 @@
     </div>
     <div id="bm-bases" aria-label="背景の地図"></div>
     <p id="bm-species" hidden></p>
-    <p class="bm-help">ホイール・<kbd>＋</kbd><kbd>−</kbd> で拡大縮小、ドラッグで移動、拡大すると建物の名前（押すと名前を表示）、右クリックで目印を置く、右ドラッグか Ctrl を押しながらドラッグで回転（左下の方位磁針で北に戻す）　<kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
+    <p class="bm-help">ホイール・<kbd>＋</kbd><kbd>−</kbd> で拡大縮小、ドラッグで移動、拡大すると建物の名前（押すと名前を表示）、右ドラッグか Ctrl を押しながらドラッグで回転（左下の方位磁針で北に戻す）　<kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
   </div>
   <div id="chatlog" aria-live="polite"></div>
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>

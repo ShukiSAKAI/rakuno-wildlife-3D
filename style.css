@@ -480,6 +480,25 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
 #bigmap .bm-head b { color: var(--cover); }
 #bigmap .bm-legend, #bigmap .bm-help { color: var(--ink-soft); }
 #bigmap canvas { border-radius: 2px; }
+#bigmap .bm-pin-help {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 60px);
+  margin: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--pasture);
+  border-radius: 4px;
+  background: var(--pasture-pale);
+  color: var(--cover);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
 #bigmap .bm-tools button { border-radius: 4px; background: rgba(246, 247, 243, .95); border: 1px solid rgba(35, 57, 42, .15); color: var(--cover); }
 #bigmap .bm-tools button:active { background: var(--pasture-pale); }
 #chat { background: rgba(246, 247, 243, .82); border: 1px solid rgba(35, 57, 42, .12); border-radius: 8px; }
