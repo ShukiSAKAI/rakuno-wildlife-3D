@@ -234,18 +234,22 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       ui.showBubble(n.mesh, "どうだった？");
     } else {
       const first = !book[q.name];
+      const before = achieved();
       s.done.push(q.name); s.active = null; s.found = false; s.hint = false;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       persist();
+      const newGoals = GOALS.filter((g) => !before.has(g.id) && achieved().has(g.id));
       const total = doneCount();
       const rare = npcs.find((r) => r.def.unlockAfter === total);
       const up = stars(lv + 1) > stars(lv) ? `<p class="q-level">次からは、もう少しむずかしい生き物を頼むね（むずかしさ ${icon("star").repeat(stars(lv + 1))}）</p>` : "";
       body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">${icon("medal")} ${first ? `野帳に「${esc(q.name)}」を書きこんだ！（${speciesCount()}種類め）` : `見つけた生き物：${speciesCount()}種類`}</p>${up}<p>また話しかけてね。次の生き物を頼みたいんだ。</p>`
+        + newGoals.map((g) => `<p class="q-goal">${icon(g.icon)} お題達成：<b>${esc(g.name)}</b>（${esc(g.desc)}）</p>`).join("")
         + (rare ? `<p class="q-rare">${icon("star")} 「${esc(rare.where)}」のそばに、${esc(rare.def.name)}が現れたみたい…！</p>` : "");
       buttons = [["どういたしまして", close]];
       ui.showBubble(n.mesh, "ありがとう！");
       n.mesh.userData.playGesture("joy");
       if (rare) ui.showToast(`珍しい人が現れた！${rare.def.name}（${rare.where}のそば）`, 5000);
+      else if (newGoals.length) ui.showToast(`お題達成：${newGoals.map((g) => g.name).join("・")}（野帳で確かめられます）`, 4000);
     }
     showWindow(n, body, buttons);
     renderLog();
@@ -322,10 +326,46 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   const PROJECT_ID = 265479; // iNaturalist の「酪農学園大学の生き物マップ」
   const npcName = (id) => npcs.find((n) => n.def.id === id)?.def.name || "";
   let bookPage = null; // 種のページを開いているときは、その名前
+  // ---- 図鑑としての集計: 大学で記録された種（季節に関係なく。写真があり、和名で種まで分かっているもの） ----
+  const groupOfName = new Map();
+  for (const o of obs) if (o.photo && o.name && !exclude.has(o.name) && JP.test(o.name) && !NOT_SPECIES.test(o.name) && !groupOfName.has(o.name)) groupOfName.set(o.name, o.group || "Other");
+  const groupOf = (name) => groupOfName.get(name) || sampleOf(name)?.group || "Other";
+  // 分類ごとの数 { 分類: { found, total } }
+  function tally() {
+    const t = {};
+    for (const g of groupOfName.values()) (t[g] ||= { found: 0, total: 0 }).total++;
+    for (const name of Object.keys(book)) (t[groupOf(name)] ||= { found: 0, total: 0 }).found++;
+    return t;
+  }
+  // お題（バッジ）。達成は野帳の中身から毎回数えるので、保存しなくてよい
+  const GOALS = [
+    { id: "first", icon: "star", name: "はじめの一歩", desc: "生き物を1種類見つける", test: (t, n) => n >= 1 },
+    { id: "n10", icon: "medal", name: "見習い調査員", desc: "合計10種類見つける", test: (t, n) => n >= 10 },
+    { id: "n30", icon: "medal", name: "一人前の調査員", desc: "合計30種類見つける", test: (t, n) => n >= 30 },
+    { id: "n60", icon: "medal", name: "キャンパス博士", desc: "合計60種類見つける", test: (t, n) => n >= 60 },
+    { id: "plant10", icon: "leaf", name: "草木の友", desc: "植物を10種類見つける", test: (t) => (t.Plantae?.found || 0) >= 10 },
+    { id: "bird5", icon: "bird", name: "バードウォッチャー", desc: "鳥を5種類見つける", test: (t) => (t.Aves?.found || 0) >= 5 },
+    { id: "insect5", icon: "bug", name: "虫めがね名人", desc: "昆虫を5種類見つける", test: (t) => (t.Insecta?.found || 0) >= 5 },
+    { id: "fungi3", icon: "mushroom", name: "きのこ探検家", desc: "きのこを3種類見つける", test: (t) => (t.Fungi?.found || 0) >= 3 },
+    { id: "mammal2", icon: "fox", name: "けもの道", desc: "哺乳類を2種類見つける", test: (t) => (t.Mammalia?.found || 0) >= 2 },
+    { id: "herp1", icon: "frog", name: "水辺の観察者", desc: "両生類か爬虫類を1種類見つける", test: (t) => (t.Amphibia?.found || 0) + (t.Reptilia?.found || 0) >= 1 },
+    { id: "groups5", icon: "telescope", name: "なんでも観察", desc: "5つの分類で、それぞれ1種類以上見つける", test: (t) => Object.values(t).filter((x) => x.found > 0).length >= 5 },
+  ];
+  const achieved = () => { const t = tally(), n = Object.keys(book).length; return new Set(GOALS.filter((g) => g.test(t, n)).map((g) => g.id)); };
+
+  let bookTab = "all"; // 一覧で選んでいる分類（"all" はすべて）
   function renderBook() {
     if (bookPage && book[bookPage]) return renderSpecies(bookPage);
     bookPage = null;
-    const entries = Object.entries(book).sort((a, b) => b[1].t - a[1].t);
+    const t = tally(), done = achieved();
+    const foundAll = Object.keys(book).length, totalAll = groupOfName.size;
+    const pct = (a, b) => (b ? Math.floor((a / b) * 100) : 0);
+    // 割合の表示: 10% 未満は小数1けたまで（少し見つけただけでも進んだのがわかるように）
+    const rateText = (a, b) => { const r = b ? (a / b) * 100 : 0; return r > 0 && r < 10 ? (Math.floor(r * 10) / 10).toFixed(1) : String(Math.floor(r)); };
+    const groupsShown = Object.entries(t).filter(([, x]) => x.total > 0 || x.found > 0).sort((a, b) => b[1].total - a[1].total);
+    if (bookTab !== "all" && !t[bookTab]) bookTab = "all";
+    const entries = Object.entries(book).filter(([name]) => bookTab === "all" || groupOf(name) === bookTab).sort((a, b) => b[1].t - a[1].t);
+    const tabName = (g) => ui.groupName?.({ group: g }) || g;
     const cards = entries.map(([name, b]) => {
       const o = sampleOf(name);
       const date = b.t ? new Date(b.t).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) : "";
@@ -334,11 +374,25 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         ${o ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(name)}の写真" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
         <b>${esc(name)}</b><i>${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
     }).join("");
-    bookEl.innerHTML = `<div class="fb-head"><b>${icon("book")} 野帳</b><span>見つけた生き物 ${entries.length}種類</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>
+    const cur = bookTab === "all" ? { found: foundAll, total: totalAll } : t[bookTab];
+    const badges = GOALS.map((g) => `<li class="${done.has(g.id) ? "got" : ""}" title="${esc(g.desc)}">${icon(g.icon)}<b>${esc(g.name)}</b><small>${esc(g.desc)}</small></li>`).join("");
+    bookEl.innerHTML = `<div class="fb-head"><b>${icon("book")} 野帳</b><span>見つけた生き物 ${foundAll}種類</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>
+      <div class="fb-progress">
+        <div class="fb-rate"><b>${rateText(foundAll, totalAll)}%</b><span>大学で記録された ${totalAll}種類のうち、${foundAll}種類を見つけた</span></div>
+        <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
+      </div>
+      <details class="fb-goals"${done.size ? "" : " open"}><summary>お題（${done.size} / ${GOALS.length} 達成）</summary><ul>${badges}</ul></details>
+      <div class="fb-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="all" class="${bookTab === "all" ? "on" : ""}">すべて <small>${foundAll}/${totalAll}</small></button>
+        ${groupsShown.map(([g, x]) => `<button type="button" role="tab" data-tab="${esc(g)}" class="${bookTab === g ? "on" : ""}">${esc(tabName(g))} <small>${x.found}/${x.total}</small></button>`).join("")}
+      </div>
+      ${bookTab !== "all" ? `<div class="fb-bar small"><i style="width:${pct(cur.found, cur.total)}%"></i></div>` : ""}
       ${entries.length ? `<p class="fb-help">カードを押すと、その生き物のページを開きます。大学のどこで記録されたかを地図で見たり、iNaturalist で調べたりできます。</p><div class="fb-grid">${cards}</div>`
-        : `<p class="fb-empty">まだ何も書いていません。頭に「！」の出ている人からクエストを受けて、生き物を見つけて報告すると、ここに書きこまれます。</p>`}
+        : foundAll ? `<p class="fb-empty">この分類は、まだ見つけていません。あと ${cur.total}種類が大学で記録されています。</p>`
+          : `<p class="fb-empty">まだ何も書いていません。頭に「！」の出ている人からクエストを受けて、生き物を見つけて報告すると、ここに書きこまれます。</p>`}
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };
+    bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookTab = b.dataset.tab; renderBook(); }));
     bookEl.querySelectorAll(".fb-card").forEach((c) => (c.onclick = (e) => {
       e.stopPropagation();
       bookPage = c.dataset.name;
