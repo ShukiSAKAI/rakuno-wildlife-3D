@@ -1,0 +1,83 @@
+// ミニマップ（右上の丸い地図）: 地図の画像の上に、生き物の記録・クエストの人・オンラインの人・目印・自分の向きを描く。
+// main.js から分けたもの。あとで作られるもの（クエスト・オンライン・目印）は関数で受け取る
+export function createMinimap(ctx) {
+  const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins } = ctx;
+  const [gx0, gz0, gx1, gz1] = ctx.bounds;
+  const mg = mini.getContext("2d");
+  const MINI_RANGE = 250; // ミニマップに映す半径 (m)
+  const miniSrc = drawMapCanvas(2048, { buildings: true, minLine: 1.5 });
+  const miniBase = document.createElement("canvas");
+  miniBase.width = miniBase.height = 2048;
+  function drawMinimapBase() {
+    const g = miniBase.getContext("2d");
+    g.drawImage(miniSrc.canvas, 0, 0);
+    // 大学の敷地の境界
+    const S = 2048 / (gx1 - gx0);
+    g.strokeStyle = "rgba(180,40,40,.8)"; g.lineWidth = 3; g.setLineDash([10, 6]);
+    for (const p of campusPolys) {
+      g.beginPath(); p.forEach(([x, z], k) => (k ? g.lineTo : g.moveTo).call(g, (x - gx0) * S, (z - gz0) * S)); g.closePath(); g.stroke();
+    }
+    g.setLineDash([]);
+    for (const o of visible()) {
+      const [a, b] = miniSrc.px(o.lng, o.lat);
+      g.fillStyle = GROUPS[o.group][1]; g.beginPath(); g.arc(a, b, 3, 0, Math.PI * 2); g.fill();
+    }
+  }
+  function drawMinimap(x, z, yaw) {
+    const S = 2048 / (gx1 - gx0); // px/m
+    const cx = (x - gx0) * S, cz = (z - gz0) * S, r = MINI_RANGE * S;
+    mg.clearRect(0, 0, 200, 200);
+    mg.save(); mg.beginPath(); mg.arc(100, 100, 98, 0, Math.PI * 2); mg.clip();
+    mg.drawImage(miniBase, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
+    mg.restore();
+    // クエストで探している生き物のあたり（黄色い円）と NPC
+    for (const t of quests().targets()) {
+      const a = 100 + ((t.x - x) / MINI_RANGE) * 100, b = 100 + ((t.z - z) / MINI_RANGE) * 100;
+      mg.strokeStyle = "rgba(255,190,0,.95)"; mg.fillStyle = "rgba(255,210,60,.25)"; mg.lineWidth = 2;
+      mg.beginPath(); mg.arc(a, b, Math.max(6, (t.r / MINI_RANGE) * 100), 0, Math.PI * 2); mg.fill(); mg.stroke();
+    }
+    for (const [nx, nz, m] of quests().npcPositions()) {
+      const a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
+      if (Math.hypot(a - 100, b - 100) > 94) continue;
+      mg.fillStyle = "#b8740a"; mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill();
+      if (m) { mg.fillStyle = "#3a2500"; mg.font = "bold 12px sans-serif"; mg.textAlign = "center"; mg.fillText(m === "!" ? "！" : "？", a, b - 7); mg.textAlign = "start"; }
+    }
+    // オンラインの他の人（青い点）
+    for (const [px, pz] of net().positions()) {
+      const a = 100 + ((px - x) / MINI_RANGE) * 100, b = 100 + ((pz - z) / MINI_RANGE) * 100;
+      if (Math.hypot(a - 100, b - 100) > 96) continue;
+      mg.fillStyle = "#1f6fd1"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
+      mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill(); mg.stroke();
+    }
+    // 目印（ミニマップの外にあるときは、ふちに寄せてその方向を示す）
+    for (const p of pins()) {
+      let a = ((p.x - x) / MINI_RANGE) * 100, b = ((p.z - z) / MINI_RANGE) * 100;
+      const d = Math.hypot(a, b);
+      if (d > 88) { a *= 88 / d; b *= 88 / d; }
+      drawPinMark(mg, 100 + a, 100 + b, p.color, 0.8, "");
+    }
+    mg.save(); mg.translate(100, 100); mg.rotate(-yaw);
+    mg.fillStyle = "#d33"; mg.beginPath(); mg.moveTo(0, -9); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill();
+    mg.restore();
+    mg.fillStyle = "#333"; mg.font = "bold 12px sans-serif"; mg.fillText("N", 96, 14);
+  }
+
+  // 地図の上に目印（旗）を描く
+  function drawPinMark(g, x, y, color, s, label) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.strokeStyle = "#1c1d1b"; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -20); g.stroke();
+    g.fillStyle = color; g.beginPath(); g.moveTo(0, -20); g.lineTo(13, -15); g.lineTo(0, -10); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = "#1c1d1b"; g.beginPath(); g.arc(0, 0, 2.2, 0, Math.PI * 2); g.fill();
+    if (label) {
+      g.font = "bold 11px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+      const w = g.measureText(label).width + 8;
+      g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(15, -22, w, 15);
+      g.fillStyle = "#123c75"; g.fillText(label, 19, -14.5);
+      g.textBaseline = "alphabetic";
+    }
+    g.restore();
+  }
+
+  return { drawBase: drawMinimapBase, draw: drawMinimap, base: miniBase, drawPinMark };
+}

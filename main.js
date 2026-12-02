@@ -12,6 +12,10 @@ import { createQuests, photoAttrs } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { icon } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
+import { createMarkers } from "./markers.js";
+import { createMinimap } from "./minimap.js";
+import { createSocial } from "./social.js";
+import { toggleKeyHelp } from "./keyhelp.js";
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
 const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 
@@ -619,259 +623,22 @@ function updateLand() {
 }
 
 // ---------------------------------------------------------------
-// 生き物の目印
+// 生き物の目印（markers.js）
 // ---------------------------------------------------------------
-const [ex0, ez0] = [gx0, gz0], [ex1, ez1] = [gx1, gz1];
-// 建物の中にある記録は、目印をタップできないので、いちばん近い外壁の外（2m）へずらす。
-// そこもほかの建物の中なら、まわりを少しずつ広げて空いている所を探す（地図の点・クエストの距離もこの位置で測る）
-function outsideBuildings(x, z) {
-  if (!insideBuilding(x, z)) return [x, z, false];
-  const f = buildingsAt(x, z)[0];
-  if (f) {
-    let best = null, bd = Infinity;
-    for (let i = 0, j = f.pts.length - 1; i < f.pts.length; j = i++) {
-      const [ax, az] = f.pts[j], [bx, bz] = f.pts[i];
-      const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
-      const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(px - x, pz - z);
-      if (d < bd) { bd = d; best = [px, pz]; }
-    }
-    if (best) {
-      const ux = (best[0] - x) / (bd || 1), uz = (best[1] - z) / (bd || 1);
-      const nx = best[0] + ux * 2, nz = best[1] + uz * 2;
-      if (bd > 0 && !insideBuilding(nx, nz)) return [nx, nz, true];
-    }
-  }
-  for (let r = 2; r <= 60; r += 2) {
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
-      if (!insideBuilding(nx, nz)) return [nx, nz, true];
-    }
-  }
-  return [x, z, false];
-}
-const allObs = obsData.observations
-  .filter((o) => !o.obscured)
-  .map((o) => {
-    const [x, z, moved] = outsideBuildings(...toXZ(o.lng, o.lat));
-    return { ...o, x, z, moved, group: groupOf(o.iconic) };
-  })
-  .filter((o) => o.x > ex0 && o.x < ex1 && o.z > ez0 && o.z < ez1);
-const hiddenCount = obsData.observations.length - allObs.length;
-// 同じ地点に重なる記録を少しずつ高さをずらして見やすく
-const stackKey = (o) => `${Math.round(o.x)},${Math.round(o.z)}`;
-const stacks = {};
-allObs.forEach((o) => { const k = stackKey(o); o.stack = stacks[k] = (stacks[k] ?? -1) + 1; o.y = heightAt(o.x, o.z); });
-
-const enabled = new Set(Object.keys(GROUPS));
-const ballGeo = new THREE.SphereGeometry(0.45, 14, 10);
-const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 4); poleGeo.translate(0, 0.5, 0);
-const balls = new THREE.InstancedMesh(ballGeo, new THREE.MeshBasicMaterial(), allObs.length);
-const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshBasicMaterial({ color: "#ffffff" }), allObs.length);
-scene.add(balls, poles);
-let visibleObs = [];
-// 写真モード: 近くの目印の上に写真を浮かべる。写真のある目印は玉を小さくし、重なる記録の間隔を広げる
-const PHOTO = { size: 1.7, range: 120, max: 48 }; // 写真の大きさ (m)、表示する距離 (m)、同時に出す枚数
-let photoMode = (() => { try { return localStorage.getItem("markerMode") !== "ball"; } catch { return true; } })();
-const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.5 : 1.0);
-// 季節の絞り込み: 観察日の月で決める（日付のない記録は「すべて」のときだけ出す）
-const inSeason = (o) => env.settings.season === "all" || SEASONS[env.settings.season].months.includes(Number(o.date?.slice(5, 7)));
-function rebuildMarkers() {
-  visibleObs = allObs.filter((o) => enabled.has(o.group) && inSeason(o));
-  updateFilterCounts();
-  const m = new THREE.Matrix4(), c = new THREE.Color();
-  visibleObs.forEach((o, i) => {
-    const top = markerTop(o), sc = photoMode && o.photo ? 0.4 : 1;
-    m.makeScale(sc, sc, sc).setPosition(o.x, o.y + top, o.z); balls.setMatrixAt(i, m);
-    balls.setColorAt(i, c.set(GROUPS[o.group][1]));
-    m.makeScale(1, top, 1).setPosition(o.x, o.y, o.z); poles.setMatrixAt(i, m);
-  });
-  balls.count = poles.count = visibleObs.length;
-  balls.instanceMatrix.needsUpdate = poles.instanceMatrix.needsUpdate = true;
-  if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
-  balls.computeBoundingSphere(); poles.computeBoundingSphere();
-  drawMinimapBase();
-  for (const sp of activePhotos.values()) placePhoto(sp, sp.userData.obs);
-  updatePhotos();
-}
-
-// 写真のテクスチャ。分類の色の枠をつけた正方形にする。読み込むまでは枠の色だけを出す
-const photoTex = new Map(); // 観察 id → テクスチャ（新しく使ったものほど後ろ）
-const placeholderTex = {};
-function frameCanvas(color) {
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = 256;
-  const g = cv.getContext("2d");
-  g.fillStyle = color; g.fillRect(0, 0, 256, 256);
-  return [cv, g];
-}
-function placeholderFor(group) {
-  if (!placeholderTex[group]) {
-    const [cv, g] = frameCanvas(GROUPS[group][1]);
-    g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(14, 14, 228, 228);
-    placeholderTex[group] = new THREE.CanvasTexture(cv);
-    placeholderTex[group].colorSpace = THREE.SRGBColorSpace;
-  }
-  return placeholderTex[group];
-}
-function photoTextureFor(o) {
-  const cached = photoTex.get(o.id);
-  if (cached) { photoTex.delete(o.id); photoTex.set(o.id, cached); return cached; }
-  const [cv, g] = frameCanvas(GROUPS[o.group][1]);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.userData.loaded = false;
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.onload = () => {
-    const s = Math.min(img.width, img.height); // 中央を正方形に切り抜く
-    g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 14, 14, 228, 228);
-    tex.needsUpdate = true; tex.userData.loaded = true;
-    for (const sp of activePhotos.values()) if (sp.userData.obs.id === o.id) sp.material.map = tex;
-  };
-  img.src = o.photo;
-  photoTex.set(o.id, tex);
-  // 古いものから捨てる（いま浮かべている写真は残す）
-  for (const [id, t] of photoTex) {
-    if (photoTex.size <= 200) break;
-    if (activePhotos.has(id)) continue;
-    t.dispose(); photoTex.delete(id);
-  }
-  return tex;
-}
-
-const activePhotos = new Map(); // 観察 id → スプライト
-const photoPool = [];
-function placePhoto(sp, o) {
-  sp.position.set(o.x, o.y + markerTop(o) + 0.25 + PHOTO.size / 2, o.z);
-}
-function updatePhotos() {
-  const want = new Map();
-  if (photoMode) {
-    visibleObs
-      .filter((o) => o.photo)
-      .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
-      .filter((e) => e.d < PHOTO.range)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, PHOTO.max)
-      .forEach((e) => want.set(e.o.id, e.o));
-  }
-  for (const [id, sp] of activePhotos) {
-    if (want.has(id)) continue;
-    sp.visible = false; photoPool.push(sp); activePhotos.delete(id);
-  }
-  for (const [id, o] of want) {
-    if (activePhotos.has(id)) continue;
-    let sp = photoPool.pop();
-    if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial()); sp.scale.set(PHOTO.size, PHOTO.size, 1); scene.add(sp); }
-    const tex = photoTextureFor(o);
-    sp.material.map = tex.userData.loaded ? tex : placeholderFor(o.group);
-    sp.userData.obs = o; sp.visible = true;
-    placePhoto(sp, o);
-    activePhotos.set(id, sp);
-  }
-}
-function setPhotoMode(on) {
-  photoMode = on;
-  try { localStorage.setItem("markerMode", on ? "photo" : "ball"); } catch { /* 保存できなくても続ける */ }
-  photoBtn.classList.toggle("on", on);
-  rebuildMarkers();
-  showToast(on ? "目印: 写真" : "目印: 玉");
-}
-
-// 絞り込みボタン
-const filtersEl = document.getElementById("filters");
-const counts = {};
-allObs.forEach((o) => (counts[o.group] = (counts[o.group] || 0) + 1));
-const filterBtns = {};
-// ボタンの数字は、選んでいる季節の記録の数
-function updateFilterCounts() {
-  const n = {};
-  for (const o of allObs) if (inSeason(o)) n[o.group] = (n[o.group] || 0) + 1;
-  for (const [key, b] of Object.entries(filterBtns)) b.querySelector(".n").textContent = n[key] || 0;
-}
-Object.entries(GROUPS).forEach(([key, [label, color]]) => {
-  if (!counts[key]) return;
-  const b = document.createElement("button");
-  filterBtns[key] = b;
-  b.innerHTML = `<span class="dot" style="background:${color}"></span>${label} <span class="n">${counts[key]}</span>`;
-  b.onclick = () => {
-    enabled.has(key) ? enabled.delete(key) : enabled.add(key);
-    b.classList.toggle("off", !enabled.has(key));
-    rebuildMarkers();
-  };
-  filtersEl.append(b);
+const markers = createMarkers({
+  scene, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS,
+  showToast: (...a) => showToast(...a), player: () => player, onRebuild: () => minimap.drawBase(),
+  bounds: [gx0, gz0, gx1, gz1],
 });
-const photoBtn = document.createElement("button");
-photoBtn.className = "mode";
-photoBtn.title = "目印を写真で表示する（P キー）";
-photoBtn.innerHTML = `${icon("photo")} 写真で表示`;
-photoBtn.classList.toggle("on", photoMode);
-photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
-filtersEl.prepend(photoBtn);
+const allObs = markers.all, hiddenCount = markers.hiddenCount, rebuildMarkers = markers.rebuild, updatePhotos = markers.updatePhotos, setPhotoMode = markers.setPhotoMode;
 
 // ---------------------------------------------------------------
-// ミニマップ
+// ミニマップ（minimap.js）
 // ---------------------------------------------------------------
-const mini = document.getElementById("minimap");
-const mg = mini.getContext("2d");
-const MINI_RANGE = 250; // ミニマップに映す半径 (m)
-const miniSrc = drawMapCanvas(2048, { buildings: true, minLine: 1.5 });
-const miniBase = document.createElement("canvas");
-miniBase.width = miniBase.height = 2048;
-function drawMinimapBase() {
-  const g = miniBase.getContext("2d");
-  g.drawImage(miniSrc.canvas, 0, 0);
-  // 大学の敷地の境界
-  const S = 2048 / (gx1 - gx0);
-  g.strokeStyle = "rgba(180,40,40,.8)"; g.lineWidth = 3; g.setLineDash([10, 6]);
-  for (const p of campusPolys) {
-    g.beginPath(); p.forEach(([x, z], k) => (k ? g.lineTo : g.moveTo).call(g, (x - gx0) * S, (z - gz0) * S)); g.closePath(); g.stroke();
-  }
-  g.setLineDash([]);
-  for (const o of visibleObs) {
-    const [a, b] = miniSrc.px(o.lng, o.lat);
-    g.fillStyle = GROUPS[o.group][1]; g.beginPath(); g.arc(a, b, 3, 0, Math.PI * 2); g.fill();
-  }
-}
-function drawMinimap(x, z, yaw) {
-  const S = 2048 / (gx1 - gx0); // px/m
-  const cx = (x - gx0) * S, cz = (z - gz0) * S, r = MINI_RANGE * S;
-  mg.clearRect(0, 0, 200, 200);
-  mg.save(); mg.beginPath(); mg.arc(100, 100, 98, 0, Math.PI * 2); mg.clip();
-  mg.drawImage(miniBase, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
-  mg.restore();
-  // クエストで探している生き物のあたり（黄色い円）と NPC
-  for (const t of quests.targets()) {
-    const a = 100 + ((t.x - x) / MINI_RANGE) * 100, b = 100 + ((t.z - z) / MINI_RANGE) * 100;
-    mg.strokeStyle = "rgba(255,190,0,.95)"; mg.fillStyle = "rgba(255,210,60,.25)"; mg.lineWidth = 2;
-    mg.beginPath(); mg.arc(a, b, Math.max(6, (t.r / MINI_RANGE) * 100), 0, Math.PI * 2); mg.fill(); mg.stroke();
-  }
-  for (const [nx, nz, m] of quests.npcPositions()) {
-    const a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
-    if (Math.hypot(a - 100, b - 100) > 94) continue;
-    mg.fillStyle = "#b8740a"; mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill();
-    if (m) { mg.fillStyle = "#3a2500"; mg.font = "bold 12px sans-serif"; mg.textAlign = "center"; mg.fillText(m === "!" ? "！" : "？", a, b - 7); mg.textAlign = "start"; }
-  }
-  // オンラインの他の人（青い点）
-  for (const [px, pz] of net.positions()) {
-    const a = 100 + ((px - x) / MINI_RANGE) * 100, b = 100 + ((pz - z) / MINI_RANGE) * 100;
-    if (Math.hypot(a - 100, b - 100) > 96) continue;
-    mg.fillStyle = "#1f6fd1"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
-    mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill(); mg.stroke();
-  }
-  // 目印（ミニマップの外にあるときは、ふちに寄せてその方向を示す）
-  for (const p of allPins()) {
-    let a = ((p.x - x) / MINI_RANGE) * 100, b = ((p.z - z) / MINI_RANGE) * 100;
-    const d = Math.hypot(a, b);
-    if (d > 88) { a *= 88 / d; b *= 88 / d; }
-    drawPinMark(mg, 100 + a, 100 + b, p.color, 0.8, "");
-  }
-  mg.save(); mg.translate(100, 100); mg.rotate(-yaw);
-  mg.fillStyle = "#d33"; mg.beginPath(); mg.moveTo(0, -9); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill();
-  mg.restore();
-  mg.fillStyle = "#333"; mg.font = "bold 12px sans-serif"; mg.fillText("N", 96, 14);
-}
+const minimap = createMinimap({
+  canvas: document.getElementById("minimap"), drawMapCanvas, campusPolys, GROUPS, bounds: [gx0, gz0, gx1, gz1],
+  visible: () => markers.visible, quests: () => quests, net: () => net, pins: () => allPins(),
+});
 
 // ---------------------------------------------------------------
 // 操作
@@ -1301,55 +1068,7 @@ function chatKey(e) {
   return true;
 }
 
-// ---- PC の操作説明（スタート画面と、H キーで出す早見表に同じものを出す） ----
-const K = (...ks) => ks.map((k) => `<kbd>${k}</kbd>`).join("");
-const KEY_HELP = [
-  ["歩く・見る", [
-    [`${K("W", "A", "S", "D")} / ${K("↑", "↓", "←", "→")}`, "歩く"],
-    [K("マウス"), "見回す"],
-    [K("Shift"), "走る（2回すばやく押すと走りっぱなし）"],
-    [K("右クリック"), "押している間、忍び足でゆっくり進む"],
-    [K("Space"), "ジャンプ"],
-    [K("V"), "視点を切り替え（1人称→3人称→引き→上空）"],
-    [K("ホイール"), "カメラの距離"],
-    [K("M"), "上空から見る／戻る"],
-    [K("N"), "全体図（ミニマップのクリックでも）"],
-  ]],
-  ["生き物を見る", [
-    [K("F"), "いちばん近い生き物の詳細"],
-    [`${K("Ctrl")}+クリック`, "目印を選んで詳細を見る"],
-    [K("P"), "目印を写真で表示／玉に戻す"],
-  ]],
-  ["動物と遊ぶ", [
-    [K("E"), "そばの動物に乗る／降りる"],
-    [`${K("1")}〜${K("6")}`, "相棒の動物を選ぶ"],
-    [K("Q"), "口笛で相棒を呼ぶ"],
-    [K("R"), "「るーるるるる」で動物を呼ぶ"],
-    [K("T"), "ワシで自動遊覧飛行"],
-  ]],
-  ["ワシで飛んでいるとき", [
-    [K("W"), "加速"], [K("A", "D"), "旋回"],
-    [`${K("Space")} / ${K("C")}`, "上昇／下降"], [K("E"), "着陸"],
-  ]],
-  ["みんなと交流", [
-    [K("E"), "そばの人（！や？の印）に話しかける"],
-    [K("J"), "クエストの確認"],
-    [K("K"), "野帳（クエストで見つけた生き物）"],
-    [K("O"), "オンラインの人の一覧と居場所"],
-    [K("Enter"), "チャット（定型文）→ 数字で送る"],
-    [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
-    [K("B"), "アバターの見た目を切り替え"],
-  ]],
-  ["そのほか", [
-    [K("H"), "この操作説明を出す／しまう"],
-    [K("Esc"), "一時停止（設定の変更）"],
-  ]],
-];
-const keyHelpHtml = KEY_HELP.map(([title, rows]) => `<section class="kh-group"><h3>${title}</h3>${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`).join("");
-document.getElementById("pc-keys").innerHTML = keyHelpHtml;
-const keyHelpEl = document.getElementById("keyhelp");
-keyHelpEl.innerHTML = `<div class="keys">${keyHelpHtml}</div>`;
-const toggleKeyHelp = () => { keyHelpEl.hidden = !keyHelpEl.hidden; };
+// ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
 
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
 const quests = createQuests({
@@ -1406,13 +1125,16 @@ function interact() {
 // ---- オンライン（他の人が見える） ----
 // 中継サーバーのアドレス（server/ を Cloudflare にデプロイしたもの）。手元で試すときは ?relay=ws://localhost:8787/ws
 const RELAY_URL = new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws";
-const onlineEl = document.getElementById("online");
-let onlineCount = 0, onlineStatus = "off";
-onlineEl.addEventListener("click", (e) => { e.stopPropagation(); toggleOnlineList(); });
 const onlineChk = document.getElementById("online-on");
 const nameInput = document.getElementById("online-name");
 const onlineNote = document.getElementById("online-note");
 let lastSpeed = 0;
+// オンラインの人の一覧・グループ・目印（social.js）。net より先に作り、net はあとで受け取る
+const social = createSocial({
+  scene, camera, heightAt, buildingFootprints, net: () => net, player: () => player, myName: () => myName(),
+  showToast: (...a) => showToast(...a), onPinsChanged: () => bigmap.refresh(),
+});
+const { whereIs, renderOnlineList, toggleOnlineList, allPins, placePin, updateBeacons } = social;
 const net = createNet({
   url: RELAY_URL, scene,
   // 動物に乗っているときは、動物の位置・向き・傾きと種類を送る（相手の画面で動物も出すため）
@@ -1421,14 +1143,14 @@ const net = createNet({
     // 歩いているときは自分の足元の位置（アバターは画面の描き直しのたびに動くので、裏のタブでは古いままのことがある）
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
-  onInvite: (id, name) => showInvite(id, name),
+  onInvite: (id, name) => social.showInvite(id, name),
   onDecline: (name) => showToast(`${name}さんは、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => groupChanged(ids),
+  onGroup: (ids) => social.groupChanged(ids),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
-  onCount: (n) => { onlineCount = n; renderOnlineBtn(); if (!n) onlineListEl.hidden = true; },
+  onCount: (n) => social.setCount(n),
   onStatus: (st) => {
     onlineNote.textContent = { unavailable: "（準備中）", off: "", connecting: "つないでいます…", retrying: "つなぎ直しています…", online: "つながりました" }[st] || "";
-    onlineStatus = st; if (st !== "online") { onlineCount = 0; renderOnlineBtn(); }
+    social.setStatus(st);
   },
 });
 const savedOnline = (() => { try { return JSON.parse(localStorage.getItem("online")) || {}; } catch { return {}; } })();
@@ -1445,16 +1167,6 @@ addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
 
 // ---- 全体図（N キー / ミニマップをクリック）と、オンラインの人の一覧（O キー / 人数の表示を押す） ----
 const bigmapEl = document.getElementById("bigmap");
-const onlineListEl = document.getElementById("online-list");
-const campusNamed = buildingFootprints.filter((f) => f.name && f.campus);
-const DIRS = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
-// 自分から見た方角（x が東、z が南）と、いちばん近い名前のある建物
-function whereIs(x, z) {
-  const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz);
-  const dir = DIRS[Math.round(((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360 / 45) % 8];
-  const b = campusNamed.reduce((m, f) => { const e = Math.hypot(f.cx - x, f.cz - z); return e < m.e ? { f, e } : m; }, { f: null, e: Infinity });
-  return { near: b.f && b.e < 120 ? `${b.f.name}付近` : "キャンパスの外れ", far: d < 8 ? "すぐそば" : `${dir} ${Math.round(d)}m` };
-}
 // 全体図: MapLibre（bigmap-gl.js）。背景は OpenStreetMap・地理院タイル。建物の名前と、自分・クエストの人・オンラインの人・目印などを重ねる
 const toLonLat = (x, z) => [x / MX + LON0, -z / MY + LAT0];
 // 野帳の種のページから「地図で記録の場所を見る」: { name, recs }。地図を閉じたら消す
@@ -1484,7 +1196,7 @@ const bigmap = createBigMap({
 // 全体図に出す生き物の記録（場所と分類の色だけ）。絞り込み（分類・季節）が変わったときだけ作り直す
 let mapObsFrom = null, mapObsList = [];
 function mapObs() {
-  if (mapObsFrom !== visibleObs) { mapObsFrom = visibleObs; mapObsList = visibleObs.map((o) => ({ x: o.x, z: o.z, color: GROUPS[o.group]?.[1] || "#888" })); }
+  if (mapObsFrom !== markers.visible) { mapObsFrom = markers.visible; mapObsList = markers.visible.map((o) => ({ x: o.x, z: o.z, color: GROUPS[o.group]?.[1] || "#888" })); }
   return mapObsList;
 }
 // 地図の大きさ: 画面に収まる正方形（最大 900px）
@@ -1541,121 +1253,6 @@ function bigMapKey(e) {
   return false;
 }
 
-// オンラインのボタンの表示（人数・グループの人数・つないでいる最中）
-function renderOnlineBtn() {
-  const wait = !onlineCount && (onlineStatus === "connecting" || onlineStatus === "retrying");
-  onlineEl.classList.toggle("wait", wait);
-  onlineEl.innerHTML = onlineCount ? `${icon("online")} オンライン ${onlineCount}人${net?.groupSize ? `（グループ ${net.groupSize + 1}人）` : ""} ▾`
-    : wait ? `${icon("online")} オンライン（接続中）` : "";
-}
-// オンラインの人の一覧
-function renderOnlineList() {
-  if (onlineListEl.hidden) return;
-  const me = whereIs(player.x, player.z);
-  const rows = [`<li class="me">${icon("me")} ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
-  for (const [x, z, name, , id, mate] of net.positions()) {
-    const w = whereIs(x, z);
-    const btn = mate ? `<span class="ol-mate">グループ</span>`
-      : performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`;
-    rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
-  }
-  const leave = net.groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
-  const help = net.groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
-  onlineListEl.innerHTML = net.online ? `<ul>${rows.join("")}</ul>${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「他の人と一緒に歩く」）</p>";
-}
-function toggleOnlineList(open = onlineListEl.hidden) {
-  onlineListEl.hidden = !open;
-  renderOnlineList();
-}
-// ---- 目印（全体図で右クリック・長押し）。1 人 1 つ。グループの人にも見える ----
-let myPin = null; // { x, z }
-const PIN_ME = "#d9a521", PIN_GROUP = "#2c7fc4";
-// tol: 同じ所とみなす距離 (m)。地図の拡大率で変わる
-function placePin(x, z, tol = 20) {
-  if (myPin && Math.hypot(myPin.x - x, myPin.z - z) < tol) {
-    myPin = null; showToast("目印を消しました");
-  } else {
-    showToast(myPin ? "目印を置き直しました" : net.groupSize ? "目印を置きました（グループの人にも見えます）" : "目印を置きました（同じ所をもう一度で消えます）", 2200);
-    myPin = { x, z };
-  }
-  net.setPin(myPin);
-  bigmap.refresh();
-}
-// 地図の上に目印（旗）を描く
-function drawPinMark(g, x, y, color, s, label) {
-  g.save(); g.translate(x, y); g.scale(s, s);
-  g.strokeStyle = "#1c1d1b"; g.lineWidth = 1.6;
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -20); g.stroke();
-  g.fillStyle = color; g.beginPath(); g.moveTo(0, -20); g.lineTo(13, -15); g.lineTo(0, -10); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = "#1c1d1b"; g.beginPath(); g.arc(0, 0, 2.2, 0, Math.PI * 2); g.fill();
-  if (label) {
-    g.font = "bold 11px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
-    const w = g.measureText(label).width + 8;
-    g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(15, -22, w, 15);
-    g.fillStyle = "#123c75"; g.fillText(label, 19, -14.5);
-    g.textBaseline = "alphabetic";
-  }
-  g.restore();
-}
-const allPins = () => [
-  ...(myPin ? [{ ...myPin, color: PIN_ME, label: "", key: "me" }] : []),
-  ...net.groupPins().map((p) => ({ ...p, color: PIN_GROUP, label: p.name, key: p.id })),
-];
-// 3D の景色: 目印の場所に光の柱を立てる（遠くからでも見えるように、霧に消えない）
-const beacons = new Map(); // key → { mesh, color }
-const beaconGeo = new THREE.CylinderGeometry(0.5, 0.5, 60, 12, 1, true).translate(0, 30, 0);
-function updateBeacons() {
-  const pins = allPins(), keep = new Set();
-  for (const p of pins) {
-    keep.add(p.key);
-    let b = beacons.get(p.key);
-    if (!b || b.color !== p.color) {
-      if (b) scene.remove(b.mesh);
-      const mesh = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.45, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-      mesh.renderOrder = 5;
-      b = { mesh, color: p.color }; beacons.set(p.key, b); scene.add(mesh);
-    }
-    b.mesh.position.set(p.x, heightAt(p.x, p.z), p.z);
-    // 遠いほど太くする（画面の上でおよそ同じ太さに見えるように）
-    const w = Math.max(1, Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 120);
-    b.mesh.scale.set(w, 1 + (w - 1) * 0.3, w);
-    b.mesh.material.opacity = 0.35 + 0.15 * Math.sin(performance.now() / 400);
-  }
-  for (const [k, b] of beacons) if (!keep.has(k)) { scene.remove(b.mesh); b.mesh.material.dispose(); beacons.delete(k); }
-}
-const invited = new Map(); // 誘った相手の id → 誘った時刻（60 秒は「誘いました」と出す）
-// ---- グループ: オンラインの一覧で誘う。誘われたら、参加するか断るかを選ぶ ----
-onlineListEl.addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  e.stopPropagation();
-  if (b.dataset.invite) { net.invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${b.dataset.name}さんを誘いました`); }
-  if (b.dataset.leave) { net.leaveGroup(); }
-});
-const inviteEl = document.createElement("div");
-inviteEl.id = "invite"; inviteEl.hidden = true; inviteEl.setAttribute("role", "dialog");
-document.body.append(inviteEl);
-let inviteTimer = 0;
-function showInvite(id, name) {
-  inviteEl.innerHTML = `<p><b>${escapeHtml(name)}</b>さんから、グループに誘われました。一緒に歩くと、地図の目印を見せ合えます。</p>
-    <div class="iv-buttons"><button type="button" class="iv-no">断る</button><button type="button" class="iv-yes">参加する</button></div>`;
-  inviteEl.hidden = false;
-  clearTimeout(inviteTimer);
-  const close = () => { inviteEl.hidden = true; clearTimeout(inviteTimer); };
-  inviteEl.querySelector(".iv-yes").onclick = (e) => { e.stopPropagation(); net.accept(id); close(); };
-  inviteEl.querySelector(".iv-no").onclick = (e) => { e.stopPropagation(); net.decline(id); close(); };
-  inviteTimer = setTimeout(close, 60000);
-}
-let lastGroupSize = 0;
-function groupChanged(ids) {
-  const n = ids.length;
-  if (n && !lastGroupSize) showToast(`グループに入りました（${n + 1}人）`, 2400);
-  else if (!n && lastGroupSize) showToast("グループを抜けました", 2000);
-  else if (n !== lastGroupSize) showToast(`グループは ${n + 1}人になりました`, 2000);
-  lastGroupSize = n;
-  renderOnlineBtn();
-  renderOnlineList();
-}
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // ---- 相棒を選ぶボタン ----
@@ -1710,7 +1307,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR" && !e.repeat) callCritters();
   if (e.code === "KeyT" && !e.repeat) toggleTour();
   if (e.code === "KeyB" && !e.repeat) cycleAvatar();
-  if (e.code === "KeyP" && !e.repeat) setPhotoMode(!photoMode);
+  if (e.code === "KeyP" && !e.repeat) setPhotoMode(!markers.photoMode);
   if (e.code === "KeyG" && !e.repeat) toggleGestures();
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8"].indexOf(e.code);
   // ジェスチャーの一覧を開いているときは、数字キーでジェスチャーを選ぶ。閉じているときは相棒を選ぶ
@@ -1893,14 +1490,14 @@ function pickAt(px, py) {
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
   // 人（クエストをくれる NPC）に当たったら、目印より先に話しかける
   if (!riding && quests.pick(ray, player.x, player.z)) return;
-  const hit = ray.intersectObjects([balls, ...activePhotos.values()], false)[0];
-  if (hit) return showDetail(hit.object.isSprite ? hit.object.userData.obs : visibleObs[hit.instanceId]);
+  const hit = ray.intersectObjects([markers.balls, ...markers.activePhotos.values()], false)[0];
+  if (hit) return showDetail(hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]);
   // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
   let best = null, bd = 28;
-  for (const o of visibleObs) {
+  for (const o of markers.visible) {
     const dist = Math.hypot(o.x - camera.position.x, o.z - camera.position.z);
     if (dist > ray.far) continue;
-    proj.set(o.x, o.y + markerTop(o), o.z).project(camera);
+    proj.set(o.x, o.y + markers.markerTop(o), o.z).project(camera);
     if (proj.z > 1) continue; // カメラの後ろ
     const d = Math.hypot((proj.x + 1) / 2 * innerWidth - px, (1 - proj.y) / 2 * innerHeight - py);
     if (d < bd) { bd = d; best = o; }
@@ -1944,7 +1541,7 @@ const clock = new THREE.Clock();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 
 function updateHud() {
-  nearestObs = visibleObs
+  nearestObs = markers.visible
     .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
     .filter((e) => e.d < NEAR_RADIUS)
     .sort((a, b) => a.d - b.d)
@@ -2274,7 +1871,7 @@ function tick() {
       : near ? `${TOUCH ? typeOf(near).icon : "E"}：${escapeHtml(nameOf(near))}に乗る` : "");
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
-  drawMinimap(player.x, player.z, yaw);
+  minimap.draw(player.x, player.z, yaw);
   env.update(dt);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
   if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
@@ -2301,7 +1898,7 @@ if (new URLSearchParams(location.search).has("debug"))
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
-    get followers() { return followers; }, get visibleObs() { return visibleObs; }, get viewMode() { return viewMode; },
+    get followers() { return followers; }, get visibleObs() { return markers.visible; }, get viewMode() { return viewMode; },
     critters, tourStops, // 呼び寄せる動物と、自動遊覧で巡る建物（録画の台本で中身を入れ替える）
     onFrame: null, // 毎フレームの描画のあとに呼ぶ（録画用）
   };

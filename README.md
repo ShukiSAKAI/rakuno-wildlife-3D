@@ -16,6 +16,15 @@ node scripts/fetch-data.mjs
 python -m http.server 8000
 ```
 
+### 観察記録の自動更新
+
+観察記録（`data/observations.json`）は、GitHub Actions（`.github/workflows/update-data.yml`）が毎日 日本時間 5:00 に取り直します。記録に変化がない日は何もしません。
+
+- すぐに更新したいとき: GitHub のこのリポジトリの **Actions** タブ → **update-data** → **Run workflow**
+- 60日間リポジトリに変更がないと、GitHub が定期実行を止めます。Actions タブで **Enable workflow** を押すと再開します。
+- 自動更新がコミットするので、手元で作業する前に `git pull` で最新にしてください。
+- 手元で観察記録だけを取り直すときは `node scripts/fetch-data.mjs --obs-only`
+
 `index.html` を直接ダブルクリックしても動きません（ブラウザの制限で data/*.json が読めないため）。必ずサーバー経由で開いてください。
 
 データ取得のときは、次の指定を付けられます。
@@ -88,7 +97,14 @@ python -m http.server 8000
 | `data/observations.json` | 観察記録（種名・位置・写真URL・写真のクレジット・観察日） |
 | `data/osm.json` | 建物・道・林・水域（OpenStreetMap） |
 | `data/dem.json` | 標高（国土地理院の5mの標高。キャンパスは DEM5B、欠けている所は 10m の DEM10B。約7m間隔） |
-| `main.js` | three.js で3D表示・歩行・視点・乗り物・目印・ミニマップ |
+| `main.js` | three.js で3D表示・地形と建物・歩行・視点・乗り物・タッチ操作。ほかのファイルをつなぐ |
+| `markers.js` | 生き物の目印（玉・写真）と、分類の絞り込みボタン |
+| `minimap.js` | 右上のミニマップ |
+| `bigmap-gl.js` | 全体図（MapLibre） |
+| `social.js` | オンラインの人の一覧・グループ・地図の目印（ピン） |
+| `quests.js` | 生き物クエストと野帳（図鑑・お題） |
+| `keyhelp.js` | PC の操作説明 |
+| `icons.js` | アイコン（Streamline・ICOOON MONO） |
 | `models.js` | 動物とアバターの3Dモデル |
 | `sounds.js` | 口笛と呼び声の効果音 |
 | `docs/osm-editing-guide.md` | OSM で建物を直す手引き |

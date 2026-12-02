@@ -1,0 +1,131 @@
+// オンラインの人まわり: 人数のボタン、オンラインの人の一覧（どこにいるか・誘う）、グループへの誘い、
+// 地図の目印（1人1つ。グループの人にも見える）と、3D の景色に立てる光の柱。
+// main.js から分けたもの。あとで作られるもの（net・player）は関数で受け取る
+import * as THREE from "three";
+import { icon } from "./icons.js";
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export function createSocial(ctx) {
+  const { scene, camera, heightAt, buildingFootprints, net, player, myName, showToast, onPinsChanged } = ctx;
+  const onlineEl = document.getElementById("online");
+  let onlineCount = 0, onlineStatus = "off";
+  onlineEl.addEventListener("click", (e) => { e.stopPropagation(); toggleOnlineList(); });
+  const onlineListEl = document.getElementById("online-list");
+  const campusNamed = buildingFootprints.filter((f) => f.name && f.campus);
+  const DIRS = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
+  // 自分から見た方角（x が東、z が南）と、いちばん近い名前のある建物
+  function whereIs(x, z) {
+    const dx = x - player().x, dz = z - player().z, d = Math.hypot(dx, dz);
+    const dir = DIRS[Math.round(((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360 / 45) % 8];
+    const b = campusNamed.reduce((m, f) => { const e = Math.hypot(f.cx - x, f.cz - z); return e < m.e ? { f, e } : m; }, { f: null, e: Infinity });
+    return { near: b.f && b.e < 120 ? `${b.f.name}付近` : "キャンパスの外れ", far: d < 8 ? "すぐそば" : `${dir} ${Math.round(d)}m` };
+  }
+  // オンラインのボタンの表示（人数・グループの人数・つないでいる最中）
+  function renderOnlineBtn() {
+    const wait = !onlineCount && (onlineStatus === "connecting" || onlineStatus === "retrying");
+    onlineEl.classList.toggle("wait", wait);
+    onlineEl.innerHTML = onlineCount ? `${icon("online")} オンライン ${onlineCount}人${net()?.groupSize ? `（グループ ${net().groupSize + 1}人）` : ""} ▾`
+      : wait ? `${icon("online")} オンライン（接続中）` : "";
+  }
+  // オンラインの人の一覧
+  function renderOnlineList() {
+    if (onlineListEl.hidden) return;
+    const me = whereIs(player().x, player().z);
+    const rows = [`<li class="me">${icon("me")} ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
+    for (const [x, z, name, , id, mate] of net().positions()) {
+      const w = whereIs(x, z);
+      const btn = mate ? `<span class="ol-mate">グループ</span>`
+        : performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`;
+      rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
+    }
+    const leave = net().groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
+    const help = net().groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
+    onlineListEl.innerHTML = net().online ? `<ul>${rows.join("")}</ul>${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「他の人と一緒に歩く」）</p>";
+  }
+  function toggleOnlineList(open = onlineListEl.hidden) {
+    onlineListEl.hidden = !open;
+    renderOnlineList();
+  }
+  // ---- 目印（全体図で右クリック・長押し）。1 人 1 つ。グループの人にも見える ----
+  let myPin = null; // { x, z }
+  const PIN_ME = "#d9a521", PIN_GROUP = "#2c7fc4";
+  // tol: 同じ所とみなす距離 (m)。地図の拡大率で変わる
+  function placePin(x, z, tol = 20) {
+    if (myPin && Math.hypot(myPin.x - x, myPin.z - z) < tol) {
+      myPin = null; showToast("目印を消しました");
+    } else {
+      showToast(myPin ? "目印を置き直しました" : net().groupSize ? "目印を置きました（グループの人にも見えます）" : "目印を置きました（同じ所をもう一度で消えます）", 2200);
+      myPin = { x, z };
+    }
+    net().setPin(myPin);
+    onPinsChanged();
+  }
+  const allPins = () => [
+    ...(myPin ? [{ ...myPin, color: PIN_ME, label: "", key: "me" }] : []),
+    ...net().groupPins().map((p) => ({ ...p, color: PIN_GROUP, label: p.name, key: p.id })),
+  ];
+  // 3D の景色: 目印の場所に光の柱を立てる（遠くからでも見えるように、霧に消えない）
+  const beacons = new Map(); // key → { mesh, color }
+  const beaconGeo = new THREE.CylinderGeometry(0.5, 0.5, 60, 12, 1, true).translate(0, 30, 0);
+  function updateBeacons() {
+    const pins = allPins(), keep = new Set();
+    for (const p of pins) {
+      keep.add(p.key);
+      let b = beacons.get(p.key);
+      if (!b || b.color !== p.color) {
+        if (b) scene.remove(b.mesh);
+        const mesh = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.45, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+        mesh.renderOrder = 5;
+        b = { mesh, color: p.color }; beacons.set(p.key, b); scene.add(mesh);
+      }
+      b.mesh.position.set(p.x, heightAt(p.x, p.z), p.z);
+      // 遠いほど太くする（画面の上でおよそ同じ太さに見えるように）
+      const w = Math.max(1, Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 120);
+      b.mesh.scale.set(w, 1 + (w - 1) * 0.3, w);
+      b.mesh.material.opacity = 0.35 + 0.15 * Math.sin(performance.now() / 400);
+    }
+    for (const [k, b] of beacons) if (!keep.has(k)) { scene.remove(b.mesh); b.mesh.material.dispose(); beacons.delete(k); }
+  }
+  const invited = new Map(); // 誘った相手の id → 誘った時刻（60 秒は「誘いました」と出す）
+  // ---- グループ: オンラインの一覧で誘う。誘われたら、参加するか断るかを選ぶ ----
+  onlineListEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    e.stopPropagation();
+    if (b.dataset.invite) { net().invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${b.dataset.name}さんを誘いました`); }
+    if (b.dataset.leave) { net().leaveGroup(); }
+  });
+  const inviteEl = document.createElement("div");
+  inviteEl.id = "invite"; inviteEl.hidden = true; inviteEl.setAttribute("role", "dialog");
+  document.body.append(inviteEl);
+  let inviteTimer = 0;
+  function showInvite(id, name) {
+    inviteEl.innerHTML = `<p><b>${escapeHtml(name)}</b>さんから、グループに誘われました。一緒に歩くと、地図の目印を見せ合えます。</p>
+      <div class="iv-buttons"><button type="button" class="iv-no">断る</button><button type="button" class="iv-yes">参加する</button></div>`;
+    inviteEl.hidden = false;
+    clearTimeout(inviteTimer);
+    const close = () => { inviteEl.hidden = true; clearTimeout(inviteTimer); };
+    inviteEl.querySelector(".iv-yes").onclick = (e) => { e.stopPropagation(); net().accept(id); close(); };
+    inviteEl.querySelector(".iv-no").onclick = (e) => { e.stopPropagation(); net().decline(id); close(); };
+    inviteTimer = setTimeout(close, 60000);
+  }
+  let lastGroupSize = 0;
+  function groupChanged(ids) {
+    const n = ids.length;
+    if (n && !lastGroupSize) showToast(`グループに入りました（${n + 1}人）`, 2400);
+    else if (!n && lastGroupSize) showToast("グループを抜けました", 2000);
+    else if (n !== lastGroupSize) showToast(`グループは ${n + 1}人になりました`, 2000);
+    lastGroupSize = n;
+    renderOnlineBtn();
+    renderOnlineList();
+  }
+
+  return {
+    listEl: onlineListEl, whereIs, renderOnlineBtn, renderOnlineList, toggleOnlineList,
+    placePin, allPins, updateBeacons, showInvite, groupChanged,
+    // オンラインの人数と、つながり具合（net から知らせを受けたとき）
+    setCount(n) { onlineCount = n; renderOnlineBtn(); if (!n) onlineListEl.hidden = true; },
+    setStatus(st) { onlineStatus = st; if (st !== "online") { onlineCount = 0; renderOnlineBtn(); } },
+  };
+}
