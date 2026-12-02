@@ -657,32 +657,41 @@ export function makePerson(style = "junkan") {
   } else if (accId === "bugnet" || accId === "dipnet") {
     // 網は背中に斜めにかける（左の腰から右肩の上へ）。枠は右肩の上の外側に出して、頭に重ならないようにする。
     // 網の袋は枠の全周につながって、背中の後ろへ垂れる
-    // 虫とり網: 丸い枠に白い網。タモ網（ガサガサ用）: D 字の枠に深い緑の網。付け根が丸い辺、先端がまっすぐな棒（川底や草の根元をこする）
+    // 虫とり網: 丸い枠に白い網。タモ網（ガサガサ用）: U 字の枠に黒く深い網。付け根が丸く、先端がまっすぐな棒（川底や草の根元をこする）
     const dip = accId === "dipnet";
     const net = new THREE.Group();
     net.position.set(-0.15, 0.75, 0.17);   // 柄の下の端（左の腰の後ろ）
     net.rotation.z = -0.55;                // 上を右へ倒す（右肩の上へ）
-    const metal = lambert(dip ? "#7c858c" : "#9aa4ad");
-    const meshMat = lambert(dip ? "#355e46" : "#f2f2f2", { transparent: true, opacity: dip ? 0.72 : 0.78, side: THREE.DoubleSide });
-    net.add(cyl(0.013, 0.013, 1.3, lambert("#c9a66b"), 0, 0.5, 0));            // 柄
+    const metal = lambert(dip ? "#8a9299" : "#9aa4ad");
+    const meshMat = lambert(dip ? "#1d1f22" : "#f2f2f2", { transparent: true, opacity: dip ? 0.62 : 0.78, side: THREE.DoubleSide });
+    net.add(cyl(0.013, 0.013, 1.3, lambert(dip ? "#b8bec4" : "#c9a66b"), 0, 0.5, 0)); // 柄（タモ網は銀色の金属、虫とり網は木）
     const F = new THREE.Group();
     F.position.y = 1.16;                                                        // 柄の先
     const R = dip ? 0.17 : 0.16;
     const outline = [];
     if (dip) {
-      // D 字を逆さにする: 丸い辺のいちばん下が柄の先につき、まっすぐな辺が先端
-      F.position.y += R; F.rotation.z = Math.PI;
-      F.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.011, 6, 20, Math.PI), metal));
-      const bar = cyl(0.011, 0.011, R * 2, metal, 0, 0, 0); bar.rotation.z = Math.PI / 2; F.add(bar);
-      for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI; outline.push([Math.cos(a) * R, Math.sin(a) * R]); }
-      for (let i = 1; i < 8; i++) outline.push([-R + (2 * R * i) / 8, 0]);       // まっすぐな辺にも網をつける
+      // U 字の枠（幅 40cm・高さ 40cm）: 柄の付け根から半円で広がり、両側はまっすぐ上がって、先端は白っぽいまっすぐな棒
+      const HW = 0.2, H = 0.4;
+      const u = [];                                                             // 枠の金属の部分（先端の棒を除く U 字）
+      u.push([-HW, H]);
+      for (let i = 0; i <= 18; i++) { const a = Math.PI + (i / 18) * Math.PI; u.push([Math.cos(a) * HW, HW + Math.sin(a) * HW]); }
+      u.push([HW, H]);
+      const curve = new THREE.CatmullRomCurve3(u.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, "centripetal");
+      F.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.009, 6, false), metal));
+      const tip = lambert("#e6e8ea");
+      const bar = cyl(0.012, 0.012, HW * 2 + 0.02, tip, 0, H, 0); bar.rotation.z = Math.PI / 2; F.add(bar);   // 先端のまっすぐな棒
+      for (const sx of [-1, 1]) F.add(box(0.03, 0.04, 0.03, tip, sx * HW, H - 0.01, 0));                    // 角の継ぎ目
+      // 網の口: U 字と、先端の棒（網は枠の全周につく）
+      for (const pt of u.slice(0, -1)) outline.push(pt);
+      outline.push([HW, H]);
+      for (let i = 1; i < 10; i++) outline.push([HW - (2 * HW * i) / 10, H]);
     } else {
       // 丸い枠: 柄の先が枠の下の端
       F.position.y += R;
       F.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.012, 6, 24), metal));
       for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; outline.push([Math.cos(a) * R, Math.sin(a) * R]); }
     }
-    F.add(new THREE.Mesh(pouchGeometry(outline, dip ? 0.32 : 0.36, dip ? [0, R * 0.42] : [0, 0], 10, dip ? 1 : -1), meshMat));
+    F.add(new THREE.Mesh(pouchGeometry(outline, dip ? 0.4 : 0.36, dip ? [0, 0.24] : [0, 0], 12), meshMat));
     net.add(F);
     p.add(net);
   } else if (accId === "camera") {
