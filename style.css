@@ -701,18 +701,52 @@ body.touch #questlog #book-btn kbd { display: none; }
 #fieldbook .fb-goals { margin: 6px 0 10px; }
 #fieldbook .fb-goals summary { cursor: pointer; font-weight: 700; color: var(--cover, #23392a); }
 #fieldbook .fb-goals ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
-#fieldbook .fb-goals li { display: grid; grid-template-columns: 30px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
   padding: 6px 8px; border-radius: 8px; border: 1px dashed rgba(35, 57, 42, .25); background: rgba(255, 255, 255, .6); color: #8a958c; }
-#fieldbook .fb-goals li .ic { grid-row: span 2; width: 26px; height: 26px; }
-#fieldbook .fb-goals li b { font-size: 12px; }
-#fieldbook .fb-goals li small { font-size: 10px; }
-#fieldbook .fb-goals li.got { border: 1px solid #d9a521; background: #fff6dc; color: #6b4a00; }
-#fieldbook .fb-goals li.got .ic { color: #c48a10; }
 #fieldbook .fb-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
 #fieldbook .fb-tabs button { flex: none; border: 1px solid rgba(35, 57, 42, .25); background: #fff; color: var(--cover, #23392a); border-radius: 999px;
   padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 #fieldbook .fb-tabs button small { color: #6b766e; }
 #fieldbook .fb-tabs button.on { background: var(--cover, #23392a); color: #fff; border-color: var(--cover, #23392a); }
 #fieldbook .fb-tabs button.on small { color: rgba(255, 255, 255, .8); }
-.q-goal { color: #6b4a00; background: #fff6dc; border: 1px solid #e8c45a; border-radius: 6px; padding: 4px 8px; }
-.q-goal .ic { width: 1.3em; height: 1.3em; color: #c48a10; }
+
+/* ---------- バッジ（見つけるほどレベルアップ。ブロンズ → シルバー → ゴールド → プラチナ → ダイヤ） ---------- */
+.badge { --c1: #c9cfc9; --c2: #9aa39b; --ink: #6b766e; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px;
+  background: rgba(255, 255, 255, .75); border: 1px solid rgba(35, 57, 42, .14); list-style: none; }
+.badge.t-bronze { --c1: #e7b48a; --c2: #a8653a; --ink: #6e3d1d; }
+.badge.t-silver { --c1: #eef1f4; --c2: #8e99a5; --ink: #3f4a55; }
+.badge.t-gold { --c1: #ffe38a; --c2: #c9971a; --ink: #6b4a00; }
+.badge.t-platinum { --c1: #d9f3f1; --c2: #5aa9a3; --ink: #1f5753; }
+.badge.t-diamond { --c1: #e9e2ff; --c2: #7a5cd6; --ink: #3a2a80; }
+.badge:not(.t-none) { border-color: var(--c2); background: linear-gradient(135deg, #fff, color-mix(in srgb, var(--c1) 45%, #fff)); }
+.bd-emblem { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fff 0, var(--c1) 45%, var(--c2) 100%); color: var(--ink);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .6), 0 1px 3px rgba(0, 0, 0, .2); }
+.badge.t-none .bd-emblem { filter: grayscale(1); opacity: .55; }
+.bd-emblem .ic { width: 24px; height: 24px; }
+.bd-emblem em { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; font-weight: 700;
+  background: var(--c2); color: #fff; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.badge.t-none .bd-emblem em { background: #9aa39b; }
+.bd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bd-text b { font-size: 13px; color: var(--ink); }
+.bd-text small { font-size: 11px; color: #5b665e; }
+.bd-text .bd-next { font-size: 10px; color: #7a857c; }
+.bd-bar { height: 5px; border-radius: 999px; background: rgba(35, 57, 42, .12); overflow: hidden; margin: 3px 0 1px; }
+.bd-bar i { display: block; height: 100%; background: var(--c2); border-radius: inherit; }
+.badge.t-none .bd-bar i { background: #9aa39b; }
+#fieldbook .fb-goals ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+#fieldbook .fb-rank { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; padding: 6px 10px; border-radius: 8px;
+  background: linear-gradient(90deg, #fff6dc, rgba(255, 255, 255, 0)); color: #6b4a00; }
+#fieldbook .fb-rank .ic { width: 22px; height: 22px; color: #c48a10; }
+#fieldbook .fb-rank b { font-size: 16px; }
+#fieldbook .fb-rank small { margin-left: auto; color: #8a6a20; }
+/* 報告の窓のレベルアップ */
+.q-levelup { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, #fff8e1, #fff); border: 1px solid #e8c45a; }
+.q-levelup ul { margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.q-levelup .lu-title { margin: 0; font-weight: 800; font-size: 16px; color: #b07a00; letter-spacing: .05em; }
+.q-levelup .lu-rank { margin: 6px 0 0; font-weight: 700; color: #6b4a00; }
+.badge.pop .bd-emblem { animation: bd-pop .9s cubic-bezier(.2, 1.6, .4, 1) both, bd-glow 1.6s ease-out .3s 2; }
+.q-levelup .lu-title { animation: bd-rise .5s ease-out both; }
+@keyframes bd-pop { 0% { transform: scale(.3) rotate(-25deg); opacity: 0; } 70% { transform: scale(1.18) rotate(6deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+@keyframes bd-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c2) 70%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
+@keyframes bd-rise { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .badge.pop .bd-emblem, .q-levelup .lu-title { animation: none; } }
