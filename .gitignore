@@ -17,3 +17,6 @@ icon-src/
 
 # yomiyasu（文章の推敲）の検査の記録
 .yomiyasu/
+
+# 開発者モードの合言葉（手元の確認用サーバー scripts/preview.mjs が読む。GitHub には送らない）
+.dev-token
