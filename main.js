@@ -1529,7 +1529,11 @@ const AUTO_LABELS = ["play", "walk", "run"];
 function setAutoMove(n, toast = true) {
   autoMove = n;
   const b = document.getElementById("t-auto"), stop = document.getElementById("t-stop");
-  if (b) { setHTML(b, icon(AUTO_LABELS[autoMove])); b.dataset.stop = ""; b.classList.toggle("on", autoMove > 0); }
+  if (b) {
+    setHTML(b, icon(AUTO_LABELS[autoMove]));
+    b.classList.toggle("on", autoMove > 0);
+    b.setAttribute("aria-label", ["自動で歩く", "自動で走る", "自動移動を止める"][autoMove]);
+  }
   if (stop) stop.hidden = autoMove === 0;
   const ride = document.getElementById("t-ride");
   if (ride) ride.hidden = autoMove > 0; // 自動で進んでいる間は、乗るの場所に「止まる」を出す（乗り降りは緑の案内をタップ）
@@ -1657,7 +1661,7 @@ if (TOUCH) {
   document.getElementById("t-ride").onclick = interact;
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
-  document.getElementById("t-auto").onclick = (e) => { if (e.currentTarget.dataset.stop) setAutoMove(0); else cycleAutoMove(); };
+  document.getElementById("t-auto").onclick = cycleAutoMove;
   document.getElementById("t-tour").onclick = toggleTour;
   gestureBtn.onclick = () => toggleGestures();
   document.getElementById("t-chat").onclick = () => toggleChat();
@@ -2240,15 +2244,6 @@ function tick() {
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
-    if (TOUCH) {
-      // 自動で進んでいる間: 乗り降り・話しかけるができるときは「乗る」を出し、「止まる」は自動で進むボタンに移す
-      const can = !!(riding || near || npc);
-      rideBtn.hidden = autoMove > 0 && !can;
-      document.getElementById("t-stop").hidden = autoMove === 0 || can;
-      const autoBtn = document.getElementById("t-auto");
-      setHTML(autoBtn, icon(autoMove > 0 && can ? "stop" : AUTO_LABELS[autoMove]));
-      autoBtn.dataset.stop = autoMove > 0 && can ? "1" : "";
-    }
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(withSan(npc.name))}に話しかける` : riding

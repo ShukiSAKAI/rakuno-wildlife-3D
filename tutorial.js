@@ -82,7 +82,7 @@ export function createTutorial(api) {
       {
         title: "止まる",
         text: "止まるときは、光っているボタン（四角）を押します。スティックを動かしても止まります。",
-        target: "#t-stop:not([hidden]), #t-auto",
+        target: "#t-stop:not([hidden])",
         done: () => api.autoMove() === 0,
       },
     ] : [{
