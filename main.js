@@ -622,11 +622,39 @@ function updateLand() {
 // 生き物の目印
 // ---------------------------------------------------------------
 const [ex0, ez0] = [gx0, gz0], [ex1, ez1] = [gx1, gz1];
+// 建物の中にある記録は、目印をタップできないので、いちばん近い外壁の外（2m）へずらす。
+// そこもほかの建物の中なら、まわりを少しずつ広げて空いている所を探す（地図の点・クエストの距離もこの位置で測る）
+function outsideBuildings(x, z) {
+  if (!insideBuilding(x, z)) return [x, z, false];
+  const f = buildingsAt(x, z)[0];
+  if (f) {
+    let best = null, bd = Infinity;
+    for (let i = 0, j = f.pts.length - 1; i < f.pts.length; j = i++) {
+      const [ax, az] = f.pts[j], [bx, bz] = f.pts[i];
+      const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+      const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(px - x, pz - z);
+      if (d < bd) { bd = d; best = [px, pz]; }
+    }
+    if (best) {
+      const ux = (best[0] - x) / (bd || 1), uz = (best[1] - z) / (bd || 1);
+      const nx = best[0] + ux * 2, nz = best[1] + uz * 2;
+      if (bd > 0 && !insideBuilding(nx, nz)) return [nx, nz, true];
+    }
+  }
+  for (let r = 2; r <= 60; r += 2) {
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
+      if (!insideBuilding(nx, nz)) return [nx, nz, true];
+    }
+  }
+  return [x, z, false];
+}
 const allObs = obsData.observations
   .filter((o) => !o.obscured)
   .map((o) => {
-    const [x, z] = toXZ(o.lng, o.lat);
-    return { ...o, x, z, group: groupOf(o.iconic) };
+    const [x, z, moved] = outsideBuildings(...toXZ(o.lng, o.lat));
+    return { ...o, x, z, moved, group: groupOf(o.iconic) };
   })
   .filter((o) => o.x > ex0 && o.x < ex1 && o.z > ez0 && o.z < ez1);
 const hiddenCount = obsData.observations.length - allObs.length;
