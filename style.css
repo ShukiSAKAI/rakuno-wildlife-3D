@@ -753,7 +753,7 @@ body.touch #questlog #book-btn kbd { display: none; }
 
 /* ---------- PC: 画面下のキーの早見表 ---------- */
 #keyhint { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(26px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap;
-  justify-content: center; gap: 4px 12px; max-width: min(1000px, calc(100vw - 260px)); padding: 4px 12px; font-size: 12px; color: var(--ink, #1d2a22);
+  justify-content: center; gap: 4px 12px; max-width: min(1180px, calc(100vw - 260px)); padding: 4px 12px; font-size: 12px; color: var(--ink, #1d2a22);
   border-radius: 6px; pointer-events: none; }
 #keyhint span { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 #keyhint kbd { font-size: 11px; padding: 0 5px; }
@@ -775,3 +775,20 @@ body:not(.touch) #hint { bottom: calc(70px + env(safe-area-inset-bottom)); }
 #quickwheel .qw-item .ic { width: 26px; height: 26px; }
 #quickwheel .qw-item.on { background: var(--pasture, #2d5a3a); color: #fff; box-shadow: 0 4px 12px rgba(10, 25, 15, .3); }
 @media (prefers-reduced-motion: reduce) { #quickwheel .qw-item { transition: none; } }
+/* 左 50% に置くと、使える幅が画面の半分になって折り返すので、左右から中央に寄せる */
+#keyhint { left: 0; right: 0; margin: 0 auto; width: fit-content; transform: none; }
+
+/* ---------- PC: 左下の設定・チャットのボタン（ほかより少し大きく、縦に並べる） ---------- */
+#side-buttons { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); z-index: 6;
+  display: flex; flex-direction: column; gap: 10px; }
+#side-buttons button { width: 76px; height: 76px; border-radius: 14px; border: 1px solid rgba(35, 57, 42, .2); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; font-size: 13px; font-weight: 700;
+  color: var(--cover, #23392a); background-color: rgba(246, 247, 243, .82); -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 4px 14px rgba(20, 35, 25, .2); transition: transform .1s, background-color .1s; }
+#side-buttons button:hover { background-color: rgba(255, 255, 255, .95); transform: translateY(-1px); }
+#side-buttons button:active { transform: translateY(1px); }
+#side-buttons button:focus-visible { outline: 3px solid var(--pasture, #2d5a3a); outline-offset: 2px; }
+#side-buttons .ic { width: 28px; height: 28px; }
+#side-buttons kbd { font-size: 10px; padding: 0 4px; font-weight: 400; }
+body.touch #side-buttons { display: none; }
+@media (prefers-reduced-motion: reduce) { #side-buttons button { transition: none; } }

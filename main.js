@@ -1030,6 +1030,13 @@ chatEl.addEventListener("click", (e) => {
   if (b.dataset.tab) { chatTab = Number(b.dataset.tab); renderChat(); }
   else if (b.dataset.id) sendChat(Number(b.dataset.id));
 });
+// PC の左下のボタン: 設定（一時停止の画面を開く。Esc と同じ）とチャット（Enter と同じ）
+document.getElementById("pc-settings").onclick = (e) => {
+  e.stopPropagation();
+  if (controls.isLocked) controls.unlock(); // マウスの固定を外すと、一時停止の画面が出る
+  else pause();
+};
+document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
 function toggleChat(open = chatEl.hidden) {
   if (open) { toggleGestures(false); renderChat(); }
   chatEl.hidden = !open;
