@@ -68,7 +68,16 @@ for (;;) {
 
 // --obs-only: 観察記録だけ更新して終わる（地図・標高の取り直しは数分かかるため）
 if (process.argv.includes("--obs-only")) {
-  await writeFile(new URL("observations.json", OUT), JSON.stringify({ fetched: new Date().toISOString(), bbox, observations: obs }));
+  // 記録の中身が前と同じなら書き換えない（取得した日時だけ変わって、自動更新が毎日コミットしないように）
+  const file = new URL("observations.json", OUT);
+  if (existsSync(file)) {
+    const old = JSON.parse(await readFile(file, "utf8"));
+    if (JSON.stringify(old.observations) === JSON.stringify(obs)) {
+      console.log("observations.json: 変更なし");
+      process.exit(0);
+    }
+  }
+  await writeFile(file, JSON.stringify({ fetched: new Date().toISOString(), bbox, observations: obs }));
   console.log("observations.json を更新しました（--obs-only）");
   process.exit(0);
 }

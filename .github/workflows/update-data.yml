@@ -1,0 +1,35 @@
+# 観察記録（data/observations.json）を毎日取り直す。
+# 記録に変化がない日は、何もコミットしない（scripts/fetch-data.mjs --obs-only が書き換えない）。
+# すぐに更新したいときは、GitHub の Actions タブ → update-data → Run workflow。
+# 60日間リポジトリに変更がないと、GitHub が定期実行を止める。そのときは Actions タブで Enable workflow を押す。
+name: update-data
+
+on:
+  schedule:
+    - cron: "0 20 * * *" # 毎日 日本時間 5:00
+  workflow_dispatch:
+
+concurrency: update-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: node scripts/fetch-data.mjs --obs-only
+      - name: 変更があればコミット
+        run: |
+          if [ -z "$(git status --porcelain data/observations.json)" ]; then
+            echo "記録に変更なし"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/observations.json
+          git commit -m "data: 観察記録の自動更新 $(TZ=Asia/Tokyo date +%F)"
+          git push
