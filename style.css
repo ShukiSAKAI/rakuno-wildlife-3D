@@ -381,6 +381,8 @@ kbd { font-family: inherit; border-color: #aeb8b0; }
 .env-row { gap: 6px; }
 .env-row button { border: 1px solid #9fb2a5; border-radius: 3px; background: #fff; padding: 5px 10px; font-size: 13px; color: var(--ink); }
 .env-row button:hover { border-color: var(--pasture); }
+#bgm-choice { max-width: 100%; min-height: 38px; border: 1px solid #9fb2a5; border-radius: 4px;
+  background: #fff; padding: 5px 8px; color: var(--ink); font: inherit; }
 .env-row button.on { border-color: var(--pasture); background: var(--pasture); color: #fff; }
 .env-row button.on::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.15em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; }
 .avoid-row button.on { border-color: #a23f41; background: #a23f41; }

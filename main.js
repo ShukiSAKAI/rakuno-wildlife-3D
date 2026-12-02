@@ -3,7 +3,7 @@ import { PointerLockControls } from "three/addons/controls/PointerLockControls.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
-import { createBgm } from "./bgm.js";
+import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
@@ -672,6 +672,15 @@ controls.maxPolarAngle = Math.PI - 0.15;
 const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 const bgm = createBgm();
+const bgmChoice = document.getElementById("bgm-choice");
+for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
+try {
+  const saved = localStorage.getItem("rakuno-bgm-choice");
+  if (Object.hasOwn(BGM_TITLES, saved)) bgmChoice.value = saved;
+} catch {}
+bgmChoice.addEventListener("change", () => {
+  try { localStorage.setItem("rakuno-bgm-choice", bgmChoice.value); } catch {}
+});
 let touchPlaying = false;
 let viewMode = 0, lastGroundView = 0, zoom = 1;
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
@@ -1334,7 +1343,7 @@ const quick = createQuickWheel({
 document.addEventListener("mousemove", (e) => { if (quick.open) quick.move(e.movementX, e.movementY); });
 addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
-  if (e.target.closest?.("input, textarea")) return; // 名前の入力中は操作にしない
+  if (e.target.closest?.("input, textarea, select")) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
@@ -1923,7 +1932,7 @@ function tick() {
 
   const now = performance.now();
   if (now - lastHud > 250) {
-    bgm.update(env.season, env.weather, env.hour, !!riding, quests.offeringQuest);
+    bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
     updateHud(); updatePhotos(); lastHud = now;
     // 牛に乗る・降りるの案内
     const npc = !riding && quests.nearby(player.x, player.z);

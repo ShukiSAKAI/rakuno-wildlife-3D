@@ -1,44 +1,64 @@
 import { getAudio } from "./sounds.js";
 
+export const BGM_TITLES = {
+  weekend: "陽気な週末",
+  birds: "小鳥たちの遊び時間",
+  chicks: "ひよこの冒険",
+  summer: "2つの世界、2つの夏",
+  scenery: "遠くの景色",
+  memories: "何年経っても",
+  sea: "母なる海へ",
+  quiet: "静かな夜長に",
+  cooking: "るんるんしたごしらえ",
+  adventure: "きみだけのぼうけん",
+  rain: "秋雨と共に",
+  fog: "霧雨の森",
+  snow: "Snowflake Chocolates",
+  seaside: "Calming seaside",
+};
+
 const TRACKS = {
+  walk: ["weekend", "birds", "chicks", "summer", "scenery", "memories", "adventure", "seaside"],
   spring: ["weekend", "birds"],
   summer: ["chicks", "summer"],
   autumn: ["scenery", "memories"],
   winter: ["sea", "quiet"],
-  riding: ["cooking", "adventure", "chicks"],
   rain: ["rain", "seaside", "fog"],
   snow: ["snow", "sea", "quiet"],
   fog: ["fog", "rain", "seaside"],
   night: ["quiet", "sea", "seaside"],
 };
 const FADE = 0.65;
+const LOOKAHEAD = 8;
 const PUBLISHED_ORIGIN = "https://shukisakai.github.io";
 const PUBLISHED_PLAYBACK = "https://rakuno-campus-bgm.parus-exuvia.workers.dev/playback.json";
 
-function prepareLoop(buffer) {
+function prepareTrack(buffer, loop) {
   const rate = buffer.sampleRate;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
   let start = 0, end = buffer.length;
   const audible = (i) => channels.some((samples) => Math.abs(samples[i]) > 0.002);
   while (start < end && !audible(start)) start++;
   while (end > start && !audible(end - 1)) end--;
-  const fade = Math.floor(Math.min(2.5 * rate, (end - start) / 4));
-  if (fade < 1) return { start: 0, loopStart: 0, end: buffer.duration };
-  for (const samples of channels) {
-    for (let i = 0; i < fade; i++) {
-      const blend = (i + 1) / fade;
-      const tail = end - fade + i;
-      samples[tail] = samples[tail] * (1 - blend) + samples[start + i] * blend;
+  if (start === end) return { start: 0, loopStart: 0, end: buffer.duration };
+  const fade = loop ? Math.floor(Math.min(2.5 * rate, (end - start) / 4)) : 0;
+  if (fade) {
+    for (const samples of channels) {
+      for (let i = 0; i < fade; i++) {
+        const blend = (i + 1) / fade;
+        const tail = end - fade + i;
+        samples[tail] = samples[tail] * (1 - blend) + samples[start + i] * blend;
+      }
     }
   }
   return { start: start / rate, loopStart: (start + fade) / rate, end: end / rate };
 }
 
 export function createBgm() {
-  const selected = new Map();
+  const queues = new Map();
   const unavailable = new Set();
   let ctx, volume, current, requested, ducked = false;
-  let retryAt = 0, playback;
+  let retryAt = 0, playback, unconfigured = false;
 
   async function loadPlayback() {
     const configUrl = location.origin === PUBLISHED_ORIGIN
@@ -56,38 +76,52 @@ export function createBgm() {
   }
 
   function pick(scene) {
-    if (selected.has(scene)) return selected.get(scene);
+    let queue = queues.get(scene)?.filter((track) => !unavailable.has(track));
     const key = `rakuno-bgm-last-${scene}`;
-    let previous;
-    try { previous = localStorage.getItem(key); } catch {}
-    const choices = TRACKS[scene].filter((track) => track !== previous);
-    const track = choices[Math.floor(Math.random() * choices.length)];
-    selected.set(scene, track);
-    try { localStorage.setItem(key, track); } catch {}
+    if (!queue?.length) {
+      let previous;
+      try { previous = localStorage.getItem(key); } catch {}
+      queue = TRACKS[scene].filter((track) => !unavailable.has(track));
+      for (let i = queue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [queue[i], queue[j]] = [queue[j], queue[i]];
+      }
+      if (queue.length > 1 && queue[0] === (current?.track ?? previous)) queue.push(queue.shift());
+    }
+    const track = queue.shift();
+    queues.set(scene, queue);
     return track;
   }
 
-  async function switchTrack(track) {
+  async function switchTrack(request) {
+    const { track, scene, after } = request;
     try {
       const config = await (playback ??= loadPlayback().catch((error) => { playback = null; throw error; }));
-      if (!config || requested !== track) return;
+      if (!config) { unconfigured = true; return; }
+      if (requested !== request) return;
       const response = await fetch(new URL(`${track}.bgm.enc`, config.base));
       if (response.status === 404) {
         unavailable.add(track);
+        if (requested === request) requested = null;
         return;
       }
       if (!response.ok) throw new Error(`BGM: ${response.status}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
       const audio = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, config.key, bytes.subarray(12));
       const buffer = await ctx.decodeAudioData(audio);
-      if (requested !== track || current?.track === track) return;
-      const loop = prepareLoop(buffer);
+      if (requested !== request) return;
+      const loop = !scene;
+      const range = prepareTrack(buffer, loop);
       const now = ctx.currentTime;
-      let start = now;
-      if (current) {
-        const old = current;
-        const level = Math.min(1, Math.max(0, (now - old.start) / FADE));
-        start = level > 0 ? now + FADE : Math.max(now, old.start);
+      let start = after ? Math.max(now, after.end) : now;
+      let old = after ? null : current;
+      if (old?.previous && old.start > now) {
+        old.source.stop(now);
+        old = old.previous;
+      }
+      if (old && now < old.end) {
+        const level = Math.min(1, Math.max(0, (now - old.start) / FADE), (old.end - now) / FADE);
+        start = level > 0 ? Math.min(now + FADE, old.end) : Math.max(now, old.start);
         old.gain.gain.cancelScheduledValues(now);
         old.gain.gain.setValueAtTime(level, now);
         if (level > 0) old.gain.gain.linearRampToValueAtTime(0, start);
@@ -95,18 +129,29 @@ export function createBgm() {
       }
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffer;
-      source.loop = true;
-      source.loopStart = loop.loopStart;
-      source.loopEnd = loop.end;
+      source.loop = loop;
+      source.loopStart = range.loopStart;
+      source.loopEnd = range.end;
+      const end = loop ? Infinity : start + range.end - range.start;
+      const fade = loop ? FADE : Math.min(FADE, (end - start) / 2);
       gain.gain.setValueAtTime(0, now);
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(1, start + FADE);
+      gain.gain.linearRampToValueAtTime(1, start + fade);
+      if (!loop) {
+        gain.gain.setValueAtTime(1, end - fade);
+        gain.gain.linearRampToValueAtTime(0, end);
+      }
       source.connect(gain).connect(volume);
       source.onended = () => { source.disconnect(); gain.disconnect(); };
-      source.start(start, loop.start);
-      current = { track, source, gain, start };
+      source.start(start, range.start);
+      if (!loop) {
+        source.stop(end);
+        try { localStorage.setItem(`rakuno-bgm-last-${scene}`, track); } catch {}
+      }
+      const previous = after && start > now ? { ...after, previous: null } : null;
+      current = { track, source, gain, start, end, request, previous };
     } catch (error) {
-      if (requested === track) { requested = null; retryAt = performance.now() + 15000; }
+      if (requested === request) { requested = null; retryAt = performance.now() + 15000; }
       console.warn("BGM:", error);
     }
   }
@@ -121,18 +166,28 @@ export function createBgm() {
       volume.gain.value = 0.18;
       volume.connect(audio.out);
     },
-    update(season, weather, hour, riding, talking) {
-      if (!ctx) return;
+    update(season, weather, hour, talking, choice) {
+      if (!ctx || unconfigured) return;
       if (ducked !== talking) {
         ducked = talking;
         volume.gain.setTargetAtTime(ducked ? 0.11 : 0.18, ctx.currentTime, 0.14);
       }
       const night = hour >= 20 || hour < 5;
-      const scene = riding ? "riding" : ["rain", "snow", "fog"].includes(weather) ? weather : night ? "night" : season;
-      const track = pick(Object.hasOwn(TRACKS, scene) ? scene : "spring");
-      if (track === requested || unavailable.has(track) || performance.now() < retryAt) return;
-      requested = track;
-      if (track !== current?.track) void switchTrack(track);
+      const scene = ["rain", "snow", "fog"].includes(weather) ? weather : night ? "night" : season;
+      const auto = !Object.hasOwn(BGM_TITLES, choice);
+      const playlist = auto ? (Object.hasOwn(TRACKS, scene) ? scene : "walk") : null;
+      const mode = auto ? playlist : choice;
+      if (performance.now() < retryAt) return;
+      if (requested?.mode !== mode && current?.request.mode === mode && ctx.currentTime < current.end) {
+        requested = current.request;
+      }
+      const sameMode = requested?.mode === mode;
+      const advance = auto && sameMode && current?.request === requested && current.end - ctx.currentTime <= LOOKAHEAD;
+      if (sameMode && !advance) return;
+      const track = auto ? pick(playlist) : choice;
+      if (!track || unavailable.has(track)) return;
+      requested = { track, scene: playlist, mode, after: advance ? current : null };
+      void switchTrack(requested);
     },
   };
 }
