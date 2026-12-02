@@ -37,7 +37,17 @@ export function createMinimap(ctx) {
       mg.beginPath(); mg.arc(a, b, Math.max(6, (t.r / MINI_RANGE) * 100), 0, Math.PI * 2); mg.fill(); mg.stroke();
     }
     for (const [nx, nz, m] of quests().npcPositions()) {
-      const a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
+      let a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
+      if (m === "?") {
+        // 報告しに行く人: 緑の脈打つ輪。ミニマップの外なら、ふちに寄せて方向を示す
+        const da = a - 100, db = b - 100, d = Math.hypot(da, db);
+        if (d > 86) { a = 100 + da * 86 / d; b = 100 + db * 86 / d; }
+        const pulse = 9 + Math.sin(performance.now() / 180) * 2;
+        mg.strokeStyle = "#2f9e3a"; mg.lineWidth = 3; mg.fillStyle = "rgba(139,227,91,.45)";
+        mg.beginPath(); mg.arc(a, b, pulse, 0, Math.PI * 2); mg.fill(); mg.stroke();
+        mg.fillStyle = "#1d5e23"; mg.font = "bold 13px sans-serif"; mg.textAlign = "center"; mg.fillText("報告", a, b - pulse - 3); mg.textAlign = "start";
+        continue;
+      }
       if (Math.hypot(a - 100, b - 100) > 94) continue;
       mg.fillStyle = "#b8740a"; mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill();
       if (m) { mg.fillStyle = "#3a2500"; mg.font = "bold 12px sans-serif"; mg.textAlign = "center"; mg.fillText(m === "!" ? "！" : "？", a, b - 7); mg.textAlign = "start"; }

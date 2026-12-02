@@ -140,6 +140,13 @@ export function createBigMap(opts) {
     map.addLayer({ id: "targets-fill", type: "fill", source: "targets", paint: { "fill-color": "rgba(255,210,60,.3)" } });
     map.addLayer({ id: "targets-line", type: "line", source: "targets", paint: { "line-color": "rgba(255,190,0,.95)", "line-width": 2 } });
     map.addLayer({ id: "species", type: "circle", source: "species", paint: { "circle-color": "#2e9b4f", "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    // 報告しに行く人（見つけたあと）: 緑の大きな輪と「報告」の文字
+    map.addLayer({ id: "npc-report", type: "circle", source: "npcs", filter: ["==", ["get", "m"], "？"], paint: { "circle-color": "rgba(139,227,91,.45)", "circle-radius": 16, "circle-stroke-color": "#2f9e3a", "circle-stroke-width": 3 } });
+    map.addLayer({
+      id: "npc-report-label", type: "symbol", source: "npcs", filter: ["==", ["get", "m"], "？"],
+      layout: { "text-field": "報告", "text-font": ["Open Sans Bold"], "text-size": 14, "text-offset": [0, 1.9], "text-allow-overlap": true },
+      paint: { "text-color": "#1d5e23", "text-halo-color": "#fff", "text-halo-width": 2 },
+    });
     map.addLayer({ id: "npcs", type: "circle", source: "npcs", paint: { "circle-color": "#b8740a", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
     map.addLayer({
       id: "npc-mark", type: "symbol", source: "npcs", filter: ["!=", ["get", "m"], ""],

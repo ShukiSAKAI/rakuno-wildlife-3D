@@ -944,3 +944,36 @@ i.sci { font-size: 1.05em; }
 #journal .j-teamspot { margin: 4px 0; padding: 4px 8px; border-radius: 6px; background: #fff3d6; color: #6b4a00; font-size: 12px; font-weight: 700;
   display: flex; align-items: center; gap: 4px; }
 #journal .j-teamspot .ic { width: 14px; height: 14px; flex: none; }
+
+/* ---------- 文章がはみ出さない・重ならない ---------- */
+#hint, #toast { white-space: normal; max-width: min(460px, calc(100vw - 32px)); width: max-content; text-align: center; line-height: 1.5; border-radius: 12px; }
+body.touch #toast { top: calc(64px + env(safe-area-inset-top)); font-size: 14px; }
+body.touch #hint { max-width: min(420px, calc(100vw - 220px)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+@media (max-width: 520px) { body.touch #hint { max-width: calc(100vw - 24px); bottom: calc(196px + env(safe-area-inset-bottom)); } }
+
+/* ---------- チュートリアル: 小さく、上に寄せる。たためる ---------- */
+body.touch #tutorial { top: calc(56px + env(safe-area-inset-top)); bottom: auto; width: min(320px, calc(100vw - 24px)); padding: 8px 10px 8px; }
+body.touch #tutorial .tu-text { font-size: 13px; line-height: 1.55; margin: 4px 0 6px; }
+body.touch #tutorial .tu-buttons button { padding: 6px 12px; font-size: 13px; }
+#tutorial .tu-head { cursor: pointer; }
+#tutorial .tu-fold { margin-left: auto; border: 0; background: transparent; color: var(--ink-soft); font-size: 12px; padding: 2px 4px; cursor: pointer; }
+#tutorial.folded .tu-text, #tutorial.folded .tu-buttons, #tutorial.folded .tu-keys { display: none; }
+#tutorial.folded { padding-top: 6px; padding-bottom: 6px; }
+
+/* ---------- 画面の端の矢印（グループの人・報告先） ---------- */
+#edge-arrows { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.edge-arrow { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 2px; }
+.edge-arrow svg { width: 26px; height: 26px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.edge-arrow span { font-size: 11px; font-weight: 700; color: #fff; padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
+.edge-arrow.left { flex-direction: row-reverse; }
+.edge-arrow.left span { transform: translateX(0); }
+.edge-arrow.team svg path { fill: #1f6fd1; stroke: #fff; stroke-width: 1.4; }
+.edge-arrow.team span { background: rgba(31, 111, 209, .85); }
+.edge-arrow.report svg { width: 34px; height: 34px; animation: edge-pulse 1s ease-in-out infinite alternate; }
+.edge-arrow.report svg path { fill: #5fcf3a; stroke: #fff; stroke-width: 1.4; }
+.edge-arrow.report span { background: rgba(35, 120, 45, .92); font-size: 12px; }
+@keyframes edge-pulse { from { opacity: .7; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .edge-arrow.report svg { animation: none; } }
+
+/* グループの人のクエスト（本人と同じ内容のカード） */
+.j-teamcard { border-left: 4px solid #1f6fd1; }

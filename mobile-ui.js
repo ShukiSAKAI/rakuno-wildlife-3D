@@ -25,6 +25,7 @@ if (TOUCH) {
   // ブラウザは2本目の指では「クリック」を出さないので、指が触れたときにボタンを押したことにする
   document.addEventListener("pointerdown", (e) => {
     if (e.isPrimary || e.pointerType !== "touch") return;
+    if (e.target.closest?.("#hint")) return; // 緑の案内は、押した瞬間に main.js が反応する
     const b = e.target.closest?.("button, .fb-card, [role=tab]");
     if (!b || b.disabled || b.closest("#stick")) return;
     e.preventDefault();

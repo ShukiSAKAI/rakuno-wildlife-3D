@@ -108,7 +108,7 @@ export function createTutorial(api) {
   el.hidden = true;
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "操作の練習");
-  el.innerHTML = `<div class="tu-head"><span class="tu-count"></span><b class="tu-title"></b></div>
+  el.innerHTML = `<div class="tu-head"><span class="tu-count"></span><b class="tu-title"></b><button type="button" class="tu-fold" aria-label="たたむ・ひらく"></button></div>
     <p class="tu-text"></p>
     <div class="tu-buttons"><button type="button" class="tu-skip">とばす</button><button type="button" class="tu-next">次へ</button></div>
     <p class="tu-keys">${T ? "" : "<kbd>X</kbd> とばす　<kbd>Z</kbd> 次へ"}</p>`;
@@ -146,6 +146,10 @@ export function createTutorial(api) {
     setTimeout(() => { if (cleared && steps[i] === s) next(); }, 900);
   }
 
+  // 窓をたたむ（タイトルだけの細い帯にする）。たたんでいても、やってみれば次へ進む
+  const setFold = (on) => { el.classList.toggle("folded", on); $(".tu-fold").textContent = on ? "ひらく" : "たたむ"; };
+  setFold(false);
+  $(".tu-head").onclick = (e) => { e.stopPropagation(); setFold(!el.classList.contains("folded")); };
   $(".tu-next").onclick = next;
   $(".tu-skip").onclick = finish;
   // PC: マウスが固定されているとボタンを押せないので、キーでも進められるようにする

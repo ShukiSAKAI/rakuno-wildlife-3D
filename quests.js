@@ -12,6 +12,7 @@ const MAX_CANDS = 40;      // 1人が頼む生き物の候補の数（多すぎ�
 // レベル 0〜1: 場所・季節のヒントあり、8m まで近づけば観察できる
 // レベルが上がるほど、記録の少ない種になり、季節 → 場所の順にヒントが消え、近づく距離が短く、地図の円が大きくなる
 const observeDist = (lv) => Math.max(3, 8 - Math.floor(lv / 2));
+const BEAM_GEO = new THREE.CylinderGeometry(0.6, 0.6, 80, 12, 1, true).translate(0, 42, 0);
 const hintRadius = (lv) => 30 + Math.min(lv, 8) * 6;
 const stars = (lv) => Math.min(5, 1 + Math.floor(lv / 2));
 const NEAR_HINT = 20;      // ここまで近づいたら「このあたりにいるかも」と知らせる (m)
@@ -101,6 +102,11 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     mesh.add(labelSprite(def.name, def.unlockAfter ? "rgba(110,40,140,.9)" : "rgba(120,70,10,.85)"));
     const marks = { "!": markSprite("！", "#ffd23a"), "?": markSprite("？", "#9be36b") };
     for (const m of Object.values(marks)) { m.visible = false; mesh.add(m); }
+    // 見つけたあと、報告しに行く人の上に立つ緑の光の柱（遠くからでも見える）
+    const beam = new THREE.Mesh(BEAM_GEO, new THREE.MeshBasicMaterial({ color: 0x8be35b, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    beam.visible = false;
+    mesh.add(beam);
+    marks.beam = beam;
     scene.add(mesh);
     mesh.traverse((o) => { o.userData.npcIndex = i; });
     return { def, cands: [], blocked: false, mesh, marks, where: home?.name || "キャンパス", yaw: (i * 2.4) % (Math.PI * 2), greeted: false };
@@ -282,7 +288,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   // 自分が受けているクエスト（グループの人に知らせる）
   let lastShared = "";
   function shareActive() {
-    const list = npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name }));
+    const list = npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name, lv: level(n), h: !!st(n).hint }));
     const key = JSON.stringify(list);
     if (key !== lastShared) { lastShared = key; ui.questsChanged?.(list); }
   }
@@ -319,8 +325,14 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       ${(() => {
         const team = ui.teamQuests?.() || [];
         if (!team.length) return "";
-        return `<h3>グループの人のクエスト（見つけたら近くで観察すると、場所を知らせられます）</h3><ul class="j-team">${team.map((t) =>
-          `<li><b>${esc(t.name)}</b>：${t.list.map((q) => `${esc(q.n)}<small>（${esc(q.r)}の依頼）</small>`).join("、")}</li>`).join("")}</ul>`;
+        return `<h3>グループの人のクエスト（見つけたら近くで観察すると、場所を知らせられます。完了できるのは受けた人だけ）</h3>${team.map((t) => t.list.map((tq) => {
+          const q = quest(tq.n), giver = npcs.find((n) => n.def.name === tq.r);
+          if (!q) return `<p class="j-team"><b>${esc(withSan(t.name))}</b>：${esc(tq.n)}<small>（${esc(tq.r)}の依頼）</small></p>`;
+          return `<div class="j-card j-teamcard"><img ${photoAttrs(q.sample.photo, "120px")} alt="" /><div>
+            <b>${icon("online")} ${esc(q.name)}</b><i class="sci">${esc(q.sci || "")}</i>
+            <p>${esc(withSan(t.name))}が受けたクエスト／依頼：${esc(tq.r)}${giver ? `（「${esc(giver.where)}」のそば）` : ""}</p>
+            ${starRow(tq.lv || 0)}<ul>${hints(q, !!tq.h, tq.lv || 0)}</ul></div></div>`;
+        }).join("")).join("")}`;
       })()}
       <h3>話しかけるとクエストをくれる人（${waiting.length}人）</h3>
       <ul class="j-npcs">${waiting.map((n) => `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
@@ -539,7 +551,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
 
   function markFound(n, q) {
     st(n).found = true; persist();
-    ui.showToast(`${q.name}を見つけた！${callName(n)}に報告しよう`, 3500);
+    ui.showToast(`${q.name}を見つけた！${callName(n)}に報告しよう（緑の光の柱と、画面の端の緑の矢印の先にいます）`, 4500);
     renderLog();
   }
   function rebuild() {
@@ -642,7 +654,14 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       const hintAreas = npcs.filter((n) => unlocked(n) && state(n) === "active" && st(n).hint).map((n) => ({ x: current(n).cx, z: current(n).cz, r: hintRadius(level(n)) }));
       // グループの人が見つけた場所（自分がまだ見つけていないクエストだけ）
       const spots = npcs.filter((n) => unlocked(n) && state(n) === "active" && teamSpots.has(current(n).name)).map((n) => ({ ...teamSpots.get(current(n).name), r: 10 }));
-      return [...hintAreas, ...spots];
+      // グループの人が地図のヒントを使ったクエストも、同じ円を出す
+      const teamAreas = (ui.teamQuests?.() || []).flatMap((t) => t.list.filter((tq) => tq.h).map((tq) => [quest(tq.n), tq.lv || 0]))
+        .filter(([q]) => q).map(([q, lv]) => ({ x: q.cx, z: q.cz, r: hintRadius(lv) }));
+      return [...hintAreas, ...spots, ...teamAreas];
+    },
+    // 見つけたあと、報告しに行く人（画面の端の緑の矢印・地図の緑の輪）
+    reportTargets() {
+      return npcs.filter((n) => unlocked(n) && state(n) === "found").map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z, name: callName(n) }));
     },
     npcPositions() {
       return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, s === "found" ? "?" : s === "none" ? "!" : ""]; });
@@ -661,7 +680,10 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture("wave"); ui.showBubble(n.mesh, s === "found" ? "見つかった？" : "おーい！"); }
         if (d > 14) n.greeted = false;
         const mark = s === "found" ? "?" : s === "none" ? "!" : null;
+        n.marks.beam.visible = s === "found";
+        if (s === "found") n.marks.beam.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
         for (const [k, m] of Object.entries(n.marks)) {
+          if (k === "beam") continue;
           m.visible = k === mark && talking !== n;
           m.position.y = 3.55 + Math.sin(t * 3) * 0.08;
         }

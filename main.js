@@ -1452,7 +1452,7 @@ addEventListener("wheel", (e) => {
     return;
   }
   if (e.deltaY < 0 && zoom <= ZOOM_MIN + 0.001 && viewMode === 1) { setView(0); wheelSwitchAt = now; return; }
-  zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
+  zoom = Math.max(ZOOM_MIN, Math.min(zoomMax(), zoom * (e.deltaY > 0 ? 1.15 : 0.87)));
 }, { passive: true });
 
 // 画面下の短い知らせ
@@ -1485,7 +1485,7 @@ const AUTO_LABELS = ["play", "walk", "run"];
 function setAutoMove(n, toast = true) {
   autoMove = n;
   const b = document.getElementById("t-auto"), stop = document.getElementById("t-stop");
-  if (b) { b.innerHTML = icon(AUTO_LABELS[autoMove]); b.classList.toggle("on", autoMove > 0); }
+  if (b) { setHTML(b, icon(AUTO_LABELS[autoMove])); b.dataset.stop = ""; b.classList.toggle("on", autoMove > 0); }
   if (stop) stop.hidden = autoMove === 0;
   const ride = document.getElementById("t-ride");
   if (ride) ride.hidden = autoMove > 0; // 自動で進んでいる間は、乗るの場所に「止まる」を出す（乗り降りは緑の案内をタップ）
@@ -1513,6 +1513,14 @@ function goHome() {
 const ptrs = new Map(); // 画面（3D の部分）に触れている指
 let pinch = null;       // { d0: 始めの指の間隔, z0: 始めの距離の倍率 }
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
+// 3人称では、上空まで引ける（距離 5m × 40 = 200m）。引くほど高い所から見下ろす
+const ZOOM_SKY = 40;
+const zoomMax = () => (viewMode === 1 ? ZOOM_SKY : ZOOM_MAX);
+// カメラの高さ（3人称・引き）: 近くでは頭の後ろ上、引くほど真上に近づく
+function camLift(v, full) {
+  const sky = viewMode === 1 ? Math.min(1, Math.max(0, (zoom - 1.5) / 10)) : 0;
+  return v.lift * zoom + full * 1.1 * sky * sky * (3 - 2 * sky);
+}
 function pinchDistance() {
   const [a, b] = [...ptrs.values()];
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -1530,7 +1538,7 @@ function applyPinch() {
   }
   const z = pinch.z0 * ratio;
   if (z < ZOOM_MIN * 0.8) { setView(0); pinch = { d0: d, z0: ZOOM_MIN }; return; } // 寄りきったら1人称へ
-  zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  zoom = Math.max(ZOOM_MIN, Math.min(zoomMax(), z));
 }
 if (TOUCH) {
   const stickEl = document.getElementById("stick");
@@ -1605,7 +1613,7 @@ if (TOUCH) {
   document.getElementById("t-ride").onclick = interact;
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
-  document.getElementById("t-auto").onclick = cycleAutoMove;
+  document.getElementById("t-auto").onclick = (e) => { if (e.currentTarget.dataset.stop) setAutoMove(0); else cycleAutoMove(); };
   document.getElementById("t-tour").onclick = toggleTour;
   gestureBtn.onclick = () => toggleGestures();
   document.getElementById("t-chat").onclick = () => toggleChat();
@@ -1908,6 +1916,49 @@ function updateLabels() {
     s.material.opacity = a;
   }
 }
+// ---- 画面の端の矢印: グループの人（青）と、報告しに行く依頼者（緑）の方向 ----
+const edgeEl = document.createElement("div");
+edgeEl.id = "edge-arrows";
+document.body.append(edgeEl);
+const edgeItems = new Map();
+const edgeV = new THREE.Vector3();
+function updateEdgeArrows() {
+  const list = [];
+  if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
+  for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
+  const keep = new Set();
+  const W = innerWidth, H = innerHeight, m = 34;
+  for (const t of list) {
+    const dist = Math.hypot(t.x - player.x, t.z - player.z);
+    edgeV.set(t.x, heightAt(t.x, t.z) + 1.6, t.z).project(camera);
+    const behind = edgeV.z > 1;
+    let nx = edgeV.x, ny = edgeV.y;
+    if (!behind && Math.abs(nx) < 0.92 && Math.abs(ny) < 0.88) continue; // 画面に見えている
+    if (behind) { nx = -nx; ny = -ny; if (Math.hypot(nx, ny) < 0.01) ny = -1; }
+    const k = 1 / Math.max(Math.abs(nx) / ((W / 2 - m) / (W / 2)), Math.abs(ny) / ((H / 2 - m) / (H / 2)));
+    const sx = W / 2 + nx * k * W / 2, sy = H / 2 - ny * k * H / 2;
+    const ang = Math.atan2(-ny * H, nx * W);
+    let e = edgeItems.get(t.key);
+    if (!e) {
+      e = document.createElement("div");
+      e.className = `edge-arrow ${t.kind}`;
+      e.innerHTML = '<svg viewBox="0 0 20 20"><path d="M3 4l14 6l-14 6l4-6z"/></svg><span></span>';
+      edgeEl.append(e); edgeItems.set(t.key, e);
+    }
+    keep.add(t.key);
+    e.firstChild.style.transform = `rotate(${ang}rad)`;
+    const text = `${t.label} ${dist < 1000 ? Math.round(dist) + "m" : (dist / 1000).toFixed(1) + "km"}`;
+    if (e.lastChild.textContent !== text) e.lastChild.textContent = text;
+    // 右半分では、名前を矢印の左に出す（画面の外にはみ出さないように）
+    const right = sx > W / 2;
+    e.classList.toggle("left", right);
+    const w = e.offsetWidth, ax = e.firstChild.offsetWidth / 2;
+    const x0 = Math.max(4, Math.min(W - w - 4, right ? sx - w + ax : sx - ax));
+    const y0 = Math.max(64, Math.min(H - 70, sy - ax)); // 上のメニューや下のボタンに重ならないように
+    e.style.transform = `translate(${x0}px, ${y0}px)`;
+  }
+  for (const [k, e] of edgeItems) if (!keep.has(k)) { e.remove(); edgeItems.delete(k); }
+}
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
@@ -2064,15 +2115,16 @@ function tick() {
       camDir.copy(flyCamDir);
     } else flyCamDir.copy(camDir);
     // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
-    const full = v.dist * zoom;
+    const full = v.dist * zoom, lift = camLift(v, full);
+    const step = full > 40 ? 2 : 0.5;
     let d = 0.5;
-    for (; d <= full; d += 0.5) {
+    for (; d <= full; d += step) {
       const k = d / full;
-      if (insideBuilding3D(camTarget.x - camDir.x * d, camTarget.y - camDir.y * d + v.lift * zoom * k, camTarget.z - camDir.z * d)) break;
+      if (insideBuilding3D(camTarget.x - camDir.x * d, camTarget.y - camDir.y * d + lift * k, camTarget.z - camDir.z * d)) break;
     }
     d = Math.max(0.8, Math.min(full, d - 0.6));
     camera.position.copy(camTarget).addScaledVector(camDir, -d);
-    camera.position.y += v.lift * zoom * (d / full);
+    camera.position.y += lift * (d / full);
     camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.5);
     camera.lookAt(camTarget);
   }
@@ -2085,6 +2137,15 @@ function tick() {
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
+    if (TOUCH) {
+      // 自動で進んでいる間: 乗り降り・話しかけるができるときは「乗る」を出し、「止まる」は自動で進むボタンに移す
+      const can = !!(riding || near || npc);
+      rideBtn.hidden = autoMove > 0 && !can;
+      document.getElementById("t-stop").hidden = autoMove === 0 || can;
+      const autoBtn = document.getElementById("t-auto");
+      setHTML(autoBtn, icon(autoMove > 0 && can ? "stop" : AUTO_LABELS[autoMove]));
+      autoBtn.dataset.stop = autoMove > 0 && can ? "1" : "";
+    }
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(withSan(npc.name))}に話しかける` : riding
@@ -2098,6 +2159,7 @@ function tick() {
   if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
   updateLabels();
   updateBeacons();
+  updateEdgeArrows();
   veg.update(player.x, player.z);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
@@ -2129,7 +2191,9 @@ document.getElementById("loading").textContent =
   `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
 // 操作の練習（チュートリアル）
 // ---- 下の緑の案内（「〇〇に乗る」「降りる」「話しかける」）: タップすると、そのとおりにする ----
-hintEl.addEventListener("click", (e) => { e.stopPropagation(); if (hintEl.textContent) interact(); });
+// 緑の案内: 動いている間は文が変わる（高さなど）ので、押した瞬間に反応させる
+hintEl.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); if (hintEl.textContent) interact(); });
+hintEl.addEventListener("click", (e) => e.stopPropagation());
 
 // ---- 開いた一覧は、関係ない所をタップ（クリック）すると閉じる ----
 // el: 一覧、open(): 開いているか、close(): 閉じる、keep: 押しても閉じない所（開け閉めのボタンなど）
