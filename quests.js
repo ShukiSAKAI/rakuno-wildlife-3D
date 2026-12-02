@@ -65,7 +65,8 @@ const callName = (n) => (n.def.name.endsWith("先生") ? n.def.name.split(" ")[0
 // config: data/quests.json の中身。obs: 観察記録（x, z, name, sci, iconic, photo, photoCredit, date, grade）
 // buildings: 学内の名前のある建物（name, cx, cz, minX, maxX, minZ, maxZ）
 // isFree(x, z): 人が立てる場所か。occupied: すでに何かがいる場所 [[x, z], ...]（牛など）
-// inSeason(o, season): 記録がその季節のものか。ui: { showToast, showBubble, openPanel, closePanel, showDetail, groupName, showOnMap }
+// inSeason(o, season): 記録がその季節のものか。ui: { showToast, showBubble, openPanel, closePanel, showDetail, groupName, showOnMap,
+//   questsChanged(list)（受けているクエストが変わった。グループに知らせる）, teamQuests() → [{ id, name, list: [{ n, r }] }], sendFound(生き物, x, z) }
 export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false }) {
   const MAX_ACTIVE = config.maxActive || 5;
   const exclude = new Set(config.exclude || []);
@@ -275,7 +276,20 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     ui.closePanel();
     renderLog();
   }
+  // ---- グループで一緒にクエスト ----
+  // 自分が受けているクエスト（グループの人に知らせる）
+  let lastShared = "";
+  function shareActive() {
+    const list = npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name }));
+    const key = JSON.stringify(list);
+    if (key !== lastShared) { lastShared = key; ui.questsChanged?.(list); }
+  }
+  // グループの人が見つけた場所: { 生き物の名前: { x, z, by } }（地図に印を出す。完了するには、本人がそこへ行って観察する）
+  const teamSpots = new Map();
+  // 仲間のクエストを手伝った（見つけた場所を知らせた）生き物。同じものを何度も知らせない
+  const helped = new Set();
   function renderLog() {
+    shareActive();
     logEl.innerHTML = `<div class="ql-buttons"><button type="button" id="journal-btn">${icon("quest")} クエスト ${activeCount()}/${MAX_ACTIVE}<kbd>J</kbd></button><button type="button" id="book-btn">${icon("book")} 野帳を開く<kbd>K</kbd></button></div>` + npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).map((n) => {
       const q = current(n), found = state(n) === "found";
       return `<div class="${found ? "found" : ""}">${found ? icon("check") : icon("search")} ${esc(q.name)}${found ? `を見つけた！${esc(callName(n))}に報告しよう` : `を探す（${esc(callName(n))}）`}</div>`;
@@ -297,8 +311,15 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         return `<div class="j-card ${found ? "found" : ""}"><img ${photoAttrs(q.sample.photo, "120px")} alt="" /><div>
           <b>${found ? icon("check") : icon("search")} ${esc(q.name)}</b><i class="sci">${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
+          ${!found && teamSpots.has(q.name) ? `<p class="j-teamspot">${icon("online")} ${esc(teamSpots.get(q.name).by)}さんが見つけてくれた場所が、地図に黄色い小さな円で出ています。そこへ行って、近くで観察しよう</p>` : ""}
           ${found ? "" : `${starRow(level(n))}<ul>${hints(q, st(n).hint, level(n))}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
+      ${(() => {
+        const team = ui.teamQuests?.() || [];
+        if (!team.length) return "";
+        return `<h3>グループの人のクエスト（見つけたら近くで観察すると、場所を知らせられます）</h3><ul class="j-team">${team.map((t) =>
+          `<li><b>${esc(t.name)}</b>：${t.list.map((q) => `${esc(q.n)}<small>（${esc(q.r)}の依頼）</small>`).join("、")}</li>`).join("")}</ul>`;
+      })()}
       <h3>話しかけるとクエストをくれる人（${waiting.length}人）</h3>
       <ul class="j-npcs">${waiting.map((n) => `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
       ${rare.map((n) => `<p class="j-rare">${icon("star")} ひみつの人：クエストをあと${n.def.unlockAfter - total}こ報告すると、だれかが現れるかも…</p>`).join("")}
@@ -543,6 +564,15 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       return best && { name: best.def.name, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    // グループの人が、自分の探している生き物を見つけた（受けた本人がそこへ行って観察すると完了）
+    teamFound(name, x, z, by) {
+      const n = npcs.find((n) => unlocked(n) && state(n) === "active" && current(n).name === name);
+      if (!n) return;
+      teamSpots.set(name, { x, z, by });
+      ui.showToast(`${by}さんが${name}を見つけてくれた！地図の黄色い小さな円の場所へ行って、近くで観察しよう`, 4500);
+      renderLog();
+      if (!journalEl.hidden) renderJournal();
+    },
     get offeringQuest() { return !el.hidden && offeringQuest; },
     // 画面で人をクリック・タップしたとき（ray: 画面の点からの光線）。人に当たったら話しかける。当たらなければ false
     pick(ray, px, pz) {
@@ -580,11 +610,24 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     close() { close(); closeJournal(); closeBook(); },
     toggleJournal,
     toggleBook,
+    activeCount: () => activeCount(),
+    activeList: () => npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name })),
     // 野帳のバッジの段階（着替えで、着られる服を決めるのに使う）
     badgeLevels: () => Object.fromEntries(Object.entries(badgeLevels()).map(([k, v]) => [k, v.level])),
     badgeName: (track, level) => `${TRACKS.find((t) => t.id === track)?.name || track}の${TIERS[level - 1]?.name || ""}`,
     // 記録の詳細を開いたとき。対象の生き物を近くで観察していれば「見つけた」、遠ければ近づくよう知らせる
     onDetail(o, px, pz) {
+      // 仲間が探している生き物を、近くで観察した → 見つけた場所をグループに知らせる（自分のクエストの進み具合にはならない）
+      const mine = new Set(npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => current(n).name));
+      const team = (ui.teamQuests?.() || []).filter((t) => t.list.some((q) => q.n === o.name));
+      if (team.length && !mine.has(o.name) && Math.hypot(o.x - px, o.z - pz) <= 8) {
+        const key = `${o.name}@${Math.round(o.x)},${Math.round(o.z)}`;
+        if (!helped.has(key)) {
+          helped.add(key);
+          ui.sendFound?.(o.name, o.x, o.z);
+          ui.showToast(`${team.map((t) => t.name).join("・")}さんが探している${o.name}を見つけた！場所を知らせました`, 3500);
+        }
+      }
       for (const n of npcs) {
         const q = current(n);
         if (!q || state(n) !== "active" || o.name !== q.name) continue;
@@ -594,7 +637,10 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       }
     },
     targets() {
-      return npcs.filter((n) => unlocked(n) && state(n) === "active" && st(n).hint).map((n) => ({ x: current(n).cx, z: current(n).cz, r: hintRadius(level(n)) }));
+      const hintAreas = npcs.filter((n) => unlocked(n) && state(n) === "active" && st(n).hint).map((n) => ({ x: current(n).cx, z: current(n).cz, r: hintRadius(level(n)) }));
+      // グループの人が見つけた場所（自分がまだ見つけていないクエストだけ）
+      const spots = npcs.filter((n) => unlocked(n) && state(n) === "active" && teamSpots.has(current(n).name)).map((n) => ({ ...teamSpots.get(current(n).name), r: 10 }));
+      return [...hintAreas, ...spots];
     },
     npcPositions() {
       return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, s === "found" ? "?" : s === "none" ? "!" : ""]; });

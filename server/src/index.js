@@ -34,6 +34,10 @@ function cleanName(s) {
   const t = String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16);
   return t || "ゲスト";
 }
+// クエストの生き物の名前・頼んだ人の名前（文字だけ。40 文字まで）
+const cleanText = (s, n = 40) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n);
+// 受けているクエスト: [{ n: 生き物の名前, r: 頼んだ人 }]（5 つまで）
+const cleanQuests = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map((q) => ({ n: cleanText(q?.n), r: cleanText(q?.r, 20) })).filter((q) => q.n);
 // 見た目: 学類の名前（"junkan"）か、着替えた見た目（"junkan~" に 0〜9・a〜z の9〜12文字。部位が増えても通るように）。それ以外は学類の名前だけにする
 const cleanStyle = (s) => {
   const str = String(s || "");
@@ -91,7 +95,8 @@ export class Room extends DurableObject {
     }
     const members = ms.map(({ a }) => a.id);
     const pins = ms.filter(({ a }) => a.pin).map(({ a }) => ({ id: a.id, ...a.pin }));
-    for (const { ws } of ms) this.sendTo(ws, { t: "grp", members, pins });
+    const quests = ms.filter(({ a }) => a.qs?.length).map(({ a }) => ({ id: a.id, list: a.qs }));
+    for (const { ws } of ms) this.sendTo(ws, { t: "grp", members, pins, quests });
   }
   leaveGroup(ws, a) {
     const g = a.group;
@@ -176,6 +181,17 @@ export class Room extends DurableObject {
       // 目印を置く・消す（x が数でなければ消す）。グループの人にだけ届ける
       a.pin = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10 } : null;
       for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, { t: "pin", id: a.id, ...(a.pin || { x: null, z: null }) });
+    } else if (m.t === "qs") {
+      // 受けているクエストを、グループの人にだけ知らせる（グループの人が手伝えるように）
+      a.qs = cleanQuests(m.list);
+      for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, { t: "qs", id: a.id, list: a.qs });
+    } else if (m.t === "qf") {
+      // グループの人が探している生き物を見つけた場所を、グループの人にだけ知らせる（完了できるのは受けた本人だけ）
+      const n = cleanText(m.n);
+      if (n && Number.isFinite(m.x) && Number.isFinite(m.z)) {
+        const msg = { t: "qf", id: a.id, n, x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10 };
+        for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, msg);
+      }
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
       this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style }, ws);

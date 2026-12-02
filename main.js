@@ -880,7 +880,9 @@ function setBuddyKind(kind) {
   showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : TOUCH ? "（もう1回すばやく押すと呼べます）" : "（ダブルクリックか Q キーで呼べます）"}`);
 }
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
+let buddyCalls = 0; // 相棒を呼んだ回数（チュートリアルで使う）
 function whistle() {
+  buddyCalls++;
   playWhistle();
   if (riding) { showToast("ピューイ！"); return; }
   const d = Math.hypot(buddy.x - player.x, buddy.z - player.z);
@@ -1120,7 +1122,12 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs) },
+  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+    // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
+    // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
+    questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
+    teamQuests: () => { try { return net.teamQuests(); } catch { return []; } },
+    sendFound: (n, x, z) => { try { net.sendFound(n, x, z); } catch { /* まだ net がない */ } } },
 });
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
@@ -1187,6 +1194,7 @@ const net = createNet({
   onInvite: (id, name) => social.showInvite(id, name),
   onDecline: (name) => showToast(`${name}さんは、今回は参加しないそうです`, 2400),
   onGroup: (ids) => social.groupChanged(ids),
+  onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),
   onStatus: (st) => {
@@ -1204,6 +1212,7 @@ onlineChk.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userD
 nameInput.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userData.style); };
 net.setProfile(myName(), avatar.userData.style);
 net.setEnabled(onlineChk.checked);
+net.setQuests(quests.activeList()); // クエストを作ったときは、まだ net がなかったので、受けているクエストを送り直す
 addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
 
 // ---- 全体図（N キー / ミニマップをクリック）と、オンラインの人の一覧（O キー / 人数の表示を押す） ----
@@ -1464,7 +1473,9 @@ function setAutoMove(n, toast = true) {
 // 押すたびに 歩く → 走る → 止まる
 const cycleAutoMove = () => setAutoMove((autoMove + 1) % 3);
 // ---- はじめの場所（白樺並木の前）に戻る ----
+let homeCount = 0; // はじめの場所に戻った回数（チュートリアルで使う）
 function goHome() {
+  homeCount++;
   if (tour) toggleTour();
   if (riding) toggleRide(null, true);
   setAutoMove(0, false);
@@ -2146,6 +2157,12 @@ const tutorial = createTutorial({
   detailOpen: () => !detail.hidden,
   ctrlPicks: () => ctrlPickCount,
   running: () => (TOUCH ? autoMove > 0 : runLock || keys.ShiftLeft || keys.ShiftRight),
+  calls: () => buddyCalls,
+  riding: () => !!riding,
+  questOpen: () => !document.getElementById("quest").hidden,
+  activeQuests: () => quests.activeCount(),
+  tourMenuOpen: () => !document.getElementById("tour-menu").hidden || !!tour,
+  homes: () => homeCount,
 });
 document.getElementById("tut-again").onclick = () => { playBtn.click(); tutorial.start(); };
 playBtn.disabled = false;
