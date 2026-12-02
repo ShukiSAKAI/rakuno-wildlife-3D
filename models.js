@@ -40,6 +40,27 @@ function holsteinTexture(seed) {
   return tex;
 }
 
+// 網の袋: 枠の形 outline（XY 平面の閉じた点の列）をそのまま口にして、後ろ（+z）へ深さ depth だけ伸ばす。
+// 途中で少しふくらませてから丸くすぼめ、先は重さで少し下に垂らす。center はすぼめる先の中心
+function pouchGeometry(outline, depth, center = [0, 0], rings = 10) {
+  const pos = [], idx = [], n = outline.length;
+  for (let k = 0; k <= rings; k++) {
+    const t = k / rings;
+    const sc = Math.sqrt(Math.max(0, 1 - t * t)) * (1 + 0.18 * Math.sin(Math.PI * t)); // 口の大きさ → ふくらむ → 丸くすぼむ
+    const sag = -0.35 * depth * t * t;                                                   // 先が下に垂れる
+    for (const [x, y] of outline) pos.push(center[0] + (x - center[0]) * sc, center[1] + (y - center[1]) * sc + sag, depth * t);
+  }
+  for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) {
+    const a = k * n + i, b = k * n + ((i + 1) % n), c = a + n, d = b + n;
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -400,7 +421,7 @@ export const ACCESSORIES = [
   { id: "dipnet", name: "タモ網", unlock: { track: "water", level: 1 } },
   { id: "camera", name: "望遠レンズのカメラ（斜めがけ）", unlock: { track: "bird", level: 2 } },
 ];
-export const HAIRSTYLES = [{ id: "short", name: "短い" }, { id: "long", name: "長い" }, { id: "tied", name: "後ろで結ぶ" }];
+export const HAIRSTYLES = [{ id: "short", name: "短い" }, { id: "long", name: "長い" }, { id: "tied", name: "後ろで結ぶ" }, { id: "headlamp", name: "ヘッドライト" }];
 export const FOOTWEAR = [{ id: "shoes", name: "ふつうの靴" }, { id: "boots", name: "長靴" }];
 
 // 見た目の書き方: 学類の名前 + "~" + 10文字（服・帽子・小物・髪型・上着の色・ズボンの色・靴の色・髪の色・肌の色・靴の形。それぞれ 0〜z の1文字）
@@ -464,7 +485,8 @@ export function makePerson(style = "junkan") {
     const leg = new THREE.Group();
     leg.position.set(s * 0.11, 0.86, 0);
     leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
-    leg.add(box(0.19, tallBoots ? 0.3 : 0.12, 0.26, boot, 0, tallBoots ? -0.71 : -0.8, -0.03)); // 長靴は膝の下まで（ウェーダーはいつも長靴）
+    // 長靴は膝のすぐ下まで（脚と一緒に動くので、歩く動きとはぶつからない。ウェーダーはいつも長靴）
+    leg.add(tallBoots ? box(0.2, 0.46, 0.27, boot, 0, -0.63, -0.03) : box(0.19, 0.12, 0.26, boot, 0, -0.8, -0.03));
     p.add(leg); legs.push(leg);
   }
   p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0));                  // 胴
@@ -498,6 +520,12 @@ export function makePerson(style = "junkan") {
 
   // ---- 髪型 ----
   if (hairStyle === "long") p.add(box(0.26, 0.3, 0.06, hair, 0, 1.5, 0.12));               // 背中にかかる長い髪
+  if (hairStyle === "headlamp") {
+    // 短い髪に、頭に巻くバンドと、おでこのライト（夜の観察に）
+    p.add(cyl(0.142, 0.142, 0.035, lambert("#2b2f36"), 0, 1.69, 0));
+    const lamp = cyl(0.035, 0.04, 0.05, lambert("#3a3f47"), 0, 1.69, -0.15); lamp.rotation.x = Math.PI / 2; p.add(lamp);
+    const lens = cyl(0.028, 0.028, 0.01, lambert("#fff6c8", { emissive: "#fff2a0", emissiveIntensity: 0.9 }), 0, 1.69, -0.176); lens.rotation.x = Math.PI / 2; p.add(lens);
+  }
   if (hairStyle === "tied") { const tail = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), hair); tail.position.set(0, 1.6, 0.17); tail.scale.set(0.8, 1.4, 0.8); p.add(tail); }
 
   // ---- 服 ----
@@ -572,17 +600,34 @@ export function makePerson(style = "junkan") {
       f.position.set(Math.cos(a) * 0.14, 1.74, Math.sin(a) * 0.14); p.add(f);
     }
   } else if (hatId === "mushroom") {
-    // 赤いかさに白い水玉
-    const capR = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert("#c0392b"));
-    capR.position.y = 1.72; capR.scale.set(1, 0.7, 1); p.add(capR);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2, d = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), white);
-      d.position.set(Math.cos(a) * 0.12, 1.8, Math.sin(a) * 0.12); p.add(d);
+    // ベニテングタケ風: 髪（前髪も）の上に、赤いかさ・白いひだ・表面に沿った白い水玉
+    p.add(dome(hair, 1.68, 0.138), box(0.24, 0.06, 0.05, hair, 0, 1.74, -0.105));
+    const CAP_Y = 1.765, CAP_R = 0.22, FLAT = 0.55;
+    const capR = new THREE.Mesh(new THREE.SphereGeometry(CAP_R, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert("#c0392b"));
+    capR.position.y = CAP_Y; capR.scale.set(1, FLAT, 1); p.add(capR);
+    const gills = cyl(CAP_R * 0.98, 0.13, 0.05, lambert("#f3ead8"), 0, CAP_Y - 0.025, 0); p.add(gills);
+    const dots = [[0, 0], [0.55, 0], [0.55, 1.6], [0.55, 3.1], [0.55, 4.7], [0.95, 0.8], [0.95, 2.4], [0.95, 3.9], [0.95, 5.5]];
+    for (const [th, ph] of dots) {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), white);
+      d.position.set(Math.sin(th) * Math.cos(ph) * CAP_R, CAP_Y + Math.cos(th) * CAP_R * FLAT, Math.sin(th) * Math.sin(ph) * CAP_R);
+      d.scale.set(1, 0.5, 1); d.lookAt(d.position.x * 2, CAP_Y + (d.position.y - CAP_Y) * 2 / FLAT, d.position.z * 2); d.rotateX(Math.PI / 2);
+      p.add(d);
     }
   } else if (hatId === "feather") {
+    // 帽子のリボンに、羽根を1本。横から後ろへ斜めに流れるように刺す
     const brown = lambert("#6b5a3e");
-    p.add(cyl(0.21, 0.21, 0.02, brown, 0, 1.72, 0), cyl(0.12, 0.14, 0.11, brown, 0, 1.78, 0));
-    const feather = box(0.03, 0.22, 0.01, lambert("#2f7fd1"), 0.13, 1.86, 0.05); feather.rotation.z = -0.4; p.add(feather);
+    p.add(cyl(0.21, 0.21, 0.02, brown, 0, 1.72, 0), cyl(0.12, 0.14, 0.11, brown, 0, 1.78, 0), cyl(0.142, 0.142, 0.03, lambert("#3a2a20"), 0, 1.75, 0));
+    const feather = new THREE.Group();
+    feather.position.set(0.12, 1.76, 0.06);           // 帽子の右後ろのリボン
+    feather.rotation.set(0.55, 0, -0.22);             // 斜め後ろ上へ流し、少し外へ開く
+    const vane = (color, sx, y, len) => {             // 羽（細長いだ円）
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), lambert(color));
+      m.scale.set(0.006, len, sx); m.position.y = y; return m;     // 平たい面を外（横）に向ける
+    };
+    feather.add(vane("#2f7fd1", 0.032, 0.16, 0.15), vane("#e9eef5", 0.022, 0.29, 0.05));   // 青い羽と白い先
+    feather.add(vane("#1d4f8f", 0.01, 0.14, 0.16));                                       // 羽の中の濃い筋
+    feather.add(cyl(0.004, 0.006, 0.36, lambert("#efe6d2"), 0.004, 0.14, 0));             // 軸
+    p.add(feather);
   }
 
   // ---- 小物 ----
@@ -610,24 +655,43 @@ export function makePerson(style = "junkan") {
     // 右手に野帳（緑の表紙）
     arms[1].add(box(0.12, 0.16, 0.03, lambert("#3c7a4d"), 0, -0.6, -0.08));
   } else if (accId === "bugnet" || accId === "dipnet") {
-    // 右手に網。虫とり網は白い網、タモ網は小さめで深い緑の網
+    // 網は背中に斜めにかける（左の腰から右肩の上へ）。枠は右肩の上の外側に出して、頭に重ならないようにする。
+    // 網の袋は枠の全周につながって、背中の後ろへ垂れる
+    // 虫とり網: 丸い枠に白い網。タモ網: D 字の枠（下がまっすぐ）に深い緑の網
+    const dip = accId === "dipnet";
     const net = new THREE.Group();
-    net.position.set(0, -0.6, 0);
-    net.add(cyl(0.012, 0.012, 1.1, lambert("#c9a66b"), 0, 0.35, -0.05));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(accId === "bugnet" ? 0.16 : 0.13, 0.012, 6, 16), lambert("#9aa4ad"));
-    ring.position.set(0, 0.95, -0.05); ring.rotation.y = Math.PI / 2; net.add(ring);
-    const bag = new THREE.Mesh(new THREE.ConeGeometry(accId === "bugnet" ? 0.15 : 0.12, accId === "bugnet" ? 0.32 : 0.22, 10, 1, true),
-      lambert(accId === "bugnet" ? "#f2f2f2" : "#355e46", { transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
-    bag.position.set(0, 0.95, accId === "bugnet" ? 0.12 : 0.08); bag.rotation.x = -Math.PI / 2; net.add(bag);
-    arms[1].add(net);
+    net.position.set(-0.15, 0.75, 0.17);   // 柄の下の端（左の腰の後ろ）
+    net.rotation.z = -0.55;                // 上を右へ倒す（右肩の上へ）
+    const metal = lambert(dip ? "#7c858c" : "#9aa4ad");
+    const meshMat = lambert(dip ? "#355e46" : "#f2f2f2", { transparent: true, opacity: dip ? 0.72 : 0.78, side: THREE.DoubleSide });
+    net.add(cyl(0.013, 0.013, 1.3, lambert("#c9a66b"), 0, 0.5, 0));            // 柄
+    const F = new THREE.Group();
+    F.position.y = 1.16;                                                        // 柄の先
+    const R = dip ? 0.17 : 0.16;
+    const outline = [];
+    if (dip) {
+      // D 字: 上の丸い辺と、下のまっすぐな辺（柄はまっすぐな辺の真ん中につく）
+      F.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.011, 6, 20, Math.PI), metal));
+      const bar = cyl(0.011, 0.011, R * 2, metal, 0, 0, 0); bar.rotation.z = Math.PI / 2; F.add(bar);
+      for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI; outline.push([Math.cos(a) * R, Math.sin(a) * R]); }
+      for (let i = 1; i < 8; i++) outline.push([-R + (2 * R * i) / 8, 0]);       // まっすぐな辺にも網をつける
+    } else {
+      // 丸い枠: 柄の先が枠の下の端
+      F.position.y += R;
+      F.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.012, 6, 24), metal));
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; outline.push([Math.cos(a) * R, Math.sin(a) * R]); }
+    }
+    F.add(new THREE.Mesh(pouchGeometry(outline, dip ? 0.32 : 0.36, dip ? [0, R * 0.42] : [0, 0]), meshMat));
+    net.add(F);
+    p.add(net);
   } else if (accId === "camera") {
     // 望遠レンズのカメラを、肩から斜めがけ
     const strap = box(0.03, 0.75, 0.02, dark, 0, 1.17, -0.135); strap.rotation.z = 0.62; p.add(strap);
     const cam = new THREE.Group();
-    cam.position.set(0.2, 0.96, -0.17);
-    cam.add(box(0.13, 0.09, 0.07, dark));
-    const lens = cyl(0.038, 0.042, 0.2, lambert("#e9e6dc"), 0, 0, -0.13); lens.rotation.x = Math.PI / 2; cam.add(lens);
-    const hood = cyl(0.046, 0.046, 0.03, dark, 0, 0, -0.24); hood.rotation.x = Math.PI / 2; cam.add(hood);
+    // ストラップで吊ったカメラは、重い望遠レンズが下を向く（本体は上、レンズは脚の方へ）
+    cam.position.set(0.14, 1.06, -0.18);
+    cam.add(box(0.13, 0.09, 0.08, dark));
+    cam.add(cyl(0.038, 0.042, 0.2, lambert("#e9e6dc"), 0, -0.14, 0), cyl(0.046, 0.046, 0.03, dark, 0, -0.255, 0));
     p.add(cam);
   } else if (accId === "drone") {
     // ドローンの操縦: 手に送信機、肩の上にドローン
