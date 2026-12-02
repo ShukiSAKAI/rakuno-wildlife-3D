@@ -190,6 +190,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   const logEl = document.getElementById("questlog");
   const journalEl = document.getElementById("journal");
   let talking = null;
+  let offeringQuest = false;
   // map: 地図のヒント（ミニマップの黄色い円）を使っているか
   // lv: その人のレベル。上がるほどヒントが減る（季節 → 場所の順に消える）
   const hints = (q, map, lv = 0) => [
@@ -215,6 +216,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     if (!journalEl.hidden) closeJournal(true);
     talking = n;
     const s = st(n), q = current(n), d = n.def, now = state(n);
+    offeringQuest = !!q && now === "none";
     let body, buttons;
     const lv = level(n);
     if (!q) {
@@ -541,6 +543,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       return best && { name: best.def.name, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    get offeringQuest() { return !el.hidden && offeringQuest; },
     // 画面で人をクリック・タップしたとき（ray: 画面の点からの光線）。人に当たったら話しかける。当たらなければ false
     pick(ray, px, pz) {
       const meshes = npcs.filter(unlocked).map((n) => n.mesh);

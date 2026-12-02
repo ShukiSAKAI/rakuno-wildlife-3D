@@ -3,6 +3,7 @@ import { PointerLockControls } from "three/addons/controls/PointerLockControls.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
+import { createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
@@ -670,12 +671,14 @@ controls.minPolarAngle = 0.15;
 controls.maxPolarAngle = Math.PI - 0.15;
 const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
+const bgm = createBgm();
 let touchPlaying = false;
 let viewMode = 0, lastGroundView = 0, zoom = 1;
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
 function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
 playBtn.onclick = () => {
+  bgm.start();
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
   else controls.lock();
   // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
@@ -1920,6 +1923,7 @@ function tick() {
 
   const now = performance.now();
   if (now - lastHud > 250) {
+    bgm.update(env.season, env.weather, env.hour, !!riding, quests.offeringQuest);
     updateHud(); updatePhotos(); lastHud = now;
     // 牛に乗る・降りるの案内
     const npc = !riding && quests.nearby(player.x, player.z);

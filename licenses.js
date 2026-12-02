@@ -6,6 +6,8 @@ const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${t
 const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY 4.0");
 
 const ITEMS = [
+  ["音楽", `${link("https://bgmer.net/", "BGMer")}（陽気な週末、ひよこの冒険、遠くの景色、何年経っても、母なる海へ、るんるんしたごしらえ、きみだけのぼうけん）`],
+  ["音楽", `${link("https://opentracks.com/", "OpenTracks")}。蒲鉾さちこ（2つの世界、2つの夏、静かな夜長に、秋雨と共に、Calming seaside）、こばっと（小鳥たちの遊び時間）、マニーラ（霧雨の森）、Yu Hayashi（Snowflake Chocolates）。ゲームから音源を取り出し、ゲームとは別の用途で使うことを禁止します。利用者はこの条件を守ってください。`],
   ["観察データ・写真", `${link("https://www.inaturalist.org/projects/biodiversity-of-rakuno-gakuen-university-hokkaido-japan", "iNaturalist 酪農学園大学の生き物マップ")}。写真の著作権は各撮影者にあります。CC ライセンスの付いた写真だけを表示し、撮影者とライセンスは生き物の詳細に出しています。`],
   ["地図", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）`],
   ["全体図の背景", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）／${link("https://maps.gsi.go.jp/development/ichiran.html", "地理院タイル")}（淡色地図・標準地図・全国最新写真）`],

@@ -20,3 +20,7 @@ icon-src/
 
 # 開発者モードの合言葉（手元の確認用サーバー scripts/preview.mjs が読む。GitHub には送らない）
 .dev-token
+
+# 手元で使うBGMの元音源とゲーム用に変換した音源
+/*.mp3
+/assets/bgm/
