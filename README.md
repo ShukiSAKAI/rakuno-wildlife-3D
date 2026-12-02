@@ -108,6 +108,7 @@ python -m http.server 8000
 - 動物・生き物の絵: ICOOON MONO（© TopeconHeroes、https://icooon-mono.com/license/ ）。素材そのものの再配布は禁止されているため、元の SVG はリポジトリに入れていません（icon-src/ は .gitignore で除外）。公開しているのは、scripts/build-icooon.mjs で 64px の画像にして混ぜたファイル（assets/m.dat）だけです。作り直すときは、手元の icon-src/icooon/ に元の SVG を置いて node scripts/build-icooon.mjs を実行します
 - 書体: BIZ UDPゴシック（SIL Open Font License 1.1）
 - 3D の表示: three.js（MIT License）
+- 全体図: MapLibre GL JS（BSD 3-Clause License）。背景は OpenStreetMap（ODbL）と地理院タイル
 - 地図データ: © OpenStreetMap contributors（ODbL）
 - 標高: 国土地理院 標高タイル
 

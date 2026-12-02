@@ -8,6 +8,8 @@ const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY
 const ITEMS = [
   ["観察データ・写真", `${link("https://www.inaturalist.org/projects/biodiversity-of-rakuno-gakuen-university-hokkaido-japan", "iNaturalist 酪農学園大学の生き物マップ")}。写真の著作権は各撮影者にあります。CC ライセンスの付いた写真だけを表示し、撮影者とライセンスは生き物の詳細に出しています。`],
   ["地図", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）`],
+  ["全体図の背景", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）／${link("https://maps.gsi.go.jp/development/ichiran.html", "地理院タイル")}（淡色地図・標準地図・全国最新写真）`],
+  ["全体図の表示", `${link("https://maplibre.org/", "MapLibre GL JS")}（BSD 3-Clause License）`],
   ["標高", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の標高タイル`],
   ["牧草地・畑などの区画", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成`],
   ["アイコン", `${link("https://www.streamlinehq.com/", "Streamline")}（${CC_BY}）。${link("https://iconify.design/", "Iconify")} から取り出し、色と大きさを変えて使っています。`],

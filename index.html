@@ -18,21 +18,22 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612021209" />
+  <link rel="stylesheet" href="style.css?v=202612021229" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612021209",
-      "./sounds.js": "./sounds.js?v=202612021209",
-      "./environment.js": "./environment.js?v=202612021209",
-      "./vegetation.js": "./vegetation.js?v=202612021209",
-      "./net.js": "./net.js?v=202612021209",
-      "./chat.js": "./chat.js?v=202612021209",
-      "./quests.js": "./quests.js?v=202612021209",
-      "./icons.js": "./icons.js?v=202612021209",
-      "./tutorial.js": "./tutorial.js?v=202612021209",
-      "./gestures.js": "./gestures.js?v=202612021209"
+      "./models.js": "./models.js?v=202612021229",
+      "./sounds.js": "./sounds.js?v=202612021229",
+      "./environment.js": "./environment.js?v=202612021229",
+      "./vegetation.js": "./vegetation.js?v=202612021229",
+      "./net.js": "./net.js?v=202612021229",
+      "./chat.js": "./chat.js?v=202612021229",
+      "./quests.js": "./quests.js?v=202612021229",
+      "./icons.js": "./icons.js?v=202612021229",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612021229",
+      "./tutorial.js": "./tutorial.js?v=202612021229",
+      "./gestures.js": "./gestures.js?v=202612021229"
     } }
   </script>
 </head>
@@ -131,7 +132,7 @@
       <span class="bm-legend"><i class="me"></i>あなた <i class="npc"></i>クエストの人（！依頼 ？報告）<i class="peer"></i>オンラインの人 <i class="hint"></i>ヒントの場所 <i class="pin"></i>目印</span>
       <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
     <div class="bm-wrap">
-      <canvas id="bigmap-cv"></canvas>
+      <div id="bigmap-gl"></div>
       <div class="bm-tools">
         <button type="button" id="bm-in" title="拡大（＋キー）" data-icon="plus" aria-label="拡大"></button>
         <button type="button" id="bm-out" title="縮小（−キー）" data-icon="minus" aria-label="縮小"></button>
@@ -139,8 +140,9 @@
         <button type="button" id="bm-all" title="全体に戻す" data-icon="fullscreen" aria-label="全体に戻す"></button>
       </div>
     </div>
+    <div id="bm-bases" aria-label="背景の地図"></div>
     <p id="bm-species" hidden></p>
-    <p class="bm-help">ホイール・<kbd>＋</kbd><kbd>−</kbd> で拡大縮小、ドラッグで移動、右クリックで目印を置く　<kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
+    <p class="bm-help">ホイール・<kbd>＋</kbd><kbd>−</kbd> で拡大縮小、ドラッグで移動、拡大すると建物の名前（押すと名前を表示）、右クリックで目印を置く　<kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
   </div>
   <div id="chatlog" aria-live="polite"></div>
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
@@ -170,10 +172,10 @@
   </footer>
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
-  <script type="module" src="main.js?v=202612021209"></script>
+  <script type="module" src="main.js?v=202612021229"></script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612021209"></script>
+  <script type="module" src="mobile-ui.js?v=202612021229"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612021209"></script>
+  <script type="module" src="licenses.js?v=202612021229"></script>
 </body>
 </html>

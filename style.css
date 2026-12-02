@@ -678,3 +678,13 @@ body.touch #questlog #book-btn kbd { display: none; }
 @media (max-width: 520px) { #fieldbook .fb-species { grid-template-columns: 1fr; } }
 #bm-species { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: #1f6b38; }
 #bm-species[hidden] { display: none; }
+
+/* ---------- 全体図（MapLibre） ---------- */
+#bigmap-gl { border-radius: 2px; overflow: hidden; background: #e8ebe4; touch-action: none; }
+#bm-bases { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#bm-bases button { border: 1px solid rgba(35, 57, 42, .25); background: #fff; color: var(--cover); border-radius: 999px; padding: 3px 10px;
+  font: inherit; font-size: 12px; cursor: pointer; touch-action: manipulation; }
+#bm-bases button.on { background: var(--cover); color: #fff; border-color: var(--cover); }
+#bigmap .bm-tools { z-index: 2; }
+.bm-popup .maplibregl-popup-content { padding: 6px 10px; font-size: 13px; color: var(--ink, #1d2a22); border-radius: 6px; }
+#bigmap .maplibregl-ctrl-attrib { font-size: 10px; }
