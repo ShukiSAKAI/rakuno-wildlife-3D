@@ -792,3 +792,8 @@ body:not(.touch) #hint { bottom: calc(70px + env(safe-area-inset-bottom)); }
 #side-buttons kbd { font-size: 10px; padding: 0 4px; font-weight: 400; }
 body.touch #side-buttons { display: none; }
 @media (prefers-reduced-motion: reduce) { #side-buttons button { transition: none; } }
+
+/* 学名: Times New Roman の斜体（Android など、入っていない端末では似た書体） */
+#d-sci, i.sci { font-family: "Times New Roman", Times, "Liberation Serif", "Noto Serif", serif; font-style: italic; letter-spacing: 0; }
+#d-sci { font-size: 15px; }
+i.sci { font-size: 1.05em; }

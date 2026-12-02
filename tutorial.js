@@ -3,7 +3,7 @@
 // 一度見終わるか、とばしたら、次からは出さない（スタート画面の「もう一度」で、また見られる）。
 const DONE_KEY = "tutorialDone";
 
-// api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), running() }
+// api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), ctrlPicks()（Ctrl+クリックで詳細を開いた回数）, running() }
 export function createTutorial(api) {
   const T = api.touch;
   const steps = [
@@ -35,6 +35,14 @@ export function createTutorial(api) {
         : "色の付いた玉が、生き物の記録です。F キーで、いちばん近い生き物の写真と名前が出ます。",
       done: () => api.detailOpen(),
     },
+    // PC だけ: Ctrl でマウスのカーソルを出し、目印をクリックして選ぶ
+    {
+      pcOnly: true,
+      title: "マウスで目印を選ぶ",
+      text: "Ctrl を押すと、マウスのカーソルが出ます。Ctrl を押したまま、見たい目印（色の付いた玉や写真）をクリックすると、その生き物の詳細が出ます。Ctrl を放して画面をクリックすると、歩く操作に戻ります。",
+      start: () => ({ n: api.ctrlPicks() }),
+      done: (s) => api.ctrlPicks() > s.n,
+    },
     {
       title: T ? "自動で進む" : "走る",
       text: T ? "右下の ▶ を押すと、向いている方へ歩き続けます。もう一度で走り、もう一度で止まります。"
@@ -47,7 +55,7 @@ export function createTutorial(api) {
         : "頭に「！」の出ている人に話しかけると、生き物探しを頼まれます。ほかの操作は H キーで見られます。",
       last: true,
     },
-  ];
+  ].filter((s) => !(T && s.pcOnly));
 
   const el = document.createElement("div");
   el.id = "tutorial";

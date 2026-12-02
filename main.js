@@ -1501,6 +1501,7 @@ if (TOUCH) {
 const ray = new THREE.Raycaster();
 // PC: Ctrl を押すとマウスのカーソルが出て、目印をクリックして詳細を見られる。Ctrl を放したあとのクリックで歩行に戻る
 let ctrlFree = false;
+let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 addEventListener("keydown", (e) => {
   if ((e.code === "ControlLeft" || e.code === "ControlRight") && controls.isLocked) {
@@ -1521,7 +1522,7 @@ addEventListener("mousedown", (e) => {
     return;
   }
   if (!ctrlFree || e.target !== renderer.domElement) return;
-  if (e.ctrlKey) pickAt(e.clientX, e.clientY);
+  if (e.ctrlKey) { const n = detailShown; pickAt(e.clientX, e.clientY); if (detailShown > n) ctrlPickCount++; }
   else { ctrlFree = false; ctrlHint.hidden = true; controls.lock(); }
 });
 // 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央か Ctrl+クリックした所
@@ -1549,7 +1550,9 @@ function pickAt(px, py) {
 // 詳細パネル
 const detail = document.getElementById("detail");
 document.getElementById("close").onclick = () => (detail.hidden = true);
+let detailShown = 0; // 詳細を開いた回数
 function showDetail(o) {
+  detailShown++;
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
   const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px", "medium");
@@ -1954,6 +1957,7 @@ const tutorial = createTutorial({
   yaw: () => yawOf(),
   sneaking: () => sneak,
   detailOpen: () => !detail.hidden,
+  ctrlPicks: () => ctrlPickCount,
   running: () => (TOUCH ? autoMove > 0 : runLock || keys.ShiftLeft || keys.ShiftRight),
 });
 document.getElementById("tut-again").onclick = () => { playBtn.click(); tutorial.start(); };

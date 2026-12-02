@@ -199,7 +199,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   ].filter(Boolean).map((t) => `<li>${t}</li>`).join("");
   const starRow = (lv) => `<span class="q-stars" title="むずかしさ ${stars(lv)} / 5">むずかしさ ${icon("star").repeat(stars(lv))}</span>`;
   const targetCard = (q, map = false, lv = 0) => `<div class="q-target"><img ${photoAttrs(q.sample.photo, "120px")} alt="${esc(q.name)}の写真" />
-      <div><b>${esc(q.name)}</b><i>${esc(q.sci || "")}</i>${starRow(lv)}<ul>${hints(q, map, lv)}</ul>
+      <div><b>${esc(q.name)}</b><i class="sci">${esc(q.sci || "")}</i>${starRow(lv)}<ul>${hints(q, map, lv)}</ul>
       <small>写真 ${esc(q.sample.photoCredit || "")}（iNaturalist）</small></div></div>`;
 
   function showWindow(n, body, buttons) {
@@ -289,7 +289,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       ${mine.length ? mine.map((n) => {
         const q = current(n), found = state(n) === "found";
         return `<div class="j-card ${found ? "found" : ""}"><img ${photoAttrs(q.sample.photo, "120px")} alt="" /><div>
-          <b>${found ? icon("check") : icon("search")} ${esc(q.name)}</b><i>${esc(q.sci || "")}</i>
+          <b>${found ? icon("check") : icon("search")} ${esc(q.name)}</b><i class="sci">${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
           ${found ? "" : `${starRow(level(n))}<ul>${hints(q, st(n).hint, level(n))}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
@@ -411,7 +411,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
       return `<button type="button" class="fb-card" data-name="${esc(name)}">
         ${o ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(name)}の写真" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
-        <b>${esc(name)}</b><i>${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
+        <b>${esc(name)}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
     }).join("");
     const cur = bookTab === "all" ? { found: foundAll, total: totalAll } : t[bookTab];
     const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
@@ -458,7 +458,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       <div class="fb-species">
         ${o?.photo ? `<img class="fb-main" ${photoAttrs(o.photo, "(max-width: 520px) 100vw, 360px")} alt="${esc(name)}の写真" />` : ""}
         <div class="fb-info">
-          <h3>${esc(name)}</h3><i>${esc(o?.sci || "")}</i>
+          <h3>${esc(name)}</h3><i class="sci">${esc(o?.sci || "")}</i>
           <dl>
             <dt>分類</dt><dd>${esc(o ? ui.groupName?.(o) || "" : "")}</dd>
             <dt>大学内の記録</dt><dd>${recs.length}件</dd>
