@@ -3,6 +3,7 @@
 // main.js から分けたもの。あとで作られるもの（net・player）は関数で受け取る
 import * as THREE from "three";
 import { icon } from "./icons.js";
+import { withSan } from "./quests.js";
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -93,7 +94,7 @@ export function createSocial(ctx) {
     const b = e.target.closest("button");
     if (!b) return;
     e.stopPropagation();
-    if (b.dataset.invite) { net().invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${b.dataset.name}さんを誘いました`); }
+    if (b.dataset.invite) { net().invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${withSan(b.dataset.name)}を誘いました`); }
     if (b.dataset.leave) { net().leaveGroup(); }
   });
   const inviteEl = document.createElement("div");
@@ -101,7 +102,7 @@ export function createSocial(ctx) {
   document.body.append(inviteEl);
   let inviteTimer = 0;
   function showInvite(id, name) {
-    inviteEl.innerHTML = `<p><b>${escapeHtml(name)}</b>さんから、グループに誘われました。一緒に歩くと、地図の目印を見せ合えます。</p>
+    inviteEl.innerHTML = `<p><b>${escapeHtml(withSan(name))}</b>から、グループに誘われました。一緒に歩くと、地図の目印を見せ合えます。</p>
       <div class="iv-buttons"><button type="button" class="iv-no">断る</button><button type="button" class="iv-yes">参加する</button></div>`;
     inviteEl.hidden = false;
     clearTimeout(inviteTimer);

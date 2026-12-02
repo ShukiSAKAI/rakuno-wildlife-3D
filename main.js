@@ -9,7 +9,7 @@ import { paintLandcover, createVegetation, classifyFields } from "./vegetation.j
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
-import { createQuests, photoAttrs } from "./quests.js";
+import { createQuests, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { icon } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
@@ -678,11 +678,32 @@ const bgmChoice = document.getElementById("bgm-choice");
 for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
 try {
   const saved = localStorage.getItem("rakuno-bgm-choice");
-  if (Object.hasOwn(BGM_TITLES, saved)) bgmChoice.value = saved;
+  if (Object.hasOwn(BGM_TITLES, saved) || saved === "off") bgmChoice.value = saved;
 } catch {}
-bgmChoice.addEventListener("change", () => {
+// BGM のオン・オフのボタン（スマホの「…」の中）。オフにする前の選び方を覚えておき、オンに戻すとそれに戻す
+const bgmBtn = document.getElementById("t-bgm");
+let bgmBefore = "auto";
+try { bgmBefore = localStorage.getItem("rakuno-bgm-before") || "auto"; } catch {}
+function showBgmState() {
+  const off = bgmChoice.value === "off";
+  if (!bgmBtn) return;
+  setHTML(bgmBtn, icon(off ? "mute" : "sound"));
+  bgmBtn.setAttribute("aria-label", off ? "BGM を鳴らす" : "BGM を止める");
+  const label = bgmBtn.parentElement?.querySelector("small");
+  if (label) label.textContent = off ? "BGM オフ" : "BGM";
+}
+function saveBgmChoice() {
   try { localStorage.setItem("rakuno-bgm-choice", bgmChoice.value); } catch {}
-});
+  if (bgmChoice.value !== "off") { bgmBefore = bgmChoice.value; try { localStorage.setItem("rakuno-bgm-before", bgmBefore); } catch {} }
+  showBgmState();
+}
+bgmChoice.addEventListener("change", saveBgmChoice);
+if (bgmBtn) bgmBtn.onclick = () => {
+  bgmChoice.value = bgmChoice.value === "off" ? bgmBefore : "off";
+  saveBgmChoice();
+  showToast(bgmChoice.value === "off" ? "BGM を止めました" : "BGM を鳴らします", 1600);
+};
+setTimeout(showBgmState, 0);
 let touchPlaying = false;
 let viewMode = 0, lastGroundView = 0, zoom = 1;
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
@@ -1192,7 +1213,7 @@ const net = createNet({
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => social.showInvite(id, name),
-  onDecline: (name) => showToast(`${name}さんは、今回は参加しないそうです`, 2400),
+  onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => social.groupChanged(ids),
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
@@ -2066,7 +2087,7 @@ function tick() {
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
-    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(npc.name)}さんに話しかける` : riding
+    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(withSan(npc.name))}に話しかける` : riding
       ? flying() && altitude() > 1 ? `${TOUCH ? icon("land") : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? icon("land") : "E"}：${escapeHtml(nameOf(riding))}から降りる`
       : near ? `${TOUCH ? typeOf(near).icon : "E"}：${escapeHtml(nameOf(near))}に乗る` : "");
   }

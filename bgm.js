@@ -168,6 +168,19 @@ export function createBgm() {
     },
     update(season, weather, hour, talking, choice) {
       if (!ctx || unconfigured) return;
+      // BGM をオフにした: 鳴っている曲を止める。オンに戻すと、また選び直して鳴らす
+      if (choice === "off") {
+        if (current) {
+          const now = ctx.currentTime;
+          current.gain.gain.cancelScheduledValues(now);
+          current.gain.gain.setTargetAtTime(0, now, 0.15);
+          current.source.stop(now + 0.8);
+          if (current.previous) current.previous.source?.stop(now + 0.8);
+        }
+        current = null;
+        requested = null;
+        return;
+      }
       if (ducked !== talking) {
         ducked = talking;
         volume.gain.setTargetAtTime(ducked ? 0.11 : 0.18, ctx.currentTime, 0.14);

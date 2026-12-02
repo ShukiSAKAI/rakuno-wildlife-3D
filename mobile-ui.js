@@ -87,7 +87,7 @@ if (TOUCH) {
   const menu = document.createElement("div");
   menu.id = "t-more-menu";
   menu.hidden = true;
-  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-run", "走る"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"]];
+  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-run", "走る"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"]];
   for (const [id, label] of items) {
     const b = $(id);
     if (!b) continue;

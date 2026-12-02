@@ -3,13 +3,21 @@
 let ctx = null, out = null;
 function audio() {
   if (!ctx) {
+    // iPhone: マナーモード（消音スイッチ）のときも、音楽アプリと同じように鳴らす（対応しているブラウザだけ）
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     out = ctx.createGain(); // すべての音はここを通ってスピーカーへ（録画のときはここから音を分ける）
     out.connect(ctx.destination);
   }
-  if (ctx.state === "suspended") ctx.resume();
+  if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
   return ctx;
 }
+// アプリを切り替えたり、画面を閉じて戻ったりすると、ブラウザは音を止める。
+// 戻ってきたとき・画面に触れたときに、音を出し直す（ブラウザは、画面に触れたあとでないと音を出さない）
+function wake() { if (ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {}); }
+for (const type of ["pointerdown", "touchend", "keydown", "click"]) addEventListener(type, wake, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+addEventListener("pageshow", wake);
 // 録画用: 音の部品（AudioContext と、すべての音が通る出口）を渡す。BGM やナレーションを同じ経路で鳴らすため
 export function getAudio() {
   audio();

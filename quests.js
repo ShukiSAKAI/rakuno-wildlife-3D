@@ -60,6 +60,8 @@ export function photoAttrs(url, sizes = "100vw", max = "large") {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fill = (t, sp) => String(t || "").replaceAll("{sp}", sp);
 const nameHash = (t) => { let h = 2166136261; for (const ch of t) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
+// 名前に「さん」を付ける。名前の最後がもう「さん」「先生」なら付けない（「Aさんさん」にしない）
+export const withSan = (s) => (/(さん|先生)$/.test(String(s).trim()) ? String(s).trim() : `${String(s).trim()}さん`);
 const callName = (n) => (n.def.name.endsWith("先生") ? n.def.name.split(" ")[0] + "先生" : n.def.name.split(" ").pop() + "さん");
 
 // config: data/quests.json の中身。obs: 観察記録（x, z, name, sci, iconic, photo, photoCredit, date, grade）
@@ -311,7 +313,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         return `<div class="j-card ${found ? "found" : ""}"><img ${photoAttrs(q.sample.photo, "120px")} alt="" /><div>
           <b>${found ? icon("check") : icon("search")} ${esc(q.name)}</b><i class="sci">${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
-          ${!found && teamSpots.has(q.name) ? `<p class="j-teamspot">${icon("online")} ${esc(teamSpots.get(q.name).by)}さんが見つけてくれた場所が、地図に黄色い小さな円で出ています。そこへ行って、近くで観察しよう</p>` : ""}
+          ${!found && teamSpots.has(q.name) ? `<p class="j-teamspot">${icon("online")} ${esc(withSan(teamSpots.get(q.name).by))}が見つけてくれた場所が、地図に黄色い小さな円で出ています。そこへ行って、近くで観察しよう</p>` : ""}
           ${found ? "" : `${starRow(level(n))}<ul>${hints(q, st(n).hint, level(n))}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
       ${(() => {
@@ -569,7 +571,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       const n = npcs.find((n) => unlocked(n) && state(n) === "active" && current(n).name === name);
       if (!n) return;
       teamSpots.set(name, { x, z, by });
-      ui.showToast(`${by}さんが${name}を見つけてくれた！地図の黄色い小さな円の場所へ行って、近くで観察しよう`, 4500);
+      ui.showToast(`${withSan(by)}が${name}を見つけてくれた！地図の黄色い小さな円の場所へ行って、近くで観察しよう`, 4500);
       renderLog();
       if (!journalEl.hidden) renderJournal();
     },
@@ -625,7 +627,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         if (!helped.has(key)) {
           helped.add(key);
           ui.sendFound?.(o.name, o.x, o.z);
-          ui.showToast(`${team.map((t) => t.name).join("・")}さんが探している${o.name}を見つけた！場所を知らせました`, 3500);
+          ui.showToast(`${team.map((t) => withSan(t.name)).join("・")}が探している${o.name}を見つけた！場所を知らせました`, 3500);
         }
       }
       for (const n of npcs) {
