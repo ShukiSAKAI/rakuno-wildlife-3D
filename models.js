@@ -42,12 +42,12 @@ function holsteinTexture(seed) {
 
 // 網の袋: 枠の形 outline（XY 平面の閉じた点の列）をそのまま口にして、後ろ（+z）へ深さ depth だけ伸ばす。
 // 途中で少しふくらませてから丸くすぼめ、先は重さで少し下に垂らす。center はすぼめる先の中心
-function pouchGeometry(outline, depth, center = [0, 0], rings = 10) {
+function pouchGeometry(outline, depth, center = [0, 0], rings = 10, sagSign = -1) {
   const pos = [], idx = [], n = outline.length;
   for (let k = 0; k <= rings; k++) {
     const t = k / rings;
     const sc = Math.sqrt(Math.max(0, 1 - t * t)) * (1 + 0.18 * Math.sin(Math.PI * t)); // 口の大きさ → ふくらむ → 丸くすぼむ
-    const sag = -0.35 * depth * t * t;                                                   // 先が下に垂れる
+    const sag = sagSign * 0.35 * depth * t * t;                                          // 先が下に垂れる（枠を逆さにしたときは sagSign を +1 に）
     for (const [x, y] of outline) pos.push(center[0] + (x - center[0]) * sc, center[1] + (y - center[1]) * sc + sag, depth * t);
   }
   for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) {
@@ -657,7 +657,7 @@ export function makePerson(style = "junkan") {
   } else if (accId === "bugnet" || accId === "dipnet") {
     // 網は背中に斜めにかける（左の腰から右肩の上へ）。枠は右肩の上の外側に出して、頭に重ならないようにする。
     // 網の袋は枠の全周につながって、背中の後ろへ垂れる
-    // 虫とり網: 丸い枠に白い網。タモ網: D 字の枠（下がまっすぐ）に深い緑の網
+    // 虫とり網: 丸い枠に白い網。タモ網（ガサガサ用）: D 字の枠に深い緑の網。付け根が丸い辺、先端がまっすぐな棒（川底や草の根元をこする）
     const dip = accId === "dipnet";
     const net = new THREE.Group();
     net.position.set(-0.15, 0.75, 0.17);   // 柄の下の端（左の腰の後ろ）
@@ -670,7 +670,8 @@ export function makePerson(style = "junkan") {
     const R = dip ? 0.17 : 0.16;
     const outline = [];
     if (dip) {
-      // D 字: 上の丸い辺と、下のまっすぐな辺（柄はまっすぐな辺の真ん中につく）
+      // D 字を逆さにする: 丸い辺のいちばん下が柄の先につき、まっすぐな辺が先端
+      F.position.y += R; F.rotation.z = Math.PI;
       F.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.011, 6, 20, Math.PI), metal));
       const bar = cyl(0.011, 0.011, R * 2, metal, 0, 0, 0); bar.rotation.z = Math.PI / 2; F.add(bar);
       for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI; outline.push([Math.cos(a) * R, Math.sin(a) * R]); }
@@ -681,7 +682,7 @@ export function makePerson(style = "junkan") {
       F.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.012, 6, 24), metal));
       for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; outline.push([Math.cos(a) * R, Math.sin(a) * R]); }
     }
-    F.add(new THREE.Mesh(pouchGeometry(outline, dip ? 0.32 : 0.36, dip ? [0, R * 0.42] : [0, 0]), meshMat));
+    F.add(new THREE.Mesh(pouchGeometry(outline, dip ? 0.32 : 0.36, dip ? [0, R * 0.42] : [0, 0], 10, dip ? 1 : -1), meshMat));
     net.add(F);
     p.add(net);
   } else if (accId === "camera") {
