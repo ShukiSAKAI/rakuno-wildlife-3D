@@ -1099,11 +1099,24 @@ function toggleChat(open = chatEl.hidden) {
   document.getElementById("t-chat")?.classList.toggle("on", open);
   if (open) panelOpened(); else panelClosed();
 }
+// スマホ: チャットの記録は、右端の一時停止ボタン（その下にたたんだチュートリアルがあれば、さらにその下）に出す
+function placeChatLog() {
+  if (!TOUCH) return;
+  let bottom = 0;
+  for (const id of ["t-pause", "tutorial"]) {
+    const a = document.getElementById(id);
+    if (!a || a.hidden || !a.getClientRects().length) continue;
+    if (id === "tutorial" && !a.classList.contains("folded")) continue;
+    bottom = Math.max(bottom, a.getBoundingClientRect().bottom);
+  }
+  chatLogEl.style.top = bottom ? `${bottom + 8}px` : "";
+}
 function addChatLog(who, text) {
   const d = document.createElement("div");
   d.textContent = `${who}：${text}`;
   chatLogEl.append(d);
   while (chatLogEl.children.length > 4) chatLogEl.firstChild.remove();
+  placeChatLog();
   setTimeout(() => d.classList.add("old"), 8000);
   setTimeout(() => d.remove(), 8700);
 }
@@ -1942,7 +1955,7 @@ const edgeItems = new Map();
 const edgeV = new THREE.Vector3();
 function updateEdgeArrows() {
   const list = [];
-  if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
+  if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup && social.arrowOn(id)) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
   const keep = new Set();
   const W = innerWidth, H = innerHeight;
@@ -2155,7 +2168,7 @@ function tick() {
   const now = performance.now();
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
-    updateHud(); updatePhotos(); lastHud = now;
+    updateHud(); updatePhotos(); placeChatLog(); lastHud = now;
     // 牛に乗る・降りるの案内
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();

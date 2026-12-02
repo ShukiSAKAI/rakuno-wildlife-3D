@@ -30,6 +30,8 @@ export function createSocial(ctx) {
       : wait ? `${icon("online")} オンライン（接続中）` : "";
   }
   // オンラインの人の一覧
+  // 方向の矢印を出さない人（オンラインの一覧のチェックを外した人）
+  const arrowOff = new Set();
   function renderOnlineList() {
     if (onlineListEl.hidden) return;
     const me = whereIs(player().x, player().z);
@@ -38,7 +40,9 @@ export function createSocial(ctx) {
       const w = whereIs(x, z);
       const btn = mate ? `<span class="ol-mate">グループ</span>`
         : performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`;
-      rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
+      // グループの人: 方向の矢印を出すかどうか（人が多いときに、見たい人だけ選べる）
+      const arrow = mate ? `<label class="ol-arrow"><input type="checkbox" data-arrow="${escapeHtml(id)}"${arrowOff.has(id) ? "" : " checked"} /> 矢印</label>` : "";
+      rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}${arrow}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
     }
     const leave = net().groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
     const help = net().groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
@@ -97,6 +101,11 @@ export function createSocial(ctx) {
     if (b.dataset.invite) { net().invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${withSan(b.dataset.name)}を誘いました`); }
     if (b.dataset.leave) { net().leaveGroup(); }
   });
+  onlineListEl.addEventListener("change", (e) => {
+    const c = e.target.closest?.("input[data-arrow]");
+    if (!c) return;
+    if (c.checked) arrowOff.delete(c.dataset.arrow); else arrowOff.add(c.dataset.arrow);
+  });
   const inviteEl = document.createElement("div");
   inviteEl.id = "invite"; inviteEl.hidden = true; inviteEl.setAttribute("role", "dialog");
   document.body.append(inviteEl);
@@ -140,6 +149,7 @@ export function createSocial(ctx) {
   return {
     listEl: onlineListEl, whereIs, renderOnlineBtn, renderOnlineList, toggleOnlineList,
     placePin, allPins, updateBeacons, showInvite, askInvite, groupChanged,
+    arrowOn: (id) => !arrowOff.has(id),
     // オンラインの人数と、つながり具合（net から知らせを受けたとき）
     setCount(n) { onlineCount = n; renderOnlineBtn(); if (!n) onlineListEl.hidden = true; },
     setStatus(st) { onlineStatus = st; if (st !== "online") { onlineCount = 0; renderOnlineBtn(); } },
