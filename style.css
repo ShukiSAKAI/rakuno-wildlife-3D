@@ -82,7 +82,7 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
 #t-buttons .hidden-soft { visibility: hidden; }
 #t-buttons button.on { background: #3c7a4d; color: #fff; }
 
-/* ジェスチャーの一覧（G キー / 🙂 ボタンで開く） */
+/* ジェスチャーの一覧（G キー / しぐさのボタンで開く） */
 #gestures { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(140px + env(safe-area-inset-bottom));
   display: grid; grid-template-columns: repeat(4, 76px); gap: 6px; z-index: 7; background: rgba(255,255,255,.55);
   padding: 8px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
@@ -288,7 +288,7 @@ body.touch #bigmap .bm-help { display: none; }
   font-weight: bold; background: rgba(255,255,255,.92); color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
 body.hud-min #filters, body.hud-min #nearby, body.hud-min #clock, body.hud-min #here,
 body.hud-min #fs-hud { display: none !important; }
-/* 相棒の動物: 「🐾」で開く。選ぶ画面はそのボタンの上に縦に出す */
+/* 相棒の動物: 「相棒」のボタンで開く。選ぶ画面はそのボタンの上に縦に出す */
 #pick-toggle { display: none; }
 body.touch #pick-toggle { display: flex; flex-direction: column; align-items: center; justify-content: center; position: fixed; z-index: 6;
   left: calc(20px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
@@ -377,14 +377,14 @@ kbd { font-family: inherit; border-color: #aeb8b0; }
 .pick-title { margin: 16px 0 7px; padding-bottom: 3px; font-size: 13px; font-weight: 700; color: var(--cover);
   border-bottom: 1px solid var(--cover); }
 .kh-group h3 { color: var(--cover); border-bottom-color: var(--rule); }
-/* 選択肢はチェック欄つきの札。選んでいるものは緑で塗り、✓ を付ける（色だけに頼らない） */
+/* 選択肢はチェック欄つきの札。選んでいるものは緑で塗り、チェックの印を付ける（色だけに頼らない） */
 .env-row { gap: 6px; }
 .env-row button { border: 1px solid #9fb2a5; border-radius: 3px; background: #fff; padding: 5px 10px; font-size: 13px; color: var(--ink); }
 .env-row button:hover { border-color: var(--pasture); }
 .env-row button.on { border-color: var(--pasture); background: var(--pasture); color: #fff; }
-.env-row button.on::before { content: "✓ "; }
+.env-row button.on::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.15em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; }
 .avoid-row button.on { border-color: #a23f41; background: #a23f41; }
-.avoid-row button.on::before { content: "✕ "; }
+.avoid-row button.on::before { content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.15em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m13.5.5l-13 13m0-13l13 13%22/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m13.5.5l-13 13m0-13l13 13%22/%3E%3C/svg%3E") no-repeat center / contain; }
 .env-row .reset-btn { border-color: #d7b9b9; color: #8a2f31; background: transparent; }
 .env-row .reset-btn::before { content: none; }
 .online-row input[type=text] { border: 1px solid #9fb2a5; border-radius: 3px; padding: 6px 8px; background: #fff; }
@@ -556,7 +556,7 @@ body.touch #tutorial { bottom: calc(252px + env(safe-area-inset-bottom)); }
 #tutorial .tu-head { display: flex; align-items: baseline; gap: 10px; }
 #tutorial .tu-count { font-size: 12px; color: var(--ink-soft); }
 #tutorial .tu-title { font-size: 17px; color: var(--cover); }
-#tutorial.cleared .tu-title::after { content: " ✓"; color: var(--pasture); }
+#tutorial.cleared .tu-title::after { content: ""; display: inline-block; width: 1em; height: 1em; margin-left: 6px; vertical-align: -0.15em; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; color: var(--pasture); }
 #tutorial.cleared { border-top-color: var(--hay); }
 #tutorial .tu-text { margin: 6px 0 10px; font-size: 14px; line-height: 1.7; }
 #tutorial .tu-buttons { display: flex; justify-content: flex-end; gap: 8px; }

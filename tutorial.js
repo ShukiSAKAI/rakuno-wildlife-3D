@@ -83,7 +83,7 @@ export function createTutorial(api) {
     if (i < 0) return;
     if (i + 1 >= steps.length) finish(); else show(i + 1);
   }
-  // やってみたら ✓ を付けて、少し置いてから次へ
+  // やってみたらチェックの印を付けて、少し置いてから次へ
   function check() {
     const s = steps[i];
     if (!s || cleared || !s.done || !s.done(state)) return;

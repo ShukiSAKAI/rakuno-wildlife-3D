@@ -155,7 +155,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
 
   function showWindow(n, body, buttons) {
     const d = n.def;
-    el.innerHTML = `<div class="q-head"><span class="q-face">${esc(d.face || "🙂")}</span><div><b>${esc(d.name)}</b><small>${esc(d.role || "")}</small></div></div>
+    el.innerHTML = `<div class="q-head"><span class="q-face">${(icon(d.face) || icon("smile"))}</span><div><b>${esc(d.name)}</b><small>${esc(d.role || "")}</small></div></div>
       <div class="q-body">${body}</div>
       <div class="q-buttons">${buttons.map(([t], i) => `<button type="button" data-i="${i}" class="${i ? "" : "primary"}">${i ? "" : "<kbd>Enter</kbd>"}${t}</button>`).join("")}</div>`;
     el.querySelectorAll(".q-buttons button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); buttons[Number(b.dataset.i)][1](); }));
@@ -173,7 +173,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     } else if (now === "none") {
       const full = activeCount() >= MAX_ACTIVE;
       body = `<p>${esc(d.hello)}</p><p>${esc(fill(d.ask, q.name))}</p>${targetCard(q)}${full ? `<p class="q-warn">受けられるクエストは ${MAX_ACTIVE} つまで。ほかのクエストを報告してから、また来てね。</p>` : ""}`;
-      buttons = full ? [["わかった", close]] : [["引き受ける", () => { s.active = q.name; s.found = false; persist(); ui.showToast(`🔍 クエスト開始：${q.name}を探そう（${activeCount()}/${MAX_ACTIVE}）`); close(); }], ["あとで", close]];
+      buttons = full ? [["わかった", close]] : [["引き受ける", () => { s.active = q.name; s.found = false; persist(); ui.showToast(`クエスト開始：${q.name}を探そう（${activeCount()}/${MAX_ACTIVE}）`); close(); }], ["あとで", close]];
       ui.showBubble(n.mesh, "ちょっといいかな？");
     } else if (now === "active") {
       body = `<p>${esc(q.name)}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>${targetCard(q, s.hint)}`;
@@ -191,7 +191,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       buttons = [["どういたしまして", close]];
       ui.showBubble(n.mesh, "ありがとう！");
       n.mesh.userData.playGesture("joy");
-      if (rare) ui.showToast(`✨ 珍しい人が現れた！${rare.def.name}（${rare.where}のそば）`, 5000);
+      if (rare) ui.showToast(`珍しい人が現れた！${rare.def.name}（${rare.where}のそば）`, 5000);
     }
     showWindow(n, body, buttons);
     renderLog();
@@ -200,7 +200,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     const s = st(n);
     if (s.hint) return;
     s.hint = true; persist();
-    ui.showToast(`🗺 ヒント：ミニマップの黄色い円のあたりに${current(n).name}がいるよ`, 3500);
+    ui.showToast(`ヒント：ミニマップの黄色い円のあたりに${current(n).name}がいるよ`, 3500);
   }
   function close() {
     if (el.hidden) return;
@@ -217,7 +217,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     logEl.querySelector("#journal-btn").onclick = (e) => { e.stopPropagation(); toggleJournal(); };
   }
 
-  // ---- クエストの確認画面（J キー / 📜 ボタン） ----
+  // ---- クエストの確認画面（J キー / クエストのボタン） ----
   function renderJournal() {
     const mine = npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n)));
     const waiting = npcs.filter((n) => unlocked(n) && state(n) === "none");
@@ -233,7 +233,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
           ${found ? "" : `<ul>${hints(q, st(n).hint)}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
       <h3>話しかけるとクエストをくれる人（${waiting.length}人）</h3>
-      <ul class="j-npcs">${waiting.map((n) => `<li>${esc(n.def.face || "🙂")} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
+      <ul class="j-npcs">${waiting.map((n) => `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
       ${rare.map((n) => `<p class="j-rare">${icon("star")} ひみつの人：クエストをあと${n.def.unlockAfter - total}こ報告すると、だれかが現れるかも…</p>`).join("")}
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
@@ -258,7 +258,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
 
   function markFound(n, q) {
     st(n).found = true; persist();
-    ui.showToast(`🎉 ${q.name}を見つけた！${callName(n)}に報告しよう`, 3500);
+    ui.showToast(`${q.name}を見つけた！${callName(n)}に報告しよう`, 3500);
     renderLog();
   }
   function rebuild() {
@@ -310,7 +310,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         if (!q || state(n) !== "active" || o.name !== q.name) continue;
         const d = Math.hypot(o.x - px, o.z - pz);
         if (d <= OBSERVE_DIST) markFound(n, q);
-        else ui.showToast(`🔎 ${q.name}だ！もっと近くで観察しよう（あと${Math.ceil(d - OBSERVE_DIST)}m）`, 2500);
+        else ui.showToast(`${q.name}だ！もっと近くで観察しよう（あと${Math.ceil(d - OBSERVE_DIST)}m）`, 2500);
       }
     },
     targets() {
@@ -341,7 +341,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         // 記録の近くに来たら、いるかもしれないことだけ知らせる（通り過ぎるだけでは見つけたことにしない）
         if (s === "active") {
           const near = q.records.some((o) => Math.hypot(o.x - px, o.z - pz) < NEAR_HINT);
-          if (near && !n.hinted) { n.hinted = true; ui.showToast(`👀 このあたりに${q.name}がいるかも…目印を探して観察しよう`, 3000); }
+          if (near && !n.hinted) { n.hinted = true; ui.showToast(`このあたりに${q.name}がいるかも…目印を探して観察しよう`, 3000); }
           if (!near && q.records.every((o) => Math.hypot(o.x - px, o.z - pz) > NEAR_HINT * 2)) n.hinted = false;
         }
       }

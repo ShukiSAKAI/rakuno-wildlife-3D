@@ -1053,7 +1053,7 @@ function setBuddyKind(kind) {
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
 function whistle() {
   playWhistle();
-  if (riding) { showToast("ピューイ♪"); return; }
+  if (riding) { showToast("ピューイ！"); return; }
   const d = Math.hypot(buddy.x - player.x, buddy.z - player.z);
   if (d > 150) {
     const f = flatFwd(yawOf());
@@ -1062,7 +1062,7 @@ function whistle() {
     buddy.y = heightAt(buddy.x, buddy.z);
   }
   buddy.coming = true; buddy.stuck = 0;
-  showToast(`ピューイ♪ ${nameOf(buddy)}がやってくる`);
+  showToast(`ピューイ！ ${nameOf(buddy)}がやってくる`);
 }
 
 // ---- 呼び寄せる動物（キタキツネ・エゾタヌキ・エゾリス） ----
@@ -1129,7 +1129,7 @@ function trailPoint(d) {
   return [x, z];
 }
 
-// ---- 走りっぱなし（Shift を素早く2回、スマホは 🏃） ----
+// ---- 走りっぱなし（Shift を素早く2回、スマホは「走る」のボタン） ----
 let runLock = false, lastShift = 0;
 function toggleRunLock() {
   runLock = !runLock;
@@ -1144,18 +1144,18 @@ function updateClock() {
   const w = WEATHERS[env.weather];
   const time = env.settings.time === "fixed" ? "" : `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
   const season = env.settings.season === "all" ? "" : `　${SEASONS[env.settings.season].name}の記録`;
-  setHTML(clockEl, `${time}${w.icon} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`);
+  setHTML(clockEl, `${time}${icon(w.icon)} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`);
 }
 const ENV_OPTIONS = {
   season: Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])),
   time: Object.fromEntries(Object.entries(TIME_MODES).map(([k, v]) => [k, v.name])),
-  weather: { auto: "おまかせ", ...Object.fromEntries(Object.entries(WEATHERS).map(([k, v]) => [k, `${v.icon} ${v.name}`])) },
+  weather: { auto: "おまかせ", ...Object.fromEntries(Object.entries(WEATHERS).map(([k, v]) => [k, `${icon(v.icon)} ${v.name}`])) },
 };
 for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
   const row = document.getElementById(`env-${key}`);
   for (const [val, label] of Object.entries(opts)) {
     const b = document.createElement("button");
-    b.type = "button"; b.dataset.val = val; b.textContent = label;
+    b.type = "button"; b.dataset.val = val; b.innerHTML = label;
     b.classList.toggle("on", env.settings[key] === val);
     b.onclick = (e) => {
       e.stopPropagation();
@@ -1191,13 +1191,13 @@ function playGesture(id) {
   const t0 = performance.now() / 1000;
   avatar.userData.playGesture(id, t0);
   if (viewMode === 0) { viewMode = 1; gestureViewBack = 0; } // 1人称では自分の姿が見えないので、その間だけ3人称に
-  showToast(`${GESTURES[id].icon} ${GESTURES[id].name}`);
+  showToast(GESTURES[id].name);
   dispatchEvent(new CustomEvent("avatar-gesture", { detail: { id, t0 } }));
 }
 GESTURE_KEYS.forEach((id, i) => {
   const b = document.createElement("button");
   b.type = "button";
-  b.innerHTML = `${GESTURES[id].icon}<small>${TOUCH ? "" : i + 1 + " "}${GESTURES[id].name}</small>`;
+  b.innerHTML = `${icon(GESTURES[id].icon)}<small>${TOUCH ? "" : i + 1 + " "}${GESTURES[id].name}</small>`;
   b.onclick = (e) => { e.stopPropagation(); playGesture(id); };
   gestureEl.append(b);
 });
@@ -1222,7 +1222,7 @@ const chatLogEl = document.getElementById("chatlog");
 let chatTab = 0, lastChatAt = 0;
 function renderChat() {
   const cat = CHAT_CATEGORIES[chatTab];
-  chatEl.innerHTML = `<div class="tabs">${CHAT_CATEGORIES.map((c, i) => `<button type="button" data-tab="${i}" class="${i === chatTab ? "on" : ""}">${c.icon} ${c.name}</button>`).join("")}</div>
+  chatEl.innerHTML = `<div class="tabs">${CHAT_CATEGORIES.map((c, i) => `<button type="button" data-tab="${i}" class="${i === chatTab ? "on" : ""}">${icon(c.icon)} ${c.name}</button>`).join("")}</div>
     <div class="phrases">${cat.phrases.map(([id, text], i) => `<button type="button" data-id="${id}"><kbd>${i + 1}</kbd>${text}</button>`).join("")}</div>
     <p class="help"><kbd>1</kbd>〜<kbd>${cat.phrases.length}</kbd> で送る　<kbd>←</kbd><kbd>→</kbd> 種類を切り替え　<kbd>Enter</kbd> / <kbd>Esc</kbd> 閉じる</p>`;
 }
@@ -1367,7 +1367,7 @@ resetBtn.onclick = (e) => {
   resetBtn.textContent = "本当に消す？ もう一度押すとリセット";
   setTimeout(() => { if (resetArmed && performance.now() - resetArmed >= 3900) { resetArmed = 0; resetBtn.textContent = "クエストの進み具合をリセット"; } }, 4000);
 };
-// E キー・🗨️ ボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
+// E キー・話しかけるボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
 function interact() {
   const npc = !riding && quests.nearby(player.x, player.z);
   if (npc) npc.talk(); else toggleRide();

@@ -19,11 +19,11 @@ export const TIME_MODES = {
 };
 
 export const WEATHERS = {
-  clear: { name: "晴れ", icon: "☀️" },
-  cloudy: { name: "くもり", icon: "☁️" },
-  rain: { name: "雨", icon: "🌧️" },
-  snow: { name: "雪", icon: "🌨️" },
-  fog: { name: "霧", icon: "🌫️" },
+  clear: { name: "晴れ", icon: "sun" },
+  cloudy: { name: "くもり", icon: "cloud" },
+  rain: { name: "雨", icon: "rain" },
+  snow: { name: "雪", icon: "snow" },
+  fog: { name: "霧", icon: "fog" },
 };
 // おまかせのときの起こりやすさ（江別の気候をおおまかに）
 const WEATHER_ODDS = {

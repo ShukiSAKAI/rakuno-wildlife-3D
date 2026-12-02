@@ -5,14 +5,14 @@ import * as THREE from "three";
 
 // dur: 長さ（秒）。Infinity は止めるまで続く。key: PC でパレットを開いたときの数字キー
 export const GESTURES = {
-  bow: { name: "お辞儀", icon: "🙇", dur: 1.8 },
-  wave: { name: "手を振る", icon: "👋", dur: 2.6 },
-  joy: { name: "喜ぶ", icon: "🎵", dur: 2.6 },
-  angry: { name: "怒る", icon: "💢", dur: 2.6 },
-  sad: { name: "悲しむ", icon: "😢", dur: 3.2 },
-  point: { name: "指を指す", icon: "👉", dur: 2.6 },
-  lie: { name: "寝転がる", icon: "🛌", dur: Infinity },
-  come: { name: "一緒に行こう", icon: "🙌", dur: 2.8 },
+  bow: { name: "お辞儀", icon: "bow", dur: 1.8 },
+  wave: { name: "手を振る", icon: "gesture", dur: 2.6 },
+  joy: { name: "喜ぶ", icon: "whistle", dur: 2.6 },
+  angry: { name: "怒る", icon: "angry", dur: 2.6 },
+  sad: { name: "悲しむ", icon: "cry", dur: 3.2 },
+  point: { name: "指を指す", icon: "point", dur: 2.6 },
+  lie: { name: "寝転がる", icon: "sleep", dur: Infinity },
+  come: { name: "一緒に行こう", icon: "together", dur: 2.8 },
 };
 export const GESTURE_KEYS = Object.keys(GESTURES);
 

@@ -38,7 +38,7 @@ if (TOUCH) {
     hudBtn.innerHTML = min ? `${icon("menu")} 情報` : "× 閉じる";
   };
 
-  // ---- 相棒にする動物: 「🐾」ボタンで選ぶ画面を開く ----
+  // ---- 相棒にする動物: 「相棒」ボタンで選ぶ画面を開く ----
   const picker = $("picker");
   const pickBtn = button("pick-toggle", icon("paw"), "相棒にする動物を選ぶ");
   document.body.append(pickBtn);
