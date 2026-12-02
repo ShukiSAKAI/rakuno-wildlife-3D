@@ -13,6 +13,8 @@ const GESTURES = ["bow", "wave", "joy", "angry", "sad", "point", "lie", "come"];
 const MOUNTS = ["cow", "horse", "bear", "deer", "ojiro", "oowashi"]; // 乗れる動物
 // チャットは定型文の番号だけを受け付ける（自由な文章は送れない）。1 人 1.5 秒に 1 回まで
 const CHAT_IDS = 100, CHAT_GAP_MS = 1500;
+// グループ: 誘われた人が受けると、同じグループになる。誘いは 60 秒で無効。1 グループ 8 人まで
+const INVITE_MS = 60000, MAX_GROUP = 8;
 
 export default {
   async fetch(req, env) {
@@ -70,6 +72,29 @@ export class Room extends DurableObject {
     }
   }
 
+  byId(id) { return this.peers().find((p) => p.a.id === id); }
+  members(group, except) { return group ? this.peers().filter((p) => p.a.group === group && p.ws !== except) : []; }
+  sendTo(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch { /* 切れかけの相手は無視 */ } }
+  // グループの全員に、いまの顔ぶれと、それぞれの目印を知らせる
+  announceGroup(group, except) {
+    const ms = this.members(group, except);
+    if (ms.length === 1) { // 1 人だけ残ったら、グループを解く
+      const [only] = ms; only.a.group = null; only.ws.serializeAttachment(only.a);
+      this.sendTo(only.ws, { t: "grp", members: [] });
+      return;
+    }
+    const members = ms.map(({ a }) => a.id);
+    const pins = ms.filter(({ a }) => a.pin).map(({ a }) => ({ id: a.id, ...a.pin }));
+    for (const { ws } of ms) this.sendTo(ws, { t: "grp", members, pins });
+  }
+  leaveGroup(ws, a) {
+    const g = a.group;
+    if (!g) return;
+    a.group = null; ws.serializeAttachment(a);
+    this.sendTo(ws, { t: "grp", members: [] });
+    this.announceGroup(g);
+  }
+
   async fetch(req) {
     if (this.peers().length >= MAX_PEERS) return new Response("room is full\n", { status: 503 });
     const url = new URL(req.url);
@@ -83,6 +108,9 @@ export class Room extends DurableObject {
       style: cleanStyle(url.searchParams.get("style")),
       s: null,                 // 最後に届いた位置と姿勢
       chatAt: 0,               // 最後にチャットを送った時刻
+      group: null,             // 入っているグループ（なければ null）
+      inv: null,               // 最後に誘った相手 { to, at }
+      pin: null,               // 地図に置いた目印 { x, z }（1 人 1 つ。グループの人にだけ届ける）
       win: Date.now(), n: 0,   // 送りすぎの判定（1 秒ごとの数）
     };
     server.serializeAttachment(a);
@@ -114,6 +142,34 @@ export class Room extends DurableObject {
         a.chatAt = now;
         this.broadcast({ t: "c", id: a.id, c: m.id }, ws);
       }
+    } else if (m.t === "inv" && typeof m.to === "string") {
+      // グループに誘う
+      const o = this.byId(m.to);
+      if (o && o.ws !== ws && !(a.group && a.group === o.a.group)) {
+        a.inv = { to: o.a.id, at: now };
+        this.sendTo(o.ws, { t: "inv", from: a.id, name: a.name });
+      }
+    } else if (m.t === "acc" && typeof m.from === "string") {
+      // 誘いを受ける（誘った人が 60 秒以内に自分を誘っていたときだけ）
+      const o = this.byId(m.from);
+      if (o && o.a.inv?.to === a.id && now - o.a.inv.at < INVITE_MS) {
+        const g = o.a.group || crypto.randomUUID().slice(0, 8);
+        if (this.members(g).length < MAX_GROUP) {
+          if (a.group && a.group !== g) { ws.serializeAttachment(a); this.leaveGroup(ws, a); }
+          o.a.inv = null; o.a.group = g; o.ws.serializeAttachment(o.a);
+          a.group = g; ws.serializeAttachment(a);
+          this.announceGroup(g);
+        }
+      }
+    } else if (m.t === "dec" && typeof m.from === "string") {
+      const o = this.byId(m.from);
+      if (o && o.a.inv?.to === a.id) this.sendTo(o.ws, { t: "dec", id: a.id });
+    } else if (m.t === "lg") {
+      this.leaveGroup(ws, a);
+    } else if (m.t === "pin") {
+      // 目印を置く・消す（x が数でなければ消す）。グループの人にだけ届ける
+      a.pin = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10 } : null;
+      for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, { t: "pin", id: a.id, ...(a.pin || { x: null, z: null }) });
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
       this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style }, ws);
@@ -124,7 +180,10 @@ export class Room extends DurableObject {
   async webSocketClose(ws) {
     const a = ws.deserializeAttachment();
     try { ws.close(1000, "bye"); } catch { /* すでに閉じている */ }
-    if (a) this.broadcast({ t: "leave", id: a.id }, ws);
+    if (a) {
+      this.broadcast({ t: "leave", id: a.id }, ws);
+      if (a.group) this.announceGroup(a.group, ws);
+    }
   }
 
   async webSocketError(ws) {

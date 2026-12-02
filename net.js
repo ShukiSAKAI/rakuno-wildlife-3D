@@ -24,9 +24,13 @@ function nameLabel(text) {
 
 // url: 中継サーバーの wss://.../ws。getMe(): 自分の { x, y, z, yaw, sp, ride }。onCount(n): 人数が変わったとき
 // makeMount(kind): 乗れる動物の 3D モデルを作る（他の人が乗っている動物を出すため）
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount }) {
+// グループ: onInvite(id, name) 誘われた、onDecline(name) 断られた、onGroup(ids) 顔ぶれが変わった（[] で解散・抜けた）
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onDecline, onGroup }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
+  let group = new Set();        // 同じグループの人の id（自分は入れない）
+  const pins = new Map();        // id → { x, z }（グループの人の目印）
+  let myPin = null;              // 自分の目印 { x, z }
   let want = false, retry = 0, retryTimer = 0, pingTimer = 0, lastSend = 0, lastSent = "";
 
   const status = (s) => onStatus?.(s);
@@ -52,7 +56,12 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     peers.delete(id);
     count();
   }
-  function clearPeers() { for (const id of [...peers.keys()]) removePeer(id); }
+  function clearPeers() { for (const id of [...peers.keys()]) removePeer(id); setGroup([]); }
+  function setGroup(ids) {
+    group = new Set(ids.filter((id) => id !== myId));
+    for (const id of [...pins.keys()]) if (!group.has(id)) pins.delete(id);
+    onGroup?.([...group]);
+  }
   // 乗っている動物（種類が変わったら作り直す）
   function setMount(p, kind) {
     if (p.mount?.kind === kind) return;
@@ -71,6 +80,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       clearPeers();
       for (const p of m.peers) addPeer(p);
       status("online"); count();
+      if (myPin) send({ t: "pin", ...myPin });
       sendState(); // つないだらすぐ自分の位置を知らせる（画面が止まっている裏のタブでも見えるように）
     } else if (m.t === "join") addPeer(m);
     else if (m.t === "leave") removePeer(m.id);
@@ -82,6 +92,15 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       p.mesh.visible = true;
     } else if (m.t === "g") peers.get(m.id)?.mesh.userData.playGesture(m.g);
     else if (m.t === "c") { const p = peers.get(m.id); if (p) onChat?.(p.name, m.c, p.mesh); }
+    else if (m.t === "inv") { if (peers.has(m.from)) onInvite?.(m.from, peers.get(m.from).name); }
+    else if (m.t === "dec") onDecline?.(peers.get(m.id)?.name || "相手");
+    else if (m.t === "grp") {
+      setGroup(m.members || []);
+      for (const p of m.pins || []) if (p.id !== myId && group.has(p.id)) pins.set(p.id, { x: p.x, z: p.z });
+    } else if (m.t === "pin") {
+      if (!group.has(m.id)) return;
+      if (Number.isFinite(m.x)) pins.set(m.id, { x: m.x, z: m.z }); else pins.delete(m.id);
+    }
     else if (m.t === "p") {
       const p = peers.get(m.id);
       if (p && (p.name !== m.name || p.style !== m.style)) addPeer({ id: m.id, name: m.name, style: m.style, s: p.s });
@@ -180,7 +199,17 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
         }
       }
     },
-    // ミニマップなどに使う他の人の位置
-    positions() { return [...peers.values()].filter((p) => p.cur).map((p) => [p.cur.x, p.cur.z, p.name, p.style]); },
+    // ミニマップなどに使う他の人の位置（[x, z, 名前, 見た目, id, 同じグループか]）
+    positions() { return [...peers.entries()].filter(([, p]) => p.cur).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
+    // グループ
+    invite(id) { send({ t: "inv", to: id }); },
+    accept(id) { send({ t: "acc", from: id }); },
+    decline(id) { send({ t: "dec", from: id }); },
+    leaveGroup() { send({ t: "lg" }); },
+    get groupSize() { return group.size; },
+    inGroup(id) { return group.has(id); },
+    // 目印（1 人 1 つ）。null で消す。グループの人には、その人の目印が見える
+    setPin(p) { myPin = p ? { x: p.x, z: p.z } : null; send({ t: "pin", ...(myPin || { x: null, z: null }) }); },
+    groupPins() { return [...pins.entries()].map(([id, p]) => ({ ...p, id, name: peers.get(id)?.name || "?" })); },
   };
 }

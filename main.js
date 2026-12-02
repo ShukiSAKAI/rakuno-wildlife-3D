@@ -828,6 +828,13 @@ function drawMinimap(x, z, yaw) {
     mg.fillStyle = "#1f6fd1"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
     mg.beginPath(); mg.arc(a, b, 5, 0, Math.PI * 2); mg.fill(); mg.stroke();
   }
+  // 目印（ミニマップの外にあるときは、ふちに寄せてその方向を示す）
+  for (const p of allPins()) {
+    let a = ((p.x - x) / MINI_RANGE) * 100, b = ((p.z - z) / MINI_RANGE) * 100;
+    const d = Math.hypot(a, b);
+    if (d > 88) { a *= 88 / d; b *= 88 / d; }
+    drawPinMark(mg, 100 + a, 100 + b, p.color, 0.8, "");
+  }
   mg.save(); mg.translate(100, 100); mg.rotate(-yaw);
   mg.fillStyle = "#d33"; mg.beginPath(); mg.moveTo(0, -9); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill();
   mg.restore();
@@ -1380,8 +1387,11 @@ const net = createNet({
     // 歩いているときは自分の足元の位置（アバターは画面の描き直しのたびに動くので、裏のタブでは古いままのことがある）
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
+  onInvite: (id, name) => showInvite(id, name),
+  onDecline: (name) => showToast(`${name}さんは、今回は参加しないそうです`, 2400),
+  onGroup: (ids) => groupChanged(ids),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
-  onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人 ▾` : ""; if (!n) onlineListEl.hidden = true; },
+  onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人${net?.groupSize ? `（グループ ${net.groupSize + 1}人）` : ""} ▾` : ""; if (!n) onlineListEl.hidden = true; },
   onStatus: (st) => {
     onlineNote.textContent = { unavailable: "（準備中）", off: "", connecting: "つないでいます…", retrying: "つなぎ直しています…", online: "つながりました" }[st] || "";
     if (st !== "online") onlineEl.textContent = st === "connecting" || st === "retrying" ? "🟡 オンライン（接続中）" : "";
@@ -1503,6 +1513,8 @@ function drawBigMap() {
     bg.beginPath(); bg.arc(p.x, p.y, 6 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
   }
   placeLabels(peers.filter((p) => p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < W + 50), k);
+  // 目印（自分は黄、グループの人は青で名前つき）
+  for (const p of allPins()) drawPinMark(bg, X(p.x), Z(p.z), p.color, k * 1.2, p.label);
   // 自分（向いている方へ矢印）
   bg.save(); bg.translate(X(player.x), Z(player.z)); bg.rotate(-yawOf()); bg.scale(k * 1.3, k * 1.3);
   bg.fillStyle = "#d33"; bg.strokeStyle = "#fff"; bg.lineWidth = 1.5;
@@ -1584,14 +1596,132 @@ function renderOnlineList() {
   if (onlineListEl.hidden) return;
   const me = whereIs(player.x, player.z);
   const rows = [`<li class="me">🙂 ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
-  for (const [x, z, name] of net.positions()) {
+  for (const [x, z, name, , id, mate] of net.positions()) {
     const w = whereIs(x, z);
-    rows.push(`<li>🧑 ${escapeHtml(name)}<small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
+    const btn = mate ? `<span class="ol-mate">グループ</span>`
+      : performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`;
+    rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">🧑 ${escapeHtml(name)}${btn}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
   }
-  onlineListEl.innerHTML = net.online ? `<ul>${rows.join("")}</ul>` : "<p>オンラインにつながっていません（スタート画面の「他の人と一緒に歩く」）</p>";
+  const leave = net.groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
+  const help = net.groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
+  onlineListEl.innerHTML = net.online ? `<ul>${rows.join("")}</ul>${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「他の人と一緒に歩く」）</p>";
 }
 function toggleOnlineList(open = onlineListEl.hidden) {
   onlineListEl.hidden = !open;
+  renderOnlineList();
+}
+// ---- 目印（全体図で右クリック・長押し）。1 人 1 つ。グループの人にも見える ----
+let myPin = null; // { x, z }
+const PIN_ME = "#d9a521", PIN_GROUP = "#2c7fc4";
+function placePin(x, z) {
+  if (myPin && Math.hypot(myPin.x - x, myPin.z - z) < 4 * (MAP_W / vZoom) / 100) {
+    myPin = null; showToast("目印を消しました");
+  } else {
+    showToast(myPin ? "目印を置き直しました" : net.groupSize ? "目印を置きました（グループの人にも見えます）" : "目印を置きました（同じ所をもう一度で消えます）", 2200);
+    myPin = { x, z };
+  }
+  net.setPin(myPin);
+  drawBigMap();
+}
+// 地図の上に目印（旗）を描く
+function drawPinMark(g, x, y, color, s, label) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.strokeStyle = "#1c1d1b"; g.lineWidth = 1.6;
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -20); g.stroke();
+  g.fillStyle = color; g.beginPath(); g.moveTo(0, -20); g.lineTo(13, -15); g.lineTo(0, -10); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = "#1c1d1b"; g.beginPath(); g.arc(0, 0, 2.2, 0, Math.PI * 2); g.fill();
+  if (label) {
+    g.font = "bold 11px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    const w = g.measureText(label).width + 8;
+    g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(15, -22, w, 15);
+    g.fillStyle = "#123c75"; g.fillText(label, 19, -14.5);
+    g.textBaseline = "alphabetic";
+  }
+  g.restore();
+}
+const allPins = () => [
+  ...(myPin ? [{ ...myPin, color: PIN_ME, label: "", key: "me" }] : []),
+  ...net.groupPins().map((p) => ({ ...p, color: PIN_GROUP, label: p.name, key: p.id })),
+];
+// 3D の景色: 目印の場所に光の柱を立てる（遠くからでも見えるように、霧に消えない）
+const beacons = new Map(); // key → { mesh, color }
+const beaconGeo = new THREE.CylinderGeometry(0.5, 0.5, 60, 12, 1, true).translate(0, 30, 0);
+function updateBeacons() {
+  const pins = allPins(), keep = new Set();
+  for (const p of pins) {
+    keep.add(p.key);
+    let b = beacons.get(p.key);
+    if (!b || b.color !== p.color) {
+      if (b) scene.remove(b.mesh);
+      const mesh = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.45, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      mesh.renderOrder = 5;
+      b = { mesh, color: p.color }; beacons.set(p.key, b); scene.add(mesh);
+    }
+    b.mesh.position.set(p.x, heightAt(p.x, p.z), p.z);
+    // 遠いほど太くする（画面の上でおよそ同じ太さに見えるように）
+    const w = Math.max(1, Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 120);
+    b.mesh.scale.set(w, 1 + (w - 1) * 0.3, w);
+    b.mesh.material.opacity = 0.35 + 0.15 * Math.sin(performance.now() / 400);
+  }
+  for (const [k, b] of beacons) if (!keep.has(k)) { scene.remove(b.mesh); b.mesh.material.dispose(); beacons.delete(k); }
+}
+// 全体図の右クリック（PC）
+const mapToWorld = (px, py) => {
+  const size = bigCv.clientWidth;
+  return [vx + (px / size - 0.5) * (MAP_W / vZoom), vz + (py / size - 0.5) * (MAP_H / vZoom)];
+};
+bigCv.addEventListener("contextmenu", (e) => {
+  e.preventDefault(); e.stopPropagation();
+  const r = bigCv.getBoundingClientRect();
+  placePin(...mapToWorld(e.clientX - r.left, e.clientY - r.top));
+});
+// 全体図の長押し（スマホ）: 指をあまり動かさずに 0.55 秒
+let mapHold = null;
+bigCv.addEventListener("pointerdown", (e) => {
+  clearTimeout(mapHold?.timer);
+  if (e.pointerType !== "touch" || mapPointers.size > 1) { mapHold = null; return; }
+  const r = bigCv.getBoundingClientRect();
+  mapHold = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+    if (mapHold) { placePin(...mapToWorld(mapHold.x - r.left, mapHold.y - r.top)); navigator.vibrate?.(30); }
+    mapHold = null;
+  }, 550) };
+});
+bigCv.addEventListener("pointermove", (e) => {
+  if (mapHold && (e.pointerId !== mapHold.id || Math.hypot(e.clientX - mapHold.x, e.clientY - mapHold.y) > 8)) { clearTimeout(mapHold.timer); mapHold = null; }
+});
+for (const t of ["pointerup", "pointercancel"]) bigCv.addEventListener(t, () => { if (mapHold) { clearTimeout(mapHold.timer); mapHold = null; } });
+
+const invited = new Map(); // 誘った相手の id → 誘った時刻（60 秒は「誘いました」と出す）
+// ---- グループ: オンラインの一覧で誘う。誘われたら、参加するか断るかを選ぶ ----
+onlineListEl.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.invite) { net.invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${b.dataset.name}さんを誘いました`); }
+  if (b.dataset.leave) { net.leaveGroup(); }
+});
+const inviteEl = document.createElement("div");
+inviteEl.id = "invite"; inviteEl.hidden = true; inviteEl.setAttribute("role", "dialog");
+document.body.append(inviteEl);
+let inviteTimer = 0;
+function showInvite(id, name) {
+  inviteEl.innerHTML = `<p><b>${escapeHtml(name)}</b>さんから、グループに誘われました。一緒に歩くと、地図の目印を見せ合えます。</p>
+    <div class="iv-buttons"><button type="button" class="iv-no">断る</button><button type="button" class="iv-yes">参加する</button></div>`;
+  inviteEl.hidden = false;
+  clearTimeout(inviteTimer);
+  const close = () => { inviteEl.hidden = true; clearTimeout(inviteTimer); };
+  inviteEl.querySelector(".iv-yes").onclick = (e) => { e.stopPropagation(); net.accept(id); close(); };
+  inviteEl.querySelector(".iv-no").onclick = (e) => { e.stopPropagation(); net.decline(id); close(); };
+  inviteTimer = setTimeout(close, 60000);
+}
+let lastGroupSize = 0;
+function groupChanged(ids) {
+  const n = ids.length;
+  if (n && !lastGroupSize) showToast(`グループに入りました（${n + 1}人）`, 2400);
+  else if (!n && lastGroupSize) showToast("グループを抜けました", 2000);
+  else if (n !== lastGroupSize) showToast(`グループは ${n + 1}人になりました`, 2000);
+  lastGroupSize = n;
+  if (onlineEl.textContent) onlineEl.textContent = onlineEl.textContent.replace(/（グループ \d+人）/, "").replace(" ▾", n ? `（グループ ${n + 1}人） ▾` : " ▾");
   renderOnlineList();
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1686,7 +1816,7 @@ function setSneak(on) {
   if (on) showToast("忍び足", 900);
 }
 addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });
-addEventListener("mousedown", (e) => { if (!TOUCH && e.button === 2 && isActive()) setSneak(true); });
+addEventListener("mousedown", (e) => { if (!TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
 addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
 addEventListener("blur", () => setSneak(false));
 let autoMove = 0;
@@ -2010,6 +2140,17 @@ const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカ
 let elapsed = 0;
 
 let lastClock = 0, lastShadowScan = -1e9;
+// 建物などの名前の札: 遠いものほど薄くし、ある距離より先は出さない（建物に隠れずに見える札なので、遠くまで出ると邪魔になる）
+function updateLabels() {
+  const far = isBird() ? 700 : flying() ? 400 : 150, near = far * 0.7;
+  const cp = camera.position;
+  for (const s of labelSprites) {
+    const d = Math.hypot(s.position.x - cp.x, s.position.z - cp.z);
+    const a = d <= near ? 1 : d >= far ? 0 : 1 - (d - near) / (far - near);
+    s.visible = a > 0.01;
+    s.material.opacity = a;
+  }
+}
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
@@ -2196,6 +2337,8 @@ function tick() {
   env.update(dt);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
   if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
+  updateLabels();
+  updateBeacons();
   veg.update(player.x, player.z);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
@@ -2214,7 +2357,7 @@ addEventListener("resize", () => {
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = {
-    player, head, stick, keys, camera, renderer, scene, sun, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+    player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
     get followers() { return followers; }, get visibleObs() { return visibleObs; }, get viewMode() { return viewMode; },
