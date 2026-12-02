@@ -66,7 +66,7 @@ const callName = (n) => (n.def.name.endsWith("先生") ? n.def.name.split(" ")[0
 // buildings: 学内の名前のある建物（name, cx, cz, minX, maxX, minZ, maxZ）
 // isFree(x, z): 人が立てる場所か。occupied: すでに何かがいる場所 [[x, z], ...]（牛など）
 // inSeason(o, season): 記録がその季節のものか。ui: { showToast, showBubble, openPanel, closePanel, showDetail, groupName, showOnMap }
-export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui }) {
+export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false }) {
   const MAX_ACTIVE = config.maxActive || 5;
   const exclude = new Set(config.exclude || []);
   let avoid = new Set();   // プレイヤーが苦手に選んだ分類
@@ -181,7 +181,8 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   const state = (n) => { const s = st(n), q = current(n); return !q ? "done" : s.active === q.name ? (s.found ? "found" : "active") : "none"; };
   const doneCount = () => Object.values(save).reduce((s, bySeason) => s + Object.values(bySeason).reduce((a, x) => a + (x.done?.length || 0), 0), 0);
   const speciesCount = () => Object.keys(book).length;
-  const unlocked = (n) => !n.def.unlockAfter || doneCount() >= n.def.unlockAfter;
+  // ひみつの人は、報告の数がたまると現れる（開発者モードでは、はじめから現れる）
+  const unlocked = (n) => dev || !n.def.unlockAfter || doneCount() >= n.def.unlockAfter;
   const activeCount = () => npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).length;
 
   // ---- 会話の窓 ----
@@ -245,7 +246,10 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       const rare = npcs.find((r) => r.def.unlockAfter === total);
       const up = stars(lv + 1) > stars(lv) ? `<p class="q-level">次からは、もう少しむずかしい生き物を頼むね（むずかしさ ${icon("star").repeat(stars(lv + 1))}）</p>` : "";
       body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">${icon("medal")} ${first ? `野帳に「${esc(q.name)}」を書きこんだ！（${speciesCount()}種類め）` : `見つけた生き物：${speciesCount()}種類`}</p>${up}<p>また話しかけてね。次の生き物を頼みたいんだ。</p>`
-        + (ups.length ? `<div class="q-levelup"><p class="lu-title">レベルアップ！</p><ul>${ups.map((tr) => badgeHtml(tr, after[tr.id], "pop")).join("")}</ul>${rankUp ? `<p class="lu-rank">調査員ランクが「${esc(rankUp)}」になった！</p>` : ""}</div>` : "")
+        + (ups.length ? `<div class="q-levelup"><p class="lu-title">レベルアップ！</p><ul>${ups.map((tr) => badgeHtml(tr, after[tr.id], "pop")).join("")}</ul>${rankUp ? `<p class="lu-rank">調査員ランクが「${esc(rankUp)}」になった！</p>` : ""}${(() => {
+          const items = ups.flatMap((tr) => ui.unlocksAt?.(tr.id, after[tr.id].level) || []);
+          return items.length ? `<p class="lu-items">${icon("hanger")} 新しく着られるようになった：${items.map(esc).join("・")}（スタート画面の「着替える」から）</p>` : "";
+        })()}</div>` : "")
         + (rare ? `<p class="q-rare">${icon("star")} 「${esc(rare.where)}」のそばに、${esc(rare.def.name)}が現れたみたい…！</p>` : "");
       buttons = [["どういたしまして", close]];
       ui.showBubble(n.mesh, "ありがとう！");
@@ -573,6 +577,9 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     close() { close(); closeJournal(); closeBook(); },
     toggleJournal,
     toggleBook,
+    // 野帳のバッジの段階（着替えで、着られる服を決めるのに使う）
+    badgeLevels: () => Object.fromEntries(Object.entries(badgeLevels()).map(([k, v]) => [k, v.level])),
+    badgeName: (track, level) => `${TRACKS.find((t) => t.id === track)?.name || track}の${TIERS[level - 1]?.name || ""}`,
     // 記録の詳細を開いたとき。対象の生き物を近くで観察していれば「見つけた」、遠ければ近づくよう知らせる
     onDetail(o, px, pz) {
       for (const n of npcs) {

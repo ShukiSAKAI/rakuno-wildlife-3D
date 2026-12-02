@@ -16,7 +16,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SRC = join(ROOT, "icon-src", "icooon");
 const CELL = 64; // 1つの絵の大きさ（px）
 // 並べる順番。icons.js の MONO と同じ順にする
-const NAMES = ["cow", "horse", "bear", "deer", "eagle", "bug", "spider", "snake", "frog", "snail", "mushroom", "bird", "fox", "sakura", "wheat", "butterfly", "drop", "pine"];
+const NAMES = ["cow", "horse", "bear", "deer", "eagle", "bug", "spider", "snake", "frog", "snail", "mushroom", "bird", "fox", "sakura", "wheat", "butterfly", "drop", "pine", "hanger"];
 
 const CHROME = [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",

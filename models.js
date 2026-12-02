@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { rigPerson, applyGesture, gestureDone } from "./gestures.js";
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+// 色を少し明るく（f > 0）・暗く（f < 0）する
+const shade = (hex, f) => { const c = new THREE.Color(hex); return f >= 0 ? c.lerp(new THREE.Color("#ffffff"), f) : c.multiplyScalar(1 + f); };
 
 // 同じ seed なら同じ模様になる乱数
 function rng(seed) {
@@ -338,39 +340,131 @@ export function makeSquirrel() {
 }
 
 // ---------------------------------------------------------------
-// 人のアバター（身長 約1.7m。つなぎ・長靴・帽子の作業着姿）
+// 人のアバター（身長 約1.7m）。服・帽子・小物・髪型・色を組み合わせて着替えられる
 // ---------------------------------------------------------------
-// ---------------------------------------------------------------
-// 人のアバター。学類ごとに服装と持ち物を変える
-// ---------------------------------------------------------------
-// top: 上着と袖 / pants: 脚 / shoes: 靴 / hair: 髪 / swatch: 選択ボタンの色
-export const AVATAR_STYLES = {
-  junkan: { name: "循環農学類", group: "農食環境学群", outfit: "つなぎ・長靴・麦わら帽子",
-    top: "#2d4f86", pants: "#2d4f86", shoes: "#f3f3f3", hair: "#3a2a20", swatch: "#3c7a4d" },
-  shoku: { name: "食と健康学類", group: "農食環境学群", outfit: "白衣・衛生帽・エプロン",
-    top: "#f6f6f2", pants: "#8b8f96", shoes: "#2a2a2a", hair: "#2a1d16", swatch: "#e07a3a" },
-  kankyo: { name: "環境共生学類", group: "農食環境学群", outfit: "フィールドベスト・双眼鏡・リュック",
-    top: "#d9cba4", pants: "#6b5a3e", shoes: "#5a3a22", hair: "#4a3424", swatch: "#6f8f3a" },
-  joho: { name: "農環境情報学類", group: "農食環境学群", outfit: "安全ベスト・ドローンと送信機",
-    top: "#4a5563", pants: "#3b4a66", shoes: "#f3f3f3", hair: "#2a1d16", swatch: "#1f9bd1" },
-  jui: { name: "獣医学類", group: "獣医学群", outfit: "白衣・聴診器",
-    top: "#f7f7f7", pants: "#25395e", shoes: "#2a2a2a", hair: "#1f1a17", swatch: "#2d6a9f" },
-  kango: { name: "獣医保健看護学類", group: "獣医学群", outfit: "スクラブ・スクラブキャップ",
-    top: "#3aa6a0", pants: "#3aa6a0", shoes: "#f3f3f3", hair: "#3a2a20", swatch: "#e5739c" },
-};
+// 色の候補（自由に選ばせず、ここから選ぶ）。unlock: 野帳のバッジで使えるようになる色
+export const CLOTH_COLORS = [
+  { c: "#2d4f86", name: "紺" }, { c: "#f6f6f2", name: "白" }, { c: "#d9cba4", name: "ベージュ" }, { c: "#4a5563", name: "灰" },
+  { c: "#3aa6a0", name: "青緑" }, { c: "#5d6b3a", name: "オリーブ" }, { c: "#b23a2e", name: "赤" }, { c: "#e07a3a", name: "オレンジ" },
+  { c: "#e5739c", name: "ピンク" }, { c: "#2b2f36", name: "黒" }, { c: "#8b8f96", name: "明るい灰" }, { c: "#6b5a3e", name: "茶" },
+  { c: "#3c7a4d", name: "緑" }, { c: "#1f9bd1", name: "空色" },
+  { c: "#d4a017", name: "金", unlock: { track: "all", level: 3 } },
+  { c: "#7a5cd6", name: "むらさき", unlock: { track: "variety", level: 3 } },
+];
+export const SHOE_COLORS = [
+  { c: "#2a2a2a", name: "黒" }, { c: "#f3f3f3", name: "白" }, { c: "#5a3a22", name: "茶" }, { c: "#2d4f86", name: "紺" },
+  { c: "#3c7a4d", name: "緑" }, { c: "#b23a2e", name: "赤" },
+];
+export const HAIR_COLORS = [
+  { c: "#1f1a17", name: "黒" }, { c: "#3a2a20", name: "こげ茶" }, { c: "#5a3a22", name: "茶" }, { c: "#8a6a3a", name: "明るい茶" },
+  { c: "#c9b48a", name: "金" }, { c: "#8b8f96", name: "灰" },
+];
+export const SKIN_COLORS = [
+  { c: "#f0c6a2", name: "1" }, { c: "#f6d7bd", name: "2" }, { c: "#e0b088", name: "3" }, { c: "#c68e62", name: "4" }, { c: "#8d5a3b", name: "5" },
+];
+// 服・帽子・小物・髪型。unlock: 野帳のバッジ（track は quests.js のバッジの id、level は段階 1〜5）
+export const OUTFITS = [
+  { id: "tshirt", name: "Tシャツ" },
+  { id: "coverall", name: "つなぎ" },
+  { id: "labcoat", name: "白衣" },
+  { id: "apron", name: "白衣とエプロン" },
+  { id: "fieldvest", name: "フィールドベスト" },
+  { id: "safety", name: "安全ベスト" },
+  { id: "scrubs", name: "スクラブ" },
+  { id: "hoodie", name: "パーカー" },
+  { id: "work", name: "作業服" },
+  { id: "coat", name: "冬用のロングコート" },
+  { id: "waders", name: "ウェーダー（胴長）", unlock: { track: "water", level: 2 } },
+];
+export const HATS = [
+  { id: "none", name: "なし" },
+  { id: "straw", name: "麦わら帽子" },
+  { id: "bush", name: "つば広のハット" },
+  { id: "cap", name: "キャップ" },
+  { id: "hygiene", name: "衛生帽" },
+  { id: "scrubcap", name: "スクラブキャップ" },
+  { id: "knit", name: "ニット帽" },
+  { id: "flower", name: "花かんむり", unlock: { track: "plant", level: 2 } },
+  { id: "mushroom", name: "きのこの帽子", unlock: { track: "fungi", level: 2 } },
+  { id: "feather", name: "羽根付きの帽子", unlock: { track: "bird", level: 3 } },
+];
+export const ACCESSORIES = [
+  { id: "none", name: "なし" },
+  { id: "binoculars", name: "双眼鏡" },
+  { id: "stethoscope", name: "聴診器" },
+  { id: "backpack", name: "リュック" },
+  { id: "drone", name: "ドローン" },
+  { id: "notebook", name: "野帳（手に持つ）" },
+  { id: "mask", name: "マスク" },
+  { id: "bugnet", name: "虫とり網", unlock: { track: "insect", level: 1 } },
+  { id: "dipnet", name: "タモ網", unlock: { track: "water", level: 1 } },
+  { id: "camera", name: "望遠レンズのカメラ（斜めがけ）", unlock: { track: "bird", level: 2 } },
+];
+export const HAIRSTYLES = [{ id: "short", name: "短い" }, { id: "long", name: "長い" }, { id: "tied", name: "後ろで結ぶ" }];
+export const FOOTWEAR = [{ id: "shoes", name: "ふつうの靴" }, { id: "boots", name: "長靴" }];
 
-export function makePerson(styleId = "junkan") {
-  const st = AVATAR_STYLES[styleId] || AVATAR_STYLES.junkan;
+// 見た目の書き方: 学類の名前 + "~" + 10文字（服・帽子・小物・髪型・上着の色・ズボンの色・靴の色・髪の色・肌の色・靴の形。それぞれ 0〜z の1文字）
+// 例: "junkan~1100001101"。前の版の9文字（靴の形なし）も読める。学類の名前だけ（"junkan"）なら、その学類のおすすめの見た目
+const LOOK_KEYS = ["outfit", "hat", "acc", "hair", "top", "pants", "shoes", "hairC", "skin", "boots"];
+const LOOK_LISTS = { outfit: OUTFITS, hat: HATS, acc: ACCESSORIES, hair: HAIRSTYLES, top: CLOTH_COLORS, pants: CLOTH_COLORS, shoes: SHOE_COLORS, hairC: HAIR_COLORS, skin: SKIN_COLORS, boots: FOOTWEAR };
+export const LOOK_PARTS = LOOK_LISTS;
+const ci = (list, c) => Math.max(0, list.findIndex((x) => x.c === c));
+const oi = (list, id) => Math.max(0, list.findIndex((x) => x.id === id));
+
+// 学類のおすすめ（スタート画面で選ぶ6つ）。swatch は選択ボタンの色
+export const AVATAR_STYLES = {
+  junkan: { name: "循環農学類", group: "農食環境学群", outfit: "つなぎ・長靴・麦わら帽子", swatch: "#3c7a4d",
+    look: { outfit: oi(OUTFITS, "coverall"), hat: oi(HATS, "straw"), acc: 0, hair: 0, top: 0, pants: 0, shoes: 1, hairC: 1, skin: 0, boots: 1 } },
+  shoku: { name: "食と健康学類", group: "農食環境学群", outfit: "白衣・衛生帽・エプロン", swatch: "#e07a3a",
+    look: { outfit: oi(OUTFITS, "apron"), hat: oi(HATS, "hygiene"), acc: oi(ACCESSORIES, "mask"), hair: 0, top: 1, pants: 10, shoes: 0, hairC: 1, skin: 0 } },
+  kankyo: { name: "環境共生学類", group: "農食環境学群", outfit: "フィールドベスト・双眼鏡・リュック", swatch: "#6f8f3a",
+    look: { outfit: oi(OUTFITS, "fieldvest"), hat: oi(HATS, "bush"), acc: oi(ACCESSORIES, "binoculars"), hair: 0, top: 2, pants: 11, shoes: 2, hairC: 2, skin: 0 } },
+  joho: { name: "農環境情報学類", group: "農食環境学群", outfit: "安全ベスト・ドローンと送信機", swatch: "#1f9bd1",
+    look: { outfit: oi(OUTFITS, "safety"), hat: oi(HATS, "cap"), acc: oi(ACCESSORIES, "drone"), hair: 0, top: 3, pants: 0, shoes: 1, hairC: 0, skin: 0 } },
+  jui: { name: "獣医学類", group: "獣医学群", outfit: "白衣・聴診器", swatch: "#2d6a9f",
+    look: { outfit: oi(OUTFITS, "labcoat"), hat: 0, acc: oi(ACCESSORIES, "stethoscope"), hair: 0, top: 1, pants: 0, shoes: 0, hairC: 0, skin: 0 } },
+  kango: { name: "獣医保健看護学類", group: "獣医学群", outfit: "スクラブ・スクラブキャップ", swatch: "#e5739c",
+    look: { outfit: oi(OUTFITS, "scrubs"), hat: oi(HATS, "scrubcap"), acc: oi(ACCESSORIES, "stethoscope"), hair: 0, top: 4, pants: 4, shoes: 1, hairC: 1, skin: 0 } },
+};
+const STYLE_IDS = Object.keys(AVATAR_STYLES);
+const B36 = "0123456789abcdefghijklmnopqrstuvwxyz";
+// 文字列 → { base, look }。おかしな値は、その学類のおすすめで補う
+export function decodeLook(style) {
+  const [b, code] = String(style || "").split("~");
+  const base = STYLE_IDS.includes(b) ? b : "junkan";
+  const look = { ...AVATAR_STYLES[base].look };
+  if (code && /^[0-9a-z]{9,10}$/.test(code)) {
+    LOOK_KEYS.forEach((k, i) => {
+      if (i >= code.length) return;
+      const n = B36.indexOf(code[i]);
+      if (n >= 0 && n < LOOK_LISTS[k].length) look[k] = n;
+    });
+  }
+  return { base, look };
+}
+export function encodeLook(base, look) {
+  return `${STYLE_IDS.includes(base) ? base : "junkan"}~${LOOK_KEYS.map((k) => B36[look[k] || 0]).join("")}`;
+}
+
+export function makePerson(style = "junkan") {
+  const { base, look } = decodeLook(style);
+  const outfit = OUTFITS[look.outfit].id, hatId = HATS[look.hat].id, accId = ACCESSORIES[look.acc].id, hairStyle = HAIRSTYLES[look.hair].id;
+  const topC = CLOTH_COLORS[look.top].c, pantsC = CLOTH_COLORS[look.pants].c;
   const p = new THREE.Group();
-  const top = lambert(st.top), pants = lambert(st.pants), skin = lambert("#f0c6a2"), boot = lambert(st.shoes), hair = lambert(st.hair);
-  const black = lambert("#1d1d1d"), white = lambert("#f8f8f6");
+  const top = lambert(topC), skin = lambert(SKIN_COLORS[look.skin].c), hair = lambert(HAIR_COLORS[look.hairC].c);
+  // つなぎ・スクラブは上下同じ色。ウェーダーは脚と胸まで濃い緑のゴム
+  const waders = outfit === "waders";
+  const pants = lambert(waders ? "#2f4a35" : outfit === "coverall" || outfit === "scrubs" ? topC : pantsC);
+  const boot = lambert(waders ? "#2f4a35" : SHOE_COLORS[look.shoes].c);
+  const tallBoots = FOOTWEAR[look.boots || 0].id === "boots" || waders;
+  const black = lambert("#1d1d1d"), white = lambert("#f8f8f6"), dark = lambert("#2b2f36");
 
   const legs = [];
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(s * 0.11, 0.86, 0);
     leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
-    leg.add(box(0.19, styleId === "junkan" ? 0.3 : 0.12, 0.26, boot, 0, styleId === "junkan" ? -0.71 : -0.8, -0.03)); // 循環農は長靴
+    leg.add(box(0.19, tallBoots ? 0.3 : 0.12, 0.26, boot, 0, tallBoots ? -0.71 : -0.8, -0.03)); // 長靴は膝の下まで（ウェーダーはいつも長靴）
     p.add(leg); legs.push(leg);
   }
   p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0));                  // 胴
@@ -378,7 +472,9 @@ export function makePerson(styleId = "junkan") {
   for (const s of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(s * 0.29, 1.44, 0);
-    arm.add(box(0.12, 0.56, 0.13, top, 0, -0.28, 0));
+    // Tシャツは半袖（腕の下半分は肌）
+    if (outfit === "tshirt") arm.add(box(0.13, 0.24, 0.14, top, 0, -0.12, 0), box(0.11, 0.32, 0.12, skin, 0, -0.4, 0));
+    else arm.add(box(0.12, 0.56, 0.13, top, 0, -0.28, 0));
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), skin);
     hand.position.y = -0.6;
     arm.add(hand);
@@ -399,59 +495,142 @@ export function makePerson(styleId = "junkan") {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 16), mat);
     m.position.set(x, y, z); return m;
   };
-  const stethoscope = () => {                                     // 首にかけた聴診器
+
+  // ---- 髪型 ----
+  if (hairStyle === "long") p.add(box(0.26, 0.3, 0.06, hair, 0, 1.5, 0.12));               // 背中にかかる長い髪
+  if (hairStyle === "tied") { const tail = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), hair); tail.position.set(0, 1.6, 0.17); tail.scale.set(0.8, 1.4, 0.8); p.add(tail); }
+
+  // ---- 服 ----
+  if (outfit === "coverall") {
+    // 作業つなぎに胸ポケット、首にタオル
+    p.add(box(0.3, 0.12, 0.02, lambert(shade(topC, -0.15)), 0, 1.25, -0.13));
+    p.add(box(0.34, 0.06, 0.28, white, 0, 1.49, 0));
+  } else if (outfit === "labcoat" || outfit === "apron") {
+    // 白衣（裾は膝まで）と胸の名札。エプロンはオレンジ
+    p.add(box(0.47, 0.34, 0.28, top, 0, 0.74, 0));
+    p.add(box(0.08, 0.05, 0.02, lambert("#2d6a9f"), -0.12, 1.3, -0.13));
+    if (outfit === "apron") p.add(box(0.38, 0.56, 0.02, lambert("#e07a3a"), 0, 1.06, -0.135));
+  } else if (outfit === "fieldvest") {
+    // オリーブのベストとポケット
+    const olive = lambert("#5d6b3a");
+    p.add(box(0.46, 0.5, 0.27, olive, 0, 1.2, 0));
+    for (const s of [-1, 1]) p.add(box(0.13, 0.11, 0.02, lambert("#4c5830"), s * 0.12, 1.08, -0.145));
+  } else if (outfit === "safety") {
+    // 反射材つきの安全ベスト
+    p.add(box(0.46, 0.5, 0.27, lambert("#d4e63a"), 0, 1.2, 0));
+    const refl = lambert("#e4e7ea");
+    p.add(box(0.47, 0.04, 0.28, refl, 0, 1.08, 0), box(0.47, 0.04, 0.28, refl, 0, 1.3, 0));
+  } else if (outfit === "scrubs") {
+    // スクラブ（V首）と胸ポケット
+    p.add(box(0.12, 0.1, 0.02, skin, 0, 1.43, -0.12));
+    p.add(box(0.12, 0.1, 0.02, lambert(shade(topC, -0.15)), 0.12, 1.12, -0.13));
+  } else if (outfit === "hoodie") {
+    // フード（背中）とおなかのポケット
+    p.add(box(0.3, 0.16, 0.12, top, 0, 1.47, 0.16));
+    p.add(box(0.3, 0.13, 0.02, lambert(shade(topC, -0.12)), 0, 0.98, -0.13));
+  } else if (outfit === "work") {
+    // 作業服: 襟、胸ポケット2つ、ベルト
+    p.add(box(0.3, 0.05, 0.27, lambert(shade(topC, -0.1)), 0, 1.47, 0));
+    for (const s of [-1, 1]) p.add(box(0.12, 0.1, 0.02, lambert(shade(topC, -0.15)), s * 0.11, 1.28, -0.13));
+    p.add(box(0.45, 0.05, 0.26, dark, 0, 0.88, 0));
+  } else if (outfit === "coat") {
+    // 冬用のロングコート: すねまでの裾、立てた襟、ボタン
+    p.add(box(0.5, 0.62, 0.3, top, 0, 0.64, 0));
+    p.add(box(0.34, 0.1, 0.29, top, 0, 1.49, 0));
+    for (let i = 0; i < 4; i++) p.add(box(0.03, 0.03, 0.02, dark, 0, 1.33 - i * 0.18, -0.155));
+  } else if (outfit === "waders") {
+    // ウェーダー（胸まである胴長）: 胸当てと肩ひも
+    const rubber = lambert("#2f4a35");
+    p.add(box(0.45, 0.32, 0.26, rubber, 0, 1.0, 0));
+    p.add(box(0.3, 0.22, 0.02, rubber, 0, 1.26, -0.13));
+    for (const s of [-1, 1]) p.add(box(0.04, 0.28, 0.27, dark, s * 0.13, 1.33, 0));
+  }
+
+  // ---- 帽子（なしのときは髪で頭頂を覆う） ----
+  if (hatId === "none") p.add(dome(hair, 1.68, 0.138));
+  else if (hatId === "straw") {
+    const straw = lambert("#e2c87a");
+    p.add(cyl(0.27, 0.27, 0.02, straw, 0, 1.72, 0), cyl(0.12, 0.14, 0.12, straw, 0, 1.79, 0), cyl(0.142, 0.142, 0.03, lambert("#b23a2e"), 0, 1.75, 0));
+  } else if (hatId === "bush") {
+    const olive = lambert("#5d6b3a");
+    p.add(cyl(0.23, 0.23, 0.02, olive, 0, 1.72, 0), cyl(0.13, 0.145, 0.1, olive, 0, 1.77, 0));
+  } else if (hatId === "cap") {
+    const capMat = lambert("#1f9bd1");
+    p.add(dome(capMat, 1.7), box(0.2, 0.025, 0.14, capMat, 0, 1.71, -0.17));
+  } else if (hatId === "hygiene") p.add(cyl(0.145, 0.135, 0.17, white, 0, 1.77, 0));
+  else if (hatId === "scrubcap") p.add(dome(lambert("#e5739c"), 1.69, 0.142));
+  else if (hatId === "knit") {
+    const knit = lambert(shade(topC, 0.1));
+    p.add(dome(knit, 1.69, 0.148), cyl(0.15, 0.15, 0.05, lambert(shade(topC, -0.1)), 0, 1.7, 0));
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), white); pom.position.y = 1.86; p.add(pom);
+  } else if (hatId === "flower") {
+    p.add(dome(hair, 1.68, 0.138));
+    const cols = ["#f2c94c", "#ffffff", "#e5739c", "#f2994a"];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), lambert(cols[i % cols.length]));
+      f.position.set(Math.cos(a) * 0.14, 1.74, Math.sin(a) * 0.14); p.add(f);
+    }
+  } else if (hatId === "mushroom") {
+    // 赤いかさに白い水玉
+    const capR = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert("#c0392b"));
+    capR.position.y = 1.72; capR.scale.set(1, 0.7, 1); p.add(capR);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2, d = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), white);
+      d.position.set(Math.cos(a) * 0.12, 1.8, Math.sin(a) * 0.12); p.add(d);
+    }
+  } else if (hatId === "feather") {
+    const brown = lambert("#6b5a3e");
+    p.add(cyl(0.21, 0.21, 0.02, brown, 0, 1.72, 0), cyl(0.12, 0.14, 0.11, brown, 0, 1.78, 0));
+    const feather = box(0.03, 0.22, 0.01, lambert("#2f7fd1"), 0.13, 1.86, 0.05); feather.rotation.z = -0.4; p.add(feather);
+  }
+
+  // ---- 小物 ----
+  let drone = null;
+  if (accId === "binoculars") {
+    // 首から下げた双眼鏡: レンズ（筒）は下を向いて胸に沿い、上の接眼部がやや前に傾く
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 16, Math.PI), black);
+    strap.position.set(0, 1.38, -0.13); strap.rotation.z = Math.PI; p.add(strap);
+    const bino = new THREE.Group();
+    bino.position.set(0, 1.18, -0.18); bino.rotation.x = 0.25;
+    for (const s of [-1, 1]) bino.add(cyl(0.032, 0.036, 0.13, black, s * 0.038, 0, 0), cyl(0.022, 0.022, 0.03, dark, s * 0.038, 0.08, 0));
+    bino.add(box(0.05, 0.05, 0.03, dark, 0, 0.03, 0));
+    p.add(bino);
+  } else if (accId === "stethoscope") {
     const tube = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 6, 16, Math.PI), black);
     tube.position.set(0, 1.43, -0.135); tube.rotation.z = Math.PI;
     const chest = cyl(0.03, 0.03, 0.015, lambert("#b8bcc2"), 0.11, 1.33, -0.14);
     chest.rotation.x = Math.PI / 2;
     p.add(tube, chest, box(0.012, 0.09, 0.012, black, 0.11, 1.39, -0.137));
-  };
-
-  if (styleId === "junkan") {
-    // 作業つなぎに胸ポケット、首にタオル、麦わら帽子
-    const straw = lambert("#e2c87a");
-    p.add(box(0.3, 0.12, 0.02, lambert("#24406e"), 0, 1.25, -0.13));
-    p.add(box(0.34, 0.06, 0.28, white, 0, 1.49, 0));
-    p.add(cyl(0.27, 0.27, 0.02, straw, 0, 1.72, 0), cyl(0.12, 0.14, 0.12, straw, 0, 1.79, 0),
-      cyl(0.142, 0.142, 0.03, lambert("#b23a2e"), 0, 1.75, 0));
-  } else if (styleId === "shoku") {
-    // 白衣にオレンジのエプロン、マスク、衛生帽
-    p.add(box(0.38, 0.56, 0.02, lambert(st.swatch), 0, 1.06, -0.135));
-    p.add(box(0.15, 0.07, 0.03, white, 0, 1.6, -0.12));
-    p.add(cyl(0.145, 0.135, 0.17, white, 0, 1.77, 0));
-  } else if (styleId === "kankyo") {
-    // ベストとポケット、双眼鏡、リュック、つば広のハット
-    const olive = lambert("#5d6b3a");
-    p.add(box(0.46, 0.5, 0.27, olive, 0, 1.2, 0));
-    for (const s of [-1, 1]) {
-      p.add(box(0.13, 0.11, 0.02, lambert("#4c5830"), s * 0.12, 1.08, -0.145));
-      const lens = cyl(0.035, 0.035, 0.11, black, s * 0.04, 1.3, -0.19);
-      lens.rotation.x = Math.PI / 2; p.add(lens);
-    }
+  } else if (accId === "backpack") {
     p.add(box(0.34, 0.44, 0.16, lambert("#b5652e"), 0, 1.17, 0.21));
-    p.add(cyl(0.23, 0.23, 0.02, olive, 0, 1.72, 0), cyl(0.13, 0.145, 0.1, olive, 0, 1.77, 0));
-  } else if (styleId === "jui") {
-    // 白衣（裾は膝まで）、胸の名札、聴診器。帽子はかぶらない
-    p.add(box(0.47, 0.34, 0.28, top, 0, 0.74, 0));
-    p.add(box(0.08, 0.05, 0.02, lambert(st.swatch), -0.12, 1.3, -0.13));
-    stethoscope();
-    p.add(dome(hair, 1.68, 0.138));
-  } else if (styleId === "kango") {
-    // スクラブ（V首）、ピンクのスクラブキャップ、聴診器
-    p.add(box(0.12, 0.1, 0.02, skin, 0, 1.43, -0.12));
-    p.add(box(0.12, 0.1, 0.02, lambert("#2e8a85"), 0.12, 1.12, -0.13));
-    stethoscope();
-    p.add(dome(lambert(st.swatch), 1.69, 0.142));
-  }
-  let drone = null;
-  if (styleId === "joho") {
-    // ドローンの操縦: 反射材つきの安全ベスト、キャップ、手に送信機、肩の上にドローン
-    const vest = lambert("#d4e63a"), refl = lambert("#e4e7ea"), dark = lambert("#2b2f36");
-    p.add(box(0.46, 0.5, 0.27, vest, 0, 1.2, 0));
-    p.add(box(0.47, 0.04, 0.28, refl, 0, 1.08, 0), box(0.47, 0.04, 0.28, refl, 0, 1.3, 0));
-    const capMat = lambert("#1f9bd1");
-    p.add(dome(capMat, 1.7), box(0.2, 0.025, 0.14, capMat, 0, 1.71, -0.17));
-    // 送信機（右手）。アンテナを2本立てる
+  } else if (accId === "mask") {
+    p.add(box(0.15, 0.07, 0.03, white, 0, 1.6, -0.12));
+  } else if (accId === "notebook") {
+    // 右手に野帳（緑の表紙）
+    arms[1].add(box(0.12, 0.16, 0.03, lambert("#3c7a4d"), 0, -0.6, -0.08));
+  } else if (accId === "bugnet" || accId === "dipnet") {
+    // 右手に網。虫とり網は白い網、タモ網は小さめで深い緑の網
+    const net = new THREE.Group();
+    net.position.set(0, -0.6, 0);
+    net.add(cyl(0.012, 0.012, 1.1, lambert("#c9a66b"), 0, 0.35, -0.05));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(accId === "bugnet" ? 0.16 : 0.13, 0.012, 6, 16), lambert("#9aa4ad"));
+    ring.position.set(0, 0.95, -0.05); ring.rotation.y = Math.PI / 2; net.add(ring);
+    const bag = new THREE.Mesh(new THREE.ConeGeometry(accId === "bugnet" ? 0.15 : 0.12, accId === "bugnet" ? 0.32 : 0.22, 10, 1, true),
+      lambert(accId === "bugnet" ? "#f2f2f2" : "#355e46", { transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+    bag.position.set(0, 0.95, accId === "bugnet" ? 0.12 : 0.08); bag.rotation.x = -Math.PI / 2; net.add(bag);
+    arms[1].add(net);
+  } else if (accId === "camera") {
+    // 望遠レンズのカメラを、肩から斜めがけ
+    const strap = box(0.03, 0.75, 0.02, dark, 0, 1.17, -0.135); strap.rotation.z = 0.62; p.add(strap);
+    const cam = new THREE.Group();
+    cam.position.set(0.2, 0.96, -0.17);
+    cam.add(box(0.13, 0.09, 0.07, dark));
+    const lens = cyl(0.038, 0.042, 0.2, lambert("#e9e6dc"), 0, 0, -0.13); lens.rotation.x = Math.PI / 2; cam.add(lens);
+    const hood = cyl(0.046, 0.046, 0.03, dark, 0, 0, -0.24); hood.rotation.x = Math.PI / 2; cam.add(hood);
+    p.add(cam);
+  } else if (accId === "drone") {
+    // ドローンの操縦: 手に送信機、肩の上にドローン
     const tx = new THREE.Group();
     tx.position.set(0, -0.6, -0.08);
     tx.add(box(0.16, 0.03, 0.1, dark), box(0.01, 0.08, 0.01, dark, -0.06, 0.05, 0.04), box(0.01, 0.08, 0.01, dark, 0.06, 0.05, 0.04));
@@ -470,7 +649,8 @@ export function makePerson(styleId = "junkan") {
     drone.userData.rotors = rotors;
     p.add(drone);
   }
-  p.userData.style = styleId in AVATAR_STYLES ? styleId : "junkan";
+  p.userData.style = encodeLook(base, look);
+  p.userData.base = base;
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : []);
   // ジェスチャー: { id, t0 }（t0 は performance.now() の秒）。同じ id と t0 なら誰の画面でも同じ動きになる

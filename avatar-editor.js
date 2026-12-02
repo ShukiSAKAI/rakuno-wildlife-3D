@@ -1,0 +1,168 @@
+// 着替え: アバターの服・帽子・小物・髪型・色を選ぶ画面。くるくる回る3Dの見本を見ながら選ぶ。
+// 野帳のバッジでまだ取っていないものは、鍵を付けて選べないようにする（何のバッジで着られるかを出す）。
+// 見本の3D は、画面を開いている間だけ描き、閉じたら片付ける（スマホで重くならないように）
+import * as THREE from "three";
+import { icon } from "./icons.js";
+import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// タブ: [見出し, [[部位, 名前], ...]]
+const TABS = [
+  ["服", [["outfit", "服"], ["boots", "靴の形"]]],
+  ["帽子", [["hat", "帽子"]]],
+  ["小物", [["acc", "小物"]]],
+  ["髪型", [["hair", "髪型"], ["hairC", "髪の色"]]],
+  ["色", [["top", "上着の色"], ["pants", "ズボンの色"], ["shoes", "靴の色"], ["skin", "肌の色"]]],
+];
+
+// api: { getStyle(), setStyle(style), badgeLevels() → { バッジの id: 段階 }, badgeName(id, 段階), showToast(text), dev（開発者モードなら true。鍵を全部外す） }
+export function createAvatarEditor(api) {
+  const el = document.createElement("div");
+  el.id = "wardrobe"; el.hidden = true;
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "着替え");
+  document.body.append(el);
+  for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+
+  let base = "junkan", look = null, tab = 0;
+  let renderer = null, scene = null, camera = null, model = null, raf = 0;
+  const isLocked = (item) => !api.dev && item.unlock && (api.badgeLevels()[item.unlock.track] || 0) < item.unlock.level;
+  // 鍵付きのものを試着しているか（見本では見られるが、決定はできない）
+  const tryingLocked = () => Object.entries(look).some(([k, i]) => LOOK_PARTS[k]?.[i] && isLocked(LOOK_PARTS[k][i]));
+  const lockText = (item) => `${api.badgeName(item.unlock.track, item.unlock.level)}で着られる`;
+
+  // ---- 見本の3D ----
+  function startPreview(canvas) {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight("#ffffff", "#8a9a80", 2.2));
+    const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(2, 4, -3); scene.add(sun);
+    camera = new THREE.PerspectiveCamera(32, canvas.clientWidth / canvas.clientHeight, 0.1, 20);
+    camera.position.set(0, 1.25, -4.1); camera.lookAt(0, 1.0, 0);
+    // ドラッグで回す。離して少したったら、また自動で回る
+    let drag = null, resumeAt = 0;
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", (e) => { drag = { id: e.pointerId, x: e.clientX }; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id || !model) return;
+      model.rotation.y += (e.clientX - drag.x) * 0.012;
+      drag.x = e.clientX;
+    });
+    const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; resumeAt = performance.now() + 1500; } };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      if (model) { if (!drag && performance.now() > resumeAt) model.rotation.y += 0.012; model.userData.animate?.(0, 0); }
+      renderer.render(scene, camera);
+    };
+    loop();
+  }
+  function stopPreview() {
+    cancelAnimationFrame(raf);
+    if (model) { scene.remove(model); disposeModel(model); model = null; }
+    renderer?.dispose(); renderer?.forceContextLoss?.();
+    renderer = scene = camera = null;
+  }
+  function disposeModel(m) { m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
+  function updatePreview() {
+    if (!scene) return;
+    const r = model ? model.rotation.y : Math.PI * 0.85;
+    if (model) { scene.remove(model); disposeModel(model); }
+    model = makePerson(encodeLook(base, look));
+    model.rotation.y = r;
+    scene.add(model);
+  }
+
+  // ---- 画面 ----
+  function swatchOrName(key, item) {
+    return item.c ? `<span class="wd-sw" style="background:${item.c}"></span><small>${esc(item.name)}</small>` : `<span>${esc(item.name)}</span>`;
+  }
+  function renderOptions() {
+    const box = el.querySelector(".wd-options");
+    box.innerHTML = TABS[tab][1].map(([key, title]) => `<h4>${esc(title)}</h4><div class="wd-grid ${LOOK_PARTS[key][0].c ? "colors" : ""}">${
+      LOOK_PARTS[key].map((item, i) => {
+        const locked = isLocked(item);
+        return `<button type="button" data-key="${key}" data-i="${i}" class="${look[key] === i ? "on" : ""} ${locked ? "locked" : ""}" ${locked ? "aria-disabled=\"true\"" : ""}
+          title="${esc(item.name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(key, item)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
+      }).join("")}</div>`).join("");
+    box.querySelectorAll("button").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const key = b.dataset.key, i = Number(b.dataset.i), item = LOOK_PARTS[key][i];
+      if (isLocked(item)) api.showToast(`試着中：${item.name}は、${lockText(item)}ようになります（野帳のバッジ）`, 2600);
+      look[key] = i;
+      renderOptions(); updatePreview(); updateOk();
+    }));
+  }
+  // 鍵付きのものを試着しているときは、決定できない
+  function updateOk() {
+    const ok = el.querySelector(".wd-ok"), note = el.querySelector(".wd-trying");
+    if (!ok) return;
+    const t = tryingLocked();
+    ok.disabled = t;
+    note.hidden = !t;
+  }
+  function render() {
+    el.innerHTML = `<div class="wd-head"><b>${icon("hanger")} 着替え</b><span>${esc(AVATAR_STYLES[base].name)}をもとに</span><button type="button" class="wd-close" aria-label="閉じる">×</button></div>
+      <div class="wd-body">
+        <div class="wd-preview"><canvas></canvas></div>
+        <div class="wd-side">
+          <div class="wd-tabs" role="tablist">${TABS.map(([t], i) => `<button type="button" role="tab" data-tab="${i}" class="${i === tab ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
+          <div class="wd-options"></div>
+        </div>
+      </div>
+      <p class="wd-help">${api.dev ? "開発者モード：すべてのものを着られます。" : `${icon("lock")} の付いたものは、野帳のバッジの段階が上がると着られます。押すと見本で試着できます。`}</p>
+      <p class="wd-trying" hidden>${icon("lock")} まだ着られないものを試着しています。決定するには、着られるものに替えてください。</p>
+      <div class="wd-buttons">
+        <button type="button" class="wd-random">${icon("shuffle")} おまかせ</button>
+        <button type="button" class="wd-reset">学類のおすすめに戻す</button>
+        <button type="button" class="wd-ok primary">決定</button>
+      </div>`;
+    el.querySelector(".wd-close").onclick = (e) => { e.stopPropagation(); close(); };
+    el.querySelectorAll(".wd-tabs button").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation(); tab = Number(b.dataset.tab);
+      el.querySelectorAll(".wd-tabs button").forEach((x) => x.classList.toggle("on", x === b));
+      renderOptions();
+    }));
+    el.querySelector(".wd-random").onclick = (e) => {
+      e.stopPropagation();
+      for (const key of Object.keys(LOOK_PARTS)) {
+        const ok = LOOK_PARTS[key].map((item, i) => [item, i]).filter(([item]) => !isLocked(item));
+        look[key] = ok[Math.floor(Math.random() * ok.length)][1];
+      }
+      renderOptions(); updatePreview(); updateOk();
+    };
+    el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); look = { ...AVATAR_STYLES[base].look }; renderOptions(); updatePreview(); updateOk(); };
+    el.querySelector(".wd-ok").onclick = (e) => {
+      e.stopPropagation();
+      if (tryingLocked()) return;
+      api.setStyle(encodeLook(base, look));
+      api.showToast("着替えました", 1600);
+      close();
+    };
+    renderOptions();
+    updateOk();
+  }
+  function open() {
+    ({ base, look } = decodeLook(api.getStyle()));
+    look = { ...look };
+    render();
+    el.hidden = false;
+    startPreview(el.querySelector(".wd-preview canvas"));
+    updatePreview();
+  }
+  function close() {
+    if (el.hidden) return;
+    el.hidden = true;
+    stopPreview();
+  }
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) { close(); e.stopPropagation(); } }, true);
+  return { open, close, get isOpen() { return !el.hidden; } };
+}
+
+// バッジの段階 level（track）で、新しく着られるようになるものの名前
+export function unlocksAt(track, level) {
+  return Object.values(LOOK_PARTS).flat().filter((item, i, all) => item.unlock && item.unlock.track === track && item.unlock.level === level && all.indexOf(item) === i)
+    .map((item) => (item.c ? `${item.name}の色` : item.name));
+}

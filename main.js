@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
@@ -17,6 +17,10 @@ import { createMinimap } from "./minimap.js";
 import { createSocial } from "./social.js";
 import { toggleKeyHelp } from "./keyhelp.js";
 import { createQuickWheel } from "./quickwheel.js";
+import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
+import { initDevMode } from "./devmode.js";
+// 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
+const DEV = await initDevMode();
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
 const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 
@@ -707,23 +711,25 @@ const flatFwd = (y) => new THREE.Vector3(-Math.sin(y), 0, -Math.cos(y));
 const flatRight = (y) => new THREE.Vector3(Math.cos(y), 0, -Math.sin(y));
 
 // ---- 自分のアバターと牛 ----
-// 見た目は学類ごとに選べる（スタート画面か B キー）。選んだものはブラウザに覚えておく
+// 見た目: 学類のおすすめ（スタート画面か B キー）から選び、「着替える」で服や色を変えられる。選んだものはブラウザに覚えておく
+// 値は "junkan" のような学類の名前か、着替えた見た目（"junkan~110000110"。models.js の encodeLook）
 const AVATAR_KEYS = Object.keys(AVATAR_STYLES);
 const savedStyle = (() => { try { return localStorage.getItem("avatarStyle"); } catch { return null; } })();
-let avatar = makePerson(AVATAR_KEYS.includes(savedStyle) ? savedStyle : AVATAR_KEYS[0]);
+let avatar = makePerson(savedStyle || AVATAR_KEYS[0]);
 scene.add(avatar);
 const avatarPickerEl = document.getElementById("avatar-picker");
 function setAvatarStyle(id, announce = false) {
-  if (!AVATAR_STYLES[id]) return;
+  const { base } = decodeLook(id);
   const old = avatar;
   avatar = makePerson(id);
+  id = avatar.userData.style;
   avatar.position.copy(old.position); avatar.rotation.copy(old.rotation); avatar.visible = old.visible;
   scene.remove(old);
   old.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   scene.add(avatar);
   try { localStorage.setItem("avatarStyle", id); } catch { /* 保存できなくても続ける */ }
-  for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === id);
-  if (announce) showToast(`アバター: ${AVATAR_STYLES[id].name}`);
+  for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === base);
+  if (announce) showToast(`アバター: ${AVATAR_STYLES[base].name}`);
   net.setProfile(myName(), id); // オンラインの相手にも見た目の変更を知らせる
 }
 for (const id of AVATAR_KEYS) {
@@ -735,8 +741,8 @@ for (const id of AVATAR_KEYS) {
   b.onclick = (e) => { e.stopPropagation(); setAvatarStyle(id); };
   avatarPickerEl.append(b);
 }
-for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === avatar.userData.style);
-const cycleAvatar = () => setAvatarStyle(AVATAR_KEYS[(AVATAR_KEYS.indexOf(avatar.userData.style) + 1) % AVATAR_KEYS.length], true);
+for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === avatar.userData.base);
+const cycleAvatar = () => setAvatarStyle(AVATAR_KEYS[(AVATAR_KEYS.indexOf(avatar.userData.base) + 1) % AVATAR_KEYS.length], true);
 let bodyYaw = yawOf(), walkPhase = 0;
 
 // 乗れる動物。相棒（buddy）は 1〜4 キーか画面下のボタンで種類を選べ、口笛で呼べる
@@ -1085,9 +1091,9 @@ const quests = createQuests({
   // NPC は建物の外で、牛などの動物やスタート地点と重ならない所に立たせる
   isFree: (x, z) => !insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3),
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
-  config: questConfig,
+  config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs) },
+  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs) },
 });
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
@@ -1951,6 +1957,17 @@ rebuildMarkers();
 document.getElementById("loading").textContent =
   `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
 // 操作の練習（チュートリアル）
+// ---- 着替え（avatar-editor.js）。スタート画面の「着替える」で開く ----
+const wardrobe = createAvatarEditor({
+  getStyle: () => avatar.userData.style,
+  setStyle: (st) => setAvatarStyle(st),
+  badgeLevels: () => quests.badgeLevels(),
+  badgeName: (t, l) => quests.badgeName(t, l),
+  showToast: (...a) => showToast(...a),
+  dev: DEV,
+});
+if (DEV) document.querySelector("#start .card h1")?.insertAdjacentHTML("afterend", `<p class="dev-badge">${icon("settings")} 開発者モード（鍵付きのものをすべて使えます。?dev=off で切る）</p>`);
+document.getElementById("wardrobe-btn").onclick = (e) => { e.stopPropagation(); wardrobe.open(); };
 const tutorial = createTutorial({
   touch: TOUCH,
   pos: () => [player.x, player.z],

@@ -34,7 +34,13 @@ function cleanName(s) {
   const t = String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16);
   return t || "ゲスト";
 }
-const cleanStyle = (s) => (STYLES.includes(s) ? s : STYLES[0]);
+// 見た目: 学類の名前（"junkan"）か、着替えた見た目（"junkan~" に 0〜9・a〜z の9〜12文字。部位が増えても通るように）。それ以外は学類の名前だけにする
+const cleanStyle = (s) => {
+  const str = String(s || "");
+  const [base, code] = str.split("~");
+  if (!STYLES.includes(base)) return STYLES[0];
+  return code !== undefined && /^[0-9a-z]{9,12}$/.test(code) && str.length === base.length + 1 + code.length ? str : base;
+};
 const num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
 // 位置と姿勢: x, y, z (m)、yaw（向き）、sp（歩く速さ）。
 // 動物に乗っているときは ride（動物の種類）、fly（飛んでいるか）、rx・rz（動物の前後・左右の傾き）。そのときの x, y, z, yaw は動物のもの
