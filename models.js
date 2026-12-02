@@ -2,7 +2,7 @@
 // どちらも足元が原点、正面が -Z 方向。rotation.y = θ のとき正面は (-sinθ, 0, -cosθ) を向く。
 import * as THREE from "three";
 import { rigPerson, applyGesture, gestureDone } from "./gestures.js";
-import { EXTRA_OUTFITS, EXTRA_HATS, EXTRA_HAIR, EXTRA_ACCESSORIES, addCollectionOutfit } from "./wardrobe-models.js";
+import { EXTRA_OUTFITS, EXTRA_HATS, EXTRA_HAIR, EXTRA_ACCESSORIES, addCollectionOutfit, addAinuHeadband, addAinuAccessory } from "./wardrobe-models.js";
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 // 色を少し明るく（f > 0）・暗く（f < 0）する
@@ -833,6 +833,10 @@ export function makePerson(style = "junkan") {
 
   // ---- 帽子（なしのときは髪で頭頂を覆う） ----
   if (hatId === "none") p.add(dome(hair, 1.68, 0.138));
+  else if (hatId === "ainu-matanpusi") {
+    p.add(dome(hair, 1.68, 0.138));
+    addAinuHeadband(p, box, lambert);
+  }
   else if (hatId === "straw") {
     const straw = lambert("#e2c87a");
     p.add(cyl(0.27, 0.27, 0.02, straw, 0, 1.72, 0), cyl(0.12, 0.14, 0.12, straw, 0, 1.79, 0), cyl(0.142, 0.142, 0.03, lambert("#b23a2e"), 0, 1.75, 0));
@@ -1045,7 +1049,9 @@ export function makePerson(style = "junkan") {
 
   // ---- 小物 ----
   let drone = null;
-  if (accId === "binoculars") {
+  if (accId.startsWith("ainu-")) {
+    addAinuAccessory(accId, p, arms, { box, lambert });
+  } else if (accId === "binoculars") {
     // 首から下げた双眼鏡: レンズ（筒）は下を向いて胸に沿い、上の接眼部がやや前に傾く
     const strap = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 16, Math.PI), black);
     strap.position.set(0, 1.38, -0.13); strap.rotation.z = Math.PI; p.add(strap);

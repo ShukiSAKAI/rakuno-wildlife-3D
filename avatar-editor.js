@@ -7,7 +7,9 @@ import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from ".
 import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
 
 const PREVIEW_IDLE_MS = 10000;
+const LOCKED_TRY_ON = "まだ着られないものを試着しています。保存するには、着られるものに替えてください。";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const AINU_TAB = ["アイヌの装い", [["outfit", "衣服"], ["hat", "鉢巻"], ["acc", "装身具・小物"]]];
 // タブ: [見出し, [[部位, 名前], ...]]
 const TABS = [
   ["服", [["outfit", "服"], ["boots", "靴の形"]]],
@@ -16,17 +18,18 @@ const TABS = [
   ["髪型", [["hair", "髪型"], ["hairC", "髪の色"], ["headlamp", "ヘッドライト"]]],
   ["眼鏡", [["glasses", "眼鏡の形"], ["frame", "フレームの色"]]],
   ["色", [["top", "上着の色"], ["pants", "ズボンの色"], ["shoes", "靴の色"], ["skin", "肌の色"]]],
+  AINU_TAB,
 ];
 
 // api: { getStyle(), setStyle(style), badgeLevels() → { バッジの id: 段階 }, badgeName(id, 段階), showToast(text), dev（開発者モードなら true。鍵を全部外す） }
 export function createAvatarEditor(api) {
-  const el = document.createElement("div");
-  el.id = "wardrobe"; el.hidden = true;
-  el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "着替え");
+  const el = document.createElement("dialog");
+  el.id = "wardrobe";
+  el.setAttribute("aria-labelledby", "wd-title");
   document.body.append(el);
   for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 
-  let base = "junkan", look = null, tab = 0;
+  let base = "junkan", look = null, openedStyle = "", tab = 0;
   let renderer = null, scene = null, camera = null, model = null, raf = 0;
   let previewResize = null, rotateAfter = 0;
   const holdRotation = () => { rotateAfter = performance.now() + PREVIEW_IDLE_MS; };
@@ -46,11 +49,15 @@ export function createAvatarEditor(api) {
     scene.add(new THREE.HemisphereLight("#ffffff", "#8a9a80", 2.2));
     const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(2, 4, -3); scene.add(sun);
     camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-    camera.position.set(0, 1.3, -4.45); camera.lookAt(0, 1.09, 0);
+    camera.position.set(0, 1.3, -4.45);
     const resize = () => {
       const { clientWidth: width, clientHeight: height } = canvas;
+      if (!width || !height) return;
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
+      const expanded = el.classList.contains("wd-expanded");
+      camera.lookAt(0, expanded ? 1.02 : 1.09, 0);
+      camera.zoom = Math.min(expanded ? 1.16 : 1, camera.aspect / .47);
       camera.updateProjectionMatrix();
     };
     resize();
@@ -60,14 +67,19 @@ export function createAvatarEditor(api) {
     let drag = null;
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", (e) => {
-      if (drag) return;
-      drag = { id: e.pointerId, x: e.clientX };
+      if (drag || e.button !== 0) return;
+      drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, moved: false };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!drag || e.pointerId !== drag.id || !model) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7) return;
+      drag.moved = true;
       model.rotation.y += (e.clientX - drag.x) * 0.012;
       drag.x = e.clientX;
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      if (drag?.id === e.pointerId && !drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7) togglePreview();
     });
     canvas.addEventListener("lostpointercapture", (e) => {
       if (drag?.id !== e.pointerId) return;
@@ -92,11 +104,18 @@ export function createAvatarEditor(api) {
   function disposeModel(m) { m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
   function updatePreview() {
     if (!scene) return;
-    const r = model ? model.rotation.y : Math.PI * 0.85;
+    const r = model ? model.rotation.y : Math.PI / 9;
     if (model) { scene.remove(model); disposeModel(model); }
     model = makePerson(encodeLook(base, look));
     model.rotation.y = r;
     scene.add(model);
+  }
+  function togglePreview() {
+    const expanded = el.classList.toggle("wd-expanded");
+    const button = el.querySelector(".wd-zoom");
+    button.setAttribute("aria-pressed", String(expanded));
+    button.textContent = expanded ? "縮小" : "拡大";
+    holdRotation();
   }
 
   // ---- 画面 ----
@@ -126,12 +145,15 @@ export function createAvatarEditor(api) {
   function renderOptions(resetScroll = false) {
     const box = el.querySelector(".wd-options");
     const scrollTop = resetScroll ? 0 : box.scrollTop;
-    const presets = tab === 0 ? outfitPresets() : [];
+    const ainuTab = TABS[tab] === AINU_TAB;
+    const ainuOutfit = LOOK_PARTS.outfit[look.outfit].id.startsWith("ainu-");
+    const presets = tab === 0 || (ainuTab && ainuOutfit) ? outfitPresets() : [];
     const presetList = presets.length ? `<h4>この服の組み合わせ</h4><div class="wd-grid">${presets.map(([name], i) =>
       `<button type="button" data-preset="${i}">${esc(name)}</button>`).join("")}</div>` : "";
     box.innerHTML = presetList + TABS[tab][1].map(([key, title]) => `<h4>${esc(title)}</h4><div class="wd-grid ${LOOK_PARTS[key][0].c ? "colors" : ""}">${
       LOOK_PARTS[key].map((item, i) => {
         if (item.legacy) return "";
+        if (ainuTab && item.id !== "none" && !item.id.startsWith("ainu-")) return "";
         const locked = isLocked(item);
         return `<button type="button" data-key="${key}" data-i="${i}" class="${look[key] === i ? "on" : ""} ${locked ? "locked" : ""}" ${locked ? "aria-disabled=\"true\"" : ""}
           title="${esc(item.name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(key, item)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
@@ -161,22 +183,39 @@ export function createAvatarEditor(api) {
     note.hidden = !t;
   }
   function render() {
-    el.innerHTML = `<div class="wd-head"><b>${icon("hanger")} 着替え</b><span>${esc(AVATAR_STYLES[base].name)}をもとに</span><button type="button" class="wd-close" aria-label="閉じる">×</button></div>
+    el.innerHTML = `<div class="wd-head">
+        <b id="wd-title">${icon("hanger")} 着替え</b><span>${esc(AVATAR_STYLES[base].name)}をもとに</span>
+        <button type="button" class="wd-ok primary">決定</button>
+        <button type="button" class="wd-close" aria-label="閉じる" autofocus>×</button>
+      </div>
       <div class="wd-body">
-        <div class="wd-preview"><canvas></canvas></div>
+        <div class="wd-preview">
+          <canvas></canvas><button type="button" class="wd-zoom" aria-pressed="false">拡大</button>
+        </div>
         <div class="wd-side">
           <div class="wd-tabs" role="tablist">${TABS.map(([t], i) => `<button type="button" role="tab" data-tab="${i}" class="${i === tab ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
+          <p class="wd-trying" hidden>${icon("lock")} ${LOCKED_TRY_ON}</p>
           <div class="wd-options"></div>
         </div>
       </div>
       <p class="wd-help">${api.dev ? "開発者モード：すべてのものを着られます。" : `${icon("lock")} の付いたものは、野帳のバッジの段階が上がると着られます。押すと見本で試着できます。`}</p>
-      <p class="wd-trying" hidden>${icon("lock")} まだ着られないものを試着しています。決定するには、着られるものに替えてください。</p>
       <div class="wd-buttons">
         <button type="button" class="wd-random">${icon("shuffle")} おまかせ</button>
         <button type="button" class="wd-reset">学類のおすすめに戻す</button>
-        <button type="button" class="wd-ok primary">決定</button>
-      </div>`;
-    el.querySelector(".wd-close").onclick = (e) => { e.stopPropagation(); close(); };
+      </div>
+      <dialog class="wd-confirm" role="alertdialog" aria-labelledby="wd-confirm-title">
+        <form method="dialog">
+          <h3 id="wd-confirm-title">変更を保存しますか？</h3>
+          <p class="wd-trying" hidden>${icon("lock")} ${LOCKED_TRY_ON}</p>
+          <div class="wd-buttons">
+            <button value="back" autofocus>着替えに戻る</button>
+            <button type="button" class="wd-discard">保存せず閉じる</button>
+            <button type="button" class="wd-save primary">保存する</button>
+          </div>
+        </form>
+      </dialog>`;
+    el.querySelector(".wd-close").onclick = requestClose;
+    el.querySelector(".wd-zoom").onclick = togglePreview;
     el.querySelectorAll(".wd-tabs button").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       const nextTab = Number(b.dataset.tab);
@@ -196,33 +235,65 @@ export function createAvatarEditor(api) {
       updateOk(); renderOptions(); updatePreview();
     };
     el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); ({ look } = decodeLook(base)); updateOk(); renderOptions(); updatePreview(); };
-    el.querySelector(".wd-ok").onclick = (e) => {
-      e.stopPropagation();
-      if (tryingLocked()) return;
-      api.setStyle(encodeLook(base, look));
-      api.showToast("着替えました", 1600);
-      close();
-    };
+    el.querySelector(".wd-ok").onclick = save;
+    el.querySelector(".wd-save").onclick = save;
+    el.querySelector(".wd-discard").onclick = close;
+    el.querySelector(".wd-confirm").addEventListener("close", holdRotation);
     renderOptions();
     updateOk();
   }
   function open() {
-    if (!el.hidden) return;
+    if (el.open) return;
     ({ base, look } = decodeLook(api.getStyle()));
-    look = { ...look };
+    openedStyle = encodeLook(base, look);
+    el.classList.remove("wd-expanded");
     render();
-    el.hidden = false;
+    el.showModal();
     holdRotation();
     startPreview(el.querySelector(".wd-preview canvas"));
     updatePreview();
   }
   function close() {
-    if (el.hidden) return;
-    el.hidden = true;
+    if (!el.open) return;
+    el.querySelector(".wd-confirm[open]")?.close();
+    el.close();
     stopPreview();
   }
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) { close(); e.stopPropagation(); } }, true);
-  return { open, close, get isOpen() { return !el.hidden; } };
+  function requestClose() {
+    if (encodeLook(base, look) === openedStyle) {
+      close();
+      return;
+    }
+    const confirmation = el.querySelector(".wd-confirm");
+    if (confirmation.open) return;
+    const locked = tryingLocked();
+    confirmation.querySelector(".wd-save").disabled = locked;
+    confirmation.querySelector(".wd-trying").hidden = !locked;
+    confirmation.showModal();
+  }
+  function save() {
+    if (tryingLocked()) return;
+    api.setStyle(encodeLook(base, look));
+    close();
+    api.showToast("着替えました", 1600);
+  }
+  el.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (e.repeat) return;
+    const confirmation = el.querySelector(".wd-confirm[open]");
+    if (confirmation) confirmation.close();
+    else if (el.classList.contains("wd-expanded")) togglePreview();
+    else requestClose();
+  });
+  el.addEventListener("cancel", (e) => {
+    if (e.target !== el) return;
+    e.preventDefault();
+    if (el.classList.contains("wd-expanded")) togglePreview();
+    else requestClose();
+  });
+  return { open, close, get isOpen() { return el.open; } };
 }
 
 // バッジの段階 level（track）で、新しく着られるようになるものの名前

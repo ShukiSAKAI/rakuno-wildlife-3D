@@ -12,6 +12,7 @@ const ITEMS = [
   ["地図", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）`],
   ["全体図の背景", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）／${link("https://maps.gsi.go.jp/development/ichiran.html", "地理院タイル")}（淡色地図・標準地図・全国最新写真）`],
   ["全体図の表示", `${link("https://maplibre.org/", "MapLibre GL JS")}（BSD 3-Clause License）`],
+  ["アイヌの衣服・小物の参考資料", `${link("https://archives.nam.go.jp/DB/detail?cls=material&pkey=H30-1-27", "国立アイヌ民族博物館「アットゥㇱ」")}／${link("https://ainu-upopoy.go.jp/ainu-culture-portal/ainu_tk/", "ウポポイ「アイヌ文化学習トランク」")}／${link("https://www.museum-obihiro.jp/riwka/culture/05", "帯広百年記念館「衣服とかざり」")}`],
   ["標高", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の標高タイル`],
   ["牧草地・畑などの区画", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成`],
   ["アイコン", `${link("https://www.streamlinehq.com/", "Streamline")}（${CC_BY}）。${link("https://iconify.design/", "Iconify")} から取り出し、色と大きさを変えて使っています。`],

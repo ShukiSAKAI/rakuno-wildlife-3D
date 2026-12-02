@@ -860,21 +860,26 @@ i.sci { font-size: 1.05em; }
   font: inherit; font-weight: 700; cursor: pointer; }
 .wardrobe-btn:hover { background: #fff; }
 .wardrobe-btn .ic { width: 20px; height: 20px; }
-#wardrobe { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; width: min(760px, calc(100vw - 16px));
+#wardrobe { position: fixed; inset: 0; margin: auto; width: min(760px, calc(100% - 16px)); max-width: none; max-height: none;
   height: min(640px, calc(100vh - 16px)); height: min(640px, calc(100dvh - 16px));
-  display: flex; flex-direction: column; overflow: hidden;
+  display: flex; flex-direction: column; overflow: hidden; overflow: clip; border: 0;
   background: var(--paper, #f6f7f3); color: var(--ink, #1d2a22); border-radius: 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); padding: 12px 14px 14px; }
-#wardrobe[hidden] { display: none; }
-#wardrobe .wd-head { display: flex; align-items: center; gap: 10px; font-size: 16px; }
-#wardrobe .wd-head span { font-size: 12px; color: var(--ink-soft, #4a5a50); }
-#wardrobe .wd-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 4px 8px; }
+#wardrobe:not([open]) { display: none; }
+#wardrobe::backdrop { background: rgba(17, 33, 22, .28); }
+#wardrobe .wd-head { flex: none; display: flex; align-items: center; gap: 8px; font-size: 16px; }
+#wardrobe .wd-head b { flex: none; white-space: nowrap; }
+#wardrobe .wd-head span { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-soft, #4a5a50); }
+#wardrobe .wd-close { flex: none; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 4px 8px; }
 #wardrobe .wd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(112px, 32vw, 220px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr); gap: 12px; margin-top: 6px; }
-#wardrobe .wd-preview { height: 100%; max-height: 320px; border-radius: 10px; background: radial-gradient(circle at 50% 35%, #ffffff, #dfe8da); }
+#wardrobe .wd-preview { position: relative; height: 100%; max-height: 320px; border-radius: 10px; background: radial-gradient(circle at 50% 35%, #ffffff, #dfe8da); }
 #wardrobe .wd-preview canvas { display: block; width: 100%; height: 100%; }
+#wardrobe .wd-zoom { position: absolute; right: 8px; bottom: 8px; min-height: 36px; padding: 4px 10px;
+  border: 1px solid rgba(35, 57, 42, .35); border-radius: 8px; background: #f9fbf7; color: var(--cover, #23392a);
+  font: inherit; font-size: 13px; cursor: pointer; }
 #wardrobe .wd-side { min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 #wardrobe .wd-tabs { flex: none; display: flex; gap: 4px; flex-wrap: wrap; }
-#wardrobe .wd-options { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#wardrobe .wd-options { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y pinch-zoom; }
 #wardrobe .wd-tabs button { border: 1px solid rgba(35, 57, 42, .25); background: #fff; color: var(--cover, #23392a); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 #wardrobe .wd-tabs button.on { background: var(--cover, #23392a); color: #fff; }
 #wardrobe h4 { margin: 10px 0 4px; font-size: 13px; }
@@ -892,9 +897,14 @@ i.sci { font-size: 1.05em; }
 #wardrobe .wd-help { font-size: 11px; color: var(--ink-soft, #4a5a50); margin: 8px 0 0; display: flex; align-items: center; gap: 4px; }
 #wardrobe .wd-help .ic { width: 12px; height: 12px; }
 #wardrobe .wd-buttons { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 10px; }
-#wardrobe .wd-buttons button { border: 1px solid rgba(35, 57, 42, .3); background: #fff; color: var(--cover, #23392a); border-radius: 8px; padding: 8px 14px;
+#wardrobe :is(.wd-buttons button, .wd-ok) { border: 1px solid rgba(35, 57, 42, .3); background: #fff; color: var(--cover, #23392a); border-radius: 8px; padding: 8px 14px;
   font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-#wardrobe .wd-buttons button.primary { background: var(--pasture, #2d5a3a); color: #fff; border-color: var(--pasture, #2d5a3a); }
+#wardrobe .wd-ok { flex: none; white-space: nowrap; }
+#wardrobe button.primary { background: var(--pasture, #2d5a3a); color: #fff; border-color: var(--pasture, #2d5a3a); }
+#wardrobe .wd-confirm { width: min(470px, calc(100% - 24px)); padding: 16px; border: 0; border-radius: 12px;
+  color: inherit; background: var(--paper, #f6f7f3); box-shadow: 0 10px 36px rgba(0, 0, 0, .3); }
+#wardrobe .wd-confirm::backdrop { background: rgba(17, 33, 22, .42); }
+#wardrobe .wd-confirm h3 { margin: 0; font-size: 16px; }
 @media (max-width: 560px) and (min-height: 450px) {
   #wardrobe { height: min(740px, calc(100vh - 16px)); height: min(740px, calc(100dvh - 16px)); }
   #wardrobe .wd-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: clamp(125px, 26vh, 210px) minmax(0, 1fr);
@@ -905,13 +915,18 @@ i.sci { font-size: 1.05em; }
 .dev-badge { margin: 4px 0 6px; padding: 4px 8px; border-radius: 6px; background: #3a2a80; color: #fff; font-size: 12px; font-weight: 700;
   display: flex; align-items: center; gap: 6px; }
 .dev-badge .ic { width: 14px; height: 14px; }
-#wardrobe .wd-trying { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: #8a5a00; background: #fff3d6; border-radius: 6px; padding: 4px 8px;
+#wardrobe .wd-trying { margin: 0; font-size: 12px; font-weight: 700; color: #8a5a00; background: #fff3d6; border-radius: 6px; padding: 4px 8px;
   display: flex; align-items: center; gap: 4px; }
+#wardrobe .wd-confirm .wd-trying { margin-top: 8px; }
 #wardrobe .wd-trying[hidden] { display: none; }
 #wardrobe .wd-trying .ic { width: 13px; height: 13px; }
 #wardrobe .wd-grid button.locked.on { border: 2px dashed #c48a10; background: #fff8e6; color: #6b4a00; }
-#wardrobe .wd-buttons button:disabled { opacity: .45; cursor: not-allowed; }
-#wardrobe .wd-preview canvas { cursor: grab; }
+#wardrobe button:disabled { opacity: .45; cursor: not-allowed; }
+#wardrobe.wd-expanded .wd-body { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+#wardrobe.wd-expanded .wd-preview { max-height: none; }
+#wardrobe.wd-expanded :is(.wd-side, .wd-help, .wd-body ~ .wd-buttons) { display: none; }
+#wardrobe .wd-preview canvas { cursor: zoom-in; }
+#wardrobe.wd-expanded .wd-preview canvas { cursor: zoom-out; }
 #wardrobe .wd-preview canvas:active { cursor: grabbing; }
 
 /* 右下のボタン: 使わないときは場所ごと消す（上昇・止まる）。相棒を呼ぶボタンには名前を添える */
