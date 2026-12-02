@@ -1448,10 +1448,17 @@ const bigmap = createBigMap({
     pins: allPins(),
     targets: quests.targets(),
     species: mapSpecies,
+    obs: mapObs(),
   }),
   onPin: (x, z, tol) => placePin(x, z, tol),
   onError: (m) => { showToast(`全体図を開けませんでした（${m}）。通信を確かめてください`, 3500); toggleBigMap(false); },
 });
+// 全体図に出す生き物の記録（場所と分類の色だけ）。絞り込み（分類・季節）が変わったときだけ作り直す
+let mapObsFrom = null, mapObsList = [];
+function mapObs() {
+  if (mapObsFrom !== visibleObs) { mapObsFrom = visibleObs; mapObsList = visibleObs.map((o) => ({ x: o.x, z: o.z, color: GROUPS[o.group]?.[1] || "#888" })); }
+  return mapObsList;
+}
 // 地図の大きさ: 画面に収まる正方形（最大 900px）
 function sizeBigMap() {
   const el = document.getElementById("bigmap-gl");
@@ -1877,9 +1884,9 @@ function pickAt(px, py) {
 const detail = document.getElementById("detail");
 document.getElementById("close").onclick = () => (detail.hidden = true);
 function showDetail(o) {
-  // 詳細の写真は大きく出すので、画面に合う大きさの写真を選ばせる（スマホで粗くならないように）
+  // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
-  const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px");
+  const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px", "medium");
   dPhoto.removeAttribute("srcset");
   for (const [, k, v] of pa.matchAll(/(\w+)="([^"]*)"/g)) dPhoto.setAttribute(k, v);
   document.getElementById("d-photo").style.display = o.photo ? "" : "none";

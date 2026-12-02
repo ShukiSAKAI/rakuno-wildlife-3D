@@ -688,3 +688,4 @@ body.touch #questlog #book-btn kbd { display: none; }
 #bigmap .bm-tools { z-index: 2; }
 .bm-popup .maplibregl-popup-content { padding: 6px 10px; font-size: 13px; color: var(--ink, #1d2a22); border-radius: 6px; }
 #bigmap .maplibregl-ctrl-attrib { font-size: 10px; }
+#bigmap .bm-legend i.obs { width: 7px; height: 7px; background: conic-gradient(#3f9b4a 0 25%, #2f7fd1 0 50%, #e2a21b 0 75%, #d9534f 0); }

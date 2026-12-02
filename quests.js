@@ -51,10 +51,11 @@ function markSprite(ch, color) {
 }
 // iNaturalist の写真は同じ場所に大きさ違いがある（small 240px・medium 500px・large 1024px）。
 // 画面に出す大きさに合わせて、ブラウザに選ばせる（スマホの高精細な画面でも粗くならないように）
-export function photoAttrs(url, sizes = "100vw") {
+// max: いちばん大きくて "medium"（500px）か "large"（1024px）。表示を速くしたい所は "medium"
+export function photoAttrs(url, sizes = "100vw", max = "large") {
   if (!url || !/\/small\.(jpe?g|png)/i.test(url)) return `src="${url || ""}"`;
   const at = (s) => url.replace(/\/small\./i, `/${s}.`);
-  return `src="${at("medium")}" srcset="${at("small")} 240w, ${at("medium")} 500w, ${at("large")} 1024w" sizes="${sizes}"`;
+  return `src="${at("medium")}" srcset="${at("small")} 240w, ${at("medium")} 500w${max === "large" ? `, ${at("large")} 1024w` : ""}" sizes="${sizes}"`;
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fill = (t, sp) => String(t || "").replaceAll("{sp}", sp);

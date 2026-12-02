@@ -1,5 +1,5 @@
 // 全体図（N キー / ミニマップを押す）を、MapLibre GL JS（地図を表示する部品）で描く。
-// 背景は OpenStreetMap と地理院タイル（rakuno-ikimono-map と同じ4種類）。種の観察記録は出さず、
+// 背景は OpenStreetMap と地理院タイル（rakuno-ikimono-map と同じ4種類）。生き物の記録は場所だけ（分類の色の点。種名は出さない）。
 // 建物の名前・自分・クエストの人・オンラインの人・目印・ヒントの円・野帳から選んだ種の記録を重ねる。
 // MapLibre は重いので、全体図を初めて開いたときに読み込む。
 const ML_VER = "5.24.1";
@@ -69,7 +69,8 @@ function flagImage(color) {
 //   container, toLonLat(x, z) → [lon, lat], fromLonLat(lon, lat) → [x, z], mPerDegX, mPerDegY,
 //   bounds: [[西, 南], [東, 北]]（全体を表示する範囲）, buildings: [{ name, pts: [[lon, lat], ...] }],
 //   state() → { player: { x, z, yaw }, npcs: [[x, z, "!"|"?"|""]], peers: [{ x, z, name }],
-//                pins: [{ x, z, color, label }], targets: [{ x, z, r }], species: { name, recs: [{ x, z }] } | null },
+//                pins: [{ x, z, color, label }], targets: [{ x, z, r }], species: { name, recs: [{ x, z }] } | null,
+//                obs: [{ x, z, color }]（生き物の記録の場所。絞り込みが変わったときだけ別の配列にする） },
 //   onPin(x, z, tol) — 右クリック・長押しで目印（tol: 同じ所とみなす距離 m）, onError(message)
 // }
 export function createBigMap(opts) {
@@ -87,12 +88,14 @@ export function createBigMap(opts) {
       container: opts.container,
       style: { version: 8, glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf", sources, layers },
       bounds: opts.bounds, fitBoundsOptions: { padding: 10 },
-      maxZoom: 20, minZoom: 12, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+      // 回転できる（スマホは2本指でひねる、PC は右ドラッグか Ctrl を押しながらドラッグ）。傾けるのはなし
+      maxZoom: 20, minZoom: 12, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
       attributionControl: { compact: true },
       // 日本語の文字は端末の書体で描く
       localIdeographFontFamily: "'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif",
     });
-    map.touchZoomRotate.disableRotation();
+    // 北に戻すボタン（地図が回っているときに押すと北が上に戻る）
+    map.addControl(new ml.NavigationControl({ showZoom: false, showCompass: true, visualizePitch: false }), "bottom-left");
     await new Promise((ok) => map.on("load", ok));
     map.addImage("me-arrow", arrowImage(), { pixelRatio: 2 });
 
@@ -116,7 +119,13 @@ export function createBigMap(opts) {
     map.on("mouseleave", "bld-fill", () => { map.getCanvas().style.cursor = ""; });
 
     // 動くもの（0.25 秒ごとに更新）
-    for (const id of ["targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
+    for (const id of ["obs", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
+    // 生き物の記録（場所だけ。分類の色）
+    map.addLayer({
+      id: "obs", type: "circle", source: "obs",
+      paint: { "circle-color": ["get", "c"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 2, 16, 3.5, 19, 6],
+        "circle-stroke-color": "rgba(255,255,255,.85)", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 17, 1], "circle-opacity": 0.9 },
+    });
     map.addLayer({ id: "targets-fill", type: "fill", source: "targets", paint: { "fill-color": "rgba(255,210,60,.3)" } });
     map.addLayer({ id: "targets-line", type: "line", source: "targets", paint: { "line-color": "rgba(255,190,0,.95)", "line-width": 2 } });
     map.addLayer({ id: "species", type: "circle", source: "species", paint: { "circle-color": "#2e9b4f", "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
@@ -145,7 +154,16 @@ export function createBigMap(opts) {
 
     // 目印: 右クリック（PC）・長押し（スマホ）
     const tolAt = () => { const b = map.getBounds(); return (b.getEast() - b.getWest()) * opts.mPerDegX * 0.04; };
-    map.on("contextmenu", (e) => { e.preventDefault(); opts.onPin(...opts.fromLonLat(e.lngLat.lng, e.lngLat.lat), tolAt()); });
+    // 右ドラッグは回転に使うので、右ボタンを押した所から動いていたら目印は置かない
+    let rightDown = null;
+    map.getCanvasContainer().addEventListener("mousedown", (e) => { if (e.button === 2) rightDown = [e.clientX, e.clientY]; });
+    map.on("contextmenu", (e) => {
+      e.preventDefault();
+      const o = e.originalEvent;
+      if (rightDown && Math.hypot(o.clientX - rightDown[0], o.clientY - rightDown[1]) > 5) { rightDown = null; return; }
+      rightDown = null;
+      opts.onPin(...opts.fromLonLat(e.lngLat.lng, e.lngLat.lat), tolAt());
+    });
     let hold = null;
     const cancel = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
     map.on("touchstart", (e) => {
@@ -166,9 +184,15 @@ export function createBigMap(opts) {
     if (!flagIds.has(id)) { map.addImage(id, flagImage(color), { pixelRatio: 2 }); flagIds.add(id); }
     return id;
   }
+  let lastObs = null;
   function update() {
     if (!map) return;
     const s = opts.state(), L = opts.toLonLat;
+    // 記録は数が多いので、絞り込みが変わったときだけ描き直す
+    if (s.obs !== lastObs) {
+      lastObs = s.obs;
+      map.getSource("obs").setData(fc((s.obs || []).map((o) => pt(L(o.x, o.z), { c: o.color }))));
+    }
     map.getSource("me").setData(fc([pt(L(s.player.x, s.player.z), { rot: (-s.player.yaw * 180) / Math.PI })]));
     map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m]) => pt(L(x, z), { m: m === "!" ? "！" : m === "?" ? "？" : "" }))));
     map.getSource("peers").setData(fc(s.peers.map((p) => pt(L(p.x, p.z), { name: p.name }))));
@@ -191,7 +215,7 @@ export function createBigMap(opts) {
       return true;
     },
     close() { clearInterval(timer); timer = 0; },
-    showAll() { map?.fitBounds(opts.bounds, { padding: 10, duration: 0 }); },
+    showAll() { map?.fitBounds(opts.bounds, { padding: 10, duration: 0, bearing: 0 }); },
     centerOn(x, z, zoom = 18) { map?.easeTo({ center: opts.toLonLat(x, z), zoom: Math.max(map.getZoom(), zoom) }); },
     // 点がすべて入るように寄せる
     fit(points) {
