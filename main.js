@@ -30,6 +30,7 @@ const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.inn
 // ---------------------------------------------------------------
 const EYE = 1.6;              // 目の高さ (m)
 const WALK = 4.5, RUN = 12;   // 速さ (m/s)
+const SNEAK_SPEED_FACTOR = 0.35;
 const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
 const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
 const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
@@ -1688,7 +1689,8 @@ function flyStep(dt) {
     let d = Math.atan2(-dx, -dz) - tour.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     tour.yaw += Math.max(-TOUR_TURN * dt, Math.min(TOUR_TURN * dt, d));
-    flySpeed += (TOUR_SPEED - flySpeed) * Math.min(1, dt);
+    const target = sneak ? TOUR_SPEED * SNEAK_SPEED_FACTOR : TOUR_SPEED;
+    flySpeed += (target - flySpeed) * Math.min(1, dt);
     const fw = flatFwd(tour.yaw);
     vx = fw.x * flySpeed; vz = fw.z * flySpeed;
     vyy = Math.max(-5, Math.min(6, (heightAt(player.x, player.z) + TOUR_ALT - foot) * 0.4));
@@ -1708,7 +1710,8 @@ function flyStep(dt) {
       head.quaternion.setFromEuler(euler);
     }
     const fast = running ? t.run : t.walk * 2;
-    const target = landing ? 6 : thr > 0 ? t.walk + (fast - t.walk) * thr : thr < 0 ? Math.max(3, t.walk * (1 + thr * 0.8)) : running ? t.run : t.walk;
+    const manualSpeed = thr > 0 ? t.walk + (fast - t.walk) * thr : thr < 0 ? Math.max(3, t.walk * (1 + thr * 0.8)) : running ? t.run : t.walk;
+    const target = landing ? 6 : sneak ? Math.min(manualSpeed, t.walk * SNEAK_SPEED_FACTOR) : manualSpeed;
     flySpeed += (target - flySpeed) * Math.min(1, dt * 1.5);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
     // 着陸中は水平に進みながら、秒速 12m で降りる
@@ -1784,7 +1787,7 @@ function tick() {
       mz = 1;
       speed = autoMove === 2 ? run : walk;
     }
-    if (sneak) { if (!mx && !mz) mz = 1; speed = walk * 0.35; }
+    if (sneak) { if (!mx && !mz) mz = 1; speed = walk * SNEAK_SPEED_FACTOR; }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
       step.normalize().multiplyScalar(speed * dt);
