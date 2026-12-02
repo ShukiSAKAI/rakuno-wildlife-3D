@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { icon } from "./icons.js";
 import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
+import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // タブ: [見出し, [[部位, 名前], ...]]
@@ -11,7 +12,8 @@ const TABS = [
   ["服", [["outfit", "服"], ["boots", "靴の形"]]],
   ["帽子", [["hat", "帽子"]]],
   ["小物", [["acc", "小物"]]],
-  ["髪型", [["hair", "髪型"], ["hairC", "髪の色"]]],
+  ["髪型", [["hair", "髪型"], ["hairC", "髪の色"], ["headlamp", "ヘッドライト"]]],
+  ["眼鏡", [["glasses", "眼鏡の形"], ["frame", "フレームの色"]]],
   ["色", [["top", "上着の色"], ["pants", "ズボンの色"], ["shoes", "靴の色"], ["skin", "肌の色"]]],
 ];
 
@@ -39,7 +41,7 @@ export function createAvatarEditor(api) {
     scene.add(new THREE.HemisphereLight("#ffffff", "#8a9a80", 2.2));
     const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(2, 4, -3); scene.add(sun);
     camera = new THREE.PerspectiveCamera(32, canvas.clientWidth / canvas.clientHeight, 0.1, 20);
-    camera.position.set(0, 1.25, -4.1); camera.lookAt(0, 1.0, 0);
+    camera.position.set(0, 1.3, -4.45); camera.lookAt(0, 1.09, 0);
     // ドラッグで回す。離して少したったら、また自動で回る
     let drag = null, resumeAt = 0;
     canvas.style.touchAction = "none";
@@ -79,19 +81,50 @@ export function createAvatarEditor(api) {
   function swatchOrName(key, item) {
     return item.c ? `<span class="wd-sw" style="background:${item.c}"></span><small>${esc(item.name)}</small>` : `<span>${esc(item.name)}</span>`;
   }
+  function outfitPresets() {
+    const id = LOOK_PARTS.outfit[look.outfit].id;
+    const basic = OUTFIT_COLORS[id];
+    const defaultPreset = ["基本の組み合わせ", ...basic];
+    const variants = (OUTFIT_VARIANTS[id] || []).map(([name, top, pants, shoes]) =>
+      [name, top, pants, shoes, ...basic.slice(3)]);
+    return [defaultPreset, ...variants];
+  }
+  function applyOutfitPreset([, top, pants, shoes, hat = "none", acc = "none", boots = "shoes"]) {
+    const colors = { top, pants, shoes }, parts = { hat, acc, boots };
+    for (const [key, name] of Object.entries(colors)) {
+      const i = LOOK_PARTS[key].findIndex((item) => item.name === name && !isLocked(item));
+      if (i >= 0) look[key] = i;
+    }
+    for (const [key, id] of Object.entries(parts)) {
+      const i = LOOK_PARTS[key].findIndex((item) => item.id === id && !isLocked(item));
+      look[key] = Math.max(0, i);
+    }
+    Object.assign(look, { headlamp: 0, glasses: 0 });
+  }
   function renderOptions() {
     const box = el.querySelector(".wd-options");
-    box.innerHTML = TABS[tab][1].map(([key, title]) => `<h4>${esc(title)}</h4><div class="wd-grid ${LOOK_PARTS[key][0].c ? "colors" : ""}">${
+    const presets = tab === 0 ? outfitPresets() : [];
+    const presetList = presets.length ? `<h4>この服の組み合わせ</h4><div class="wd-grid">${presets.map(([name], i) =>
+      `<button type="button" data-preset="${i}">${esc(name)}</button>`).join("")}</div>` : "";
+    box.innerHTML = presetList + TABS[tab][1].map(([key, title]) => `<h4>${esc(title)}</h4><div class="wd-grid ${LOOK_PARTS[key][0].c ? "colors" : ""}">${
       LOOK_PARTS[key].map((item, i) => {
+        if (item.legacy) return "";
         const locked = isLocked(item);
         return `<button type="button" data-key="${key}" data-i="${i}" class="${look[key] === i ? "on" : ""} ${locked ? "locked" : ""}" ${locked ? "aria-disabled=\"true\"" : ""}
           title="${esc(item.name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(key, item)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
       }).join("")}</div>`).join("");
     box.querySelectorAll("button").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
+      if (b.dataset.preset !== undefined) {
+        applyOutfitPreset(presets[Number(b.dataset.preset)]);
+        renderOptions(); updatePreview(); updateOk();
+        return;
+      }
       const key = b.dataset.key, i = Number(b.dataset.i), item = LOOK_PARTS[key][i];
       if (isLocked(item)) api.showToast(`試着中：${item.name}は、${lockText(item)}ようになります（野帳のバッジ）`, 2600);
+      const outfitChanged = key === "outfit" && look.outfit !== i;
       look[key] = i;
+      if (outfitChanged) applyOutfitPreset(outfitPresets()[0]);
       renderOptions(); updatePreview(); updateOk();
     }));
   }
@@ -127,13 +160,15 @@ export function createAvatarEditor(api) {
     }));
     el.querySelector(".wd-random").onclick = (e) => {
       e.stopPropagation();
-      for (const key of Object.keys(LOOK_PARTS)) {
-        const ok = LOOK_PARTS[key].map((item, i) => [item, i]).filter(([item]) => !isLocked(item));
+      for (const key of ["outfit", "hair", "hairC", "skin"]) {
+        const ok = LOOK_PARTS[key].map((item, i) => [item, i]).filter(([item]) => !item.legacy && !isLocked(item));
         look[key] = ok[Math.floor(Math.random() * ok.length)][1];
       }
+      const presets = outfitPresets();
+      applyOutfitPreset(presets[Math.floor(Math.random() * presets.length)]);
       renderOptions(); updatePreview(); updateOk();
     };
-    el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); look = { ...AVATAR_STYLES[base].look }; renderOptions(); updatePreview(); updateOk(); };
+    el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); ({ look } = decodeLook(base)); renderOptions(); updatePreview(); updateOk(); };
     el.querySelector(".wd-ok").onclick = (e) => {
       e.stopPropagation();
       if (tryingLocked()) return;

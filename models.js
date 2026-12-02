@@ -2,6 +2,7 @@
 // どちらも足元が原点、正面が -Z 方向。rotation.y = θ のとき正面は (-sinθ, 0, -cosθ) を向く。
 import * as THREE from "three";
 import { rigPerson, applyGesture, gestureDone } from "./gestures.js";
+import { EXTRA_OUTFITS, EXTRA_HATS, EXTRA_HAIR, EXTRA_ACCESSORIES, addCollectionOutfit } from "./wardrobe-models.js";
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 // 色を少し明るく（f > 0）・暗く（f < 0）する
@@ -371,6 +372,7 @@ export const CLOTH_COLORS = [
   { c: "#3c7a4d", name: "緑" }, { c: "#1f9bd1", name: "空色" },
   { c: "#d4a017", name: "金", unlock: { track: "all", level: 3 } },
   { c: "#7a5cd6", name: "むらさき", unlock: { track: "variety", level: 3 } },
+  { c: "#802d43", name: "深紅" },
 ];
 export const SHOE_COLORS = [
   { c: "#2a2a2a", name: "黒" }, { c: "#f3f3f3", name: "白" }, { c: "#5a3a22", name: "茶" }, { c: "#2d4f86", name: "紺" },
@@ -396,6 +398,21 @@ export const OUTFITS = [
   { id: "work", name: "作業服" },
   { id: "coat", name: "冬用のロングコート" },
   { id: "waders", name: "ウェーダー（胴長）", unlock: { track: "water", level: 2 } },
+  { id: "cardigan", name: "カーディガン" },
+  { id: "striped", name: "ボーダー長袖" },
+  { id: "denim", name: "デニムジャケット" },
+  { id: "layered", name: "シャツの重ね着" },
+  { id: "fleece", name: "フリース" },
+  { id: "quilted", name: "キルティングベスト" },
+  { id: "windbreaker", name: "ウインドブレーカー" },
+  { id: "holstein", name: "ホルスタイン" },
+  { id: "carrot", name: "にんじん" },
+  { id: "hero", name: "探検ヒーロー" },
+  { id: "gothic", name: "ゴスロリ" },
+  { id: "maid", name: "メイド服" },
+  { id: "suit", name: "スーツ" },
+  { id: "dress", name: "ドレス" },
+  ...EXTRA_OUTFITS,
 ];
 export const HATS = [
   { id: "none", name: "なし" },
@@ -408,6 +425,16 @@ export const HATS = [
   { id: "flower", name: "花かんむり", unlock: { track: "plant", level: 2 } },
   { id: "mushroom", name: "きのこの帽子", unlock: { track: "fungi", level: 2 } },
   { id: "feather", name: "羽根付きの帽子", unlock: { track: "bird", level: 3 } },
+  { id: "chef", name: "シェフ帽" },
+  { id: "shampoo", name: "シャンプーハット" },
+  { id: "antlers", name: "鹿の角" },
+  { id: "crown", name: "王冠" },
+  { id: "frog", name: "カエル帽" },
+  { id: "ufo", name: "UFO帽" },
+  { id: "headdress", name: "メイドのヘッドドレス" },
+  { id: "ribbon-red", name: "大きな後ろリボン（赤）" },
+  { id: "ribbon-black", name: "大きな後ろリボン（黒）" },
+  ...EXTRA_HATS,
 ];
 export const ACCESSORIES = [
   { id: "none", name: "なし" },
@@ -420,15 +447,40 @@ export const ACCESSORIES = [
   { id: "bugnet", name: "虫とり網", unlock: { track: "insect", level: 1 } },
   { id: "dipnet", name: "タモ網", unlock: { track: "water", level: 1 } },
   { id: "camera", name: "望遠レンズのカメラ（斜めがけ）", unlock: { track: "bird", level: 2 } },
+  { id: "glasses", name: "丸メガネ", legacy: true },
+  { id: "bowtie", name: "蝶ネクタイ" },
+  { id: "pouch", name: "ポシェット" },
+  { id: "magnifier", name: "ルーペ" },
+  { id: "spoon", name: "大きなスプーン" },
+  ...EXTRA_ACCESSORIES,
 ];
-export const HAIRSTYLES = [{ id: "short", name: "短い" }, { id: "long", name: "長い" }, { id: "tied", name: "後ろで結ぶ" }, { id: "headlamp", name: "ヘッドライト" }];
-export const FOOTWEAR = [{ id: "shoes", name: "ふつうの靴" }, { id: "boots", name: "長靴" }];
+export const HAIRSTYLES = [
+  { id: "short", name: "短い" }, { id: "long", name: "長い" }, { id: "tied", name: "後ろで結ぶ" },
+  { id: "old-headlamp", name: "ヘッドライト", legacy: true }, ...EXTRA_HAIR,
+];
+const HEADLAMPS = [{ id: "none", name: "なし" }, { id: "headlamp", name: "ヘッドライト" }];
+const GLASSES = [
+  { id: "none", name: "なし" }, { id: "round", name: "丸メガネ" }, { id: "square", name: "四角メガネ" },
+  { id: "cat-eye", name: "猫目メガネ" }, { id: "sunglasses", name: "細身のサングラス" },
+  { id: "monocle", name: "片眼鏡" }, { id: "heart", name: "ハート形サングラス" },
+  { id: "classic-shades", name: "サングラス（定番）" },
+];
+const FRAME_COLORS = [
+  { c: "#2b2f36", name: "黒" }, { c: "#774936", name: "茶" }, { c: "#aab3be", name: "銀" },
+  { c: "#c89748", name: "金" }, { c: "#a63852", name: "赤" }, { c: "#416b97", name: "青" },
+];
+export const FOOTWEAR = [{ id: "shoes", name: "ふつうの靴" }, { id: "boots", name: "長靴" }, { id: "zori", name: "草履と足袋" }];
 
-// 見た目の書き方: 学類の名前 + "~" + 10文字（服・帽子・小物・髪型・上着の色・ズボンの色・靴の色・髪の色・肌の色・靴の形。それぞれ 0〜z の1文字）
-// 例: "junkan~1100001101"。前の版の9文字（靴の形なし）も読める。学類の名前だけ（"junkan"）なら、その学類のおすすめの見た目
+// 最初の10文字は従来どおり。続く2文字はヘッドライト、眼鏡の形と色（形の番号×色数＋色の番号）。
+// 古い9〜10文字の保存データや、学類名だけの指定も読める。
 const LOOK_KEYS = ["outfit", "hat", "acc", "hair", "top", "pants", "shoes", "hairC", "skin", "boots"];
 const LOOK_LISTS = { outfit: OUTFITS, hat: HATS, acc: ACCESSORIES, hair: HAIRSTYLES, top: CLOTH_COLORS, pants: CLOTH_COLORS, shoes: SHOE_COLORS, hairC: HAIR_COLORS, skin: SKIN_COLORS, boots: FOOTWEAR };
-export const LOOK_PARTS = LOOK_LISTS;
+export const LOOK_PARTS = { ...LOOK_LISTS, headlamp: HEADLAMPS, glasses: GLASSES, frame: FRAME_COLORS };
+// 先頭の z を新形式の印にする。各部位の幅は固定し、服を足しても保存番号をずらさない。
+const EXTENDED_FIELDS = [
+  ["outfit", 7], ["hat", 6], ["acc", 6], ["hair", 4], ["top", 5], ["pants", 5], ["shoes", 4],
+  ["hairC", 4], ["skin", 4], ["boots", 3], ["headlamp", 1], ["glasses", 3], ["frame", 3],
+];
 const ci = (list, c) => Math.max(0, list.findIndex((x) => x.c === c));
 const oi = (list, id) => Math.max(0, list.findIndex((x) => x.id === id));
 
@@ -453,18 +505,182 @@ const B36 = "0123456789abcdefghijklmnopqrstuvwxyz";
 export function decodeLook(style) {
   const [b, code] = String(style || "").split("~");
   const base = STYLE_IDS.includes(b) ? b : "junkan";
-  const look = { ...AVATAR_STYLES[base].look };
-  if (code && /^[0-9a-z]{9,10}$/.test(code)) {
+  const look = { ...AVATAR_STYLES[base].look, headlamp: 0, glasses: 0, frame: 0 };
+  if (code && /^z[0-9a-z]{11}$/.test(code)) {
+    let packed = 0n;
+    for (const char of code.slice(1)) packed = packed * 36n + BigInt(B36.indexOf(char));
+    for (const [key, width] of EXTENDED_FIELDS) {
+      const bits = BigInt(width);
+      const index = Number(packed & ((1n << bits) - 1n));
+      if (index < LOOK_PARTS[key].length && !LOOK_PARTS[key][index].legacy) look[key] = index;
+      packed >>= bits;
+    }
+    return { base, look };
+  }
+  if (code && /^[0-9a-z]{9,12}$/.test(code)) {
     LOOK_KEYS.forEach((k, i) => {
       if (i >= code.length) return;
       const n = B36.indexOf(code[i]);
-      if (n >= 0 && n < LOOK_LISTS[k].length) look[k] = n;
+      if (n >= 0 && n < LOOK_LISTS[k].length && (k === "acc" || !LOOK_LISTS[k][n].legacy)) look[k] = n;
     });
+    look.headlamp = code[10] === "1" || code[3] === "3" ? 1 : 0;
+    if (code[3] === "3") look.hair = 0;
+    const frameCode = B36.indexOf(code[11] ?? "");
+    if (frameCode >= 0 && frameCode < GLASSES.length * FRAME_COLORS.length) {
+      look.glasses = Math.floor(frameCode / FRAME_COLORS.length);
+      look.frame = frameCode % FRAME_COLORS.length;
+    }
+    if (ACCESSORIES[look.acc].legacy) {
+      look.acc = 0;
+      if (!look.glasses) look.glasses = 1;
+    }
   }
   return { base, look };
 }
 export function encodeLook(base, look) {
-  return `${STYLE_IDS.includes(base) ? base : "junkan"}~${LOOK_KEYS.map((k) => B36[look[k] || 0]).join("")}`;
+  const style = STYLE_IDS.includes(base) ? base : "junkan";
+  const packed = (look.glasses || 0) * FRAME_COLORS.length + (look.frame || 0);
+  if ((look.outfit || 0) >= 35 || packed >= 36) {
+    let code = 0n, shift = 0n;
+    for (const [key, width] of EXTENDED_FIELDS) {
+      code |= BigInt(look[key] || 0) << shift;
+      shift += BigInt(width);
+    }
+    return `${style}~z${code.toString(36).padStart(11, "0")}`;
+  }
+  const extra = look.headlamp || packed ? `${look.headlamp ? "1" : "0"}${B36[packed]}` : "";
+  return `${style}~${LOOK_KEYS.map((k) => B36[look[k] || 0]).join("")}${extra}`;
+}
+
+function addCasualOutfit(person, arms, outfit, top, color, white, dark) {
+  const front = (w, h, material, x, y, z = -0.14) => box(w, h, 0.021, material, x, y, z);
+  switch (outfit) {
+    case "cardigan": {
+      const knit = lambert(shade(color, -0.14));
+      person.add(front(0.13, 0.19, white, 0, 1.386), front(0.04, 0.43, knit, 0, 1.14));
+      for (let i = 0; i < 4; i++) person.add(front(0.022, 0.022, white, 0, 1.27 - i * 0.09, -0.154));
+      for (const arm of arms) arm.add(box(0.135, 0.06, 0.145, knit, 0, -0.53, 0));
+      break;
+    }
+    case "striped":
+      for (let i = 0; i < 4; i++) {
+        person.add(box(0.447, 0.041, 0.256, white, 0, 1.34 - i * 0.115, 0));
+        for (const arm of arms) arm.add(box(0.126, 0.041, 0.136, white, 0, -0.12 - i * 0.115, 0));
+      }
+      break;
+    case "denim": {
+      const seam = lambert(shade(color, 0.22));
+      person.add(front(0.02, 0.53, seam, 0, 1.15), box(0.46, 0.042, 0.27, seam, 0, 0.88, 0));
+      for (const side of [-1, 1]) {
+        person.add(front(0.105, 0.075, seam, side * 0.122, 1.29), front(0.018, 0.018, white, side * 0.122, 1.29, -0.155));
+        const collar = front(0.065, 0.115, seam, side * 0.065, 1.433);
+        collar.rotation.z = -side * 0.55;
+        person.add(collar);
+      }
+      break;
+    }
+    case "layered":
+      person.add(front(0.17, 0.57, white, 0, 1.18), box(0.34, 0.05, 0.261, white, 0, 0.86, 0));
+      for (const side of [-1, 1]) {
+        const collar = front(0.09, 0.13, top, side * 0.06, 1.42, -0.159);
+        collar.rotation.z = side * 0.45;
+        person.add(collar);
+      }
+      person.add(front(0.062, 0.038, dark, 0, 1.376, -0.17));
+      break;
+    case "fleece":
+      person.add(box(0.29, 0.075, 0.21, top, 0, 1.489, 0), front(0.017, 0.34, dark, 0, 1.3),
+        front(0.1, 0.078, dark, 0.13, 1.28), front(0.02, 0.044, white, 0, 1.387, -0.155));
+      break;
+    case "quilted": {
+      const panel = lambert(shade(color, -0.2));
+      person.add(box(0.465, 0.49, 0.277, panel, 0, 1.17, 0), front(0.019, 0.5, dark, 0, 1.17, -0.155));
+      for (let i = 0; i < 4; i++) person.add(box(0.47, 0.02, 0.282, top, 0, 0.99 + i * 0.116, 0));
+      break;
+    }
+    case "windbreaker":
+      person.add(box(0.29, 0.12, 0.11, top, 0, 1.486, 0.124), box(0.451, 0.19, 0.264, dark, 0, 0.953, 0),
+        front(0.019, 0.56, white, 0, 1.178), front(0.08, 0.024, white, 0.13, 1.32));
+      for (const arm of arms) arm.add(box(0.134, 0.1, 0.144, dark, 0, -0.496, 0));
+      break;
+    case "holstein": {
+      person.add(box(0.47, 0.64, 0.28, white, 0, 1.17, 0));
+      for (const arm of arms) {
+        arm.add(box(0.13, 0.56, 0.14, white, 0, -0.28, 0));
+        arm.add(box(0.135, 0.098, 0.144, dark, 0, arm.position.x < 0 ? -0.18 : -0.43, 0));
+      }
+      for (const [x, y, w, h, angle, z] of [
+        [-0.13, 1.31, 0.16, 0.13, 0.25, -0.146], [0.12, 1.11, 0.135, 0.19, -0.35, -0.146],
+        [-0.1, 1.19, 0.155, 0.19, -0.45, 0.146], [0.13, 1.33, 0.12, 0.1, 0.3, 0.146],
+      ]) {
+        const spot = front(w, h, dark, x, y, z);
+        spot.rotation.z = angle;
+        person.add(spot);
+      }
+      const bell = lambert("#ffca61");
+      person.add(front(0.23, 0.032, top, 0, 1.465, -0.157), front(0.069, 0.06, bell, 0, 1.428, -0.166));
+      break;
+    }
+    case "carrot": {
+      const orange = lambert("#ef782f"), leaf = lambert("#4d8a3b");
+      // 肩の下は丸く、根の先は足元へ向かって細くする。
+      const profile = [[0, 0.17], [0.045, 0.24], [0.12, 0.48], [0.205, 0.77], [0.27, 1.08],
+        [0.31, 1.31], [0.28, 1.42], [0.16, 1.48], [0, 1.49]];
+      const body = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12), orange);
+      body.position.z = -0.025; body.scale.z = 0.8;
+      person.add(body);
+      for (const side of [-1, 1]) {
+        const sprig = box(0.047, 0.14, 0.04, leaf, side * 0.06, 1.49, -0.109);
+        sprig.rotation.z = side * -0.62;
+        person.add(sprig);
+      }
+      const groove = lambert("#bf501c");
+      person.add(front(0.1, 0.018, groove, 0.065, 1.17, -0.248),
+        front(0.083, 0.015, groove, -0.057, 0.92, -0.209), front(0.057, 0.014, groove, 0.026, 0.63, -0.16));
+      break;
+    }
+    case "hero": {
+      const cape = box(0.42, 0.55, 0.045, lambert("#af3b46"), 0, 1.19, 0.192);
+      cape.rotation.x = -0.19;
+      const badge = front(0.138, 0.138, lambert("#f2be4c"), 0, 1.31);
+      badge.rotation.z = Math.PI / 4;
+      person.add(cape, badge, front(0.46, 0.078, dark, 0, 0.936), front(0.099, 0.073, white, 0, 0.937, -0.155));
+      break;
+    }
+    case "gothic":
+    case "maid":
+    case "dress": {
+      const maid = outfit === "maid", gothic = outfit === "gothic";
+      const fabric = maid ? dark : gothic ? lambert(shade(color, -0.55)) : top;
+      const trim = maid || gothic ? white : lambert(shade(color, 0.38));
+      const bottom = !maid && !gothic ? 0.35 : 0.57;
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.36, 0.99 - bottom, 12), fabric);
+      skirt.position.y = (0.99 + bottom) / 2; skirt.scale.z = 0.65;
+      const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.356, 0.365, 0.033, 12), trim);
+      hem.position.y = bottom + 0.014; hem.scale.z = 0.66;
+      person.add(skirt, hem, box(0.45, 0.62, 0.26, fabric, 0, 1.17, 0),
+        box(0.465, 0.05, 0.274, trim, 0, 0.978, 0), front(0.17, 0.075, trim, 0, 1.425, -0.149));
+      if (maid) {
+        const apron = front(0.25, 0.31, white, 0, 0.825, -0.226);
+        apron.rotation.x = -0.18;
+        person.add(apron, front(0.18, 0.27, white, 0, 1.126, -0.152));
+      } else if (gothic) {
+        for (let i = 0; i < 3; i++) person.add(front(0.024, 0.024, trim, 0, 1.315 - i * 0.075, -0.151));
+        for (const arm of arms) arm.add(box(0.135, 0.061, 0.146, white, 0, -0.53, 0));
+      }
+      break;
+    }
+    case "suit": {
+      person.add(front(0.15, 0.4, white, 0, 1.29), front(0.045, 0.28, lambert("#8c3148"), 0, 1.33, -0.156));
+      for (const side of [-1, 1]) {
+        const lapel = front(0.055, 0.24, dark, side * 0.086, 1.355, -0.152);
+        lapel.rotation.z = side * -0.4;
+        person.add(lapel);
+      }
+      person.add(front(0.064, 0.021, white, 0.147, 1.267), front(0.023, 0.023, dark, 0, 1.053));
+      break;
+    }
+  }
 }
 
 export function makePerson(style = "junkan") {
@@ -478,18 +694,28 @@ export function makePerson(style = "junkan") {
   const pants = lambert(waders ? "#2f4a35" : outfit === "coverall" || outfit === "scrubs" ? topC : pantsC);
   const boot = lambert(waders ? "#2f4a35" : SHOE_COLORS[look.shoes].c);
   const tallBoots = FOOTWEAR[look.boots || 0].id === "boots" || waders;
+  const zori = FOOTWEAR[look.boots || 0].id === "zori" && !waders;
   const black = lambert("#1d1d1d"), white = lambert("#f8f8f6"), dark = lambert("#2b2f36");
 
   const legs = [];
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(s * 0.11, 0.86, 0);
-    leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
+    if (outfit === "jinbei") leg.add(box(.17, .36, .19, pants, 0, -.18, 0), box(.137, .26, .15, skin, 0, -.49, 0));
+    else leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
     // 長靴は膝のすぐ下まで（脚と一緒に動くので、歩く動きとはぶつからない。ウェーダーはいつも長靴）
-    leg.add(tallBoots ? box(0.2, 0.46, 0.27, boot, 0, -0.63, -0.03) : box(0.19, 0.12, 0.26, boot, 0, -0.8, -0.03));
+    if (zori) {
+      leg.add(box(.188, .051, .273, lambert("#bda26e"), 0, -.829, -.04),
+        box(.166, .099, .226, white, 0, -.765, -.04), box(.026, .018, .15, boot, 0, -.709, -.087));
+      for (const side of [-1, 1]) {
+        const strap = box(.025, .023, .086, boot, side * .037, -.706, -.075);
+        strap.rotation.y = side * .76;
+        leg.add(strap);
+      }
+    } else leg.add(tallBoots ? box(0.2, 0.46, 0.27, boot, 0, -0.63, -0.03) : box(0.19, 0.12, 0.26, boot, 0, -0.8, -0.03));
     p.add(leg); legs.push(leg);
   }
-  p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0));                  // 胴
+  if (outfit !== "carrot" && outfit !== "onigiri") p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0)); // 胴
   const arms = [];
   for (const s of [-1, 1]) {
     const arm = new THREE.Group();
@@ -520,13 +746,41 @@ export function makePerson(style = "junkan") {
 
   // ---- 髪型 ----
   if (hairStyle === "long") p.add(box(0.26, 0.3, 0.06, hair, 0, 1.5, 0.12));               // 背中にかかる長い髪
-  if (hairStyle === "headlamp") {
-    // 短い髪に、頭に巻くバンドと、おでこのライト（夜の観察に）
+  if (["crown", "ufo", "headdress", "ribbon-red", "ribbon-black"].includes(hatId)) {
+    const hairCap = dome(hair, 1.68, 0.138);
+    const vertices = hairCap.geometry.attributes.position;
+    // おでこ側だけ髪の下端をゆるく下げ、前髪を頭の丸みにつなげる。
+    for (let i = 0; i < vertices.count; i++) {
+      const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+      const front = Math.max(0, -z / 0.138);
+      const edge = Math.max(0, 1 - y / 0.06);
+      vertices.setY(i, y - front * edge * (0.012 - x * 0.045));
+    }
+    hairCap.geometry.computeVertexNormals();
+    p.add(hairCap);
+  }
+  if (look.headlamp) {
+    // 頭に巻くバンドと、おでこのライト（夜の観察に）
     p.add(cyl(0.142, 0.142, 0.035, lambert("#2b2f36"), 0, 1.69, 0));
     const lamp = cyl(0.035, 0.04, 0.05, lambert("#3a3f47"), 0, 1.69, -0.15); lamp.rotation.x = Math.PI / 2; p.add(lamp);
     const lens = cyl(0.028, 0.028, 0.01, lambert("#fff6c8", { emissive: "#fff2a0", emissiveIntensity: 0.9 }), 0, 1.69, -0.176); lens.rotation.x = Math.PI / 2; p.add(lens);
   }
   if (hairStyle === "tied") { const tail = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), hair); tail.position.set(0, 1.6, 0.17); tail.scale.set(0.8, 1.4, 0.8); p.add(tail); }
+  if (hairStyle === "twintails" || hairStyle === "double-bun" || hairStyle === "outward-bob") {
+    for (const side of [-1, 1]) {
+      if (hairStyle === "twintails" || hairStyle === "double-bun") {
+        const buns = hairStyle === "double-bun";
+        const tie = new THREE.Mesh(new THREE.SphereGeometry(buns ? .073 : .06, 10, 8), hair);
+        tie.position.set(side * (buns ? .102 : .135), buns ? 1.796 : 1.585, buns ? .085 : .09);
+        if (!buns) { tie.scale.y = 1.85; tie.rotation.z = -side * .24; }
+        p.add(tie);
+      } else {
+        const lock = box(.061, .20, .056, hair, side * .121, 1.61, .006);
+        lock.rotation.z = side * .24;
+        p.add(lock);
+      }
+    }
+  }
 
   // ---- 服 ----
   if (outfit === "coverall") {
@@ -572,6 +826,9 @@ export function makePerson(style = "junkan") {
     p.add(box(0.45, 0.32, 0.26, rubber, 0, 1.0, 0));
     p.add(box(0.3, 0.22, 0.02, rubber, 0, 1.26, -0.13));
     for (const s of [-1, 1]) p.add(box(0.04, 0.28, 0.27, dark, s * 0.13, 1.33, 0));
+  } else {
+    if (EXTRA_OUTFITS.some((item) => item.id === outfit)) addCollectionOutfit(outfit, p, arms, { box, lambert, top, pants, color: topC, white, dark });
+    else addCasualOutfit(p, arms, outfit, top, topC, white, dark);
   }
 
   // ---- 帽子（なしのときは髪で頭頂を覆う） ----
@@ -628,6 +885,162 @@ export function makePerson(style = "junkan") {
     feather.add(vane("#1d4f8f", 0.01, 0.14, 0.16));                                       // 羽の中の濃い筋
     feather.add(cyl(0.004, 0.006, 0.36, lambert("#efe6d2"), 0.004, 0.14, 0));             // 軸
     p.add(feather);
+  } else if (hatId === "chef") {
+    p.add(cyl(0.15, 0.145, 0.09, white, 0, 1.757, 0), cyl(0.15, 0.139, 0.27, white, 0, 1.92, 0));
+    p.add(dome(white, 2.035, 0.151));
+    const pleat = lambert("#e5e2d9");
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      p.add(cyl(0.011, 0.009, 0.23, pleat, 0.145 * Math.cos(angle), 1.926, 0.145 * Math.sin(angle)));
+    }
+  } else if (hatId === "shampoo") {
+    p.add(dome(hair, 1.68, 0.138));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.137, 0.265, 24), lambert("#f3a6ca", { side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 1.73;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.013, 8, 24), lambert("#d85f9e"));
+    rim.rotation.x = Math.PI / 2; rim.position.y = 1.73;
+    p.add(ring, rim);
+  } else if (hatId === "antlers") {
+    p.add(dome(hair, 1.68, 0.138), cyl(0.143, 0.14, 0.034, dark, 0, 1.753, 0));
+    const horn = lambert("#8e6748");
+    for (const side of [-1, 1]) {
+      for (const [[x1, y1], [x2, y2]] of [
+        [[0.1, 1.76], [0.18, 1.95]], [[0.18, 1.95], [0.28, 2.12]],
+        [[0.18, 1.95], [0.12, 2.07]], [[0.23, 2.04], [0.32, 2.06]],
+      ]) {
+        const branch = cyl(0.016, 0.027, Math.hypot(x2 - x1, y2 - y1), horn, side * (x1 + x2) / 2, (y1 + y2) / 2, 0);
+        branch.rotation.z = -side * Math.atan2(x2 - x1, y2 - y1);
+        p.add(branch);
+      }
+    }
+  } else if (hatId === "crown") {
+    const gold = lambert("#efbf50");
+    p.add(cyl(0.17, 0.153, 0.095, gold, 0, 1.784, 0));
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3;
+      p.add(cyl(0, 0.035, 0.089, gold, 0.139 * Math.cos(angle), 1.865, 0.139 * Math.sin(angle)));
+    }
+    p.add(box(0.05, 0.05, 0.019, lambert("#a02f56"), 0, 1.786, -0.165));
+  } else if (hatId === "frog") {
+    const green = lambert("#6ba957");
+    p.add(dome(green, 1.68, 0.157));
+    for (const side of [-1, 1]) {
+      const eye = dome(green, 1.805, 0.056);
+      eye.position.set(side * 0.079, 1.805, -0.061);
+      p.add(eye, box(0.041, 0.039, 0.014, white, side * 0.079, 1.83, -0.108),
+        box(0.019, 0.028, 0.01, dark, side * 0.079, 1.83, -0.119));
+    }
+  } else if (hatId === "ufo") {
+    p.add(cyl(0.233, 0.183, 0.048, lambert("#879dad"), 0, 1.789, 0), dome(lambert("#7cdbdf"), 1.811, 0.108));
+    const lamp = lambert("#ffe173");
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3;
+      p.add(cyl(0.019, 0.018, 0.019, lamp, 0.19 * Math.cos(angle), 1.82, 0.19 * Math.sin(angle)));
+    }
+  } else if (hatId === "headdress") {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.137, 0.012, 8, 24, Math.PI), dark);
+    band.position.set(0, 1.67, -0.065);
+    p.add(band);
+    for (let i = 0; i < 7; i++) {
+      const angle = 0.17 + i * (Math.PI - 0.34) / 6;
+      const lace = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), white);
+      lace.position.set(0.135 * Math.cos(angle), 1.67 + 0.14 * Math.sin(angle), -0.072);
+      lace.scale.set(0.7, 0.75, 0.38);
+      p.add(lace);
+    }
+  } else if (hatId === "ribbon-red" || hatId === "ribbon-black") {
+    const ribbon = lambert(hatId === "ribbon-red" ? "#bb3041" : "#22212a");
+    const bow = new THREE.Group();
+    bow.position.set(0, 1.705, 0.155);
+    for (const side of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), ribbon);
+      loop.position.set(side * 0.104, 0.017, 0);
+      loop.scale.set(0.126, 0.074, 0.038);
+      loop.rotation.z = side * 0.23;
+      const tail = box(0.062, 0.18, 0.024, ribbon, side * 0.047, -0.105, 0.003);
+      tail.rotation.z = side * 0.26;
+      bow.add(loop, tail);
+    }
+    bow.add(box(0.071, 0.069, 0.074, ribbon));
+    p.add(bow);
+  } else if (hatId === "panda-ears" || hatId === "rabbit-knit") {
+    const rabbit = hatId === "rabbit-knit";
+    p.add(dome(rabbit ? white : hair, 1.68, .144));
+    const pink = lambert("#dca5ab");
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(rabbit ? .053 : .062, 10, 8), rabbit ? white : dark);
+      ear.position.set(side * .105, rabbit ? 1.913 : 1.794, .02);
+      if (rabbit) { ear.scale.y = 2.5; ear.rotation.z = -side * .18; }
+      p.add(ear);
+      if (rabbit) {
+        const inside = box(.044, .15, .016, pink, side * .105, 1.928, -.025);
+        inside.rotation.z = ear.rotation.z;
+        p.add(inside);
+      }
+    }
+  } else if (hatId === "eggshell") {
+    const profile = [[0, .169], [.09, .144], [.143, .09], [.164, .025]].map(([r, y]) => new THREE.Vector2(r, y));
+    const shell = new THREE.Mesh(new THREE.LatheGeometry(profile.reverse(), 12), white);
+    shell.material = lambert("#fff8e3", { side: THREE.DoubleSide });
+    shell.position.y = 1.69;
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      const edge = box(.052, .043, .018, shell.material, .156 * Math.cos(angle), 1.713, .156 * Math.sin(angle));
+      edge.rotation.y = Math.PI / 2 - angle; edge.rotation.z = (i % 2 ? 1 : -1) * .45;
+      p.add(edge);
+    }
+    p.add(dome(hair, 1.68, .138), shell);
+  }
+
+  if (look.glasses) {
+    const kind = GLASSES[look.glasses].id;
+    const frameMat = lambert(FRAME_COLORS[look.frame].c);
+    const tinted = lambert("#313943");
+    const heart = new THREE.Shape();
+    heart.moveTo(0, -.039);
+    heart.bezierCurveTo(-.027, -.02, -.055, .003, -.043, .026);
+    heart.quadraticCurveTo(-.032, .047, 0, .023);
+    heart.quadraticCurveTo(.032, .047, .043, .026);
+    heart.bezierCurveTo(.055, .003, .027, -.02, 0, -.039);
+    let classicFrame, classicLens;
+    if (kind === "classic-shades") {
+      const rounded = (path, w, h, r) => {
+        path.moveTo(-w + r, -h);
+        path.lineTo(w - r, -h); path.quadraticCurveTo(w, -h, w, -h + r);
+        path.lineTo(w, h - r); path.quadraticCurveTo(w, h, w - r, h);
+        path.lineTo(-w + r, h); path.quadraticCurveTo(-w, h, -w, h - r);
+        path.lineTo(-w, -h + r); path.quadraticCurveTo(-w, -h, -w + r, -h);
+        return path;
+      };
+      const outline = rounded(new THREE.Shape(), .051, .032, .016);
+      outline.holes.push(rounded(new THREE.Path(), .046, .027, .013));
+      classicFrame = new THREE.ShapeGeometry(outline, 6);
+      classicLens = new THREE.ShapeGeometry(rounded(new THREE.Shape(), .048, .029, .014), 6);
+    }
+    for (const side of kind === "monocle" ? [1] : [-1, 1]) {
+      const square = kind === "square", catEye = kind === "cat-eye";
+      const classic = kind === "classic-shades";
+      const geometry = classic ? classicFrame : kind === "heart" ? new THREE.ShapeGeometry(heart, 10)
+        : new THREE.TorusGeometry(square ? 0.051 : 0.042, 0.0065, 8, square ? 4 : 20);
+      const frame = new THREE.Mesh(geometry, kind === "heart" ? lambert(FRAME_COLORS[look.frame].c, { side: THREE.DoubleSide }) : frameMat);
+      frame.position.set(side * 0.055, 1.66, -0.132);
+      frame.scale.y = catEye || kind === "sunglasses" ? 0.72 : 1;
+      if (classic) frame.rotation.y = Math.PI;
+      frame.rotation.z = square ? Math.PI / 4 : catEye ? side * 0.25 : 0;
+      p.add(frame);
+      if (kind !== "monocle") p.add(box(0.011, 0.011, 0.1, frameMat, side * 0.099, 1.668, -0.081));
+      if (kind === "sunglasses" || classic || kind === "heart") {
+        const lensGeometry = classic ? classicLens : kind === "heart" ? new THREE.ShapeGeometry(heart, 10) : new THREE.CircleGeometry(0.041, 16);
+        const lens = new THREE.Mesh(lensGeometry, tinted);
+        lens.position.copy(frame.position); lens.position.z += kind === "heart" ? -.002 : .003;
+        lens.scale.copy(frame.scale);
+        if (kind === "heart") lens.scale.multiplyScalar(.8);
+        lens.rotation.y = Math.PI;
+        p.add(lens);
+      }
+    }
+    if (kind === "monocle") p.add(box(.009, .084, .01, frameMat, .082, 1.582, -.137));
+    else p.add(box(0.033, 0.009, 0.012, frameMat, 0, 1.661, -0.133));
   }
 
   // ---- 小物 ----
@@ -703,6 +1116,79 @@ export function makePerson(style = "junkan") {
     cam.add(box(0.13, 0.09, 0.08, dark));
     cam.add(cyl(0.038, 0.042, 0.2, lambert("#e9e6dc"), 0, -0.14, 0), cyl(0.046, 0.046, 0.03, dark, 0, -0.255, 0));
     p.add(cam);
+  } else if (accId === "bowtie") {
+    const cloth = lambert("#853957");
+    for (const side of [-1, 1]) {
+      const half = box(0.066, 0.047, 0.026, cloth, side * 0.031, 1.451, -0.163);
+      half.rotation.z = side * 0.39;
+      p.add(half);
+    }
+    p.add(box(0.028, 0.028, 0.029, cloth, 0, 1.451, -0.177));
+  } else if (accId === "pouch") {
+    const leather = lambert("#99624f");
+    const strap = box(0.029, 0.59, 0.025, leather, 0, 1.187, -0.171);
+    strap.rotation.z = 0.65;
+    p.add(strap, box(0.155, 0.15, 0.09, leather, -0.161, 0.941, -0.185),
+      box(0.137, 0.044, 0.014, lambert("#e3b38e"), -0.161, 0.969, -0.234));
+  } else if (accId === "magnifier" || accId === "spoon") {
+    const held = new THREE.Group();
+    held.position.set(0, -0.59, -0.082);
+    held.rotation.z = 0.23;
+    if (accId === "magnifier") {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.011, 8, 16), dark);
+      rim.position.y = 0.15;
+      held.add(rim, box(0.022, 0.14, 0.027, dark, 0, 0.028, 0));
+    } else {
+      const silver = lambert("#bdc8cc");
+      const profile = [[0, 0], [0.033, 0.002], [0.054, 0.012], [0.065, 0.03], [0.066, 0.038],
+        [0.061, 0.039], [0.05, 0.019], [0.028, 0.009], [0, 0.008]];
+      const scoop = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 16), silver);
+      scoop.rotation.x = -Math.PI / 2;
+      scoop.scale.z = 1.35;
+      scoop.position.set(0, 0.212, -0.006);
+      held.rotation.z = -0.18;
+      held.add(scoop, box(0.026, 0.2, 0.019, silver, 0, 0.026, 0));
+    }
+    arms[1].add(held);
+  } else if (["umbrella", "bird-plush", "watering-can", "whisk"].includes(accId)) {
+    const held = new THREE.Group();
+    held.position.set(.04, -.59, -.1);
+    if (accId === "umbrella") {
+      const clear = lambert("#dbf2f8", { transparent: true, opacity: .46, depthWrite: false, side: THREE.DoubleSide });
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(.39, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), clear);
+      canopy.position.y = 1.005; canopy.scale.y = .47;
+      held.add(canopy, cyl(.012, .012, 1.1, dark, 0, .52, 0));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(.386, .009, 6, 20), white);
+      rim.rotation.x = Math.PI / 2; rim.position.y = 1.005;
+      held.add(rim);
+    } else if (accId === "bird-plush") {
+      for (const [radius, y, z] of [[.106, .02, -.071], [.076, .124, -.116]]) {
+        const plush = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 8), white);
+        plush.position.set(0, y, z);
+        held.add(plush);
+      }
+      const beak = cyl(0, .026, .048, lambert("#dda247"), 0, .118, -.195);
+      beak.rotation.x = -Math.PI / 2;
+      held.add(beak, box(.02, .019, .014, dark, -.039, .142, -.177), box(.02, .019, .014, dark, .039, .142, -.177));
+    } else if (accId === "watering-can") {
+      const green = lambert("#6aa78e");
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(.095, .014, 7, 16), green);
+      handle.position.set(0, -.04, 0); handle.rotation.y = Math.PI / 2;
+      const spout = cyl(.015, .023, .191, green, 0, -.115, -.181);
+      spout.rotation.x = -.98;
+      held.add(cyl(.106, .094, .16, green, 0, -.145, -.072), handle, spout,
+        cyl(.042, .026, .028, lambert("#a3cfb8"), 0, -.065, -.255));
+    } else {
+      const metal = lambert("#c9d6df");
+      held.rotation.z = -.23;
+      held.add(cyl(.023, .024, .195, dark, 0, .036, 0));
+      for (let i = 0; i < 4; i++) {
+        const wire = new THREE.Mesh(new THREE.TorusGeometry(.063, .006, 6, 16), metal);
+        wire.position.y = .24; wire.scale.y = 1.9; wire.rotation.y = i * Math.PI / 4;
+        held.add(wire);
+      }
+    }
+    arms[1].add(held);
   } else if (accId === "drone") {
     // ドローンの操縦: 手に送信機、肩の上にドローン
     const tx = new THREE.Group();
