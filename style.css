@@ -797,3 +797,21 @@ body.touch #side-buttons { display: none; }
 #d-sci, i.sci { font-family: "Times New Roman", Times, "Liberation Serif", "Noto Serif", serif; font-style: italic; letter-spacing: 0; }
 #d-sci { font-size: 15px; }
 i.sci { font-size: 1.05em; }
+
+/* ---------- スタート画面: オンライン（目立つ場所に、スイッチで選ぶ） ---------- */
+.online-start { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(44, 93, 132, .3);
+  background: linear-gradient(135deg, rgba(44, 93, 132, .1), rgba(255, 255, 255, .6)); }
+.online-switch { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1 1 100%; }
+.online-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.online-switch .sw { flex: none; position: relative; width: 46px; height: 26px; border-radius: 999px; background: #b9c2bb; transition: background .15s; }
+.online-switch .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.online-switch input:checked + .sw { background: #2c7fc4; }
+.online-switch input:checked + .sw::after { transform: translateX(20px); }
+.online-switch input:focus-visible + .sw { outline: 3px solid #2c7fc4; outline-offset: 2px; }
+.online-switch input:disabled + .sw { opacity: .5; }
+.online-label { display: flex; flex-direction: column; }
+.online-label b { font-size: 14px; color: #1f4f78; }
+.online-label small { font-size: 11px; color: var(--ink-soft, #4a5a50); }
+.online-start input[type=text] { margin-left: 56px; }
+@media (prefers-reduced-motion: reduce) { .online-switch .sw, .online-switch .sw::after { transition: none; } }

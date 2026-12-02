@@ -41,7 +41,7 @@ export function createSocial(ctx) {
     }
     const leave = net().groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
     const help = net().groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
-    onlineListEl.innerHTML = net().online ? `<ul>${rows.join("")}</ul>${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「他の人と一緒に歩く」）</p>";
+    onlineListEl.innerHTML = net().online ? `<ul>${rows.join("")}</ul>${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「みんなと一緒に歩く」をオンにしてください）</p>";
   }
   function toggleOnlineList(open = onlineListEl.hidden) {
     onlineListEl.hidden = !open;
