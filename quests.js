@@ -49,6 +49,13 @@ function markSprite(ch, color) {
   s.scale.set(0.6, 0.6, 1);
   return s;
 }
+// iNaturalist の写真は同じ場所に大きさ違いがある（small 240px・medium 500px・large 1024px）。
+// 画面に出す大きさに合わせて、ブラウザに選ばせる（スマホの高精細な画面でも粗くならないように）
+export function photoAttrs(url, sizes = "100vw") {
+  if (!url || !/\/small\.(jpe?g|png)/i.test(url)) return `src="${url || ""}"`;
+  const at = (s) => url.replace(/\/small\./i, `/${s}.`);
+  return `src="${at("medium")}" srcset="${at("small")} 240w, ${at("medium")} 500w, ${at("large")} 1024w" sizes="${sizes}"`;
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fill = (t, sp) => String(t || "").replaceAll("{sp}", sp);
 const nameHash = (t) => { let h = 2166136261; for (const ch of t) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
@@ -190,7 +197,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     `${icon("search")} 見つけたら、${observeDist(lv)}m 以内に近づいて目印を観察しよう（PC は F キーか Ctrl+クリック、スマホは ${icon("info")} か目印をタップ）`,
   ].filter(Boolean).map((t) => `<li>${t}</li>`).join("");
   const starRow = (lv) => `<span class="q-stars" title="むずかしさ ${stars(lv)} / 5">むずかしさ ${icon("star").repeat(stars(lv))}</span>`;
-  const targetCard = (q, map = false, lv = 0) => `<div class="q-target"><img src="${esc(q.sample.photo)}" alt="${esc(q.name)}の写真" />
+  const targetCard = (q, map = false, lv = 0) => `<div class="q-target"><img ${photoAttrs(q.sample.photo, "120px")} alt="${esc(q.name)}の写真" />
       <div><b>${esc(q.name)}</b><i>${esc(q.sci || "")}</i>${starRow(lv)}<ul>${hints(q, map, lv)}</ul>
       <small>写真 ${esc(q.sample.photoCredit || "")}（iNaturalist）</small></div></div>`;
 
@@ -274,7 +281,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       <h3>受けているクエスト（${mine.length}/${MAX_ACTIVE}）</h3>
       ${mine.length ? mine.map((n) => {
         const q = current(n), found = state(n) === "found";
-        return `<div class="j-card ${found ? "found" : ""}"><img src="${esc(q.sample.photo)}" alt="" /><div>
+        return `<div class="j-card ${found ? "found" : ""}"><img ${photoAttrs(q.sample.photo, "120px")} alt="" /><div>
           <b>${found ? icon("check") : icon("search")} ${esc(q.name)}</b><i>${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
           ${found ? "" : `${starRow(level(n))}<ul>${hints(q, st(n).hint, level(n))}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
@@ -323,7 +330,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       const date = b.t ? new Date(b.t).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) : "";
       const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
       return `<button type="button" class="fb-card" data-name="${esc(name)}">
-        ${o ? `<img src="${esc(o.photo)}" alt="${esc(name)}の写真" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
+        ${o ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(name)}の写真" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
         <b>${esc(name)}</b><i>${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
     }).join("");
     bookEl.innerHTML = `<div class="fb-head"><b>${icon("book")} 野帳</b><span>見つけた生き物 ${entries.length}種類</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>
@@ -354,7 +361,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     const campusUrl = `https://www.inaturalist.org/observations?project_id=${PROJECT_ID}&${taxon ? `taxon_id=${taxon}` : `taxon_name=${encodeURIComponent(o?.sci || name)}`}`;
     bookEl.innerHTML = `<div class="fb-head"><button type="button" class="fb-back">${icon("back")} 野帳にもどる</button><button type="button" class="fb-close" aria-label="閉じる">×</button></div>
       <div class="fb-species">
-        ${o?.photo ? `<img class="fb-main" src="${esc(o.photo)}" alt="${esc(name)}の写真" />` : ""}
+        ${o?.photo ? `<img class="fb-main" ${photoAttrs(o.photo, "(max-width: 520px) 100vw, 360px")} alt="${esc(name)}の写真" />` : ""}
         <div class="fb-info">
           <h3>${esc(name)}</h3><i>${esc(o?.sci || "")}</i>
           <dl>
@@ -371,7 +378,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
           </div>
         </div>
       </div>
-      ${photos.length > 1 ? `<h4>大学内の記録の写真</h4><div class="fb-photos">${photos.map((r) => `<button type="button" class="fb-photo" data-id="${esc(r.id)}"><img src="${esc(r.photo)}" alt="" loading="lazy" /><small>${esc(r.date || "")}</small></button>`).join("")}</div>` : ""}
+      ${photos.length > 1 ? `<h4>大学内の記録の写真</h4><div class="fb-photos">${photos.map((r) => `<button type="button" class="fb-photo" data-id="${esc(r.id)}"><img ${photoAttrs(r.photo, "120px")} alt="" loading="lazy" /><small>${esc(r.date || "")}</small></button>`).join("")}</div>` : ""}
       ${o?.photoCredit ? `<p class="fb-credit">写真 ${esc(o.photoCredit)}（iNaturalist）</p>` : ""}
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };

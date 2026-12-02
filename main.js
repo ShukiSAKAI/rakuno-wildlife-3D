@@ -8,7 +8,7 @@ import { paintLandcover, createVegetation, classifyFields } from "./vegetation.j
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
-import { createQuests } from "./quests.js";
+import { createQuests, photoAttrs } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { icon } from "./icons.js";
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
@@ -2017,7 +2017,11 @@ function pickAt(px, py) {
 const detail = document.getElementById("detail");
 document.getElementById("close").onclick = () => (detail.hidden = true);
 function showDetail(o) {
-  document.getElementById("d-photo").src = o.photo || "";
+  // 詳細の写真は大きく出すので、画面に合う大きさの写真を選ばせる（スマホで粗くならないように）
+  const dPhoto = document.getElementById("d-photo");
+  const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px");
+  dPhoto.removeAttribute("srcset");
+  for (const [, k, v] of pa.matchAll(/(\w+)="([^"]*)"/g)) dPhoto.setAttribute(k, v);
   document.getElementById("d-photo").style.display = o.photo ? "" : "none";
   document.getElementById("d-credit").textContent = o.photo
     ? `写真 ${o.photoCredit || ""}`
