@@ -59,6 +59,9 @@ export const ICONS = {
   grad: [14, 14, "<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m7 1.367l6.5 2.817L7 7L.5 4.184z\"/><path d=\"m3.45 5.469l.006 3.064S4.529 9.953 7 9.953s3.55-1.42 3.55-1.42l-.001-3.064m-8.854 5.132v-5.89m.001 8.282a1.196 1.196 0 1 0 0-2.392a1.196 1.196 0 0 0 0 2.392\"/></g>", "streamline:graduation-cap"],
   suncloud: [14, 14, "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M11 8.5a2.5 2.5 0 0 0-1.5.5A4.5 4.5 0 1 0 5 13.5h6a2.5 2.5 0 0 0 0-5m.25-3.5a2.25 2.25 0 1 0 0-4.5a2.25 2.25 0 0 0 0 4.5\"/>", "streamline:sun-cloud"],
   close: [14, 14, "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m13.5.5l-13 13m0-13l13 13\"/>", "streamline:delete-1"],
+  back: [14, 14, "<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.75.5L2.25 3l2.5 2.5\"/><path d=\"M1.75 8.25A5.25 5.25 0 1 0 7 3H2.25\"/></g>", "streamline:arrow-round-left"],
+  link: [14, 14, "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m6 3l1.464-1.464a3.536 3.536 0 0 1 5 5L11 8m-3 3l-1.464 1.465a3.536 3.536 0 0 1-5-5L3 6m6-1L5 9\"/>", "streamline:link-chain"],
+  web: [14, 14, "<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 13.5a6.5 6.5 0 1 0 0-13a6.5 6.5 0 0 0 0 13\"/><path d=\"M1 9.5h1.75A1.75 1.75 0 0 0 4.5 7.75v-1.5A1.75 1.75 0 0 1 6.25 4.5A1.75 1.75 0 0 0 8 2.75V.57m5.5 6.33a3.56 3.56 0 0 0-1.62-.4H9.75a1.75 1.75 0 1 0 0 3.5A1.25 1.25 0 0 1 11 11.25v.87\"/></g>", "streamline:earth-1"],
 };
 
 // ICOOON MONO の絵（並び順は scripts/build-icooon.mjs の NAMES と同じ）

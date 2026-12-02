@@ -1305,6 +1305,7 @@ const KEY_HELP = [
   ["みんなと交流", [
     [K("E"), "そばの人（！や？の印）に話しかける"],
     [K("J"), "クエストの確認"],
+    [K("K"), "野帳（クエストで見つけた生き物）"],
     [K("O"), "オンラインの人の一覧と居場所"],
     [K("Enter"), "チャット（定型文）→ 数字で送る"],
     [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
@@ -1330,7 +1331,7 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed },
+  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs) },
 });
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
@@ -1503,6 +1504,13 @@ function drawBigMap() {
     bg.strokeStyle = "rgba(255,190,0,.95)"; bg.fillStyle = "rgba(255,210,60,.3)"; bg.lineWidth = 2 * k;
     bg.beginPath(); bg.arc(X(t.x), Z(t.z), Math.max(8 * k, t.r * sx), 0, Math.PI * 2); bg.fill(); bg.stroke();
   }
+  // 野帳から開いたとき: その種の記録の場所（緑の点）
+  if (mapSpecies) {
+    for (const r of mapSpecies.recs) {
+      bg.fillStyle = "#2e9b4f"; bg.strokeStyle = "#fff"; bg.lineWidth = 2 * k;
+      bg.beginPath(); bg.arc(X(r.x), Z(r.z), 6 * k, 0, Math.PI * 2); bg.fill(); bg.stroke();
+    }
+  }
   // NPC（！ は依頼あり、？ は報告できる）
   bg.textAlign = "center";
   for (const [nx, nz, m] of quests.npcPositions()) {
@@ -1536,11 +1544,29 @@ function drawBigMap() {
   bg.textAlign = "start";
 }
 let bigmapTimer = 0;
+// 野帳の種のページから「地図で記録の場所を見る」: { name, recs }。地図を閉じたら消す
+let mapSpecies = null;
+const bmSpeciesEl = document.getElementById("bm-species");
 function toggleBigMap(open = bigmapEl.hidden) {
   if (open === !bigmapEl.hidden) return;
   bigmapEl.hidden = !open;
   clearInterval(bigmapTimer);
-  if (open) { vZoom = 1; drawBigMap(); bigmapTimer = setInterval(drawBigMap, 250); panelOpened(); } else panelClosed();
+  if (open) { vZoom = 1; drawBigMap(); bigmapTimer = setInterval(drawBigMap, 250); panelOpened(); }
+  else { mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed(); }
+}
+function showSpeciesOnMap(name, recs) {
+  toggleBigMap(true);
+  mapSpecies = { name, recs };
+  bmSpeciesEl.innerHTML = `${icon("here")} ${escapeHtml(name)}の記録（${recs.length}件）を緑の点で表示しています`;
+  bmSpeciesEl.hidden = false;
+  // 記録がすべて入るように寄せる
+  if (recs.length) {
+    const xs = recs.map((r) => r.x), zs = recs.map((r) => r.z);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+    vx = (minX + maxX) / 2; vz = (minZ + maxZ) / 2;
+    vZoom = Math.max(1, Math.min(6, MAP_W / ((maxX - minX) * 1.6 + 120), MAP_H / ((maxZ - minZ) * 1.6 + 120)));
+  }
+  drawBigMap();
 }
 document.getElementById("bigmap-close").onclick = (e) => { e.stopPropagation(); toggleBigMap(false); };
 document.getElementById("minimap").addEventListener("click", (e) => { e.stopPropagation(); toggleBigMap(true); });
@@ -1970,6 +1996,8 @@ const proj = new THREE.Vector3();
 function pickAt(px, py) {
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
+  // 人（クエストをくれる NPC）に当たったら、目印より先に話しかける
+  if (!riding && quests.pick(ray, player.x, player.z)) return;
   const hit = ray.intersectObjects([balls, ...activePhotos.values()], false)[0];
   if (hit) return showDetail(hit.object.isSprite ? hit.object.userData.obs : visibleObs[hit.instanceId]);
   // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
@@ -1999,6 +2027,9 @@ function showDetail(o) {
   const grade = { research: "研究用", needs_id: "要同定", casual: "カジュアル" }[o.grade] || o.grade;
   document.getElementById("d-meta").textContent = `${GROUPS[o.group][0]}｜観察日 ${o.date || "不明"}｜${o.user}｜${grade}`;
   document.getElementById("d-link").href = `https://www.inaturalist.org/observations/${o.id}`;
+  const taxonLink = document.getElementById("d-taxon");
+  taxonLink.hidden = !o.taxonId;
+  if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
   detail.hidden = false;
   quests.onDetail(o, player.x, player.z);
 }
@@ -2367,7 +2398,7 @@ addEventListener("resize", () => {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = {
+  window.__dbg = { quests,
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },

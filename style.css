@@ -616,3 +616,65 @@ body.touch #credits { cursor: default; }
 #licenses .li-icons small { display: block; color: #6b766e; }
 #licenses .li-note { font-size: 11px; color: #6b766e; margin: 10px 0 0; }
 @media (max-width: 520px) { #licenses dl { grid-template-columns: 1fr; } #licenses dd { margin-bottom: 6px; } }
+
+/* ---------- クエストのボタンの並び・むずかしさ ---------- */
+#questlog .ql-buttons { display: flex; gap: 6px; flex-wrap: wrap; background: none; border: 0; padding: 0; }
+#questlog #book-btn { pointer-events: auto; cursor: pointer; border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px;
+  font-weight: 700; background: rgba(246, 247, 243, .85); color: var(--cover); box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 4px; }
+#questlog #book-btn kbd { margin-left: 4px; }
+body.touch #questlog #book-btn kbd { display: none; }
+.q-stars { display: block; font-size: 12px; color: #a0700a; margin: 2px 0 4px; }
+.q-stars .ic { width: 14px; height: 14px; margin-left: 1px; }
+.q-level { color: #a0700a; font-weight: 700; }
+.q-again { font-weight: 700; }
+
+/* ---------- 野帳（クエストで見つけた生き物の図鑑） ---------- */
+#fieldbook { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--paper, #f6f7f3); color: var(--ink, #1d2a22); border-radius: 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  padding: 12px 16px 16px; font-size: 13px;
+  background-image: linear-gradient(rgba(35, 57, 42, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(35, 57, 42, .06) 1px, transparent 1px);
+  background-size: 16px 16px; }
+#fieldbook[hidden] { display: none; }
+#fieldbook .fb-head { display: flex; align-items: center; gap: 12px; font-size: 16px; position: sticky; top: -12px; background: var(--paper, #f6f7f3); padding: 4px 0; z-index: 1; }
+#fieldbook .fb-head span { font-size: 13px; color: var(--ink-soft, #4a5a50); }
+#fieldbook .fb-close { margin-left: auto; border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; color: inherit; padding: 4px 8px; }
+#fieldbook .fb-help, #fieldbook .fb-empty { color: var(--ink-soft, #4a5a50); margin: 4px 0 10px; }
+#fieldbook .fb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+#fieldbook .fb-card { display: flex; flex-direction: column; text-align: left; border: 1px solid rgba(35, 57, 42, .2); border-radius: 10px;
+  background: #fff; padding: 6px; cursor: pointer; font: inherit; color: inherit; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+#fieldbook .fb-card:hover, #fieldbook .fb-card:focus-visible { border-color: var(--pasture, #2d5a3a); }
+#fieldbook .fb-card img, #fieldbook .fb-nophoto { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: #e8ebe4;
+  display: grid; place-items: center; color: #8a958c; }
+#fieldbook .fb-card b { margin-top: 6px; font-size: 14px; }
+#fieldbook .fb-card i { font-size: 11px; color: #6b766e; }
+#fieldbook .fb-card small { font-size: 11px; color: #6b766e; margin-top: 2px; }
+@media (max-width: 520px) { #fieldbook .fb-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- 野帳の種のページ ---------- */
+#detail { z-index: 16; } /* 野帳の上に出す */
+#d-taxon { display: block; margin-top: 4px; font-size: 13px; color: var(--pasture); font-weight: 700; text-underline-offset: 3px; }
+#d-taxon[hidden] { display: none; }
+#fieldbook .fb-back { border: 1px solid rgba(35, 57, 42, .25); background: #fff; color: var(--cover); border-radius: 999px; padding: 4px 12px;
+  font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+#fieldbook .fb-species { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; margin-top: 8px; }
+#fieldbook .fb-main { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #e8ebe4; }
+#fieldbook .fb-info h3 { margin: 0; font-size: 20px; }
+#fieldbook .fb-info > i { color: #6b766e; }
+#fieldbook .fb-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 10px 0; }
+#fieldbook .fb-info dt { font-weight: 700; color: var(--cover, #23392a); }
+#fieldbook .fb-info dd { margin: 0; }
+#fieldbook .fb-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+#fieldbook .fb-map, #fieldbook .fb-link { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 7px 12px; font: inherit;
+  font-weight: 700; cursor: pointer; text-decoration: none; }
+#fieldbook .fb-map { border: 0; background: var(--pasture, #2d5a3a); color: #fff; }
+#fieldbook .fb-link { border: 1px solid rgba(35, 57, 42, .3); background: #fff; color: var(--cover, #23392a); }
+#fieldbook h4 { margin: 14px 0 6px; font-size: 14px; }
+#fieldbook .fb-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+#fieldbook .fb-photo { border: 0; padding: 0; background: none; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+#fieldbook .fb-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; }
+#fieldbook .fb-photo small { font-size: 10px; color: #6b766e; }
+#fieldbook .fb-credit { font-size: 11px; color: #6b766e; margin: 8px 0 0; }
+@media (max-width: 520px) { #fieldbook .fb-species { grid-template-columns: 1fr; } }
+#bm-species { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: #1f6b38; }
+#bm-species[hidden] { display: none; }

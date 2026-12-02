@@ -52,6 +52,7 @@ for (;;) {
       obscured: !!o.obscured || o.geoprivacy === "obscured",
       name: t.preferred_common_name || t.name || o.species_guess || "不明",
       sci: t.name || "",
+      taxonId: t.id || null,                      // iNaturalist の種のページ（/taxa/番号）を開くため
       iconic: t.iconic_taxon_name || "Unknown",
       date: o.observed_on || "",
       photo: p ? p.url.replace("square", "small") : null,

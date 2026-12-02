@@ -1,7 +1,7 @@
 {
   "_説明": [
     "生き物クエストの設定。NPC の名前・せりふと、クエストに出す生き物を決める。人物はすべて架空。",
-    "perNpc: 1 人の NPC が出すクエストの数（季節ごと）。maxActive: 同時に受けられるクエストの数。",
+    "perNpc: 使っていない（同じ人から何度でも受けられ、報告するほどむずかしくなる。決まりは quests.js の先頭）。done: 使っていない。maxActive: 同時に受けられるクエストの数。",
     "exclude: どの NPC のクエストにも出さない生き物（iNaturalist の和名）。プレイヤーが自分で選ぶ「苦手な生き物」とは別に、管理用に使う。",
     "npcs[].groups: 得意な分類（Plantae 植物 / Aves 鳥 / Insecta 昆虫 / Arachnida クモ / Fungi 菌類 / Mammalia 哺乳類 / Amphibia 両生類 / Reptilia 爬虫類 / Mollusca 軟体動物 / Actinopterygii 魚類）。",
     "npcs[].species: 出す生き物を名前で決めるとき（書いた順。選んだ季節に記録が無いものは飛ばす）。書かなければ、得意な分類から自動で選ぶ。",
