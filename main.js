@@ -16,6 +16,7 @@ import { createMarkers } from "./markers.js";
 import { createMinimap } from "./minimap.js";
 import { createSocial } from "./social.js";
 import { toggleKeyHelp } from "./keyhelp.js";
+import { createQuickWheel } from "./quickwheel.js";
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
 const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 
@@ -1286,6 +1287,26 @@ function setView(m) {
 }
 const cycleView = () => setView((viewMode + 1) % VIEWS.length);
 const toggleBirdView = () => setView(isBird() ? lastGroundView : 3);
+// ---- クイックコマンド（PC）: スペースキーを押したままマウスを動かして選ぶ。軽く押せばジャンプ ----
+const QUICK = [
+  { label: "手を振る", icon: icon(GESTURES.wave.icon), run: () => playGesture("wave") },
+  { label: "喜ぶ", icon: icon(GESTURES.joy.icon), run: () => playGesture("joy") },
+  { label: "指を指す", icon: icon(GESTURES.point.icon), run: () => playGesture("point") },
+  { label: "一緒に行こう", icon: icon(GESTURES.come.icon), run: () => playGesture("come") },
+  { label: "お辞儀", icon: icon(GESTURES.bow.icon), run: () => playGesture("bow") },
+  { label: "口笛で相棒を呼ぶ", icon: icon("whistle"), run: () => whistle() },
+  { label: "るーるる（動物を呼ぶ）", icon: icon("call"), run: () => callCritters() },
+  { label: "「こんにちは！」", icon: icon("chat"), run: () => sendChat(0) },
+];
+const quick = createQuickWheel({
+  items: QUICK,
+  onTap: () => jump(),
+  // メニューを出している間は、マウスで見回さない
+  onOpen: () => { controls.pointerSpeed = 0; },
+  onClose: () => { controls.pointerSpeed = 1; },
+});
+document.addEventListener("mousemove", (e) => { if (quick.open) quick.move(e.movementX, e.movementY); });
+addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea")) return; // 名前の入力中は操作にしない
   if (quests.key(e)) return;
@@ -1298,7 +1319,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
   if (e.code === "Escape" && !gestureEl.hidden) toggleGestures(false);
   keys[e.code] = true;
-  if (e.code === "Space") jump();
+  // スペースキー: 飛んでいるとき・マウスが固定されていないときは、すぐジャンプ（上昇）。歩いているときは、長押しでクイックコマンド
+  if (e.code === "Space") { if (TOUCH || flying() || !controls.isLocked) jump(); else if (!e.repeat) quick.press(); }
   if (e.code === "KeyF") showNearest();
   if (e.code === "KeyM") toggleBirdView();
   if (e.code === "KeyV") cycleView();
@@ -1318,10 +1340,22 @@ addEventListener("keydown", (e) => {
     if (now - lastShift < 350) { toggleRunLock(); lastShift = 0; } else lastShift = now;
   }
 });
-addEventListener("keyup", (e) => (keys[e.code] = false));
-// マウスのホイールで、3人称・引きのカメラの距離を変える
+addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+  if (e.code === "Space") quick.release();
+});
+// マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
+let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
-  if (viewMode === 1 || viewMode === 2) zoom = Math.max(0.4, Math.min(3, zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
+  if (!isActive() || isBird() || e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp")) return;
+  const now = performance.now();
+  if (now - wheelSwitchAt < 300) return; // 切り替えた直後は、続けて切り替わらないように少し待つ
+  if (viewMode === 0) {
+    if (e.deltaY > 0) { bodyYaw = yawOf(); setView(1); zoom = ZOOM_MIN; wheelSwitchAt = now; }
+    return;
+  }
+  if (e.deltaY < 0 && zoom <= ZOOM_MIN + 0.001 && viewMode === 1) { setView(0); wheelSwitchAt = now; return; }
+  zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
 }, { passive: true });
 
 // 画面下の短い知らせ
@@ -1894,7 +1928,7 @@ addEventListener("resize", () => {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests,
+  window.__dbg = { quests, quick, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },

@@ -750,3 +750,28 @@ body.touch #questlog #book-btn kbd { display: none; }
 @keyframes bd-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c2) 70%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
 @keyframes bd-rise { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .badge.pop .bd-emblem, .q-levelup .lu-title { animation: none; } }
+
+/* ---------- PC: 画面下のキーの早見表 ---------- */
+#keyhint { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(26px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap;
+  justify-content: center; gap: 4px 12px; max-width: min(1000px, calc(100vw - 260px)); padding: 4px 12px; font-size: 12px; color: var(--ink, #1d2a22);
+  border-radius: 6px; pointer-events: none; }
+#keyhint span { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+#keyhint kbd { font-size: 11px; padding: 0 5px; }
+#keyhint small { font-size: 10px; color: var(--ink-soft, #4a5a50); }
+body:not(.touch) #hint { bottom: calc(70px + env(safe-area-inset-bottom)); }
+@media (max-width: 900px) { #keyhint { max-width: calc(100vw - 24px); } }
+
+/* ---------- PC: クイックコマンド（スペースキー長押し） ---------- */
+#quickwheel { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 14; pointer-events: none; }
+#quickwheel[hidden] { display: none; }
+#quickwheel .qw-ring { position: absolute; left: -165px; top: -165px; width: 330px; height: 330px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(246, 247, 243, .25) 0 30%, rgba(246, 247, 243, .78) 31% 100%);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 10px 40px rgba(10, 25, 15, .3); }
+#quickwheel .qw-center { position: absolute; transform: translate(-50%, -50%); width: 110px; text-align: center; font-size: 13px; font-weight: 700;
+  color: var(--cover, #23392a); text-shadow: 0 1px 2px rgba(255, 255, 255, .9); }
+#quickwheel .qw-center small { display: block; font-size: 10px; font-weight: 400; color: var(--ink-soft, #4a5a50); }
+#quickwheel .qw-item { position: absolute; left: 0; top: 0; width: 82px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 4px; border-radius: 10px; font-size: 11px; text-align: center; color: var(--cover, #23392a); transition: transform .08s, background .08s; }
+#quickwheel .qw-item .ic { width: 26px; height: 26px; }
+#quickwheel .qw-item.on { background: var(--pasture, #2d5a3a); color: #fff; box-shadow: 0 4px 12px rgba(10, 25, 15, .3); }
+@media (prefers-reduced-motion: reduce) { #quickwheel .qw-item { transition: none; } }

@@ -14,3 +14,6 @@ docs/ROADMAP.md
 
 # ICOOON MONO の元の素材（再配布が禁止されているので、GitHub には送らない。scripts/build-icooon.mjs で使う）
 icon-src/
+
+# yomiyasu（文章の推敲）の検査の記録
+.yomiyasu/
