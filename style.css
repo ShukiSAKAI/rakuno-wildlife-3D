@@ -908,3 +908,11 @@ i.sci { font-size: 1.05em; }
 #wardrobe .wd-buttons button:disabled { opacity: .45; cursor: not-allowed; }
 #wardrobe .wd-preview canvas { cursor: grab; }
 #wardrobe .wd-preview canvas:active { cursor: grabbing; }
+
+/* 右下のボタン: 使わないときは場所ごと消す（上昇・止まる）。相棒を呼ぶボタンには名前を添える */
+#t-buttons button[hidden] { display: none !important; }
+#t-stop { background: #b23a2e !important; color: #fff !important; border-color: #b23a2e !important; }
+
+/* 下の緑の案内（乗る・降りる・話しかける）は、タップすればそのとおりにする */
+#hint:not(:empty) { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+#hint:not(:empty):active { filter: brightness(1.15); }

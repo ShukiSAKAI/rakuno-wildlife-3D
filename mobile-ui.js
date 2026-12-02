@@ -21,6 +21,15 @@ function button(id, label, aria) {
 
 if (TOUCH) {
   document.body.classList.add("hud-min");
+  // 2本目の指でのタップ: スティックで歩きながら（または見回しながら）でもボタンを押せるようにする。
+  // ブラウザは2本目の指では「クリック」を出さないので、指が触れたときにボタンを押したことにする
+  document.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary || e.pointerType !== "touch") return;
+    const b = e.target.closest?.("button, .fb-card, [role=tab]");
+    if (!b || b.disabled || b.closest("#stick")) return;
+    e.preventDefault();
+    b.click();
+  }, true);
   // iPhone で2本指を広げると、ページ全体が拡大されてしまう。ピンチはカメラの距離に使うので、ページの拡大は止める
   for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   // 長押しで出る拡大鏡（文字を選ぶための虫めがね）と、すばやい2回タップでの拡大を止める。
@@ -47,21 +56,38 @@ if (TOUCH) {
     const art = on?.firstChild;
     pickBtn.innerHTML = `${art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw")}<small>相棒</small>`;
   };
-  pickBtn.onclick = () => document.body.classList.toggle("pick-open");
-  // 動物を選んだら閉じる（選ぶ処理は main.js のボタンが行う）。main.js のボタンは「押された」知らせを外へ伝えないので、
-  // ボタンに届く前（capture）に受け取る
-  picker.addEventListener("click", () => setTimeout(() => { document.body.classList.remove("pick-open"); showBuddy(); }, 0), true);
+  // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
+  let pickTapAt = 0, pickTimer = 0;
+  pickBtn.onclick = () => {
+    const now = performance.now();
+    if (now - pickTapAt < 400) {
+      clearTimeout(pickTimer); pickTapAt = 0;
+      document.body.classList.remove("pick-open");
+      dispatchEvent(new CustomEvent("call-buddy"));
+      return;
+    }
+    pickTapAt = now;
+    pickTimer = setTimeout(() => document.body.classList.toggle("pick-open"), 260);
+  };
+  // 動物を選んだら、少し待ってから閉じる（続けてもう1回押す＝ダブルタップで呼べるように）。選ぶ・呼ぶ処理は main.js のボタンが行う。
+  // main.js のボタンは「押された」知らせを外へ伝えないので、ボタンに届く前（capture）に受け取る
+  let closeTimer = 0;
+  picker.addEventListener("click", () => {
+    clearTimeout(closeTimer);
+    setTimeout(showBuddy, 0);
+    closeTimer = setTimeout(() => document.body.classList.remove("pick-open"), 450);
+  }, true);
   new MutationObserver(showBuddy).observe(picker, { subtree: true, attributes: true, childList: true });
   showBuddy();
 
-  // ---- 右下のボタン: よく使う4つ（ⓘ・乗る・ジャンプ・視点）だけ残し、ほかは「…」の中へ ----
+  // ---- 右下のボタン: よく使うもの（ⓘ・乗る・相棒を呼ぶ・視点・自動で進む）だけ残し、ほかは「…」の中へ ----
   const tb = $("t-buttons");
   const more = button("t-more", icon("more"), "そのほかの操作");
   tb.append(more);
   const menu = document.createElement("div");
   menu.id = "t-more-menu";
   menu.hidden = true;
-  const items = [["t-whistle", "口笛"], ["t-call", "呼ぶ"], ["t-run", "走る"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-chat", "チャット"]];
+  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-run", "走る"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"]];
   for (const [id, label] of items) {
     const b = $(id);
     if (!b) continue;

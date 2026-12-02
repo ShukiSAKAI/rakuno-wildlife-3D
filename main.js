@@ -35,7 +35,8 @@ const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
 const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
 const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
 const PASS_H = 2.2;           // 建物の下がこの高さ以上あいていれば通れる (m)
-const RIDE_REACH = 4;         // この距離まで近づけば動物に乗れる (m)
+const RIDE_REACH = 7;         // この距離まで近づけば、乗るボタン（E キー）で動物に乗れる (m)
+const TAP_RIDE = 12;          // 動物をタップ・クリックして乗れる距離 (m)
 // 視点: 1人称 → 3人称（すぐ後ろ）→ 引き（離れて見下ろす）→ 上空
 const VIEWS = [
   { name: "1人称" },
@@ -717,6 +718,7 @@ if (insideBuilding(player.x, player.z)) {
   lookAt = [startB.cx, startB.cz];
 }
 player.y = heightAt(player.x, player.z) + EYE;
+const HOME = { x: player.x, z: player.z, look: [...lookAt] }; // 「戻る」で帰る場所（白樺並木の前）と向き
 camera.position.copy(player);
 camera.lookAt(lookAt[0], player.y, lookAt[1]);
 head.quaternion.copy(camera.quaternion);
@@ -820,9 +822,10 @@ let landing = false, flySpeed = 0, climbBoost = 0, viewBeforeFlight = null;
 const flying = () => riding && typeOf(riding).fly;
 const feetY = () => player.y - eyeH();
 const altitude = () => feetY() - groundAt(player.x, player.z, feetY());
-function toggleRide() {
+// target: 乗る動物（タップしたとき）。force: 空中でもすぐ降りる（はじめの場所に戻るとき）
+function toggleRide(target = null, force = false) {
   // 空中で降りようとしたら、まず着陸する
-  if (flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
+  if (!force && flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
   if (riding) {
     if (typeOf(riding).fly) {
       riding.mesh.userData.flying = false;
@@ -840,7 +843,7 @@ function toggleRide() {
     riding = null;
     player.set(x, groundAt(x, z, foot) + EYE, z);
   } else {
-    const c = nearestCow();
+    const c = target || nearestCow();
     if (!c) return;
     riding = c; c.coming = false;
     player.set(c.x, c.y + eyeH(), c.z);
@@ -874,7 +877,7 @@ function setBuddyKind(kind) {
     else player.y = foot + eyeH();
   }
   updatePicker();
-  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : "（口笛で呼べます）"}`);
+  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : TOUCH ? "（もう1回すばやく押すと呼べます）" : "（ダブルクリックか Q キーで呼べます）"}`);
 }
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
 function whistle() {
@@ -1065,6 +1068,7 @@ document.getElementById("pc-settings").onclick = (e) => {
   if (controls.isLocked) controls.unlock(); // マウスの固定を外すと、一時停止の画面が出る
   else pause();
 };
+document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
 function toggleChat(open = chatEl.hidden) {
   if (open) { toggleGestures(false); renderChat(); }
@@ -1294,12 +1298,21 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
+let lastPick = { k: null, t: 0 };
+addEventListener("call-buddy", () => whistle()); // 閉じた相棒のボタンをダブルタップしたとき（mobile-ui.js）
 MOUNT_KEYS.forEach((k, i) => {
   const b = document.createElement("button");
   b.dataset.kind = k;
   // スマホは短い名前（ワシは絵が同じなので、名前で見分ける）
   b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? MOUNT_TYPES[k].short : i + 1 + " " + MOUNT_TYPES[k].name}</small>`;
-  b.onclick = (e) => { e.stopPropagation(); setBuddyKind(k); b.blur(); };
+  // 1回押すと相棒にする。すばやく2回（ダブルタップ・ダブルクリック）で、その動物を相棒にして呼ぶ
+  b.onclick = (e) => {
+    e.stopPropagation();
+    const now = performance.now();
+    if (lastPick.k === k && now - lastPick.t < 450) { lastPick = { k: null, t: 0 }; if (buddy.kind !== k) setBuddyKind(k); whistle(); }
+    else { lastPick = { k, t: now }; setBuddyKind(k); }
+    b.blur();
+  };
   pickerEl.append(b);
 });
 function updatePicker() {
@@ -1330,7 +1343,7 @@ const QUICK = [
   { label: "指を指す", icon: icon(GESTURES.point.icon), run: () => playGesture("point") },
   { label: "一緒に行こう", icon: icon(GESTURES.come.icon), run: () => playGesture("come") },
   { label: "お辞儀", icon: icon(GESTURES.bow.icon), run: () => playGesture("bow") },
-  { label: "口笛で相棒を呼ぶ", icon: icon("whistle"), run: () => whistle() },
+  { label: "相棒を呼ぶ", icon: icon("whistle"), run: () => whistle() },
   { label: "るーるる（動物を呼ぶ）", icon: icon("call"), run: () => callCritters() },
   { label: "「こんにちは！」", icon: icon("chat"), run: () => sendChat(0) },
 ];
@@ -1362,6 +1375,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyV") cycleView();
   if (e.code === "KeyE") interact();
   if (e.code === "KeyQ" && !e.repeat) whistle();
+  if (e.code === "KeyL" && !e.repeat) goHome();
   if (e.code === "KeyR" && !e.repeat) callCritters();
   if (e.code === "KeyT" && !e.repeat) toggleTour();
   if (e.code === "KeyB" && !e.repeat) cycleAvatar();
@@ -1420,11 +1434,31 @@ addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
 addEventListener("blur", () => setSneak(false));
 let autoMove = 0;
 const AUTO_LABELS = ["play", "walk", "run"];
-function cycleAutoMove() {
-  autoMove = (autoMove + 1) % 3;
-  const b = document.getElementById("t-auto");
+// 自動で進んでいる間は、「止まる」ボタンを出す
+function setAutoMove(n, toast = true) {
+  autoMove = n;
+  const b = document.getElementById("t-auto"), stop = document.getElementById("t-stop");
   if (b) { b.innerHTML = icon(AUTO_LABELS[autoMove]); b.classList.toggle("on", autoMove > 0); }
-  showToast(["自動で進むのをやめました", "向いている方向へ歩き続けます（画面をなぞると曲がります）", "向いている方向へ走り続けます"][autoMove], 2200);
+  if (stop) stop.hidden = autoMove === 0;
+  const ride = document.getElementById("t-ride");
+  if (ride) ride.hidden = autoMove > 0; // 自動で進んでいる間は、乗るの場所に「止まる」を出す（乗り降りは緑の案内をタップ）
+  if (toast) showToast(["止まりました", "向いている方向へ歩き続けます（画面をなぞると曲がります。止まるときは「止まる」）", "向いている方向へ走り続けます"][autoMove], 2200);
+}
+// 押すたびに 歩く → 走る → 止まる
+const cycleAutoMove = () => setAutoMove((autoMove + 1) % 3);
+// ---- はじめの場所（白樺並木の前）に戻る ----
+function goHome() {
+  if (tour) toggleTour();
+  if (riding) toggleRide(null, true);
+  setAutoMove(0, false);
+  if (runLock) toggleRunLock();
+  vy = 0;
+  player.set(HOME.x, heightAt(HOME.x, HOME.z) + EYE, HOME.z);
+  camera.position.copy(player);
+  camera.lookAt(HOME.look[0], player.y, HOME.look[1]);
+  head.quaternion.copy(camera.quaternion);
+  bodyYaw = yawOf();
+  showToast("白樺並木の前（はじめの場所）に戻りました", 2200);
 }
 // ピンチ（2本指）でカメラの距離を変える。広げると寄る、狭めると引く。1人称で引くと3人称に、3人称で寄りきると1人称になる
 const ptrs = new Map(); // 画面（3D の部分）に触れている指
@@ -1460,6 +1494,7 @@ if (TOUCH) {
     if (len > R) { dx *= R / len; dy *= R / len; }
     stick.x = dx / R; stick.y = dy / R;
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    if (autoMove && Math.hypot(stick.x, stick.y) > 0.35) setAutoMove(0); // スティックで歩き始めたら、自動で進むのをやめる
   };
   // 指が部品の外に出ても追い続ける（使えない環境では無視して続ける）
   const capture = (el, id) => { try { el.setPointerCapture(id); } catch {} };
@@ -1507,16 +1542,18 @@ if (TOUCH) {
     if (e.pointerId !== look.id) return;
     look.id = null;
     const tap = performance.now() - look.t < 300 && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 10;
-    if (tap && e.type === "pointerup") pickAt(e.clientX, e.clientY);
+    // 軽くタップ: 目印・人・動物があれば選ぶ。何もない所なら、開いている生き物の詳細を閉じる
+    if (tap && e.type === "pointerup" && !pickAt(e.clientX, e.clientY)) detail.hidden = true;
   };
   canvas.addEventListener("pointerup", endLook);
   canvas.addEventListener("pointercancel", endLook);
 
   document.getElementById("t-info").onclick = showNearest;
-  document.getElementById("t-jump").onclick = jump;
+  document.getElementById("t-jump").onclick = jump; // ワシで飛んでいる間だけ出す（上昇）
+  document.getElementById("t-stop").onclick = () => setAutoMove(0);
+  document.getElementById("t-home").onclick = goHome;
   viewBtn.onclick = cycleView;
   document.getElementById("t-ride").onclick = interact;
-  document.getElementById("t-whistle").onclick = whistle;
   document.getElementById("t-call").onclick = callCritters;
   document.getElementById("t-run").onclick = toggleRunLock;
   document.getElementById("t-auto").onclick = cycleAutoMove;
@@ -1540,7 +1577,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("mousedown", (e) => {
   if (TOUCH || e.button !== 0) return;
-  if (controls.isLocked) { pickAt(innerWidth / 2, innerHeight / 2); return; }
+  if (controls.isLocked) { if (!pickAt(innerWidth / 2, innerHeight / 2)) detail.hidden = true; return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
     if (!chatEl.hidden) toggleChat(false);
@@ -1551,7 +1588,7 @@ addEventListener("mousedown", (e) => {
     return;
   }
   if (!ctrlFree || e.target !== renderer.domElement) return;
-  if (e.ctrlKey) { const n = detailShown; pickAt(e.clientX, e.clientY); if (detailShown > n) ctrlPickCount++; }
+  if (e.ctrlKey) { const n = detailShown; if (!pickAt(e.clientX, e.clientY)) detail.hidden = true; if (detailShown > n) ctrlPickCount++; }
   else { ctrlFree = false; ctrlHint.hidden = true; controls.lock(); }
 });
 // 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央か Ctrl+クリックした所
@@ -1560,9 +1597,22 @@ function pickAt(px, py) {
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
   // 人（クエストをくれる NPC）に当たったら、目印より先に話しかける
-  if (!riding && quests.pick(ray, player.x, player.z)) return;
+  if (!riding && quests.pick(ray, player.x, player.z)) return true;
+  // 動物に当たったら乗る（近すぎなければ、近づくように知らせる）
+  if (!riding) {
+    const ah = ray.intersectObjects(cows.map((c) => c.mesh), true)[0];
+    if (ah) {
+      const c = cows.find((c) => { for (let o = ah.object; o; o = o.parent) if (o === c.mesh) return true; return false; });
+      if (c) {
+        const d = Math.hypot(c.x - player.x, c.z - player.z);
+        if (d <= TAP_RIDE) toggleRide(c);
+        else showToast(`${nameOf(c)}に乗るには、もう少し近づこう（あと${Math.ceil(d - TAP_RIDE)}m）`, 2000);
+        return true;
+      }
+    }
+  }
   const hit = ray.intersectObjects([markers.balls, ...markers.activePhotos.values()], false)[0];
-  if (hit) return showDetail(hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]);
+  if (hit) { showDetail(hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]); return true; }
   // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
   let best = null, bd = 28;
   for (const o of markers.visible) {
@@ -1573,7 +1623,8 @@ function pickAt(px, py) {
     const d = Math.hypot((proj.x + 1) / 2 * innerWidth - px, (1 - proj.y) / 2 * innerHeight - py);
     if (d < bd) { bd = d; best = o; }
   }
-  if (best) showDetail(best);
+  if (best) { showDetail(best); return true; }
+  return false;
 }
 
 // 詳細パネル
@@ -1941,6 +1992,7 @@ function tick() {
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
+    if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(npc.name)}さんに話しかける` : riding
       ? flying() && altitude() > 1 ? `${TOUCH ? icon("land") : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? icon("land") : "E"}：${escapeHtml(nameOf(riding))}から降りる`
@@ -1983,6 +2035,36 @@ rebuildMarkers();
 document.getElementById("loading").textContent =
   `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
 // 操作の練習（チュートリアル）
+// ---- 下の緑の案内（「〇〇に乗る」「降りる」「話しかける」）: タップすると、そのとおりにする ----
+hintEl.addEventListener("click", (e) => { e.stopPropagation(); if (hintEl.textContent) interact(); });
+
+// ---- 開いた一覧は、関係ない所をタップ（クリック）すると閉じる ----
+// el: 一覧、open(): 開いているか、close(): 閉じる、keep: 押しても閉じない所（開け閉めのボタンなど）
+const $id = (id) => document.getElementById(id);
+const DISMISSABLE = [
+  { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
+  { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },
+  { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => document.body.classList.remove("pick-open"), keep: "#pick-toggle" },
+  { el: () => $id("t-more-menu"), open: () => $id("t-more-menu") && !$id("t-more-menu").hidden, close: () => { $id("t-more-menu").hidden = true; $id("t-more")?.classList.remove("on"); }, keep: "#t-more" },
+  { el: () => social.listEl, open: () => !social.listEl.hidden, close: () => toggleOnlineList(false), keep: "#online" },
+  { el: () => $id("licenses"), open: () => !$id("licenses").hidden, close: () => { $id("licenses").hidden = true; }, keep: "#credits-btn" },
+  { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook" },
+  { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
+  { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog" },
+  { el: () => $id("fieldbook"), open: () => !$id("fieldbook").hidden, close: () => quests.close(), keep: "#questlog, #detail, #bigmap" },
+];
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target;
+  if (!(t instanceof Element) || controls.isLocked) return;
+  // 着替え・チュートリアル・誘いの知らせの中は、どの一覧も閉じない
+  if (t.closest("#wardrobe, #tutorial, #invite, #start")) return;
+  for (const d of DISMISSABLE) {
+    const el = d.el();
+    if (!el || !d.open() || el.contains(t) || t.closest(d.keep)) continue;
+    d.close();
+  }
+}, true);
+
 // ---- 着替え（avatar-editor.js）。スタート画面の「着替える」で開く ----
 const wardrobe = createAvatarEditor({
   getStyle: () => avatar.userData.style,
