@@ -6,6 +6,7 @@ import { icon } from "./icons.js";
 import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
 import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
 
+const PREVIEW_IDLE_MS = 10000;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // タブ: [見出し, [[部位, 名前], ...]]
 const TABS = [
@@ -27,6 +28,11 @@ export function createAvatarEditor(api) {
 
   let base = "junkan", look = null, tab = 0;
   let renderer = null, scene = null, camera = null, model = null, raf = 0;
+  let previewResize = null, rotateAfter = 0;
+  const holdRotation = () => { rotateAfter = performance.now() + PREVIEW_IDLE_MS; };
+  for (const t of ["click", "pointerdown", "pointermove", "pointerup", "keydown", "wheel", "scroll"]) {
+    el.addEventListener(t, holdRotation, { capture: true, passive: true });
+  }
   const isLocked = (item) => !api.dev && item.unlock && (api.badgeLevels()[item.unlock.track] || 0) < item.unlock.level;
   // 鍵付きのものを試着しているか（見本では見られるが、決定はできない）
   const tryingLocked = () => Object.entries(look).some(([k, i]) => LOOK_PARTS[k]?.[i] && isLocked(LOOK_PARTS[k][i]));
@@ -36,33 +42,49 @@ export function createAvatarEditor(api) {
   function startPreview(canvas) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight("#ffffff", "#8a9a80", 2.2));
     const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(2, 4, -3); scene.add(sun);
-    camera = new THREE.PerspectiveCamera(32, canvas.clientWidth / canvas.clientHeight, 0.1, 20);
+    camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
     camera.position.set(0, 1.3, -4.45); camera.lookAt(0, 1.09, 0);
-    // ドラッグで回す。離して少したったら、また自動で回る
-    let drag = null, resumeAt = 0;
+    const resize = () => {
+      const { clientWidth: width, clientHeight: height } = canvas;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    previewResize = new ResizeObserver(resize);
+    previewResize.observe(canvas);
+    // ドラッグで回し、操作が止まってから自動回転を再開する
+    let drag = null;
     canvas.style.touchAction = "none";
-    canvas.addEventListener("pointerdown", (e) => { drag = { id: e.pointerId, x: e.clientX }; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointerdown", (e) => {
+      if (drag) return;
+      drag = { id: e.pointerId, x: e.clientX };
+      canvas.setPointerCapture(e.pointerId);
+    });
     canvas.addEventListener("pointermove", (e) => {
       if (!drag || e.pointerId !== drag.id || !model) return;
       model.rotation.y += (e.clientX - drag.x) * 0.012;
       drag.x = e.clientX;
     });
-    const end = (e) => { if (drag && e.pointerId === drag.id) { drag = null; resumeAt = performance.now() + 1500; } };
-    canvas.addEventListener("pointerup", end);
-    canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("lostpointercapture", (e) => {
+      if (drag?.id !== e.pointerId) return;
+      drag = null;
+      holdRotation();
+    });
     const loop = () => {
       raf = requestAnimationFrame(loop);
-      if (model) { if (!drag && performance.now() > resumeAt) model.rotation.y += 0.012; model.userData.animate?.(0, 0); }
+      if (model) { if (!drag && performance.now() >= rotateAfter) model.rotation.y += 0.012; model.userData.animate?.(0, 0); }
       renderer.render(scene, camera);
     };
     loop();
   }
   function stopPreview() {
     cancelAnimationFrame(raf);
+    previewResize?.disconnect();
+    previewResize = null;
     if (model) { scene.remove(model); disposeModel(model); model = null; }
     renderer?.dispose(); renderer?.forceContextLoss?.();
     renderer = scene = camera = null;
@@ -101,8 +123,9 @@ export function createAvatarEditor(api) {
     }
     Object.assign(look, { headlamp: 0, glasses: 0 });
   }
-  function renderOptions() {
+  function renderOptions(resetScroll = false) {
     const box = el.querySelector(".wd-options");
+    const scrollTop = resetScroll ? 0 : box.scrollTop;
     const presets = tab === 0 ? outfitPresets() : [];
     const presetList = presets.length ? `<h4>この服の組み合わせ</h4><div class="wd-grid">${presets.map(([name], i) =>
       `<button type="button" data-preset="${i}">${esc(name)}</button>`).join("")}</div>` : "";
@@ -113,11 +136,12 @@ export function createAvatarEditor(api) {
         return `<button type="button" data-key="${key}" data-i="${i}" class="${look[key] === i ? "on" : ""} ${locked ? "locked" : ""}" ${locked ? "aria-disabled=\"true\"" : ""}
           title="${esc(item.name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(key, item)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
       }).join("")}</div>`).join("");
+    box.scrollTop = scrollTop;
     box.querySelectorAll("button").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       if (b.dataset.preset !== undefined) {
         applyOutfitPreset(presets[Number(b.dataset.preset)]);
-        renderOptions(); updatePreview(); updateOk();
+        updateOk(); renderOptions(); updatePreview();
         return;
       }
       const key = b.dataset.key, i = Number(b.dataset.i), item = LOOK_PARTS[key][i];
@@ -125,7 +149,7 @@ export function createAvatarEditor(api) {
       const outfitChanged = key === "outfit" && look.outfit !== i;
       look[key] = i;
       if (outfitChanged) applyOutfitPreset(outfitPresets()[0]);
-      renderOptions(); updatePreview(); updateOk();
+      updateOk(); renderOptions(); updatePreview();
     }));
   }
   // 鍵付きのものを試着しているときは、決定できない
@@ -154,9 +178,12 @@ export function createAvatarEditor(api) {
       </div>`;
     el.querySelector(".wd-close").onclick = (e) => { e.stopPropagation(); close(); };
     el.querySelectorAll(".wd-tabs button").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation(); tab = Number(b.dataset.tab);
+      e.stopPropagation();
+      const nextTab = Number(b.dataset.tab);
+      if (nextTab === tab) return;
+      tab = nextTab;
       el.querySelectorAll(".wd-tabs button").forEach((x) => x.classList.toggle("on", x === b));
-      renderOptions();
+      renderOptions(true);
     }));
     el.querySelector(".wd-random").onclick = (e) => {
       e.stopPropagation();
@@ -166,9 +193,9 @@ export function createAvatarEditor(api) {
       }
       const presets = outfitPresets();
       applyOutfitPreset(presets[Math.floor(Math.random() * presets.length)]);
-      renderOptions(); updatePreview(); updateOk();
+      updateOk(); renderOptions(); updatePreview();
     };
-    el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); ({ look } = decodeLook(base)); renderOptions(); updatePreview(); updateOk(); };
+    el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); ({ look } = decodeLook(base)); updateOk(); renderOptions(); updatePreview(); };
     el.querySelector(".wd-ok").onclick = (e) => {
       e.stopPropagation();
       if (tryingLocked()) return;
@@ -180,10 +207,12 @@ export function createAvatarEditor(api) {
     updateOk();
   }
   function open() {
+    if (!el.hidden) return;
     ({ base, look } = decodeLook(api.getStyle()));
     look = { ...look };
     render();
     el.hidden = false;
+    holdRotation();
     startPreview(el.querySelector(".wd-preview canvas"));
     updatePreview();
   }
