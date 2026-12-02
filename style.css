@@ -93,16 +93,15 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
 #gestures button:active { background: #3c7a4d; }
 
 /* 相棒にする動物を選ぶボタン（画面下の中央） */
-#picker { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom));
-  display: flex; gap: 6px; z-index: 6; }
+#picker { display: flex; gap: 6px; }
 #picker button { border: 0; border-radius: 12px; padding: 4px 8px; background: rgba(255,255,255,.8); font-size: 20px;
   display: flex; flex-direction: column; align-items: center; line-height: 1.1; cursor: pointer; touch-action: manipulation; }
 #picker button small { font-size: 10px; color: #333; }
 #picker button.on { background: #3c7a4d; }
 #picker button.on small { color: #fff; }
 /* スマホ: 左のスティックの上に縦に並べる */
-body.touch #picker { left: calc(20px + env(safe-area-inset-left)); transform: none; bottom: calc(176px + env(safe-area-inset-bottom));
-  flex-direction: column; }
+body.touch #picker { position: fixed; left: calc(20px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
+  z-index: 6; flex-direction: column; }
 body.touch #picker button { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 50%; font-size: 18px; }
 body.touch #picker button small { font-size: 8px; }
 /* 横向きなど高さの低い画面: ボタンを小さくして3列に */
@@ -159,7 +158,7 @@ body:not(.touch) .card { max-width: 720px; width: calc(100vw - 32px); }
   background: rgba(251,250,245,.95); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 #keyhelp[hidden], body.touch #keyhelp { display: none; }
 #keyhelp .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px; }
-#keyhint { position: fixed; left: 12px; bottom: 28px; z-index: 5; background: rgba(255,255,255,.85); border-radius: 8px; padding: 3px 8px;
+#keyhint { background: rgba(255,255,255,.85); border-radius: 8px; padding: 3px 8px;
   font-size: 12px; pointer-events: none; }
 body.touch #keyhint { display: none; }
 
@@ -181,6 +180,7 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
   display: flex; flex-direction: column; align-items: center; gap: 3px; }
 #chatlog div { background: rgba(20,40,70,.78); color: #fff; border-radius: 999px; padding: 3px 12px; font-size: 13px; transition: opacity .6s; }
 #chatlog div.old { opacity: 0; }
+#bigmap:not([hidden]) ~ #chatlog { z-index: 14; }
 
 /* ---------- 生き物クエスト ---------- */
 #quest { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(520px, calc(100vw - 24px));
@@ -705,7 +705,15 @@ body.touch #questlog #book-btn kbd { display: none; }
   font: inherit; font-size: 12px; cursor: pointer; touch-action: manipulation; }
 #bm-bases button.on { background: var(--cover); color: #fff; border-color: var(--cover); }
 #bigmap .bm-tools { z-index: 2; }
-.bm-popup .maplibregl-popup-content { padding: 6px 10px; font-size: 13px; color: var(--ink, #1d2a22); border-radius: 6px; }
+.bm-popup .maplibregl-popup-content {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(251, 250, 245, .94);
+  color: var(--ink-soft);
+  font: 12px/1.4 "BIZ UDPGothic", system-ui, sans-serif;
+  box-shadow: 0 1px 4px rgba(20, 35, 25, .18);
+}
+.bm-popup .maplibregl-popup-tip { opacity: .75; }
 #bigmap .maplibregl-ctrl-attrib { font-size: 10px; }
 #bigmap .bm-legend i.obs { width: 7px; height: 7px; background: conic-gradient(#3f9b4a 0 25%, #2f7fd1 0 50%, #e2a21b 0 75%, #d9534f 0); }
 
@@ -771,14 +779,25 @@ body.touch #questlog #book-btn kbd { display: none; }
 @media (prefers-reduced-motion: reduce) { .badge.pop .bd-emblem, .q-levelup .lu-title { animation: none; } }
 
 /* ---------- PC: 画面下のキーの早見表 ---------- */
-#keyhint { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(26px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap;
-  justify-content: center; gap: 4px 12px; max-width: min(1180px, calc(100vw - 260px)); padding: 4px 12px; font-size: 12px; color: var(--ink, #1d2a22);
+#keyhint { display: flex; flex-wrap: wrap;
+  justify-content: center; gap: 4px 12px; max-width: min(100%, 1180px); padding: 4px 12px; font-size: 12px; color: var(--ink, #1d2a22);
   border-radius: 6px; pointer-events: none; }
 #keyhint span { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 #keyhint kbd { font-size: 11px; padding: 0 5px; }
 #keyhint small { font-size: 10px; color: var(--ink-soft, #4a5a50); }
-body:not(.touch) #hint { bottom: calc(70px + env(safe-area-inset-bottom)); }
-@media (max-width: 900px) { #keyhint { max-width: calc(100vw - 24px); } }
+body:not(.touch) #bottom-hud {
+  position: fixed;
+  inset: auto min(104px, 18vw) calc(26px + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+body:not(.touch) #hint { position: static; transform: none; }
+body:not(.touch) #picker { flex-wrap: wrap; justify-content: center; }
+body:not(.touch) #picker button { pointer-events: auto; }
 
 /* ---------- PC: クイックコマンド（スペースキー長押し） ---------- */
 #quickwheel { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 14; pointer-events: none; }
@@ -794,8 +813,6 @@ body:not(.touch) #hint { bottom: calc(70px + env(safe-area-inset-bottom)); }
 #quickwheel .qw-item .ic { width: 26px; height: 26px; }
 #quickwheel .qw-item.on { background: var(--pasture, #2d5a3a); color: #fff; box-shadow: 0 4px 12px rgba(10, 25, 15, .3); }
 @media (prefers-reduced-motion: reduce) { #quickwheel .qw-item { transition: none; } }
-/* 左 50% に置くと、使える幅が画面の半分になって折り返すので、左右から中央に寄せる */
-#keyhint { left: 0; right: 0; margin: 0 auto; width: fit-content; transform: none; }
 
 /* ---------- PC: 左下の設定・チャットのボタン（ほかより少し大きく、縦に並べる） ---------- */
 #side-buttons { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); z-index: 6;

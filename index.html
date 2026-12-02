@@ -18,29 +18,29 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612021649" />
+  <link rel="stylesheet" href="style.css?v=202612021704" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612021639",
-      "./sounds.js": "./sounds.js?v=202612021639",
-      "./environment.js": "./environment.js?v=202612021639",
-      "./vegetation.js": "./vegetation.js?v=202612021639",
-      "./net.js": "./net.js?v=202612021639",
-      "./chat.js": "./chat.js?v=202612021639",
-      "./quests.js": "./quests.js?v=202612021639",
-      "./icons.js": "./icons.js?v=202612021639",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612021639",
-      "./markers.js": "./markers.js?v=202612021639",
-      "./minimap.js": "./minimap.js?v=202612021639",
-      "./social.js": "./social.js?v=202612021639",
-      "./keyhelp.js": "./keyhelp.js?v=202612021639",
-      "./quickwheel.js": "./quickwheel.js?v=202612021639",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612021639",
-      "./devmode.js": "./devmode.js?v=202612021639",
-      "./tutorial.js": "./tutorial.js?v=202612021639",
-      "./gestures.js": "./gestures.js?v=202612021639"
+      "./models.js": "./models.js?v=202612021704",
+      "./sounds.js": "./sounds.js?v=202612021704",
+      "./environment.js": "./environment.js?v=202612021704",
+      "./vegetation.js": "./vegetation.js?v=202612021704",
+      "./net.js": "./net.js?v=202612021704",
+      "./chat.js": "./chat.js?v=202612021704",
+      "./quests.js": "./quests.js?v=202612021704",
+      "./icons.js": "./icons.js?v=202612021704",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612021704",
+      "./markers.js": "./markers.js?v=202612021704",
+      "./minimap.js": "./minimap.js?v=202612021704",
+      "./social.js": "./social.js?v=202612021704",
+      "./keyhelp.js": "./keyhelp.js?v=202612021704",
+      "./quickwheel.js": "./quickwheel.js?v=202612021704",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612021704",
+      "./devmode.js": "./devmode.js?v=202612021704",
+      "./tutorial.js": "./tutorial.js?v=202612021704",
+      "./gestures.js": "./gestures.js?v=202612021704"
     } }
   </script>
 </head>
@@ -131,7 +131,15 @@
     <button id="t-gesture" data-icon="gesture" aria-label="ジェスチャー"></button>
     <button id="t-chat" data-icon="chat" aria-label="チャット"></button>
   </div>
-  <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
+  <div id="bottom-hud">
+    <div id="hint"></div>
+    <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
+    <div id="keyhint" class="pc-only" aria-label="よく使うキー">
+      <span><kbd>WASD</kbd>歩く</span><span><kbd>Shift</kbd>走る</span><span><kbd>Space</kbd>ジャンプ<small>（長押しでクイック）</small></span>
+      <span><kbd>ホイール</kbd>視点</span><span><kbd>E</kbd>話す・乗る</span><span><kbd>F</kbd>近くの生き物</span>
+      <span><kbd>N</kbd>地図</span><span><kbd>J</kbd>クエスト</span><span><kbd>K</kbd>野帳</span><span><kbd>Ctrl</kbd>マウスで選ぶ</span><span><kbd>H</kbd>すべての操作</span>
+    </div>
+  </div>
   <div id="gestures" hidden aria-label="ジェスチャーを選ぶ"></div>
   <div id="chat" hidden aria-label="チャットの定型文を選ぶ"></div>
   <div id="quest" hidden role="dialog" aria-label="クエスト"></div>
@@ -160,18 +168,11 @@
   </div>
   <div id="chatlog" aria-live="polite"></div>
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
-  <!-- PC: 画面下に、よく使うキーだけを出す（全部は H キーの早見表） -->
   <!-- PC: 左下に、設定とチャットのボタンを縦に並べる（ほかより少し大きく） -->
   <div id="side-buttons" class="pc-only">
     <button type="button" id="pc-chat" title="チャット（Enter キー）"><i data-icon="chat"></i><span>チャット</span><kbd>Enter</kbd></button>
     <button type="button" id="pc-settings" title="設定（Esc キー）"><i data-icon="settings"></i><span>設定</span><kbd>Esc</kbd></button>
   </div>
-  <div id="keyhint" class="pc-only" aria-label="よく使うキー">
-    <span><kbd>WASD</kbd>歩く</span><span><kbd>Shift</kbd>走る</span><span><kbd>Space</kbd>ジャンプ<small>（長押しでクイック）</small></span>
-    <span><kbd>ホイール</kbd>視点</span><span><kbd>E</kbd>話す・乗る</span><span><kbd>F</kbd>近くの生き物</span>
-    <span><kbd>N</kbd>地図</span><span><kbd>J</kbd>クエスト</span><span><kbd>K</kbd>野帳</span><span><kbd>Ctrl</kbd>マウスで選ぶ</span><span><kbd>H</kbd>すべての操作</span>
-  </div>
-  <div id="hint"></div>
   <div id="ctrl-hint" hidden>Ctrl を押したまま目印をクリックすると詳細が出ます。Ctrl を放してクリックすると歩行に戻ります</div>
   <div id="toast" hidden></div>
   <button id="t-pause" class="touch-only" data-icon="pause" aria-label="一時停止・メニュー"></button>
@@ -196,10 +197,10 @@
   </footer>
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
-  <script type="module" src="main.js?v=202612021639"></script>
+  <script type="module" src="main.js?v=202612021704"></script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612021639"></script>
+  <script type="module" src="mobile-ui.js?v=202612021704"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612021639"></script>
+  <script type="module" src="licenses.js?v=202612021704"></script>
 </body>
 </html>

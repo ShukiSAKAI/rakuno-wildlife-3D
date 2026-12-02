@@ -113,7 +113,7 @@ export function createBigMap(opts) {
     });
     map.on("click", "bld-fill", (e) => {
       const f = e.features[0];
-      new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(`<b>${escapeHtml(f.properties.name)}</b>`).addTo(map);
+      new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(escapeHtml(f.properties.name)).addTo(map);
     });
     map.on("mouseenter", "bld-fill", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "bld-fill", () => { map.getCanvas().style.cursor = ""; });
