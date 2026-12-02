@@ -11,6 +11,7 @@ import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 import { createQuests, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
+import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { icon } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
@@ -938,9 +939,25 @@ const critters = [];
       n++;
     }
 }
+// ---- 野生動物（鳥・ネズミ・ウサギ・昆虫・フクロウなど。wildlife.js） ----
+const wildlife = (() => {
+  const xs = campusPolys.flat().map((p) => p[0]), zs = campusPolys.flat().map((p) => p[1]);
+  const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const spot = () => {
+    for (let i = 0; i < 300; i++) {
+      const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
+      if (inCampus(x, z) && !insideBuilding(x, z)) return [x, z];
+    }
+    return null;
+  };
+  // 野生のエゾシカ（近づけば乗れる）
+  for (let n = 0; n < 4; n++) { const s = spot(); if (s) addCow(s[0], s[1], Math.random() * Math.PI * 2, "deer"); }
+  return createWildlife({ scene, heightAt, spot, forceAll: new URLSearchParams(location.search).get("wild") === "all" });
+})();
 const followers = []; // ついてくる順
 let warnedFox = false;
 // 「るーるるるる」: 近くの動物が集まって後ろについてくる。ついてきているときにもう一度呼ぶと、解散する
+const CALL_RANGE = 60, CALL_MAX = 10; // 「るーるるるる」で来る範囲 (m) と、いちどに来る数の上限
 function callCritters() {
   playRururu();
   if (followers.length) {
@@ -949,11 +966,13 @@ function callCritters() {
     showToast("るーるるるる… みんな森へ帰っていった");
     return;
   }
-  const byDist = critters.map((c) => ({ c, d: Math.hypot(c.x - player.x, c.z - player.z) })).sort((a, b) => a.d - b.d);
-  // 250m 以内の動物が来る。だれもいなければ、近い順に3匹
-  const coming = byDist.filter((e) => e.d < 250);
-  for (const { c } of coming.length ? coming : byDist.slice(0, 3)) { c.following = true; followers.push(c); }
-  const names = [...new Set(followers.map((c) => CRITTER_TYPES[c.kind].name))].join("・");
+  // 60m 以内の動物（キツネたちと、野生の鳥・けもの）が、近い順に10匹まで来る。だれもいなければ、近いキツネたちを3匹
+  const all = [...critters, ...wildlife.callable(player.x, player.z, CALL_RANGE)]
+    .map((c) => ({ c, d: Math.hypot(c.x - player.x, c.z - player.z) })).sort((a, b) => a.d - b.d);
+  const coming = all.filter((e) => e.d < CALL_RANGE).slice(0, CALL_MAX);
+  const pickUp = coming.length ? coming : all.filter((e) => !e.c.t).slice(0, 3);
+  for (const { c } of pickUp) { c.following = true; followers.push(c); }
+  const names = [...new Set(followers.map((c) => c.t?.name ?? CRITTER_TYPES[c.kind].name))].join("・");
   showToast(`るーるるるる… ${names}が ${followers.length} 匹ついてくる`);
   if (!warnedFox && followers.some((c) => c.kind === "fox")) {
     warnedFox = true;
@@ -1177,10 +1196,22 @@ for (const [g, label] of AVOID_GROUPS) {
     b.classList.toggle("on", avoidGroups.includes(g));
     try { localStorage.setItem("avoidGroups", JSON.stringify(avoidGroups)); } catch { /* 保存できなくても続ける */ }
     quests.setAvoid(avoidGroups);
+    wildlife.setAvoid(avoidGroups);
   };
   avoidRow.append(b);
 }
 quests.setAvoid(avoidGroups);
+wildlife.setAvoid(avoidGroups);
+// アライグマ（外来種）を出すか
+{
+  const chk = document.getElementById("wild-raccoon");
+  try { chk.checked = localStorage.getItem("wildRaccoon") !== "0"; } catch {}
+  wildlife.setFlag("raccoon", chk.checked);
+  chk.addEventListener("change", () => {
+    wildlife.setFlag("raccoon", chk.checked);
+    try { localStorage.setItem("wildRaccoon", chk.checked ? "1" : "0"); } catch {}
+  });
+}
 quests.setSeason(env.settings.season);
 // 進み具合のリセット。押し間違えないよう、4 秒以内にもう一度押したときだけ消す
 const resetBtn = document.getElementById("quest-reset");
@@ -1682,6 +1713,17 @@ function pickAt(px, py) {
       }
     }
   }
+  // 野生動物: 名前と説明を出す
+  {
+    const c = wildlife.pick(ray);
+    if (c) {
+      const T = c.t;
+      const tag = T.alien ? "【外来種】" : T.rarity ? `【${T.rarity}】` : "";
+      showToast(`${tag}${T.name}（${T.sci}）\n${T.note}`, 7000);
+      if (T.legend && !c.seen) { c.seen = true; legendMet(T.name); }
+      return true;
+    }
+  }
   // オンラインの他の人: 近くでタップ（クリック）すると、グループに誘うか選べる
   {
     let best = null, bd = 48;
@@ -1957,6 +1999,7 @@ function updateEdgeArrows() {
   const list = [];
   if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup && social.arrowOn(id)) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
+  for (const c of wildlife.legends()) if (!c.seen) list.push({ key: "w" + c.kind, x: c.x, z: c.z, label: c.t.name, kind: "legend" });
   const keep = new Set();
   const W = innerWidth, H = innerHeight;
   // 円の中心: 自分のアバター（1人称のときは、画面の中央の少し下）
@@ -1994,6 +2037,27 @@ function updateEdgeArrows() {
     e.style.transform = `translate(${x0}px, ${y0}px)`;
   }
   for (const [k, e] of edgeItems) if (!keep.has(k)) { e.remove(); edgeItems.delete(k); }
+}
+// ---- 伝説の動物（シマフクロウ）: 出たら大きく知らせ、方向の矢印を出す ----
+let wildSeason = null, legendAnnounced = false;
+const legendEl = document.createElement("div");
+legendEl.id = "legend-banner"; legendEl.hidden = true;
+document.body.append(legendEl);
+function legendMet(name) {
+  showToast(`${name}に会えた！とても貴重な出会いです。驚かさないよう、そっと見守ろう`, 6000);
+}
+function checkLegend() {
+  const ls = wildlife.legends();
+  if (!ls.length || !startEl.classList.contains("hidden")) return;
+  for (const c of ls) if (!c.seen && Math.hypot(c.x - player.x, c.z - player.z) < 12) { c.seen = true; legendMet(c.t.name); }
+  if (legendAnnounced) return;
+  legendAnnounced = true;
+  const c = ls[0];
+  legendEl.innerHTML = `<small>めったに出会えない鳥が現れました</small><b>${escapeHtml(c.t.name)}</b><span>${escapeHtml(whereIs(c.x, c.z).near)}のあたり。金色の矢印の先を探そう</span>`;
+  legendEl.hidden = false;
+  playWhistle();
+  setTimeout(() => { legendEl.hidden = true; }, 7000);
+  legendEl.onclick = () => { legendEl.hidden = true; };
 }
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -2114,6 +2178,7 @@ function tick() {
     c.mesh.rotation.y = c.yaw;
     c.mesh.userData.animate(c.phase, Math.min(0.6, (m / Math.max(dt, 1e-4)) * 0.15), elapsed);
   }
+  wildlife.update(dt, player.x, player.z, elapsed);
   walkPhase += moved * 2.2;
   avatar.visible = viewMode !== 0;
   if (riding) {
@@ -2169,6 +2234,8 @@ function tick() {
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
     updateHud(); updatePhotos(); placeChatLog(); lastHud = now;
+    if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); }
+    checkLegend();
     // 牛に乗る・降りるの案内
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();
@@ -2213,7 +2280,7 @@ addEventListener("resize", () => {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests, quick, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { quests, quick, wildlife, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
@@ -2269,6 +2336,21 @@ const wardrobe = createAvatarEditor({
   dev: DEV,
 });
 if (DEV) document.querySelector("#start .card h1")?.insertAdjacentHTML("afterend", `<p class="dev-badge">${icon("settings")} 開発者モード（鍵付きのものをすべて使えます。?dev=off で切る）</p>`);
+// 開発者用: 野生動物を選んで、自分のそばに呼び出す（季節や出る確率に関係なく）
+if (DEV) {
+  const box = document.createElement("div");
+  box.className = "dev-summon";
+  box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>`;
+  document.querySelector("#start .card .dev-badge")?.after(box);
+  box.querySelector("#dev-wild-go").onclick = (e) => {
+    e.stopPropagation();
+    const kind = box.querySelector("#dev-wild").value;
+    const f = flatFwd(yawOf());
+    const c = wildlife.summon(kind, player.x + f.x * 4, player.z + f.z * 4);
+    if (c) showToast(`${c.t.name}を呼び出しました（目の前 4m）`, 2000);
+    playBtn.click();
+  };
+}
 document.getElementById("wardrobe-btn").onclick = (e) => { e.stopPropagation(); wardrobe.open(); };
 const tutorial = createTutorial({
   touch: TOUCH,

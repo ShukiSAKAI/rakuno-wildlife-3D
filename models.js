@@ -146,7 +146,7 @@ export function makeCow(seed = 1) {
 // ---------------------------------------------------------------
 // 四つ足の動物の組み立て役。o の数値はメートル。正面は -Z
 // ---------------------------------------------------------------
-function makeQuadruped(o) {
+export function makeQuadruped(o) {
   const a = new THREE.Group();
   const fur = lambert(o.color), legMat = lambert(o.legColor || o.color), footMat = lambert(o.footColor || "#2a2420");
   const dark = lambert("#151515");
