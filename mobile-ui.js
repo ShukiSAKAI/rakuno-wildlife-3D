@@ -22,6 +22,11 @@ if (TOUCH) {
   document.body.classList.add("hud-min");
   // iPhone で2本指を広げると、ページ全体が拡大されてしまう。ピンチはカメラの距離に使うので、ページの拡大は止める
   for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+  // 長押しで出る拡大鏡（文字を選ぶための虫めがね）と、すばやい2回タップでの拡大を止める。
+  // 指の動きは pointer の知らせで受け取っているので、touch の知らせを止めても操作はそのまま
+  document.addEventListener("touchstart", (e) => {
+    if (e.target.closest?.("canvas#scene, #stick")) e.preventDefault();
+  }, { passive: false });
 
   // ---- 左上の情報: 「≡」で開け閉めする。閉じているときは「〇〇付近」とクエストだけ ----
   const hud = $("hud");

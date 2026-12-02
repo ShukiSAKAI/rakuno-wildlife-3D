@@ -9,6 +9,7 @@ import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 import { createQuests } from "./quests.js";
+import { createTutorial } from "./tutorial.js";
 
 // ---------------------------------------------------------------
 // 設定
@@ -856,6 +857,8 @@ function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "�
 playBtn.onclick = () => {
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
   else controls.lock();
+  // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
+  if (!tutorial.seen && !tutorial.running) tutorial.start();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
 controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree && !uiFree) pause(); });
@@ -1266,6 +1269,7 @@ const KEY_HELP = [
     [`${K("W", "A", "S", "D")} / ${K("↑", "↓", "←", "→")}`, "歩く"],
     [K("マウス"), "見回す"],
     [K("Shift"), "走る（2回すばやく押すと走りっぱなし）"],
+    [K("右クリック"), "押している間、忍び足でゆっくり進む"],
     [K("Space"), "ジャンプ"],
     [K("V"), "視点を切り替え（1人称→3人称→引き→上空）"],
     [K("ホイール"), "カメラの距離"],
@@ -1674,6 +1678,17 @@ function showToast(text, ms = 1800) {
 const stick = { x: 0, y: 0, id: null };
 const look = { id: null, x: 0, y: 0, sx: 0, sy: 0, t: 0 };
 // 自動で進む（スマホ）: 0 止まる → 1 歩き続ける → 2 走り続ける。▶ ボタンで切り替える
+// 忍び足: PC は右クリック、スマホは画面の長押しをしている間、ゆっくり進む（キーやスティックと一緒なら、その向きへ）
+let sneak = false, sneakTimer = 0;
+function setSneak(on) {
+  if (sneak === on) return;
+  sneak = on;
+  if (on) showToast("忍び足", 900);
+}
+addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });
+addEventListener("mousedown", (e) => { if (!TOUCH && e.button === 2 && isActive()) setSneak(true); });
+addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
+addEventListener("blur", () => setSneak(false));
 let autoMove = 0;
 const AUTO_LABELS = ["▶", "🚶", "🏃"];
 function cycleAutoMove() {
@@ -1736,6 +1751,12 @@ if (TOUCH) {
     if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom }; return; }
     if (look.id !== null || pinch) return;
     look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
+    // 指をあまり動かさずに押し続けたら、忍び足（指を動かすと、進む向きも変えられる）
+    clearTimeout(sneakTimer);
+    const id = e.pointerId;
+    sneakTimer = setTimeout(() => {
+      if (look.id === id && !pinch && Math.hypot(look.x - look.sx, look.y - look.sy) < 12) setSneak(true);
+    }, 450);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1751,6 +1772,7 @@ if (TOUCH) {
   });
   const endLook = (e) => {
     ptrs.delete(e.pointerId);
+    if (e.pointerId === look.id || ptrs.size === 0) { clearTimeout(sneakTimer); if (sneak) { setSneak(false); look.id = null; return; } }
     // ピンチが終わったら（指が1本以下）、残った指では見回さない（指を全部離してから、また見回せる）
     if (pinch) { if (ptrs.size < 2) pinch = null; look.id = null; return; }
     if (e.pointerId !== look.id) return;
@@ -2011,6 +2033,7 @@ function tick() {
       mz = 1;
       speed = autoMove === 2 ? run : walk;
     }
+    if (sneak) { if (!mx && !mz) mz = 1; speed = walk * 0.35; }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
       step.normalize().multiplyScalar(speed * dt);
@@ -2202,5 +2225,15 @@ if (new URLSearchParams(location.search).has("debug"))
 rebuildMarkers();
 document.getElementById("loading").textContent =
   `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
+// 操作の練習（チュートリアル）
+const tutorial = createTutorial({
+  touch: TOUCH,
+  pos: () => [player.x, player.z],
+  yaw: () => yawOf(),
+  sneaking: () => sneak,
+  detailOpen: () => !detail.hidden,
+  running: () => (TOUCH ? autoMove > 0 : runLock || keys.ShiftLeft || keys.ShiftRight),
+});
+document.getElementById("tut-again").onclick = () => { playBtn.click(); tutorial.start(); };
 playBtn.disabled = false;
 tick();
