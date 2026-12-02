@@ -1650,6 +1650,7 @@ addEventListener("mousedown", (e) => {
 });
 // 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央か Ctrl+クリックした所
 const proj = new THREE.Vector3();
+const INVITE_NEAR = 15; // 他の人を誘える距離 (m)
 function pickAt(px, py) {
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
@@ -1666,6 +1667,23 @@ function pickAt(px, py) {
         else showToast(`${nameOf(c)}に乗るには、もう少し近づこう（あと${Math.ceil(d - TAP_RIDE)}m）`, 2000);
         return true;
       }
+    }
+  }
+  // オンラインの他の人: 近くでタップ（クリック）すると、グループに誘うか選べる
+  {
+    let best = null, bd = 48;
+    for (const [x, z, name, , id, inGroup] of net.positions()) {
+      proj.set(x, heightAt(x, z) + 1.0, z).project(camera);
+      if (proj.z > 1) continue;
+      const d = Math.hypot((proj.x + 1) / 2 * innerWidth - px, (1 - proj.y) / 2 * innerHeight - py);
+      if (d < bd) { bd = d; best = { x, z, name, id, inGroup }; }
+    }
+    if (best) {
+      const d = Math.hypot(best.x - player.x, best.z - player.z);
+      if (best.inGroup) showToast(`${withSan(best.name)}は、もう同じグループです`, 1800);
+      else if (d > INVITE_NEAR) showToast(`${withSan(best.name)}を誘うには、もう少し近づこう（あと${Math.ceil(d - INVITE_NEAR)}m）`, 2000);
+      else social.askInvite(best.id, best.name);
+      return true;
     }
   }
   const hit = ray.intersectObjects([markers.balls, ...markers.activePhotos.values()], false)[0];
@@ -1927,17 +1945,22 @@ function updateEdgeArrows() {
   if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
   const keep = new Set();
-  const W = innerWidth, H = innerHeight, m = 34;
+  const W = innerWidth, H = innerHeight;
+  // 円の中心: 自分のアバター（1人称のときは、画面の中央の少し下）
+  let cx = W / 2, cy = H * 0.62;
+  if (viewMode !== 0) {
+    edgeV.set(player.x, player.y - 0.6, player.z).project(camera);
+    if (edgeV.z < 1) { cx = (edgeV.x + 1) / 2 * W; cy = (1 - edgeV.y) / 2 * H; }
+  }
+  // カメラの右・前（水平）に対する向き。画面の上 = カメラの前
+  const cyaw = Math.atan2(-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[10]);
+  const R = Math.min(90, Math.max(64, Math.min(W, H) * 0.16));
   for (const t of list) {
-    const dist = Math.hypot(t.x - player.x, t.z - player.z);
-    edgeV.set(t.x, heightAt(t.x, t.z) + 1.6, t.z).project(camera);
-    const behind = edgeV.z > 1;
-    let nx = edgeV.x, ny = edgeV.y;
-    if (!behind && Math.abs(nx) < 0.92 && Math.abs(ny) < 0.88) continue; // 画面に見えている
-    if (behind) { nx = -nx; ny = -ny; if (Math.hypot(nx, ny) < 0.01) ny = -1; }
-    const k = 1 / Math.max(Math.abs(nx) / ((W / 2 - m) / (W / 2)), Math.abs(ny) / ((H / 2 - m) / (H / 2)));
-    const sx = W / 2 + nx * k * W / 2, sy = H / 2 - ny * k * H / 2;
-    const ang = Math.atan2(-ny * H, nx * W);
+    const dx = t.x - player.x, dz = t.z - player.z, dist = Math.hypot(dx, dz);
+    if (dist < 6) continue; // すぐそば
+    const fwd = dx * Math.sin(cyaw) + dz * Math.cos(cyaw);
+    const right = dz * Math.sin(cyaw) - dx * Math.cos(cyaw);
+    const ang = Math.atan2(-fwd, right); // 画面の上が前
     let e = edgeItems.get(t.key);
     if (!e) {
       e = document.createElement("div");
@@ -1946,15 +1969,15 @@ function updateEdgeArrows() {
       edgeEl.append(e); edgeItems.set(t.key, e);
     }
     keep.add(t.key);
+    const ax = cx + Math.cos(ang) * R, ay = cy + Math.sin(ang) * R;
     e.firstChild.style.transform = `rotate(${ang}rad)`;
     const text = `${t.label} ${dist < 1000 ? Math.round(dist) + "m" : (dist / 1000).toFixed(1) + "km"}`;
     if (e.lastChild.textContent !== text) e.lastChild.textContent = text;
-    // 右半分では、名前を矢印の左に出す（画面の外にはみ出さないように）
-    const right = sx > W / 2;
-    e.classList.toggle("left", right);
-    const w = e.offsetWidth, ax = e.firstChild.offsetWidth / 2;
-    const x0 = Math.max(4, Math.min(W - w - 4, right ? sx - w + ax : sx - ax));
-    const y0 = Math.max(64, Math.min(H - 70, sy - ax)); // 上のメニューや下のボタンに重ならないように
+    const left = Math.cos(ang) < 0; // 円の左側では、名前を矢印の左に出す
+    e.classList.toggle("left", left);
+    const w = e.offsetWidth, h2 = e.firstChild.getBoundingClientRect().height / 2 || 13;
+    const x0 = Math.max(4, Math.min(W - w - 4, left ? ax - w + h2 : ax - h2));
+    const y0 = Math.max(4, Math.min(H - 30, ay - h2));
     e.style.transform = `translate(${x0}px, ${y0}px)`;
   }
   for (const [k, e] of edgeItems) if (!keep.has(k)) { e.remove(); edgeItems.delete(k); }
@@ -2242,6 +2265,7 @@ const tutorial = createTutorial({
   detailOpen: () => !detail.hidden,
   ctrlPicks: () => ctrlPickCount,
   running: () => (TOUCH ? autoMove > 0 : runLock || keys.ShiftLeft || keys.ShiftRight),
+  autoMove: () => autoMove,
   calls: () => buddyCalls,
   riding: () => !!riding,
   questOpen: () => !document.getElementById("quest").hidden,

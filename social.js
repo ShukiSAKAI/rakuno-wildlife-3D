@@ -111,6 +111,21 @@ export function createSocial(ctx) {
     inviteEl.querySelector(".iv-no").onclick = (e) => { e.stopPropagation(); net().decline(id); close(); };
     inviteTimer = setTimeout(close, 60000);
   }
+  // 近くの人をタップしたとき: 誘うか、誘わないかを選ぶ
+  function askInvite(id, name) {
+    inviteEl.innerHTML = `<p><b>${escapeHtml(withSan(name))}</b>をグループに誘いますか？一緒に歩くと、地図の目印やクエストを見せ合えます。</p>
+      <div class="iv-buttons"><button type="button" class="iv-no">誘わない</button><button type="button" class="iv-yes">誘う</button></div>`;
+    inviteEl.hidden = false;
+    clearTimeout(inviteTimer);
+    const close = () => { inviteEl.hidden = true; clearTimeout(inviteTimer); };
+    inviteEl.querySelector(".iv-yes").onclick = (e) => {
+      e.stopPropagation(); close();
+      net().invite(id); invited.set(id, performance.now()); renderOnlineList();
+      showToast(`${withSan(name)}を誘いました`);
+    };
+    inviteEl.querySelector(".iv-no").onclick = (e) => { e.stopPropagation(); close(); };
+    inviteTimer = setTimeout(close, 30000);
+  }
   let lastGroupSize = 0;
   function groupChanged(ids) {
     const n = ids.length;
@@ -124,7 +139,7 @@ export function createSocial(ctx) {
 
   return {
     listEl: onlineListEl, whereIs, renderOnlineBtn, renderOnlineList, toggleOnlineList,
-    placePin, allPins, updateBeacons, showInvite, groupChanged,
+    placePin, allPins, updateBeacons, showInvite, askInvite, groupChanged,
     // オンラインの人数と、つながり具合（net から知らせを受けたとき）
     setCount(n) { onlineCount = n; renderOnlineBtn(); if (!n) onlineListEl.hidden = true; },
     setStatus(st) { onlineStatus = st; if (st !== "online") { onlineCount = 0; renderOnlineBtn(); } },

@@ -11,6 +11,7 @@ export function createTutorial(api) {
     {
       title: "歩いてみよう",
       text: T ? "左下のスティックを倒すと歩きます。いちばん端まで倒すと走ります。" : "W A S D（または矢印キー）で歩きます。",
+      target: "#stick",
       start: () => { const [x, z] = api.pos(); return { x, z }; },
       done: (s) => { const [x, z] = api.pos(); return Math.hypot(x - s.x, z - s.z) > 5; },
     },
@@ -29,17 +30,20 @@ export function createTutorial(api) {
       title: "相棒を呼ぼう",
       text: T ? "左下の相棒のボタンを、すばやく2回押す（ダブルタップ）と、相棒の動物が走ってきます。一覧を開いて、ほかの動物をダブルタップすると、その動物を相棒にして呼べます。"
         : "Q キーで、相棒の動物を呼べます。画面下の動物の一覧をダブルクリックすると、その動物を相棒にして呼べます（1〜6 キーで選ぶこともできます）。",
+      target: "#pick-toggle",
       start: () => ({ n: api.calls() }),
       done: (s) => api.calls() > s.n,
     },
     {
       title: "相棒に乗ろう",
       text: T ? "相棒が来たら、動物をタップするか、下に出る緑の案内（「〇〇に乗る」）をタップすると乗れます。" : "相棒のそばで E キーを押すか、Ctrl を押しながら動物をクリックすると乗れます。",
+      target: "#hint, #t-ride",
       done: () => api.riding(),
     },
     {
       title: "降りよう",
       text: T ? "乗っている間は、下の緑の案内（「〇〇から降りる」）か、右下のボタンで降ります。ワシに乗ると空を飛べます。" : "もう一度 E キーを押すと降ります。ワシに乗ると空を飛べます（Space で上昇、C で下降）。",
+      target: "#hint, #t-ride",
       done: () => !api.riding(),
     },
     {
@@ -51,6 +55,7 @@ export function createTutorial(api) {
       title: "生き物を見てみよう",
       text: T ? "色の付いた玉が、生き物の記録です。右下の ⓘ を押すと、いちばん近い生き物の写真と名前が出ます。"
         : "色の付いた玉が、生き物の記録です。F キーで、いちばん近い生き物の写真と名前が出ます。",
+      target: "#t-info",
       done: () => api.detailOpen(),
     },
     // PC だけ: Ctrl でマウスのカーソルを出し、目印をクリックして選ぶ
@@ -61,21 +66,41 @@ export function createTutorial(api) {
       start: () => ({ n: api.ctrlPicks() }),
       done: (s) => api.ctrlPicks() > s.n,
     },
-    {
-      title: T ? "自動で進む" : "走る",
-      text: T ? "右下の ▶ を押すと、向いている方へ歩き続けます。もう一度で走り、もう一度で止まります。"
-        : "Shift を押している間は走ります。2回すばやく押すと、走りっぱなしになります。",
+    ...(T ? [
+      {
+        title: "自動で歩く",
+        text: "右下の ▶（光っているボタン）を押すと、向いている方へ歩き続けます。画面をなぞると曲がれます。",
+        target: "#t-auto",
+        done: () => api.autoMove() === 1,
+      },
+      {
+        title: "自動で走る",
+        text: "歩いている間に、同じボタンをもう一度押すと、走り続けます。",
+        target: "#t-auto",
+        done: () => api.autoMove() === 2,
+      },
+      {
+        title: "止まる",
+        text: "止まるときは、光っているボタン（四角）を押します。スティックを動かしても止まります。",
+        target: "#t-stop:not([hidden]), #t-auto",
+        done: () => api.autoMove() === 0,
+      },
+    ] : [{
+      title: "走る",
+      text: "Shift を押している間は走ります。2回すばやく押すと、走りっぱなしになります。",
       done: () => api.running(),
-    },
+    }]),
     {
       title: "クエスト: 人に話しかけよう",
       text: T ? "頭に「！」が出ている人は、生き物探しを頼みたい人です。ミニマップの「！」を目指して歩き、その人をタップするか、緑の案内をタップして話しかけます。"
         : "頭に「！」が出ている人は、生き物探しを頼みたい人です。ミニマップの「！」を目指して歩き、そばで E キーを押して話しかけます。",
+      target: "#hint",
       done: () => api.questOpen(),
     },
     {
       title: "クエストを引き受けよう",
       text: "頼まれた生き物の写真と、記録された場所・時期のヒントが出ます。「引き受ける」を押しましょう（同時に5つまで受けられます）。",
+      target: "#quest .q-buttons button.primary",
       done: () => api.activeQuests() > 0,
     },
     {
@@ -86,12 +111,14 @@ export function createTutorial(api) {
     {
       title: "遊覧飛行の行き先を選ぼう",
       text: T ? "右下の「…」の中の飛行機のボタンを押すと、遊覧飛行の行き先を選べます。ワシに乗っていなくても、相棒をワシにして飛び立ちます。" : "T キーで、遊覧飛行の行き先を選べます。ワシに乗っていなくても、相棒をワシにして飛び立ちます。",
+      target: "#t-more, #t-tour",
       done: () => api.tourMenuOpen(),
     },
     {
       title: "迷ったら戻ろう",
       text: T ? "どこにいるかわからなくなったら、右下の「…」の中の「戻る」で、白樺並木の前（はじめの場所）に戻れます。試してみましょう。"
         : "どこにいるかわからなくなったら、L キーか左下の「戻る」で、白樺並木の前（はじめの場所）に戻れます。試してみましょう。",
+      target: "#t-more, #t-home",
       start: () => ({ n: api.homes() }),
       done: (s) => api.homes() > s.n,
     },
@@ -109,6 +136,7 @@ export function createTutorial(api) {
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "操作の練習");
   el.innerHTML = `<div class="tu-head"><span class="tu-count"></span><b class="tu-title"></b><button type="button" class="tu-fold" aria-label="たたむ・ひらく"></button></div>
+    <p class="tu-done" hidden><span class="tu-done-mark"></span>できた！「OK」を押して次へ進もう</p>
     <p class="tu-text"></p>
     <div class="tu-buttons"><button type="button" class="tu-skip">とばす</button><button type="button" class="tu-next">次へ</button></div>
     <p class="tu-keys">${T ? "" : "<kbd>X</kbd> とばす　<kbd>Z</kbd> 次へ"}</p>`;
@@ -124,12 +152,33 @@ export function createTutorial(api) {
     $(".tu-count").textContent = `${i + 1} / ${steps.length}`;
     $(".tu-title").textContent = s.title;
     $(".tu-text").textContent = s.text;
-    $(".tu-next").textContent = s.last ? "はじめる" : "次へ";
+    $(".tu-next").textContent = s.last ? "はじめる" : s.done ? "とばして次へ" : "OK";
     $(".tu-skip").hidden = !!s.last;
+    $(".tu-done").hidden = true;
     el.classList.remove("cleared");
+    glow();
+  }
+  // 押すボタンを光らせる（できたら消す）。ボタンは作り直されることがあるので、毎回付け直す
+  function glow() {
+    for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
+    const s = steps[i];
+    if (i < 0 || !s?.target || !T) return;
+    if (cleared) { document.querySelector("#tutorial .tu-next")?.classList.add("tu-glow"); return; }
+    for (const sel of s.target.split(",")) {
+      const b = document.querySelector(sel.trim());
+      if (b && b.getClientRects().length > 0 && !b.closest("[hidden]")) { b.classList.add("tu-glow"); if (s.target.includes("#t-more") && sel.includes("#t-more")) continue; break; }
+    }
+    // 「…」の中のボタン: メニューが開いていれば中のボタン、閉じていれば「…」を光らせる
+    if (s.target.includes("#t-more")) {
+      const menuOpen = !document.getElementById("t-more-menu")?.hidden;
+      document.getElementById("t-more")?.classList.toggle("tu-glow", !menuOpen);
+      const inner = document.querySelector(s.target.split(",")[1].trim());
+      inner?.classList.toggle("tu-glow", menuOpen);
+    }
   }
   function finish() {
     clearInterval(timer); timer = 0;
+    for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
     el.hidden = true; i = -1;
     try { localStorage.setItem(DONE_KEY, "1"); } catch {}
   }
@@ -139,15 +188,29 @@ export function createTutorial(api) {
   }
   // やってみたらチェックの印を付けて、少し置いてから次へ
   function check() {
+    glow();
+    placeFold();
     const s = steps[i];
     if (!s || cleared || !s.done || !s.done(state)) return;
     cleared = true;
     el.classList.add("cleared");
-    setTimeout(() => { if (cleared && steps[i] === s) next(); }, 900);
+    $(".tu-done").hidden = false;
+    $(".tu-next").textContent = i + 2 >= steps.length ? "OK" : "OK（次へ）";
+    setFold(false); // たたんでいても、できたことが見えるように開く
+    glow();
   }
 
   // 窓をたたむ（タイトルだけの細い帯にする）。たたんでいても、やってみれば次へ進む
-  const setFold = (on) => { el.classList.toggle("folded", on); $(".tu-fold").textContent = on ? "ひらく" : "たたむ"; };
+  function placeFold() {
+    if (!el.classList.contains("folded")) { el.style.top = el.style.right = el.style.left = ""; return; }
+    const anchor = [document.getElementById("t-pause"), document.getElementById("minimap")].find((a) => a && a.getClientRects().length > 0);
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    el.style.top = `${r.bottom + 8}px`;
+    el.style.right = `${innerWidth - r.right}px`;
+    el.style.left = "auto";
+  }
+  const setFold = (on) => { el.classList.toggle("folded", on); $(".tu-fold").textContent = on ? "ひらく" : "たたむ"; placeFold(); };
   setFold(false);
   $(".tu-head").onclick = (e) => { e.stopPropagation(); setFold(!el.classList.contains("folded")); };
   $(".tu-next").onclick = next;

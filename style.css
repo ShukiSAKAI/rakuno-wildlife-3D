@@ -977,3 +977,16 @@ body.touch #tutorial .tu-buttons button { padding: 6px 12px; font-size: 13px; }
 
 /* グループの人のクエスト（本人と同じ内容のカード） */
 .j-teamcard { border-left: 4px solid #1f6fd1; }
+
+/* ---------- チュートリアル: できた・光るボタン・たたんだ窓 ---------- */
+#tutorial .tu-done { margin: 8px 0 2px; padding: 8px 10px; border-radius: 4px; background: #2f8f3a; color: #fff; font-weight: 700; font-size: 15px;
+  display: flex; align-items: center; gap: 8px; animation: tu-pop .35s ease-out; }
+#tutorial .tu-done[hidden] { display: none; }
+#tutorial .tu-done-mark { width: 22px; height: 22px; flex: none; background: #fff; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22%3E%3Cpath fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 d=%22m.5 8.55l2.73 3.51a1 1 0 0 0 1.56.03L13.5 1.55%22/%3E%3C/svg%3E") no-repeat center / contain; }
+#tutorial.cleared { border-top-color: #2f8f3a; box-shadow: 0 0 0 3px rgba(47, 143, 58, .6), 0 14px 36px rgba(10, 25, 15, .3); }
+@keyframes tu-pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.tu-glow { position: relative; animation: tu-glow 1s ease-in-out infinite alternate !important; }
+@keyframes tu-glow { from { box-shadow: 0 0 0 3px rgba(255, 214, 58, .95), 0 0 10px 4px rgba(255, 214, 58, .6); } to { box-shadow: 0 0 0 5px rgba(255, 214, 58, 1), 0 0 22px 10px rgba(255, 214, 58, .85); } }
+@media (prefers-reduced-motion: reduce) { .tu-glow, #tutorial .tu-done { animation: none !important; box-shadow: 0 0 0 4px rgba(255, 214, 58, 1) !important; } }
+#tutorial.folded { width: auto !important; max-width: 220px; transform: none; bottom: auto; }
+#tutorial.folded .tu-title { font-size: 13px; }
