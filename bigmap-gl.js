@@ -75,6 +75,8 @@ function flagImage(color) {
 // }
 export function createBigMap(opts) {
   let map = null, ready = null, timer = 0, basemap = "osm";
+  // 場所を選ぶ（目印を置く・遊覧飛行の行き先）: 次の1回のタップで呼ぶ。pickedAt は建物の名前の吹き出しを出さないため
+  let pickCb = null, pickedAt = 0;
 
   async function init() {
     await loadMapLibre();
@@ -112,8 +114,17 @@ export function createBigMap(opts) {
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
     map.on("click", "bld-fill", (e) => {
+      if (pickCb || performance.now() - pickedAt < 400) return; // 場所を選んでいるときは、名前の吹き出しを出さない
       const f = e.features[0];
       new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(escapeHtml(f.properties.name)).addTo(map);
+    });
+    // 場所を選んでいるとき: タップした所（と、そこにある建物の名前）を返す
+    map.on("click", (e) => {
+      if (!pickCb) return;
+      const cb = pickCb; pickCb = null; pickedAt = performance.now();
+      map.getCanvas().style.cursor = "";
+      const name = map.queryRenderedFeatures(e.point, { layers: ["bld-fill"] })[0]?.properties?.name || "";
+      cb(...opts.fromLonLat(e.lngLat.lng, e.lngLat.lat), name);
     });
     map.on("mouseenter", "bld-fill", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "bld-fill", () => { map.getCanvas().style.cursor = ""; });
@@ -232,6 +243,10 @@ export function createBigMap(opts) {
       if (map) for (const b of BASEMAPS) map.setLayoutProperty(`bm-${b.id}`, "visibility", b.id === id ? "visible" : "none");
     },
     refresh: update,
+    // 次の1回のタップで場所を選ぶ: cb(x, z, 建物の名前)
+    pick(cb) { pickCb = cb; if (map) map.getCanvas().style.cursor = "crosshair"; },
+    cancelPick() { pickCb = null; if (map) map.getCanvas().style.cursor = ""; },
+    get picking() { return !!pickCb; },
   };
   return api;
 }

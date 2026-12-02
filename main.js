@@ -1253,7 +1253,7 @@ function toggleBigMap(open = bigmapEl.hidden) {
     sizeBigMap();
     panelOpened();
     bigmap.open().then((ok) => { if (ok) { if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
-  } else { bigmap.close(); mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed(); }
+  } else { bigmap.cancelPick(); document.getElementById("bm-mode").hidden = true; bigmap.close(); mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed(); }
 }
 function showSpeciesOnMap(name, recs) {
   mapSpecies = { name, recs };
@@ -1286,6 +1286,23 @@ for (const b of BASEMAPS) {
   };
   bmBases.append(btn);
 }
+// ---- 全体図で場所を選ぶ（目印を置く・遊覧飛行の行き先）。message を出して、次の1回のタップで cb(x, z, 建物の名前) ----
+const bmModeEl = document.getElementById("bm-mode");
+function pickOnBigMap(message, cb) {
+  if (bigmapEl.hidden) toggleBigMap(true);
+  bmModeEl.innerHTML = `${icon("here")} ${escapeHtml(message)}<button type="button" class="bm-mode-cancel">やめる</button>`;
+  bmModeEl.hidden = false;
+  document.getElementById("bm-pin")?.classList.add("on");
+  const done = () => { bmModeEl.hidden = true; document.getElementById("bm-pin")?.classList.remove("on"); };
+  bmModeEl.querySelector(".bm-mode-cancel").onclick = (e) => { e.stopPropagation(); bigmap.cancelPick(); done(); };
+  bigmap.open().then((ok) => { if (ok) bigmap.pick((x, z, name) => { done(); cb(x, z, name); }); });
+}
+// 目印のボタン: 押してから、置きたい場所をタップ（もう一度押すとやめる）
+document.getElementById("bm-pin").onclick = (e) => {
+  e.stopPropagation();
+  if (bigmap.picking) { bigmap.cancelPick(); bmModeEl.hidden = true; e.currentTarget.classList.remove("on"); return; }
+  pickOnBigMap("目印を置きたい場所をタップしてください（もう一度置くと移動、同じ所で消える）", (x, z) => placePin(x, z, 15));
+};
 // 全体図を開いているときのキー（＋／− で拡大縮小）。処理したら true
 function bigMapKey(e) {
   if (bigmapEl.hidden) return false;
@@ -1701,23 +1718,64 @@ const tourStops = (() => {
     if (!out.some((o) => Math.hypot(o.cx - f.cx, o.cz - f.cz) < 120)) out.push(f); // 近すぎる建物は間引く
   return out;
 })();
-let tour = null;     // { i: 次に向かう建物の番号, yaw: 進む向き }
+let tour = null;     // { i: 次に向かう建物の番号, yaw: 進む向き }。行き先を選んだときは { dest: { x, z, name }, yaw }
 let lastLook = -10;  // 最後に自分で見回した時刻（しばらく見回さなければ、カメラを進む向きに戻す）
 controls.addEventListener("change", () => (lastLook = elapsed));
+// 遊覧飛行のボタン（T キー）: 飛んでいれば手動に戻す。飛んでいなければ、行き先を選ぶ一覧を出す
 function toggleTour() {
   if (tour) { tour = null; showToast("手動の飛行に戻ります"); return; }
+  toggleTourMenu();
+}
+// 行き先を選ぶ一覧: 大学をぐるっと巡る／名前のある建物／地図で選ぶ
+const tourMenu = document.createElement("div");
+tourMenu.id = "tour-menu"; tourMenu.hidden = true;
+tourMenu.setAttribute("role", "dialog"); tourMenu.setAttribute("aria-label", "遊覧飛行の行き先");
+document.body.append(tourMenu);
+function toggleTourMenu(open = tourMenu.hidden) {
+  tourMenu.hidden = !open;
+  if (!open) { panelClosed(); return; }
+  const stops = [...tourStops].sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  tourMenu.innerHTML = `<div class="tm-head"><b>${icon("tour")} 遊覧飛行の行き先</b><button type="button" class="tm-close" aria-label="閉じる">×</button></div>
+    <p class="tm-help">ワシに乗って、高さ ${TOUR_ALT}m を飛びます。乗っていなければ、相棒をワシにして乗せます。行き先に着いたら着陸します。</p>
+    <div class="tm-main"><button type="button" data-go="loop">${icon("tour")} 大学をぐるっと巡る</button><button type="button" data-go="map">${icon("map")} 地図で行き先を選ぶ</button></div>
+    <div class="tm-list">${stops.map((f) => `<button type="button" data-go="${escapeHtml(f.name)}">${escapeHtml(f.name)}</button>`).join("")}</div>`;
+  tourMenu.querySelector(".tm-close").onclick = (e) => { e.stopPropagation(); toggleTourMenu(false); };
+  tourMenu.querySelectorAll("[data-go]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const go = b.dataset.go;
+    tourMenu.hidden = true;
+    if (go === "loop") { panelClosed(); startTour(null); return; }
+    if (go === "map") { pickOnBigMap("遊覧飛行の行き先をタップしてください", (x, z, name) => { toggleBigMap(false); const near = whereIs(x, z).near; startTour({ x, z, name: name || (near.endsWith("付近") ? near : "地図で選んだ場所") }); }); return; }
+    const f = tourStops.find((s) => s.name === go);
+    panelClosed();
+    if (f) startTour({ x: f.cx, z: f.cz, name: f.name });
+  }));
+  panelOpened();
+}
+for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) tourMenu.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+// 遊覧飛行を始める。dest: 行き先（null なら大学をぐるっと巡る）
+function startTour(dest) {
   if (!riding || !typeOf(riding).fly) {
-    if (riding || !nearestCow() || !typeOf(nearestCow()).fly) {
-      showToast(`ワシに乗ってから使えます（相棒をオジロワシかオオワシにして、${TOUCH ? "音符のボタンで呼び、右下のボタン" : "Q で呼び、E"} で乗る）`, 4000);
-      return;
-    }
-    toggleRide(); // そばにワシがいれば乗って飛び立つ
+    if (riding) toggleRide(null, true);
+    // 相棒をワシにして（ワシでなければオジロワシに）、すぐそばに呼んで乗る
+    if (!MOUNT_TYPES[buddy.kind].fly) setBuddyKind("ojiro");
+    const r = flatRight(yawOf());
+    buddy.x = player.x + r.x * 1.5; buddy.z = player.z + r.z * 1.5;
+    buddy.y = heightAt(buddy.x, buddy.z); buddy.coming = false;
+    buddy.mesh.position.set(buddy.x, buddy.y, buddy.z);
+    toggleRide(buddy);
+    if (!riding) { showToast("ここでは飛び立てません。少し広い所で試してください", 3000); return; }
   }
   landing = false;
-  let best = 0;
-  tourStops.forEach((f, i) => { if (Math.hypot(f.cx - player.x, f.cz - player.z) < Math.hypot(tourStops[best].cx - player.x, tourStops[best].cz - player.z)) best = i; });
-  tour = { i: best, yaw: bodyYaw };
-  showToast(`自動遊覧飛行: 高度 ${TOUR_ALT}m で大学を巡ります（${TOUCH ? "飛行機のボタン" : "T"} でやめる）`, 3500);
+  if (dest) {
+    tour = { dest, yaw: bodyYaw };
+    showToast(`遊覧飛行: ${dest.name}へ向かいます（着いたら着陸。${TOUCH ? "飛行機のボタン" : "T"} でやめる）`, 3500);
+  } else {
+    let best = 0;
+    tourStops.forEach((f, i) => { if (Math.hypot(f.cx - player.x, f.cz - player.z) < Math.hypot(tourStops[best].cx - player.x, tourStops[best].cz - player.z)) best = i; });
+    tour = { i: best, yaw: bodyYaw };
+    showToast(`遊覧飛行: 高さ ${TOUR_ALT}m で大学を巡ります（${TOUCH ? "飛行機のボタン" : "T"} でやめる）`, 3500);
+  }
 }
 
 function flyStep(dt) {
@@ -1727,16 +1785,19 @@ function flyStep(dt) {
   let turn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if (Math.hypot(stick.x, stick.y) > 0.15) { thr = -stick.y; turn = stick.x; }
   // 自分で操作したら、自動遊覧はやめる
-  if (tour && (thr > 0.2 || thr < -0.2 || turn || landing || !tourStops.length)) { tour = null; showToast("手動の飛行に戻ります"); }
+  if (tour && (thr > 0.2 || thr < -0.2 || turn || landing || (!tour.dest && !tourStops.length))) { tour = null; showToast("手動の飛行に戻ります"); }
   climbBoost -= dt;
   const foot = feetY();
   let vx, vz, vyy, climb = 0;
 
   if (tour) {
     // 次の建物へ向きを少しずつ変え、高度 100m を保つ
-    const f = tourStops[tour.i];
+    const f = tour.dest ? { cx: tour.dest.x, cz: tour.dest.z, name: tour.dest.name } : tourStops[tour.i];
     const dx = f.cx - player.x, dz = f.cz - player.z;
-    if (Math.hypot(dx, dz) < TOUR_ARRIVE) { showToast(`${f.name} の上空`); tour.i = (tour.i + 1) % tourStops.length; }
+    if (Math.hypot(dx, dz) < (tour.dest ? 25 : TOUR_ARRIVE)) {
+      if (tour.dest) { showToast(`${f.name}に着きました。着陸します`, 2600); tour = null; landing = true; return flyStep(dt); }
+      showToast(`${f.name} の上空`); tour.i = (tour.i + 1) % tourStops.length;
+    }
     let d = Math.atan2(-dx, -dz) - tour.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     tour.yaw += Math.max(-TOUR_TURN * dt, Math.min(TOUR_TURN * dt, d));
@@ -2047,6 +2108,7 @@ const DISMISSABLE = [
   { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => document.body.classList.remove("pick-open"), keep: "#pick-toggle" },
   { el: () => $id("t-more-menu"), open: () => $id("t-more-menu") && !$id("t-more-menu").hidden, close: () => { $id("t-more-menu").hidden = true; $id("t-more")?.classList.remove("on"); }, keep: "#t-more" },
   { el: () => social.listEl, open: () => !social.listEl.hidden, close: () => toggleOnlineList(false), keep: "#online" },
+  { el: () => $id("tour-menu"), open: () => !$id("tour-menu").hidden, close: () => toggleTourMenu(false), keep: "#t-tour, #t-more-menu" },
   { el: () => $id("licenses"), open: () => !$id("licenses").hidden, close: () => { $id("licenses").hidden = true; }, keep: "#credits-btn" },
   { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook" },
   { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
