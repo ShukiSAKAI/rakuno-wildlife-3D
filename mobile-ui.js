@@ -3,6 +3,7 @@
 // ボタンは main.js が付けた働きをそのまま使い、置き場所を移して折りたたむだけにする。
 // あわせて、全画面表示（Android）と、ホーム画面に追加して開く案内（iPhone）を用意する。
 const TOUCH = matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
+import { icon } from "./icons.js";
 const $ = (id) => document.getElementById(id);
 
 // ホーム画面から開いているか（このときはブラウザの上下のバーが出ない）
@@ -13,7 +14,7 @@ const CAN_FULLSCREEN = !!document.documentElement.requestFullscreen && !IOS;
 
 function button(id, label, aria) {
   const b = document.createElement("button");
-  b.type = "button"; b.id = id; b.textContent = label;
+  b.type = "button"; b.id = id; b.innerHTML = label;
   if (aria) b.setAttribute("aria-label", aria);
   return b;
 }
@@ -30,20 +31,21 @@ if (TOUCH) {
 
   // ---- 左上の情報: 「≡」で開け閉めする。閉じているときは「〇〇付近」とクエストだけ ----
   const hud = $("hud");
-  const hudBtn = button("hud-toggle", "≡ 情報", "情報の表示を切り替える");
+  const hudBtn = button("hud-toggle", `${icon("menu")} 情報`, "情報の表示を切り替える");
   hud.prepend(hudBtn);
   hudBtn.onclick = () => {
     const min = document.body.classList.toggle("hud-min");
-    hudBtn.textContent = min ? "≡ 情報" : "× 閉じる";
+    hudBtn.innerHTML = min ? `${icon("menu")} 情報` : "× 閉じる";
   };
 
   // ---- 相棒にする動物: 「🐾」ボタンで選ぶ画面を開く ----
   const picker = $("picker");
-  const pickBtn = button("pick-toggle", "🐾", "相棒にする動物を選ぶ");
+  const pickBtn = button("pick-toggle", icon("paw"), "相棒にする動物を選ぶ");
   document.body.append(pickBtn);
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
-    pickBtn.innerHTML = `${on ? on.firstChild.textContent : "🐾"}<small>相棒</small>`;
+    const art = on?.firstChild;
+    pickBtn.innerHTML = `${art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw")}<small>相棒</small>`;
   };
   pickBtn.onclick = () => document.body.classList.toggle("pick-open");
   // 動物を選んだら閉じる（選ぶ処理は main.js のボタンが行う）。main.js のボタンは「押された」知らせを外へ伝えないので、
@@ -54,7 +56,7 @@ if (TOUCH) {
 
   // ---- 右下のボタン: よく使う4つ（ⓘ・乗る・ジャンプ・視点）だけ残し、ほかは「…」の中へ ----
   const tb = $("t-buttons");
-  const more = button("t-more", "…", "そのほかの操作");
+  const more = button("t-more", icon("more"), "そのほかの操作");
   tb.append(more);
   const menu = document.createElement("div");
   menu.id = "t-more-menu";
@@ -74,21 +76,6 @@ if (TOUCH) {
     if (e.target.closest("button")) setTimeout(() => { menu.hidden = true; more.classList.remove("on"); }, 0);
   }, true);
 
-  // ---- 下の出典: ふだんは短く1行。押すと全文 ----
-  const credits = $("credits");
-  if (credits) {
-    // 元の全文を1つの入れ物にまとめる（文字だけの部分もあるため）
-    const full = document.createElement("span");
-    full.className = "credits-full";
-    full.append(...credits.childNodes);
-    credits.append(full);
-    const short = document.createElement("span");
-    short.className = "credits-short";
-    short.textContent = "© OpenStreetMap contributors／iNaturalist／国土地理院（タップで詳しく）";
-    credits.prepend(short);
-    credits.classList.add("compact");
-    credits.addEventListener("click", (e) => { if (!e.target.closest("a")) credits.classList.toggle("compact"); });
-  }
 }
 
 // ---- 全画面表示（Android など）・ホーム画面に追加する案内（iPhone） ----
@@ -100,21 +87,21 @@ const card = document.querySelector("#start .card");
 const play = $("play");
 if (TOUCH && !STANDALONE && card && play) {
   if (CAN_FULLSCREEN) {
-    const fs = button("fs-start", "⛶ 全画面で遊ぶ", "全画面で遊ぶ");
+    const fs = button("fs-start", `${icon("fullscreen")} 全画面で遊ぶ`, "全画面で遊ぶ");
     fs.className = "fs-start";
     fs.onclick = () => { toggleFullscreen(); play.click(); };
     play.after(fs);
   } else if (IOS) {
     const tip = document.createElement("p");
     tip.className = "a2hs-tip";
-    tip.innerHTML = "📱 <b>全画面で遊ぶには</b>：Safari で開き、共有ボタン（□に↑）→「ホーム画面に追加」を選びます。ホーム画面のアイコンから開くと、上と下のバーが出ません。";
+    tip.innerHTML = "<b>全画面で遊ぶには</b>：Safari で開き、共有ボタン（□に↑）→「ホーム画面に追加」を選びます。ホーム画面のアイコンから開くと、上と下のバーが出ません。";
     play.after(tip);
   }
 }
 if (TOUCH && CAN_FULLSCREEN) {
   // 遊んでいる最中も、情報を開いたときの一番上に全画面ボタンを出す
-  const fsHud = button("fs-hud", "⛶ 全画面", "全画面の切り替え");
+  const fsHud = button("fs-hud", `${icon("fullscreen")} 全画面`, "全画面の切り替え");
   fsHud.onclick = toggleFullscreen;
   $("hud").prepend(fsHud);
-  document.addEventListener("fullscreenchange", () => { fsHud.textContent = document.fullscreenElement ? "⛶ 元に戻す" : "⛶ 全画面"; });
+  document.addEventListener("fullscreenchange", () => { fsHud.innerHTML = `${icon("fullscreen")} ${document.fullscreenElement ? "元に戻す" : "全画面"}`; });
 }

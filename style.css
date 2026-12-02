@@ -286,7 +286,7 @@ body.touch #bigmap .bm-help { display: none; }
 /* 左上: 「≡ 情報」で開け閉め。閉じているときは「〇〇付近」とクエストだけ */
 #hud-toggle, #fs-hud { pointer-events: auto; align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px;
   font-weight: bold; background: rgba(255,255,255,.92); color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
-body.hud-min #filters, body.hud-min #nearby, body.hud-min #clock, body.hud-min #online, body.hud-min #online-list,
+body.hud-min #filters, body.hud-min #nearby, body.hud-min #clock, body.hud-min #here,
 body.hud-min #fs-hud { display: none !important; }
 /* 相棒の動物: 「🐾」で開く。選ぶ画面はそのボタンの上に縦に出す */
 #pick-toggle { display: none; }
@@ -316,10 +316,6 @@ body.touch.pick-open #picker { display: flex; }
 #t-more-menu button.on { background: #3c7a4d; color: #fff; }
 #t-more-menu small { font-size: 10px; color: #1d2a22; }
 /* 下の出典: ふだんは短い1行。押すと全文 */
-.credits-short { display: none; }
-#credits.compact .credits-short { display: inline; }
-#credits.compact { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#credits.compact .credits-full { display: none; }
 body.touch #credits { padding-bottom: calc(4px + env(safe-area-inset-bottom)); cursor: pointer; }
 /* 全画面ボタンと、ホーム画面に追加する案内（スタート画面） */
 .fs-start { width: 100%; margin-top: 8px; padding: 10px; font-size: 15px; border: 2px solid #3c7a4d; border-radius: 8px; background: #fff; color: #2d5a3a; }
@@ -581,3 +577,42 @@ body.touch button, body.touch #minimap { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+
+/* ---------- アイコン（Streamline、CC BY 4.0。icons.js） ---------- */
+.ic { width: 1.2em; height: 1.2em; vertical-align: -0.25em; flex: none; pointer-events: none; }
+/* ICOOON MONO の絵: 文字の色で塗り、形は icons.js が作る型（マスク）で切り抜く */
+.ic-m { display: inline-block; background: currentColor; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+#t-buttons button .ic, #t-pause .ic, #t-more-menu button .ic, #pick-toggle .ic, #picker button .ic { display: block; margin: auto; width: 26px; height: 26px; }
+#t-pause .ic { width: 24px; height: 24px; }
+#picker button .ic { width: 30px; height: 30px; }
+#t-buttons button, #t-more-menu button, #picker button, #pick-toggle { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.bm-tools button .ic { width: 18px; height: 18px; display: block; margin: auto; }
+.keys i.ki .ic { width: 1.35em; height: 1.35em; margin-right: 2px; color: var(--cover); }
+#hint .ic { width: 1.4em; height: 1.4em; }
+#online.wait { opacity: .75; }
+
+/* ---------- 下のバーと、出典・ライセンスの一覧 ---------- */
+#credits { display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+#credits-btn { border: 1px solid rgba(35, 57, 42, .25); background: rgba(255, 255, 255, .8); color: var(--cover); border-radius: 999px;
+  padding: 2px 10px; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; touch-action: manipulation; }
+body.touch #credits { cursor: default; }
+#licenses { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; width: min(640px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--paper, #f6f7f3); color: var(--ink, #1d2a22); border-radius: 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  padding: 12px 16px 16px; font-size: 13px; line-height: 1.6; user-select: text; -webkit-user-select: text; }
+#licenses[hidden] { display: none; }
+#licenses .li-head { display: flex; align-items: center; justify-content: space-between; font-size: 16px; position: sticky; top: -12px;
+  background: inherit; padding: 4px 0; }
+#licenses .li-close { border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; color: inherit; padding: 4px 8px; }
+#licenses dl { margin: 6px 0 12px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+#licenses dt { font-weight: 700; color: var(--cover, #23392a); }
+#licenses dd { margin: 0; }
+#licenses a { color: var(--pasture, #2d5a3a); }
+#licenses h3 { font-size: 14px; margin: 8px 0 6px; }
+#licenses .li-icons { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+#licenses .li-icons li { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--cover, #23392a); }
+#licenses .li-icons .ic { width: 24px; height: 24px; }
+#licenses .li-icons small { display: block; color: #6b766e; }
+#licenses .li-note { font-size: 11px; color: #6b766e; margin: 10px 0 0; }
+@media (max-width: 520px) { #licenses dl { grid-template-columns: 1fr; } #licenses dd { margin-bottom: 6px; } }

@@ -18,20 +18,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612020910" />
+  <link rel="stylesheet" href="style.css?v=202612021113" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612020910",
-      "./sounds.js": "./sounds.js?v=202612020910",
-      "./environment.js": "./environment.js?v=202612020910",
-      "./vegetation.js": "./vegetation.js?v=202612020910",
-      "./net.js": "./net.js?v=202612020910",
-      "./chat.js": "./chat.js?v=202612020910",
-      "./quests.js": "./quests.js?v=202612020910",
-      "./tutorial.js": "./tutorial.js?v=202612020910",
-      "./gestures.js": "./gestures.js?v=202612020910"
+      "./models.js": "./models.js?v=202612021113",
+      "./sounds.js": "./sounds.js?v=202612021113",
+      "./environment.js": "./environment.js?v=202612021113",
+      "./vegetation.js": "./vegetation.js?v=202612021113",
+      "./net.js": "./net.js?v=202612021113",
+      "./chat.js": "./chat.js?v=202612021113",
+      "./quests.js": "./quests.js?v=202612021113",
+      "./icons.js": "./icons.js?v=202612021113",
+      "./tutorial.js": "./tutorial.js?v=202612021113",
+      "./gestures.js": "./gestures.js?v=202612021113"
     } }
   </script>
 </head>
@@ -52,23 +53,23 @@
           <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
           <li><b>画面をなぞる</b>：見回す</li>
           <li><b>画面を長押し</b>：押している間、忍び足でゆっくり進む</li>
-          <li><b>▶</b>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける → 止まる。画面をなぞると、進む向きも変わる</li>
+          <li><i class="ki" data-icon="play"></i>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける → 止まる。画面をなぞると、進む向きも変わる</li>
           <li><b>2本指で広げる・狭める</b>：カメラを寄せる・引く（1人称と3人称も切り替わる）</li>
           <li><b>目印をタップ</b>：生き物の詳細</li>
-          <li><b>≡ 情報</b>（左上）：押すと、分類の切り替え・近くの生き物・天気・オンラインなどを表示する</li>
-          <li><b>🖼 写真で表示</b>（≡ 情報の中）：近くの目印の上に生き物の写真を浮かべる</li>
-          <li><b>右下のボタン</b>：ⓘ 近くの生き物／⤒ ジャンプ／🎥 視点の切り替え／… そのほか（口笛・呼ぶ・走りっぱなし・遊覧・しぐさ・チャット）</li>
-          <li><b>🐄</b>：動物のそばで押すと乗る（もう一度で降りる）</li>
-          <li><b>相棒</b>（左下のボタン）：押すと、相棒にする動物を選べる（牛・馬・ヒグマ・エゾシカ・オジロワシ・オオワシ）</li>
-          <li><b>ワシに乗ると遊覧飛行</b>：スティック前で加速、左右で旋回、⤒ で上昇、⬇ で着陸</li>
-          <li><b>🛫</b>：ワシに乗って、高度100mで大学を自動で巡る（もう一度でやめる）</li>
-          <li><b>🎵</b>：口笛で相棒を呼ぶ　<b>🦊</b>：「るーるるるる」で動物を呼び寄せる</li>
-          <li><b>🗨️</b>：頭に「！」の出ている人のそばで押すと話しかける（生き物クエスト）</li>
-          <li><b>📜 クエスト</b>（左上）：受けているクエストを確かめる（同時に5つまで）</li>
-          <li><b>ミニマップをタップ</b>：全体図（長押しで目印を置く）　<b>🟢 オンライン</b>（≡ 情報の中）：つながっている人の一覧と居場所</li>
-          <li><b>💬</b>：チャット（定型文から選んで話す）</li>
-          <li><b>🙂</b>：ジェスチャー（お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
-          <li><b>⏸</b>：一時停止（ここでアバターも選び直せる）</li>
+          <li><i class="ki" data-icon="menu"></i><b>情報</b>（左上）：押すと、分類の切り替え・近くの生き物・天気などを表示する</li>
+          <li><i class="ki" data-icon="photo"></i><b>写真で表示</b>（情報の中）：目印の上に生き物の写真を浮かべる（最初はオン）</li>
+          <li><b>右下のボタン</b>：<i class="ki" data-icon="info"></i> 近くの生き物／<i class="ki" data-icon="jump"></i> ジャンプ／<i class="ki" data-icon="view"></i> 視点の切り替え／<i class="ki" data-icon="more"></i> そのほか（口笛・呼ぶ・走りっぱなし・遊覧・しぐさ・チャット）</li>
+          <li><i class="ki" data-icon="cow"></i>：動物のそばで押すと乗る。<i class="ki" data-icon="land"></i> で降りる</li>
+          <li><i class="ki" data-icon="paw"></i><b>相棒</b>（左下）：押すと、相棒にする動物を選べる（牛・馬・ヒグマ・エゾシカ・オジロワシ・オオワシ）</li>
+          <li><b>ワシに乗ると遊覧飛行</b>：スティック前で加速、左右で旋回、<i class="ki" data-icon="jump"></i> で上昇、<i class="ki" data-icon="land"></i> で着陸</li>
+          <li><i class="ki" data-icon="tour"></i>：ワシに乗って、高度100mで大学を自動で巡る（もう一度でやめる）</li>
+          <li><i class="ki" data-icon="whistle"></i>：口笛で相棒を呼ぶ　<i class="ki" data-icon="call"></i>：「るーるるるる」で動物を呼び寄せる</li>
+          <li><i class="ki" data-icon="talk"></i>：頭に「！」の出ている人のそばで押すと話しかける（生き物クエスト）</li>
+          <li><i class="ki" data-icon="quest"></i><b>クエスト</b>（左上）：受けているクエストを確かめる（同時に5つまで）</li>
+          <li><b>ミニマップをタップ</b>：全体図（長押しで目印を置く）　<i class="ki" data-icon="online"></i><b>オンライン</b>（左上）：つながっている人の一覧と居場所</li>
+          <li><i class="ki" data-icon="chat"></i>：チャット（定型文から選んで話す）</li>
+          <li><i class="ki" data-icon="gesture"></i>：ジェスチャー（お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
+          <li><i class="ki" data-icon="pause"></i>（右上）：一時停止（ここで操作の一覧・設定を見たり、アバターを選び直したりできる）</li>
         </ul>
         <div class="keys pc-only" id="pc-keys" aria-label="PC の操作"></div>
       </details>
@@ -107,17 +108,17 @@
   <!-- タッチ操作（スマホ・タブレットのときだけ表示） -->
   <div id="stick" class="touch-only"><div id="knob"></div></div>
   <div id="t-buttons" class="touch-only">
-    <button id="t-info" aria-label="近くの生き物の詳細">ⓘ</button>
-    <button id="t-ride" class="hidden-soft" aria-label="牛に乗る／降りる">🐄</button>
-    <button id="t-jump" aria-label="ジャンプ">⤒</button>
-    <button id="t-view" aria-label="視点を切り替える">🎥</button>
-    <button id="t-auto" aria-label="自動で進む（押すたびに 歩く・走る・止まる）">▶</button>
-    <button id="t-whistle" aria-label="口笛で相棒を呼ぶ">🎵</button>
-    <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）">🦊</button>
-    <button id="t-run" aria-label="走りっぱなし">🏃</button>
-    <button id="t-tour" aria-label="自動遊覧飛行">🛫</button>
-    <button id="t-gesture" aria-label="ジェスチャー">🙂</button>
-    <button id="t-chat" aria-label="チャット">💬</button>
+    <button id="t-info" data-icon="info" aria-label="近くの生き物の詳細"></button>
+    <button id="t-ride" class="hidden-soft" data-icon="cow" aria-label="牛に乗る／降りる"></button>
+    <button id="t-jump" data-icon="jump" aria-label="ジャンプ"></button>
+    <button id="t-view" data-icon="view" aria-label="視点を切り替える"></button>
+    <button id="t-auto" aria-label="自動で進む（押すたびに 歩く・走る・止まる）" data-icon="play"></button>
+    <button id="t-whistle" data-icon="whistle" aria-label="口笛で相棒を呼ぶ"></button>
+    <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）" data-icon="call"></button>
+    <button id="t-run" data-icon="run" aria-label="走りっぱなし"></button>
+    <button id="t-tour" data-icon="tour" aria-label="自動遊覧飛行"></button>
+    <button id="t-gesture" data-icon="gesture" aria-label="ジェスチャー"></button>
+    <button id="t-chat" data-icon="chat" aria-label="チャット"></button>
   </div>
   <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
   <div id="gestures" hidden aria-label="ジェスチャーを選ぶ"></div>
@@ -125,16 +126,16 @@
   <div id="quest" hidden role="dialog" aria-label="クエスト"></div>
   <div id="journal" hidden role="dialog" aria-label="クエストの確認"></div>
   <div id="bigmap" hidden role="dialog" aria-label="全体図">
-    <div class="bm-head"><b>🗺 全体図</b>
+    <div class="bm-head"><b data-icon="map"> 全体図</b>
       <span class="bm-legend"><i class="me"></i>あなた <i class="npc"></i>クエストの人（！依頼 ？報告）<i class="peer"></i>オンラインの人 <i class="hint"></i>ヒントの場所 <i class="pin"></i>目印</span>
       <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
     <div class="bm-wrap">
       <canvas id="bigmap-cv"></canvas>
       <div class="bm-tools">
-        <button type="button" id="bm-in" title="拡大（＋キー）">＋</button>
-        <button type="button" id="bm-out" title="縮小（−キー）">−</button>
-        <button type="button" id="bm-me" title="自分の位置へ">📍</button>
-        <button type="button" id="bm-all" title="全体に戻す">⤢</button>
+        <button type="button" id="bm-in" title="拡大（＋キー）" data-icon="plus" aria-label="拡大"></button>
+        <button type="button" id="bm-out" title="縮小（−キー）" data-icon="minus" aria-label="縮小"></button>
+        <button type="button" id="bm-me" title="自分の位置へ" data-icon="target" aria-label="自分の位置へ"></button>
+        <button type="button" id="bm-all" title="全体に戻す" data-icon="fullscreen" aria-label="全体に戻す"></button>
       </div>
     </div>
     <p class="bm-help">ホイール・<kbd>＋</kbd><kbd>−</kbd> で拡大縮小、ドラッグで移動、右クリックで目印を置く　<kbd>N</kbd> / <kbd>Esc</kbd> で閉じる</p>
@@ -145,7 +146,7 @@
   <div id="hint"></div>
   <div id="ctrl-hint" hidden>Ctrl を押したまま目印をクリックすると詳細が出ます。Ctrl を放してクリックすると歩行に戻ります</div>
   <div id="toast" hidden></div>
-  <button id="t-pause" class="touch-only" aria-label="一時停止">⏸</button>
+  <button id="t-pause" class="touch-only" data-icon="pause" aria-label="一時停止・メニュー"></button>
   <canvas id="minimap" width="200" height="200"></canvas>
 
   <div id="detail" hidden>
@@ -161,14 +162,15 @@
   </div>
 
   <footer id="credits">
-    観察データ: <a href="https://www.inaturalist.org/projects/biodiversity-of-rakuno-gakuen-university-hokkaido-japan" target="_blank" rel="noopener">iNaturalist 酪農学園大学の生き物マップ</a>（写真の著作権は各撮影者）／
-    地図: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>／
-    標高: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>／
-    牧草地・畑などの区画: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>の空中写真を参考に作成
+    地図 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> ほか
+    <button type="button" id="credits-btn" data-icon="book"> 出典・ライセンス</button>
   </footer>
+  <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
-  <script type="module" src="main.js?v=202612020910"></script>
+  <script type="module" src="main.js?v=202612021113"></script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612020910"></script>
+  <script type="module" src="mobile-ui.js?v=202612021113"></script>
+  <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
+  <script type="module" src="licenses.js?v=202612021113"></script>
 </body>
 </html>

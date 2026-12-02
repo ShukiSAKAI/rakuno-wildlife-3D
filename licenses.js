@@ -1,0 +1,41 @@
+// 出典・ライセンスの一覧。下のバーの「出典・ライセンス」ボタンで開く。
+// 下のバーには全部が収まらないので、ここにまとめる。アイコンの一覧は icons.js から自動で作る。
+import { ICONS } from "./icons.js";
+
+const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
+const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY 4.0");
+
+const ITEMS = [
+  ["観察データ・写真", `${link("https://www.inaturalist.org/projects/biodiversity-of-rakuno-gakuen-university-hokkaido-japan", "iNaturalist 酪農学園大学の生き物マップ")}。写真の著作権は各撮影者にあります。CC ライセンスの付いた写真だけを表示し、撮影者とライセンスは生き物の詳細に出しています。`],
+  ["地図", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）`],
+  ["標高", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の標高タイル`],
+  ["牧草地・畑などの区画", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成`],
+  ["アイコン", `${link("https://www.streamlinehq.com/", "Streamline")}（${CC_BY}）。${link("https://iconify.design/", "Iconify")} から取り出し、色と大きさを変えて使っています。`],
+  ["動物・生き物の絵", `${link("https://icooon-mono.com/", "ICOOON MONO")}（© TopeconHeroes、${link("https://icooon-mono.com/license/", "利用規約")}）。小さな画像にして、色を変えて使っています（素材の再配布にならないよう、このページから元の素材は取り出せない形にしています）。`],
+  ["書体", `BIZ UDPゴシック（株式会社タイプバンク・株式会社モリサワ、${link("https://openfontlicense.org/", "SIL Open Font License 1.1")}）。${link("https://fonts.google.com/specimen/BIZ+UDPGothic", "Google Fonts")} から読み込み`],
+  ["3D の表示", `${link("https://threejs.org/", "three.js")}（MIT License）`],
+];
+
+// 出どころ（例: streamline-flex）→ シリーズの名前
+const SETS = {
+  "streamline": "Streamline", "streamline-flex": "Flex", "streamline-ultimate": "Ultimate",
+};
+
+const el = document.getElementById("licenses");
+const btn = document.getElementById("credits-btn");
+if (el && btn) {
+  const icons = Object.entries(ICONS).map(([name, [w, h, body, src]]) => {
+    const [set, id] = src.split(":");
+    return `<li title="${src}"><svg class="ic" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg><span>${id}<small>${SETS[set] || set}</small></span></li>`;
+  }).join("");
+  el.innerHTML = `<div class="li-head"><b>出典・ライセンス</b><button type="button" class="li-close" aria-label="閉じる">×</button></div>
+    <dl>${ITEMS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <h3>使っているアイコン（Streamline、${CC_BY}）</h3>
+    <ul class="li-icons">${icons}</ul>`;
+  const close = () => { el.hidden = true; };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); el.hidden = !el.hidden; });
+  el.querySelector(".li-close").addEventListener("click", close);
+  // 画面の操作（歩く・見回す）に、この画面でのクリックやスクロールが伝わらないようにする
+  for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) close(); });
+}

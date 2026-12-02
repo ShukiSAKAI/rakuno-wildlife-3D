@@ -10,6 +10,9 @@ import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 import { createQuests } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
+import { icon } from "./icons.js";
+// 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
+const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 
 // ---------------------------------------------------------------
 // 設定
@@ -640,7 +643,7 @@ scene.add(balls, poles);
 let visibleObs = [];
 // 写真モード: 近くの目印の上に写真を浮かべる。写真のある目印は玉を小さくし、重なる記録の間隔を広げる
 const PHOTO = { size: 1.7, range: 120, max: 48 }; // 写真の大きさ (m)、表示する距離 (m)、同時に出す枚数
-let photoMode = (() => { try { return localStorage.getItem("markerMode") === "photo"; } catch { return false; } })();
+let photoMode = (() => { try { return localStorage.getItem("markerMode") !== "ball"; } catch { return true; } })();
 const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.5 : 1.0);
 // 季節の絞り込み: 観察日の月で決める（日付のない記録は「すべて」のときだけ出す）
 const inSeason = (o) => env.settings.season === "all" || SEASONS[env.settings.season].months.includes(Number(o.date?.slice(5, 7)));
@@ -773,7 +776,7 @@ Object.entries(GROUPS).forEach(([key, [label, color]]) => {
 const photoBtn = document.createElement("button");
 photoBtn.className = "mode";
 photoBtn.title = "目印を写真で表示する（P キー）";
-photoBtn.textContent = "🖼 写真で表示";
+photoBtn.innerHTML = `${icon("photo")} 写真で表示`;
 photoBtn.classList.toggle("on", photoMode);
 photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
 filtersEl.prepend(photoBtn);
@@ -941,13 +944,13 @@ let bodyYaw = yawOf(), walkPhase = 0;
 
 // 乗れる動物。相棒（buddy）は 1〜4 キーか画面下のボタンで種類を選べ、口笛で呼べる
 const MOUNT_TYPES = {
-  cow: { name: "牛", short: "牛", icon: "🐄", make: () => makeCow(7), walk: 5, run: 14 },
-  horse: { name: "馬", short: "馬", icon: "🐴", make: makeHorse, walk: 7, run: 22 },
-  bear: { name: "ヒグマ", short: "ヒグマ", icon: "🐻", make: makeBear, walk: 5, run: 16 },
-  deer: { name: "エゾシカ", short: "シカ", icon: "🦌", make: makeDeer, walk: 6, run: 18 },
+  cow: { name: "牛", short: "牛", icon: icon("cow"), make: () => makeCow(7), walk: 5, run: 14 },
+  horse: { name: "馬", short: "馬", icon: icon("horse"), make: makeHorse, walk: 7, run: 22 },
+  bear: { name: "ヒグマ", short: "ヒグマ", icon: icon("bear"), make: makeBear, walk: 5, run: 16 },
+  deer: { name: "エゾシカ", short: "シカ", icon: icon("deer"), make: makeDeer, walk: 6, run: 18 },
   // ワシは乗ると空を飛ぶ（遊覧飛行）。walk は巡航、run は Shift を押したときの速さ
-  ojiro: { name: "オジロワシ", short: "オジロ", icon: "🦅", make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
-  oowashi: { name: "オオワシ", short: "オオワシ", icon: "🦅", make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
+  ojiro: { name: "オジロワシ", short: "オジロ", icon: icon("eagle"), make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
+  oowashi: { name: "オオワシ", short: "オオワシ", icon: icon("eagle"), make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
 };
 const FLY_MAX_ALT = 400; // 地面からの高さの上限 (m)
 const MOUNT_KEYS = Object.keys(MOUNT_TYPES);
@@ -1022,7 +1025,7 @@ function toggleRide() {
       player.y += 3; flySpeed = typeOf(c).walk;
       if (viewMode === 0 || viewMode === 1) { viewBeforeFlight = viewMode; viewMode = 2; }
       env.setWide(true);
-      showToast(`${nameOf(c)}で遊覧飛行！ ${TOUCH ? "スティック前で加速、⤒で上昇" : "W で加速、Space で上昇、C で下降"}`, 3500);
+      showToast(`${nameOf(c)}で遊覧飛行！ ${TOUCH ? "スティック前で加速、上矢印のボタンで上昇" : "W で加速、Space で上昇、C で下降"}`, 3500);
     }
   }
   vy = 0;
@@ -1139,9 +1142,9 @@ const clockEl = document.getElementById("clock");
 function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
-  const time = env.settings.time === "fixed" ? "" : `🕐 ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
+  const time = env.settings.time === "fixed" ? "" : `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
   const season = env.settings.season === "all" ? "" : `　${SEASONS[env.settings.season].name}の記録`;
-  clockEl.textContent = `${time}${w.icon} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`;
+  setHTML(clockEl, `${time}${w.icon} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`);
 }
 const ENV_OPTIONS = {
   season: Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])),
@@ -1330,12 +1333,12 @@ const quests = createQuests({
   ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed },
 });
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
-const AVOID_GROUPS = [["Insecta", "🐛 昆虫"], ["Arachnida", "🕷 クモ"], ["Reptilia", "🐍 ヘビ・トカゲ"], ["Amphibia", "🐸 カエル"], ["Mollusca", "🐌 カタツムリ・ナメクジ"], ["Fungi", "🍄 きのこ"]];
+const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
 let avoidGroups = (() => { try { return JSON.parse(localStorage.getItem("avoidGroups")) || []; } catch { return []; } })();
 const avoidRow = document.getElementById("avoid-groups");
 for (const [g, label] of AVOID_GROUPS) {
   const b = document.createElement("button");
-  b.type = "button"; b.textContent = label;
+  b.type = "button"; b.innerHTML = label;
   b.classList.toggle("on", avoidGroups.includes(g));
   b.onclick = (e) => {
     e.stopPropagation();
@@ -1374,6 +1377,7 @@ function interact() {
 // 中継サーバーのアドレス（server/ を Cloudflare にデプロイしたもの）。手元で試すときは ?relay=ws://localhost:8787/ws
 const RELAY_URL = new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws";
 const onlineEl = document.getElementById("online");
+let onlineCount = 0, onlineStatus = "off";
 onlineEl.addEventListener("click", (e) => { e.stopPropagation(); toggleOnlineList(); });
 const onlineChk = document.getElementById("online-on");
 const nameInput = document.getElementById("online-name");
@@ -1391,10 +1395,10 @@ const net = createNet({
   onDecline: (name) => showToast(`${name}さんは、今回は参加しないそうです`, 2400),
   onGroup: (ids) => groupChanged(ids),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
-  onCount: (n) => { onlineEl.textContent = n ? `🟢 オンライン ${n}人${net?.groupSize ? `（グループ ${net.groupSize + 1}人）` : ""} ▾` : ""; if (!n) onlineListEl.hidden = true; },
+  onCount: (n) => { onlineCount = n; renderOnlineBtn(); if (!n) onlineListEl.hidden = true; },
   onStatus: (st) => {
     onlineNote.textContent = { unavailable: "（準備中）", off: "", connecting: "つないでいます…", retrying: "つなぎ直しています…", online: "つながりました" }[st] || "";
-    if (st !== "online") onlineEl.textContent = st === "connecting" || st === "retrying" ? "🟡 オンライン（接続中）" : "";
+    onlineStatus = st; if (st !== "online") { onlineCount = 0; renderOnlineBtn(); }
   },
 });
 const savedOnline = (() => { try { return JSON.parse(localStorage.getItem("online")) || {}; } catch { return {}; } })();
@@ -1591,16 +1595,23 @@ function bigMapKey(e) {
   return false;
 }
 
+// オンラインのボタンの表示（人数・グループの人数・つないでいる最中）
+function renderOnlineBtn() {
+  const wait = !onlineCount && (onlineStatus === "connecting" || onlineStatus === "retrying");
+  onlineEl.classList.toggle("wait", wait);
+  onlineEl.innerHTML = onlineCount ? `${icon("online")} オンライン ${onlineCount}人${net?.groupSize ? `（グループ ${net.groupSize + 1}人）` : ""} ▾`
+    : wait ? `${icon("online")} オンライン（接続中）` : "";
+}
 // オンラインの人の一覧
 function renderOnlineList() {
   if (onlineListEl.hidden) return;
   const me = whereIs(player.x, player.z);
-  const rows = [`<li class="me">🙂 ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
+  const rows = [`<li class="me">${icon("me")} ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
   for (const [x, z, name, , id, mate] of net.positions()) {
     const w = whereIs(x, z);
     const btn = mate ? `<span class="ol-mate">グループ</span>`
       : performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`;
-    rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">🧑 ${escapeHtml(name)}${btn}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
+    rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
   }
   const leave = net.groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
   const help = net.groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
@@ -1721,7 +1732,7 @@ function groupChanged(ids) {
   else if (!n && lastGroupSize) showToast("グループを抜けました", 2000);
   else if (n !== lastGroupSize) showToast(`グループは ${n + 1}人になりました`, 2000);
   lastGroupSize = n;
-  if (onlineEl.textContent) onlineEl.textContent = onlineEl.textContent.replace(/（グループ \d+人）/, "").replace(" ▾", n ? `（グループ ${n + 1}人） ▾` : " ▾");
+  renderOnlineBtn();
   renderOnlineList();
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1820,11 +1831,11 @@ addEventListener("mousedown", (e) => { if (!TOUCH && e.button === 2 && isActive(
 addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
 addEventListener("blur", () => setSneak(false));
 let autoMove = 0;
-const AUTO_LABELS = ["▶", "🚶", "🏃"];
+const AUTO_LABELS = ["play", "walk", "run"];
 function cycleAutoMove() {
   autoMove = (autoMove + 1) % 3;
   const b = document.getElementById("t-auto");
-  if (b) { b.textContent = AUTO_LABELS[autoMove]; b.classList.toggle("on", autoMove > 0); }
+  if (b) { b.innerHTML = icon(AUTO_LABELS[autoMove]); b.classList.toggle("on", autoMove > 0); }
   showToast(["自動で進むのをやめました", "向いている方向へ歩き続けます（画面をなぞると曲がります）", "向いている方向へ走り続けます"][autoMove], 2200);
 }
 // ピンチ（2本指）でカメラの距離を変える。広げると寄る、狭めると引く。1人称で引くと3人称に、3人称で寄りきると1人称になる
@@ -2009,7 +2020,7 @@ function updateHud() {
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
   nearbyEl.innerHTML = nearestObs.length
-    ? `<h3>近くの生き物（${TOUCH ? "ⓘ" : "F"} で詳細）</h3><ol>${nearestObs
+    ? `<h3>近くの生き物（${TOUCH ? icon("info") : "F"} で詳細）</h3><ol>${nearestObs
         .map((e, i) => `<li class="${i ? "" : "first"}"><span style="color:${GROUPS[e.o.group][1]}">●</span> ${e.o.name} <small>${Math.round(e.d)}m</small></li>`)
         .join("")}</ol>`
     : "";
@@ -2017,7 +2028,7 @@ function updateHud() {
     .filter((f) => f.name && f.campus)
     .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
     .sort((a, c) => a.d - c.d)[0];
-  hereEl.textContent = b && b.d < 60 ? `📍 ${b.f.name} 付近` : "";
+  setHTML(hereEl, b && b.d < 60 ? `${icon("here")} ${escapeHtml(b.f.name)} 付近` : "");
 }
 
 // ---- 遊覧飛行 ----
@@ -2046,7 +2057,7 @@ function toggleTour() {
   if (tour) { tour = null; showToast("手動の飛行に戻ります"); return; }
   if (!riding || !typeOf(riding).fly) {
     if (riding || !nearestCow() || !typeOf(nearestCow()).fly) {
-      showToast(`ワシに乗ってから使えます（相棒をオジロワシかオオワシにして、${TOUCH ? "🎵 で呼び、🦅" : "Q で呼び、E"} で乗る）`, 4000);
+      showToast(`ワシに乗ってから使えます（相棒をオジロワシかオオワシにして、${TOUCH ? "音符のボタンで呼び、右下のボタン" : "Q で呼び、E"} で乗る）`, 4000);
       return;
     }
     toggleRide(); // そばにワシがいれば乗って飛び立つ
@@ -2055,7 +2066,7 @@ function toggleTour() {
   let best = 0;
   tourStops.forEach((f, i) => { if (Math.hypot(f.cx - player.x, f.cz - player.z) < Math.hypot(tourStops[best].cx - player.x, tourStops[best].cz - player.z)) best = i; });
   tour = { i: best, yaw: bodyYaw };
-  showToast(`自動遊覧飛行: 高度 ${TOUR_ALT}m で大学を巡ります（${TOUCH ? "🛫" : "T"} でやめる）`, 3500);
+  showToast(`自動遊覧飛行: 高度 ${TOUR_ALT}m で大学を巡ります（${TOUCH ? "飛行機のボタン" : "T"} でやめる）`, 3500);
 }
 
 function flyStep(dt) {
@@ -2327,10 +2338,10 @@ function tick() {
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
-    rideBtn.textContent = riding ? "⬇" : npc ? "🗨️" : near ? typeOf(near).icon : "🐄";
-    hintEl.textContent = npc ? `${TOUCH ? "🗨️" : "E"}：${npc.name}さんに話しかける` : riding
-      ? flying() && altitude() > 1 ? `${TOUCH ? "⬇" : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? "⬇" : "E"}：${nameOf(riding)}から降りる`
-      : near ? `${TOUCH ? typeOf(near).icon : "E"}：${nameOf(near)}に乗る` : "";
+    setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
+    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(npc.name)}さんに話しかける` : riding
+      ? flying() && altitude() > 1 ? `${TOUCH ? icon("land") : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? icon("land") : "E"}：${escapeHtml(nameOf(riding))}から降りる`
+      : near ? `${TOUCH ? typeOf(near).icon : "E"}：${escapeHtml(nameOf(near))}に乗る` : "");
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   drawMinimap(player.x, player.z, yaw);

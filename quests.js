@@ -3,6 +3,7 @@
 // 対象は、選んでいる季節に記録があり、プレイヤーが「苦手」に選んでいない分類の種から選ぶ。
 // 進み具合（見つけた種・受けているクエスト）は季節ごとにブラウザへ保存する（オンラインの他の人とは共有しない）。
 import * as THREE from "three";
+import { icon } from "./icons.js";
 
 const TALK_DIST = 3.5;     // 話しかけられる距離 (m)
 const OBSERVE_DIST = 8;    // 記録の目印をここまで近くで観察（詳細を開く）したら「見つけた」(m)
@@ -143,10 +144,10 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   let talking = null;
   // map: 地図のヒント（ミニマップの黄色い円）を使っているか
   const hints = (q, map) => [
-    q.where ? `📍 「${esc(q.where)}」のあたりで記録されているよ` : "📍 キャンパスのどこかで記録されているよ",
-    q.months.length ? `🗓 ${q.months.join("月・")}月の記録が多いよ` : "",
-    map ? "🗺 ミニマップの黄色い円のあたりを探してみて" : "",
-    `🔎 見つけたら、${OBSERVE_DIST}m 以内に近づいて目印を観察しよう（PC は F キーか Ctrl+クリック、スマホは ⓘ か目印をタップ）`,
+    q.where ? `${icon("here")} 「${esc(q.where)}」のあたりで記録されているよ` : `${icon("here")} キャンパスのどこかで記録されているよ`,
+    q.months.length ? `${icon("clock")} ${q.months.join("月・")}月の記録が多いよ` : "",
+    map ? `${icon("map")} ミニマップの黄色い円のあたりを探してみて` : "",
+    `${icon("search")} 見つけたら、${OBSERVE_DIST}m 以内に近づいて目印を観察しよう（PC は F キーか Ctrl+クリック、スマホは ${icon("info")} か目印をタップ）`,
   ].filter(Boolean).map((t) => `<li>${t}</li>`).join("");
   const targetCard = (q, map = false) => `<div class="q-target"><img src="${esc(q.sample.photo)}" alt="${esc(q.name)}の写真" />
       <div><b>${esc(q.name)}</b><i>${esc(q.sci || "")}</i><ul>${hints(q, map)}</ul>
@@ -177,7 +178,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     } else if (now === "active") {
       body = `<p>${esc(q.name)}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>${targetCard(q, s.hint)}`;
       buttons = [["探してくる", close],
-        ...(s.hint ? [] : [["🗺 ヒントをもらう", () => { useMapHint(n); open(n); }]]),
+        ...(s.hint ? [] : [[`${icon("map")} ヒントをもらう`, () => { useMapHint(n); open(n); }]]),
         ["やめる", () => { s.active = null; s.found = false; s.hint = false; persist(); close(); }]];
       ui.showBubble(n.mesh, "どうだった？");
     } else {
@@ -185,8 +186,8 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       const next = current(n);
       const total = doneCount();
       const rare = npcs.find((r) => r.def.unlockAfter === total);
-      body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">🏅 見つけた生き物：${total}種類</p>${next ? "<p>また頼みたいことができたら、声をかけるね。</p>" : `<p>${esc(d.done)}</p>`}`
-        + (rare ? `<p class="q-rare">✨ 「${esc(rare.where)}」のそばに、${esc(rare.def.name)}が現れたみたい…！</p>` : "");
+      body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">${icon("medal")} 見つけた生き物：${total}種類</p>${next ? "<p>また頼みたいことができたら、声をかけるね。</p>" : `<p>${esc(d.done)}</p>`}`
+        + (rare ? `<p class="q-rare">${icon("star")} 「${esc(rare.where)}」のそばに、${esc(rare.def.name)}が現れたみたい…！</p>` : "");
       buttons = [["どういたしまして", close]];
       ui.showBubble(n.mesh, "ありがとう！");
       n.mesh.userData.playGesture("joy");
@@ -209,9 +210,9 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     renderLog();
   }
   function renderLog() {
-    logEl.innerHTML = `<button type="button" id="journal-btn">📜 クエスト ${activeCount()}/${MAX_ACTIVE}<kbd>J</kbd></button>` + npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).map((n) => {
+    logEl.innerHTML = `<button type="button" id="journal-btn">${icon("quest")} クエスト ${activeCount()}/${MAX_ACTIVE}<kbd>J</kbd></button>` + npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).map((n) => {
       const q = current(n), found = state(n) === "found";
-      return `<div class="${found ? "found" : ""}">${found ? "✅" : "🔍"} ${esc(q.name)}${found ? `を見つけた！${esc(callName(n))}に報告しよう` : `を探す（${esc(callName(n))}）`}</div>`;
+      return `<div class="${found ? "found" : ""}">${found ? icon("check") : icon("search")} ${esc(q.name)}${found ? `を見つけた！${esc(callName(n))}に報告しよう` : `を探す（${esc(callName(n))}）`}</div>`;
     }).join("");
     logEl.querySelector("#journal-btn").onclick = (e) => { e.stopPropagation(); toggleJournal(); };
   }
@@ -222,18 +223,18 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     const waiting = npcs.filter((n) => unlocked(n) && state(n) === "none");
     const rare = npcs.filter((n) => n.def.unlockAfter && !unlocked(n));
     const total = doneCount();
-    journalEl.innerHTML = `<div class="j-head"><b>📜 クエスト</b><span>🏅 見つけた生き物 ${total}種類</span><button type="button" class="j-close" aria-label="閉じる">×</button></div>
+    journalEl.innerHTML = `<div class="j-head"><b>${icon("quest")} クエスト</b><span>${icon("medal")} 見つけた生き物 ${total}種類</span><button type="button" class="j-close" aria-label="閉じる">×</button></div>
       <h3>受けているクエスト（${mine.length}/${MAX_ACTIVE}）</h3>
       ${mine.length ? mine.map((n) => {
         const q = current(n), found = state(n) === "found";
         return `<div class="j-card ${found ? "found" : ""}"><img src="${esc(q.sample.photo)}" alt="" /><div>
-          <b>${found ? "✅" : "🔍"} ${esc(q.name)}</b><i>${esc(q.sci || "")}</i>
+          <b>${found ? icon("check") : icon("search")} ${esc(q.name)}</b><i>${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
-          ${found ? "" : `<ul>${hints(q, st(n).hint)}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">🗺 ヒント：地図に場所を出す</button>`}`}</div></div>`;
+          ${found ? "" : `<ul>${hints(q, st(n).hint)}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
       <h3>話しかけるとクエストをくれる人（${waiting.length}人）</h3>
       <ul class="j-npcs">${waiting.map((n) => `<li>${esc(n.def.face || "🙂")} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
-      ${rare.map((n) => `<p class="j-rare">✨ ひみつの人：クエストをあと${n.def.unlockAfter - total}こ報告すると、だれかが現れるかも…</p>`).join("")}
+      ${rare.map((n) => `<p class="j-rare">${icon("star")} ひみつの人：クエストをあと${n.def.unlockAfter - total}こ報告すると、だれかが現れるかも…</p>`).join("")}
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
     journalEl.querySelectorAll(".j-hint").forEach((b) => (b.onclick = (e) => {

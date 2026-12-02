@@ -104,6 +104,10 @@ python -m http.server 8000
 ## 出典・ライセンス
 
 - 観察データ・写真: iNaturalist（写真の著作権・ライセンスは各撮影者）
+- アイコン: Streamline（CC BY 4.0、https://www.streamlinehq.com/ ）。Iconify 経由で取り出し、icons.js にまとめています。使っているアイコンの一覧は、画面下の「出典・ライセンス」で見られます
+- 動物・生き物の絵: ICOOON MONO（© TopeconHeroes、https://icooon-mono.com/license/ ）。素材そのものの再配布は禁止されているため、元の SVG はリポジトリに入れていません（icon-src/ は .gitignore で除外）。公開しているのは、scripts/build-icooon.mjs で 64px の画像にして混ぜたファイル（assets/m.dat）だけです。作り直すときは、手元の icon-src/icooon/ に元の SVG を置いて node scripts/build-icooon.mjs を実行します
+- 書体: BIZ UDPゴシック（SIL Open Font License 1.1）
+- 3D の表示: three.js（MIT License）
 - 地図データ: © OpenStreetMap contributors（ODbL）
 - 標高: 国土地理院 標高タイル
 
