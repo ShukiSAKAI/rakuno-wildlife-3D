@@ -1,7 +1,7 @@
 // ミニマップ（右上の丸い地図）: 地図の画像の上に、生き物の記録・クエストの人・オンラインの人・目印・自分の向きを描く。
 // main.js から分けたもの。あとで作られるもの（クエスト・オンライン・目印）は関数で受け取る
 export function createMinimap(ctx) {
-  const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins } = ctx;
+  const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins, walkTarget, walkPath } = ctx;
   const [gx0, gz0, gx1, gz1] = ctx.bounds;
   const mg = mini.getContext("2d");
   const MINI_RANGE = 250; // ミニマップに映す半径 (m)
@@ -29,6 +29,17 @@ export function createMinimap(ctx) {
     mg.clearRect(0, 0, 200, 200);
     mg.save(); mg.beginPath(); mg.arc(100, 100, 98, 0, Math.PI * 2); mg.clip();
     mg.drawImage(miniBase, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
+    const path = walkPath();
+    if (path?.length) {
+      mg.beginPath();
+      path.forEach((point, i) => {
+        const a = 100 + (point.x - x) / MINI_RANGE * 100, b = 100 + (point.z - z) / MINI_RANGE * 100;
+        if (i === 0) mg.moveTo(a, b);
+        else mg.lineTo(a, b);
+      });
+      mg.strokeStyle = "#fff"; mg.lineWidth = 5; mg.stroke();
+      mg.strokeStyle = "#7743ba"; mg.lineWidth = 2.5; mg.stroke();
+    }
     mg.restore();
     // クエストで探している生き物のあたり（黄色い円）と NPC
     for (const t of quests().targets()) {
@@ -73,6 +84,13 @@ export function createMinimap(ctx) {
       const d = Math.hypot(a, b);
       if (d > 88) { a *= 88 / d; b *= 88 / d; }
       drawPinMark(mg, 100 + a, 100 + b, p.color, 0.8, "");
+    }
+    const stop = walkTarget();
+    if (stop) {
+      const dx = (stop.x - x) / MINI_RANGE * 100, dz = (stop.z - z) / MINI_RANGE * 100;
+      const scale = 1 / Math.max(1, Math.hypot(dx, dz) / 81);
+      // 散歩コースの旗を共有の目印より手前に描き、地図の外でも方向が分かるようにする。
+      drawPinMark(mg, 100 + dx * scale, 100 + dz * scale, "#a779e7", 1.1, "");
     }
     mg.save(); mg.translate(100, 100); mg.rotate(-yaw);
     mg.fillStyle = "#d33"; mg.beginPath(); mg.moveTo(0, -9); mg.lineTo(6, 6); mg.lineTo(0, 3); mg.lineTo(-6, 6); mg.closePath(); mg.fill();

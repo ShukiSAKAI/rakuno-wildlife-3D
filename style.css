@@ -46,6 +46,19 @@ canvas#scene { display: block; }
 #loading { font-size: 12px; color: #777; margin: 8px 0 0; text-align: center; }
 
 #hud { position: fixed; top: 12px; left: 12px; z-index: 5; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+#walk-course { font: inherit; max-width: 100%; }
+#walk-course, label[for="walk-course"] { align-self: center; }
+label[for="walk-course"] { margin: 0 4px 0 0; }
+#walk-auto-label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+#walk-guide {
+  align-self: flex-start; max-width: min(300px, calc(100vw - 144px)); padding: 6px 10px;
+  border-left: 4px solid #a779e7; border-radius: 6px; background: #fff; color: #253829;
+  font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; white-space: normal;
+}
+#walk-guide-intro { margin: 0 0 4px; }
+body.touch #walk-guide { max-width: min(300px, calc(100vw - 136px - env(safe-area-inset-right))); }
+body.touch.walk-auto-active #stick,
+body.touch.walk-auto-active #t-buttons { visibility: hidden; }
 #filters { display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; pointer-events: auto; }
 #filters button { border: 0; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; background: rgba(255,255,255,.9); display: flex; align-items: center; gap: 5px; }
 #filters button.off { opacity: .4; }

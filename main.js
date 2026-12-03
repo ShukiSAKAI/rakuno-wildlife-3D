@@ -695,6 +695,8 @@ const allObs = markers.all, hiddenCount = markers.hiddenCount, rebuildMarkers = 
 const minimap = createMinimap({
   canvas: document.getElementById("minimap"), drawMapCanvas, campusPolys, GROUPS, bounds: [gx0, gz0, gx1, gz1],
   visible: () => markers.visible, quests: () => quests, net: () => net, pins: () => allPins(),
+  walkTarget: () => walkStop(),
+  walkPath: () => currentWalkCourse()?.path,
 });
 
 // ---------------------------------------------------------------
@@ -758,7 +760,7 @@ playBtn.onclick = () => {
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
   else controls.lock();
   // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
-  if (!tutorial.seen && !tutorial.running) tutorial.start();
+  if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running) tutorial.start();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
 controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree && !uiFree) pause(); });
@@ -889,6 +891,7 @@ const feetY = () => player.y - eyeH();
 const altitude = () => feetY() - groundAt(player.x, player.z, feetY());
 // target: 乗る動物（タップしたとき）。force: 空中でもすぐ降りる（はじめの場所に戻るとき）
 function toggleRide(target = null, force = false) {
+  if (autoWalk && !force) return;
   // 空中で降りようとしたら、まず着陸する
   if (!force && flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
   if (riding) {
@@ -1589,6 +1592,7 @@ function jump() {
 function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
 const viewBtn = document.getElementById("t-view");
 function setView(m) {
+  if (autoWalk) return;
   viewMode = m;
   gestureViewBack = null;
   if (m !== 3) lastGroundView = m;
@@ -1617,7 +1621,7 @@ const quick = createQuickWheel({
 document.addEventListener("mousemove", (e) => { if (quick.open) quick.move(e.movementX, e.movementY); });
 addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
-  if (playBtn.disabled) return;
+  if (playBtn.disabled || autoWalk) return;
   if (e.target.closest?.("input, textarea, select")) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
@@ -1667,7 +1671,7 @@ addEventListener("keyup", (e) => {
 // マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
 let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
-  if (!isActive() || isBird() || e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp")) return;
+  if (autoWalk || !isActive() || isBird() || e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp")) return;
   const now = performance.now();
   if (now - wheelSwitchAt < 300) return; // 切り替えた直後は、続けて切り替わらないように少し待つ
   if (viewMode === 0) {
@@ -1723,6 +1727,7 @@ const cycleAutoMove = () => setAutoMove((autoMove + 1) % 3);
 // ---- はじめの場所（白樺並木の前）に戻る ----
 let homeCount = 0; // はじめの場所に戻った回数（チュートリアルで使う）
 function goHome() {
+  if (autoWalk) return;
   homeCount++;
   if (tour) toggleTour();
   if (riding) toggleRide(null, true);
@@ -1793,6 +1798,7 @@ if (TOUCH) {
 
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (e) => {
+    if (autoWalk) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     capture(canvas, e.pointerId);
     // 2本目の指が触れたら、見回すのをやめてピンチにする
@@ -1854,6 +1860,7 @@ let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 addEventListener("keydown", (e) => {
+  if (autoWalk) return;
   if ((e.code === "ControlLeft" || e.code === "ControlRight") && controls.isLocked) {
     ctrlFree = true; ctrlHint.hidden = false;
     controls.unlock();
@@ -1879,6 +1886,7 @@ addEventListener("mousedown", (e) => {
 const proj = new THREE.Vector3();
 const INVITE_NEAR = 15; // 他の人を誘える距離 (m)
 function pickAt(px, py) {
+  if (autoWalk) return false;
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
   // 人（クエストをくれる NPC）に当たったら、目印より先に話しかける
@@ -1996,6 +2004,206 @@ function updateHud() {
   setHTML(hereEl, b && b.d < 60 ? `${icon("here")} ${escapeHtml(b.f.name)} 付近` : "");
 }
 
+// 白樺並木の道の中心を使い、国道に出る手前を終点にする。
+const [avenueRoadsideX, avenueRoadsideZ] = toXZ(...AVENUE[1]);
+const avenueStops = [
+  [1, "本館側の並木入口", "並木の奥を見渡してみましょう。"],
+  [0.5, "白樺並木の中ほど", "白樺の幹や、道の両側の草木を見比べてみましょう。"],
+  [0.05, "国道側の並木入口"],
+].map(([fraction, name, note]) => ({
+  x: avenueRoadsideX + (avE[0] - avenueRoadsideX) * fraction,
+  z: avenueRoadsideZ + (avE[1] - avenueRoadsideZ) * fraction,
+  name, note,
+}));
+// 地図に描かれた折れ線を道のデータに合わせ、名前のある地点だけを到達判定に使う。
+function mappedWalkCourse(name, points) {
+  const path = points.map(([lon, lat, name]) => {
+    const [x, z] = toXZ(lon, lat);
+    return { x, z, name };
+  });
+  return { name, path, stops: path.filter((point) => point.name) };
+}
+const walkCourses = {
+  birches: { name: "白樺並木コース", path: avenueStops, stops: avenueStops },
+  campus: mappedWalkCourse("学内の小径", [
+    [141.506530, 43.072586, "案内所そば"],
+    [141.507710, 43.073405, "学内道路の分かれ道"],
+    [141.508230, 43.073069, "小径の曲がり角"],
+    [141.508550, 43.073273],
+    [141.508710, 43.073390, "広場沿いの小径"],
+    [141.508810, 43.073405],
+    [141.508890, 43.073346],
+    [141.509390, 43.072893, "建物沿いの通り"],
+    [141.509710, 43.073098],
+    [141.510190, 43.073376],
+    [141.510290, 43.073434, "学内の小径のゴール"],
+  ]),
+  forest: mappedWalkCourse("森の散策路", [
+    [141.510930, 43.072352, "森の入口"],
+    [141.511050, 43.072294],
+    [141.511330, 43.072294],
+    [141.511690, 43.072162],
+    [141.511970, 43.072118, "森の南側の小径"],
+    [141.512250, 43.072133],
+    [141.512610, 43.072191],
+    [141.512810, 43.072104],
+    [141.512990, 43.071957],
+    [141.513210, 43.071855],
+    [141.513350, 43.071753, "森の奥の曲がり角"],
+    [141.513530, 43.071899],
+    [141.513670, 43.071870],
+    [141.513830, 43.071899],
+    [141.513970, 43.071782],
+    [141.514070, 43.071811, "森の東側の小径"],
+    [141.514090, 43.071870],
+    [141.513930, 43.072089],
+    [141.513930, 43.072352],
+    [141.513910, 43.072469],
+    [141.513710, 43.072732, "グラウンド脇の道"],
+    [141.513590, 43.072762],
+    [141.513290, 43.072864],
+    [141.513010, 43.072922],
+    [141.512510, 43.073171],
+    [141.512130, 43.073390, "森の北側の曲がり角"],
+    [141.512070, 43.073405],
+    [141.511610, 43.073332],
+    [141.511550, 43.073215],
+    [141.511470, 43.072893, "入口へ下る道"],
+    [141.511250, 43.072571],
+    [141.511110, 43.072469],
+    [141.510930, 43.072352, "森の入口に戻る"],
+  ]),
+};
+const walkCourseChoice = document.getElementById("walk-course");
+const walkAutoChoice = document.getElementById("walk-auto");
+const walkGuide = document.getElementById("walk-guide");
+const walkGuideIntro = document.getElementById("walk-guide-intro");
+const walkGuideStop = document.getElementById("walk-guide-stop");
+const walkGuideDistance = document.getElementById("walk-guide-distance");
+let walkIndex = 0;
+let autoWalk = null;
+const currentWalkCourse = () => walkCourses[walkCourseChoice.value];
+const walkStop = () => currentWalkCourse()?.stops[walkIndex];
+const walkBeam = new THREE.Group();
+// 霧の中や離れた場所からも見えるように、細い芯と半透明の外側を重ねる。
+for (const [radius, color, opacity] of [[0.65, "#f4deff", 0.86], [2.4, "#a779ff", 0.32]]) {
+  const column = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.72, radius, 90, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, toneMapped: false }),
+  );
+  column.position.y = 45;
+  walkBeam.add(column);
+}
+walkBeam.visible = false;
+scene.add(walkBeam);
+
+function stopAutoWalk() {
+  autoWalk = null;
+  document.body.classList.remove("walk-auto-active");
+}
+walkCourseChoice.addEventListener("change", () => {
+  stopAutoWalk();
+  walkIndex = 0;
+  walkAutoChoice.disabled = !currentWalkCourse();
+  if (walkAutoChoice.disabled) walkAutoChoice.checked = false;
+});
+walkAutoChoice.addEventListener("change", () => {
+  if (!walkAutoChoice.checked) stopAutoWalk();
+});
+
+function reachWalkStop(course) {
+  const reached = course.stops[walkIndex++];
+  const next = walkStop();
+  showToast(next ? (reached.note || `${reached.name}に到着しました。`) : `${course.name}を巡り終えました。`, 4200);
+  if (!next) {
+    walkCourseChoice.value = "";
+    walkAutoChoice.checked = false;
+    walkAutoChoice.disabled = true;
+    walkIndex = 0;
+    stopAutoWalk();
+  }
+}
+
+function updateWalkCourse() {
+  const course = currentWalkCourse();
+  let stop = walkStop();
+  if (stop && !walkAutoChoice.checked && startEl.classList.contains("hidden") &&
+      Math.hypot(player.x - stop.x, player.z - stop.z) <= 10 &&
+      Math.abs(feetY() - heightAt(player.x, player.z)) < 3) {
+    reachWalkStop(course);
+    stop = walkStop();
+  }
+  walkGuide.hidden = !stop;
+  walkBeam.visible = !!stop;
+  if (!stop) return;
+  walkBeam.position.set(stop.x, heightAt(stop.x, stop.z), stop.z);
+  walkGuideIntro.hidden = walkIndex !== 0 || walkAutoChoice.checked;
+  const label = `${autoWalk ? "自動散歩" : "紫の旗"} ${walkIndex + 1}/${course.stops.length} · ${stop.name}`;
+  if (walkGuideStop.textContent !== label) walkGuideStop.textContent = label;
+  const distance = `${Math.round(Math.hypot(player.x - stop.x, player.z - stop.z))} m`;
+  if (walkGuideDistance.textContent !== distance) walkGuideDistance.textContent = distance;
+}
+
+const autoWalkLook = new THREE.Euler(-0.18, 0, 0, "YXZ");
+function autoWalkStep(dt) {
+  const course = currentWalkCourse();
+  if (!autoWalk) {
+    if (riding) toggleRide(null, true);
+    setAutoMove(0, false);
+    setSneak(false);
+    const [start, next] = course.path;
+    player.set(start.x, heightAt(start.x, start.z) + EYE, start.z);
+    trail.length = 0;
+    recordTrail();
+    vy = 0;
+    viewMode = lastGroundView = 1;
+    zoom = innerWidth < innerHeight ? 1.35 : 1.15;
+    gestureViewBack = null;
+    const yaw = Math.atan2(start.x - next.x, start.z - next.z);
+    autoWalk = { pointIndex: 1, wait: 1, yaw, cameraY: player.y };
+    autoWalkLook.y = bodyYaw = yaw;
+    head.quaternion.setFromEuler(autoWalkLook);
+    document.body.classList.add("walk-auto-active");
+    walkIndex = 0;
+    reachWalkStop(course);
+    return 0;
+  }
+  const state = autoWalk;
+  const target = course.path[state.pointIndex];
+  const dx = target.x - player.x, dz = target.z - player.z;
+  const distance = Math.hypot(dx, dz);
+  const desiredYaw = Math.atan2(-dx, -dz);
+  const turn = desiredYaw - state.yaw;
+  state.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-3 * dt));
+  autoWalkLook.y = bodyYaw = state.yaw;
+  head.quaternion.setFromEuler(autoWalkLook);
+  state.cameraY += (player.y - state.cameraY) * (1 - Math.exp(-7 * dt));
+  if (state.wait > 0) {
+    state.wait -= dt;
+    return 0;
+  }
+  const moved = Math.min(distance, WALK * dt);
+  if (distance > 0) {
+    const x = player.x + dx * moved / distance, z = player.z + dz * moved / distance;
+    const ground = heightAt(x, z);
+    if (blockedAt(x, z, ground)) {
+      walkAutoChoice.checked = false;
+      stopAutoWalk();
+      showToast("通れない場所で自動散歩を止めました。次の旗まで手動で進めます。", 4200);
+      return 0;
+    }
+    player.set(x, ground + EYE, z);
+  }
+  if (distance <= moved) {
+    state.pointIndex++;
+    if (target === walkStop()) {
+      state.wait = 1.4;
+      reachWalkStop(course);
+    }
+  }
+  return moved;
+}
+
 // ---- 遊覧飛行 ----
 // 見ている方向（上下も含む）へ進む。前に倒すと加速、後ろで減速、左右で旋回。上昇は Space/⤒、下降は C
 let flapping = false, flyPitch = 0, flyBank = 0;
@@ -2020,6 +2228,7 @@ let lastLook = -10;  // 最後に自分で見回した時刻（しばらく見�
 controls.addEventListener("change", () => (lastLook = elapsed));
 // 遊覧飛行のボタン（T キー）: 飛んでいれば手動に戻す。飛んでいなければ、行き先を選ぶ一覧を出す
 function toggleTour() {
+  if (autoWalk) return;
   if (tour) { tour = null; showToast("手動の飛行に戻ります"); return; }
   toggleTourMenu();
 }
@@ -2248,10 +2457,13 @@ function checkLegend() {
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
-  const yaw = yawOf();
   let moved = 0;
-  if (isActive() && flying()) moved = flyStep(dt);
+  const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
+  if (walkingAutomatically) {
+    if (startEl.classList.contains("hidden") && isActive()) moved = autoWalkStep(dt);
+  } else if (isActive() && flying()) moved = flyStep(dt);
   else if (isActive()) {
+    const yaw = yawOf();
     const [walk, run] = riding ? [typeOf(riding).walk, typeOf(riding).run] : [WALK, RUN];
     const running = runLock || keys.ShiftLeft || keys.ShiftRight;
     let speed = running ? run : walk;
@@ -2291,6 +2503,7 @@ function tick() {
     vy -= 14 * dt; player.y += vy * dt;
     if (player.y < ground) { player.y = ground; vy = 0; }
   }
+  const yaw = yawOf();
 
   // アバターと牛の位置・動き
   const footY = player.y - eyeH();
@@ -2393,6 +2606,7 @@ function tick() {
     // 3人称・引き: 頭の後ろ上から、顔の向きと同じ方向を見る
     const v = VIEWS[viewMode];
     camTarget.set(player.x, footY + (riding ? riding.mesh.userData.saddleY + 0.9 : 1.5), player.z);
+    if (autoWalk) camTarget.y = autoWalk.cameraY - EYE + 1.5;
     camDir.set(0, 0, -1).applyQuaternion(head.quaternion);
     if (flying()) {
       // 飛んでいるときは、機首を上げてもカメラがワシの下に回り込まないよう、いつも少し上から見下ろす。
@@ -2419,7 +2633,7 @@ function tick() {
   const now = performance.now();
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
-    updateHud(); updatePhotos(); placeChatLog(); lastHud = now;
+    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); lastHud = now;
     // 季節の早回し: 早回しの日付が変わったら、次の季節へ
     if (seasonPref === "cycle" && cycleSeason() !== env.settings.season) {
       env.apply({ season: cycleSeason() });

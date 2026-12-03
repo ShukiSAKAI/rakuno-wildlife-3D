@@ -18,34 +18,34 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612031352" />
+  <link rel="stylesheet" href="style.css?v=202612031434" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612031352",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612031352",
-      "./sounds.js": "./sounds.js?v=202612031352",
-      "./bgm.js": "./bgm.js?v=202612031352",
-      "./environment.js": "./environment.js?v=202612031352",
-      "./vegetation.js": "./vegetation.js?v=202612031352",
-      "./device.js": "./device.js?v=202612031352",
-      "./net.js": "./net.js?v=202612031352",
-      "./chat.js": "./chat.js?v=202612031352",
-      "./quests.js": "./quests.js?v=202612031352",
-      "./icons.js": "./icons.js?v=202612031352",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612031352",
-      "./markers.js": "./markers.js?v=202612031352",
-      "./minimap.js": "./minimap.js?v=202612031352",
-      "./social.js": "./social.js?v=202612031352",
-      "./keyhelp.js": "./keyhelp.js?v=202612031352",
-      "./quickwheel.js": "./quickwheel.js?v=202612031352",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612031352",
-      "./devmode.js": "./devmode.js?v=202612031352",
-      "./tutorial.js": "./tutorial.js?v=202612031352",
-      "./gestures.js": "./gestures.js?v=202612031352",
-      "./wildlife.js": "./wildlife.js?v=202612031352",
-      "./race.js": "./race.js?v=202612031352"
+      "./models.js": "./models.js?v=202612031434",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612031434",
+      "./sounds.js": "./sounds.js?v=202612031434",
+      "./bgm.js": "./bgm.js?v=202612031434",
+      "./environment.js": "./environment.js?v=202612031434",
+      "./vegetation.js": "./vegetation.js?v=202612031434",
+      "./device.js": "./device.js?v=202612031434",
+      "./net.js": "./net.js?v=202612031434",
+      "./chat.js": "./chat.js?v=202612031434",
+      "./quests.js": "./quests.js?v=202612031434",
+      "./icons.js": "./icons.js?v=202612031434",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612031434",
+      "./markers.js": "./markers.js?v=202612031434",
+      "./minimap.js": "./minimap.js?v=202612031434",
+      "./social.js": "./social.js?v=202612031434",
+      "./keyhelp.js": "./keyhelp.js?v=202612031434",
+      "./quickwheel.js": "./quickwheel.js?v=202612031434",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612031434",
+      "./devmode.js": "./devmode.js?v=202612031434",
+      "./tutorial.js": "./tutorial.js?v=202612031434",
+      "./gestures.js": "./gestures.js?v=202612031434",
+      "./wildlife.js": "./wildlife.js?v=202612031434",
+      "./race.js": "./race.js?v=202612031434"
     } }
   </script>
 </head>
@@ -73,6 +73,16 @@
       </div>
       <h2 class="pick-title">操作の方法</h2>
       <div class="env-row" id="input-mode"><button type="button" data-mode="pc">キーボードとマウス</button><button type="button" data-mode="touch">タッチ（指で操作）</button></div>
+      <div class="env-row">
+        <label class="pick-title" for="walk-course">散歩コース</label>
+        <select id="walk-course">
+          <option value="">自由に散歩する</option>
+          <option value="birches">白樺並木コース（3か所）</option>
+          <option value="campus">学内の小径</option>
+          <option value="forest">森の散策路</option>
+        </select>
+        <label id="walk-auto-label"><input type="checkbox" id="walk-auto" disabled /> 自動で巡る（入口から開始）</label>
+      </div>
       <button id="play" disabled>散歩をはじめる</button>
       <p id="loading"></p>
       <button type="button" id="tut-again" class="link-btn" disabled>操作の練習（チュートリアル）をもう一度</button>
@@ -132,6 +142,11 @@
   </div>
 
   <div id="hud">
+    <div id="walk-guide" hidden>
+      <p id="walk-guide-intro">旗印の立つスタート地点に向かいましょう</p>
+      <strong id="walk-guide-stop" role="status"></strong>
+      <span id="walk-guide-distance"></span>
+    </div>
     <div id="filters"></div>
     <div id="nearby"></div>
     <div id="here"></div>
@@ -230,10 +245,10 @@
   </footer>
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
-  <script type="module" src="main.js?v=202612031352"></script>
+  <script type="module" src="main.js?v=202612031434"></script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612031352"></script>
+  <script type="module" src="mobile-ui.js?v=202612031434"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612031352"></script>
+  <script type="module" src="licenses.js?v=202612031434"></script>
 </body>
 </html>
