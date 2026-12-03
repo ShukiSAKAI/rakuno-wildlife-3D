@@ -2,6 +2,29 @@
 html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; background: #b9d7ea; color: #1d2a22; }
 canvas#scene { display: block; }
 
+#startup {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  padding: 24px; background: #223b2c; color: #fbfaf5; text-align: center;
+}
+#startup[hidden] { display: none; }
+.startup-content { width: min(100%, 360px); display: grid; justify-items: center; gap: 24px; }
+#startup-title { margin: 0; font-size: clamp(26px, 7vw, 44px); line-height: 1.32; }
+#startup-progress {
+  appearance: none; width: 100%; height: 8px; border: 0; border-radius: 8px;
+  overflow: hidden; background: #536b5b; color: #c7dfa2;
+}
+#startup-progress::-webkit-progress-bar { background: #536b5b; }
+#startup-progress::-webkit-progress-value { background: #c7dfa2; transition: width .2s ease-out; }
+#startup-progress::-moz-progress-bar { background: #c7dfa2; }
+#startup-next {
+  min-width: 9em; padding: 12px 24px; border: 0; border-radius: 6px;
+  background: #c7dfa2; color: #223b2c; font: inherit; font-weight: 700; cursor: pointer;
+}
+#startup-next:hover { background: #d9ebbc; }
+@media (prefers-reduced-motion: reduce) {
+  #startup-progress::-webkit-progress-value { transition: none; }
+}
+
 #start { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(20, 40, 30, .45); z-index: 20; }
 #start.hidden { display: none; }
 .card { max-height: calc(100vh - 24px); overflow-y: auto; background: #fbfaf5; border-radius: 14px; padding: 28px 32px; max-width: 440px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
@@ -604,6 +627,8 @@ body.touch button, body.touch #minimap { touch-action: manipulation; }
 .ic { width: 1.2em; height: 1.2em; vertical-align: -0.25em; flex: none; pointer-events: none; }
 /* ICOOON MONO の絵: 文字の色で塗り、形は icons.js が作る型（マスク）で切り抜く */
 .ic-m { display: inline-block; background: currentColor; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+.mono-icons-unavailable .ic-m { background: none; text-align: center; }
+.mono-icons-unavailable .ic-m::before { content: "◇"; }
 #t-buttons button .ic, #t-pause .ic, #t-more-menu button .ic, #pick-toggle .ic, #picker button .ic { display: block; margin: auto; width: 26px; height: 26px; }
 #t-pause .ic { width: 24px; height: 24px; }
 #picker button .ic { width: 30px; height: 30px; }

@@ -108,12 +108,16 @@ export function createMarkers(ctx) {
     tex.userData.loaded = false;
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => {
+    tex.userData.ready = new Promise((resolve) => {
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+    }).then((ok) => {
+      if (!ok) return;
       const s = Math.min(img.width, img.height); // 中央を正方形に切り抜く
       g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 14, 14, 228, 228);
       tex.needsUpdate = true; tex.userData.loaded = true;
       for (const sp of activePhotos.values()) if (sp.userData.obs.id === o.id) sp.material.map = tex;
-    };
+    });
     img.src = o.photo;
     photoTex.set(o.id, tex);
     // 古いものから捨てる（いま浮かべている写真は残す）
@@ -200,5 +204,6 @@ export function createMarkers(ctx) {
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
+    initialPhotosReady: () => Promise.all([...activePhotos.keys()].map((id) => photoTex.get(id).userData.ready)),
   };
 }

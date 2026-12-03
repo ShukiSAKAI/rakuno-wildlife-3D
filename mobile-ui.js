@@ -116,6 +116,7 @@ if (TOUCH && !STANDALONE && card && play) {
   if (CAN_FULLSCREEN) {
     const fs = button("fs-start", `${icon("fullscreen")} 全画面で遊ぶ`, "全画面で遊ぶ");
     fs.className = "fs-start";
+    fs.disabled = play.disabled;
     fs.onclick = () => { toggleFullscreen(); play.click(); };
     play.after(fs);
   } else if (IOS) {

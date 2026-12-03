@@ -14,7 +14,7 @@ import { createQuests, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
-import { icon } from "./icons.js";
+import { icon, iconsReady } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
 import { createMinimap } from "./minimap.js";
@@ -79,6 +79,10 @@ const hints = await fetch(withV("data/landcover.json")).then((r) => (r.ok ? r.js
 const land = { polys: classifyFields(osm.fields, hints.polys) };
 // 生き物クエストの設定（NPC と、クエストに出す生き物）
 const questConfig = await fetch(withV("data/quests.json")).then((r) => (r.ok ? r.json() : { npcs: [] })).catch(() => ({ npcs: [] }));
+const startupProgress = document.getElementById("startup-progress");
+startupProgress.value = 1;
+// シーンの組み立てでメインスレッドを使う前に、データ読み込み完了を画面に反映する。
+await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 // OSM の階数から出した高さ（1階 3.5m）が実物と合わない建物は、ここで直す (m)
 const HEIGHT_OVERRIDES = { 中央館: 39 };
 for (const b of osm.buildings) if (HEIGHT_OVERRIDES[b.name] && !b.part) b.height = HEIGHT_OVERRIDES[b.name];
@@ -760,7 +764,7 @@ controls.addEventListener("lock", () => startEl.classList.add("hidden"));
 controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree && !uiFree) pause(); });
 // マウスの固定に戻せなかったとき（Esc の直後など）は、一時停止の画面を出してクリックで再開できるようにする
 document.addEventListener("pointerlockerror", () => { if (!TOUCH && !uiFree && !ctrlFree) pause(); });
-const isActive = () => controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree;
+const isActive = () => !playBtn.disabled && (controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree);
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
 const named = buildingFootprints.filter((f) => f.name && f.campus);
@@ -1613,6 +1617,7 @@ const quick = createQuickWheel({
 document.addEventListener("mousemove", (e) => { if (quick.open) quick.move(e.movementX, e.movementY); });
 addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
+  if (playBtn.disabled) return;
   if (e.target.closest?.("input, textarea, select")) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
@@ -2452,6 +2457,7 @@ function tick() {
   veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   renderer.render(scene, camera);
+  checkStartupFrame();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
 }
@@ -2473,8 +2479,6 @@ if (new URLSearchParams(location.search).has("debug"))
   };
 
 rebuildMarkers();
-document.getElementById("loading").textContent =
-  `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
 // 操作の練習（チュートリアル）
 // ---- 下の緑の案内（「〇〇に乗る」「降りる」「話しかける」）: タップすると、そのとおりにする ----
 // 緑の案内: 動いている間は文が変わる（高さなど）ので、押した瞬間に反応させる
@@ -2528,6 +2532,7 @@ if (DEV) {
   document.querySelector("#start .card .dev-badge")?.after(box);
   box.querySelector("#dev-wild-go").onclick = (e) => {
     e.stopPropagation();
+    if (playBtn.disabled) return;
     const kind = box.querySelector("#dev-wild").value;
     const f = flatFwd(yawOf());
     const c = wildlife.summon(kind, player.x + f.x * 4, player.z + f.z * 4);
@@ -2552,6 +2557,55 @@ const tutorial = createTutorial({
   tourMenuOpen: () => !document.getElementById("tour-menu").hidden || !!tour,
   homes: () => homeCount,
 });
-document.getElementById("tut-again").onclick = () => { playBtn.click(); tutorial.start(); };
-playBtn.disabled = false;
-tick();
+const tutorialAgain = document.getElementById("tut-again");
+tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(); };
+const loadingEl = document.getElementById("loading");
+const startupEl = document.getElementById("startup");
+const startupNext = document.getElementById("startup-next");
+startupNext.onclick = () => {
+  startupEl.hidden = true;
+  startEl.inert = false;
+  playBtn.disabled = tutorialAgain.disabled = false;
+  const fullscreenStart = document.getElementById("fs-start");
+  if (fullscreenStart) fullscreenStart.disabled = false;
+  playBtn.focus({ preventScroll: true });
+};
+
+let startupFrame = 0, startupSince = 0, stableFrames = 0;
+let reducedStartupResolution = false;
+function checkStartupFrame() {
+  if (startupProgress.value === startupProgress.max) return;
+  const now = performance.now();
+  if (!startupSince) startupSince = now;
+  stableFrames = startupFrame && now - startupFrame <= 50 ? stableFrames + 1 : 0;
+  startupFrame = now;
+  // 複数フレームを実際に描き、初回のシェーダーやテクスチャの準備が落ち着くまで待つ。
+  if (stableFrames < 8) {
+    if (now - startupSince < 2000) return;
+    // 高解像度の画面で描画が重いときは、開始前に一度だけ描画解像度を下げて試す。
+    if (!reducedStartupResolution && renderer.getPixelRatio() > 1) {
+      renderer.setPixelRatio(1);
+      reducedStartupResolution = true;
+      startupSince = now;
+      return;
+    }
+  }
+  loadingEl.textContent =
+    `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
+  startupProgress.value = startupProgress.max;
+  startupNext.hidden = false;
+}
+
+startupProgress.value = 2;
+updatePhotos();
+// 外部の観察写真やフォントの応答が遅い場合も、スタート画面で待ち続けない。
+let assetTimeout;
+await Promise.all([
+  iconsReady,
+  Promise.race([
+    Promise.all([markers.initialPhotosReady(), document.fonts?.ready]),
+    new Promise((resolve) => { assetTimeout = setTimeout(resolve, 5000); }),
+  ]).finally(() => clearTimeout(assetTimeout)),
+]);
+startupProgress.value = 3;
+requestAnimationFrame(tick);

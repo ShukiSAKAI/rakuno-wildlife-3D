@@ -93,7 +93,8 @@ export function fillIcons(root = document) {
 
 // assets/m.dat を元に戻し、絵ごとに型（マスク）を作る。作った画像はこのページの中だけで使える一時的なもの（blob:）で、ファイルとしては置かない
 async function loadMono() {
-  const res = await fetch(new URL("./assets/m.dat", document.baseURI));
+  const res = await fetch(new URL("./assets/m.dat", import.meta.url), { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`アイコンの取得に失敗しました (${res.status})`);
   const b = new Uint8Array(await res.arrayBuffer());
   let s = 0x9e3779b9;
   for (let i = 0; i < b.length; i++) {
@@ -105,6 +106,7 @@ async function loadMono() {
   cv.width = cv.height = MONO_CELL;
   const ctx = cv.getContext("2d", { willReadFrequently: true });
   const rules = [];
+  const urls = [];
   for (let n = 0; n < MONO.length; n++) {
     ctx.clearRect(0, 0, MONO_CELL, MONO_CELL);
     ctx.drawImage(sheet, n * MONO_CELL, 0, MONO_CELL, MONO_CELL, 0, 0, MONO_CELL, MONO_CELL);
@@ -115,15 +117,23 @@ async function loadMono() {
     ctx.putImageData(img, 0, 0);
     const blob = await new Promise((ok) => cv.toBlob(ok, "image/png"));
     const url = URL.createObjectURL(blob);
+    urls.push(url);
     rules.push(`.ic-m[data-m="${MONO[n]}"]{-webkit-mask-image:url(${url});mask-image:url(${url})}`);
   }
   sheet.close?.();
+  // CSS に登録する前にデコードして、表示直後にマスクが抜けるのを防ぐ。
+  await Promise.all(urls.map((url) => {
+    const mask = new Image();
+    mask.src = url;
+    return mask.decode();
+  }));
   const style = document.createElement("style");
   style.textContent = rules.join("");
   document.head.append(style);
 }
 
-if (typeof document !== "undefined") {
-  fillIcons();
-  loadMono().catch(() => { /* 読めなくても、ほかの操作はそのまま使える */ });
-}
+if (typeof document !== "undefined") fillIcons();
+export const iconsReady = typeof document === "undefined" ? Promise.resolve() : loadMono().catch((error) => {
+  console.warn("アイコンを読み込めませんでした", error);
+  document.documentElement.classList.add("mono-icons-unavailable");
+});
