@@ -70,15 +70,29 @@ const groupOf = (iconic) => (GROUPS[iconic] ? iconic : "Other");
 // データも版番号つきで読む（index.html で main.js に付けた ?v= を使う）
 const V = new URL(import.meta.url).searchParams.get("v") || "";
 const withV = (p) => (V ? `${p}?v=${V}` : p);
+async function loadRequiredData(path, label) {
+  try {
+    const response = await fetch(withV(path), { signal: AbortSignal.timeout(25000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (cause) {
+    throw Object.assign(new Error(path, { cause }), {
+      startupMessage: `${label}を読み込めませんでした。通信状況を確認して再読み込みしてください。`,
+    });
+  }
+}
 const [obsData, osm, dem, boundary] = await Promise.all(
-  ["data/observations.json", "data/osm.json", "data/dem.json", "data/boundary.json"].map((p) => fetch(withV(p)).then((r) => r.json()))
+  [
+    ["data/observations.json", "生き物の観察データ"], ["data/osm.json", "地図データ"],
+    ["data/dem.json", "標高データ"], ["data/boundary.json", "キャンパスの境界データ"],
+  ].map(([path, label]) => loadRequiredData(path, label))
 );
 // 牧草地・畑などの区画（空中写真を見てなぞったもの）。無くても動くようにする
-const hints = await fetch(withV("data/landcover.json")).then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
+const hints = await fetch(withV("data/landcover.json"), { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
 // 区画の形は OSM の土地利用に合わせ、種類だけを空中写真でなぞった区画から決める
 const land = { polys: classifyFields(osm.fields, hints.polys) };
 // 生き物クエストの設定（NPC と、クエストに出す生き物）
-const questConfig = await fetch(withV("data/quests.json")).then((r) => (r.ok ? r.json() : { npcs: [] })).catch(() => ({ npcs: [] }));
+const questConfig = await fetch(withV("data/quests.json"), { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : { npcs: [] })).catch(() => ({ npcs: [] }));
 const startupProgress = document.getElementById("startup-progress");
 startupProgress.value = 1;
 // シーンの組み立てでメインスレッドを使う前に、データ読み込み完了を画面に反映する。
@@ -117,8 +131,23 @@ const ROAD_W = { trunk: 8, primary: 9, secondary: 8, tertiary: 7, residential: 6
 // ---------------------------------------------------------------
 // シーン
 // ---------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (cause) {
+  throw Object.assign(new Error("WebGL 2", { cause }), {
+    startupMessage: "3D描画を開始できませんでした。WebGL 2に対応したブラウザで開き直してください。",
+  });
+}
+let resolutionScale = 1;
+function setRenderResolution() {
+  // 画面が高精細でもピクセル数を抑え、表示の大きさや操作座標は CSS ピクセルのままにする。
+  const pixelBudget = TOUCH ? 2_000_000 : 3_700_000;
+  const maxRatio = Math.min(devicePixelRatio, 2, Math.sqrt(pixelBudget / (innerWidth * innerHeight)));
+  const ratio = Math.min(maxRatio, Math.max(0.6, maxRatio * resolutionScale));
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+}
+setRenderResolution();
 renderer.setSize(innerWidth, innerHeight);
 renderer.domElement.id = "scene";
 // 色の調整（トーンマッピング）: 明るい所が白く飛ばないようにし、写真のような色の幅にする
@@ -320,6 +349,146 @@ const hasParts = (pts) => {
   return covered >= polyArea(pts) * 0.9;
 };
 const partsMaxH = (pts) => Math.max(0, ...partCenters.filter(([x, z]) => pointInPoly(x, z, pts)).map((c) => c[3]));
+// 大学公式の施設写真をもとに、中央館の連続窓と本館の独立した窓を描き分ける。
+// https://www.rakuno.ac.jp/outline/initiatives/facility.html
+const landmarkFacades = {
+  中央館: { wall: "#cba389", roof: "#ad9282", frame: "#423d39", glass: "#5f7b86", rows: 10, bay: 9.5, width: 0.79, panes: 5 },
+  酪農学園本館: { wall: "#a66358", roof: "#785e54", frame: "#d8d1bd", glass: "#64777b", rows: 4, bay: 5.5, width: 0.55, panes: 2 },
+};
+const facadeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+const windowPanels = new Map();
+const mainHall = osm.buildings.find((building) => building.name === "酪農学園本館" && !building.part);
+const mainHallOutline = mainHall?.pts.map(([lon, lat]) => toXZ(lon, lat));
+const CENTRAL_ROOF_OPENING = 3.2;
+const facesRoute12 = (nx, nz) => nx < -0.45 && nz < -0.55;
+
+function addCentralEntranceAndSign(front, base, height) {
+  const { x, z, width, angle } = front;
+  const facade = new THREE.Group();
+  facade.name = "中央館 国道側正面";
+  facade.position.set(x, base, z);
+  facade.rotation.y = angle;
+  const parts = [];
+  const style = landmarkFacades.中央館;
+  function box(x, y, z, w, h, d, color) {
+    const geometry = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    const tint = new THREE.Color(color);
+    for (let i = 0; i < geometry.attributes.position.count; i++) tint.toArray(colors, i * 3);
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    parts.push(geometry);
+  }
+  function lettering(text, y, z, w, h, color) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024; canvas.height = 160;
+    const context = canvas.getContext("2d");
+    context.font = 'bold 128px system-ui, "Yu Gothic", sans-serif';
+    context.textAlign = "center"; context.textBaseline = "middle";
+    context.fillStyle = color;
+    context.fillText(text, 512, 82, 1000);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    sign.name = text;
+    sign.position.set(0, y, z);
+    facade.add(sign);
+  }
+
+  // 写真の屋上は、左右の壁の間を横長の銘板が渡り、その下に空が見える。
+  const opening = width * 0.40, pier = (width - opening) / 2;
+  for (const side of [-1, 1]) box(side * (opening + pier) / 2, height - CENTRAL_ROOF_OPENING / 2, -0.47, pier, CENTRAL_ROOF_OPENING, 0.94, style.wall);
+  box(0, height - 0.69, -0.30, opening, 1.38, 0.60, "#ddc5a2");
+  lettering("酪農学園大学", height - 0.69, 0.016, opening * 0.96, 1.18, "#293d55");
+
+  const ground = heightAt(x, z) - base;
+  function glazing(cx, y, width, tall, panes, brickSill = false) {
+    box(cx, y, 0.042, width, tall, 0.084, "#302d29");
+    const pane = width / panes;
+    for (let i = 0; i < panes; i++) {
+      const px = cx + (i + 0.5) * pane - width / 2;
+      const glass = i % 2 ? "#81999f" : "#718c96";
+      box(px, y + (brickSill ? tall * 0.14 : 0), 0.082, pane - 0.11, tall * (brickSill ? 0.65 : 0.91), 0.028, glass);
+      if (brickSill) box(px, y - tall * 0.36, 0.082, pane - 0.11, tall * 0.24, 0.028, "#ab8774");
+    }
+  }
+  for (let floor = 0; floor < 9; floor++) {
+    const y = 5.1 + floor * (height - CENTRAL_ROOF_OPENING - 7.2) / 8;
+    glazing(-width * 0.32, y, width * 0.135, 2.05, 2, true);
+    glazing(0, y, opening, 2.05, 6, true);
+    glazing(width * 0.32, y, width * 0.135, 2.05, 2, true);
+  }
+  glazing(-width * 0.32, ground + 1.56, width * 0.135, 2.75, 2);
+  glazing(width * 0.32, ground + 1.56, width * 0.135, 2.75, 2);
+  glazing(0, ground + 1.5, opening, 2.95, 6);
+  // ガラス扉の枠と取っ手を手前に寄せ、ひさしを細い2本の支柱で支える。
+  const door = opening * 0.46;
+  box(0, ground + 1.34, 0.16, door, 2.68, 0.17, "#252725");
+  for (const side of [-1, 1]) {
+    box(side * door * 0.25, ground + 1.26, 0.256, door * 0.47, 2.40, 0.028, "#597078");
+    box(side * 0.15, ground + 1.14, 0.3, 0.05, 0.52, 0.05, "#c4c8c5");
+    box(side * opening * 0.35, ground + 1.63, 1.55, 0.19, 3.26, 0.19, "#303233");
+  }
+  box(0, ground + 3.28, 0.94, opening * 0.88, 0.32, 1.94, "#282b2b");
+  lettering("酪農学園大学中央館", ground + 3.28, 1.928, opening * 0.61, 0.27, "#ffffff");
+  const details = new THREE.Mesh(mergeGeometries(parts), facadeMaterial);
+  facade.add(details);
+  parts.forEach((geometry) => geometry.dispose());
+  scene.add(facade);
+}
+
+function addLandmarkWindows(name, pts, base, height, style) {
+  if (!windowPanels.has(name)) windowPanels.set(name, []);
+  const panels = windowPanels.get(name);
+  let area = 0;
+  for (let i = 1; i < pts.length; i++) area += pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1];
+  const side = Math.sign(area);
+  if (!side) return;
+  const rows = Math.min(style.rows, Math.max(1, Math.round(height / 3.5)));
+  const floor = height / (rows + 1);
+  const frameColor = new THREE.Color(style.frame), glassColor = new THREE.Color(style.glass);
+  let frontWidth = 0, frontX = 0, frontZ = 0, frontAngle = 0;
+  function panel(x, y, z, width, tall, angle, color) {
+    const geometry = new THREE.PlaneGeometry(width, tall);
+    geometry.rotateY(angle).translate(x, y, z);
+    const colors = new Float32Array(12);
+    for (let i = 0; i < 4; i++) color.toArray(colors, i * 3);
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    panels.push(geometry);
+  }
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 4.6) continue;
+    const dx = (bx - ax) / length, dz = (bz - az) / length;
+    const nx = dz * side, nz = -dx * side;
+    const angle = Math.atan2(nx, nz);
+    if (name === "中央館" && facesRoute12(nx, nz)) {
+      frontWidth += length;
+      frontX += (ax + bx) * 0.5 * length;
+      frontZ += (az + bz) * 0.5 * length;
+      frontAngle = angle;
+      continue;
+    }
+    const bays = Math.max(1, Math.round(length / style.bay));
+    const bayWidth = length / bays;
+    const width = bayWidth * style.width, tall = floor * 0.56;
+    const paneWidth = width / style.panes;
+    for (let row = 0; row < rows; row++) {
+      const y = base + floor * (row + 1);
+      for (let bay = 0; bay < bays; bay++) {
+        const along = (bay + 0.5) * bayWidth;
+        panel(ax + dx * along + nx * 0.035, y, az + dz * along + nz * 0.035, width, tall, angle, frameColor);
+        for (let pane = 0; pane < style.panes; pane++) {
+          const at = along + (pane + 0.5) * paneWidth - width / 2;
+          panel(ax + dx * at + nx * 0.045, y, az + dz * at + nz * 0.045, paneWidth - 0.09, tall - 0.14, angle, glassColor);
+        }
+      }
+    }
+  }
+  if (frontWidth > 0) addCentralEntranceAndSign({
+    x: frontX / frontWidth, z: frontZ / frontWidth, width: frontWidth, angle: frontAngle,
+  }, base, height + CENTRAL_ROOF_OPENING);
+}
 for (const b of osm.buildings) {
   const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
   if (pts.length < 4) continue;
@@ -342,7 +511,8 @@ for (const b of osm.buildings) {
   const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
   // 屋根だけの建物（ひさし・車寄せ）は高さ約3.5mの薄い板、渡り廊下などは minHeight の高さから上だけを描く
   const roofOnly = b.kind === "roof";
-  const h = b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
+  const totalHeight = b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
+  const h = b.name === "中央館" ? totalHeight - CENTRAL_ROOF_OPENING : totalHeight;
   const minH = roofOnly ? Math.max(b.minHeight || 0, h - 0.4) : Math.min(b.minHeight || 0, h - 0.5);
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 0.5), bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
@@ -359,22 +529,39 @@ for (const b of osm.buildings) {
   // 色: 屋根（group 0）と壁（group 1）。学内の建物は赤レンガ風の屋根にして区別
   const colors = new Float32Array(geo.attributes.position.count * 3);
   const shade = 0.8 + Math.random() * 0.14;
+  // 本館は地図上で複数棟に分かれているため、外周内の部位にも同じ外壁を使う。
+  const landmarkName = b.part && mainHallOutline && pointInPoly(fp.cx, fp.cz, mainHallOutline)
+    ? mainHall.name : b.name;
+  const landmark = landmarkFacades[landmarkName];
   for (const g of geo.groups) {
-    if (g.materialIndex === 0) col.set(fp.campus ? "#b4553f" : "#d8d2c4");
+    if (landmark) col.set(g.materialIndex === 0 ? landmark.roof : landmark.wall);
+    else if (g.materialIndex === 0) col.set(fp.campus ? "#b4553f" : "#d8d2c4");
     else col.setRGB(shade, shade * 0.96, shade * 0.9);
     for (let i = g.start; i < g.start + g.count; i++) col.toArray(colors, i * 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geo.clearGroups();
   buildingGeos.push(geo);
+  if (landmark) addLandmarkWindows(landmarkName, pts, base + minH, h - minH, landmark);
   if (b.name && fp.campus) {
     const s = makeLabel(b.name);
-    s.position.set(fp.cx, base + h + 5, fp.cz);
+    s.position.set(fp.cx, base + totalHeight + 5, fp.cz);
     scene.add(s); labelSprites.push(s);
   }
 }
 scene.add(new THREE.Mesh(mergeGeometries(buildingGeos), new THREE.MeshLambertMaterial({ vertexColors: true })));
 buildingGeos.forEach((g) => g.dispose());
+for (const [name, panels] of windowPanels) {
+  if (!panels.length) continue;
+  // 窓を1棟1メッシュにまとめ、壁の影は受けるが板自体の影は計算しない。
+  const windows = new THREE.Mesh(mergeGeometries(panels), facadeMaterial);
+  windows.name = `${name}の窓`;
+  windows.userData.shadowSet = true;
+  windows.receiveShadow = true;
+  scene.add(windows);
+  panels.forEach((geometry) => geometry.dispose());
+}
+windowPanels.clear();
 
 // 当たり判定用に 50m 四方の区画へ振り分け
 const CELL = 50, cells = new Map();
@@ -2672,19 +2859,47 @@ function tick() {
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   renderer.render(scene, camera);
   checkStartupFrame();
+  updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
 }
 
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  setRenderResolution();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+let renderSampleStart = 0, renderSampleFrames = 0;
+const renderPerformance = { frameMs: null, pixelRatio: renderer.getPixelRatio(), calls: 0, triangles: 0 };
+document.addEventListener("visibilitychange", () => { renderSampleStart = renderSampleFrames = 0; });
+function updateRenderPerformance() {
+  // 裏のタブや開始前のシェーダー準備を計測に混ぜず、連続して重いときだけ解像度を落とす。
+  if (document.hidden || startupProgress.value < startupProgress.max) return;
+  const now = performance.now();
+  if (!renderSampleStart) {
+    renderSampleStart = now;
+    return;
+  }
+  renderSampleFrames++;
+  const duration = now - renderSampleStart;
+  if (duration < 2000) return;
+  const frameMs = duration / renderSampleFrames;
+  const { calls, triangles } = renderer.info.render;
+  Object.assign(renderPerformance, { frameMs, pixelRatio: renderer.getPixelRatio(), calls, triangles });
+  renderSampleStart = now;
+  renderSampleFrames = 0;
+  if (frameMs > 25 && resolutionScale > 0.5) {
+    resolutionScale = Math.max(0.5, resolutionScale * 0.82);
+    setRenderResolution();
+  }
+}
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = { quests, quick, wildlife, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+    renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
     get followers() { return followers; }, get visibleObs() { return markers.visible; }, get viewMode() { return viewMode; },
@@ -2798,7 +3013,8 @@ function checkStartupFrame() {
     if (now - startupSince < 2000) return;
     // 高解像度の画面で描画が重いときは、開始前に一度だけ描画解像度を下げて試す。
     if (!reducedStartupResolution && renderer.getPixelRatio() > 1) {
-      renderer.setPixelRatio(1);
+      resolutionScale = 1 / renderer.getPixelRatio();
+      setRenderResolution();
       reducedStartupResolution = true;
       startupSince = now;
       return;

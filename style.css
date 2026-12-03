@@ -16,11 +16,12 @@ canvas#scene { display: block; }
 #startup-progress::-webkit-progress-bar { background: #536b5b; }
 #startup-progress::-webkit-progress-value { background: #c7dfa2; transition: width .2s ease-out; }
 #startup-progress::-moz-progress-bar { background: #c7dfa2; }
-#startup-next {
+#startup-message { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+#startup-next, #startup-retry {
   min-width: 9em; padding: 12px 24px; border: 0; border-radius: 6px;
   background: #c7dfa2; color: #223b2c; font: inherit; font-weight: 700; cursor: pointer;
 }
-#startup-next:hover { background: #d9ebbc; }
+#startup-next:hover, #startup-retry:hover { background: #d9ebbc; }
 @media (prefers-reduced-motion: reduce) {
   #startup-progress::-webkit-progress-value { transition: none; }
 }

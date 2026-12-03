@@ -18,34 +18,34 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612031434" />
+  <link rel="stylesheet" href="style.css?v=202612031510" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612031434",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612031434",
-      "./sounds.js": "./sounds.js?v=202612031434",
-      "./bgm.js": "./bgm.js?v=202612031434",
-      "./environment.js": "./environment.js?v=202612031434",
-      "./vegetation.js": "./vegetation.js?v=202612031434",
-      "./device.js": "./device.js?v=202612031434",
-      "./net.js": "./net.js?v=202612031434",
-      "./chat.js": "./chat.js?v=202612031434",
-      "./quests.js": "./quests.js?v=202612031434",
-      "./icons.js": "./icons.js?v=202612031434",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612031434",
-      "./markers.js": "./markers.js?v=202612031434",
-      "./minimap.js": "./minimap.js?v=202612031434",
-      "./social.js": "./social.js?v=202612031434",
-      "./keyhelp.js": "./keyhelp.js?v=202612031434",
-      "./quickwheel.js": "./quickwheel.js?v=202612031434",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612031434",
-      "./devmode.js": "./devmode.js?v=202612031434",
-      "./tutorial.js": "./tutorial.js?v=202612031434",
-      "./gestures.js": "./gestures.js?v=202612031434",
-      "./wildlife.js": "./wildlife.js?v=202612031434",
-      "./race.js": "./race.js?v=202612031434"
+      "./models.js": "./models.js?v=202612031510",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612031510",
+      "./sounds.js": "./sounds.js?v=202612031510",
+      "./bgm.js": "./bgm.js?v=202612031510",
+      "./environment.js": "./environment.js?v=202612031510",
+      "./vegetation.js": "./vegetation.js?v=202612031510",
+      "./device.js": "./device.js?v=202612031510",
+      "./net.js": "./net.js?v=202612031510",
+      "./chat.js": "./chat.js?v=202612031510",
+      "./quests.js": "./quests.js?v=202612031510",
+      "./icons.js": "./icons.js?v=202612031510",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612031510",
+      "./markers.js": "./markers.js?v=202612031510",
+      "./minimap.js": "./minimap.js?v=202612031510",
+      "./social.js": "./social.js?v=202612031510",
+      "./keyhelp.js": "./keyhelp.js?v=202612031510",
+      "./quickwheel.js": "./quickwheel.js?v=202612031510",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612031510",
+      "./devmode.js": "./devmode.js?v=202612031510",
+      "./tutorial.js": "./tutorial.js?v=202612031510",
+      "./gestures.js": "./gestures.js?v=202612031510",
+      "./wildlife.js": "./wildlife.js?v=202612031510",
+      "./race.js": "./race.js?v=202612031510"
     } }
   </script>
 </head>
@@ -54,6 +54,8 @@
     <div class="startup-content">
       <h1 id="startup-title">酪農学園大学<br />いきもの散歩</h1>
       <progress id="startup-progress" value="0" max="4" aria-label="読み込みの進捗"></progress>
+      <p id="startup-message" role="status" hidden></p>
+      <button type="button" id="startup-retry" hidden>再読み込み</button>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
     </div>
   </section>
@@ -245,10 +247,48 @@
   </footer>
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
-  <script type="module" src="main.js?v=202612031434"></script>
+  <script type="module">
+    const startup = document.getElementById("startup");
+    const progress = document.getElementById("startup-progress");
+    const message = document.getElementById("startup-message");
+    const retry = document.getElementById("startup-retry");
+    const next = document.getElementById("startup-next");
+    const slow = setTimeout(() => {
+      if (progress.value >= progress.max) return;
+      message.textContent = "キャンパスを準備しています。もうしばらくお待ちください。";
+      message.hidden = false;
+    }, 12000);
+    const checkProgress = new MutationObserver(() => {
+      if (progress.value < progress.max || !retry.hidden) return;
+      clearTimeout(slow);
+      message.hidden = true;
+      checkProgress.disconnect();
+    });
+    checkProgress.observe(progress, { attributeFilter: ["value"] });
+    function showStartupFailure(text) {
+      clearTimeout(slow);
+      checkProgress.disconnect();
+      next.hidden = progress.hidden = true;
+      message.textContent = text;
+      message.hidden = retry.hidden = startup.hidden = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+    retry.onclick = () => location.reload();
+    addEventListener("webglcontextlost", (event) => {
+      if (event.target.id === "scene") showStartupFailure("3D画面の描画が中断されました。再読み込みして開き直してください。");
+    }, true);
+    addEventListener("error", (event) => {
+      if (event.error && progress.value < progress.max && !progress.hidden)
+        showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
+    });
+    import("./main.js?v=202612031510").catch((error) => {
+      console.error(error);
+      showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
+    });
+  </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612031434"></script>
+  <script type="module" src="mobile-ui.js?v=202612031510"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612031434"></script>
+  <script type="module" src="licenses.js?v=202612031510"></script>
 </body>
 </html>
