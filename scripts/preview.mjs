@@ -11,6 +11,9 @@ import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { exec } from "node:child_process";
 
+// ふだんはこの PC からしか開けない（127.0.0.1）。大学などの共用の Wi-Fi で、ほかの人に作業中のページを見られないように。
+// 同じ Wi-Fi のスマホで試すときだけ、--lan を付けて起動する（preview-lan.cmd）。自宅など信頼できる Wi-Fi でだけ使う
+const LAN = process.argv.includes("--lan");
 const FIRST_PORT = 8001; // 使われていたら、8002、8003… と空いている番号を探す
 const MARK = "rakuno-preview"; // 確認用サーバーの目印（もう動いているかを見分ける）
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -58,7 +61,7 @@ async function start(port) {
     return start(port + 1); // ほかのアプリが使っている
   } catch { /* だれも使っていない */ }
   server.once("error", (e) => { if (e.code === "EADDRINUSE") start(port + 1); else throw e; });
-  server.listen(port, "0.0.0.0", () => {
+  server.listen(port, LAN ? "0.0.0.0" : "127.0.0.1", () => {
   // この PC の、同じ Wi-Fi の中でのアドレス（192.168… など）
   // （WSL や Hyper-V の仮想のつなぎ方は、スマホからはつながらないので後ろに回す）
   const lan = Object.entries(networkInterfaces())
@@ -69,11 +72,15 @@ async function start(port) {
   console.log("  確認用のページを開きました（この窓を閉じると止まります）");
   console.log("");
   console.log(`  PC:      http://localhost:${port}/${dev}`);
-  for (const n of lan) console.log(`  スマホ:  http://${n.address}:${port}/${dev}${dev ? "&" : "?"}touch=1　（${n.name}${/vEthernet|WSL|Hyper-V|VirtualBox|VMware/i.test(n.name) ? "。仮想のつなぎ方なので、スマホからは使えません" : ""}）`);
+  if (LAN) for (const n of lan) console.log(`  スマホ:  http://${n.address}:${port}/${dev}${dev ? "&" : "?"}touch=1　（${n.name}${/vEthernet|WSL|Hyper-V|VirtualBox|VMware/i.test(n.name) ? "。仮想のつなぎ方なので、スマホからは使えません" : ""}）`);
+  else console.log("  この PC からだけ開けます（同じ Wi-Fi のほかの人やスマホからは開けません）。");
   console.log("");
   console.log(token ? "  開発者モードで開きます（合言葉は .dev-token から）。" : "  .dev-token がないので、開発者モードにはなりません。");
-  console.log("  スマホは、PC と同じ Wi-Fi につないで、上の「スマホ」の URL を開いてください。");
-  console.log("  はじめて起動したとき、Windows のファイアウォールの確認が出たら「プライベート ネットワーク」で許可してください。");
+  if (LAN) {
+    console.log("  スマホは、PC と同じ Wi-Fi につないで、上の「スマホ」の URL を開いてください。");
+    console.log("  ※ 同じ Wi-Fi のだれでも作業中のページを開けます。合言葉も暗号化されずに流れるので、大学などの共用の Wi-Fi では使わないでください。");
+    console.log("  はじめて起動したとき、Windows のファイアウォールの確認が出たら「プライベート ネットワーク」で許可してください。");
+  } else console.log("  スマホでも試すときは、自宅など信頼できる Wi-Fi で preview-lan.cmd を使ってください。");
   console.log("  オンライン（みんなと一緒に歩く）は、スマホからの確認ではつながりません（公開ページと PC の localhost だけ許可しているため）。");
   console.log("");
   openBrowser(port);
