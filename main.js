@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makePerson, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
@@ -155,6 +155,9 @@ function updateShadows() {
 }
 // 太陽の向きはそのまま、影を計算する場所を自分の足元へ動かす（env.update のあとに呼ぶ）
 const sunOffset = new THREE.Vector3();
+// 夜、自分のまわりをほんのり明るくする（足もとが見えるくらいの、やわらかい光）
+const nearGlow = new THREE.PointLight("#ffe6bf", 0, 18, 1);
+scene.add(nearGlow);
 function followSun(x, y, z, wide) {
   // 上空から見るときや飛んでいるときは、影の範囲の端が見えないように広げる（そのぶん影はぼやける）
   const R = wide ? 300 : 70, c = sun.shadow.camera;
@@ -169,11 +172,22 @@ function followSun(x, y, z, wide) {
 // 時間帯・天気・季節（設定はスタート画面で選び、ブラウザに覚えておく）
 const env = createEnvironment({ scene, camera, sun, hemi });
 const savedEnv = (() => { try { return JSON.parse(localStorage.getItem("envSettings")) || {}; } catch { return {}; } })();
+// 季節は「ランダム」（遊ぶたびに春・夏・秋・冬から選ぶ）、時間は「早回し」、天気は「おまかせ」をはじめの設定にする
+const randomSeason = () => ["spring", "summer", "autumn", "winter"][Math.floor(Math.random() * 4)];
+let seasonPref = savedEnv.seasonPref === "random" || !(savedEnv.season in SEASONS) ? "random" : savedEnv.season;
 env.apply({
-  season: savedEnv.season in SEASONS ? savedEnv.season : "all",
-  time: savedEnv.time in TIME_MODES ? savedEnv.time : "fixed",
-  weather: savedEnv.weather === "auto" || savedEnv.weather in WEATHERS ? savedEnv.weather : "clear",
+  season: seasonPref === "random" ? randomSeason() : seasonPref,
+  time: savedEnv.time in TIME_MODES ? savedEnv.time : "fast",
+  weather: savedEnv.weather === "auto" || savedEnv.weather in WEATHERS ? savedEnv.weather : "auto",
 });
+// 雪は冬だけ: 雪を選んだら冬にする。冬以外の季節を選んだときに雪なら、天気を「おまかせ」に戻す
+function keepSnowInWinter(changed) {
+  const snowing = env.settings.weather === "snow";
+  if (!snowing) return;
+  if (changed === "weather" && env.season !== "winter") { seasonPref = "winter"; env.apply({ season: "winter" }); return "season"; }
+  if (changed === "season" && env.season !== "winter") { env.apply({ weather: "auto" }); return "weather"; }
+}
+keepSnowInWinter("weather");
 
 // --- 地面: 地形メッシュ + OSM を描いたテクスチャ ---
 const [gx0, gz0] = toXZ(dem.west, dem.north);
@@ -1018,7 +1032,7 @@ function updateClock() {
   setHTML(clockEl, `${time}${icon(w.icon)} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`);
 }
 const ENV_OPTIONS = {
-  season: Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])),
+  season: { random: "ランダム", ...Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])) },
   time: Object.fromEntries(Object.entries(TIME_MODES).map(([k, v]) => [k, v.name])),
   weather: { auto: "おまかせ", ...Object.fromEntries(Object.entries(WEATHERS).map(([k, v]) => [k, `${icon(v.icon)} ${v.name}`])) },
 };
@@ -1027,19 +1041,27 @@ for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
   for (const [val, label] of Object.entries(opts)) {
     const b = document.createElement("button");
     b.type = "button"; b.dataset.val = val; b.innerHTML = label;
-    b.classList.toggle("on", env.settings[key] === val);
+    b.classList.toggle("on", key === "season" ? seasonPref === val : env.settings[key] === val);
     b.onclick = (e) => {
       e.stopPropagation();
-      env.apply({ [key]: val });
-      for (const c of row.children) c.classList.toggle("on", c === b);
-      try { localStorage.setItem("envSettings", JSON.stringify(env.settings)); } catch { /* 保存できなくても続ける */ }
-      if (key === "season") rebuildMarkers();
+      if (key === "season") { seasonPref = val; env.apply({ season: val === "random" ? randomSeason() : val }); }
+      else env.apply({ [key]: val });
+      const also = keepSnowInWinter(key);
+      syncEnvButtons();
+      try { localStorage.setItem("envSettings", JSON.stringify({ ...env.settings, seasonPref })); } catch { /* 保存できなくても続ける */ }
+      if (key === "season" || also === "season") { rebuildMarkers(); updateLand(); quests.setSeason(env.settings.season); }
       updateBirches();
-      if (key === "season") { updateLand(); quests.setSeason(val); }
+      if (also === "weather") showToast("雪は冬だけ降るので、天気を「おまかせ」にしました", 2600);
+      if (also === "season") showToast("雪が降るのは冬なので、季節を冬にしました", 2600);
       updateClock();
     };
     row.append(b);
   }
+}
+// 季節・時間・天気のボタンの「選んでいる」表示を、いまの設定にそろえる
+function syncEnvButtons() {
+  for (const key of Object.keys(ENV_OPTIONS)) for (const c of document.getElementById(`env-${key}`).children)
+    c.classList.toggle("on", key === "season" ? seasonPref === c.dataset.val : env.settings[key] === c.dataset.val);
 }
 env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); updateBirches(); });
 updateClock();
@@ -1168,14 +1190,22 @@ function chatKey(e) {
 
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
 const quests = createQuests({
-  scene, makePerson, heightAt, obs: allObs,
+  scene, makePerson, makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
+  // 林・畑・牧草地・池（NPC を建物のまわり以外にも置くため）。大学の敷地の中だけに置く
+  areas: {
+    forest: osm.woods.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat))),
+    field: land.polys.filter((f) => ["field", "corn", "weeds"].includes(f.kind)).map((f) => f.pts.map(([lon, lat]) => toXZ(lon, lat))),
+    pasture: land.polys.filter((f) => f.kind === "pasture").map((f) => f.pts.map(([lon, lat]) => toXZ(lon, lat))),
+    water: osm.water.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat))),
+  },
+  inArea: (x, z) => inCampus(x, z),
   // NPC は建物の外で、牛などの動物やスタート地点と重ならない所に立たせる
   isFree: (x, z) => !insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3),
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+  ui: { hour: () => env.hour, showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
     questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
@@ -2238,7 +2268,7 @@ function tick() {
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
     updateHud(); updatePhotos(); placeChatLog(); lastHud = now;
-    if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); }
+    if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); quests.setWear(wildSeason); }
     checkLegend();
     // 牛に乗る・降りるの案内
     const npc = !riding && quests.nearby(player.x, player.z);
@@ -2246,7 +2276,7 @@ function tick() {
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
-    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(withSan(npc.name))}に話しかける` : riding
+    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(npc.call || withSan(npc.name))}に話しかける` : riding
       ? flying() && altitude() > 1 ? `${TOUCH ? icon("land") : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? icon("land") : "E"}：${escapeHtml(nameOf(riding))}から降りる`
       : near ? `${TOUCH ? typeOf(near).icon : "E"}：${escapeHtml(nameOf(near))}に乗る` : "");
   }
@@ -2254,6 +2284,8 @@ function tick() {
   minimap.draw(player.x, player.z, yaw);
   env.update(dt);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
+  nearGlow.position.set(player.x, heightAt(player.x, player.z) + 2.6, player.z);
+  nearGlow.intensity = 2.2 * env.night;
   if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
   updateLabels();
   updateBeacons();

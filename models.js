@@ -312,6 +312,35 @@ export function makeDeer() {
   });
 }
 
+// 犬（散歩中の犬・クエストをくれる犬）。breed: shiba（柴犬）/ golden（ゴールデン・レトリーバー）/ husky（シベリアン・ハスキー）/ corgi（コーギー）/ blacklab（黒いラブラドール）
+export function makeDog(breed = "shiba") {
+  const B = {
+    shiba: { color: "#c9834a", light: "#f3e7d3", r: 0.12, len: 0.26, bodyY: 0.36, legR: 0.026, headY: 0.5, headZ: -0.31, head: [0.15, 0.13, 0.14], snout: [0.07, 0.06, 0.08], ears: "point", earSize: 0.055, tailLen: 0.16, tailR: 0.05, bushy: true, tailAngle: 2.7 },
+    golden: { color: "#dcb26e", light: "#ecd3a4", r: 0.15, len: 0.36, bodyY: 0.46, legR: 0.034, headY: 0.62, headZ: -0.42, head: [0.18, 0.16, 0.19], snout: [0.09, 0.08, 0.12], ears: "round", earSize: 0.055, tailLen: 0.32, tailR: 0.05, bushy: true, tailAngle: 1.3 },
+    husky: { color: "#6f747c", light: "#f1f1ee", r: 0.14, len: 0.32, bodyY: 0.44, legR: 0.03, headY: 0.6, headZ: -0.38, head: [0.17, 0.15, 0.16], snout: [0.08, 0.07, 0.1], ears: "point", earSize: 0.07, tailLen: 0.26, tailR: 0.06, bushy: true, tailAngle: 2.4 },
+    corgi: { color: "#d08a3e", light: "#f6ecdc", r: 0.12, len: 0.3, bodyY: 0.22, legR: 0.03, headY: 0.36, headZ: -0.33, head: [0.15, 0.13, 0.15], snout: [0.07, 0.06, 0.08], ears: "point", earSize: 0.08, tailLen: 0.06, tailR: 0.04, bushy: true, tailAngle: 1.8 },
+    blacklab: { color: "#222222", light: "#2e2e2e", r: 0.15, len: 0.36, bodyY: 0.46, legR: 0.034, headY: 0.62, headZ: -0.42, head: [0.18, 0.16, 0.19], snout: [0.09, 0.08, 0.12], ears: "round", earSize: 0.055, tailLen: 0.3, tailR: 0.04, tailAngle: 1.1 },
+  }[breed] || {};
+  return makeQuadruped({
+    color: B.color, legColor: B.color, footColor: B.light,
+    r: B.r, len: B.len, bodyY: B.bodyY, legX: B.r * 0.55, legZ: B.len * 0.5, legR: B.legR,
+    neckR: B.r * 0.6, headY: B.headY, headZ: B.headZ, headTilt: 0.05,
+    head: B.head, snout: B.snout, snoutColor: B.light,
+    ears: B.ears, earSize: B.earSize, earColor: B.color,
+    tailLen: B.tailLen, tailR: B.tailR, bushy: B.bushy, tailAngle: B.tailAngle,
+    extras: (a, { front }) => {
+      // 胸の明るい毛
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(B.r * 0.7, 8, 6), lambert(B.light));
+      chest.position.set(0, B.bodyY - B.r * 0.1, front * 0.85); chest.scale.set(0.9, 1, 0.6);
+      a.add(chest);
+      // 首輪（赤）
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(B.r * 0.55, B.r * 0.08, 6, 14), lambert("#c43b2f"));
+      collar.position.set(0, B.bodyY + B.r * 0.55, front * 1.05); collar.rotation.x = Math.PI / 2 + 0.6;
+      a.add(collar);
+    },
+  });
+}
+
 // キタキツネ（体長 約0.6m。赤茶色の体に黒い脚、先の白いふさふさの尾）
 export function makeFox() {
   return makeQuadruped({
@@ -550,6 +579,29 @@ export function encodeLook(base, look) {
   }
   const extra = look.headlamp || packed ? `${look.headlamp ? "1" : "0"}${B36[packed]}` : "";
   return `${style}~${LOOK_KEYS.map((k) => B36[look[k] || 0]).join("")}${extra}`;
+}
+
+// 季節の服装（NPC 用）: 見た目の記号の、服と帽子だけを季節に合わせて差しかえる（色・小物・髪はそのまま）。
+// k で、同じ季節の中の服を人ごとに散らす
+const SEASON_WEAR = {
+  spring: { outfit: ["hoodie", "striped", "layered", "windbreaker", "cardigan", "sailor", "retro", "picnic", "tennis", "trench", "hanbok", "ao-dai", "kilt", "cafe", "shepherd", "denim"] },
+  summer: { outfit: ["tshirt", "yukata", "jinbei", "happi", "sari", "qipao", "flamenco", "tennis", "picnic", "sailor", "retro", "samue", "ao-dai"], hat: ["cap", "straw", "none", "bush"] },
+  autumn: { outfit: ["cardigan", "denim", "layered", "fleece", "windbreaker", "trench", "mountain", "poncho", "ranger", "haori", "hakama", "ainu-ruunpe", "ainu-chijiri", "shepherd", "kilt"] },
+  winter: { outfit: ["coat", "duffle", "fleece", "quilted", "mountain", "poncho", "furisode", "ainu-attus", "ranger"], hat: ["knit", "rabbit-knit", "knit", "none"] },
+};
+// 服に合う帽子（季節の帽子より優先する）
+const OUTFIT_HAT = { "ainu-attus": "ainu-matanpusi", "ainu-ruunpe": "ainu-matanpusi", "ainu-chijiri": "ainu-matanpusi", furisode: "none", hakama: "none", haori: "none", yukata: "none", qipao: "none", hanbok: "none", sari: "none", "ao-dai": "none", flamenco: "none" };
+export function seasonalStyle(style, season, k = 0) {
+  const w = SEASON_WEAR[season];
+  if (!w) return style;
+  const { base, look } = decodeLook(style);
+  const id = w.outfit[k % w.outfit.length];
+  const o = OUTFITS.findIndex((x) => x.id === id);
+  if (o >= 0) look.outfit = o;
+  const hatId = OUTFIT_HAT[id] ?? (w.hat ? w.hat[Math.floor(k / 7) % w.hat.length] : null);
+  if (hatId) { const h = HATS.findIndex((x) => x.id === hatId); if (h >= 0) look.hat = h; }
+  else if (["knit", "straw", "rabbit-knit"].includes(HATS[look.hat]?.id)) look.hat = 0; // 春・秋は、季節はずれの帽子を外す
+  return encodeLook(base, look);
 }
 
 function addCasualOutfit(person, arms, outfit, top, color, white, dark) {

@@ -63,14 +63,15 @@ const fill = (t, sp) => String(t || "").replaceAll("{sp}", sp);
 const nameHash = (t) => { let h = 2166136261; for (const ch of t) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
 // 名前に「さん」を付ける。名前の最後がもう「さん」「先生」なら付けない（「Aさんさん」にしない）
 export const withSan = (s) => (/(さん|先生)$/.test(String(s).trim()) ? String(s).trim() : `${String(s).trim()}さん`);
-const callName = (n) => (n.def.name.endsWith("先生") ? n.def.name.split(" ")[0] + "先生" : n.def.name.split(" ").pop() + "さん");
+const callName = (n) => n.def.call || (n.def.name.endsWith("先生") ? n.def.name.split(" ")[0] + "先生" : n.def.name.split(" ").pop() + "さん");
 
 // config: data/quests.json の中身。obs: 観察記録（x, z, name, sci, iconic, photo, photoCredit, date, grade）
 // buildings: 学内の名前のある建物（name, cx, cz, minX, maxX, minZ, maxZ）
 // isFree(x, z): 人が立てる場所か。occupied: すでに何かがいる場所 [[x, z], ...]（牛など）
 // inSeason(o, season): 記録がその季節のものか。ui: { showToast, showBubble, openPanel, closePanel, showDetail, groupName, showOnMap,
 //   questsChanged(list)（受けているクエストが変わった。グループに知らせる）, teamQuests() → [{ id, name, list: [{ n, r }] }], sendFound(生き物, x, z) }
-export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false }) {
+// areas: { forest, field, pasture, water } → 多角形（[x, z] の点の列）の配列。inArea(x, z): NPC を置いてよい範囲（大学の敷地）
+export function createQuests({ scene, makePerson, makeDog, seasonalStyle, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true }) {
   const MAX_ACTIVE = config.maxActive || 5;
   const exclude = new Set(config.exclude || []);
   let avoid = new Set();   // プレイヤーが苦手に選んだ分類
@@ -92,14 +93,100 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     }
     return null;
   }
+  // ---- 林の中・畑の端・牧草地のふち・池のそばに置く（def.place）。だれが遊んでも同じ場所になるよう、乱数は NPC ごとに決まった値から作る ----
+  const pip = (x, z, pts) => {
+    let inside = false;
+    for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+      const [xa, za] = pts[a], [xb, zb] = pts[b];
+      if ((za > z) !== (zb > z) && x < ((xb - xa) * (z - za)) / (zb - za) + xa) inside = !inside;
+    }
+    return inside;
+  };
+  const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const PLACE_LABEL = { forest: "林", field: "畑", pasture: "牧草地", water: "池" };
+  // 大学の建物の広がり（西側・東側を決めるのと、auto で場所を探す範囲に使う）
+  const bx = buildings.flatMap((f) => [f.minX, f.maxX]), bz = buildings.flatMap((f) => [f.minZ, f.maxZ]);
+  const box = { x0: Math.min(...bx) - 60, x1: Math.max(...bx) + 60, z0: Math.min(...bz) - 60, z1: Math.max(...bz) + 60 };
+  const midX = (box.x0 + box.x1) / 2;
+  // auto: ほかの NPC からいちばん離れた場所（人のいない所）を選ぶ
+  function placeEmpty(rand, side) {
+    let best = null, bd = 0;
+    for (let t = 0; t < 2500; t++) {
+      const x = box.x0 + rand() * (box.x1 - box.x0), z = box.z0 + rand() * (box.z1 - box.z0);
+      if (side === "west" && x > midX) continue;
+      if (side === "east" && x < midX) continue;
+      if (!inArea(x, z) || !isFree(x, z)) continue;
+      const d = Math.min(...taken.map(([a, b]) => Math.hypot(a - x, b - z)));
+      if (d > bd) { bd = d; best = [x, z]; }
+    }
+    if (best) taken.push(best);
+    return best;
+  }
+  function placeIn(kind, rand, side) {
+    if (kind === "auto") return placeEmpty(rand, side);
+    const polys = (areas[kind] || []).filter((p) => p.length > 2).filter((p) => {
+      if (!side) return true;
+      const cx = p.reduce((s, q) => s + q[0], 0) / p.length;
+      return side === "west" ? cx < midX : cx > midX;
+    });
+    if (!polys.length) return null;
+    // 林は、ふちから少し中に入った所。畑・牧草地・池は、ふちのすぐ外（あぜ道や岸）
+    const inward = kind === "forest" ? 5 : kind === "water" ? -4 : -2.5;
+    for (let t = 0; t < 800; t++) {
+      const p = polys[Math.floor(rand() * polys.length)];
+      const k = Math.floor(rand() * p.length), [ax, az] = p[k], [bx, bz] = p[(k + 1) % p.length];
+      const f = rand(), x0 = ax + (bx - ax) * f, z0 = az + (bz - az) * f;
+      const len = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / len, nz = (bx - ax) / len;
+      for (const sgn of [1, -1]) {
+        const x = x0 + nx * inward * sgn, z = z0 + nz * inward * sgn;
+        if (pip(x, z, p) !== (kind === "forest")) continue;
+        if (!inArea(x, z) || !isFree(x, z)) continue;
+        if (!taken.every(([a, b]) => Math.hypot(a - x, b - z) > 15)) continue;
+        taken.push([x, z]);
+        return [x, z];
+      }
+    }
+    return null;
+  }
+  // 散歩の道のり: いまの場所から walk m 先までの、建物にぶつからない向きを探す（行ったり来たりする）
+  function walkPath(sx, sz, dist, rand) {
+    // 見つからなければ、距離を短くして探し直す
+    for (let t = 0; t < 72; t++) {
+      const L = dist * [1, 0.7, 0.45][Math.floor(t / 24)];
+      const a = rand() * Math.PI * 2, ex = sx + Math.sin(a) * L, ez = sz + Math.cos(a) * L;
+      let ok = true;
+      for (let k = 1; k <= 10 && ok; k++) { const x = sx + (ex - sx) * k / 10, z = sz + (ez - sz) * k / 10; ok = isFree(x, z) && inArea(x, z); }
+      if (ok) return [[sx, sz], [ex, ez]];
+    }
+    return null;
+  }
   const npcs = (config.npcs || []).map((def, i) => {
+    const rand = seeded(1000 + i * 7919);
     const homes = (def.near || []).map((n) => buildings.find((f) => f.name === n)).filter(Boolean);
-    let spot = null, home = null;
-    for (const h of [...homes, buildings[(i * 7) % buildings.length]]) { spot = placeNear(h); if (spot) { home = h; break; } }
+    let spot = def.place ? placeIn(def.place, rand, def.side) : null, home = null, where = null;
+    if (spot) {
+      const nb = nearestBuilding(spot[0], spot[1]).f;
+      where = def.spotName || (nb ? (PLACE_LABEL[def.place] ? `${nb.name}近くの${PLACE_LABEL[def.place]}` : `${nb.name}の近く`) : PLACE_LABEL[def.place] || "キャンパス");
+    } else {
+      for (const h of [...homes, buildings[(i * 7) % buildings.length]]) { spot = placeNear(h); if (spot) { home = h; break; } }
+    }
     spot ||= [0, 0];
-    const mesh = makePerson(def.style);
+    // 犬からの依頼（kind: "dog"）: 話しかける相手は犬。飼い主（style）がそばについて歩く
+    const isDog = def.kind === "dog";
+    const mesh = isDog ? makeDog(def.breed) : makePerson(def.style);
     mesh.position.set(spot[0], heightAt(spot[0], spot[1]), spot[1]);
-    mesh.add(labelSprite(def.name, def.unlockAfter ? "rgba(110,40,140,.9)" : "rgba(120,70,10,.85)"));
+    const label = labelSprite(def.chance !== undefined ? `${def.name}（レア）` : def.name,
+      def.color || (def.chance !== undefined ? "rgba(176,124,8,.95)" : def.unlockAfter ? "rgba(110,40,140,.9)" : isDog ? "rgba(150,60,40,.88)" : "rgba(120,70,10,.85)"));
+    if (isDog) label.position.y = 0.95;
+    mesh.add(label);
+    // 連れ: 人には散歩中の犬（def.dog）、犬には飼い主
+    const buddy = isDog ? makePerson(def.style) : def.dog ? makeDog(def.dog) : null;
+    if (buddy) {
+      buddy.position.set(spot[0] + 1.2, heightAt(spot[0] + 1.2, spot[1]), spot[1]);
+      scene.add(buddy);
+      buddy.traverse((o) => { o.userData.npcIndex = i; });
+    }
+    const path = def.walk ? walkPath(spot[0], spot[1], def.walk, rand) : null;
     const marks = { "!": markSprite("！", "#ffd23a"), "?": markSprite("？", "#9be36b") };
     for (const m of Object.values(marks)) { m.visible = false; mesh.add(m); }
     // 見つけたあと、報告しに行く人の上に立つ緑の光の柱（遠くからでも見える）
@@ -109,7 +196,10 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     marks.beam = beam;
     scene.add(mesh);
     mesh.traverse((o) => { o.userData.npcIndex = i; });
-    return { def, cands: [], blocked: false, mesh, marks, where: home?.name || "キャンパス", yaw: (i * 2.4) % (Math.PI * 2), greeted: false };
+    return { def, cands: [], blocked: false, mesh, marks, where: where || home?.name || "キャンパス", yaw: (i * 2.4) % (Math.PI * 2), greeted: false,
+      isDog, buddy, path, leg: 1, pause: 0, phase: 0, bphase: 0, markY: isDog ? 1.35 : 3.55,
+      // めったに出ない人: 遊ぶたびに、この確率で現れる（開発者モードでは必ず）
+      lucky: dev || def.chance === undefined || Math.random() < def.chance, style: def.style };
   });
 
   // ---- 季節と苦手な分類に合わせて、NPC ごとに頼む生き物の候補（易しい順）を決める ----
@@ -191,7 +281,17 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   const doneCount = () => Object.values(save).reduce((s, bySeason) => s + Object.values(bySeason).reduce((a, x) => a + (x.done?.length || 0), 0), 0);
   const speciesCount = () => Object.keys(book).length;
   // ひみつの人は、報告の数がたまると現れる（開発者モードでは、はじめから現れる）
-  const unlocked = (n) => dev || !n.def.unlockAfter || doneCount() >= n.def.unlockAfter;
+  // 話しかけたことのある人（一覧では、話しかけるまで名前を「？？？」にする）
+  const MET_KEY = "questMet";
+  const met = new Set((() => { try { return JSON.parse(localStorage.getItem(MET_KEY)) || []; } catch { return []; } })());
+  // シークレット: 先生（報告の数で現れる）と、時間で現れる人。会うまでは一覧にも出さない
+  const secret = (n) => !!(n.def.unlockAfter || n.def.hours);
+  const revealed = (n) => dev || !n.def.unlockAfter || doneCount() >= n.def.unlockAfter;
+  // 時間で出る人（hours: [何時から, 何時まで]。夜をまたいでもよい）。ゲームの時刻で決める
+  const inHours = ([a, b], h) => (a <= b ? h >= a && h < b : h >= a || h < b);
+  const present = (n) => n.lucky && (!n.def.hours || inHours(n.def.hours, ui.hour?.() ?? 12));
+  // いまキャンパスにいる人。クエストを受けている途中の人は、条件に合わないときも残す（報告できるように）
+  const unlocked = (n) => revealed(n) && (present(n) || (st(n).active && current(n)?.name === st(n).active));
   const activeCount = () => npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).length;
 
   // ---- 会話の窓 ----
@@ -224,6 +324,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   function open(n) {
     if (!journalEl.hidden) closeJournal(true);
     talking = n;
+    if (!met.has(n.def.id)) { met.add(n.def.id); try { localStorage.setItem(MET_KEY, JSON.stringify([...met])); } catch { /* 保存できなくても続ける */ } }
     const s = st(n), q = current(n), d = n.def, now = state(n);
     offeringQuest = !!q && now === "none";
     let body, buttons;
@@ -310,7 +411,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
   function renderJournal() {
     const mine = npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n)));
     const waiting = npcs.filter((n) => unlocked(n) && state(n) === "none");
-    const rare = npcs.filter((n) => n.def.unlockAfter && !unlocked(n));
+    const rare = npcs.filter((n) => n.def.unlockAfter && !revealed(n));
     const total = doneCount();
     journalEl.innerHTML = `<div class="j-head"><b>${icon("quest")} クエスト</b><span>${icon("medal")} 見つけた生き物 ${speciesCount()}種類</span><button type="button" class="j-close" aria-label="閉じる">×</button></div>
       <h3>受けているクエスト（${mine.length}/${MAX_ACTIVE}）</h3>
@@ -335,8 +436,10 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         }).join("")).join("")}`;
       })()}
       <h3>話しかけるとクエストをくれる人（${waiting.length}人）</h3>
-      <ul class="j-npcs">${waiting.map((n) => `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
-      ${rare.map((n) => `<p class="j-rare">${icon("star")} ひみつの人：クエストをあと${n.def.unlockAfter - total}こ報告すると、だれかが現れるかも…</p>`).join("")}
+      <ul class="j-npcs">${waiting.filter((n) => met.has(n.def.id) || !secret(n)).map((n) => met.has(n.def.id)
+        ? `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`
+        : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
+      <p class="j-rare">${icon("star")} ほかにも、ときどきしか現れない人や、ひみつの人がいるみたい…</p>
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
     journalEl.querySelectorAll(".j-hint").forEach((b) => (b.onclick = (e) => {
@@ -575,9 +678,30 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         const d = Math.hypot(n.mesh.position.x - px, n.mesh.position.z - pz);
         if (d < bd) { bd = d; best = n; }
       }
-      return best && { name: best.def.name, talk: () => open(best) };
+      return best && { name: best.def.name, call: best.def.call, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    // 季節に合わせて、人の服装を変える
+    setWear(season) {
+      if (!seasonalStyle) return;
+      npcs.forEach((n, i) => {
+        if (n.def.uniform) return; // 制服のまま（白衣の先生など、決まった服の人）
+        const k = [...n.def.id].reduce((s, c) => s + c.charCodeAt(0), 0);
+        const style = seasonalStyle(n.def.style, season, k);
+        if (style === n.style) return;
+        n.style = style;
+        const swap = (old) => {
+          const p = makePerson(style);
+          p.position.copy(old.position); p.rotation.copy(old.rotation); p.visible = old.visible;
+          for (const c of [...old.children]) if (c.isSprite || c === n.marks.beam) p.add(c);
+          scene.remove(old); scene.add(p);
+          p.traverse((o) => { o.userData.npcIndex = i; });
+          return p;
+        };
+        if (n.isDog) { if (n.buddy) n.buddy = swap(n.buddy); }
+        else n.mesh = swap(n.mesh);
+      });
+    },
     // グループの人が、自分の探している生き物を見つけた（受けた本人がそこへ行って観察すると完了）
     teamFound(name, x, z, by) {
       const n = npcs.find((n) => unlocked(n) && state(n) === "active" && current(n).name === name);
@@ -590,7 +714,7 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
     get offeringQuest() { return !el.hidden && offeringQuest; },
     // 画面で人をクリック・タップしたとき（ray: 画面の点からの光線）。人に当たったら話しかける。当たらなければ false
     pick(ray, px, pz) {
-      const meshes = npcs.filter(unlocked).map((n) => n.mesh);
+      const meshes = npcs.filter(unlocked).flatMap((n) => (n.buddy ? [n.mesh, n.buddy] : [n.mesh]));
       const hit = ray.intersectObjects(meshes, true).find((h) => h.object.userData.npcIndex !== undefined);
       if (!hit) return false;
       const n = npcs[hit.object.userData.npcIndex];
@@ -671,13 +795,28 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
       for (const n of npcs) {
         const shown = unlocked(n);
         n.mesh.visible = shown;
+        if (n.buddy) n.buddy.visible = shown;
         if (!shown) continue;
         const s = state(n), q = current(n);
-        const dx = px - n.mesh.position.x, dz = pz - n.mesh.position.z, d = Math.hypot(dx, dz);
+        let dx = px - n.mesh.position.x, dz = pz - n.mesh.position.z, d = Math.hypot(dx, dz);
+        // 散歩: 道のりを行ったり来たりする。近くに人がいるときや話しているときは立ち止まる
+        let mv = 0;
+        if (n.path && d >= 9 && talking !== n && Math.abs(dx) < 300 && Math.abs(dz) < 300) {
+          const [tx, tz] = n.path[n.leg], ex = tx - n.mesh.position.x, ez = tz - n.mesh.position.z, e = Math.hypot(ex, ez);
+          if (n.pause > 0) n.pause -= dt;
+          else if (e < 0.3) { n.leg ^= 1; n.pause = 2 + Math.random() * 4; }
+          else {
+            mv = Math.min(e, (n.isDog ? 1.2 : 1.0) * dt);
+            n.mesh.position.x += (ex / e) * mv; n.mesh.position.z += (ez / e) * mv;
+            n.mesh.position.y = heightAt(n.mesh.position.x, n.mesh.position.z);
+            n.yaw = Math.atan2(-ex, -ez);
+            dx = px - n.mesh.position.x; dz = pz - n.mesh.position.z; d = Math.hypot(dx, dz);
+          }
+        }
         const want = d < 9 ? Math.atan2(-dx, -dz) : n.yaw;
         let dy = want - n.mesh.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         n.mesh.rotation.y += dy * Math.min(1, dt * 4);
-        if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture("wave"); ui.showBubble(n.mesh, s === "found" ? "見つかった？" : "おーい！"); }
+        if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : "おーい！"); }
         if (d > 14) n.greeted = false;
         const mark = s === "found" ? "?" : s === "none" ? "!" : null;
         n.marks.beam.visible = s === "found";
@@ -685,9 +824,31 @@ export function createQuests({ scene, makePerson, heightAt, obs, buildings, isFr
         for (const [k, m] of Object.entries(n.marks)) {
           if (k === "beam") continue;
           m.visible = k === mark && talking !== n;
-          m.position.y = 3.55 + Math.sin(t * 3) * 0.08;
+          m.position.y = n.markY + Math.sin(t * 3) * 0.08;
         }
-        n.mesh.userData.animate(0, 0);
+        n.phase += mv * (n.isDog ? 9 : 2.2);
+        if (n.isDog) n.mesh.userData.animate(n.phase, mv > 0 ? 0.45 : 0, t);
+        else n.mesh.userData.animate(n.phase, mv > 0 ? 0.13 : 0);
+        // 連れ（犬・飼い主）: 横に少しずれて、なめらかについて歩く
+        if (n.buddy) {
+          const b = n.buddy, yaw = n.mesh.rotation.y;
+          const gx = n.mesh.position.x - Math.sin(yaw) * -0.4 + Math.cos(yaw) * 1.1, gz = n.mesh.position.z - Math.cos(yaw) * -0.4 - Math.sin(yaw) * 1.1;
+          const bx = gx - b.position.x, bz = gz - b.position.z, bd = Math.hypot(bx, bz);
+          let bm = 0;
+          if (bd > 0.05) {
+            bm = Math.min(bd, Math.min(3, bd * 2) * dt);
+            b.position.x += (bx / bd) * bm; b.position.z += (bz / bd) * bm;
+            let a = Math.atan2(-bx, -bz) - b.rotation.y;
+            if (bm > 0.003) b.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 5);
+          } else {
+            let a = yaw - b.rotation.y;
+            b.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 2);
+          }
+          b.position.y = heightAt(b.position.x, b.position.z);
+          n.bphase += bm * (n.isDog ? 2.2 : 9);
+          if (n.isDog) b.userData.animate(n.bphase, bm > 0.003 ? 0.13 : 0);
+          else b.userData.animate(n.bphase, bm > 0.003 ? 0.45 : 0, t);
+        }
         // 記録の近くに来たら、いるかもしれないことだけ知らせる（通り過ぎるだけでは見つけたことにしない）
         if (s === "active") {
           const near = q.records.some((o) => Math.hypot(o.x - px, o.z - pz) < NEAR_HINT);

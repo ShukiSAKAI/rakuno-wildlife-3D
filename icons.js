@@ -67,6 +67,7 @@ export const ICONS = {
   shuffle: [14, 14, "<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m11.5 2l2 2l-2 2m-3-2h5m-2 4l2 2l-2 2\"/><path d=\"M.5 4H4l4 6h5.5m-13 0H4\"/></g>", "streamline:shuffle"],
   sound: [14, 14, "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12.495 10.5a6.9 6.9 0 0 0 1-3.5a6.9 6.9 0 0 0-1-3.5m-1.995 2c.348.42.526.955.5 1.5a2.2 2.2 0 0 1-.5 1.5M3 5H1.5c-.545 0-1 .455-1 1v2c0 .545.455 1 1 1H3l3.91 2.81c.645.447 1.573-.024 1.59-.81V3A.954.954 0 0 0 7 2.19z\"/>", "streamline:volume-level-high"],
   mute: [14, 14, "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m13.5 5.5l-3 3m0-3l3 3M3 5H1.5c-.545 0-1 .455-1 1v2c0 .545.455 1 1 1H3l3.91 2.81c.645.447 1.573-.024 1.59-.81V3A.954.954 0 0 0 7 2.19z\"/>", "streamline:volume-mute"],
+  dog: [14, 14, "<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.473 4.184s-1 3.1-1 5.5c0 3 2 3.5 4.5 3.5s4.5-.5 4.5-3.5c0-2.4-1-5.5-1-5.5\"/><path d=\"m5.973 9.684l1 .5l1-.5m.75-3.5v.5m-3.5-.5v.5m-2.645 1.5h-.503c-3-.5-1.03-4.807.398-6C3.595 1.245 5.68.816 7 .816s3.405.43 4.527 1.368c1.427 1.193 3.397 5.5.397 6h-.553\"/></g>", "streamline-flex:dog-1"],
   stop: [14, 14, "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12.5.5h-11a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1\"/>", "streamline:button-stop"],
 };
 

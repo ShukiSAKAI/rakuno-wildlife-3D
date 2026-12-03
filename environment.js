@@ -62,7 +62,7 @@ function sunAngles(hour, day) {
   return { el, az };
 }
 
-const NIGHT = new THREE.Color("#0b1430"), DUSK = new THREE.Color("#e8a07a"), DAY = new THREE.Color("#bcd9ec");
+const NIGHT = new THREE.Color("#18254d"), DUSK = new THREE.Color("#e8a07a"), DAY = new THREE.Color("#bcd9ec");
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function createEnvironment({ scene, camera, sun, hemi }) {
@@ -121,6 +121,23 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   skyDome.frustumCulled = false; skyDome.renderOrder = -10;
   const ZENITH_DAY = new THREE.Color("#6f9fd0");
   scene.add(skyDome, rain, snow, stars);
+
+  // ---- 月: 夜に、太陽の反対側の空に出す。青白い月の光で地面や建物を照らす ----
+  const moonLight = new THREE.DirectionalLight("#b9cbff", 0);
+  scene.add(moonLight, moonLight.target);
+  const glowTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,250,1)"); gr.addColorStop(0.14, "rgba(245,247,255,1)"); gr.addColorStop(0.17, "rgba(210,222,255,.55)"); gr.addColorStop(0.3, "rgba(185,205,255,.25)");
+    gr.addColorStop(0.55, "rgba(170,190,255,.12)"); gr.addColorStop(1, "rgba(170,190,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
+  moon.scale.set(300, 300, 1);
+  moon.renderOrder = -5;
+  scene.add(moon);
+  let night = 0;
   let rainAmt = 0, snowAmt = 0, t = 0;
 
   const seasonForWeather = () => settings.season !== "all" ? settings.season : seasonOfMonth(jstNow().month);
@@ -185,8 +202,20 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     sun.position.set(Math.sin(az) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(az) * Math.cos(sunEl)).multiplyScalar(600);
     sun.intensity = 1.6 * smooth(-2, 12, elDeg) * look.sun;
     sun.color.set("#fff6e0").lerp(new THREE.Color("#ffb070"), dusk);
-    hemi.intensity = (0.35 + 1.25 * daylight) * look.hemi;
-    hemi.color.set("#eef6ff").lerp(new THREE.Color("#5d6f9e"), 1 - daylight);
+    // 夜も景色の形がわかるよう、空からの明るさを少し残す
+    hemi.intensity = (0.6 + 1.0 * daylight) * look.hemi;
+    hemi.color.set("#eef6ff").lerp(new THREE.Color("#7f95d0"), 1 - daylight);
+    // 月: 太陽の反対の方角の、高さ 35° あたり。くもりや雨のときは薄くなる
+    night = 1 - smooth(-8, 2, elDeg);
+    const clearSky = 1 - look.mix * 0.75;
+    const maz = az + Math.PI, mel = 35 * Math.PI / 180;
+    const mdir = new THREE.Vector3(Math.sin(maz) * Math.cos(mel), Math.sin(mel), -Math.cos(maz) * Math.cos(mel));
+    moonLight.position.copy(camera.position).addScaledVector(mdir, 300);
+    moonLight.target.position.copy(camera.position);
+    moonLight.intensity = 0.9 * night * clearSky;
+    moon.position.copy(camera.position).addScaledVector(mdir, 900);
+    moon.material.opacity = night * (1 - look.mix * 0.85);
+    moon.visible = moon.material.opacity > 0.01;
     stars.material.opacity = (1 - smooth(-12, -2, elDeg)) * (1 - look.mix) * 0.9;
     stars.position.copy(camera.position);
     // 空のグラデーションと太陽の光（晴れているほど、昼ほど、上が濃い青になる）
@@ -229,6 +258,8 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   }
 
   return {
+    // 夜の深さ（0: 昼 〜 1: 夜）。自分のまわりの明かりに使う
+    get night() { return night; },
     settings,
     apply,
     update,
