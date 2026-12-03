@@ -114,7 +114,7 @@ export function createBigMap(opts) {
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
     // NPC（茶色の点）を押すと名前を出す。話しかけたことのない人は「まだ話していない人」
-    const npcAt = (p) => map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["npcs", "npc-report"] })[0];
+    const npcAt = (p) => map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["npc-game", "npcs", "npc-report"] })[0];
     map.on("click", (e) => {
       if (pickCb || performance.now() - pickedAt < 400) return;
       const f = npcAt(e.point);
@@ -159,6 +159,13 @@ export function createBigMap(opts) {
       id: "npc-report-label", type: "symbol", source: "npcs", filter: ["==", ["get", "m"], "？"],
       layout: { "text-field": "報告", "text-font": ["Open Sans Bold"], "text-size": 14, "text-offset": [0, 1.9], "text-allow-overlap": true },
       paint: { "text-color": "#1d5e23", "text-halo-color": "#fff", "text-halo-width": 2 },
+    });
+    // 早探しゲームの係: 青い大きな点と、いつも出す名前
+    map.addLayer({ id: "npc-game", type: "circle", source: "npcs", filter: ["==", ["get", "kind"], "game"], paint: { "circle-color": "#1f8fd6", "circle-radius": 11, "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+    map.addLayer({
+      id: "npc-game-label", type: "symbol", source: "npcs", filter: ["==", ["get", "kind"], "game"],
+      layout: { "text-field": ["concat", ["get", "name"], "（早探しゲーム）"], "text-font": ["Open Sans Bold"], "text-size": 13, "text-offset": [0, 1.6], "text-allow-overlap": true },
+      paint: { "text-color": "#0d4f80", "text-halo-color": "#fff", "text-halo-width": 2 },
     });
     map.addLayer({ id: "npcs", type: "circle", source: "npcs", paint: { "circle-color": "#b8740a", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
     map.addLayer({
@@ -225,7 +232,7 @@ export function createBigMap(opts) {
       map.getSource("obs").setData(fc((s.obs || []).map((o) => pt(L(o.x, o.z), { c: o.color }))));
     }
     map.getSource("me").setData(fc([pt(L(s.player.x, s.player.z), { rot: (-s.player.yaw * 180) / Math.PI })]));
-    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name]) => pt(L(x, z), { m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "" }))));
+    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name, kind]) => pt(L(x, z), { m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "", kind: kind || "" }))));
     map.getSource("peers").setData(fc(s.peers.map((p) => pt(L(p.x, p.z), { name: p.name }))));
     map.getSource("pins").setData(fc(s.pins.map((p) => pt(L(p.x, p.z), { img: flagFor(p.color), label: p.label || "" }))));
     map.getSource("targets").setData(fc(s.targets.map((t) => circle(L(t.x, t.z), t.r, opts.mPerDegX, opts.mPerDegY))));

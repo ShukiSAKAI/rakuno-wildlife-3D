@@ -38,6 +38,19 @@ function cleanName(s) {
 const cleanText = (s, n = 40) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n);
 // 受けているクエスト: [{ n: 生き物の名前, r: 頼んだ人 }]（5 つまで）
 const cleanQuests = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map((q) => ({ n: cleanText(q?.n), r: cleanText(q?.r, 20), lv: Math.max(0, Math.min(20, Math.floor(Number(q?.lv) || 0))), h: !!q?.h })).filter((q) => q.n);
+// グループの人にだけ届ける知らせの中身（決まった項目だけを、長さと数を制限して通す）
+const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const TEAM_MSG = {
+  qd: (m) => { const n = cleanText(m.n); return n ? { n } : null; },
+  rg: (m) => {
+    const g = cleanText(m.g, 12), need = intIn(m.need, 1, 10);
+    const list = (Array.isArray(m.list) ? m.list : []).slice(0, 60).map((x) => cleanText(x)).filter(Boolean);
+    return g && need && list.length ? { g, need, list } : null;
+  },
+  rh: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 60); return g && k !== null ? { g, k } : null; },
+  rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 60); return g && k !== null ? { g, k } : null; },
+  rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
+};
 // 見た目: 学類の名前（"junkan"）か、着替えた見た目（"junkan~" に 0〜9・a〜z の9〜12文字。部位が増えても通るように）。それ以外は学類の名前だけにする
 const cleanStyle = (s) => {
   const str = String(s || "");
@@ -192,6 +205,25 @@ export class Room extends DurableObject {
         const msg = { t: "qf", id: a.id, n, x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10 };
         for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, msg);
       }
+    } else if (TEAM_MSG[m.t]) {
+      // グループの人にだけ届ける知らせ: qd（仲間が報告した生き物 → 野帳へ）と、早探しゲーム（rg 始める / rh 見つけた → サーバーが rr を返す / rc スコアの窓を閉じた / rq やめる）
+      if (!a.group) return;
+      const msg = TEAM_MSG[m.t](m);
+      if (!msg) return;
+      msg.t = m.t; msg.id = a.id;
+      if (m.t === "rh") {
+        // 早探しの「見つけた」: そのお題で最初に届いた人に決め、本人も含めたグループ全員に「rr（だれが取ったか）」を送る
+        const won = (this.raceWon ||= new Map());
+        const set = won.get(a.group) || new Set();
+        const key = `${msg.g}:${msg.k}`;
+        if (set.has(key)) return;
+        if (set.size > 300) set.clear();
+        set.add(key); won.set(a.group, set);
+        const rr = { t: "rr", id: a.id, g: msg.g, k: msg.k, w: a.id };
+        for (const o of this.members(a.group)) this.sendTo(o.ws, rr);
+        return;
+      }
+      for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, msg);
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
       this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style }, ws);

@@ -36,8 +36,16 @@ export function createMinimap(ctx) {
       mg.strokeStyle = "rgba(255,190,0,.95)"; mg.fillStyle = "rgba(255,210,60,.25)"; mg.lineWidth = 2;
       mg.beginPath(); mg.arc(a, b, Math.max(6, (t.r / MINI_RANGE) * 100), 0, Math.PI * 2); mg.fill(); mg.stroke();
     }
-    for (const [nx, nz, m] of quests().npcPositions()) {
+    for (const [nx, nz, m, , kind] of quests().npcPositions()) {
       let a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
+      if (kind === "game") {
+        // 早探しゲームの係: 青い大きな点と「遊」
+        if (Math.hypot(a - 100, b - 100) > 94) continue;
+        mg.fillStyle = "#1f8fd6"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
+        mg.beginPath(); mg.arc(a, b, 7, 0, Math.PI * 2); mg.fill(); mg.stroke();
+        mg.fillStyle = "#fff"; mg.font = "bold 9px sans-serif"; mg.textAlign = "center"; mg.fillText("遊", a, b + 3); mg.textAlign = "start";
+        continue;
+      }
       if (m === "?") {
         // 報告しに行く人: 緑の脈打つ輪。ミニマップの外なら、ふちに寄せて方向を示す
         const da = a - 100, db = b - 100, d = Math.hypot(da, db);

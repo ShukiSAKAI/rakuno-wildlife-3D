@@ -1,0 +1,186 @@
+// グループの「早探しゲーム」: お題の生き物を、いちばん最初に近くでタップ（観察）した人が1問取る。決めた数（1・3・5・10問）を先に取った人が優勝。
+// だれが最初かは、中継サーバーが決める（「見つけた」の知らせが最初に届いた人）。始めた人も、ほかの人と同じように遊べる。
+// 1問ごとにスコアの窓を出し、全員が閉じるか 1分30秒たったら次のお題へ。お題が出て5分たったら、全員にヒントを出す。
+// 中継サーバーを通る知らせ: rg（始める）/ rh（見つけた → サーバーが rr「だれが取ったか」を全員に返す）/ rc（スコアの窓を閉じた）/ rq（やめる）
+import { icon } from "./icons.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const NEAR = 8;           // お題の生き物を「見つけた」とする距離 (m)
+const HINT_AFTER = 300;   // ヒントを出すまでの時間（秒）
+const NEXT_AFTER = 90;    // スコアの窓を閉じない人がいても、次へ進むまでの時間（秒）
+
+// ctx: { net: () => net, obs, showToast, photoAttrs, withSan, placeName(x, z), panelOpened, panelClosed, npcName }
+export function createRace(ctx) {
+  const { obs, showToast, photoAttrs, withSan } = ctx;
+  // game: { g, need, list, k, scores, names, phase: "play" | "score" | "done", roundStart, hint, closed, scoreAt }
+  let game = null;
+  const myId = () => ctx.net().myId;
+  const nameOf = (id) => (id === myId() ? "あなた" : withSan(game?.names.get(id) || "グループの人"));
+  const members = () => [myId(), ...ctx.net().positions().filter((p) => p[5]).map((p) => p[4])];
+
+  // ---- 窓（話しかけたとき・スコア）と、ゲーム中の表示（画面の上） ----
+  const panel = document.createElement("div");
+  panel.id = "race-panel"; panel.hidden = true; panel.setAttribute("role", "dialog");
+  document.body.append(panel);
+  const hud = document.createElement("div");
+  hud.id = "race-hud"; hud.hidden = true;
+  document.body.append(hud);
+
+  function show(html, buttons) {
+    panel.innerHTML = `<div class="rc-head">${icon("medal")} <b>${ctx.npcName ? esc(ctx.npcName) : "早探しゲーム"}</b>${ctx.npcName ? "<small>早探しゲームの係</small>" : ""}</div><div class="rc-body">${html}</div>
+      <div class="rc-buttons">${buttons.map(([t], i) => `<button type="button" data-i="${i}">${t}</button>`).join("")}</div>`;
+    panel.querySelectorAll("button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); buttons[Number(b.dataset.i)][1](); }));
+    if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
+  }
+  // 窓を閉じる（外をタップしたときも）。スコアの窓なら「閉じた」と知らせる
+  function close() {
+    if (panel.hidden) return;
+    panel.hidden = true; ctx.panelClosed?.();
+    if (game?.phase === "score") closedScore();
+    else if (game?.phase === "done") game = null, render();
+  }
+
+  // ---- 係に話しかけた ----
+  function open() {
+    const net = ctx.net();
+    if (!net.online || !net.groupSize) {
+      show(`<p>やあ！ここでは、グループのみんなで「早探しゲーム」ができるよ。</p>
+        <p>お題の生き物を、いちばん最初に近く（${NEAR}m 以内）でタップした人が1問取る。先に決めた数を取った人の優勝だ。</p>
+        <p class="rc-note">オンラインにして、だれかとグループを組んでから来てね。</p>`, [["わかった", close]]);
+      return;
+    }
+    if (game && game.phase !== "done") {
+      show(`<p>いま早探しゲームの最中だよ（${game.need}問先取）。</p>${scoreHtml()}`,
+        [["ゲームをやめる", () => { send({ t: "rq", g: game.g }); end("ゲームをやめました"); panel.hidden = true; ctx.panelClosed?.(); }], ["つづける", close]]);
+      return;
+    }
+    show(`<p>グループのみんなで「早探しゲーム」をしよう！</p>
+      <p>お題の生き物を、いちばん最初に近く（${NEAR}m 以内）でタップした人が1問取る。5分たっても見つからないときは、みんなにヒントを出すよ。何問先取にする？</p>
+      <p class="rc-note">グループの全員（${net.groupSize + 1}人）に、すぐに始まりの合図が届くよ。</p>`,
+      [["やめておく", close], ...[1, 3, 5, 10].map((n) => [`${n}問先取`, () => { panel.hidden = true; ctx.panelClosed?.(); start(n); }])]);
+  }
+
+  // ---- 始める ----
+  function start(need) {
+    const names = [...new Set(obs.map((o) => o.name))]; // 記録が1件でもある生き物
+    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    const msg = { t: "rg", g: Math.random().toString(36).slice(2, 10), need, list: names.slice(0, 60) };
+    send(msg);
+    begin(msg, myId());
+  }
+  function begin(m, from) {
+    game = { g: m.g, need: m.need, list: m.list, k: 0, scores: new Map(), names: new Map(), phase: "play", roundStart: performance.now(), hint: null, closed: new Set(), scoreAt: 0 };
+    for (const p of ctx.net().positions()) if (p[5]) game.names.set(p[4], p[2]);
+    showToast(`早探しゲーム開始！（${m.need}問先取）${from === myId() ? "" : ` ${nameOf(from)}が始めました`}`, 3200);
+    render();
+  }
+
+  // ---- 見つけた ----
+  // 生き物を観察（タップ）したとき（main.js から）。お題の生き物を近くでタップしたら、中継サーバーに知らせる
+  function onObserve(o, px, pz) {
+    if (!game || game.phase !== "play" || o.name !== game.list[game.k]) return;
+    if (Math.hypot(o.x - px, o.z - pz) > NEAR) { showToast(`お題の${o.name}だ！もっと近く（${NEAR}m 以内）でタップしよう`, 2400); return; }
+    send({ t: "rh", g: game.g, k: game.k });
+  }
+  // だれが取ったか（中継サーバーから。自分が取ったときも届く）→ スコアの窓
+  function won(m) {
+    if (!game || m.g !== game.g || m.k !== game.k || game.phase !== "play") return;
+    const name = game.list[m.k];
+    game.scores.set(m.w, (game.scores.get(m.w) || 0) + 1);
+    const winner = game.scores.get(m.w) >= game.need;
+    game.phase = winner ? "done" : "score";
+    game.closed = new Set(); game.scoreAt = performance.now();
+    const who = esc(nameOf(m.w));
+    show(`<p class="rc-result">${winner ? `${icon("medal")} 優勝：${who}！` : `第${m.k + 1}問は${who}が取った！`}</p>
+      <p>お題：<b>${esc(name)}</b></p>${scoreHtml()}
+      ${winner ? "" : `<p class="rc-note">全員がこの窓を閉じるか、1分30秒たったら、次のお題に進むよ。</p>`}`, [["閉じる", close]]);
+    render();
+  }
+  // スコアの窓を閉じた → 全員が閉じたら次へ
+  function closedScore() {
+    if (!game || game.phase !== "score" || game.closed.has(myId())) return;
+    game.closed.add(myId());
+    send({ t: "rc", g: game.g, k: game.k });
+    checkNext();
+    render();
+  }
+  function checkNext() {
+    if (game?.phase === "score" && members().every((id) => game.closed.has(id))) next();
+  }
+  function next() {
+    if (!game || game.phase !== "score") return;
+    game.k++; game.phase = "play"; game.roundStart = performance.now(); game.hint = null;
+    if (game.k >= game.list.length) { end("お題がなくなったので、ゲームを終わります"); return; }
+    if (!panel.hidden) { panel.hidden = true; ctx.panelClosed?.(); }
+    showToast(`第${game.k + 1}問：${game.list[game.k]}を探そう！`, 2600);
+    render();
+  }
+  function end(text) {
+    if (!game) return;
+    game = null;
+    showToast(text, 3000);
+    render();
+  }
+
+  // ---- 時間: ヒント（5分）と、スコアの窓の自動で次へ（1分30秒） ----
+  setInterval(() => {
+    if (!game) return;
+    const now = performance.now();
+    if (game.phase === "play" && !game.hint && now - game.roundStart >= HINT_AFTER * 1000) {
+      // 全員が同じヒントになるよう、記録の一覧の最初の1件を使う
+      const o = obs.find((r) => r.name === game.list[game.k]);
+      if (o) {
+        game.hint = { x: o.x, z: o.z, r: 45, place: ctx.placeName?.(o.x, o.z) || "キャンパス" };
+        showToast(`ヒント：${game.list[game.k]}は「${game.hint.place}」のあたりで記録されているよ。地図の円を探そう！`, 5000);
+      }
+    }
+    if (game.phase === "score" && now - game.scoreAt >= NEXT_AFTER * 1000) next();
+    render();
+  }, 1000);
+
+  // ---- 表示 ----
+  function scoreHtml() {
+    if (!game) return "";
+    const ids = new Set([...members(), ...game.scores.keys()]);
+    return `<ul class="rc-scores">${[...ids].sort((a, b) => (game.scores.get(b) || 0) - (game.scores.get(a) || 0))
+      .map((id) => `<li>${esc(nameOf(id))}<b>${game.scores.get(id) || 0}</b></li>`).join("")}</ul>`;
+  }
+  const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+  function render() {
+    if (!game) { hud.hidden = true; return; }
+    const target = game.list[game.k];
+    const sample = obs.find((o) => o.name === target && o.photo) || obs.find((o) => o.name === target);
+    const now = performance.now();
+    let status;
+    if (game.phase === "play") status = game.hint ? `${icon("map")} ヒント：「${esc(game.hint.place)}」のあたり` : `ヒントまで ${mmss(Math.max(0, HINT_AFTER - (now - game.roundStart) / 1000))}`;
+    else if (game.phase === "score") status = `次のお題まで ${mmss(Math.max(0, NEXT_AFTER - (now - game.scoreAt) / 1000))}（閉じた人 ${game.closed.size}/${members().length}）`;
+    else status = "ゲーム終了";
+    const html = `${sample?.photo && game.phase === "play" ? `<img ${photoAttrs(sample.photo, "80px")} alt="" />` : ""}<div><div class="rh-title">早探し 第${game.k + 1}問（${game.need}問先取）</div>
+      <div class="rh-target">${icon("search")} ${esc(target)}</div><div class="rh-status">${status}</div>${scoreHtml()}</div>`;
+    if (hud._html !== html) { hud._html = html; hud.innerHTML = html; }
+    hud.hidden = false;
+  }
+
+  // ---- 通信 ----
+  function send(m) { try { ctx.net().sendTeam(m); } catch { /* つながっていないときは何もしない */ } }
+  function onTeam(m, fromName) {
+    if (game && m.id !== myId()) game.names.set(m.id, fromName);
+    if (m.t === "rg") { begin(m, m.id); game.names.set(m.id, fromName); render(); }
+    else if (m.t === "rr") won(m);
+    else if (m.t === "rc") { if (game?.phase === "score" && m.g === game.g && m.k === game.k) { game.closed.add(m.id); checkNext(); render(); } }
+    else if (m.t === "rq") { if (game && m.g === game.g) end(`${withSan(fromName)}がゲームをやめました`); }
+  }
+  function groupChanged(ids) {
+    if (game && !ids.length) end("グループがなくなったので、ゲームを終わります");
+    else checkNext(); // 抜けた人がいたら、残った人がそろっているか見直す
+  }
+
+  return {
+    open, onObserve, onTeam, groupChanged, close,
+    get panelOpen() { return !panel.hidden; },
+    // ゲームの最中か（矢印を消すため）
+    get active() { return !!game; },
+    // 地図に出すヒントの円
+    targets() { return game?.hint && game.phase === "play" ? [{ x: game.hint.x, z: game.hint.z, r: game.hint.r }] : []; },
+  };
+}

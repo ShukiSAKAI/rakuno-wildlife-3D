@@ -216,7 +216,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       buddy.traverse((o) => { o.userData.npcIndex = i; });
     }
     const path = def.walk ? walkPath(spot[0], spot[1], def.walk, rand) : null;
-    const marks = { "!": markSprite("！", "#ffd23a"), "?": markSprite("？", "#9be36b") };
+    const marks = { "!": markSprite("！", "#ffd23a"), "?": markSprite("？", "#9be36b"), ...(def.game ? { g: markSprite("遊", "#7fd8ff") } : {}) };
     for (const m of Object.values(marks)) { m.visible = false; mesh.add(m); }
     // 見つけたあと、報告しに行く人の上に立つ緑の光の柱（遠くからでも見える）
     const beam = new THREE.Mesh(BEAM_GEO, new THREE.MeshBasicMaterial({ color: 0x8be35b, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide }));
@@ -351,6 +351,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (el.hidden) { el.hidden = false; ui.openPanel(); }
   }
   function open(n) {
+    if (n.def.game) { ui.openGame?.(n); return; } // 早探しゲームの係
     if (!journalEl.hidden) closeJournal(true);
     talking = n;
     if (!met.has(n.def.id)) { met.add(n.def.id); try { localStorage.setItem(MET_KEY, JSON.stringify([...met])); } catch { /* 保存できなくても続ける */ } }
@@ -380,6 +381,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       s.done.push(q.name); s.active = null; s.found = false; s.hint = false;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       persist();
+      ui.teamReported?.(q.name); // グループの仲間の野帳にも書きこんでもらう
       const after = achieved();
       const ups = TRACKS.filter((tr) => after[tr.id].level > before[tr.id].level);
       const rankUp = rankOf(after).name !== rankOf(before).name ? rankOf(after).name : null;
@@ -468,6 +470,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <ul class="j-npcs">${waiting.filter((n) => met.has(n.def.id) || !secret(n)).map((n) => met.has(n.def.id)
         ? `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`
         : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
+      ${npcs.filter((n) => n.def.game).map((n) => `<p class="j-game">${icon("medal")} グループで遊ぶなら：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、早探しゲームができるよ</p>`).join("")}
       <p class="j-rare">${icon("star")} ほかにも、ときどきしか現れない人や、ひみつの人がいるみたい…</p>
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
@@ -581,7 +584,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const cards = entries.map(([name, b]) => {
       const o = sampleOf(name);
       const date = b.t ? new Date(b.t).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) : "";
-      const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
+      const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
       return `<button type="button" class="fb-card" data-name="${esc(name)}">
         ${o ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(name)}の写真" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
         <b>${esc(name)}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
@@ -637,7 +640,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
             <dt>大学内の記録</dt><dd>${recs.length}件</dd>
             ${months.length ? `<dt>記録の多い月</dt><dd>${months.join("月・")}月</dd>` : ""}
             ${placeList ? `<dt>記録の多い場所</dt><dd>${placeList}</dd>` : ""}
-            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
+            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
           </dl>
           <div class="fb-actions">
             <button type="button" class="fb-map">${icon("map")} 地図で記録の場所を見る</button>
@@ -710,6 +713,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return best && { name: best.def.name, call: best.def.call, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    // グループの仲間がクエストを報告した生き物を、自分の野帳にも書きこむ（まだ書いていないときだけ）
+    teamBook(name, by) {
+      if (!name || book[name]) return;
+      book[name] = { t: Date.now(), npc: null, n: 0, by };
+      persist();
+      ui.showToast(`${by}が報告した「${name}」が、あなたの野帳にも書きこまれた！（${speciesCount()}種類め）`, 3500);
+      if (!bookEl.hidden) renderBook();
+    },
     // 季節に合わせて、人の服装を変える
     setWear(season) {
       if (!seasonalStyle) return;
@@ -810,14 +821,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       // グループの人が地図のヒントを使ったクエストも、同じ円を出す
       const teamAreas = (ui.teamQuests?.() || []).flatMap((t) => t.list.filter((tq) => tq.h).map((tq) => [quest(tq.n), tq.lv || 0]))
         .filter(([q]) => q).map(([q, lv]) => ({ x: q.cx, z: q.cz, r: hintRadius(lv) }));
-      return [...hintAreas, ...spots, ...teamAreas];
+      return [...hintAreas, ...spots, ...teamAreas, ...(ui.extraTargets?.() || [])];
     },
     // 見つけたあと、報告しに行く人（画面の端の緑の矢印・地図の緑の輪）
     reportTargets() {
       return npcs.filter((n) => unlocked(n) && state(n) === "found").map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z, name: callName(n) }));
     },
     npcPositions() {
-      return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) ? n.def.name : ""]; });
+      return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, n.def.game ? "" : s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) || n.def.game ? n.def.name : "", n.def.game ? "game" : ""]; });
     },
     // 毎フレーム: 近くに来た人の方を向き、頭の上の印を出す。記録の場所に近づいたら「見つけた」
     update(dt, px, pz, t) {
@@ -848,11 +859,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : "おーい！"); }
         if (d > 14) n.greeted = false;
         const mark = s === "found" ? "?" : s === "none" ? "!" : null;
-        n.marks.beam.visible = s === "found";
-        if (s === "found") n.marks.beam.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
+        n.marks.beam.visible = s === "found" || !!n.def.game;
+        if (n.def.game) { n.marks.beam.material.color.set(0x5cc8ff); n.marks.beam.material.opacity = 0.3 + Math.sin(t * 2) * 0.1; }
+        else if (s === "found") n.marks.beam.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
         for (const [k, m] of Object.entries(n.marks)) {
           if (k === "beam") continue;
-          m.visible = k === mark && talking !== n;
+          m.visible = k === "g" || (k === mark && talking !== n);
           m.position.y = n.markY + Math.sin(t * 3) * 0.08;
         }
         n.phase += mv * (n.isDog ? 9 : 2.2);

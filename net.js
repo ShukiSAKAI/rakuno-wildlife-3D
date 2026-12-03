@@ -26,7 +26,8 @@ function nameLabel(text) {
 // makeMount(kind): 乗れる動物の 3D モデルを作る（他の人が乗っている動物を出すため）
 // グループ: onInvite(id, name) 誘われた、onDecline(name) 断られた、onGroup(ids) 顔ぶれが変わった（[] で解散・抜けた）
 // onTeamFound(探していた生き物, x, z, 見つけた人の名前): グループの人が、自分の探している生き物を見つけたとき
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onDecline, onGroup, onTeamFound }) {
+// onTeam(知らせ, 送った人の名前): グループの人からの知らせ（仲間の報告・早探しゲーム）
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onDecline, onGroup, onTeamFound, onTeam }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
   let group = new Set();        // 同じグループの人の id（自分は入れない）
@@ -111,6 +112,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       if (group.has(m.id)) teamQuests.set(m.id, m.list || []);
     } else if (m.t === "qf") {
       if (group.has(m.id)) onTeamFound?.(m.n, m.x, m.z, peers.get(m.id)?.name || "グループの人");
+    } else if (["qd", "rg", "rr", "rc", "rq"].includes(m.t)) {
+      // rr（だれが取ったか）は、自分が取ったときも届く
+      if (group.has(m.id) || (m.t === "rr" && m.id === myId)) onTeam?.(m, peers.get(m.id)?.name || "グループの人");
     }
     else if (m.t === "p") {
       const p = peers.get(m.id);
@@ -226,5 +230,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     setQuests(list) { myQuests = list.slice(0, 5); send({ t: "qs", list: myQuests }); },
     teamQuests() { return [...teamQuests.entries()].filter(([, l]) => l.length).map(([id, list]) => ({ id, name: peers.get(id)?.name || "?", list })); },
     sendFound(n, x, z) { send({ t: "qf", n, x, z }); },
+    // グループの人への知らせ（仲間の報告・早探しゲーム）
+    sendTeam(m) { send(m); },
+    get myId() { return myId; },
   };
 }

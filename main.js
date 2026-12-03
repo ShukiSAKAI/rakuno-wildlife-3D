@@ -12,6 +12,7 @@ import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 import { createQuests, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
+import { createRace } from "./race.js";
 import { icon } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
@@ -1291,6 +1292,9 @@ function chatKey(e) {
 
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
 
+// ---- 早探しゲーム（race.js）。中央館のゲームの係に話しかけると始められる ----
+const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near, showToast: (...a) => showToast(...a), photoAttrs, withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed(), npcName: "" };
+const race = createRace(raceCtx);
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
 const quests = createQuests({
   scene, makePerson, makeDog, seasonalStyle, heightAt, obs: allObs,
@@ -1311,7 +1315,9 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+  ui: { hour: () => env.hour, extraTargets: () => race.targets(), openGame: (n) => { raceCtx.npcName = n.def.name; race.open(); },
+    teamReported: (name) => { try { if (net.groupSize) net.sendTeam({ t: "qd", n: name }); } catch { /* net がまだないときは何もしない */ } },
+    showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
     questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
@@ -1394,7 +1400,9 @@ const net = createNet({
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => social.showInvite(id, name),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); },
+  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); },
+  // グループの人からの知らせ: 仲間の報告（野帳へ）と、早探しゲーム
+  onTeam: (m, from) => { if (m.t === "qd") quests.teamBook(m.n, withSan(from)); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),
@@ -1931,6 +1939,7 @@ function showDetail(o) {
   if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
   detail.hidden = false;
   quests.onDetail(o, player.x, player.z);
+  race.onObserve(o, player.x, player.z);
 }
 
 // ---------------------------------------------------------------
@@ -2146,6 +2155,8 @@ const edgeItems = new Map();
 const edgeV = new THREE.Vector3();
 function updateEdgeArrows() {
   const list = [];
+  // 早探しゲームの最中は、矢印を出さない（だれがどこにいるか・お題の場所がわからないように）
+  if (race.active) { for (const [k, e] of edgeItems) { e.remove(); edgeItems.delete(k); } return; }
   if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup && social.arrowOn(id)) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
   for (const c of wildlife.legends()) if (!c.seen) list.push({ key: "w" + c.kind, x: c.x, z: c.z, label: c.t.name, kind: "legend" });
@@ -2452,6 +2463,7 @@ hintEl.addEventListener("click", (e) => e.stopPropagation());
 // el: 一覧、open(): 開いているか、close(): 閉じる、keep: 押しても閉じない所（開け閉めのボタンなど）
 const $id = (id) => document.getElementById(id);
 const DISMISSABLE = [
+  { el: () => $id("race-panel"), open: () => race.panelOpen, close: () => race.close(), keep: "#race-panel" },
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
   { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },
   { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => document.body.classList.remove("pick-open"), keep: "#pick-toggle" },
