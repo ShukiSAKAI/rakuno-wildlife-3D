@@ -130,13 +130,15 @@ export function createAvatarEditor(api) {
       [name, top, pants, shoes, ...basic.slice(3)]);
     return [defaultPreset, ...variants];
   }
-  function applyOutfitPreset([, top, pants, shoes, hat = "none", acc = "none", boots = "shoes"]) {
-    const colors = { top, pants, shoes }, parts = { hat, acc, boots };
+  function applyOutfitPreset([, top, pants, shoes, hat = "none", acc = "none", boots = "shoes"], resetParts) {
+    const colors = { top, pants, shoes };
     for (const [key, name] of Object.entries(colors)) {
       const i = LOOK_PARTS[key].findIndex((item) => item.name === name && !isLocked(item));
       if (i >= 0) look[key] = i;
     }
-    for (const [key, id] of Object.entries(parts)) {
+    // 色違いを選ぶときは、先に選んだ帽子や小物を残す。
+    if (!resetParts) return;
+    for (const [key, id] of Object.entries({ hat, acc, boots })) {
       const i = LOOK_PARTS[key].findIndex((item) => item.id === id && !isLocked(item));
       look[key] = Math.max(0, i);
     }
@@ -162,15 +164,14 @@ export function createAvatarEditor(api) {
     box.querySelectorAll("button").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       if (b.dataset.preset !== undefined) {
-        applyOutfitPreset(presets[Number(b.dataset.preset)]);
+        const index = Number(b.dataset.preset);
+        applyOutfitPreset(presets[index], index === 0);
         updateOk(); renderOptions(); updatePreview();
         return;
       }
       const key = b.dataset.key, i = Number(b.dataset.i), item = LOOK_PARTS[key][i];
       if (isLocked(item)) api.showToast(`試着中：${item.name}は、${lockText(item)}ようになります（野帳のバッジ）`, 2600);
-      const outfitChanged = key === "outfit" && look.outfit !== i;
       look[key] = i;
-      if (outfitChanged) applyOutfitPreset(outfitPresets()[0]);
       updateOk(); renderOptions(); updatePreview();
     }));
   }
@@ -231,7 +232,7 @@ export function createAvatarEditor(api) {
         look[key] = ok[Math.floor(Math.random() * ok.length)][1];
       }
       const presets = outfitPresets();
-      applyOutfitPreset(presets[Math.floor(Math.random() * presets.length)]);
+      applyOutfitPreset(presets[Math.floor(Math.random() * presets.length)], true);
       updateOk(); renderOptions(); updatePreview();
     };
     el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); ({ look } = decodeLook(base)); updateOk(); renderOptions(); updatePreview(); };
