@@ -48,6 +48,7 @@ const TEAM_MSG = {
     return g && need && list.length ? { g, need, list } : null;
   },
   rh: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 60); return g && k !== null ? { g, k } : null; },
+  ry: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
   rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 60); return g && k !== null ? { g, k } : null; },
   rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
 };

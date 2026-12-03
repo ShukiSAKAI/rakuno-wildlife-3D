@@ -1245,16 +1245,21 @@ function toggleChat(open = chatEl.hidden) {
   if (open) panelOpened(); else panelClosed();
 }
 // スマホ: チャットの記録は、右端の一時停止ボタン（その下にたたんだチュートリアルがあれば、さらにその下）に出す
+// 早探しゲームの表示も右側に置く: PC はミニマップの下（スマホはミニマップのすぐ左）。チャットは一時停止ボタンの下
 function placeChatLog() {
-  if (!TOUCH) return;
   let bottom = 0;
-  for (const id of ["t-pause", "tutorial"]) {
+  for (const id of [TOUCH ? "t-pause" : "minimap", "tutorial"]) {
     const a = document.getElementById(id);
     if (!a || a.hidden || !a.getClientRects().length) continue;
     if (id === "tutorial" && !a.classList.contains("folded")) continue;
     bottom = Math.max(bottom, a.getBoundingClientRect().bottom);
   }
-  chatLogEl.style.top = bottom ? `${bottom + 8}px` : "";
+  const hud = document.getElementById("race-hud");
+  if (hud && !hud.hidden && !TOUCH) { // スマホは、ミニマップのすぐ左（style.css）
+    hud.style.top = `${bottom + 8}px`;
+    bottom = hud.getBoundingClientRect().bottom;
+  }
+  if (TOUCH) chatLogEl.style.top = bottom ? `${bottom + 8}px` : "";
 }
 function addChatLog(who, text) {
   const d = document.createElement("div");

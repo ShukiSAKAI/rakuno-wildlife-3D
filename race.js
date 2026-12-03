@@ -1,7 +1,8 @@
 // グループの「早探しゲーム」: お題の生き物を、いちばん最初に近くでタップ（観察）した人が1問取る。決めた数（1・3・5・10問）を先に取った人が優勝。
 // だれが最初かは、中継サーバーが決める（「見つけた」の知らせが最初に届いた人）。始めた人も、ほかの人と同じように遊べる。
 // 1問ごとにスコアの窓を出し、全員が閉じるか 1分30秒たったら次のお題へ。お題が出て5分たったら、全員にヒントを出す。
-// 中継サーバーを通る知らせ: rg（始める）/ rh（見つけた → サーバーが rr「だれが取ったか」を全員に返す）/ rc（スコアの窓を閉じた）/ rq（やめる）
+// 始める前に、全員が「準備OK」を押すのを待つ（ry）。
+// 中継サーバーを通る知らせ: rg（始める）/ ry（準備OK）/ rh（見つけた → サーバーが rr「だれが取ったか」を全員に返す）/ rc（スコアの窓を閉じた）/ rq（やめる）
 import { icon } from "./icons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -34,7 +35,7 @@ export function createRace(ctx) {
   }
   // 窓を閉じる（外をタップしたときも）。スコアの窓なら「閉じた」と知らせる
   function close() {
-    if (panel.hidden) return;
+    if (panel.hidden || game?.phase === "ready") return;
     panel.hidden = true; ctx.panelClosed?.();
     if (game?.phase === "score") closedScore();
     else if (game?.phase === "done") game = null, render();
@@ -69,9 +70,36 @@ export function createRace(ctx) {
     begin(msg, myId());
   }
   function begin(m, from) {
-    game = { g: m.g, need: m.need, list: m.list, k: 0, scores: new Map(), names: new Map(), phase: "play", roundStart: performance.now(), hint: null, closed: new Set(), scoreAt: 0 };
+    game = { g: m.g, need: m.need, list: m.list, k: 0, scores: new Map(), names: new Map(), phase: "ready", roundStart: 0, hint: null, closed: new Set(), scoreAt: 0, ready: new Set() };
     for (const p of ctx.net().positions()) if (p[5]) game.names.set(p[4], p[2]);
-    showToast(`早探しゲーム開始！（${m.need}問先取）${from === myId() ? "" : ` ${nameOf(from)}が始めました`}`, 3200);
+    game.from = from;
+    showReady();
+    render();
+  }
+  // ---- 準備: 全員が「準備OK」を押したら始める ----
+  function showReady() {
+    if (!game || game.phase !== "ready") return;
+    const list = members().map((id) => `<li>${esc(nameOf(id))}<b>${game.ready.has(id) ? "準備OK" : "準備中…"}</b></li>`).join("");
+    const mine = game.ready.has(myId());
+    show(`<p class="rc-result">早探しゲーム（${game.need}問先取）</p>
+      <p>${game.from === myId() ? "ゲームを用意しました。" : `${esc(nameOf(game.from))}が、ゲームをしようと呼んでいるよ。`}全員が「準備OK」を押したら、お題が出てスタート！</p>
+      <ul class="rc-scores rc-ready">${list}</ul>`,
+      [["やめる", () => { send({ t: "rq", g: game.g }); end("ゲームをやめました"); panel.hidden = true; ctx.panelClosed?.(); }],
+       ...(mine ? [["待っています…", () => {}]] : [["準備OK", () => { setReady(myId()); send({ t: "ry", g: game.g }); }]])]);
+  }
+  function setReady(id) {
+    if (!game || game.phase !== "ready") return;
+    game.ready.add(id);
+    checkStart();
+  }
+  // 全員が準備OKなら始める（抜けた人がいたときも見直す）
+  function checkStart() {
+    if (!game || game.phase !== "ready") return;
+    if (members().every((x) => game.ready.has(x))) {
+      game.phase = "play"; game.roundStart = performance.now();
+      if (!panel.hidden) { panel.hidden = true; ctx.panelClosed?.(); }
+      showToast(`早探しゲーム開始！第1問：${game.list[0]}を探そう！`, 3200);
+    } else showReady();
     render();
   }
 
@@ -153,8 +181,15 @@ export function createRace(ctx) {
     const now = performance.now();
     let status;
     if (game.phase === "play") status = game.hint ? `${icon("map")} ヒント：「${esc(game.hint.place)}」のあたり` : `ヒントまで ${mmss(Math.max(0, HINT_AFTER - (now - game.roundStart) / 1000))}`;
+    else if (game.phase === "ready") status = `準備OK ${game.ready.size}/${members().length}人`;
     else if (game.phase === "score") status = `次のお題まで ${mmss(Math.max(0, NEXT_AFTER - (now - game.scoreAt) / 1000))}（閉じた人 ${game.closed.size}/${members().length}）`;
     else status = "ゲーム終了";
+    if (game.phase === "ready") {
+      const html = `<div><div class="rh-title">早探し（${game.need}問先取）</div><div class="rh-status">${status}</div></div>`;
+      if (hud._html !== html) { hud._html = html; hud.innerHTML = html; }
+      hud.hidden = false;
+      return;
+    }
     const html = `${sample?.photo && game.phase === "play" ? `<img ${photoAttrs(sample.photo, "80px")} alt="" />` : ""}<div><div class="rh-title">早探し 第${game.k + 1}問（${game.need}問先取）</div>
       <div class="rh-target">${icon("search")} ${esc(target)}</div><div class="rh-status">${status}</div>${scoreHtml()}</div>`;
     if (hud._html !== html) { hud._html = html; hud.innerHTML = html; }
@@ -167,12 +202,13 @@ export function createRace(ctx) {
     if (game && m.id !== myId()) game.names.set(m.id, fromName);
     if (m.t === "rg") { begin(m, m.id); game.names.set(m.id, fromName); render(); }
     else if (m.t === "rr") won(m);
+    else if (m.t === "ry") { if (game && m.g === game.g) setReady(m.id); }
     else if (m.t === "rc") { if (game?.phase === "score" && m.g === game.g && m.k === game.k) { game.closed.add(m.id); checkNext(); render(); } }
     else if (m.t === "rq") { if (game && m.g === game.g) end(`${withSan(fromName)}がゲームをやめました`); }
   }
   function groupChanged(ids) {
     if (game && !ids.length) end("グループがなくなったので、ゲームを終わります");
-    else checkNext(); // 抜けた人がいたら、残った人がそろっているか見直す
+    else { checkNext(); checkStart(); } // 抜けた人がいたら、残った人がそろっているか見直す
   }
 
   return {

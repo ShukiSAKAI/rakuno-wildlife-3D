@@ -1080,3 +1080,15 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 .j-game { margin: 8px 0; padding: 6px 10px; border-left: 4px solid #1f8fd6; background: rgba(31, 143, 214, .08); font-size: 13px; }
 #race-panel .rc-result { font-size: 18px; font-weight: 700; color: #0d4f80; }
 #race-hud .rh-status { font-size: 12px; opacity: .9; }
+/* 早探しゲームの表示: 右側（ミニマップ・一時停止ボタンの下）。位置の上下は main.js の placeChatLog が決める */
+#race-hud { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; top: 230px; flex-direction: row; align-items: flex-start;
+  width: 250px; max-width: 46vw; padding: 8px 10px; }
+#race-hud img { width: 44px; height: 44px; }
+#race-hud .rh-target { font-size: 15px; line-height: 1.3; }
+body.touch #race-hud { right: calc(8px + env(safe-area-inset-right)); width: min(210px, 44vw); padding: 6px 8px; gap: 6px; }
+body.touch #race-hud img { width: 36px; height: 36px; }
+body.touch #race-hud .rh-target { font-size: 13px; }
+body.touch #race-hud .rc-scores { font-size: 11px; gap: 2px 8px; }
+.rc-ready b { font-weight: 700; }
+/* スマホ: 早探しの表示は、ミニマップのすぐ左（右上）。下のボタンの列と重ならないように */
+body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; right: calc(126px + env(safe-area-inset-right)); width: min(220px, 38vw); }

@@ -112,7 +112,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       if (group.has(m.id)) teamQuests.set(m.id, m.list || []);
     } else if (m.t === "qf") {
       if (group.has(m.id)) onTeamFound?.(m.n, m.x, m.z, peers.get(m.id)?.name || "グループの人");
-    } else if (["qd", "rg", "rr", "rc", "rq"].includes(m.t)) {
+    } else if (["qd", "rg", "ry", "rr", "rc", "rq"].includes(m.t)) {
       // rr（だれが取ったか）は、自分が取ったときも届く
       if (group.has(m.id) || (m.t === "rr" && m.id === myId)) onTeam?.(m, peers.get(m.id)?.name || "グループの人");
     }
