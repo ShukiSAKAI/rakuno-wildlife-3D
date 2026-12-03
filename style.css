@@ -9,6 +9,12 @@ canvas#scene { display: block; }
 #startup[hidden] { display: none; }
 .startup-content { width: min(100%, 360px); display: grid; justify-items: center; gap: 24px; }
 #startup-title { margin: 0; font-size: clamp(26px, 7vw, 44px); line-height: 1.32; }
+#startup-language { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
+#language-choice { max-width: 100%; padding: 7px 10px; border-radius: 6px; font: inherit; color: #223b2c; background: #fbfaf5; }
+#settings-language { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+#settings-language-choice { padding: 4px 8px; max-width: 100%; font: inherit; }
+html:lang(ja) .localized-controls, html:not(:lang(ja)) .japanese-controls { display: none !important; }
+#startup { overflow-y: auto; }
 #startup-progress {
   appearance: none; width: 100%; height: 8px; border: 0; border-radius: 8px;
   overflow: hidden; background: #536b5b; color: #c7dfa2;
@@ -871,7 +877,11 @@ body.touch #side-buttons { display: none; }
 @media (prefers-reduced-motion: reduce) { #side-buttons button { transition: none; } }
 
 /* 学名: Times New Roman の斜体（Android など、入っていない端末では似た書体） */
-#d-sci, i.sci { font-family: "Times New Roman", Times, "Liberation Serif", "Noto Serif", serif; font-style: italic; letter-spacing: 0; }
+#d-name.scientific-name, #d-sci, i.sci { font-family: "Times New Roman", Times, "Liberation Serif", "Noto Serif", serif; font-style: italic; letter-spacing: 0; }
+#d-common-names { display: grid; gap: 4px; margin: 6px 0; font-size: 13px; }
+#d-common-names div { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+#d-common-names dt { font-weight: 700; }
+#d-common-names dd { margin: 0; overflow-wrap: anywhere; }
 #d-sci { font-size: 15px; }
 i.sci { font-size: 1.05em; }
 

@@ -1,4 +1,5 @@
 import { TOUCH, setInputMode } from "./device.js";
+import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./i18n.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -10,7 +11,7 @@ import { paintLandcover, createVegetation, classifyFields } from "./vegetation.j
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
-import { createQuests, photoAttrs, withSan } from "./quests.js";
+import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
@@ -70,6 +71,9 @@ const groupOf = (iconic) => (GROUPS[iconic] ? iconic : "Other");
 // データも版番号つきで読む（index.html で main.js に付けた ?v= を使う）
 const V = new URL(import.meta.url).searchParams.get("v") || "";
 const withV = (p) => (V ? `${p}?v=${V}` : p);
+const speciesNamesReady = fetch(withV("data/species-names.json"), { signal: AbortSignal.timeout(5000) })
+  .then((response) => response.ok ? response.json() : {})
+  .then(setTaxonNames).catch(() => { /* 名前が取得できないときも学名で表示する。 */ });
 async function loadRequiredData(path, label) {
   try {
     const response = await fetch(withV(path), { signal: AbortSignal.timeout(25000) });
@@ -77,7 +81,7 @@ async function loadRequiredData(path, label) {
     return await response.json();
   } catch (cause) {
     throw Object.assign(new Error(path, { cause }), {
-      startupMessage: `${label}を読み込めませんでした。通信状況を確認して再読み込みしてください。`,
+      startupMessage: () => t("{label}を読み込めませんでした。通信状況を確認して再読み込みしてください。", { label: t(label) }),
     });
   }
 }
@@ -296,12 +300,14 @@ scene.add(new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map: groundT
 // --- 建物 ---
 const buildingFootprints = []; // 当たり判定用
 const labelSprites = [];
+const facadeSigns = [];
 function makeLabel(text) {
   const c = document.createElement("canvas");
   const g = c.getContext("2d");
   const font = "500 38px system-ui, sans-serif";
   g.font = font;
-  const width = Math.ceil(g.measureText(text).width) + 36;
+  const display = placeName(text, "キャンパスの建物");
+  const width = Math.ceil(g.measureText(display).width) + 36;
   const height = 62;
   c.width = width * 2;
   c.height = height * 2;
@@ -314,10 +320,11 @@ function makeLabel(text) {
   g.fillStyle = "#f6f7f3";
   g.textBaseline = "middle";
   g.textAlign = "center";
-  g.fillText(text, width / 2, height / 2);
+  g.fillText(display, width / 2, height / 2);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true }));
   s.scale.set(width * 3.8 / height, 3.8, 1);
+  s.userData.labelText = text;
   s.renderOrder = 10;
   return s;
 }
@@ -382,12 +389,18 @@ function addCentralEntranceAndSign(front, base, height) {
     const canvas = document.createElement("canvas");
     canvas.width = 1024; canvas.height = 160;
     const context = canvas.getContext("2d");
-    context.font = 'bold 128px system-ui, "Yu Gothic", sans-serif';
-    context.textAlign = "center"; context.textBaseline = "middle";
-    context.fillStyle = color;
-    context.fillText(text, 512, 82, 1000);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
+    const paint = () => {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.font = 'bold 128px system-ui, "Yu Gothic", sans-serif';
+      context.textAlign = "center"; context.textBaseline = "middle";
+      context.fillStyle = color;
+      context.fillText(t(text), 512, 82, 1000);
+      map.needsUpdate = true;
+    };
+    paint();
+    facadeSigns.push(paint);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
     sign.name = text;
     sign.position.set(0, y, z);
@@ -1246,10 +1259,10 @@ const clockEl = document.getElementById("clock");
 function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
-  const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
+  const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? t("（早回し）") : ""}　`;
   const rs = recordSeason();
-  const season = rs === "all" ? "" : `　${SEASONS[rs].name}の記録`;
-  setHTML(clockEl, `${time}${icon(w.icon)} ${w.name}${weatherPref === "auto" ? "（移り変わる）" : ""}${season}`);
+  const season = rs === "all" ? "" : `　${t("{season}の記録", { season: t(SEASONS[rs].name) })}`;
+  setHTML(clockEl, `${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
 }
 const ENV_UI = {
   season: [
@@ -1530,7 +1543,7 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, extraTargets: () => race.targets(), openGame: (n) => { raceCtx.npcName = n.def.name; race.open(); },
+  ui: { hour: () => env.hour, extraTargets: () => race.targets(), openGame: (n) => { raceCtx.npcName = npcDisplayName(n.def); race.open(); },
     teamReported: (name) => { try { if (net.groupSize) net.sendTeam({ t: "qd", n: name }); } catch { /* net がまだないときは何もしない */ } },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
@@ -1690,7 +1703,9 @@ function toggleBigMap(open = bigmapEl.hidden) {
 }
 function showSpeciesOnMap(name, recs) {
   mapSpecies = { name, recs };
-  bmSpeciesEl.innerHTML = `${icon("here")} ${escapeHtml(name)}の記録（${recs.length}件）を緑の点で表示しています`;
+  bmSpeciesEl.innerHTML = `${icon("here")} ${escapeHtml(t("{name}の記録（{count}件）を緑の点で表示しています", {
+    name: speciesName(recs[0], name), count: recs.length,
+  }))}`;
   bmSpeciesEl.hidden = false;
   if (bigmapEl.hidden) toggleBigMap(true);
   else { bigmap.refresh(); bigmap.fit(recs); }
@@ -1708,6 +1723,13 @@ document.getElementById("bm-me").onclick = (e) => { e.stopPropagation(); bigmap.
 document.getElementById("bm-all").onclick = (e) => { e.stopPropagation(); bigmap.showAll(); };
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
+function syncMapLanguage() {
+  for (const button of bmBases.children) {
+    // 外部の地図タイルに焼き込まれた日本語は翻訳できないため、日本語以外では航空写真を使う。
+    button.hidden = getLanguage() !== "ja" && button.dataset.id !== "gsi-photo";
+    button.classList.toggle("on", button.dataset.id === bigmap.basemap);
+  }
+}
 for (const b of BASEMAPS) {
   const btn = document.createElement("button");
   btn.type = "button"; btn.textContent = b.label; btn.dataset.id = b.id;
@@ -1719,6 +1741,8 @@ for (const b of BASEMAPS) {
   };
   bmBases.append(btn);
 }
+syncMapLanguage();
+document.addEventListener("languagechange", syncMapLanguage);
 // ---- 全体図で場所を選ぶ（目印を置く・遊覧飛行の行き先）。message を出して、次の1回のタップで cb(x, z, 建物の名前) ----
 const bmModeEl = document.getElementById("bm-mode");
 function pickOnBigMap(message, cb) {
@@ -1783,7 +1807,7 @@ function setView(m) {
   viewMode = m;
   gestureViewBack = null;
   if (m !== 3) lastGroundView = m;
-  showToast(`視点: ${VIEWS[m].name}`);
+  showToast(t("視点: {view}", { view: t(VIEWS[m].name) }));
 }
 const cycleView = () => setView((viewMode + 1) % VIEWS.length);
 const toggleBirdView = () => setView(isBird() ? lastGroundView : 3);
@@ -1873,7 +1897,7 @@ addEventListener("wheel", (e) => {
 const toastEl = document.getElementById("toast");
 let toastTimer = 0;
 function showToast(text, ms = 1800) {
-  toastEl.textContent = text; toastEl.hidden = false;
+  toastEl.textContent = t(text); toastEl.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
 }
 
@@ -2137,9 +2161,11 @@ function pickAt(px, py) {
 
 // 詳細パネル
 const detail = document.getElementById("detail");
+let detailObservation;
 document.getElementById("close").onclick = () => (detail.hidden = true);
 let detailShown = 0; // 詳細を開いた回数
 function showDetail(o) {
+  detailObservation = o;
   detailShown++;
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
@@ -2147,13 +2173,7 @@ function showDetail(o) {
   dPhoto.removeAttribute("srcset");
   for (const [, k, v] of pa.matchAll(/(\w+)="([^"]*)"/g)) dPhoto.setAttribute(k, v);
   document.getElementById("d-photo").style.display = o.photo ? "" : "none";
-  document.getElementById("d-credit").textContent = o.photo
-    ? `写真 ${o.photoCredit || ""}`
-    : o.photoRestricted ? "写真は撮影者の権利保護のため、iNaturalist でご覧ください" : "";
-  document.getElementById("d-name").textContent = o.name;
-  document.getElementById("d-sci").textContent = o.sci;
-  const grade = { research: "研究用", needs_id: "要同定", casual: "カジュアル" }[o.grade] || o.grade;
-  document.getElementById("d-meta").textContent = `${GROUPS[o.group][0]}｜観察日 ${o.date || "不明"}｜${o.user}｜${grade}`;
+  updateDetailLanguage(o);
   document.getElementById("d-link").href = `https://www.inaturalist.org/observations/${o.id}`;
   const taxonLink = document.getElementById("d-taxon");
   taxonLink.hidden = !o.taxonId;
@@ -2161,6 +2181,25 @@ function showDetail(o) {
   detail.hidden = false;
   quests.onDetail(o, player.x, player.z);
   race.onObserve(o, player.x, player.z);
+}
+
+function updateDetailLanguage(o) {
+  const { primary, isScientific, japanese, english, scientific } = observationNames(o);
+  const heading = document.getElementById("d-name");
+  heading.textContent = primary;
+  heading.classList.toggle("scientific-name", isScientific);
+  document.getElementById("d-sci").textContent = isScientific ? "" : scientific;
+  document.getElementById("d-name-ja").textContent = japanese || "—";
+  document.getElementById("d-name-en").textContent = english || "—";
+  document.getElementById("d-credit-label").textContent = o.photo
+    ? `${t("写真")} `
+    : o.photoRestricted ? t("写真は撮影者の権利保護のため、iNaturalist でご覧ください") : "";
+  // 利用条件に関わる撮影者名とライセンスは、提供元の表記をそのまま表示する。
+  document.getElementById("d-credit-source").textContent = o.photo ? o.photoCredit || "" : "";
+  const grade = { research: "研究用", needs_id: "要同定", casual: "カジュアル" }[o.grade] || o.grade || "不明";
+  const observed = Date.parse(o.date);
+  const date = Number.isFinite(observed) ? new Intl.DateTimeFormat(getLanguage(), { dateStyle: "medium", timeZone: "UTC" }).format(observed) : t("不明");
+  document.getElementById("d-meta").textContent = `${t(GROUPS[o.group][0])} · ${t("観察日")} ${date} · ${o.user} · ${t(grade)}`;
 }
 
 // ---------------------------------------------------------------
@@ -2180,15 +2219,15 @@ function updateHud() {
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
   nearbyEl.innerHTML = nearestObs.length
-    ? `<h3>近くの生き物（${TOUCH ? icon("info") : "F"} で詳細）</h3><ol>${nearestObs
-        .map((e, i) => `<li class="${i ? "" : "first"}"><span style="color:${GROUPS[e.o.group][1]}">●</span> ${e.o.name} <small>${Math.round(e.d)}m</small></li>`)
+    ? `<h3>${t("近くの生き物")}（${TOUCH ? icon("info") : "F"}）</h3><ol>${nearestObs
+        .map((e, i) => `<li class="${i ? "" : "first"}"><span style="color:${GROUPS[e.o.group][1]}">●</span> ${escapeHtml(speciesName(e.o))} <small>${Math.round(e.d)}m</small></li>`)
         .join("")}</ol>`
     : "";
   const b = buildingFootprints
     .filter((f) => f.name && f.campus)
     .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
     .sort((a, c) => a.d - c.d)[0];
-  setHTML(hereEl, b && b.d < 60 ? `${icon("here")} ${escapeHtml(b.f.name)} 付近` : "");
+  setHTML(hereEl, b && b.d < 60 ? `${icon("here")} ${escapeHtml(t("{name}付近", { name: placeName(b.f.name) }))}` : "");
 }
 
 // 白樺並木の道の中心を使い、国道に出る手前を終点にする。
@@ -2301,7 +2340,9 @@ walkAutoChoice.addEventListener("change", () => {
 function reachWalkStop(course) {
   const reached = course.stops[walkIndex++];
   const next = walkStop();
-  showToast(next ? (reached.note || `${reached.name}に到着しました。`) : `${course.name}を巡り終えました。`, 4200);
+  showToast(next
+    ? (reached.note ? t(reached.note) : t("{name}に到着しました。", { name: t(reached.name) }))
+    : t("{name}を巡り終えました。", { name: t(course.name) }), 4200);
   if (!next) {
     walkCourseChoice.value = "";
     walkAutoChoice.checked = false;
@@ -2325,7 +2366,7 @@ function updateWalkCourse() {
   if (!stop) return;
   walkBeam.position.set(stop.x, heightAt(stop.x, stop.z), stop.z);
   walkGuideIntro.hidden = walkIndex !== 0 || walkAutoChoice.checked;
-  const label = `${autoWalk ? "自動散歩" : "紫の旗"} ${walkIndex + 1}/${course.stops.length} · ${stop.name}`;
+  const label = `${t(autoWalk ? "自動散歩" : "紫の旗")} ${walkIndex + 1}/${course.stops.length} · ${t(stop.name)}`;
   if (walkGuideStop.textContent !== label) walkGuideStop.textContent = label;
   const distance = `${Math.round(Math.hypot(player.x - stop.x, player.z - stop.z))} m`;
   if (walkGuideDistance.textContent !== distance) walkGuideDistance.textContent = distance;
@@ -2838,9 +2879,11 @@ function tick() {
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
-    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"}：${escapeHtml(npc.call || withSan(npc.name))}に話しかける` : riding
-      ? flying() && altitude() > 1 ? `${TOUCH ? icon("land") : "E"}：着陸する（高さ ${Math.round(altitude())}m）` : `${TOUCH ? icon("land") : "E"}：${escapeHtml(nameOf(riding))}から降りる`
-      : near ? `${TOUCH ? typeOf(near).icon : "E"}：${escapeHtml(nameOf(near))}に乗る` : "");
+    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}` : riding
+      ? `${TOUCH ? icon("land") : "E"} · ${escapeHtml(flying() && altitude() > 1
+        ? t("着陸する（高さ {height}m）", { height: Math.round(altitude()) })
+        : t("{name}から降りる", { name: t(nameOf(riding)) }))}`
+      : near ? `${TOUCH ? typeOf(near).icon : "E"} · ${escapeHtml(t("{name}に乗る", { name: t(nameOf(near)) }))}` : "");
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   minimap.draw(player.x, player.z, yaw);
@@ -3020,11 +3063,29 @@ function checkStartupFrame() {
       return;
     }
   }
-  loadingEl.textContent =
-    `観察 ${allObs.length} 件を表示（位置が非公開・ぼかし済みの ${hiddenCount} 件は除外）`;
+  updateObservationCount();
   startupProgress.value = startupProgress.max;
   startupNext.hidden = false;
 }
+
+function updateObservationCount() {
+  loadingEl.textContent = t("観察 {shown} 件を表示（位置が非公開・ぼかし済みの {hidden} 件は除外）", {
+    shown: allObs.length, hidden: hiddenCount,
+  });
+}
+document.addEventListener("languagechange", () => {
+  if (startupProgress.value === startupProgress.max) updateObservationCount();
+  if (detailObservation && !detail.hidden) updateDetailLanguage(detailObservation);
+  for (const sprite of labelSprites) {
+    const next = makeLabel(sprite.userData.labelText);
+    sprite.material.map.dispose();
+    sprite.material.map = next.material.map;
+    sprite.scale.copy(next.scale);
+    next.material.dispose();
+  }
+  facadeSigns.forEach((paint) => paint());
+  updateClock();
+});
 
 startupProgress.value = 2;
 updatePhotos();
@@ -3032,6 +3093,7 @@ updatePhotos();
 let assetTimeout;
 await Promise.all([
   iconsReady,
+  speciesNamesReady,
   Promise.race([
     Promise.all([markers.initialPhotosReady(), document.fonts?.ready]),
     new Promise((resolve) => { assetTimeout = setTimeout(resolve, 5000); }),

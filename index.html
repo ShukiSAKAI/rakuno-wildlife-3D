@@ -18,34 +18,36 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612031510" />
+  <link rel="stylesheet" href="style.css?v=202612031606" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612031510",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612031510",
-      "./sounds.js": "./sounds.js?v=202612031510",
-      "./bgm.js": "./bgm.js?v=202612031510",
-      "./environment.js": "./environment.js?v=202612031510",
-      "./vegetation.js": "./vegetation.js?v=202612031510",
-      "./device.js": "./device.js?v=202612031510",
-      "./net.js": "./net.js?v=202612031510",
-      "./chat.js": "./chat.js?v=202612031510",
-      "./quests.js": "./quests.js?v=202612031510",
-      "./icons.js": "./icons.js?v=202612031510",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612031510",
-      "./markers.js": "./markers.js?v=202612031510",
-      "./minimap.js": "./minimap.js?v=202612031510",
-      "./social.js": "./social.js?v=202612031510",
-      "./keyhelp.js": "./keyhelp.js?v=202612031510",
-      "./quickwheel.js": "./quickwheel.js?v=202612031510",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612031510",
-      "./devmode.js": "./devmode.js?v=202612031510",
-      "./tutorial.js": "./tutorial.js?v=202612031510",
-      "./gestures.js": "./gestures.js?v=202612031510",
-      "./wildlife.js": "./wildlife.js?v=202612031510",
-      "./race.js": "./race.js?v=202612031510"
+      "./models.js": "./models.js?v=202612031606",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612031606",
+      "./sounds.js": "./sounds.js?v=202612031606",
+      "./bgm.js": "./bgm.js?v=202612031606",
+      "./environment.js": "./environment.js?v=202612031606",
+      "./vegetation.js": "./vegetation.js?v=202612031606",
+      "./device.js": "./device.js?v=202612031606",
+      "./net.js": "./net.js?v=202612031606",
+      "./chat.js": "./chat.js?v=202612031606",
+      "./quests.js": "./quests.js?v=202612031606",
+      "./icons.js": "./icons.js?v=202612031606",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612031606",
+      "./markers.js": "./markers.js?v=202612031606",
+      "./minimap.js": "./minimap.js?v=202612031606",
+      "./social.js": "./social.js?v=202612031606",
+      "./keyhelp.js": "./keyhelp.js?v=202612031606",
+      "./quickwheel.js": "./quickwheel.js?v=202612031606",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612031606",
+      "./devmode.js": "./devmode.js?v=202612031606",
+      "./tutorial.js": "./tutorial.js?v=202612031606",
+      "./gestures.js": "./gestures.js?v=202612031606",
+      "./wildlife.js": "./wildlife.js?v=202612031606",
+      "./race.js": "./race.js?v=202612031606",
+      "./i18n.js": "./i18n.js?v=202612031606",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612031606"
     } }
   </script>
 </head>
@@ -53,6 +55,18 @@
   <section id="startup" aria-labelledby="startup-title">
     <div class="startup-content">
       <h1 id="startup-title">酪農学園大学<br />いきもの散歩</h1>
+      <label id="startup-language">
+        <span>言語</span>
+        <select id="language-choice">
+          <option value="ja">日本語</option>
+          <option value="en" lang="en" translate="no">English</option>
+          <option value="zh-Hant" lang="zh-Hant" translate="no">繁體中文</option>
+          <option value="zh-Hans" lang="zh-Hans" translate="no">简体中文</option>
+          <option value="ms" lang="ms" translate="no">Bahasa Melayu</option>
+          <option value="ko" lang="ko" translate="no">한국어</option>
+          <option value="es" lang="es" translate="no">Español</option>
+        </select>
+      </label>
       <progress id="startup-progress" value="0" max="4" aria-label="読み込みの進捗"></progress>
       <p id="startup-message" role="status" hidden></p>
       <button type="button" id="startup-retry" hidden>再読み込み</button>
@@ -63,6 +77,7 @@
     <div class="card">
       <h1>酪農学園大学 いきもの散歩</h1>
       <p class="sub">キャンパスを歩いて、iNaturalist に記録された生き物を探そう（デモ版）</p>
+      <label id="settings-language"><span>言語</span> <select id="settings-language-choice"></select></label>
       <h2 class="pick-title">アバター（学類のおすすめ）を選ぶ</h2>
       <div id="avatar-picker" aria-label="アバターの見た目を選ぶ"></div>
       <button type="button" id="wardrobe-btn" class="wardrobe-btn"><i data-icon="hanger"></i> 着替える（服・帽子・小物・色）</button>
@@ -91,7 +106,7 @@
       <!-- 操作の一覧と細かい設定は、ふだんは畳んでおく -->
       <details class="fold">
         <summary>操作の一覧</summary>
-        <ul class="keys touch-only">
+        <ul class="keys touch-only japanese-controls">
           <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
           <li><b>画面をなぞる</b>：見回す</li>
           <li><b>画面を長押し</b>：押している間、忍び足でゆっくり進む</li>
@@ -113,6 +128,14 @@
           <li><i class="ki" data-icon="chat"></i>：チャット（定型文から選んで話す）</li>
           <li><i class="ki" data-icon="gesture"></i>：ジェスチャー（お辞儀・手を振る・喜ぶ・怒る・悲しむ・指を指す・寝転がる・一緒に行こう）</li>
           <li><i class="ki" data-icon="pause"></i>（右上）：一時停止（ここで操作の一覧・設定を見たり、アバターを選び直したりできる）</li>
+        </ul>
+        <ul class="keys touch-only localized-controls">
+          <li>スティックで歩き、端まで倒すと走ります。画面をなぞると見回し、長押しすると忍び足で進みます。</li>
+          <li>2本指でカメラを寄せたり引いたりできます。右下の再生ボタンで自動歩行と走行を切り替え、停止ボタンかスティックで止まります。</li>
+          <li>色の付いた目印をタップすると観察記録が開きます。左上の情報ボタンから分類を切り替えたり、写真を表示したりできます。</li>
+          <li>ミニマップをタップすると全体図が開き、長押しで目印を置けます。「！」の人物をタップするとクエストを受けられます。</li>
+          <li>相棒のボタンで動物を選び、ダブルタップで呼びます。動物か緑の案内をタップして乗り降りします。遊覧飛行のボタンで行き先を選べます。</li>
+          <li>右下の「…」からチャット、ジェスチャー、開始地点へ戻る操作ができます。設定と言語を変更するには、右上の一時停止ボタンを使います。</li>
         </ul>
         <div class="keys pc-only" id="pc-keys" aria-label="PC の操作"></div>
       </details>
@@ -231,10 +254,14 @@
   <div id="detail" hidden>
     <button id="close" aria-label="閉じる">×</button>
     <img id="d-photo" alt="" />
-    <p id="d-credit"></p>
+    <p id="d-credit"><span id="d-credit-label"></span><span id="d-credit-source" translate="no"></span></p>
     <div class="d-body">
       <h2 id="d-name"></h2>
       <p id="d-sci"></p>
+      <dl id="d-common-names">
+        <div><dt>和名</dt><dd id="d-name-ja" lang="ja" translate="no"></dd></div>
+        <div><dt>英名</dt><dd id="d-name-en" lang="en" translate="no"></dd></div>
+      </dl>
       <p id="d-meta"></p>
       <a id="d-link" target="_blank" rel="noopener">iNaturalist で記録を見る</a>
       <a id="d-taxon" target="_blank" rel="noopener" hidden>iNaturalist で種のページを見る</a>
@@ -248,6 +275,8 @@
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
   <script type="module">
+    import { setupLanguage } from "./i18n.js";
+    setupLanguage(document.getElementById("language-choice"), document.getElementById("settings-language-choice"));
     const startup = document.getElementById("startup");
     const progress = document.getElementById("startup-progress");
     const message = document.getElementById("startup-message");
@@ -269,7 +298,9 @@
       clearTimeout(slow);
       checkProgress.disconnect();
       next.hidden = progress.hidden = true;
-      message.textContent = text;
+      const renderMessage = () => { message.textContent = typeof text === "function" ? text() : text; };
+      renderMessage();
+      document.addEventListener("languagechange", renderMessage);
       message.hidden = retry.hidden = startup.hidden = false;
       if (document.pointerLockElement) document.exitPointerLock();
     }
@@ -281,14 +312,14 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612031510").catch((error) => {
+    import("./main.js?v=202612031606").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612031510"></script>
+  <script type="module" src="mobile-ui.js?v=202612031606"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612031510"></script>
+  <script type="module" src="licenses.js?v=202612031606"></script>
 </body>
 </html>

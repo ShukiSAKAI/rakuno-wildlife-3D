@@ -1,6 +1,7 @@
 // 定型文だけのチャット。自由に文章を書けないようにして、荒れないようにする。
 // 通信では定型文の番号（id）だけを送る。id は一度決めたら変えない（並べ替えや追加はしてよい）
 import * as THREE from "three";
+import { t } from "./i18n.js";
 
 export const CHAT_CATEGORIES = [
   { name: "あいさつ", icon: "gesture", phrases: [
@@ -25,7 +26,7 @@ export const CHAT_CATEGORIES = [
   ] },
 ];
 const TEXT = new Map(CHAT_CATEGORIES.flatMap((c) => c.phrases));
-export const phraseText = (id) => TEXT.get(id);
+export const phraseText = (id) => TEXT.has(id) ? t(TEXT.get(id)) : undefined;
 
 // 頭の上の吹き出し。同じ人が続けて話したら差し替える
 const BUBBLE_MS = 5000;
@@ -72,7 +73,7 @@ function bubbleSprite(text) {
 export function showBubble(person, text) {
   const old = person.userData.chatBubble;
   if (old) { person.remove(old.sprite); old.sprite.material.map.dispose(); old.sprite.material.dispose(); clearTimeout(old.timer); }
-  const sprite = bubbleSprite(text);
+  const sprite = bubbleSprite(t(text));
   person.add(sprite);
   const timer = setTimeout(() => {
     person.remove(sprite); sprite.material.map.dispose(); sprite.material.dispose();

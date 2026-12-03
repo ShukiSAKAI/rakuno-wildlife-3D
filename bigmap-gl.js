@@ -2,6 +2,7 @@
 // 背景は OpenStreetMap と地理院タイル（rakuno-ikimono-map と同じ4種類）。生き物の記録は場所だけ（分類の色の点。種名は出さない）。
 // 建物の名前・自分・クエストの人・オンラインの人・目印・ヒントの円・野帳から選んだ種の記録を重ねる。
 // MapLibre は重いので、全体図を初めて開いたときに読み込む。
+import { getLanguage, placeName, t } from "./i18n.js";
 const ML_VER = "5.24.1";
 const ML_JS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/maplibre-gl.js`;
 const ML_CSS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/maplibre-gl.css`;
@@ -75,6 +76,19 @@ function flagImage(color) {
 // }
 export function createBigMap(opts) {
   let map = null, ready = null, timer = 0, basemap = "osm";
+  let placePopup = null;
+  const visibleBasemap = () => getLanguage() === "ja" ? basemap : "gsi-photo";
+  const buildingData = () => fc(opts.buildings.map((b) => ({
+    type: "Feature", geometry: { type: "Polygon", coordinates: [b.pts] },
+    properties: { name: b.name, display: placeName(b.name, "キャンパスの建物") },
+  })));
+  function updateLanguage() {
+    if (!map?.getSource("buildings")) return;
+    map.getSource("buildings").setData(buildingData());
+    for (const base of BASEMAPS) map.setLayoutProperty(`bm-${base.id}`, "visibility", base.id === visibleBasemap() ? "visible" : "none");
+    placePopup?.remove();
+  }
+  document.addEventListener("languagechange", updateLanguage);
   // 場所を選ぶ（目印を置く・遊覧飛行の行き先）: 次の1回のタップで呼ぶ。pickedAt は建物の名前の吹き出しを出さないため
   let pickCb = null, pickedAt = 0;
 
@@ -84,7 +98,7 @@ export function createBigMap(opts) {
     const sources = {}, layers = [];
     for (const b of BASEMAPS) {
       sources[`bm-${b.id}`] = { type: "raster", tiles: b.tiles, tileSize: 256, maxzoom: b.maxzoom, attribution: b.attribution };
-      layers.push({ id: `bm-${b.id}`, type: "raster", source: `bm-${b.id}`, layout: { visibility: b.id === basemap ? "visible" : "none" } });
+      layers.push({ id: `bm-${b.id}`, type: "raster", source: `bm-${b.id}`, layout: { visibility: b.id === visibleBasemap() ? "visible" : "none" } });
     }
     map = new ml.Map({
       container: opts.container,
@@ -104,13 +118,13 @@ export function createBigMap(opts) {
     // 建物（名前のあるもの）: 薄く塗り、拡大すると名前を出す。押すと名前を出す
     map.addSource("buildings", {
       type: "geojson",
-      data: fc(opts.buildings.map((b) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [b.pts] }, properties: { name: b.name } }))),
+      data: buildingData(),
     });
     map.addLayer({ id: "bld-fill", type: "fill", source: "buildings", paint: { "fill-color": "#b5553f", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.15, 18, 0.3] } });
     map.addLayer({ id: "bld-line", type: "line", source: "buildings", paint: { "line-color": "#8a3a2a", "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.5, 18, 1.5] } });
     map.addLayer({
       id: "bld-label", type: "symbol", source: "buildings", minzoom: LABEL_MIN_ZOOM,
-      layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 16, 11, 19, 14], "text-max-width": 7, "text-padding": 2 },
+      layout: { "text-field": ["get", "display"], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 16, 11, 19, 14], "text-max-width": 7, "text-padding": 2 },
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
     // NPC（茶色の点）を押すと名前を出す。話しかけたことのない人は「まだ話していない人」
@@ -120,8 +134,9 @@ export function createBigMap(opts) {
       const f = npcAt(e.point);
       if (!f) return;
       const name = f.properties.name;
-      new ml.Popup({ offset: 10, closeButton: false, className: "bm-popup" }).setLngLat(f.geometry.coordinates)
-        .setHTML(name ? escapeHtml(name) : "？？？（まだ話していない人）").addTo(map);
+      placePopup?.remove();
+      placePopup = new ml.Popup({ offset: 10, closeButton: false, className: "bm-popup" }).setLngLat(f.geometry.coordinates)
+        .setHTML(escapeHtml(name || t("まだ話していない人"))).addTo(map);
     });
     map.on("mouseenter", "npcs", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "npcs", () => { map.getCanvas().style.cursor = ""; });
@@ -129,7 +144,8 @@ export function createBigMap(opts) {
       if (pickCb || performance.now() - pickedAt < 400) return; // 場所を選んでいるときは、名前の吹き出しを出さない
       if (npcAt(e.point)) return; // NPC を押したときは、NPC の名前を出す
       const f = e.features[0];
-      new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(escapeHtml(f.properties.name)).addTo(map);
+      placePopup?.remove();
+      placePopup = new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(escapeHtml(placeName(f.properties.name, "キャンパスの建物"))).addTo(map);
     });
     // 場所を選んでいるとき: タップした所（と、そこにある建物の名前）を返す
     map.on("click", (e) => {
@@ -264,10 +280,10 @@ export function createBigMap(opts) {
     },
     zoomIn() { map?.zoomIn(); },
     zoomOut() { map?.zoomOut(); },
-    get basemap() { return basemap; },
+    get basemap() { return visibleBasemap(); },
     setBasemap(id) {
       basemap = id;
-      if (map) for (const b of BASEMAPS) map.setLayoutProperty(`bm-${b.id}`, "visibility", b.id === id ? "visible" : "none");
+      if (map) for (const b of BASEMAPS) map.setLayoutProperty(`bm-${b.id}`, "visibility", b.id === visibleBasemap() ? "visible" : "none");
     },
     refresh: update,
     // 次の1回のタップで場所を選ぶ: cb(x, z, 建物の名前)

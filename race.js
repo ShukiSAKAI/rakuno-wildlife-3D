@@ -4,6 +4,7 @@
 // 始める前に、全員が「準備OK」を押すのを待つ（ry）。
 // 中継サーバーを通る知らせ: rg（始める）/ ry（準備OK）/ rh（見つけた → サーバーが rr「だれが取ったか」を全員に返す）/ rc（スコアの窓を閉じた）/ rq（やめる）
 import { icon } from "./icons.js";
+import { speciesName, t } from "./i18n.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const NEAR = 8;           // お題の生き物を「見つけた」とする距離 (m)
@@ -195,18 +196,20 @@ export function createRace(ctx) {
     const sample = obs.find((o) => o.name === target && o.photo) || obs.find((o) => o.name === target);
     const now = performance.now();
     let status;
-    if (game.phase === "play") status = game.hint ? `${icon("map")} ヒント：「${esc(game.hint.place)}」のあたり` : `ヒントまで ${mmss(Math.max(0, HINT_AFTER - (now - game.roundStart) / 1000))}`;
-    else if (game.phase === "ready") status = `準備OK ${game.ready.size}/${members().length}人`;
-    else if (game.phase === "score") status = `次のお題まで ${mmss(Math.max(0, NEXT_AFTER - (now - game.scoreAt) / 1000))}（閉じた人 ${game.closed.size}/${members().length}）`;
-    else status = "ゲーム終了";
+    if (game.phase === "play") status = game.hint
+      ? `${icon("map")} ${esc(t("「{place}」のあたりで記録されているよ", { place: t(game.hint.place) }))}`
+      : esc(t("ヒントまで {time}", { time: mmss(Math.max(0, HINT_AFTER - (now - game.roundStart) / 1000)) }));
+    else if (game.phase === "ready") status = esc(t("準備OK {count}", { count: `${game.ready.size}/${members().length}` }));
+    else if (game.phase === "score") status = esc(t("次のお題まで {time}", { time: mmss(Math.max(0, NEXT_AFTER - (now - game.scoreAt) / 1000)) }));
+    else status = esc(t("ゲーム終了"));
     if (game.phase === "ready") {
-      const html = `<div><div class="rh-title">早探し（${game.need}問先取）</div><div class="rh-status">${status}</div></div>`;
+      const html = `<div><div class="rh-title">${esc(t("早探しゲーム"))} · ${esc(t("{count}問先取", { count: game.need }))}</div><div class="rh-status">${status}</div></div>`;
       if (hud._html !== html) { hud._html = html; hud.innerHTML = html; }
       hud.hidden = false;
       return;
     }
-    const html = `${sample?.photo && game.phase === "play" ? `<img ${photoAttrs(sample.photo, "80px")} alt="" />` : ""}<div><div class="rh-title">早探し 第${game.k + 1}問（${game.need}問先取）</div>
-      <div class="rh-target">${icon("search")} ${esc(target)}</div><div class="rh-status">${status}</div>${scoreHtml()}</div>`;
+    const html = `${sample?.photo && game.phase === "play" ? `<img ${photoAttrs(sample.photo, "80px")} alt="" />` : ""}<div><div class="rh-title">${esc(t("早探しゲーム"))} · ${esc(t("第{round}問", { round: game.k + 1 }))}</div>
+      <div class="rh-target">${icon("search")} ${esc(speciesName(sample, target))}</div><div class="rh-status">${status}</div>${scoreHtml()}</div>`;
     if (hud._html !== html) { hud._html = html; hud.innerHTML = html; }
     hud.hidden = false;
   }

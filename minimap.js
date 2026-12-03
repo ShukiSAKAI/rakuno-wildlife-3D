@@ -1,5 +1,6 @@
 // ミニマップ（右上の丸い地図）: 地図の画像の上に、生き物の記録・クエストの人・オンラインの人・目印・自分の向きを描く。
 // main.js から分けたもの。あとで作られるもの（クエスト・オンライン・目印）は関数で受け取る
+import { t } from "./i18n.js";
 export function createMinimap(ctx) {
   const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins, walkTarget, walkPath } = ctx;
   const [gx0, gz0, gx1, gz1] = ctx.bounds;
@@ -54,7 +55,7 @@ export function createMinimap(ctx) {
         if (Math.hypot(a - 100, b - 100) > 94) continue;
         mg.fillStyle = "#1f8fd6"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
         mg.beginPath(); mg.arc(a, b, 7, 0, Math.PI * 2); mg.fill(); mg.stroke();
-        mg.fillStyle = "#fff"; mg.font = "bold 9px sans-serif"; mg.textAlign = "center"; mg.fillText("遊", a, b + 3); mg.textAlign = "start";
+        mg.fillStyle = "#fff"; mg.font = "bold 9px sans-serif"; mg.textAlign = "center"; mg.fillText("★", a, b + 3); mg.textAlign = "start";
         continue;
       }
       if (m === "?") {
@@ -64,7 +65,7 @@ export function createMinimap(ctx) {
         const pulse = 9 + Math.sin(performance.now() / 180) * 2;
         mg.strokeStyle = "#2f9e3a"; mg.lineWidth = 3; mg.fillStyle = "rgba(139,227,91,.45)";
         mg.beginPath(); mg.arc(a, b, pulse, 0, Math.PI * 2); mg.fill(); mg.stroke();
-        mg.fillStyle = "#1d5e23"; mg.font = "bold 13px sans-serif"; mg.textAlign = "center"; mg.fillText("報告", a, b - pulse - 3); mg.textAlign = "start";
+        mg.fillStyle = "#1d5e23"; mg.font = "bold 13px sans-serif"; mg.textAlign = "center"; mg.fillText(t("報告"), a, b - pulse - 3); mg.textAlign = "start";
         continue;
       }
       if (Math.hypot(a - 100, b - 100) > 94) continue;

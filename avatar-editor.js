@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { icon } from "./icons.js";
 import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
 import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
+import { getLanguage, optionName, t } from "./i18n.js";
 
 const PREVIEW_IDLE_MS = 10000;
 const LOCKED_TRY_ON = "まだ着られないものを試着しています。保存するには、着られるものに替えてください。";
@@ -39,7 +40,8 @@ export function createAvatarEditor(api) {
   const isLocked = (item) => !api.dev && item.unlock && (api.badgeLevels()[item.unlock.track] || 0) < item.unlock.level;
   // 鍵付きのものを試着しているか（見本では見られるが、決定はできない）
   const tryingLocked = () => Object.entries(look).some(([k, i]) => LOOK_PARTS[k]?.[i] && isLocked(LOOK_PARTS[k][i]));
-  const lockText = (item) => `${api.badgeName(item.unlock.track, item.unlock.level)}で着られる`;
+  const lockText = (item) => getLanguage() === "ja"
+    ? `${api.badgeName(item.unlock.track, item.unlock.level)}で着られる` : t("バッジの条件を満たすと着られます");
 
   // ---- 見本の3D ----
   function startPreview(canvas) {
@@ -119,8 +121,8 @@ export function createAvatarEditor(api) {
   }
 
   // ---- 画面 ----
-  function swatchOrName(key, item) {
-    return item.c ? `<span class="wd-sw" style="background:${item.c}"></span><small>${esc(item.name)}</small>` : `<span>${esc(item.name)}</span>`;
+  function swatchOrName(item, name) {
+    return item.c ? `<span class="wd-sw" style="background:${item.c}"></span><small>${esc(name)}</small>` : `<span>${esc(name)}</span>`;
   }
   function outfitPresets() {
     const id = LOOK_PARTS.outfit[look.outfit].id;
@@ -151,14 +153,15 @@ export function createAvatarEditor(api) {
     const ainuOutfit = LOOK_PARTS.outfit[look.outfit].id.startsWith("ainu-");
     const presets = tab === 0 || (ainuTab && ainuOutfit) ? outfitPresets() : [];
     const presetList = presets.length ? `<h4>この服の組み合わせ</h4><div class="wd-grid">${presets.map(([name], i) =>
-      `<button type="button" data-preset="${i}">${esc(name)}</button>`).join("")}</div>` : "";
+      `<button type="button" data-preset="${i}">${esc(optionName(name, "色違い", i))}</button>`).join("")}</div>` : "";
     box.innerHTML = presetList + TABS[tab][1].map(([key, title]) => `<h4>${esc(title)}</h4><div class="wd-grid ${LOOK_PARTS[key][0].c ? "colors" : ""}">${
       LOOK_PARTS[key].map((item, i) => {
         if (item.legacy) return "";
         if (ainuTab && item.id !== "none" && !item.id.startsWith("ainu-")) return "";
         const locked = isLocked(item);
+        const name = optionName(item.name, title, i + 1);
         return `<button type="button" data-key="${key}" data-i="${i}" class="${look[key] === i ? "on" : ""} ${locked ? "locked" : ""}" ${locked ? "aria-disabled=\"true\"" : ""}
-          title="${esc(item.name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(key, item)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
+          title="${esc(name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(item, name)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
       }).join("")}</div>`).join("");
     box.scrollTop = scrollTop;
     box.querySelectorAll("button").forEach((b) => (b.onclick = (e) => {
@@ -170,7 +173,7 @@ export function createAvatarEditor(api) {
         return;
       }
       const key = b.dataset.key, i = Number(b.dataset.i), item = LOOK_PARTS[key][i];
-      if (isLocked(item)) api.showToast(`試着中：${item.name}は、${lockText(item)}ようになります（野帳のバッジ）`, 2600);
+      if (isLocked(item)) api.showToast(t("バッジの条件を満たすと着られます"), 2600);
       look[key] = i;
       updateOk(); renderOptions(); updatePreview();
     }));
@@ -185,7 +188,7 @@ export function createAvatarEditor(api) {
   }
   function render() {
     el.innerHTML = `<div class="wd-head">
-        <b id="wd-title">${icon("hanger")} 着替え</b><span>${esc(AVATAR_STYLES[base].name)}をもとに</span>
+        <b id="wd-title">${icon("hanger")} 着替え</b><span>${esc(t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) }))}</span>
         <button type="button" class="wd-ok primary">決定</button>
         <button type="button" class="wd-close" aria-label="閉じる" autofocus>×</button>
       </div>
