@@ -584,7 +584,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const cards = entries.map(([name, b]) => {
       const o = sampleOf(name);
       const date = b.t ? new Date(b.t).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) : "";
-      const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
+      const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.race ? `早探しで${b.by}が発見` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
       return `<button type="button" class="fb-card" data-name="${esc(name)}">
         ${o ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(name)}の写真" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
         <b>${esc(name)}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
@@ -640,7 +640,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
             <dt>大学内の記録</dt><dd>${recs.length}件</dd>
             ${months.length ? `<dt>記録の多い月</dt><dd>${months.join("月・")}月</dd>` : ""}
             ${placeList ? `<dt>記録の多い場所</dt><dd>${placeList}</dd>` : ""}
-            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
+            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.race ? `（早探しゲームで${esc(b.by)}が発見）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
           </dl>
           <div class="fb-actions">
             <button type="button" class="fb-map">${icon("map")} 地図で記録の場所を見る</button>
@@ -714,11 +714,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
     // グループの仲間がクエストを報告した生き物を、自分の野帳にも書きこむ（まだ書いていないときだけ）
-    teamBook(name, by) {
+    // race: 早探しゲームで見つけた（by は見つけた人）
+    teamBook(name, by, race = false) {
       if (!name || book[name]) return;
-      book[name] = { t: Date.now(), npc: null, n: 0, by };
+      book[name] = { t: Date.now(), npc: null, n: 0, by, race };
       persist();
-      ui.showToast(`${by}が報告した「${name}」が、あなたの野帳にも書きこまれた！（${speciesCount()}種類め）`, 3500);
+      ui.showToast(race ? `「${name}」を野帳に書きこんだ！（早探しゲーム・${speciesCount()}種類め）` : `${by}が報告した「${name}」が、あなたの野帳にも書きこまれた！（${speciesCount()}種類め）`, 3500);
       if (!bookEl.hidden) renderBook();
     },
     // 季節に合わせて、人の服装を変える

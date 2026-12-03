@@ -1298,7 +1298,17 @@ function chatKey(e) {
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
 
 // ---- 早探しゲーム（race.js）。中央館のゲームの係に話しかけると始められる ----
-const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near, showToast: (...a) => showToast(...a), photoAttrs, withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed(), npcName: "" };
+const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near,
+  addToBook: (name, by) => quests.teamBook(name, by, true),
+  // 答え合わせ: 見つけた場所のすぐそばへワープする
+  warp: (x, z) => {
+    if (riding) toggleRide(null, true);
+    setAutoMove(0, false);
+    const wx = x + 2.5, wz = z + 2.5;
+    player.set(wx, heightAt(wx, wz) + EYE, wz);
+    camera.position.copy(player); camera.lookAt(x, player.y - 0.8, z); head.quaternion.copy(camera.quaternion); bodyYaw = yawOf();
+    showToast("見つけた場所にワープしました", 2000);
+  }, showToast: (...a) => showToast(...a), photoAttrs, withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed(), npcName: "" };
 const race = createRace(raceCtx);
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
 const quests = createQuests({
@@ -2409,6 +2419,7 @@ function tick() {
     }
     if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); quests.setWear(wildSeason); }
     checkLegend();
+    race.update(player.x, player.z);
     // 牛に乗る・降りるの案内
     const npc = !riding && quests.nearby(player.x, player.z);
     const near = !riding && !npc && nearestCow();

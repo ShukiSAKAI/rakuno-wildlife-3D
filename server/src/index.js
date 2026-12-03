@@ -42,14 +42,14 @@ const cleanQuests = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map(
 const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const TEAM_MSG = {
   qd: (m) => { const n = cleanText(m.n); return n ? { n } : null; },
-  rg: (m) => {
-    const g = cleanText(m.g, 12), need = intIn(m.need, 1, 10);
-    const list = (Array.isArray(m.list) ? m.list : []).slice(0, 60).map((x) => cleanText(x)).filter(Boolean);
-    return g && need && list.length ? { g, need, list } : null;
+  // お題の一覧は送らない（1通の大きさの上限を超えるため）。並び順を決める種（seed）から、全員が同じ一覧を作る
+  rg: (m) => { const g = cleanText(m.g, 12), need = intIn(m.need, 1, 10), seed = intIn(m.seed, 1, 2147483646); return g && need && seed ? { g, need, seed } : null; },
+  rh: (m) => {
+    const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200);
+    return g && k !== null ? { g, k, x: Number.isFinite(m.x) ? Math.round(num(m.x, 5000) * 10) / 10 : null, z: Number.isFinite(m.z) ? Math.round(num(m.z, 5000) * 10) / 10 : null } : null;
   },
-  rh: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 60); return g && k !== null ? { g, k } : null; },
   ry: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
-  rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 60); return g && k !== null ? { g, k } : null; },
+  rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200); return g && k !== null ? { g, k } : null; },
   rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
 };
 // 見た目: 学類の名前（"junkan"）か、着替えた見た目（"junkan~" に 0〜9・a〜z の9〜12文字。部位が増えても通るように）。それ以外は学類の名前だけにする
@@ -220,7 +220,7 @@ export class Room extends DurableObject {
         if (set.has(key)) return;
         if (set.size > 300) set.clear();
         set.add(key); won.set(a.group, set);
-        const rr = { t: "rr", id: a.id, g: msg.g, k: msg.k, w: a.id };
+        const rr = { t: "rr", id: a.id, g: msg.g, k: msg.k, w: a.id, x: msg.x, z: msg.z }; // x, z: 見つけた場所（答え合わせのワープ用）
         for (const o of this.members(a.group)) this.sendTo(o.ws, rr);
         return;
       }

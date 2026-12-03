@@ -10,7 +10,12 @@ const NEAR = 8;           // お題の生き物を「見つけた」とする距
 const HINT_AFTER = 300;   // ヒントを出すまでの時間（秒）
 const NEXT_AFTER = 90;    // スコアの窓を閉じない人がいても、次へ進むまでの時間（秒）
 
-// ctx: { net: () => net, obs, showToast, photoAttrs, withSan, placeName(x, z), panelOpened, panelClosed, npcName }
+const NEAR_HINT = 25;      // お題の記録にこの距離まで近づいたら「このあたりにいるかも」と知らせる (m)
+// 種（seed）から決まる乱数。全員が同じ種から同じお題の順番を作る
+const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+// ctx: { net: () => net, obs, showToast, photoAttrs, withSan, placeName(x, z), panelOpened, panelClosed, npcName,
+//        addToBook(生き物, 見つけた人の名前), warp(x, z) }
 export function createRace(ctx) {
   const { obs, showToast, photoAttrs, withSan } = ctx;
   // game: { g, need, list, k, scores, names, phase: "play" | "score" | "done", roundStart, hint, closed, scoreAt }
@@ -62,15 +67,20 @@ export function createRace(ctx) {
   }
 
   // ---- 始める ----
+  // お題の一覧: 記録が1件でもある生き物を名前の順に並べ、種から決まる順番に混ぜる（全員が同じ一覧になる）
+  function listFrom(seed) {
+    const names = [...new Set(obs.map((o) => o.name))].sort();
+    const r = seeded(seed);
+    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    return names.slice(0, 200);
+  }
   function start(need) {
-    const names = [...new Set(obs.map((o) => o.name))]; // 記録が1件でもある生き物
-    for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
-    const msg = { t: "rg", g: Math.random().toString(36).slice(2, 10), need, list: names.slice(0, 60) };
+    const msg = { t: "rg", g: Math.random().toString(36).slice(2, 10), need, seed: 1 + Math.floor(Math.random() * 2147483645) };
     send(msg);
     begin(msg, myId());
   }
   function begin(m, from) {
-    game = { g: m.g, need: m.need, list: m.list, k: 0, scores: new Map(), names: new Map(), phase: "ready", roundStart: 0, hint: null, closed: new Set(), scoreAt: 0, ready: new Set() };
+    game = { g: m.g, need: m.need, list: listFrom(m.seed), near: false, k: 0, scores: new Map(), names: new Map(), phase: "ready", roundStart: 0, hint: null, closed: new Set(), scoreAt: 0, ready: new Set() };
     for (const p of ctx.net().positions()) if (p[5]) game.names.set(p[4], p[2]);
     game.from = from;
     showReady();
@@ -87,6 +97,7 @@ export function createRace(ctx) {
       [["やめる", () => { send({ t: "rq", g: game.g }); end("ゲームをやめました"); panel.hidden = true; ctx.panelClosed?.(); }],
        ...(mine ? [["待っています…", () => {}]] : [["準備OK", () => { setReady(myId()); send({ t: "ry", g: game.g }); }]])]);
   }
+  setInterval(() => { if (game?.phase === "ready" && game.ready.has(myId())) send({ t: "ry", g: game.g }); }, 3000);
   function setReady(id) {
     if (!game || game.phase !== "ready") return;
     game.ready.add(id);
@@ -108,7 +119,7 @@ export function createRace(ctx) {
   function onObserve(o, px, pz) {
     if (!game || game.phase !== "play" || o.name !== game.list[game.k]) return;
     if (Math.hypot(o.x - px, o.z - pz) > NEAR) { showToast(`お題の${o.name}だ！もっと近く（${NEAR}m 以内）でタップしよう`, 2400); return; }
-    send({ t: "rh", g: game.g, k: game.k });
+    send({ t: "rh", g: game.g, k: game.k, x: o.x, z: o.z });
   }
   // だれが取ったか（中継サーバーから。自分が取ったときも届く）→ スコアの窓
   function won(m) {
@@ -119,9 +130,13 @@ export function createRace(ctx) {
     game.phase = winner ? "done" : "score";
     game.closed = new Set(); game.scoreAt = performance.now();
     const who = esc(nameOf(m.w));
+    // 野帳に書きこむ（だれが見つけても、グループの全員の野帳に）
+    ctx.addToBook?.(name, m.w === myId() ? "あなた" : nameOf(m.w));
+    const at = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: m.x, z: m.z } : null;
     show(`<p class="rc-result">${winner ? `${icon("medal")} 優勝：${who}！` : `第${m.k + 1}問は${who}が取った！`}</p>
-      <p>お題：<b>${esc(name)}</b></p>${scoreHtml()}
-      ${winner ? "" : `<p class="rc-note">全員がこの窓を閉じるか、1分30秒たったら、次のお題に進むよ。</p>`}`, [["閉じる", close]]);
+      <p>お題：<b>${esc(name)}</b>（${at ? `「${esc(ctx.placeName?.(at.x, at.z) || "キャンパス")}」のあたりで見つけた` : "見つけた場所は不明"}）</p>${scoreHtml()}
+      ${winner ? "" : `<p class="rc-note">全員がこの窓を閉じるか、1分30秒たったら、次のお題に進むよ。</p>`}`,
+      [...(at ? [[`${icon("here")} 見つけた場所へワープ`, () => { ctx.warp?.(at.x, at.z); close(); }]] : []), ["閉じる", close]]);
     render();
   }
   // スコアの窓を閉じた → 全員が閉じたら次へ
@@ -137,7 +152,7 @@ export function createRace(ctx) {
   }
   function next() {
     if (!game || game.phase !== "score") return;
-    game.k++; game.phase = "play"; game.roundStart = performance.now(); game.hint = null;
+    game.k++; game.phase = "play"; game.roundStart = performance.now(); game.hint = null; game.near = false;
     if (game.k >= game.list.length) { end("お題がなくなったので、ゲームを終わります"); return; }
     if (!panel.hidden) { panel.hidden = true; ctx.panelClosed?.(); }
     showToast(`第${game.k + 1}問：${game.list[game.k]}を探そう！`, 2600);
@@ -200,7 +215,11 @@ export function createRace(ctx) {
   function send(m) { try { ctx.net().sendTeam(m); } catch { /* つながっていないときは何もしない */ } }
   function onTeam(m, fromName) {
     if (game && m.id !== myId()) game.names.set(m.id, fromName);
-    if (m.t === "rg") { begin(m, m.id); game.names.set(m.id, fromName); render(); }
+    if (m.t === "rg") {
+      // ほぼ同時に別々に用意したときは、番号（g）の小さいほうに全員がそろえる。遊んでいる最中の誘いは受けない
+      if (game && (game.phase === "play" || game.phase === "score" || (game.phase === "ready" && game.g < m.g))) return;
+      begin(m, m.id); game.names.set(m.id, fromName); render();
+    }
     else if (m.t === "rr") won(m);
     else if (m.t === "ry") { if (game && m.g === game.g) setReady(m.id); }
     else if (m.t === "rc") { if (game?.phase === "score" && m.g === game.g && m.k === game.k) { game.closed.add(m.id); checkNext(); render(); } }
@@ -211,8 +230,18 @@ export function createRace(ctx) {
     else { checkNext(); checkStart(); } // 抜けた人がいたら、残った人がそろっているか見直す
   }
 
+  // 毎フレーム（main.js から）: お題の記録の近くに来たら知らせる（クエストと同じ）
+  function update(px, pz) {
+    if (!game || game.phase !== "play") return;
+    const target = game.list[game.k];
+    const near = obs.some((o) => o.name === target && Math.hypot(o.x - px, o.z - pz) < NEAR_HINT);
+    if (near && !game.near) showToast(`このあたりに${target}がいるかも…目印を探して、近くでタップしよう`, 3000);
+    if (near) game.near = true;
+    else if (!obs.some((o) => o.name === target && Math.hypot(o.x - px, o.z - pz) < NEAR_HINT * 2)) game.near = false;
+  }
+
   return {
-    open, onObserve, onTeam, groupChanged, close,
+    open, onObserve, onTeam, groupChanged, close, update,
     get panelOpen() { return !panel.hidden; },
     // ゲームの最中か（矢印を消すため）
     get active() { return !!game; },
