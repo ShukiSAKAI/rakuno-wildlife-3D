@@ -71,7 +71,8 @@ const callName = (n) => n.def.call || (n.def.name.endsWith("先生") ? n.def.nam
 // inSeason(o, season): 記録がその季節のものか。ui: { showToast, showBubble, openPanel, closePanel, showDetail, groupName, showOnMap,
 //   questsChanged(list)（受けているクエストが変わった。グループに知らせる）, teamQuests() → [{ id, name, list: [{ n, r }] }], sendFound(生き物, x, z) }
 // areas: { forest, field, pasture, water } → 多角形（[x, z] の点の列）の配列。inArea(x, z): NPC を置いてよい範囲（大学の敷地）
-export function createQuests({ scene, makePerson, makeDog, seasonalStyle, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true }) {
+// roads: 道（[x, z] の点の列）の配列。toXZ(経度, 緯度) → [x, z]。home: 白樺並木の前（はじめの場所）
+export function createQuests({ scene, makePerson, makeDog, seasonalStyle, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null }) {
   const MAX_ACTIVE = config.maxActive || 5;
   const exclude = new Set(config.exclude || []);
   let avoid = new Set();   // プレイヤーが苦手に選んだ分類
@@ -103,7 +104,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     return inside;
   };
   const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const PLACE_LABEL = { forest: "林", field: "畑", pasture: "牧草地", water: "池" };
+  const PLACE_LABEL = { forest: "林", field: "畑", pasture: "牧草地", water: "池", road: "道" };
   // 大学の建物の広がり（西側・東側を決めるのと、auto で場所を探す範囲に使う）
   const bx = buildings.flatMap((f) => [f.minX, f.maxX]), bz = buildings.flatMap((f) => [f.minZ, f.maxZ]);
   const box = { x0: Math.min(...bx) - 60, x1: Math.max(...bx) + 60, z0: Math.min(...bz) - 60, z1: Math.max(...bz) + 60 };
@@ -122,12 +123,37 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (best) taken.push(best);
     return best;
   }
-  function placeIn(kind, rand, side) {
+  // 目安の場所（anchor）のまわり r m の中か。目安がなければ、大学の敷地の中か
+  const near = (x, z, A) => (A ? Math.hypot(x - A.x, z - A.z) <= A.r : inArea(x, z));
+  // 道沿い: 道のすぐ脇（3m 横）に立つ
+  function placeRoad(rand, A) {
+    const segs = [];
+    for (const r of roads) for (let k = 0; k + 1 < r.length; k++) {
+      const [ax, az] = r[k], [bx, bz] = r[k + 1];
+      if (!A || Math.hypot((ax + bx) / 2 - A.x, (az + bz) / 2 - A.z) <= A.r) segs.push([ax, az, bx, bz]);
+    }
+    for (let t = 0; t < 600 && segs.length; t++) {
+      const [ax, az, bx, bz] = segs[Math.floor(rand() * segs.length)];
+      const f = rand(), len = Math.hypot(bx - ax, bz - az) || 1;
+      const sgn = rand() < 0.5 ? 1 : -1;
+      const x = ax + (bx - ax) * f - ((bz - az) / len) * 3 * sgn, z = az + (bz - az) * f + ((bx - ax) / len) * 3 * sgn;
+      if (!near(x, z, A) || !isFree(x, z)) continue;
+      if (!taken.every(([a, b]) => Math.hypot(a - x, b - z) > 12)) continue;
+      taken.push([x, z]);
+      return [x, z];
+    }
+    return null;
+  }
+  function placeIn(kind, rand, side, A) {
     if (kind === "auto") return placeEmpty(rand, side);
+    if (kind === "road") return placeRoad(rand, A);
+    const midZ = (box.z0 + box.z1) / 2;
     const polys = (areas[kind] || []).filter((p) => p.length > 2).filter((p) => {
+      const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
+      if (A && Math.hypot(cx - A.x, cz - A.z) > A.r + 150) return false;
       if (!side) return true;
-      const cx = p.reduce((s, q) => s + q[0], 0) / p.length;
-      return side === "west" ? cx < midX : cx > midX;
+      // x は東、z は南
+      return { west: cx < midX, east: cx > midX, northeast: cx > midX && cz < midZ, southwest: cx < midX && cz > midZ }[side] ?? true;
     });
     if (!polys.length) return null;
     // 林は、ふちから少し中に入った所。畑・牧草地・池は、ふちのすぐ外（あぜ道や岸）
@@ -140,7 +166,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       for (const sgn of [1, -1]) {
         const x = x0 + nx * inward * sgn, z = z0 + nz * inward * sgn;
         if (pip(x, z, p) !== (kind === "forest")) continue;
-        if (!inArea(x, z) || !isFree(x, z)) continue;
+        if (!(A ? Math.hypot(x - A.x, z - A.z) <= A.r + 150 : inArea(x, z)) || !isFree(x, z)) continue;
         if (!taken.every(([a, b]) => Math.hypot(a - x, b - z) > 15)) continue;
         taken.push([x, z]);
         return [x, z];
@@ -163,7 +189,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   const npcs = (config.npcs || []).map((def, i) => {
     const rand = seeded(1000 + i * 7919);
     const homes = (def.near || []).map((n) => buildings.find((f) => f.name === n)).filter(Boolean);
-    let spot = def.place ? placeIn(def.place, rand, def.side) : null, home = null, where = null;
+    // 目安の場所: anchor（[経度, 緯度]）か "home"（白樺並木）。radius m のまわりに置く
+    const A = def.anchor === "home" && homeXZ ? { x: homeXZ[0], z: homeXZ[1], r: def.radius || 60 }
+      : Array.isArray(def.anchor) && toXZ ? (([x, z]) => ({ x, z, r: def.radius || 150 }))(toXZ(def.anchor[0], def.anchor[1])) : null;
+    let spot = def.place ? placeIn(def.place, rand, def.side, A) : null, home = null, where = null;
     if (spot) {
       const nb = nearestBuilding(spot[0], spot[1]).f;
       where = def.spotName || (nb ? (PLACE_LABEL[def.place] ? `${nb.name}近くの${PLACE_LABEL[def.place]}` : `${nb.name}の近く`) : PLACE_LABEL[def.place] || "キャンパス");
@@ -788,7 +817,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return npcs.filter((n) => unlocked(n) && state(n) === "found").map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z, name: callName(n) }));
     },
     npcPositions() {
-      return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, s === "found" ? "?" : s === "none" ? "!" : ""]; });
+      return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) ? n.def.name : ""]; });
     },
     // 毎フレーム: 近くに来た人の方を向き、頭の上の印を出す。記録の場所に近づいたら「見つけた」
     update(dt, px, pz, t) {

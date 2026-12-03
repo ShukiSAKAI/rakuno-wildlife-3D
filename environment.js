@@ -1,5 +1,5 @@
 // 時間帯と天気。空の色・太陽の位置と明るさ・霧・雨や雪の粒をまとめて動かす。
-// 時間は「昼で固定」「実際の時刻（日本時間）」「早回し（1時間が5分）」から選ぶ。
+// 時間は「早回し（1時間が1分）」「現実の時刻（日本時間）」「朝・昼・夕方・夜」から選ぶ。
 // 天気は「おまかせ」にすると、季節ごとの起こりやすさに沿ってときどき移り変わる。
 import * as THREE from "three";
 
@@ -13,10 +13,23 @@ export const SEASONS = {
 export const seasonOfMonth = (m) => Object.keys(SEASONS).find((k) => SEASONS[k].months?.includes(m));
 
 export const TIME_MODES = {
-  fixed: { name: "昼で固定" },
-  real: { name: "実際の時刻" },
-  fast: { name: "早回し（1時間＝5分）" },
+  fast: { name: "早回し（1時間＝1分）" },
+  real: { name: "現実の時刻" },
+  morning: { name: "朝", hour: 7 },
+  fixed: { name: "昼", hour: 13 },
+  evening: { name: "夕方", hour: 17.5 },
+  night: { name: "夜", hour: 22 },
 };
+// 天気が移り変わるときの間隔（秒）
+const AUTO_WEATHER = { auto: () => 300 + Math.random() * 300 }; // 5〜10分ごと
+export const isAutoWeather = (w) => w in AUTO_WEATHER;
+// その季節に合う天気を、起こりやすさに沿って1つ選ぶ（「おまかせ」で固定するとき）。雪は冬だけ
+export function randomWeatherFor(season) {
+  const odds = WEATHER_ODDS[season] || WEATHER_ODDS.summer;
+  let r = Math.random() * Object.values(odds).reduce((a, b) => a + b, 0);
+  for (const [k, v] of Object.entries(odds)) if ((r -= v) < 0) return k;
+  return "clear";
+}
 
 export const WEATHERS = {
   clear: { name: "晴れ", icon: "sun" },
@@ -43,7 +56,7 @@ const LOOK = {
 
 const LAT = 43.07 * Math.PI / 180;   // 江別の緯度
 const SOLAR_NOON = 11.6;              // 江別（東経141.5度）の南中時刻（日本時間）
-const FAST = 12;                      // 早回しの倍率（1時間が5分）
+const FAST = 60;                      // 早回しの倍率（1時間が1分。1日が24分）
 
 // 日本時間の「時（小数）」と、1月1日からの日数
 function jstNow() {
@@ -68,6 +81,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 export function createEnvironment({ scene, camera, sun, hemi }) {
   const settings = { season: "all", time: "fixed", weather: "clear" };
   let gameHour = 13, current = "clear", nextChange = 0, wide = false;
+  let days = 0; // 早回しで日付が変わった回数（季節の早回しに使う）
   const look = { ...LOOK.clear, tint: new THREE.Color(LOOK.clear.tint), fog: [...LOOK.clear.fog] }; // いまの見た目（目標へ少しずつ近づける）
   const listeners = [];
 
@@ -157,8 +171,8 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   function apply(next = {}) {
     Object.assign(settings, next);
     if ("time" in next && settings.time === "fast") gameHour = jstNow().hour; // 早回しは今の時刻から始める
-    if (settings.weather === "auto") {
-      if ("weather" in next || "season" in next) { setWeatherNow(pickWeather(), false); nextChange = t + 90 + Math.random() * 150; }
+    if (isAutoWeather(settings.weather)) {
+      if ("weather" in next || "season" in next) { setWeatherNow(pickWeather(), false); nextChange = t + AUTO_WEATHER[settings.weather](); }
       // 選んだ季節に雪がなければ（または冬なのに雨なら）、その季節の天気に変える
       else if (!WEATHER_ODDS[seasonForWeather()][current]) setWeatherNow(pickWeather(), false);
     } else setWeatherNow(settings.weather, false);
@@ -167,14 +181,17 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   function hourNow() {
     if (settings.time === "real") return jstNow().hour;
     if (settings.time === "fast") return gameHour;
-    return 13;
+    return TIME_MODES[settings.time]?.hour ?? 13;
   }
 
   function update(dt) {
     t += dt;
-    if (settings.time === "fast") gameHour = (gameHour + dt * FAST / 3600) % 24;
-    if (settings.weather === "auto" && t > nextChange) {
-      nextChange = t + 90 + Math.random() * 150; // 1分半〜4分ごとに天気を見直す
+    if (settings.time === "fast") {
+      gameHour += dt * FAST / 3600;
+      if (gameHour >= 24) { gameHour -= 24; days++; }
+    }
+    if (isAutoWeather(settings.weather) && t > nextChange) {
+      nextChange = t + AUTO_WEATHER[settings.weather](); // 5〜10分ごとに天気を見直す
       setWeatherNow(pickWeather(), true);
     }
     // 見た目を目標の天気へ数秒かけて近づける
@@ -272,5 +289,6 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     // 見た目に使う季節（「すべて」のときは今の季節）
     get season() { return settings.season !== "all" ? settings.season : seasonOfMonth(jstNow().month); },
     get hour() { return hourNow(); },
+    get days() { return days; },
   };
 }

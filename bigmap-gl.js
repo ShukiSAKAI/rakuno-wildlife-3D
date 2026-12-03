@@ -113,8 +113,21 @@ export function createBigMap(opts) {
       layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 16, 11, 19, 14], "text-max-width": 7, "text-padding": 2 },
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
+    // NPC（茶色の点）を押すと名前を出す。話しかけたことのない人は「まだ話していない人」
+    const npcAt = (p) => map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["npcs", "npc-report"] })[0];
+    map.on("click", (e) => {
+      if (pickCb || performance.now() - pickedAt < 400) return;
+      const f = npcAt(e.point);
+      if (!f) return;
+      const name = f.properties.name;
+      new ml.Popup({ offset: 10, closeButton: false, className: "bm-popup" }).setLngLat(f.geometry.coordinates)
+        .setHTML(name ? escapeHtml(name) : "？？？（まだ話していない人）").addTo(map);
+    });
+    map.on("mouseenter", "npcs", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "npcs", () => { map.getCanvas().style.cursor = ""; });
     map.on("click", "bld-fill", (e) => {
       if (pickCb || performance.now() - pickedAt < 400) return; // 場所を選んでいるときは、名前の吹き出しを出さない
+      if (npcAt(e.point)) return; // NPC を押したときは、NPC の名前を出す
       const f = e.features[0];
       new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(escapeHtml(f.properties.name)).addTo(map);
     });
@@ -212,7 +225,7 @@ export function createBigMap(opts) {
       map.getSource("obs").setData(fc((s.obs || []).map((o) => pt(L(o.x, o.z), { c: o.color }))));
     }
     map.getSource("me").setData(fc([pt(L(s.player.x, s.player.z), { rot: (-s.player.yaw * 180) / Math.PI })]));
-    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m]) => pt(L(x, z), { m: m === "!" ? "！" : m === "?" ? "？" : "" }))));
+    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name]) => pt(L(x, z), { m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "" }))));
     map.getSource("peers").setData(fc(s.peers.map((p) => pt(L(p.x, p.z), { name: p.name }))));
     map.getSource("pins").setData(fc(s.pins.map((p) => pt(L(p.x, p.z), { img: flagFor(p.color), label: p.label || "" }))));
     map.getSource("targets").setData(fc(s.targets.map((t) => circle(L(t.x, t.z), t.r, opts.mPerDegX, opts.mPerDegY))));

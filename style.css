@@ -1042,3 +1042,13 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 .dev-summon div { display: flex; gap: 6px; margin-top: 4px; }
 .dev-summon select { flex: 1; min-width: 0; font-size: 14px; padding: 4px; }
 .dev-summon button { border: 0; border-radius: 4px; padding: 6px 12px; background: #5b3f9a; color: #fff; font-weight: 700; cursor: pointer; }
+
+/* 季節・時間・天気の設定: 「早回し／固定」などのタブ */
+.env-row.env-tabbed { flex-direction: column; align-items: stretch; gap: 6px; }
+.env-tabs { display: flex; gap: 0; border-bottom: 2px solid #c9d6cc; }
+.env-row .env-tabs .env-tab { border: 0; border-radius: 4px 4px 0 0; background: transparent; color: var(--ink-soft, #55635a); padding: 5px 14px; font-weight: 700; margin-bottom: -2px; border-bottom: 2px solid transparent; }
+.env-row .env-tabs .env-tab.open { color: #2f6b40; border-bottom-color: #2f6b40; background: rgba(60, 122, 77, .08); }
+.env-row .env-tabs .env-tab.has::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #3c7a4d; margin-left: 6px; vertical-align: middle; }
+.env-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.env-items[hidden] { display: none; }
+.env-row .env-items button.off { opacity: .4; }

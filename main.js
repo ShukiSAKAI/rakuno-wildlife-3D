@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
 import { playWhistle, playRururu } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
-import { createEnvironment, SEASONS, TIME_MODES, WEATHERS } from "./environment.js";
+import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet } from "./net.js";
@@ -172,22 +172,35 @@ function followSun(x, y, z, wide) {
 // 時間帯・天気・季節（設定はスタート画面で選び、ブラウザに覚えておく）
 const env = createEnvironment({ scene, camera, sun, hemi });
 const savedEnv = (() => { try { return JSON.parse(localStorage.getItem("envSettings")) || {}; } catch { return {}; } })();
-// 季節は「ランダム」（遊ぶたびに春・夏・秋・冬から選ぶ）、時間は「早回し」、天気は「おまかせ」をはじめの設定にする
-const randomSeason = () => ["spring", "summer", "autumn", "winter"][Math.floor(Math.random() * 4)];
-let seasonPref = savedEnv.seasonPref === "random" || !(savedEnv.season in SEASONS) ? "random" : savedEnv.season;
-env.apply({
-  season: seasonPref === "random" ? randomSeason() : seasonPref,
-  time: savedEnv.time in TIME_MODES ? savedEnv.time : "fast",
-  weather: savedEnv.weather === "auto" || savedEnv.weather in WEATHERS ? savedEnv.weather : "auto",
-});
-// 雪は冬だけ: 雪を選んだら冬にする。冬以外の季節を選んだときに雪なら、天気を「おまかせ」に戻す
-function keepSnowInWinter(changed) {
-  const snowing = env.settings.weather === "snow";
-  if (!snowing) return;
-  if (changed === "weather" && env.season !== "winter") { seasonPref = "winter"; env.apply({ season: "winter" }); return "season"; }
-  if (changed === "season" && env.season !== "winter") { env.apply({ weather: "auto" }); return "weather"; }
+// 季節・時間・天気の設定。いちばん大事なのは「季節と時間の早回し」（はじめの設定）。天気はそれに付いてくる。
+//   季節: 早回し（今の季節・春・夏・秋・冬から始めて、24分ごとに進む）／固定（おまかせ・現実の季節・春夏秋冬・すべて）
+//   時間: 早回し（1時間＝1分）／固定（現実の時刻・朝・昼・夕方・夜）。季節の早回しと時間の早回しは、いつもセット
+//   天気: 移り変わる（5〜10分ごと）／固定（おまかせ＝季節に合う天気を1つ選んで固定・晴れ・くもり・雨・雪・霧）
+//   雪は冬だけ（いちばん優先）。季節を天気の都合で変えることはしない
+const SEASON_ORDER = ["spring", "summer", "autumn", "winter"];
+const randomSeason = () => SEASON_ORDER[Math.floor(Math.random() * 4)];
+// 現実の季節: 日本時間の今日の月から決める
+const realSeason = () => seasonOfMonth(new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1);
+let cycleStart = ["real", ...SEASON_ORDER].includes(savedEnv.cycleStart) ? savedEnv.cycleStart : "real"; // 早回しを始めた季節
+let cycleBase = 0;  // 早回しを始めたときの日付（env.days）
+const cycleSeason = () => SEASON_ORDER[(SEASON_ORDER.indexOf(cycleStart === "real" ? realSeason() : cycleStart) + env.days - cycleBase) % 4];
+const seasonFromPref = (p) => (p === "random" ? randomSeason() : p === "real" ? realSeason() : p === "cycle" ? cycleSeason() : p);
+let seasonPref = ["random", "real", "cycle", "all", ...SEASON_ORDER].includes(savedEnv.seasonPref) ? savedEnv.seasonPref : "cycle";
+const savedTime = savedEnv.time in TIME_MODES ? savedEnv.time : "fast";
+if ((savedTime === "fast") !== (seasonPref === "cycle")) seasonPref = savedTime === "fast" ? "cycle" : seasonPref === "cycle" ? "random" : seasonPref;
+// 天気の選び方: auto（移り変わる）/ pick（おまかせで固定）/ 天気の名前（その天気で固定）
+let weatherPref = savedEnv.weatherPref === "pick" || savedEnv.weatherPref === "auto" || savedEnv.weatherPref in WEATHERS ? savedEnv.weatherPref : "auto";
+const weatherFromPref = () => (weatherPref === "auto" ? "auto" : weatherPref === "pick" ? randomWeatherFor(env.season) : weatherPref);
+env.apply({ season: seasonFromPref(seasonPref), time: savedTime });
+env.apply({ weather: weatherFromPref() });
+// 雪は冬だけ: 冬でないのに雪で固定していたら、「おまかせ」（季節に合う天気）に切り替える
+function keepSnowInWinter() {
+  if (env.weather !== "snow" || env.season === "winter") return false;
+  if (weatherPref !== "auto") weatherPref = "pick";
+  env.apply({ weather: weatherFromPref() });
+  return true;
 }
-keepSnowInWinter("weather");
+keepSnowInWinter();
 
 // --- 地面: 地形メッシュ + OSM を描いたテクスチャ ---
 const [gx0, gz0] = toXZ(dem.west, dem.north);
@@ -913,7 +926,7 @@ function setBuddyKind(kind) {
     else player.y = foot + eyeH();
   }
   updatePicker();
-  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : TOUCH ? "（もう1回すばやく押すと呼べます）" : "（ダブルクリックか Q キーで呼べます）"}`);
+  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : TOUCH ? "（もう1回すばやく押すと呼べます）" : "（ダブルクリック、Q キー、同じ数字キーを2回で呼べます）"}`);
 }
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
 let buddyCalls = 0; // 相棒を呼んだ回数（チュートリアルで使う）
@@ -1027,42 +1040,100 @@ const clockEl = document.getElementById("clock");
 function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
-  const time = env.settings.time === "fixed" ? "" : `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
+  const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
   const season = env.settings.season === "all" ? "" : `　${SEASONS[env.settings.season].name}の記録`;
-  setHTML(clockEl, `${time}${icon(w.icon)} ${w.name}${env.settings.weather === "auto" ? "（おまかせ）" : ""}${season}`);
+  setHTML(clockEl, `${time}${icon(w.icon)} ${w.name}${weatherPref === "auto" ? "（移り変わる）" : ""}${season}`);
 }
-const ENV_OPTIONS = {
-  season: { random: "ランダム", ...Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])) },
-  time: Object.fromEntries(Object.entries(TIME_MODES).map(([k, v]) => [k, v.name])),
-  weather: { auto: "おまかせ", ...Object.fromEntries(Object.entries(WEATHERS).map(([k, v]) => [k, `${icon(v.icon)} ${v.name}`])) },
+const ENV_UI = {
+  season: [
+    { id: "fast", name: "早回し", items: { "cycle:real": "今の季節から", "cycle:spring": "春から", "cycle:summer": "夏から", "cycle:autumn": "秋から", "cycle:winter": "冬から" } },
+    { id: "fixed", name: "固定", items: { random: "おまかせ", real: "現実の季節", spring: "春", summer: "夏", autumn: "秋", winter: "冬", all: "すべて" } },
+  ],
+  time: [
+    { id: "fast", name: "早回し", items: { fast: TIME_MODES.fast.name } },
+    { id: "fixed", name: "固定", items: Object.fromEntries(Object.entries(TIME_MODES).filter(([k]) => k !== "fast").map(([k, v]) => [k, v.name])) },
+  ],
+  weather: [
+    { id: "auto", name: "移り変わる", items: { auto: "5〜10分ごとに変わる" } },
+    { id: "fixed", name: "固定", items: { pick: "おまかせ", ...Object.fromEntries(Object.entries(WEATHERS).map(([k, v]) => [k, `${icon(v.icon)} ${v.name}${k === "snow" ? "（冬だけ）" : ""}`])) } },
+  ],
 };
-for (const [key, opts] of Object.entries(ENV_OPTIONS)) {
+// いま選んでいるもの（ボタンの値）
+const envValue = (key) => (key === "season" ? (seasonPref === "cycle" ? `cycle:${cycleStart}` : seasonPref) : key === "time" ? env.settings.time : weatherPref);
+const envTab = {}; // いま開いているタブ
+function saveEnv() {
+  try { localStorage.setItem("envSettings", JSON.stringify({ time: env.settings.time, seasonPref, cycleStart, weatherPref })); } catch { /* 保存できなくても続ける */ }
+}
+// 季節が変わったときに作り直すもの
+function seasonChanged() { rebuildMarkers(); updateLand(); quests.setSeason(env.settings.season); }
+function chooseEnv(key, val) {
+  const before = env.settings.season;
+  let note = "";
+  if (key === "season") {
+    if (val.startsWith("cycle:")) {
+      // 早回しを、選んだ季節の朝から始める（時間も早回しにする）
+      seasonPref = "cycle"; cycleStart = val.slice(6); cycleBase = env.days;
+      env.apply({ time: "fast" }); env.setHour(6);
+    } else {
+      seasonPref = val;
+      if (env.settings.time === "fast") { env.apply({ time: "real" }); note = "季節を固定したので、時間を現実の時刻にしました（早回しは季節とセット）"; }
+    }
+    env.apply({ season: seasonFromPref(seasonPref) });
+  } else if (key === "time") {
+    env.apply({ time: val });
+    if (val === "fast" && seasonPref !== "cycle") { seasonPref = "cycle"; cycleStart = "real"; cycleBase = env.days; note = "季節も早回し（今の季節から）にしました"; }
+    if (val !== "fast" && seasonPref === "cycle") { seasonPref = "random"; note = "時間を固定したので、季節を「おまかせ」にしました（早回しは時間とセット）"; }
+    env.apply({ season: seasonFromPref(seasonPref) });
+  } else {
+    if (val === "snow" && env.season !== "winter") { showToast("雪は冬だけ選べます", 2200); return; }
+    weatherPref = val;
+    env.apply({ weather: weatherFromPref() });
+  }
+  if (keepSnowInWinter()) note = note || "冬ではないので、雪をやめて季節に合う天気にしました";
+  if (env.settings.season !== before) seasonChanged();
+  saveEnv(); syncEnvButtons(); updateBirches(); updateClock();
+  if (note) showToast(note, 2800);
+}
+for (const [key, tabs] of Object.entries(ENV_UI)) {
   const row = document.getElementById(`env-${key}`);
-  for (const [val, label] of Object.entries(opts)) {
-    const b = document.createElement("button");
-    b.type = "button"; b.dataset.val = val; b.innerHTML = label;
-    b.classList.toggle("on", key === "season" ? seasonPref === val : env.settings[key] === val);
-    b.onclick = (e) => {
-      e.stopPropagation();
-      if (key === "season") { seasonPref = val; env.apply({ season: val === "random" ? randomSeason() : val }); }
-      else env.apply({ [key]: val });
-      const also = keepSnowInWinter(key);
-      syncEnvButtons();
-      try { localStorage.setItem("envSettings", JSON.stringify({ ...env.settings, seasonPref })); } catch { /* 保存できなくても続ける */ }
-      if (key === "season" || also === "season") { rebuildMarkers(); updateLand(); quests.setSeason(env.settings.season); }
-      updateBirches();
-      if (also === "weather") showToast("雪は冬だけ降るので、天気を「おまかせ」にしました", 2600);
-      if (also === "season") showToast("雪が降るのは冬なので、季節を冬にしました", 2600);
-      updateClock();
-    };
-    row.append(b);
+  row.classList.add("env-tabbed");
+  const head = document.createElement("div");
+  head.className = "env-tabs";
+  row.append(head);
+  envTab[key] = tabs.find((t) => envValue(key) in t.items)?.id || tabs[0].id;
+  for (const t of tabs) {
+    const tb = document.createElement("button");
+    tb.type = "button"; tb.className = "env-tab"; tb.dataset.tab = t.id; tb.textContent = t.name;
+    tb.onclick = (e) => { e.stopPropagation(); envTab[key] = t.id; syncEnvButtons(); };
+    head.append(tb);
+    const box = document.createElement("div");
+    box.className = "env-items"; box.dataset.tab = t.id;
+    for (const [val, label] of Object.entries(t.items)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.val = val; b.innerHTML = label;
+      b.onclick = (e) => { e.stopPropagation(); chooseEnv(key, val); };
+      box.append(b);
+    }
+    row.append(box);
   }
 }
-// 季節・時間・天気のボタンの「選んでいる」表示を、いまの設定にそろえる
+// ボタンの「選んでいる」表示と、開いているタブを、いまの設定にそろえる
 function syncEnvButtons() {
-  for (const key of Object.keys(ENV_OPTIONS)) for (const c of document.getElementById(`env-${key}`).children)
-    c.classList.toggle("on", key === "season" ? seasonPref === c.dataset.val : env.settings[key] === c.dataset.val);
+  for (const key of Object.keys(ENV_UI)) {
+    const row = document.getElementById(`env-${key}`), v = envValue(key);
+    for (const tb of row.querySelectorAll(".env-tab")) {
+      tb.classList.toggle("open", tb.dataset.tab === envTab[key]);
+      // 選んでいるもののあるタブに印
+      tb.classList.toggle("has", !!row.querySelector(`.env-items[data-tab="${tb.dataset.tab}"] [data-val="${v}"]`));
+    }
+    for (const box of row.querySelectorAll(".env-items")) box.hidden = box.dataset.tab !== envTab[key];
+    for (const b of row.querySelectorAll(".env-items button")) {
+      b.classList.toggle("on", b.dataset.val === v);
+      if (key === "weather" && b.dataset.val === "snow") b.classList.toggle("off", env.season !== "winter");
+    }
+  }
 }
+syncEnvButtons();
 env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); updateBirches(); });
 updateClock();
 
@@ -1200,6 +1271,9 @@ const quests = createQuests({
     water: osm.water.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat))),
   },
   inArea: (x, z) => inCampus(x, z),
+  // 道沿いに置くための道（線）。anchor（緯度・経度）を NPC の置き場所の目安にする
+  roads: osm.roads.filter((r) => !r.tunnel && !["motorway", "motorway_link", "trunk", "steps"].includes(r.kind)).map((r) => r.pts.map(([lon, lat]) => toXZ(lon, lat))),
+  toXZ, homeXZ: [HOME.x, HOME.z],
   // NPC は建物の外で、牛などの動物やスタート地点と重ならない所に立たせる
   isFree: (x, z) => !insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3),
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
@@ -1505,12 +1579,21 @@ addEventListener("keydown", (e) => {
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8"].indexOf(e.code);
   // ジェスチャーの一覧を開いているときは、数字キーでジェスチャーを選ぶ。閉じているときは相棒を選ぶ
   if (n >= 0 && !gestureEl.hidden) playGesture(GESTURE_KEYS[n]);
-  else if (n >= 0 && n < MOUNT_KEYS.length) setBuddyKind(MOUNT_KEYS[n]);
+  else if (n >= 0 && n < MOUNT_KEYS.length && !e.repeat) {
+    // 同じ数字キーを素早く2回押すと、その動物を相棒にして呼ぶ
+    const now = performance.now();
+    const twice = lastDigit.n === n && now - lastDigit.t < 400;
+    lastDigit = twice ? { n: -1, t: 0 } : { n, t: now };
+    if (!twice) setBuddyKind(MOUNT_KEYS[n]);
+    else if (buddy.kind !== MOUNT_KEYS[n]) setBuddyKind(MOUNT_KEYS[n]);
+    if (twice) whistle();
+  }
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
     const now = performance.now();
     if (now - lastShift < 350) { toggleRunLock(); lastShift = 0; } else lastShift = now;
   }
 });
+let lastDigit = { n: -1, t: 0 }; // 相棒を呼ぶ: 最後に押した数字キーと時刻
 addEventListener("keyup", (e) => {
   keys[e.code] = false;
   if (e.code === "Space") quick.release();
@@ -2268,6 +2351,14 @@ function tick() {
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
     updateHud(); updatePhotos(); placeChatLog(); lastHud = now;
+    // 季節の早回し: 早回しの日付が変わったら、次の季節へ
+    if (seasonPref === "cycle" && cycleSeason() !== env.settings.season) {
+      env.apply({ season: cycleSeason() });
+      if (weatherPref === "pick") env.apply({ weather: weatherFromPref() }); // おまかせの固定は、新しい季節に合う天気に選び直す
+      keepSnowInWinter();
+      seasonChanged(); syncEnvButtons(); updateBirches(); updateClock();
+      showToast(`季節が${SEASONS[env.settings.season].name}になりました`, 2600);
+    }
     if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); quests.setWear(wildSeason); }
     checkLegend();
     // 牛に乗る・降りるの案内
