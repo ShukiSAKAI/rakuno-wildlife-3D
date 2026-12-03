@@ -185,7 +185,12 @@ let cycleStart = ["real", ...SEASON_ORDER].includes(savedEnv.cycleStart) ? saved
 let cycleBase = 0;  // 早回しを始めたときの日付（env.days）
 const cycleSeason = () => SEASON_ORDER[(SEASON_ORDER.indexOf(cycleStart === "real" ? realSeason() : cycleStart) + env.days - cycleBase) % 4];
 const seasonFromPref = (p) => (p === "random" ? randomSeason() : p === "real" ? realSeason() : p === "cycle" ? cycleSeason() : p);
-let seasonPref = ["random", "real", "cycle", "all", ...SEASON_ORDER].includes(savedEnv.seasonPref) ? savedEnv.seasonPref : "cycle";
+let seasonPref = ["random", "real", "cycle", ...SEASON_ORDER].includes(savedEnv.seasonPref) ? savedEnv.seasonPref : savedEnv.seasonPref === "all" ? "real" : "cycle";
+// 生き物の記録: all（すべての記録。はじめの設定）/ season（いまの季節の記録だけ）。季節の設定とは別に選ぶ
+let recordPref = savedEnv.records === "season" ? "season" : "all";
+const inGroup = () => { try { return net.groupSize > 0; } catch { return false; } };
+// 実際に出す記録の季節。グループを組んでいる間は、みんなで同じ生き物を探せるように必ずすべて
+const recordSeason = () => (recordPref === "season" && !inGroup() ? env.season : "all");
 const savedTime = savedEnv.time in TIME_MODES ? savedEnv.time : "fast";
 if ((savedTime === "fast") !== (seasonPref === "cycle")) seasonPref = savedTime === "fast" ? "cycle" : seasonPref === "cycle" ? "random" : seasonPref;
 // 天気の選び方: auto（移り変わる）/ pick（おまかせで固定）/ 天気の名前（その天気で固定）
@@ -672,7 +677,7 @@ function updateLand() {
 // 生き物の目印（markers.js）
 // ---------------------------------------------------------------
 const markers = createMarkers({
-  scene, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS,
+  scene, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, recordSeason: () => recordSeason(),
   showToast: (...a) => showToast(...a), player: () => player, onRebuild: () => minimap.drawBase(),
   bounds: [gx0, gz0, gx1, gz1],
 });
@@ -1041,13 +1046,14 @@ function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
   const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? "（早回し）" : ""}　`;
-  const season = env.settings.season === "all" ? "" : `　${SEASONS[env.settings.season].name}の記録`;
+  const rs = recordSeason();
+  const season = rs === "all" ? "" : `　${SEASONS[rs].name}の記録`;
   setHTML(clockEl, `${time}${icon(w.icon)} ${w.name}${weatherPref === "auto" ? "（移り変わる）" : ""}${season}`);
 }
 const ENV_UI = {
   season: [
     { id: "fast", name: "早回し", items: { "cycle:real": "今の季節から", "cycle:spring": "春から", "cycle:summer": "夏から", "cycle:autumn": "秋から", "cycle:winter": "冬から" } },
-    { id: "fixed", name: "固定", items: { random: "おまかせ", real: "現実の季節", spring: "春", summer: "夏", autumn: "秋", winter: "冬", all: "すべて" } },
+    { id: "fixed", name: "固定", items: { random: "おまかせ", real: "現実の季節", spring: "春", summer: "夏", autumn: "秋", winter: "冬" } },
   ],
   time: [
     { id: "fast", name: "早回し", items: { fast: TIME_MODES.fast.name } },
@@ -1062,10 +1068,36 @@ const ENV_UI = {
 const envValue = (key) => (key === "season" ? (seasonPref === "cycle" ? `cycle:${cycleStart}` : seasonPref) : key === "time" ? env.settings.time : weatherPref);
 const envTab = {}; // いま開いているタブ
 function saveEnv() {
-  try { localStorage.setItem("envSettings", JSON.stringify({ time: env.settings.time, seasonPref, cycleStart, weatherPref })); } catch { /* 保存できなくても続ける */ }
+  try { localStorage.setItem("envSettings", JSON.stringify({ time: env.settings.time, seasonPref, cycleStart, weatherPref, records: recordPref })); } catch { /* 保存できなくても続ける */ }
 }
 // 季節が変わったときに作り直すもの
-function seasonChanged() { rebuildMarkers(); updateLand(); quests.setSeason(env.settings.season); }
+function seasonChanged() { updateLand(); recordsChanged(); }
+// 出す記録が変わったら、目印とクエストを作り直す（季節を変えたとき・記録の設定を変えたとき・グループに入ったり抜けたりしたとき）
+let shownRecords = null;
+function recordsChanged(force = false) {
+  const r = recordSeason();
+  syncRecordButtons();
+  if (r === shownRecords && !force) return;
+  shownRecords = r;
+  rebuildMarkers(); quests.setSeason(r); updateClock();
+}
+// 生き物の記録のボタン
+const recordRow = document.getElementById("env-records");
+for (const [val, label] of [["all", "すべての記録"], ["season", "いまの季節の記録"]]) {
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.val = val; b.textContent = label;
+  b.onclick = (e) => {
+    e.stopPropagation();
+    recordPref = val; saveEnv(); recordsChanged();
+    if (inGroup() && val === "season") showToast("グループを組んでいる間は、すべての記録を出します", 2600);
+  };
+  recordRow.append(b);
+}
+function syncRecordButtons() {
+  const g = inGroup();
+  for (const b of recordRow.children) { b.classList.toggle("on", b.dataset.val === (g ? "all" : recordPref)); b.classList.toggle("off", g && b.dataset.val === "season"); }
+  document.getElementById("env-records-note").hidden = !g;
+}
 function chooseEnv(key, val) {
   const before = env.settings.season;
   let note = "";
@@ -1316,7 +1348,7 @@ wildlife.setAvoid(avoidGroups);
     try { localStorage.setItem("wildRaccoon", chk.checked ? "1" : "0"); } catch {}
   });
 }
-quests.setSeason(env.settings.season);
+recordsChanged(true);
 // 進み具合のリセット。押し間違えないよう、4 秒以内にもう一度押したときだけ消す
 const resetBtn = document.getElementById("quest-reset");
 let resetArmed = 0;
@@ -1362,7 +1394,7 @@ const net = createNet({
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => social.showInvite(id, name),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => social.groupChanged(ids),
+  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),

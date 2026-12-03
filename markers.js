@@ -59,7 +59,8 @@ export function createMarkers(ctx) {
   let photoMode = (() => { try { return localStorage.getItem("markerMode") !== "ball"; } catch { return true; } })();
   const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.5 : 1.0);
   // 季節の絞り込み: 観察日の月で決める（日付のない記録は「すべて」のときだけ出す）
-  const inSeason = (o) => env.settings.season === "all" || SEASONS[env.settings.season].months.includes(Number(o.date?.slice(5, 7)));
+  // 出す記録の季節は ctx.recordSeason()（"all" ならすべて）。季節の設定とは別に選べる
+  const inSeason = (o) => { const s = ctx.recordSeason ? ctx.recordSeason() : env.settings.season; return s === "all" || SEASONS[s].months.includes(Number(o.date?.slice(5, 7))); };
   function rebuildMarkers() {
     visibleObs = allObs.filter((o) => enabled.has(o.group) && inSeason(o));
     updateFilterCounts();

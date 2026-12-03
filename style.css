@@ -1052,3 +1052,6 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 .env-items { display: flex; flex-wrap: wrap; gap: 6px; }
 .env-items[hidden] { display: none; }
 .env-row .env-items button.off { opacity: .4; }
+
+.env-note { margin: -4px 0 10px; font-size: 12px; color: var(--ink-soft, #55635a); }
+.env-note[hidden] { display: none; }
