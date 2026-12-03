@@ -2,7 +2,7 @@
 // 画面の部品が重なって見にくいので、ふだんは表示を減らし、ボタンで開け閉めする。
 // ボタンは main.js が付けた働きをそのまま使い、置き場所を移して折りたたむだけにする。
 // あわせて、全画面表示（Android）と、ホーム画面に追加して開く案内（iPhone）を用意する。
-const TOUCH = matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
+import { TOUCH } from "./device.js";
 import { icon } from "./icons.js";
 const $ = (id) => document.getElementById(id);
 

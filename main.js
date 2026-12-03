@@ -1,3 +1,4 @@
+import { TOUCH, setInputMode } from "./device.js";
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -135,7 +136,7 @@ const sun = new THREE.DirectionalLight("#fff6e0", 1.6);
 sun.position.set(-300, 500, 200);
 scene.add(sun, sun.target);
 {
-  const coarse = matchMedia("(pointer: coarse)").matches;
+  const coarse = TOUCH;
   const R = 70; // 影を落とす範囲（自分のまわりの半径 m）
   sun.castShadow = true;
   sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
@@ -696,8 +697,13 @@ const minimap = createMinimap({
 // 操作
 // ---------------------------------------------------------------
 // スマホ・タブレット（指で操作する端末）はタッチ操作にする。PC でも URL に ?touch=1 を付ければ試せる
-const TOUCH = matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
+// 判定は device.js（タッチ画面つきの PC は PC の操作にする。スタート画面で切り替えられる）
 document.body.classList.toggle("touch", TOUCH);
+// スタート画面の「操作の方法」。選び直すとページを読み直す
+for (const b of document.querySelectorAll("#input-mode button")) {
+  b.classList.toggle("on", (b.dataset.mode === "touch") === TOUCH);
+  b.onclick = (e) => { e.stopPropagation(); if ((b.dataset.mode === "touch") !== TOUCH) setInputMode(b.dataset.mode); };
+}
 
 // 「顔の向き」はカメラと別に持つ（head）。カメラは視点に合わせて、毎フレーム head から位置と向きを決める
 const head = new THREE.Object3D();
