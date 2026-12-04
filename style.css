@@ -1247,3 +1247,94 @@ body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; rig
 #photo-panel .ph-opts { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(201, 162, 39, .1); font-size: 13px; }
 #photo-panel .ph-opts > span { font-weight: 700; margin-right: 4px; }
 #photo-panel .ph-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+/* ---------- スマホの「情報」を詰める ---------- */
+#hud-status, #hud-top { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; pointer-events: auto; }
+body.hud-min #hud-status { display: none; }
+body.touch #hud { gap: 4px; max-width: min(62vw, calc(100vw - 150px)); }
+body.touch #filters { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+body.touch #filters::-webkit-scrollbar { display: none; }
+body.touch #filters button { flex: none; padding: 3px 8px; font-size: 11px; gap: 3px; }
+body.touch #filters .dot { width: 8px; height: 8px; }
+body.touch #nearby { max-width: 100%; padding: 4px 8px; font-size: 11px; }
+body.touch #nearby h3 { display: none; }
+body.touch #nearby ol { padding-left: 14px; }
+body.touch #nearby li:nth-child(n+3) { display: none; }
+body.touch #here, body.touch #clock { font-size: 11px; padding: 2px 8px; }
+/* クエストの下に野帳（PC・スマホとも） */
+#questlog .ql-buttons { flex-direction: column; align-items: flex-start; gap: 4px; }
+body.touch #nearby { width: max-content; }
+
+/* ---------- 設定画面のタブ: 野帳のインデックス（選んだ耳はページと同じ紙の色で、下のページにつながる） ---------- */
+.set-tabs { display: flex; flex-wrap: nowrap; gap: 3px; margin: 10px 0 0; padding: 0 2px; border-bottom: 1px solid #b9c6bd; }
+.set-tabs button { flex: 1 1 auto; white-space: nowrap; position: relative; top: 1px; padding: 7px 6px 6px; font-size: 12px; cursor: pointer;
+  color: var(--ink-soft); background: var(--pasture-pale); border: 1px solid #b9c6bd; border-radius: 7px 7px 0 0; }
+.set-tabs button:hover { color: var(--ink); }
+.set-tabs button:focus-visible { outline: 2px solid var(--pasture); outline-offset: -3px; }
+.set-tabs button.on { color: var(--cover); font-weight: 700; background: var(--paper); border-bottom-color: var(--paper);
+  box-shadow: inset 0 3px 0 var(--pasture); }
+.set-pane { padding-top: 4px; }
+.set-pane[hidden] { display: none !important; }
+
+/* ---------- スマホの縦画面: 左上の「情報」を細い縦の列に ---------- */
+@media (orientation: portrait) {
+  body.touch #hud { max-width: min(46vw, 210px); }
+  body.touch #filters { flex-direction: column; flex-wrap: nowrap; align-items: stretch; overflow-x: hidden; overflow-y: auto;
+    max-height: 24vh; touch-action: pan-y; -webkit-mask-image: linear-gradient(180deg, #000 85%, transparent); mask-image: linear-gradient(180deg, #000 85%, transparent); }
+  body.touch #filters button { justify-content: flex-start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch #nearby, body.touch #questlog { width: auto; max-width: 100%; box-sizing: border-box; }
+  body.touch #nearby li, body.touch #questlog li { overflow-wrap: anywhere; }
+  body.touch #hud-status { flex-direction: column; align-items: flex-start; }
+}
+/* 相棒の一覧: 「相棒」ボタンの右に、横1列で出す（左上の情報とぶつからないように） */
+body.touch #picker { left: calc(82px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
+  flex-direction: row; gap: 6px; padding: 6px; border-radius: 30px; background: rgba(35, 57, 42, .62); box-shadow: var(--shadow);
+  max-width: calc(100vw - 100px - env(safe-area-inset-left)); overflow-x: auto; scrollbar-width: none; }
+body.touch #picker::-webkit-scrollbar { display: none; }
+body.touch #picker button { flex: none; }
+body.touch.pick-open #pick-toggle { background: var(--pasture); outline: 3px solid rgba(35, 57, 42, .62); outline-offset: 2px; }
+body.touch.pick-open #pick-toggle small { color: #fff; }
+
+/* ---------- スマホ: 景色の上に浮かぶ札は「表紙の緑」、今やること（クエスト）だけ「鉛筆の黄」 ---------- */
+:root { --pencil: #e0b43a; --float: rgba(35, 57, 42, .8); }
+#filters-toggle { display: none; }
+body.touch #hud > #hud-top { order: 0; }
+body.touch #hud > #walk-guide { order: 1; }
+body.touch #hud > #questlog { order: 2; }
+body.touch #hud > #hud-status { order: 3; }
+body.touch #hud > #nearby { order: 4; }
+body.touch #hud > #filters-toggle { order: 5; }
+body.touch #hud > #filters { order: 6; }
+body.touch #hud > #online, body.touch #hud > #online-list { order: 7; }
+body.touch #hud #filters-toggle { display: block; pointer-events: auto; align-self: flex-start; border: 0; border-radius: 6px; padding: 3px 8px;
+  font: inherit; font-size: 11px; color: #fff; background: var(--float); box-shadow: var(--shadow); cursor: pointer; }
+body.touch:not(.filters-open) #hud #filters { display: none; }
+body.hud-min #hud #filters-toggle { display: none; }
+body.touch #hud #filters button, body.touch #hud #nearby, body.touch #hud #here, body.touch #hud #clock,
+body.touch #hud #hud-toggle, body.touch #hud #fs-hud, body.touch #hud #questlog #book-btn, body.touch #hud #questlog #journal-btn {
+  background: var(--float); color: #fff; border: 0; border-radius: 6px; box-shadow: var(--shadow); }
+body.touch #hud #filters button.off { opacity: .45; }
+body.touch #hud #filters button.mode.on { background: var(--pasture); }
+body.touch #hud #nearby li.first { color: #fff; }
+body.touch #hud #questlog > div:not(.ql-buttons) { background: var(--float); color: #fff; border: 0; border-left: 3px solid var(--pencil); border-radius: 6px; box-shadow: var(--shadow); }
+body.touch #hud #questlog > div.found { border-left-color: #9ccf72; }
+body.touch #hud #questlog #journal-btn { background: var(--pencil); color: var(--cover); font-weight: 700; }
+
+/* ---------- 窓（開いて読むもの）の決まり: 紙の地・丸み10px・影1種類。中のカードとボタンは丸み6px ---------- */
+:root { --win-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 18px 48px rgba(10, 25, 15, .34); }
+#detail, #quest, #journal, #fieldbook, #keyhelp, #licenses, #photo-panel, #race-panel, #invite, #tutorial { background: var(--paper); border-radius: 10px; box-shadow: var(--win-shadow); }
+#detail button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #quest button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #journal button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #fieldbook button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #keyhelp button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #licenses button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #photo-panel button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #race-panel button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #invite button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #tutorial button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold) { border-radius: 6px; }
+#detail a.ph-save, #quest a.ph-save, #journal a.ph-save, #fieldbook a.ph-save, #keyhelp a.ph-save, #licenses a.ph-save, #photo-panel a.ph-save, #race-panel a.ph-save, #invite a.ph-save, #tutorial a.ph-save, #detail a.fb-link, #quest a.fb-link, #journal a.fb-link, #fieldbook a.fb-link, #keyhelp a.fb-link, #licenses a.fb-link, #photo-panel a.fb-link, #race-panel a.fb-link, #invite a.fb-link, #tutorial a.fb-link { border-radius: 6px; }
+#quest .q-target, #journal .j-card, #journal .j-hint, #fieldbook .fb-card, #fieldbook .fb-main, #fieldbook .fb-rank,
+#quest .q-target img, #journal .j-card img, #fieldbook .fb-card img, #fieldbook .fb-nophoto, #fieldbook .fb-photo img, #photo-panel .ph-img { border-radius: 6px; }
+#fieldbook .fb-head, #photo-panel .ph-head { font-size: 18px; }
+/* 野帳の分類の絞りこみ: 角の丸い小さなボタン（選んだものは表紙の緑） */
+#fieldbook .fb-tabs button { border-radius: 6px; }
+/* 上の大きな区切り（色分けした耳）は、決まりの丸みをかけない */
+#fieldbook .fb-sections .fb-sec { border-radius: 8px 8px 0 0 !important; }
+@media (max-width: 480px) { #fieldbook .fb-sections .fb-sec { font-size: 12px; padding-left: 2px; padding-right: 2px; line-height: 1.2; } }
+
+/* ---------- スタート画面: 「散歩をはじめる」をカードの下の端にいつも出す ---------- */
+#start .card { border-radius: 10px; box-shadow: var(--win-shadow); }
+#start .card #play { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -14px 14px -4px var(--paper), 0 36px 0 6px var(--paper), var(--shadow); }

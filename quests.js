@@ -401,12 +401,21 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   let offeringQuest = false;
   // map: 地図のヒント（ミニマップの黄色い円）を使っているか
   // lv: その人のレベル。上がるほどヒントが減る（季節 → 場所の順に消える）
-  const hints = (q, map, lv = 0) => [
+  // ---- クエストの難しさ: auto（報告の数で かんたん → ふつう → むずかしい）/ easy / normal / hard ----
+  // かんたん: 対象の目印が光る・地図の円がはじめから出る・観察の距離 +4m
+  // むずかしい: 場所と月のヒントを出さない・観察の距離 -2m
+  const DIFF_KEY = "questDiff";
+  let diffMode = (() => { try { return localStorage.getItem(DIFF_KEY) || "auto"; } catch { return "auto"; } })();
+  const DIFF_NAMES = { easy: "かんたん", normal: "ふつう", hard: "むずかしい" };
+  const diff = () => (diffMode !== "auto" ? diffMode : doneCount() < 5 ? "easy" : doneCount() < 15 ? "normal" : "hard");
+  const obsDist = (lv) => Math.max(3, observeDist(lv) + ({ easy: 4, normal: 0, hard: -2 }[diff()] || 0));
+  const hints = (q, map, lv = 0) => { const d = diff(); lv = d === "hard" ? Math.max(lv, 6) : d === "easy" ? 0 : lv; return [
+    d === "easy" ? `${icon("star")} 難しさ「かんたん」：探している生き物の目印に、光の柱が立っているよ` : "",
     `${icon("here")} ${esc(lv >= 6 ? t("どこで見たかは、もう教えないよ。自分で探してみて") : q.where ? t("「{place}」のあたりで記録されているよ", { place: placeName(q.where) }) : t("キャンパスのどこかで記録されているよ"))}`,
     lv < 4 && q.months.length ? `${icon("clock")} ${esc(t("記録の多い月"))}: ${esc(monthNames(q.months))}` : "",
     map ? `${icon("map")} ${esc(t("ミニマップの黄色い円のあたりを探してみて"))}` : "",
-    `${icon("search")} ${esc(t("目印の {distance} m 以内で観察しよう（PC は F、スマホは目印をタップ）", { distance: observeDist(lv) }))}`,
-  ].filter(Boolean).map((t) => `<li>${t}</li>`).join("");
+    `${icon("search")} ${esc(t("目印の {distance} m 以内で観察しよう（PC は F、スマホは目印をタップ）", { distance: obsDist(lv) }))}`,
+  ].filter(Boolean).map((t) => `<li>${t}</li>`).join(""); };
   const monthNames = (months) => months.map((month) =>
     new Intl.DateTimeFormat(getLanguage(), { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, month - 1, 1)))
   ).join(", ");
@@ -885,6 +894,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return best && { name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    // クエストの難しさ（設定画面から）
+    get difficulty() { return diffMode; },
+    get difficultyNow() { return DIFF_NAMES[diff()]; },
+    setDifficulty(v) { diffMode = v; try { localStorage.setItem(DIFF_KEY, v); } catch { /* 保存できなくても続ける */ } renderLog(); },
+    // 難しさ「かんたん」で光らせる目印（受けていて、まだ見つけていないクエストの記録）
+    glowTargets() {
+      if (diff() !== "easy") return [];
+      const out = [];
+      for (const n of npcs) if (unlocked(n) && state(n) === "active") for (const o of current(n).records) { out.push(o); if (out.length >= 40) return out; }
+      return out;
+    },
     // ---- 開発者用: 条件を満たさなくても見られるように ----
     // 親しさの段階: [段階の番号, 名前] の一覧と、NPC の一覧（クエストをくれる人だけ）
     devFriendTiers: FRIEND_TIERS.map(([, name], i) => [i, name]).slice(1),
@@ -995,13 +1015,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       for (const n of npcs) {
         const q = current(n);
         if (!q || state(n) !== "active" || o.name !== q.name) continue;
-        const d = Math.hypot(o.x - px, o.z - pz), od = observeDist(level(n));
+        const d = Math.hypot(o.x - px, o.z - pz), od = obsDist(level(n));
         if (d <= od) markFound(n, q);
         else ui.showToast(`${q.name}だ！もっと近くで観察しよう（あと${Math.ceil(d - od)}m）`, 2500);
       }
     },
     targets() {
-      const hintAreas = npcs.filter((n) => unlocked(n) && state(n) === "active" && st(n).hint).map((n) => ({ x: current(n).cx, z: current(n).cz, r: hintRadius(level(n)) }));
+      const hintAreas = npcs.filter((n) => unlocked(n) && state(n) === "active" && (st(n).hint || diff() === "easy")).map((n) => ({ x: current(n).cx, z: current(n).cz, r: hintRadius(level(n)) }));
       // グループの人が見つけた場所（自分がまだ見つけていないクエストだけ）
       const spots = npcs.filter((n) => unlocked(n) && state(n) === "active" && teamSpots.has(current(n).name)).map((n) => ({ ...teamSpots.get(current(n).name), r: 10 }));
       // グループの人が地図のヒントを使ったクエストも、同じ円を出す

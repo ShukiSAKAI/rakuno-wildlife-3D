@@ -81,6 +81,27 @@ if (TOUCH) {
   new MutationObserver(showBuddy).observe(picker, { subtree: true, attributes: true, childList: true });
   showBuddy();
 
+  // ---- 左上の「情報」: 場所と時刻を1行に、全画面と閉じるを1行に、クエストと野帳は縦に並べる（画面を埋めないように） ----
+  {
+    const hud = $("hud"), here = $("here"), clock = $("clock");
+    if (hud && here && clock) { const row = document.createElement("div"); row.id = "hud-status"; here.before(row); row.append(here, clock); }
+    // 全画面のボタンは、このあとで作られるので、作られてからまとめる
+    setTimeout(() => {
+      const fs2 = $("fs-hud"), tg = $("hud-toggle");
+      if (fs2 && tg && !$("hud-top")) { const row = document.createElement("div"); row.id = "hud-top"; fs2.before(row); row.append(fs2, tg); }
+    }, 0);
+  }
+  // ---- 分類の絞りこみ: ふだんは1行にたたみ、押すと開く ----
+  {
+    const filters = $("filters");
+    if (filters) {
+      const b = document.createElement("button");
+      b.type = "button"; b.id = "filters-toggle";
+      const label = () => { b.textContent = document.body.classList.contains("filters-open") ? "分類の絞りこみを閉じる" : "分類で絞りこむ"; };
+      b.onclick = (e) => { e.stopPropagation(); document.body.classList.toggle("filters-open"); label(); };
+      label(); filters.before(b);
+    }
+  }
   // ---- 右下のボタン: よく使うもの（ⓘ・乗る・相棒を呼ぶ・視点・自動で進む）だけ残し、ほかは「…」の中へ ----
   const tb = $("t-buttons");
   const more = button("t-more", icon("more"), "そのほかの操作");

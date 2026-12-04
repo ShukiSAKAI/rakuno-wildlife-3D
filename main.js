@@ -1549,6 +1549,33 @@ function chatKey(e) {
 
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
 
+// ---- クエストの難しさ（設定画面）と、「かんたん」のときに対象の目印に立てる光の柱 ----
+function setupQuestDifficulty() {
+  const row = document.getElementById("quest-diff");
+  const OPTS = [["auto", "自動（はじめは かんたん）"], ["easy", "かんたん（目印が光る）"], ["normal", "ふつう"], ["hard", "むずかしい（ヒントが少ない）"]];
+  for (const [v, label] of OPTS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.val = v; b.textContent = label;
+    b.classList.toggle("on", quests.difficulty === v);
+    b.onclick = (e) => { e.stopPropagation(); quests.setDifficulty(v); for (const c of row.children) c.classList.toggle("on", c === b); showToast(`クエストの難しさ：${label}（いまは「${quests.difficultyNow}」）`, 2600); };
+    row.append(b);
+  }
+}
+const glowBeams = [];
+const glowGeo = new THREE.CylinderGeometry(0.35, 0.35, 14, 10, 1, true).translate(0, 7, 0);
+let lastGlow = 0;
+function updateQuestGlow(t) {
+  if (t - lastGlow > 0.5) {
+    lastGlow = t;
+    const list = quests.glowTargets();
+    while (glowBeams.length < list.length) {
+      const m = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      scene.add(m); glowBeams.push(m);
+    }
+    glowBeams.forEach((m, i) => { const o = list[i]; m.visible = !!o; if (o) m.position.set(o.x, heightAt(o.x, o.z), o.z); });
+  }
+  for (const m of glowBeams) if (m.visible) m.material.opacity = 0.32 + Math.sin(t * 3) * 0.14;
+}
 // ---- 集合写真・記念写真（photo.js） ----
 // 写真: 写す一瞬だけ、選ばなかったもの（建物の名前・生き物の目印・名前のタグ）を消し、自分の名前のタグを出す
 function photoPrepare(o) {
@@ -1639,6 +1666,16 @@ wildlife.setAvoid(avoidGroups);
   });
 }
 recordsChanged(true);
+setupQuestDifficulty();
+// 設定画面のタブ（季節と時間・生き物・音と見え方・クエスト）
+{
+  const tabs = document.querySelectorAll(".set-tabs button"), panes = document.querySelectorAll(".set-pane");
+  tabs.forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation(); e.preventDefault();
+    tabs.forEach((x) => x.classList.toggle("on", x === b));
+    panes.forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.pane; });
+  }));
+}
 // 進み具合のリセット。押し間違えないよう、4 秒以内にもう一度押したときだけ消す
 const resetBtn = document.getElementById("quest-reset");
 let resetArmed = 0;
@@ -2972,6 +3009,7 @@ function tick() {
   updateLabels();
   updateBeacons();
   updateEdgeArrows();
+  updateQuestGlow(elapsed);
   veg.update(player.x, player.z);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
