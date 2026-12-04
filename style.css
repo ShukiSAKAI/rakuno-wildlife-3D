@@ -1890,3 +1890,38 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
   background: var(--pasture); color: white; border-color: var(--pasture);
 }
 .env-row .env-tabs .env-tab.has::after { background: currentColor; }
+
+/* 野帳と散歩の準備は、切り替えても外枠を動かさない */
+#fieldbook, #fieldbook:has(.fb-page-cover) {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(760px, calc(100vw - 24px));
+  height: min(660px, calc(100dvh - 24px));
+  max-height: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+#fieldbook:has(.fb-page-cover) { scrollbar-width: none; scrollbar-gutter: auto; }
+#fieldbook .fb-page-cover { max-width: 350px; margin-inline: auto; }
+.fb-cover { min-height: min(660px, calc(100dvh - 24px)); cursor: pointer; }
+.fb-cover-info { cursor: auto; }
+#startup #startup-avoid:not([hidden]) {
+  height: min(560px, calc(100dvh - 112px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#startup [data-startup-step]:not([hidden]) {
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+/* タッチ端末で入力欄を開いたときの自動拡大を抑える */
+@media (any-pointer: coarse), (max-width: 600px) {
+  :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"],
+      input[type="url"], input[type="tel"], input[type="password"], input[type="number"],
+      input[type="date"], input[type="time"], textarea, select, [contenteditable="true"]) {
+    font-size: max(16px, 1em) !important;
+  }
+}

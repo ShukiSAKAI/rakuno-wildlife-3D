@@ -922,6 +922,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     dialog.addEventListener("close", () => bookEl.querySelector(".fb-cover-info summary")?.focus({ preventScroll: true }));
     function bindCoverButtons() {
       const openIndex = () => changeBookSection("zukan", false);
+      bookEl.querySelector(".fb-cover").onclick = (event) => {
+        if (!event.target.closest("button, .fb-cover-info")) openIndex();
+      };
       bookEl.querySelector(".fb-open-cover").onclick = openIndex;
       const photoButton = bookEl.querySelector(".fb-cover-photo");
       if (photoButton) wireCoverPhoto(photoButton, openIndex, fields);
