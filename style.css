@@ -1438,3 +1438,133 @@ body.touch #hud #questlog #journal-btn { background: var(--pencil); color: var(-
   padding: 8px 14px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; }
 #summary-card .sc-save { background: var(--pasture); color: #fff; border: 0; }
 #summary-card .sc-close-btn { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+
+/* ---------- 現地散歩モード（GPS 連動・第3弾 G） ---------- */
+#bm-gps { border: 1px solid #b9c6bd; background: #fff; color: var(--cover); border-radius: 6px; padding: 3px 10px;
+  font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+#bm-gps:focus-visible { outline: 2px solid var(--pasture); outline-offset: 1px; }
+#bm-gps.on { background: var(--pasture); color: #fff; border-color: var(--pasture); font-weight: 700; }
+
+#gps-dialog { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
+  width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
+  padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
+#gps-dialog[hidden] { display: none; }
+#gps-dialog .gd-head { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--cover); }
+#gps-dialog .gd-head .ic { width: 18px; height: 18px; }
+#gps-dialog .gd-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
+#gps-dialog .gd-warn { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; padding: 8px 10px;
+  border-radius: 6px; border: 1px solid #d59b2d; background: #fff7e2; color: #5c4106; font-size: 13px; font-weight: 700; line-height: 1.5; }
+#gps-dialog .gd-warn .ic { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+#gps-dialog .gd-desc { font-size: 13px; color: var(--ink); margin: 6px 0 10px; line-height: 1.55; }
+#gps-dialog .gd-opt { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-bottom: 12px; }
+#gps-dialog .gd-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+#gps-dialog .gd-cancel, #gps-dialog .gd-ok { display: inline-flex; align-items: center; gap: 5px;
+  padding: 8px 14px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+#gps-dialog .gd-cancel { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+#gps-dialog .gd-ok { background: var(--pasture); color: #fff; border: 0; }
+
+/* ---------- 授業・体験会向けのシンプル開始モードと3問クイズ（第3弾 H） ---------- */
+.tour-mode-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); cursor: pointer; }
+.tour-banner { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; padding: 6px 10px; border-radius: 6px;
+  background: var(--pasture-pale); border: 1px solid var(--pasture); color: var(--cover); font-size: 13px; font-weight: 700; }
+.tour-banner[hidden] { display: none; }
+.tour-banner .ic { width: 15px; height: 15px; flex: none; color: var(--pasture); }
+body.tour-mode .online-start,
+body.tour-mode #wardrobe-btn,
+body.tour-mode #tut-again,
+body.tour-mode #online,
+body.tour-mode #pc-chat,
+body.tour-mode #t-chat,
+body.tour-mode #t-gesture,
+body.tour-mode #t-tour { display: none !important; }
+#walk-quiz-btn { display: block; margin-top: 6px; padding: 5px 10px; border: 0; border-radius: 6px;
+  background: var(--pasture); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; pointer-events: auto; }
+#walk-quiz-btn[hidden] { display: none; }
+#walk-quiz-btn:hover { filter: brightness(1.06); }
+
+#tour-quiz { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
+  width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
+  padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
+#tour-quiz[hidden] { display: none; }
+#tour-quiz .tq-head { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--cover); }
+#tour-quiz .tq-head .ic { width: 18px; height: 18px; }
+#tour-quiz .tq-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
+#tour-quiz .tq-intro { font-size: 13px; color: var(--ink); margin: 8px 0; line-height: 1.55; }
+#tour-quiz .tq-stats { display: flex; align-items: center; gap: 6px; margin: 6px 0 10px; padding: 7px 10px;
+  border-radius: 6px; background: var(--pasture-pale); color: var(--cover); font-size: 13px; }
+#tour-quiz .tq-stats .ic { width: 15px; height: 15px; flex: none; color: var(--pasture); }
+#tour-quiz .tq-setup { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+#tour-quiz .tq-opt-group > span { display: block; font-size: 12px; font-weight: 700; color: var(--cover); margin-bottom: 4px; }
+#tour-quiz .tq-opt-row { display: flex; flex-wrap: wrap; gap: 5px; }
+#tour-quiz .tq-opt-row button { padding: 6px 10px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
+  font: inherit; font-size: 13px; cursor: pointer; }
+#tour-quiz .tq-opt-row button small { font-size: 11px; opacity: .8; }
+#tour-quiz .tq-opt-row button.on { background: var(--pasture); color: #fff; border-color: var(--pasture); font-weight: 700; }
+#tour-quiz .tq-opt-row button:disabled { opacity: .45; cursor: not-allowed; }
+#tour-quiz .tq-note { display: block; font-size: 11px; color: var(--ink-soft); margin-top: 4px; }
+#tour-quiz .tq-start-row { margin-top: 12px; }
+#tour-quiz .tq-go { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border: 0; border-radius: 6px;
+  background: var(--pasture); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+#tour-quiz .tq-go:disabled { opacity: .45; cursor: not-allowed; }
+#tour-quiz .tq-go .ic { width: 14px; height: 14px; }
+
+#tour-quiz .tq-hint { font-size: 13px; color: var(--ink-soft); margin: 8px 0; line-height: 1.5; }
+#tour-quiz .tq-img-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; overflow: hidden; }
+#tour-quiz .tq-img { display: block; width: 100%; max-height: 250px; object-fit: cover; border-radius: 6px; background: #e8ebe4; }
+#tour-quiz .tq-zoom-tip { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 6px; background: rgba(35, 57, 42, .8); color: #fff; font-size: 11px; }
+#tour-quiz .tq-zoom-tip .ic { width: 12px; height: 12px; }
+
+#tour-quiz .tq-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+#tour-quiz .tq-choice { padding: 10px 12px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
+  font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+#tour-quiz .tq-choice:hover:not(:disabled) { background: var(--pasture-pale); }
+#tour-quiz .tq-choice.correct { background: var(--pasture); color: #fff; border-color: var(--pasture); }
+#tour-quiz .tq-choice.wrong { background: #fbeae8; color: #8c2a22; border-color: #c95a50; }
+#tour-quiz .tq-answer { margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: #fff; border: 1px solid #c5d0c8; }
+#tour-quiz .tq-answer.ok { border-color: var(--pasture); background: var(--pasture-pale); }
+#tour-quiz .tq-answer b { display: block; font-size: 15px; color: var(--cover); }
+#tour-quiz .tq-answer small { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-soft); }
+
+#tour-quiz .tq-links { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+#tour-quiz .tq-map-btn, #tour-quiz .tq-ext { display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 8px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; }
+#tour-quiz .tq-map-btn { background: var(--pasture); color: #fff; border: 0; }
+#tour-quiz .tq-ext { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+#tour-quiz .tq-links .ic { width: 12px; height: 12px; }
+
+#tour-quiz .tq-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+#tour-quiz .tq-next, #tour-quiz .tq-retry, #tour-quiz .tq-retry-wrong, #tour-quiz .tq-end { display: inline-flex; align-items: center; gap: 5px;
+  padding: 8px 14px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+#tour-quiz .tq-next, #tour-quiz .tq-retry-wrong { background: var(--pasture); color: #fff; border: 0; }
+#tour-quiz .tq-retry, #tour-quiz .tq-end { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+#tour-quiz .tq-done { text-align: center; padding: 10px 4px 4px; }
+#tour-quiz .tq-done strong { display: block; font-size: 22px; color: var(--pasture); margin-bottom: 6px; }
+#tour-quiz .tq-done-btns { justify-content: center; }
+
+#tour-quiz .tq-rev-heading { font-size: 14px; color: var(--cover); margin: 14px 0 6px; border-top: 1px solid #d0dad2; padding-top: 10px; }
+#tour-quiz .tq-review { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#tour-quiz .tq-rev-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; padding: 8px;
+  border-radius: 6px; background: #fff; border: 1px solid #c5d0c8; align-items: start; }
+#tour-quiz .tq-rev-item.ok { border-left: 4px solid var(--pasture); }
+#tour-quiz .tq-rev-item.ng { border-left: 4px solid #c95a50; }
+#tour-quiz .tq-rev-thumb { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; overflow: hidden; }
+#tour-quiz .tq-rev-thumb img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+#tour-quiz .tq-rev-body { min-width: 0; }
+#tour-quiz .tq-rev-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+#tour-quiz .tq-rev-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+#tour-quiz .tq-rev-item.ok .tq-rev-badge { background: var(--pasture-pale); color: var(--pasture); }
+#tour-quiz .tq-rev-item.ng .tq-rev-badge { background: #fbeae8; color: #8c2a22; }
+#tour-quiz .tq-rev-badge .ic { width: 11px; height: 11px; }
+#tour-quiz .tq-rev-title b { font-size: 14px; color: var(--cover); }
+#tour-quiz .tq-rev-title i.sci { font-size: 12px; color: var(--ink-soft); }
+#tour-quiz .tq-rev-yours { display: block; margin-top: 2px; font-size: 12px; color: #8c2a22; }
+
+/* ---------- クイズ写真の拡大ライトボックス ---------- */
+#quiz-zoom { position: fixed; inset: 0; z-index: 18; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 16px; background: rgba(16, 26, 20, .88); cursor: zoom-out; }
+#quiz-zoom[hidden] { display: none; }
+#quiz-zoom .qz-close { position: fixed; top: 12px; right: 14px; border: 0; border-radius: 50%; width: 38px; height: 38px;
+  background: rgba(255, 255, 255, .2); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
+#quiz-zoom img { max-width: min(94vw, 980px); max-height: 82vh; max-height: 82dvh; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
+#quiz-zoom .qz-credit { margin: 0; font-size: 12px; color: rgba(255, 255, 255, .86); text-align: center; }

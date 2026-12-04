@@ -128,7 +128,7 @@ export function createBigMap(opts) {
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
     // NPC（茶色の点）を押すと名前を出す。話しかけたことのない人は「まだ話していない人」
-    const npcAt = (p) => map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["npc-game", "npcs", "npc-report"] })[0];
+    const npcAt = (p) => map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["npc-quiz", "npc-game", "npcs", "npc-report"] })[0];
     map.on("click", (e) => {
       if (pickCb || performance.now() - pickedAt < 400) return;
       const f = npcAt(e.point);
@@ -159,7 +159,7 @@ export function createBigMap(opts) {
     map.on("mouseleave", "bld-fill", () => { map.getCanvas().style.cursor = ""; });
 
     // 動くもの（0.25 秒ごとに更新）
-    for (const id of ["obs", "trail", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
+    for (const id of ["obs", "trail", "gps", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
     // 生き物の記録（場所だけ。分類の色）
     map.addLayer({
       id: "obs", type: "circle", source: "obs",
@@ -182,14 +182,20 @@ export function createBigMap(opts) {
       layout: { "text-field": "報告", "text-font": ["Open Sans Bold"], "text-size": 14, "text-offset": [0, 1.9], "text-allow-overlap": true },
       paint: { "text-color": "#1d5e23", "text-halo-color": "#fff", "text-halo-width": 2 },
     });
-    // 早探しゲームの係: 青い大きな点と、いつも出す名前
-    map.addLayer({ id: "npc-game", type: "circle", source: "npcs", filter: ["==", ["get", "kind"], "game"], paint: { "circle-color": "#1f8fd6", "circle-radius": 11, "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+    // 早探しゲーム・生き物クイズの係: 通常の NPC よりひと回り大きい落ち着いた色。拡大時だけ短い目印を出す（名前はタップ時に表示）
+    map.addLayer({ id: "npc-game", type: "circle", source: "npcs", filter: ["==", ["get", "kind"], "game"], paint: { "circle-color": "#2c6fa8", "circle-radius": 7.5, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
     map.addLayer({
-      id: "npc-game-label", type: "symbol", source: "npcs", filter: ["==", ["get", "kind"], "game"],
-      layout: { "text-field": ["concat", ["get", "name"], "（早探しゲーム）"], "text-font": ["Open Sans Bold"], "text-size": 13, "text-offset": [0, 1.6], "text-allow-overlap": true },
-      paint: { "text-color": "#0d4f80", "text-halo-color": "#fff", "text-halo-width": 2 },
+      id: "npc-game-label", type: "symbol", source: "npcs", minzoom: LABEL_MIN_ZOOM, filter: ["==", ["get", "kind"], "game"],
+      layout: { "text-field": "早探し", "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.4], "text-allow-overlap": true },
+      paint: { "text-color": "#1a4d78", "text-halo-color": "#fff", "text-halo-width": 1.8 },
     });
-    map.addLayer({ id: "npcs", type: "circle", source: "npcs", paint: { "circle-color": "#b8740a", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    map.addLayer({ id: "npc-quiz", type: "circle", source: "npcs", filter: ["==", ["get", "kind"], "quiz"], paint: { "circle-color": "#6b4fa3", "circle-radius": 7.5, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    map.addLayer({
+      id: "npc-quiz-label", type: "symbol", source: "npcs", minzoom: LABEL_MIN_ZOOM, filter: ["==", ["get", "kind"], "quiz"],
+      layout: { "text-field": "クイズ", "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.4], "text-allow-overlap": true },
+      paint: { "text-color": "#4b3578", "text-halo-color": "#fff", "text-halo-width": 1.8 },
+    });
+    map.addLayer({ id: "npcs", type: "circle", source: "npcs", filter: ["all", ["!=", ["get", "kind"], "game"], ["!=", ["get", "kind"], "quiz"]], paint: { "circle-color": "#b8740a", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
     map.addLayer({
       id: "npc-mark", type: "symbol", source: "npcs", filter: ["!=", ["get", "m"], ""],
       layout: { "text-field": ["get", "m"], "text-font": ["Open Sans Bold"], "text-size": 15, "text-offset": [0, -1.1], "text-allow-overlap": true },
@@ -210,6 +216,15 @@ export function createBigMap(opts) {
     map.addLayer({
       id: "me", type: "symbol", source: "me",
       layout: { "icon-image": "me-arrow", "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+    });
+    // 現地散歩モード（GPS）の現在地（青い丸と外側の輪）
+    map.addLayer({
+      id: "gps-ring", type: "circle", source: "gps",
+      paint: { "circle-color": "rgba(31, 111, 209, .22)", "circle-radius": 14, "circle-stroke-color": "#1f6fd1", "circle-stroke-width": 1.5 },
+    });
+    map.addLayer({
+      id: "gps-dot", type: "circle", source: "gps",
+      paint: { "circle-color": "#1f6fd1", "circle-radius": 6, "circle-stroke-color": "#fff", "circle-stroke-width": 2 },
     });
 
     // 目印: 右クリック（PC）・長押し（スマホ）
@@ -261,6 +276,7 @@ export function createBigMap(opts) {
     map.getSource("species").setData(fc((s.species?.recs || []).map((r) => pt(L(r.x, r.z)))));
     const lines = (s.trail || []).filter((seg) => seg.length >= 2).map((seg) => seg.map(([x, z]) => L(x, z)));
     map.getSource("trail").setData(fc(lines.length ? [{ type: "Feature", geometry: { type: "MultiLineString", coordinates: lines }, properties: {} }] : []));
+    map.getSource("gps").setData(fc(s.gps ? [pt(L(s.gps.x, s.gps.z))] : []));
   }
 
   const api = {

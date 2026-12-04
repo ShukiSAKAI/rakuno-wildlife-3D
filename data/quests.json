@@ -14,7 +14,7 @@
     "npcs[].chance: めったに現れない人（遊ぶたびに、この確率で現れる。0〜1）。hours: [何時から, 何時まで] の間だけ現れる（ゲームの時刻。[19, 5] のように夜をまたいでもよい）。クエストを受けている途中なら、どちらの条件でも消えない。",
     "npcs[].place: road にすると、道のすぐ脇に立つ。anchor: [経度, 緯度] か \"home\"（白樺並木）にすると、そのまわり radius m の中から選ぶ。side: northeast / southwest も使える。",
     "npcs[].spotName: 場所の名前（ヒントや一覧に出る）。color: 名札の色（先生ごとに変える）。uniform: true にすると、季節が変わっても服装を変えない（ふだんは季節に合わせて服と帽子が変わる）。",
-    "npcs[].game: true にすると、早探しゲームの係になる（クエストは出さず、話しかけるとゲームの窓が開く。名前はいつも出る）。",
+    "npcs[].game: true にすると、早探しゲームの係になり、\"quiz\" にすると生き物クイズの係になる（クエストは出さず、話しかけるとゲームの窓が開く。名前はいつも出る）。",
     "npcs[].kind: \"dog\" にすると、犬がクエストをくれる（breed: 犬種、style: いっしょに歩く飼い主の見た目、call: 呼び名）。"
   ],
   "perNpc": 3,
@@ -360,6 +360,7 @@
       "found": "{sp}を見つけたとな！いやあ、長生きはするものだ。",
       "done": "わしの知っている生き物を、ぜんぶ見つけてしまったな。きみこそ、次の生き字引だ。",
       "none": "今は頼めるものがないのう。季節を変えて、また来ておくれ。" },
-    {"id": "taikai", "name": "競野 ハヤト", "role": "早探しゲームの係（グループで遊べる）", "face": "medal", "style": "kankyo", "near": ["中央館"], "game": true, "uniform": true, "color": "rgba(20,120,190,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""}
+    {"id": "taikai", "name": "競野 ハヤト", "role": "早探しゲームの係（グループで遊べる）", "face": "medal", "style": "kankyo", "near": ["中央館"], "game": true, "uniform": true, "color": "rgba(20,120,190,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""},
+    {"id": "quiz_guide", "name": "問野 コトハ", "role": "生き物クイズの係", "face": "quest", "style": "rakuno", "near": ["酪農学園本館", "中央館"], "game": "quiz", "uniform": true, "color": "rgba(107,79,163,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""}
   ]
 }

@@ -16,6 +16,7 @@ import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
 import { createPhoto } from "./photo.js";
+import { createQuiz } from "./quiz.js";
 import { icon, iconsReady } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
@@ -1460,7 +1461,7 @@ function panelOpened() {
 function panelClosed() {
   if (!uiFree) return;
   uiFree = false;
-  if (chatEl.hidden && gestureEl.hidden && !quests.open && bigmapEl.hidden) controls.lock();
+  if (chatEl.hidden && gestureEl.hidden && !quests.open && bigmapEl.hidden && !quiz?.isOpen) controls.lock();
 }
 
 // ---- チャット（定型文だけ） ----
@@ -1626,7 +1627,11 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, extraTargets: () => race.targets(), openGame: (n) => { raceCtx.npcName = npcDisplayName(n.def); race.open(); },
+  ui: { hour: () => env.hour, extraTargets: () => race.targets(),
+    openGame: (n) => {
+      if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
+      raceCtx.npcName = npcDisplayName(n.def); race.open();
+    },
     teamReported: (name) => { try { if (net.groupSize) net.sendTeam({ t: "qd", n: name }); } catch { /* net がまだないときは何もしない */ } },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
@@ -1771,6 +1776,7 @@ const bigmap = createBigMap({
     species: mapSpecies,
     obs: mapObs(),
     trail: walkTrailOn ? walkTrail : [],
+    gps: gpsPos,
   }),
   onPin: (x, z, tol) => placePin(x, z, tol),
   onError: (m) => { showToast(`全体図を開けませんでした（${m}）。通信を確かめてください`, 3500); toggleBigMap(false); },
@@ -1849,6 +1855,7 @@ function toggleBigMap(open = bigmapEl.hidden) {
     bmMonth = 0;
     bmCalAll?.classList.add("on");
     bigmap.cancelPick(); document.getElementById("bm-mode").hidden = true; bigmap.close(); mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed();
+    quiz.resumeFromMap();
   }
 }
 function showSpeciesOnMap(name, recs) {
@@ -2042,6 +2049,98 @@ function openSummaryCard() {
   summaryCardEl.hidden = false;
   panelOpened();
 }
+
+// ---- 第3弾 G: 現地散歩モード（GPS 連動・任意） ----
+const bmGpsBtn = document.getElementById("bm-gps");
+let gpsWatchId = null, gpsPos = null, gpsFollow = false, gpsOutsideNotified = false, gpsDialogEl = null;
+function stopGps(silent = false) {
+  if (gpsWatchId !== null) {
+    try { navigator.geolocation?.clearWatch(gpsWatchId); } catch { /* 無視 */ }
+    gpsWatchId = null;
+  }
+  gpsPos = null;
+  gpsOutsideNotified = false;
+  bmGpsBtn?.classList.remove("on");
+  bigmap.refresh();
+  if (!silent) showToast("現地散歩モード（GPS）をオフにしました", 2200);
+}
+function closeGpsDialog() {
+  if (!gpsDialogEl || gpsDialogEl.hidden) return;
+  gpsDialogEl.hidden = true;
+  panelClosed();
+}
+function startGps(follow) {
+  if (!navigator.geolocation) {
+    showToast("この端末・ブラウザでは位置情報（GPS）を使えません", 3000);
+    return;
+  }
+  gpsFollow = !!follow;
+  gpsOutsideNotified = false;
+  bmGpsBtn?.classList.add("on");
+  showToast("位置情報を取得しています…", 2200);
+  gpsWatchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const [x, z] = toXZ(pos.coords.longitude, pos.coords.latitude);
+      const inside = inCampus(x, z);
+      gpsPos = { x, z, inside };
+      if (!inside && !gpsOutsideNotified) {
+        gpsOutsideNotified = true;
+        showToast("現在はキャンパスの外にいるようです（全体図には現在地を表示します）", 3600);
+      }
+      if (inside && gpsFollow && !riding && !autoWalk && !insideBuilding(x, z)) {
+        player.set(x, heightAt(x, z) + EYE, z);
+      }
+      bigmap.refresh();
+    },
+    () => {
+      stopGps(true);
+      showToast("位置情報を取得できませんでした（端末の設定で許可されているか確認してください）", 3600);
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+  );
+}
+function openGpsDialog() {
+  if (!gpsDialogEl) {
+    gpsDialogEl = document.createElement("div");
+    gpsDialogEl.id = "gps-dialog";
+    gpsDialogEl.setAttribute("role", "dialog");
+    gpsDialogEl.setAttribute("aria-label", "現地散歩モード（GPS）");
+    document.body.append(gpsDialogEl);
+    for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) gpsDialogEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  gpsDialogEl.innerHTML = `<div class="gd-head"><b>${icon("target")} 現地散歩モード（GPS）</b><button type="button" class="gd-close" aria-label="閉じる">×</button></div>
+    <p class="gd-warn">${icon("info")} 歩きスマホは危険です。必ず立ち止まって安全な場所で画面を見てください。</p>
+    <p class="gd-desc">実際のキャンパスを歩きながら、全体図にいまの自分の位置（青い点）を重ねて見られます。</p>
+    <label class="gd-opt"><input type="checkbox" id="gps-follow-chk" ${gpsFollow ? "checked" : ""} /> キャンパス内にいるとき、3Dのアバターも現在地に合わせる</label>
+    <div class="gd-buttons"><button type="button" class="gd-cancel">やめる</button><button type="button" class="gd-ok">${icon("check")} 位置情報をオンにする</button></div>`;
+  gpsDialogEl.querySelectorAll(".gd-close, .gd-cancel").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); closeGpsDialog(); }));
+  gpsDialogEl.querySelector(".gd-ok").onclick = (e) => {
+    e.stopPropagation();
+    const follow = !!gpsDialogEl.querySelector("#gps-follow-chk")?.checked;
+    closeGpsDialog();
+    startGps(follow);
+  };
+  gpsDialogEl.hidden = false;
+  panelOpened();
+}
+bmGpsBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (gpsWatchId !== null) stopGps();
+  else openGpsDialog();
+});
+
+// ---- 生き物クイズ（問野 コトハに話しかけて始める） ----
+const quiz = createQuiz({
+  obs: allObs,
+  groups: GROUPS,
+  whereIs,
+  showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+  bookNames: () => quests.bookNames(),
+  photoAttrs,
+  showToast: (...a) => showToast(...a),
+  panelOpened: () => panelOpened(),
+  panelClosed: () => panelClosed(),
+});
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
 function syncMapLanguage() {
@@ -2160,6 +2259,11 @@ addEventListener("keydown", (e) => {
     if (e.code === "Escape" || e.code === "Enter") { closeSummaryCard(); e.preventDefault(); }
     return;
   }
+  if (gpsDialogEl && !gpsDialogEl.hidden) {
+    if (e.code === "Escape") { closeGpsDialog(); e.preventDefault(); }
+    return;
+  }
+  if (quiz.key(e)) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
   // 「閉じる」のある窓が開いているときの Enter は、その窓を閉じるだけ（チャットは、もう一度 Enter を押したときに開く）
@@ -2693,8 +2797,54 @@ function reachWalkStop(course) {
     walkAutoChoice.disabled = true;
     walkIndex = 0;
     stopAutoWalk();
+    if (tourMode) {
+      const pos = quests.npcPosById("quiz_guide");
+      showToast(`コース完走！${pos ? `${pos.where}のそばの「${pos.name}」` : "「問野 コトハ」"}に話しかけて、生き物クイズに挑戦しよう`, 4500);
+    }
   }
 }
+
+// ---- 第3弾 H: 授業・体験会向けのシンプル開始モード ----
+const URL_TOUR = new URLSearchParams(location.search).get("mode") === "tour";
+const tourModeChk = document.getElementById("tour-mode-chk");
+const walkQuizBtn = document.getElementById("walk-quiz-btn");
+let tourMode = URL_TOUR || (() => { try { return localStorage.getItem("tourMode") === "1"; } catch { return false; } })();
+let tourBannerEl = null;
+function applyTourMode(on) {
+  tourMode = !!on;
+  document.body.classList.toggle("tour-mode", tourMode);
+  if (tourModeChk) tourModeChk.checked = tourMode;
+  if (walkQuizBtn) walkQuizBtn.hidden = !tourMode;
+  if (!tourBannerEl) {
+    tourBannerEl = document.createElement("p");
+    tourBannerEl.className = "tour-banner";
+    tourBannerEl.innerHTML = `${icon("star")} 体験会・シンプルモード（おすすめ散歩＋生き物クイズ）`;
+    document.querySelector("#start .card h1")?.after(tourBannerEl);
+  }
+  tourBannerEl.hidden = !tourMode;
+  if (tourMode && !walkCourseChoice.value) {
+    walkCourseChoice.value = "birches";
+    walkIndex = 0;
+    walkAutoChoice.disabled = false;
+  }
+}
+applyTourMode(tourMode);
+tourModeChk?.addEventListener("change", () => {
+  applyTourMode(tourModeChk.checked);
+  try { localStorage.setItem("tourMode", tourModeChk.checked ? "1" : "0"); } catch { /* 無視 */ }
+});
+
+walkQuizBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const pos = quests.npcPosById("quiz_guide");
+  if (pos) {
+    if (bigmapEl.hidden) toggleBigMap(true);
+    bigmap.open().then((ok) => { if (ok) bigmap.centerOn(pos.x, pos.z, 17); });
+    showToast(`${pos.where}のそばにいる「${pos.name}」に話しかけると、生き物クイズができるよ`, 4200);
+  } else {
+    showToast("「問野 コトハ」に話しかけると、生き物クイズができるよ", 3500);
+  }
+});
 
 function updateWalkCourse() {
   const course = currentWalkCourse();
@@ -2705,9 +2855,15 @@ function updateWalkCourse() {
     reachWalkStop(course);
     stop = walkStop();
   }
-  walkGuide.hidden = !stop;
+  walkGuide.hidden = !stop && !tourMode;
   walkBeam.visible = !!stop;
-  if (!stop) return;
+  if (!stop) {
+    walkGuideIntro.hidden = true;
+    const modeLabel = tourMode ? "体験会モード" : "";
+    if (walkGuideStop.textContent !== modeLabel) walkGuideStop.textContent = modeLabel;
+    if (walkGuideDistance.textContent !== "") walkGuideDistance.textContent = "";
+    return;
+  }
   walkBeam.position.set(stop.x, heightAt(stop.x, stop.z), stop.z);
   walkGuideIntro.hidden = walkIndex !== 0 || walkAutoChoice.checked;
   const label = `${t(autoWalk ? "自動散歩" : "紫の旗")} ${walkIndex + 1}/${course.stops.length} · ${t(stop.name)}`;
@@ -3320,7 +3476,9 @@ const DISMISSABLE = [
   { el: () => social.listEl, open: () => !social.listEl.hidden, close: () => toggleOnlineList(false), keep: "#online" },
   { el: () => $id("tour-menu"), open: () => !$id("tour-menu").hidden, close: () => toggleTourMenu(false), keep: "#t-tour, #t-more-menu" },
   { el: () => $id("licenses"), open: () => !$id("licenses").hidden, close: () => { $id("licenses").hidden = true; }, keep: "#credits-btn" },
-  { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook" },
+  { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook, #gps-dialog" },
+  { el: () => $id("gps-dialog"), open: () => gpsDialogEl && !gpsDialogEl.hidden, close: () => closeGpsDialog(), keep: "#gps-dialog, #bm-gps" },
+  { el: () => $id("tour-quiz"), open: () => quiz.isOpen, close: () => quiz.close(), keep: "#tour-quiz, #quiz-zoom, #walk-quiz-btn" },
   { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
   { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog" },
   { el: () => $id("summary-card"), open: () => summaryCardEl && !summaryCardEl.hidden, close: () => closeSummaryCard(), keep: "#summary-card" },
@@ -3357,8 +3515,34 @@ if (DEV) {
     <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
     <label for="dev-npc">開発者用：NPC と親しくなったときの窓を見る</label><div><select id="dev-npc">${quests.devNpcs().map(([id, n]) => `<option value="${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</select>
       <select id="dev-tier">${quests.devFriendTiers.map(([k, n]) => `<option value="${k}">${escapeHtml(n)}</option>`).join("")}</select><button type="button" id="dev-friend-go">見る</button></div>
-    <div class="dev-row"><button type="button" id="dev-gifts">おみやげを全部もらう</button></div>`;
+    <div class="dev-row"><button type="button" id="dev-gifts">おみやげを全部もらう</button>
+      <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
+      <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
+  // 開発者用: 指定した NPC の 2m 手前へ移動（?at=npc:ID も開発者モード時だけ有効）
+  const warpToNpc = (id) => {
+    const pos = quests.npcPosById(id);
+    if (!pos) return false;
+    const tx = pos.x, tz = pos.z + 2;
+    player.set(tx, heightAt(tx, tz) + EYE, tz);
+    camera.position.copy(player);
+    camera.lookAt(pos.x, player.y - 0.3, pos.z);
+    head.quaternion.copy(camera.quaternion);
+    bodyYaw = yawOf();
+    return true;
+  };
+  const devAt = new URLSearchParams(location.search).get("at") || "";
+  if (devAt.startsWith("npc:")) warpToNpc(devAt.slice(4));
+  box.querySelector("#dev-warp-quiz").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    if (warpToNpc("quiz_guide")) playBtn.click();
+  };
+  box.querySelector("#dev-warp-race").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    if (warpToNpc("taikai")) playBtn.click();
+  };
   box.querySelector("#dev-wild-go").onclick = (e) => {
     e.stopPropagation();
     if (playBtn.disabled) return;

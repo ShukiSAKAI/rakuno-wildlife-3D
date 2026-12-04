@@ -1,0 +1,368 @@
+// 生き物クイズ: NPC（問野 コトハ）に話しかけて始める写真当て3択クイズ。
+// 分類・問題数・出題範囲（大学すべて／野帳から復習）を選び、写真の拡大表示（クレジット付き）や、
+// 回答後の解説・全問復習・間違えた問題だけの解き直し・地図と iNaturalist リンクに対応する。
+import { icon } from "./icons.js";
+
+const STATS_KEY = "quizStats1";
+const PROJECT_ID = 265479;
+const NOT_SPECIES = /(界|門|綱|目|科|属|亜綱|亜目|上科|族)$/;
+const JP = /[ぁ-んァ-ヶ一-龠]/;
+const GROUPS = [["all", "すべて"], ["Aves", "鳥類"], ["Plantae", "植物"], ["Insecta", "昆虫"], ["Fungi", "きのこ"]];
+const COUNTS = [3, 5, 10];
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const shuffle = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+const largePhoto = (url) => (url ? url.replace(/\/small\.(jpe?g|png)/i, "/large.$1") : "");
+
+// ctx: { obs, groups, whereIs, showOnMap, bookNames, photoAttrs, showToast, panelOpened, panelClosed }
+export function createQuiz(ctx) {
+  const el = document.createElement("div");
+  el.id = "tour-quiz";
+  el.hidden = true;
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "生き物クイズ");
+  document.body.append(el);
+  for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+
+  const zoomEl = document.createElement("div");
+  zoomEl.id = "quiz-zoom";
+  zoomEl.hidden = true;
+  zoomEl.setAttribute("role", "dialog");
+  zoomEl.setAttribute("aria-label", "クイズ写真の拡大表示");
+  document.body.append(zoomEl);
+  for (const ev of ["pointerdown", "mousedown", "touchstart", "wheel"]) zoomEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+
+  // 大学内で記録された「写真あり・和名で種まで判明している種」を種ごとにまとめる
+  const recsByName = new Map();
+  const repByName = new Map();
+  for (const o of ctx.obs) {
+    if (!o.name) continue;
+    let list = recsByName.get(o.name);
+    if (!list) { list = []; recsByName.set(o.name, list); }
+    list.push(o);
+    if (o.photo && JP.test(o.name) && !NOT_SPECIES.test(o.name)) {
+      const prev = repByName.get(o.name);
+      if (!prev || (o.grade === "research" && prev.grade !== "research")) repByName.set(o.name, o);
+    }
+  }
+  const allPool = [...repByName.values()];
+
+  let scope = "all"; // "all" | "book"
+  let group = "all"; // "all" | "Aves" | "Plantae" | "Insecta" | "Fungi"
+  let count = 3;
+  let npcTitle = "問野 コトハ";
+  let pausedForMap = false;
+
+  // プレイ中の状態
+  let mode = "setup"; // "setup" | "play" | "result"
+  let questions = []; // [{ obs, choices, month, place, picked }]
+  let idx = 0;
+  let score = 0;
+  let isRetryWrong = false;
+
+  function loadStats() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STATS_KEY) || "null");
+      if (s && typeof s === "object") return { played: s.played || 0, totalQ: s.totalQ || 0, totalCorrect: s.totalCorrect || 0, bestScore: s.bestScore || 0, bestTotal: s.bestTotal || 0 };
+    } catch { /* 無視 */ }
+    return { played: 0, totalQ: 0, totalCorrect: 0, bestScore: 0, bestTotal: 0 };
+  }
+  function saveStats(s) {
+    try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch { /* 保存できなくても続ける */ }
+  }
+  function recordResult(sc, tot, retry) {
+    const s = loadStats();
+    s.totalQ += tot;
+    s.totalCorrect += sc;
+    if (!retry) {
+      s.played += 1;
+      const curRate = tot ? sc / tot : 0;
+      const bestRate = s.bestTotal ? s.bestScore / s.bestTotal : -1;
+      if (curRate > bestRate || (curRate === bestRate && tot > s.bestTotal)) {
+        s.bestScore = sc;
+        s.bestTotal = tot;
+      }
+    }
+    saveStats(s);
+  }
+
+  function closeZoom() {
+    if (zoomEl.hidden) return;
+    zoomEl.hidden = true;
+    zoomEl.innerHTML = "";
+  }
+  function openZoom(obs) {
+    if (!obs?.photo) return;
+    const credit = obs.photoCredit ? `写真 ${obs.photoCredit}（iNaturalist）` : "写真（iNaturalist）";
+    zoomEl.innerHTML = `<button type="button" class="qz-close" aria-label="拡大を閉じる">×</button>
+      <img src="${esc(largePhoto(obs.photo))}" alt="${esc(obs.name || "観察写真")}" />
+      <p class="qz-credit">${esc(credit)}</p>`;
+    zoomEl.hidden = false;
+  }
+  zoomEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeZoom();
+  });
+
+  function linksHtml(obs) {
+    const taxon = obs.taxonId;
+    const taxonUrl = taxon ? `https://www.inaturalist.org/taxa/${taxon}` : `https://www.inaturalist.org/search?q=${encodeURIComponent(obs.sci || obs.name)}`;
+    const campusUrl = `https://www.inaturalist.org/observations?project_id=${PROJECT_ID}&${taxon ? `taxon_id=${taxon}` : `taxon_name=${encodeURIComponent(obs.sci || obs.name)}`}`;
+    return `<div class="tq-links">
+      <button type="button" class="tq-map-btn" data-sp="${esc(obs.name)}">${icon("map")} 地図で記録の場所を見る</button>
+      <a class="tq-ext" href="https://www.inaturalist.org/observations/${esc(obs.id)}" target="_blank" rel="noopener">${icon("link")} この記録</a>
+      <a class="tq-ext" href="${esc(taxonUrl)}" target="_blank" rel="noopener">${icon("web")} 種のページ</a>
+      <a class="tq-ext" href="${esc(campusUrl)}" target="_blank" rel="noopener">${icon("search")} 大学の記録</a>
+    </div>`;
+  }
+  function wireLinks(root) {
+    root.querySelectorAll(".tq-map-btn").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const sp = b.dataset.sp;
+      const recs = recsByName.get(sp) || [];
+      if (!recs.length) return;
+      pausedForMap = true;
+      el.hidden = true;
+      ctx.showOnMap?.(sp, recs);
+    }));
+    root.querySelectorAll("[data-zoom]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const q = questions[Number(b.dataset.zoom)];
+      if (q?.obs) openZoom(q.obs);
+    }));
+  }
+
+  function bookPool() {
+    const names = new Set(ctx.bookNames?.() || []);
+    return allPool.filter((o) => names.has(o.name));
+  }
+  function candidatePool(sc = scope, gr = group) {
+    const base = sc === "book" ? bookPool() : allPool;
+    return gr === "all" ? base : base.filter((o) => o.group === gr);
+  }
+  function buildChoices(obs) {
+    const same = shuffle(allPool.filter((p) => p.name !== obs.name && p.group === obs.group));
+    const other = shuffle(allPool.filter((p) => p.name !== obs.name && p.group !== obs.group));
+    const distractors = [...same, ...other].slice(0, 2).map((d) => d.name);
+    return shuffle([obs.name, ...distractors]);
+  }
+  function startRound(customQuestions = null, retryWrong = false) {
+    if (customQuestions) {
+      questions = customQuestions.map((q) => ({ ...q, choices: buildChoices(q.obs), picked: null }));
+    } else {
+      const pool = shuffle(candidatePool());
+      if (pool.length < 1) {
+        ctx.showToast?.("この条件に合う生き物の記録が見つかりませんでした", 2800);
+        return;
+      }
+      const picks = pool.slice(0, Math.min(count, pool.length));
+      questions = picks.map((obs) => ({
+        obs,
+        choices: buildChoices(obs),
+        month: Number(obs.date?.slice(5, 7)) || 0,
+        place: ctx.whereIs?.(obs.x, obs.z)?.near || "キャンパス内",
+        picked: null,
+      }));
+    }
+    mode = "play";
+    idx = 0;
+    score = 0;
+    isRetryWrong = retryWrong;
+    render();
+  }
+
+  function renderSetup() {
+    const stats = loadStats();
+    const bookList = bookPool();
+    const canBook = bookList.length >= 3;
+    if (scope === "book" && !canBook) scope = "all";
+    const curCands = candidatePool();
+    const acc = stats.totalQ ? Math.round((stats.totalCorrect / stats.totalQ) * 100) : 0;
+    el.innerHTML = `<div class="tq-head"><b>${icon("quest")} ${esc(npcTitle)}の生き物クイズ</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
+      <p class="tq-intro">キャンパスの観察写真を見て、どの生き物かを当ててみよう。写真はタップすると大きく見られます。</p>
+      ${stats.played ? `<p class="tq-stats">${icon("medal")} これまでの記録：通算 <b>${stats.totalCorrect}</b>/${stats.totalQ}問せいかい（${acc}%）・最高 <b>${stats.bestScore}/${stats.bestTotal}</b>問</p>` : ""}
+      <div class="tq-setup">
+        <div class="tq-opt-group">
+          <span>出題する生き物</span>
+          <div class="tq-opt-row">
+            <button type="button" data-scope="all" class="${scope === "all" ? "on" : ""}">大学すべての種（${allPool.length}）</button>
+            <button type="button" data-scope="book" class="${scope === "book" ? "on" : ""}" ${canBook ? "" : "disabled"}>野帳から復習（${bookList.length}）</button>
+          </div>
+          ${canBook ? "" : `<small class="tq-note">野帳に写真付きの生き物を3種類以上集めると「野帳から復習」を選べます。</small>`}
+        </div>
+        <div class="tq-opt-group">
+          <span>分類</span>
+          <div class="tq-opt-row">
+            ${GROUPS.map(([id, label]) => {
+              const n = candidatePool(scope, id).length;
+              return `<button type="button" data-group="${id}" class="${group === id ? "on" : ""}" ${n ? "" : "disabled"}>${esc(label)} <small>(${n})</small></button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="tq-opt-group">
+          <span>問題数</span>
+          <div class="tq-opt-row">
+            ${COUNTS.map((n) => `<button type="button" data-count="${n}" class="${count === n ? "on" : ""}">${n}問</button>`).join("")}
+          </div>
+        </div>
+      </div>
+      <div class="tq-buttons tq-start-row">
+        <button type="button" class="tq-end">やめる</button>
+        <button type="button" class="tq-go" ${curCands.length ? "" : "disabled"}>${icon("play")} クイズをはじめる（${Math.min(count, curCands.length)}問）</button>
+      </div>`;
+    el.querySelectorAll(".tq-close, .tq-end").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); close(); }));
+    el.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      scope = b.dataset.scope;
+      if (!candidatePool().length) group = "all";
+      renderSetup();
+    }));
+    el.querySelectorAll("[data-group]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      group = b.dataset.group;
+      renderSetup();
+    }));
+    el.querySelectorAll("[data-count]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      count = Number(b.dataset.count);
+      renderSetup();
+    }));
+    el.querySelector(".tq-go")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startRound();
+    });
+  }
+
+  function renderPlay() {
+    const q = questions[idx];
+    const ok = q.picked === q.obs.name;
+    const hintText = `${q.place}${q.month ? `・${q.month}月に記録` : ""}`;
+    el.innerHTML = `<div class="tq-head"><b>${icon("quest")} 生き物クイズ（${idx + 1} / ${questions.length}）</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
+      <p class="tq-hint">この写真に写っているキャンパスの生き物はどれ？（手がかり：${esc(hintText)}）</p>
+      <button type="button" class="tq-img-btn" data-zoom="${idx}" aria-label="写真を拡大して見る">
+        <img class="tq-img" ${ctx.photoAttrs(q.obs.photo, "(max-width: 520px) 100vw, 460px", "medium")} alt="クイズの写真" />
+        <span class="tq-zoom-tip">${icon("search")} タップで拡大</span>
+      </button>
+      <div class="tq-choices">${q.choices.map((ch) => {
+        const cls = q.picked === null ? "" : ch === q.obs.name ? "correct" : ch === q.picked ? "wrong" : "";
+        return `<button type="button" class="tq-choice ${cls}" data-choice="${esc(ch)}" ${q.picked !== null ? "disabled" : ""}>${esc(ch)}</button>`;
+      }).join("")}</div>
+      ${q.picked !== null ? `<div class="tq-answer ${ok ? "ok" : "ng"}">
+        <b>${ok ? "せいかい！" : `ざんねん！正解は「${esc(q.obs.name)}」です`}</b>
+        <small>${q.obs.sci ? `<i class="sci">${esc(q.obs.sci)}</i>・` : ""}${esc(ctx.groups?.[q.obs.group]?.[0] || "")}</small>
+        ${linksHtml(q.obs)}
+        <div class="tq-buttons"><button type="button" class="tq-next">${idx + 1 < questions.length ? "次の問題へ" : "結果と復習を見る"}</button></div>
+      </div>` : ""}`;
+    el.querySelector(".tq-close").onclick = (e) => { e.stopPropagation(); close(); };
+    wireLinks(el);
+    el.querySelectorAll(".tq-choice").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      if (q.picked !== null) return;
+      q.picked = b.dataset.choice;
+      if (q.picked === q.obs.name) score++;
+      renderPlay();
+    }));
+    el.querySelector(".tq-next")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      idx++;
+      if (idx >= questions.length) {
+        recordResult(score, questions.length, isRetryWrong);
+        mode = "result";
+      }
+      render();
+      el.scrollTop = 0;
+    });
+  }
+
+  function renderResult() {
+    const wrong = questions.filter((q) => q.picked !== q.obs.name);
+    const reviewHtml = questions.map((q, i) => {
+      const ok = q.picked === q.obs.name;
+      return `<li class="tq-rev-item ${ok ? "ok" : "ng"}">
+        <button type="button" class="tq-rev-thumb" data-zoom="${i}" aria-label="${esc(q.obs.name)}の写真を拡大">
+          <img ${ctx.photoAttrs(q.obs.photo, "96px", "medium")} alt="${esc(q.obs.name)}" loading="lazy" />
+        </button>
+        <div class="tq-rev-body">
+          <div class="tq-rev-title">
+            <span class="tq-rev-badge">${ok ? icon("check") : icon("close")} ${ok ? "せいかい" : "まちがい"}</span>
+            <b>${esc(q.obs.name)}</b>
+            ${q.obs.sci ? `<i class="sci">${esc(q.obs.sci)}</i>` : ""}
+          </div>
+          ${ok ? "" : `<small class="tq-rev-yours">あなたの答え：${esc(q.picked)}</small>`}
+          ${linksHtml(q.obs)}
+        </div>
+      </li>`;
+    }).join("");
+    el.innerHTML = `<div class="tq-head"><b>${icon("medal")} 生き物クイズの結果と復習</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
+      <div class="tq-done">
+        <strong>${questions.length}問中 ${score}問せいかい！</strong>
+        <div class="tq-buttons tq-done-btns">
+          ${wrong.length ? `<button type="button" class="tq-retry-wrong">${icon("shuffle")} 間違えた問題だけとき直す（${wrong.length}問）</button>` : ""}
+          <button type="button" class="tq-retry">${icon("quest")} 設定にもどる</button>
+          <button type="button" class="tq-end">閉じる</button>
+        </div>
+      </div>
+      <h3 class="tq-rev-heading">出題された生き物の復習</h3>
+      <ul class="tq-review">${reviewHtml}</ul>`;
+    el.querySelectorAll(".tq-close, .tq-end").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); close(); }));
+    el.querySelector(".tq-retry").onclick = (e) => { e.stopPropagation(); mode = "setup"; render(); el.scrollTop = 0; };
+    el.querySelector(".tq-retry-wrong")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startRound(wrong, true);
+      el.scrollTop = 0;
+    });
+    wireLinks(el);
+  }
+
+  function render() {
+    if (mode === "setup") renderSetup();
+    else if (mode === "play") renderPlay();
+    else renderResult();
+  }
+
+  function open(name) {
+    if (name) npcTitle = name;
+    pausedForMap = false;
+    mode = "setup";
+    render();
+    el.hidden = false;
+    el.scrollTop = 0;
+    ctx.panelOpened?.();
+  }
+  function close() {
+    closeZoom();
+    pausedForMap = false;
+    if (el.hidden) return;
+    el.hidden = true;
+    ctx.panelClosed?.();
+  }
+  function resumeFromMap() {
+    if (!pausedForMap) return;
+    pausedForMap = false;
+    el.hidden = false;
+    ctx.panelOpened?.();
+  }
+  function key(e) {
+    if (!zoomEl.hidden) {
+      if (e.code === "Escape") { closeZoom(); e.preventDefault(); }
+      return true;
+    }
+    if (!el.hidden) {
+      if (e.code === "Escape") { close(); e.preventDefault(); }
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    open,
+    close,
+    resumeFromMap,
+    key,
+    get isOpen() { return !el.hidden || !zoomEl.hidden; },
+  };
+}

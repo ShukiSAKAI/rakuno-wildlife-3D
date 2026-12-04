@@ -53,7 +53,7 @@ const romanizedNpc = {
   fukuro: "Fukuro Yoruno", hinata: "Hinata Miyama", taiga: "Taiga Torii", minoru: "Minoru Minamida",
   ayane: "Ayane Matsuura", souta: "Sota Hatanaka", higashino: "Ibuki Higashino", goro: "Goro Kitahara",
   shion: "Shion Kabasawa", yuzu: "Yuzu Namiki", sagisawa: "Seiji Saginuma", mori: "Genta Mori",
-  mizuki: "Aya Mizuki", oki: "Hajime Oki", taikai: "Hayato Serino",
+  mizuki: "Aya Mizuki", oki: "Hajime Oki", taikai: "Hayato Serino", quiz_guide: "Kotoha Tono",
 };
 export const npcDisplayName = (def) => getLanguage() === "ja" ? def.name : romanizedNpc[def.id] || def.id;
 // 頭の上の「！」（クエストあり）と「？」（報告できる）
@@ -235,7 +235,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       buddy.traverse((o) => { o.userData.npcIndex = i; });
     }
     const path = def.walk ? walkPath(spot[0], spot[1], def.walk, rand) : null;
-    const marks = { "!": markSprite("!", "#ffd23a"), "?": markSprite("?", "#9be36b"), ...(def.game ? { g: markSprite("★", "#7fd8ff") } : {}) };
+    const marks = { "!": markSprite("!", "#ffd23a"), "?": markSprite("?", "#9be36b"), ...(def.game === "quiz" ? { g: markSprite("Q", "#c7b0ff") } : def.game ? { g: markSprite("★", "#7fd8ff") } : {}) };
     for (const m of Object.values(marks)) { m.visible = false; mesh.add(m); }
     // 見つけたあと、報告しに行く人の上に立つ緑の光の柱（遠くからでも見える）
     const beam = new THREE.Mesh(BEAM_GEO, new THREE.MeshBasicMaterial({ color: 0x8be35b, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide }));
@@ -565,7 +565,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <ul class="j-npcs">${waiting.filter((n) => met.has(n.def.id) || !secret(n)).map((n) => met.has(n.def.id)
         ? `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`
         : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
-      ${npcs.filter((n) => n.def.game).map((n) => `<p class="j-game">${icon("medal")} グループで遊ぶなら：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、早探しゲームができるよ</p>`).join("")}
+      ${npcs.filter((n) => n.def.game).map((n) => n.def.game === "quiz"
+        ? `<p class="j-game">${icon("quest")} 生き物クイズ：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、写真を見て当てる生き物クイズができるよ</p>`
+        : `<p class="j-game">${icon("medal")} グループで遊ぶなら：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、早探しゲームができるよ</p>`).join("")}
       <p class="j-rare">${icon("star")} ほかにも、ときどきしか現れない人や、ひみつの人がいるみたい…</p>
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
@@ -1248,6 +1250,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 野帳のバッジの段階（着替えで、着られる服を決めるのに使う）
     badgeLevels: () => Object.fromEntries(Object.entries(badgeLevels()).map(([k, v]) => [k, v.level])),
     badgeName: (track, level) => `${TRACKS.find((t) => t.id === track)?.name || track}の${TIERS[level - 1]?.name || ""}`,
+    bookNames: () => Object.keys(book),
+    npcPosById: (id) => {
+      const n = npcs.find((x) => x.def.id === id);
+      return n ? { x: n.mesh.position.x, z: n.mesh.position.z, name: npcDisplayName(n.def), where: n.where } : null;
+    },
     bingoSummary: () => ({ done: bingo.cells.filter((id) => bingo.done[id]).length, lines: bingoLines(bingo).count }),
     walkSummary: () => ({
       rank: rankOf(badgeLevels()).name,
@@ -1293,7 +1300,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return npcs.filter((n) => unlocked(n) && state(n) === "found").map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z, name: callName(n) }));
     },
     npcPositions() {
-      return npcs.filter(unlocked).map((n) => { const s = state(n); return [n.mesh.position.x, n.mesh.position.z, n.def.game ? "" : s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) || n.def.game ? npcDisplayName(n.def) : "", n.def.game ? "game" : ""]; });
+      return npcs.filter(unlocked).map((n) => {
+        const s = state(n);
+        const gkind = n.def.game === "quiz" ? "quiz" : n.def.game ? "game" : "";
+        const gname = gkind === "quiz" ? `${npcDisplayName(n.def)}（生き物クイズ）`
+          : gkind === "game" ? `${npcDisplayName(n.def)}（早探しゲーム）` : npcDisplayName(n.def);
+        return [n.mesh.position.x, n.mesh.position.z, n.def.game ? "" : s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) || n.def.game ? gname : "", gkind];
+      });
     },
     // 毎フレーム: 近くに来た人の方を向き、頭の上の印を出す。記録の場所に近づいたら「見つけた」
     update(dt, px, pz, t) {
@@ -1324,9 +1337,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : friendTier(n) >= 2 ? "あ、また来てくれたね！" : "おーい！"); }
         if (d > 14) n.greeted = false;
         const mark = s === "found" ? "?" : s === "none" ? "!" : null;
-        n.marks.beam.visible = s === "found" || !!n.def.game;
-        if (n.def.game) { n.marks.beam.material.color.set(0x5cc8ff); n.marks.beam.material.opacity = 0.3 + Math.sin(t * 2) * 0.1; }
-        else if (s === "found") n.marks.beam.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
+        n.marks.beam.visible = s === "found";
+        if (s === "found") n.marks.beam.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
         for (const [k, m] of Object.entries(n.marks)) {
           if (k === "beam") continue;
           m.visible = k === "g" || (k === mark && talking !== n);
