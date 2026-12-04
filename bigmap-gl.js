@@ -65,6 +65,26 @@ function flagImage(color) {
   g.fillStyle = "#1c1d1b"; g.beginPath(); g.arc(0, 0, 2, 0, Math.PI * 2); g.fill();
   return g.getImageData(0, 0, 40, 48);
 }
+// 色覚に配慮: NPC はひし形（◆）、早探し・クイズ係は四角バッジ（■）にして、生き物の記録（●）と形で区別する
+function diamondImage(fill) {
+  const c = document.createElement("canvas"); c.width = c.height = 36;
+  const g = c.getContext("2d");
+  g.translate(18, 18);
+  g.beginPath(); g.moveTo(0, -12); g.lineTo(12, 0); g.lineTo(0, 12); g.lineTo(-12, 0); g.closePath();
+  g.fillStyle = fill; g.fill();
+  g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke();
+  g.strokeStyle = "rgba(28,29,27,.45)"; g.lineWidth = 1; g.stroke();
+  return g.getImageData(0, 0, 36, 36);
+}
+function badgeImage(fill, ch) {
+  const c = document.createElement("canvas"); c.width = c.height = 40;
+  const g = c.getContext("2d");
+  g.fillStyle = fill; g.strokeStyle = "#fff"; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(5, 5, 30, 30, 6); g.fill(); g.stroke();
+  g.fillStyle = "#fff"; g.font = "bold 18px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(ch, 20, 21);
+  return g.getImageData(0, 0, 40, 40);
+}
 
 // opts: {
 //   container, toLonLat(x, z) → [lon, lat], fromLonLat(lon, lat) → [x, z], mPerDegX, mPerDegY,
@@ -114,6 +134,9 @@ export function createBigMap(opts) {
     map.addControl(new ml.NavigationControl({ showZoom: false, showCompass: true, visualizePitch: false }), "bottom-left");
     await new Promise((ok) => map.on("load", ok));
     map.addImage("me-arrow", arrowImage(), { pixelRatio: 2 });
+    map.addImage("npc-diamond", diamondImage("#b8740a"), { pixelRatio: 2 });
+    map.addImage("npc-game-badge", badgeImage("#2c6fa8", "★"), { pixelRatio: 2 });
+    map.addImage("npc-quiz-badge", badgeImage("#6b4fa3", "Q"), { pixelRatio: 2 });
 
     // 建物（名前のあるもの）: 薄く塗り、拡大すると名前を出す。押すと名前を出す
     map.addSource("buildings", {
@@ -182,20 +205,21 @@ export function createBigMap(opts) {
       layout: { "text-field": "報告", "text-font": ["Open Sans Bold"], "text-size": 14, "text-offset": [0, 1.9], "text-allow-overlap": true },
       paint: { "text-color": "#1d5e23", "text-halo-color": "#fff", "text-halo-width": 2 },
     });
-    // 早探しゲーム・生き物クイズの係: 通常の NPC よりひと回り大きい落ち着いた色。拡大時だけ短い目印を出す（名前はタップ時に表示）
-    map.addLayer({ id: "npc-game", type: "circle", source: "npcs", filter: ["==", ["get", "kind"], "game"], paint: { "circle-color": "#2c6fa8", "circle-radius": 7.5, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    // 早探しゲーム・生き物クイズの係: 四角バッジ（■）。拡大時だけ短い目印を出す（名前はタップ時に表示）
+    map.addLayer({ id: "npc-game", type: "symbol", source: "npcs", filter: ["==", ["get", "kind"], "game"], layout: { "icon-image": "npc-game-badge", "icon-allow-overlap": true } });
     map.addLayer({
       id: "npc-game-label", type: "symbol", source: "npcs", minzoom: LABEL_MIN_ZOOM, filter: ["==", ["get", "kind"], "game"],
       layout: { "text-field": "早探し", "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.4], "text-allow-overlap": true },
       paint: { "text-color": "#1a4d78", "text-halo-color": "#fff", "text-halo-width": 1.8 },
     });
-    map.addLayer({ id: "npc-quiz", type: "circle", source: "npcs", filter: ["==", ["get", "kind"], "quiz"], paint: { "circle-color": "#6b4fa3", "circle-radius": 7.5, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "npc-quiz", type: "symbol", source: "npcs", filter: ["==", ["get", "kind"], "quiz"], layout: { "icon-image": "npc-quiz-badge", "icon-allow-overlap": true } });
     map.addLayer({
       id: "npc-quiz-label", type: "symbol", source: "npcs", minzoom: LABEL_MIN_ZOOM, filter: ["==", ["get", "kind"], "quiz"],
       layout: { "text-field": "クイズ", "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.4], "text-allow-overlap": true },
       paint: { "text-color": "#4b3578", "text-halo-color": "#fff", "text-halo-width": 1.8 },
     });
-    map.addLayer({ id: "npcs", type: "circle", source: "npcs", filter: ["all", ["!=", ["get", "kind"], "game"], ["!=", ["get", "kind"], "quiz"]], paint: { "circle-color": "#b8740a", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    // 通常のクエスト NPC: ひし形（◆）にして生き物の記録（●）と形で区別する
+    map.addLayer({ id: "npcs", type: "symbol", source: "npcs", filter: ["all", ["!=", ["get", "kind"], "game"], ["!=", ["get", "kind"], "quiz"]], layout: { "icon-image": "npc-diamond", "icon-allow-overlap": true } });
     map.addLayer({
       id: "npc-mark", type: "symbol", source: "npcs", filter: ["!=", ["get", "m"], ""],
       layout: { "text-field": ["get", "m"], "text-font": ["Open Sans Bold"], "text-size": 15, "text-offset": [0, -1.1], "text-allow-overlap": true },

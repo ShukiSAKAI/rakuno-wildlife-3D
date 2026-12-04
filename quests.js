@@ -886,11 +886,21 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const cur = bookTab === "all" ? { found: foundAll, total: totalAll } : groupCounts[bookTab];
     const curMonth = new Date().getMonth() + 1;
     const STATUS_FILTERS = [["found", "見つけた"], ["all", "すべて"], ["unfound", "未発見"], ["month", `今月見やすい（${curMonth}月）`]];
+    const tp = ui.todayPick?.();
+    const tpHtml = tp ? `<div class="today-pick fb-today">
+        <img ${photoAttrs(tp.obs.photo, "84px", "medium")} alt="${esc(speciesName(tp.obs, tp.obs.name))}" />
+        <div class="tp-body">
+          <span class="tp-label">${icon("star")} 今日の一枚（${esc(tp.reason)}）</span>
+          <b>${esc(speciesName(tp.obs, tp.obs.name))}</b>${tp.obs.sci ? `<i class="sci">${esc(tp.obs.sci)}</i>` : ""}
+          <button type="button" class="tp-warp">${icon("here")} この場所へワープして見る</button>
+        </div>
+      </div>` : "";
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-zukan">
       <div class="fb-progress">
         <div class="fb-rate"><b>${rateText(foundAll, totalAll)}%</b><span>${esc(t("大学で記録された {total}種類のうち、{found}種類を見つけた", { total: totalAll, found: foundAll }))}</span></div>
         <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
       </div>
+      ${tpHtml}
       ${bookTabsHtml(groupsShown, foundAll, totalAll)}
       ${bookTab !== "all" ? `<div class="fb-bar small"><i style="width:${pct(cur.found, cur.total)}%"></i></div>` : ""}
       <div class="fb-controls">
@@ -931,6 +941,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       bookEl.querySelectorAll(".fb-habitats button").forEach((x) => x.classList.toggle("on", x === b));
       renderBookResults();
     }));
+    bookEl.querySelector(".fb-today .tp-warp")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (tp?.obs) { closeBook(); ui.warpToObs?.(tp.obs); }
+    });
     renderBookResults();
   }
   // 野帳のタブ: 今週の新着・記録してみよう（iNaturalist）・すべて・分類ごと
@@ -979,12 +993,65 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       ui.showToast("新しいビンゴカードを用意しました", 2200);
     };
   }
+  // 観察レポート書き出し（57）: 授業やふりかえり用の文章コピー・CSV ダウンロード
+  function buildReportRows() {
+    return Object.entries(book).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).map(([name, b]) => {
+      const o = sampleOf(name) || recsByName.get(name)?.[0];
+      const hab = habitatsOfName.get(name);
+      const recs = recsByName.get(name) || [];
+      const ms = topMonths(recs);
+      const date = b.t ? new Date(b.t).toISOString().slice(0, 10) : "";
+      return {
+        name,
+        sci: o?.sci || "",
+        group: o ? ui.groupName?.(o) || "" : "",
+        habitat: hab ? HABITAT_LABEL[hab.primary] || "" : "",
+        months: ms.length ? ms.map((m) => `${m}月`).join("・") : "",
+        date,
+        count: b.n || 1,
+      };
+    });
+  }
+  function copyReportText() {
+    const rows = buildReportRows();
+    if (!rows.length) { ui.showToast("まだ野帳に記録された生き物がありません", 2400); return; }
+    const d = new Date();
+    const head = `酪農学園大学 いきもの散歩 観察レポート（${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}・${rows.length}種）`;
+    const body = rows.map((r, i) => `${i + 1}. ${r.name}${r.sci ? ` (${r.sci})` : ""}｜${r.group || "その他"}｜主な環境：${r.habitat || "—"}｜多い月：${r.months || "—"}｜見つけた日：${r.date || "—"}`).join("\n");
+    const text = `${head}\n\n${body}\n`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => ui.showToast(`観察レポート（${rows.length}種）をコピーしました`, 2800))
+        .catch(() => ui.showToast("コピーできませんでした。CSV 保存をお試しください", 2800));
+    } else {
+      ui.showToast("このブラウザではコピーに対応していません。CSV 保存をお試しください", 2800);
+    }
+  }
+  function downloadReportCsv() {
+    const rows = buildReportRows();
+    if (!rows.length) { ui.showToast("まだ野帳に記録された生き物がありません", 2400); return; }
+    const csvEsc = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const header = ["和名", "学名", "分類", "よく見られる環境", "記録の多い月", "見つけた日", "報告回数"].map(csvEsc).join(",");
+    const lines = rows.map((r) => [r.name, r.sci, r.group, r.habitat, r.months, r.date, r.count].map(csvEsc).join(","));
+    const blob = new Blob(["\uFEFF" + [header, ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    a.href = url; a.download = `rakuno-report-${stamp}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ui.showToast(`観察レポート（CSV・${rows.length}種）を保存しました`, 2800);
+  }
   // ランクとバッジの区切り
   function renderRank(lv, rank, foundAll, totalAll) {
     const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-rank">
       <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(rank.name)}</b><small>バッジ ${rank.sum} / ${rank.max} 段階</small></div>
-      <div class="fb-summary-row"><button type="button" class="fb-summary-btn">${icon("photo")} 散歩のまとめカードを作る</button></div>
+      <div class="fb-summary-row">
+        <button type="button" class="fb-summary-btn">${icon("photo")} 散歩のまとめカードを作る</button>
+        <button type="button" class="fb-export-btn" data-exp="text">${icon("book")} レポート用に文章コピー</button>
+        <button type="button" class="fb-export-btn" data-exp="csv">${icon("chart")} CSV で保存</button>
+      </div>
       <p class="fb-help">大学で記録された ${totalAll}種類のうち、${foundAll}種類を見つけました。お題のバッジは、見つけるほどブロンズ → シルバー → ゴールド → プラチナ → ダイヤと上がります。</p>
       <ul class="fb-goals-list">${badges}</ul>
       <h3 class="fb-gifts-title">${icon("gift")} もらったおみやげ（${gifts.length}）</h3>
@@ -997,6 +1064,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       e.stopPropagation();
       ui.makeSummaryCard?.();
     });
+    bookEl.querySelector('[data-exp="text"]')?.addEventListener("click", (e) => { e.stopPropagation(); copyReportText(); });
+    bookEl.querySelector('[data-exp="csv"]')?.addEventListener("click", (e) => { e.stopPropagation(); downloadReportCsv(); });
   }
   function renderBookExtra(foundAll) {
     let body;

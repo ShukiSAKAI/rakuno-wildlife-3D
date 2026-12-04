@@ -1607,6 +1607,77 @@ const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z
     showToast("見つけた場所にワープしました", 2000);
   }, showToast: (...a) => showToast(...a), photoAttrs, withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed(), npcName: "" };
 const race = createRace(raceCtx);
+// ---- 今日の一枚（45）: 前日の記録を最優先、なければ現実の月・季節に合わせて日替わりで1件選ぶ ----
+function pickTodayPhoto(list) {
+  const jst = new Date(Date.now() + 9 * 3600e3);
+  const todayStr = jst.toISOString().slice(0, 10);
+  const yest = new Date(jst.getTime() - 86400e3);
+  const yestStr = yest.toISOString().slice(0, 10);
+  const curMonth = jst.getUTCMonth() + 1;
+  const seasonMonths = SEASONS[seasonOfMonth(curMonth)].months;
+  const jpRe = /[ぁ-んァ-ヶ一-龠]/;
+  const withPhoto = list.filter((o) => o.photo && o.name);
+  if (!withPhoto.length) return null;
+  const preferJp = (arr) => { const j = arr.filter((o) => jpRe.test(o.name)); return j.length ? j : arr; };
+  let pool = withPhoto.filter((o) => o.date === yestStr || o.added === yestStr);
+  let reason = "昨日の観察記録";
+  if (!pool.length) {
+    pool = withPhoto.filter((o) => Number(o.date?.slice(5, 7)) === curMonth);
+    reason = `いまの時期（${curMonth}月）の記録`;
+  }
+  if (!pool.length) {
+    pool = withPhoto.filter((o) => seasonMonths.includes(Number(o.date?.slice(5, 7))));
+    reason = "今の季節の記録";
+  }
+  if (!pool.length) {
+    pool = withPhoto;
+    reason = "キャンパスの記録";
+  }
+  pool = preferJp(pool);
+  let h = 2166136261;
+  for (const ch of todayStr) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  const obs = pool[(h >>> 0) % pool.length];
+  return { obs, reason };
+}
+const todayPick = pickTodayPhoto(allObs);
+function warpToObs(o) {
+  if (!o) return;
+  if (riding) toggleRide(null, true);
+  setAutoMove(0, false);
+  stopAutoWalk();
+  const offsets = [[2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [-2.5, -2.5], [0, 3.5], [3.5, 0]];
+  let wx = o.x + 2.5, wz = o.z + 2.5;
+  for (const [dx, dz] of offsets) {
+    if (!insideBuilding(o.x + dx, o.z + dz)) { wx = o.x + dx; wz = o.z + dz; break; }
+  }
+  player.set(wx, heightAt(wx, wz) + EYE, wz);
+  camera.position.copy(player);
+  camera.lookAt(o.x, player.y - 0.6, o.z);
+  head.quaternion.copy(camera.quaternion);
+  bodyYaw = yawOf();
+  showDetail(o);
+  showToast(`「${speciesName(o, o.name)}」の記録場所へワープしました`, 2800);
+}
+// スタート画面に「今日の一枚」を出す
+if (todayPick) {
+  const o = todayPick.obs;
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const box = document.createElement("div");
+  box.className = "today-pick";
+  box.innerHTML = `<img ${photoAttrs(o.photo, "96px", "medium")} alt="${esc(speciesName(o, o.name))}" />
+    <div class="tp-body">
+      <span class="tp-label">${icon("star")} 今日の一枚（${esc(todayPick.reason)}）</span>
+      <b>${esc(speciesName(o, o.name))}</b>${o.sci ? `<i class="sci">${esc(o.sci)}</i>` : ""}
+      <button type="button" class="tp-warp">${icon("here")} この場所へワープして見る</button>
+    </div>`;
+  document.querySelector("#start .card .sub")?.after(box);
+  box.querySelector(".tp-warp").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    playBtn.click();
+    warpToObs(o);
+  };
+}
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
 const quests = createQuests({
   scene, makePerson, makeDog, seasonalStyle, heightAt, obs: allObs,
@@ -1635,6 +1706,8 @@ const quests = createQuests({
     teamReported: (name) => { try { if (net.groupSize) net.sendTeam({ t: "qd", n: name }); } catch { /* net がまだないときは何もしない */ } },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
+    todayPick: () => todayPick,
+    warpToObs: (o) => warpToObs(o),
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
     questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
