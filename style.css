@@ -1216,3 +1216,34 @@ body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; rig
 .fb-gifts li b { font-size: 13px; }
 .q-gift { display: flex; align-items: center; gap: 8px; }
 .q-gift span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- 集合写真・記念写真 ---------- */
+#photo-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
+  padding: 14px 16px 12px; border-radius: 6px; border-top: 5px solid #c9a227; background: rgba(246, 247, 243, .97); color: var(--ink, #1d2a22);
+  box-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 14px 36px rgba(10, 25, 15, .3); zoom: var(--ui-zoom, 1); }
+#photo-panel[hidden] { display: none; }
+#photo-panel .ph-head { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+#photo-panel p { font-size: 14px; line-height: 1.6; margin: 8px 0; }
+#photo-panel .ph-note { font-size: 12px; color: var(--ink-soft, #55635a); }
+#photo-panel .ph-poses { display: flex; flex-wrap: wrap; gap: 6px; }
+#photo-panel .ph-poses button { border: 1px solid #c9a227; border-radius: 999px; background: #fff; padding: 7px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
+#photo-panel .ph-poses button:hover { background: #fbf3d6; }
+#photo-panel .ph-img { display: block; width: 100%; border-radius: 4px; margin: 6px 0; }
+#photo-panel .ph-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+#photo-panel .ph-buttons button, #photo-panel .ph-save { border: 1px solid #9fb2a5; border-radius: 4px; background: #fff; padding: 7px 14px; font-size: 14px; font-weight: 700; cursor: pointer; color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+#photo-panel .ph-save { background: #3c7a4d; border-color: #3c7a4d; color: #fff; }
+#photo-count { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 20; font-size: 120px; font-weight: 800; color: #fff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, .5); pointer-events: none; }
+#photo-count[hidden] { display: none; }
+#photo-count.pop { animation: photo-pop .8s ease-out; }
+@keyframes photo-pop { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 30% { opacity: 1; } to { transform: translate(-50%, -50%) scale(1); opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { #photo-count.pop { animation: none; } }
+
+/* ほかの人が写真の操作中 */
+#photo-busy { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 8; padding: 8px 14px; border-radius: 8px;
+  background: rgba(60, 45, 10, .85); color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 24px); zoom: var(--ui-zoom, 1); }
+#photo-busy[hidden] { display: none; }
+
+#photo-panel .ph-opts { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(201, 162, 39, .1); font-size: 13px; }
+#photo-panel .ph-opts > span { font-weight: 700; margin-right: 4px; }
+#photo-panel .ph-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

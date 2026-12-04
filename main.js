@@ -3,18 +3,19 @@ import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t
 import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
-import { playWhistle, playRururu, setSfxVolume } from "./sounds.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
+import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
-import { createNet } from "./net.js";
+import { createNet, nameLabel } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
+import { createPhoto } from "./photo.js";
 import { icon, iconsReady } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
@@ -1073,6 +1074,8 @@ const MOUNT_TYPES = {
   // ワシは乗ると空を飛ぶ（遊覧飛行）。walk は巡航、run は Shift を押したときの速さ
   ojiro: { name: "オジロワシ", short: "オジロ", icon: icon("eagle"), make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
   oowashi: { name: "オオワシ", short: "オオワシ", icon: icon("eagle"), make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
+  // 自転車: 乗っている間に相棒を呼ぶ操作（Q キー・相棒のボタンを2回）をすると、ベルが鳴る
+  bike: { name: "自転車", short: "自転車", icon: icon("bike"), make: makeBicycle, walk: 9, run: 18, bike: true },
 };
 const FLY_MAX_ALT = 400; // 地面からの高さの上限 (m)
 const MOUNT_KEYS = Object.keys(MOUNT_TYPES);
@@ -1179,6 +1182,7 @@ let buddyCalls = 0; // 相棒を呼んだ回数（チュートリアルで使う
 function whistle() {
   buddyCalls++;
   playWhistle();
+  if (riding && typeOf(riding).bike) { playBell(); showToast("チリンチリン！"); return; } // 自転車ではベル
   if (riding) { showToast("ピューイ！"); return; }
   const d = Math.hypot(buddy.x - player.x, buddy.z - player.z);
   if (d > 150) {
@@ -1545,6 +1549,23 @@ function chatKey(e) {
 
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
 
+// ---- 集合写真・記念写真（photo.js） ----
+// 写真: 写す一瞬だけ、選ばなかったもの（建物の名前・生き物の目印・名前のタグ）を消し、自分の名前のタグを出す
+function photoPrepare(o) {
+  const undo = [];
+  const hide = (obj) => { if (obj && obj.visible) { obj.visible = false; undo.push(() => { obj.visible = true; }); } };
+  if (!o.b) labelSprites.forEach(hide);
+  if (!o.m) { hide(markers.balls); hide(markers.poles); for (const sp of markers.activePhotos.values()) hide(sp); }
+  if (!o.n) scene.traverse((x) => { if (x.userData?.nameTag) hide(x); });
+  if (o.s) {
+    const tag = nameLabel(myName());
+    avatar.add(tag);
+    undo.push(() => { avatar.remove(tag); tag.material.map?.dispose(); tag.material.dispose(); });
+  }
+  return () => undo.forEach((f) => f());
+}
+const photo = createPhoto({ renderer, scene, camera, net: () => net, avatar: () => avatar, prepare: (o) => photoPrepare(o),
+  playGesture: (id) => playGesture(id), showToast: (...a) => showToast(...a), withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed() });
 // ---- 早探しゲーム（race.js）。中央館のゲームの係に話しかけると始められる ----
 const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near,
   addToBook: (name, by) => quests.teamBook(name, by, true),
@@ -1665,7 +1686,7 @@ const net = createNet({
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); },
   // グループの人からの知らせ: 仲間の報告（野帳へ）と、早探しゲーム
-  onTeam: (m, from) => { if (m.t === "qd") quests.teamBook(m.n, withSan(from)); else race.onTeam(m, from); },
+  onTeam: (m, from) => { if (m.t === "qd") quests.teamBook(m.n, withSan(from)); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),
@@ -1856,6 +1877,7 @@ const QUICK = [
   { label: "相棒を呼ぶ", icon: icon("whistle"), run: () => whistle() },
   { label: "るーるる（動物を呼ぶ）", icon: icon("call"), run: () => callCritters() },
   { label: "「こんにちは！」", icon: icon("chat"), run: () => sendChat(0) },
+  { label: "写真を撮る", icon: icon("camera"), run: () => photo.openMenu() },
 ];
 const quick = createQuickWheel({
   items: QUICK,
@@ -1898,6 +1920,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyB" && !e.repeat) cycleAvatar();
   if (e.code === "KeyP" && !e.repeat) setPhotoMode(!markers.photoMode);
   if (e.code === "KeyG" && !e.repeat) toggleGestures();
+  if (e.code === "KeyY" && !e.repeat) { if (controls.isLocked) controls.unlock(); photo.openMenu(); }
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8"].indexOf(e.code);
   // ジェスチャーの一覧を開いているときは、数字キーでジェスチャーを選ぶ。閉じているときは相棒を選ぶ
   if (n >= 0 && !gestureEl.hidden) playGesture(GESTURE_KEYS[n]);
@@ -1957,6 +1980,14 @@ function setSneak(on) {
 addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });
 addEventListener("mousedown", (e) => { if (!TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
 addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
+// マウスの固定が外れているとき（窓を開いたあとなど）も、右ボタンを押したまま動かせば見回せる（忍び足の向きを変えられる）
+addEventListener("mousemove", (e) => {
+  if (TOUCH || controls.isLocked || !(e.buttons & 2) || !isActive()) return;
+  euler.setFromQuaternion(head.quaternion);
+  euler.y -= e.movementX * 0.004;
+  euler.x = Math.max(-1.4, Math.min(1.4, euler.x - e.movementY * 0.004));
+  head.quaternion.setFromEuler(euler);
+});
 addEventListener("blur", () => setSneak(false));
 let autoMove = 0;
 const AUTO_LABELS = ["play", "walk", "run"];
@@ -2095,6 +2126,7 @@ if (TOUCH) {
   document.getElementById("t-stop").onclick = () => setAutoMove(0);
   document.getElementById("t-home").onclick = goHome;
   document.getElementById("t-inat").onclick = () => quests.openBookAt("join");
+  document.getElementById("t-photo").onclick = () => photo.openMenu();
   viewBtn.onclick = cycleView;
   document.getElementById("t-ride").onclick = interact;
   document.getElementById("t-call").onclick = callCritters;
@@ -2750,7 +2782,10 @@ function tick() {
       mz = 1;
       speed = autoMove === 2 ? run : walk;
     }
-    if (sneak) { if (!mx && !mz) mz = 1; speed = walk * SNEAK_SPEED_FACTOR; }
+    // 忍び足: キーやスティックを触っていないときは、アバターが向いている向きへ進む（3人称・引きの視点。1人称は見ている向き）
+    let sneakBody = false;
+    if (sneak) { if (!mx && !mz) { mz = 1; sneakBody = viewMode !== 0; } speed = walk * SNEAK_SPEED_FACTOR; }
+    if (sneakBody) { fwd.copy(flatFwd(bodyYaw)); right.copy(flatRight(bodyYaw)); }
     const step = fwd.clone().multiplyScalar(mz).addScaledVector(right, mx);
     if (step.lengthSq() > 0) {
       step.normalize().multiplyScalar(speed * dt);
@@ -3003,6 +3038,7 @@ hintEl.addEventListener("click", (e) => e.stopPropagation());
 // el: 一覧、open(): 開いているか、close(): 閉じる、keep: 押しても閉じない所（開け閉めのボタンなど）
 const $id = (id) => document.getElementById(id);
 const DISMISSABLE = [
+  { el: () => $id("photo-panel"), open: () => photo.panelOpen, close: () => photo.close(), keep: "#photo-panel, #t-photo" },
   { el: () => $id("race-panel"), open: () => race.panelOpen, close: () => race.close(), keep: "#race-panel" },
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
   { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },

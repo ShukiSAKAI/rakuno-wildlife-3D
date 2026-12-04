@@ -48,6 +48,14 @@ const TEAM_MSG = {
     const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200);
     return g && k !== null ? { g, k, x: Number.isFinite(m.x) ? Math.round(num(m.x, 5000) * 10) / 10 : null, z: Number.isFinite(m.z) ? Math.round(num(m.z, 5000) * 10) / 10 : null } : null;
   },
+  // 集合写真: gp（s: open 準備中 / go 3・2・1 / end やめた、ges: しぐさ）、gs（撮ったときのカメラの位置 3つ・向き 4つ・画角）
+  gp: (m) => (["open", "go", "end"].includes(m.s) ? { s: m.s, ges: cleanText(m.ges, 12) } : null),
+  gs: (m) => {
+    const c = Array.isArray(m.c) && m.c.length === 7 && m.c.every((v) => Number.isFinite(v) && Math.abs(v) < 20000) ? m.c : null;
+    const f = Number.isFinite(m.f) && m.f >= 10 && m.f <= 120 ? m.f : null;
+    const o = typeof m.o === "string" ? m.o.replace(/[^bmns]/g, "").slice(0, 4) : "bmns"; // 写すもの
+    return c && f ? { c, f, o } : null;
+  },
   ry: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
   rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200); return g && k !== null ? { g, k } : null; },
   rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },

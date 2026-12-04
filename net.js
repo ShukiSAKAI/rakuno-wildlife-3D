@@ -6,7 +6,7 @@ import { makePerson } from "./models.js";
 const SEND_HZ = 8;
 
 // 名前の札（アバターの頭の上）
-function nameLabel(text) {
+export function nameLabel(text) {
   const c = document.createElement("canvas");
   const g = c.getContext("2d");
   g.font = "bold 32px system-ui, sans-serif";
@@ -19,6 +19,7 @@ function nameLabel(text) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   s.scale.set(w / 110, 48 / 110, 1);
   s.position.y = 2.35;
+  s.userData.nameTag = true; // 名前のタグ（写真で消せるように）
   return s;
 }
 
@@ -112,7 +113,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       if (group.has(m.id)) teamQuests.set(m.id, m.list || []);
     } else if (m.t === "qf") {
       if (group.has(m.id)) onTeamFound?.(m.n, m.x, m.z, peers.get(m.id)?.name || "グループの人");
-    } else if (["qd", "rg", "ry", "rr", "rc", "rq"].includes(m.t)) {
+    } else if (["qd", "rg", "ry", "rr", "rc", "rq", "gp", "gs"].includes(m.t)) {
       // rr（だれが取ったか）は、自分が取ったときも届く
       if (group.has(m.id) || (m.t === "rr" && m.id === myId)) onTeam?.(m, peers.get(m.id)?.name || "グループの人");
     }

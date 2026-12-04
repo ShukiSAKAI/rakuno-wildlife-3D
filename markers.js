@@ -200,7 +200,7 @@ export function createMarkers(ctx) {
   filtersEl.prepend(photoBtn);
 
   return {
-    all: allObs, hiddenCount, balls, activePhotos, markerTop, inSeason,
+    all: allObs, hiddenCount, balls, poles, activePhotos, markerTop, inSeason,
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,

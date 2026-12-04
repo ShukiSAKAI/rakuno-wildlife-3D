@@ -36,6 +36,7 @@ function labelSprite(text, bg) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   s.scale.set(w / 110, 48 / 110, 1);
   s.position.y = 2.35;
+  s.userData.nameTag = true; // 名前のタグ（写真で消せるように）
   return s;
 }
 const romanizedNpc = {

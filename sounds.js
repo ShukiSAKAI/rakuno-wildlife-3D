@@ -86,3 +86,19 @@ export function playRururu() {
     t += len + 0.04;
   }
 }
+
+// 自転車のベル「チリンチリン」: 高い金属の音を2回
+export function playBell() {
+  const a = audio(), t0 = a.currentTime + 0.02;
+  for (const dt of [0, 0.22]) {
+    for (const [f, peak] of [[2350, 0.16], [3420, 0.08], [5100, 0.04]]) {
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f, t0 + dt);
+      g.gain.setValueAtTime(0.0001, t0 + dt);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + dt + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.5);
+      o.connect(g).connect(sfx);
+      o.start(t0 + dt); o.stop(t0 + dt + 0.55);
+    }
+  }
+}

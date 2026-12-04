@@ -1396,3 +1396,56 @@ export const makeWhiteTailedEagle = () =>
 // オオワシ: 黒褐色の体、肩ともも・尾が白、大きなオレンジ色のくちばし
 export const makeStellersSeaEagle = () =>
   makeEagle({ body: "#2a2420", head: "#2e2824", tip: "#1c1816", beak: "#f09a1e", beakR: 0.05, shoulder: true, thighs: true });
+
+// 自転車（車輪の直径 約0.7m）。乗ると、進んだ分だけ車輪が回る。
+// ペダルは回さない（足を動かさずにペダルだけ回ると不自然なので、こがずに進んでいる姿にする。ペダルは水平にそろえる）
+export function makeBicycle() {
+  const g = new THREE.Group();
+  const frameM = lambert("#2f7fbf"), dark = lambert("#222222"), metal = lambert("#b8bcc2"), seatM = lambert("#3a2a20");
+  const tube = (a, b, r, m) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), m);
+    t.position.copy(A).addScaledVector(d, 0.5);
+    t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    g.add(t);
+  };
+  // 車輪（タイヤと、スポーク）
+  const wheels = [];
+  for (const z of [-0.55, 0.55]) {
+    const w = new THREE.Group();
+    w.position.set(0, 0.36, z);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.035, 8, 28), dark);
+    tire.rotation.y = Math.PI / 2;
+    w.add(tire);
+    for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.64, 4), metal); sp.rotation.x = (i * Math.PI) / 4; w.add(sp); }
+    g.add(w); wheels.push(w);
+  }
+  // フレーム
+  const rear = [0, 0.36, 0.55], front = [0, 0.36, -0.55], bb = [0, 0.32, 0.05], seat = [0, 0.82, 0.22], headTop = [0, 0.86, -0.4], headBot = [0, 0.6, -0.46];
+  tube(bb, seat, 0.03, frameM); tube(bb, headBot, 0.032, frameM); tube(seat, headTop, 0.028, frameM);
+  for (const s of [-1, 1]) { tube([s * 0.05, bb[1], bb[2]], [s * 0.06, rear[1], rear[2]], 0.016, frameM); tube([s * 0.04, seat[1], seat[2]], [s * 0.06, rear[1], rear[2]], 0.016, frameM); tube([s * 0.04, headBot[1], headBot[2]], [s * 0.05, front[1], front[2]], 0.018, metal); }
+  tube(headBot, headTop, 0.035, frameM);
+  tube(headTop, [0, 1.0, -0.36], 0.02, metal);
+  tube([-0.26, 1.0, -0.36], [0.26, 1.0, -0.36], 0.018, metal);
+  for (const s of [-1, 1]) { // ハンドルのグリップ
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8), dark);
+    grip.position.set(s * 0.25, 1.0, -0.36); grip.rotation.z = Math.PI / 2;
+    g.add(grip);
+  }
+  // サドル・かご（前）
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.26), seatM); saddle.position.set(0, 0.86, 0.22); g.add(saddle);
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.24), lambert("#c9a86a")); basket.position.set(0, 0.82, -0.62); g.add(basket);
+  // ペダル（クランク）
+  const crank = new THREE.Group(); crank.position.set(0, bb[1], bb[2]); g.add(crank);
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.03), metal); arm.position.set(s * 0.09, s * 0.08, 0); crank.add(arm);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.06), dark); pedal.position.set(s * 0.13, s * 0.16, 0); crank.add(pedal);
+  }
+  crank.rotation.x = Math.PI / 2; // ペダルを水平に（左右の足を同じ高さに置く）
+  g.userData.animate = (phase) => {
+    for (const w of wheels) w.rotation.x = -phase * 0.9;
+  };
+  g.userData.saddleY = 0.88;
+  g.userData.halfWidth = 0.1;
+  return g;
+}
