@@ -84,6 +84,7 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   let days = 0; // 早回しで日付が変わった回数（季節の早回しに使う）
   const look = { ...LOOK.clear, tint: new THREE.Color(LOOK.clear.tint), fog: [...LOOK.clear.fog] }; // いまの見た目（目標へ少しずつ近づける）
   const listeners = [];
+  let rainbowChance = false;
 
   // ---- 雨（線）と雪（点）。カメラのまわり 70m の箱の中で降らせ、はみ出たら反対側へ戻す ----
   const BOX = 70, H = 40;
@@ -152,6 +153,33 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   moon.renderOrder = -5;
   scene.add(moon);
   let night = 0;
+
+  // ---- 特別な空: 虹（雨がやんだ直後の昼）・真っ赤な夕焼け（晴れた夕方）・オーロラ（冬の晴れた夜。とてもまれ） ----
+  const skyFx = { rainbow: 0, aurora: 0, vivid: 0 }; // 残りの時間（秒）
+  let lastDuskDay = -1, lastNightDay = -1, dayCount = 0;
+  // 虹: 太陽の反対側の空にかかる半円。内側が紫、外側が赤
+  const rainbow = new THREE.Mesh(new THREE.RingGeometry(260, 300, 128, 1, 0, Math.PI), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+    uniforms: { uOpacity: { value: 0 } },
+    vertexShader: "varying float vR; void main(){ vR = (length(position.xy) - 260.0) / 40.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "uniform float uOpacity; varying float vR; vec3 hue(float h){ return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); } void main(){ float e = smoothstep(0.0, 0.18, vR) * smoothstep(1.0, 0.82, vR); gl_FragColor = vec4(hue(0.78 * (1.0 - vR)), e * uOpacity); }",
+  }));
+  rainbow.visible = false; rainbow.renderOrder = -4; rainbow.frustumCulled = false;
+  // オーロラ: 北の空にゆらめく緑と紫のカーテン
+  const aurora = new THREE.Mesh(new THREE.PlaneGeometry(1600, 300, 96, 1), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uOpacity: { value: 0 }, uT: { value: 0 } },
+    vertexShader: "uniform float uT; varying vec2 vUv; void main(){ vUv = uv; vec3 p = position; p.z += sin(p.x * 0.006 + uT * 0.25) * 90.0 + sin(p.x * 0.017 - uT * 0.4) * 30.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
+    fragmentShader: "uniform float uOpacity; uniform float uT; varying vec2 vUv; void main(){ float w = 0.55 + 0.45 * sin(vUv.x * 40.0 + uT * 0.8 + sin(vUv.x * 9.0 - uT * 0.3) * 3.0); float a = smoothstep(0.0, 0.25, vUv.y) * pow(1.0 - vUv.y, 1.4) * w; vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.65, 0.3, 0.95), smoothstep(0.35, 1.0, vUv.y)); gl_FragColor = vec4(c * a * uOpacity * 0.9, 1.0); }",
+  }));
+  aurora.visible = false; aurora.renderOrder = -4; aurora.frustumCulled = false;
+  scene.add(rainbow, aurora);
+  const VIVID = new THREE.Color("#ff4f2a");
+  function startSky(kind, sec) {
+    if (skyFx[kind] > 0) return;
+    skyFx[kind] = sec;
+    listeners.forEach((f) => f({ type: "sky", sky: kind }));
+  }
   let rainAmt = 0, snowAmt = 0, t = 0;
 
   const seasonForWeather = () => settings.season !== "all" ? settings.season : seasonOfMonth(jstNow().month);
@@ -165,6 +193,7 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   }
   function setWeatherNow(w, announce) {
     const changed = w !== current;
+    if (current === "rain" && w !== "rain" && w !== "snow") rainbowChance = true; // 雨がやんだ
     current = w;
     if (changed && announce) listeners.forEach((f) => f({ type: "weather", weather: w }));
   }
@@ -245,6 +274,38 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     u.uSunColor.value.copy(sun.color);
     u.uSun.value = smooth(-3, 4, elDeg) * look.sun;
 
+    // ---- 特別な空 ----
+    const clear = current === "clear";
+    // 虹: 雨がやんだ直後の昼に、半分くらいの確率で2分ほど
+    if (rainbowChance) { rainbowChance = false; if (elDeg > 5 && elDeg < 42 && Math.random() < 0.5) startSky("rainbow", 120); }
+    // 真っ赤な夕焼け: 晴れた日の夕方、4回に1回くらい
+    const evening = elDeg < 8 && elDeg > -4 && hourNow() > 12;
+    if (evening && clear && lastDuskDay !== days) { lastDuskDay = days; if (Math.random() < 0.25) startSky("vivid", 200); }
+    // オーロラ: 冬の晴れた夜に、とてもまれ（夜ごとに 5%）
+    if (elDeg < -12 && lastNightDay !== days) { lastNightDay = days; if (seasonForWeather() === "winter" && clear && Math.random() < 0.05) startSky("aurora", 240); }
+    for (const k of Object.keys(skyFx)) if (skyFx[k] > 0) skyFx[k] = Math.max(0, skyFx[k] - dt);
+    const fade = (left, total) => Math.min(1, left / 8, (total - left) / 8);
+    rainbow.visible = skyFx.rainbow > 0;
+    if (rainbow.visible) {
+      const anti = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)).normalize();
+      rainbow.position.copy(camera.position).addScaledVector(anti, 520); rainbow.position.y = camera.position.y - 40;
+      rainbow.lookAt(camera.position.x, rainbow.position.y, camera.position.z);
+      rainbow.material.uniforms.uOpacity.value = 0.55 * fade(skyFx.rainbow, 120) * (1 - look.mix * 0.6);
+    }
+    aurora.visible = skyFx.aurora > 0;
+    if (aurora.visible) {
+      aurora.position.set(camera.position.x, camera.position.y + 230, camera.position.z - 750); // 北の空（-z が北）
+      aurora.material.uniforms.uT.value = t;
+      aurora.material.uniforms.uOpacity.value = fade(skyFx.aurora, 240) * night;
+    }
+    if (skyFx.vivid > 0) {
+      // 夕焼けを、いつもより赤く濃くする
+      const k = fade(skyFx.vivid, 200) * dusk;
+      scene.background.lerp(VIVID, 0.45 * k); scene.fog.color.lerp(VIVID, 0.35 * k);
+      u.uHorizon.value.lerp(VIVID, 0.55 * k);
+      sun.color.lerp(new THREE.Color("#ff6a3a"), 0.6 * k);
+    }
+
     // 雨と雪
     const cx = camera.position.x - BOX / 2, cy = camera.position.y - H / 2, cz = camera.position.z - BOX / 2;
     rain.visible = rainAmt > 0.02;
@@ -284,6 +345,8 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     setWide(on) { wide = on; },
     // 早回しの時刻を合わせる（動作確認用）
     setHour(h) { gameHour = ((h % 24) + 24) % 24; },
+    // 動作確認用: 特別な空を出す（"rainbow" / "vivid" / "aurora"）
+    showSky(kind) { skyFx[kind] = 0; startSky(kind, kind === "rainbow" ? 120 : kind === "vivid" ? 200 : 240); },
     onChange(f) { listeners.push(f); },
     get weather() { return current; },
     // 見た目に使う季節（「すべて」のときは今の季節）

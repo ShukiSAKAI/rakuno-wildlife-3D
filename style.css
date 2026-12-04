@@ -1187,3 +1187,32 @@ body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; rig
 #side-buttons .inat-cta span b { font-size: 17px; margin-right: 2px; }
 #side-buttons .inat-cta small { font-size: 11px; opacity: .9; line-height: 1.35; }
 #side-buttons .inat-cta:hover { background: linear-gradient(135deg, #3290c4, #45ad66); }
+
+/* ---------- NPC との親しさ ---------- */
+.q-friend { display: block; margin-top: 2px; font-size: 12px; color: #b0435a; }
+.q-friend .ic { width: 12px; height: 12px; }
+.q-friend small { color: var(--ink-soft, #55635a); margin-left: 4px; }
+.q-friendup { margin: 10px 0; padding: 8px 12px; border-left: 4px solid #d1607a; background: rgba(209, 96, 122, .08); border-radius: 4px; }
+.q-friendup p { margin: 4px 0; }
+.fb-gifts-title { margin: 14px 0 6px; font-size: 15px; }
+.fb-gifts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.fb-gifts li { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid #e3d3d8; border-radius: 6px; background: #fff; }
+.fb-gifts li .ic { grid-row: 1 / 3; color: #b0435a; }
+.fb-gifts li small { color: var(--ink-soft, #55635a); font-size: 11px; }
+
+.dev-summon label { display: block; margin-top: 8px; }
+.dev-summon .dev-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.q-dev { font-size: 12px; color: #5b3f9a; }
+
+/* おみやげ: 色の付いた丸の中にアイコン。長い名前は折り返して、はみ出さない */
+.gift-art { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%;
+  background: color-mix(in srgb, var(--gc) 18%, #fff); border: 2px solid var(--gc); color: var(--gc);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--gc) 25%, transparent); }
+.gift-art .ic { width: 22px; height: 22px; }
+.fb-gifts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); }
+.fb-gifts li { grid-template-columns: 40px minmax(0, 1fr); column-gap: 8px; align-items: start; }
+.fb-gifts li .gift-art { grid-row: 1 / 3; }
+.fb-gifts li b, .fb-gifts li small { min-width: 0; overflow-wrap: anywhere; word-break: normal; line-height: 1.4; }
+.fb-gifts li b { font-size: 13px; }
+.q-gift { display: flex; align-items: center; gap: 8px; }
+.q-gift span { min-width: 0; overflow-wrap: anywhere; }

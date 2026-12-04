@@ -324,6 +324,57 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     return quest(next);
   };
   const isRepeat = (n, q) => st(n).done.includes(q.name);
+  // ---- NPC との親しさ: その人に報告した回数（季節をまたいで数える）で段階が上がる ----
+  const FRIEND_TIERS = [[0, "はじめまして"], [1, "顔見知り"], [3, "なかよし"], [6, "親友"], [10, "大の仲よし"]];
+  const friendCount = (n) => Object.values(save).reduce((a, bySeason) => a + (bySeason[n.def.id]?.done?.length || 0), 0);
+  const friendTier = (n) => { const c = friendCount(n); let k = 0; FRIEND_TIERS.forEach(([min], i) => { if (c >= min) k = i; }); return k; };
+  function friendHtml(n) {
+    const c = friendCount(n), k = friendTier(n), next = FRIEND_TIERS[k + 1];
+    return `<span class="q-friend">${icon("heart").repeat(Math.max(1, k))} ${FRIEND_TIERS[k][1]}${next ? `<small>（「${next[1]}」まで、あと${next[0] - c}回の報告）</small>` : ""}</span>`;
+  }
+  // 親しくなったときのおみやげ（その人の得意な分類で変える）。段階 1〜4 で1つずつ
+  const GIFTS = {
+    Plantae: ["押し花のしおり", "木の実のかざり", "葉っぱのスケッチ", "とっておきの花の種"],
+    Aves: ["拾った鳥の羽根", "鳥の声のメモ帳", "手作りの巣箱の模型", "愛用の双眼鏡ストラップ"],
+    Insecta: ["抜けがらのお守り", "虫の観察ルーペ", "蝶の模様のハンカチ", "標本箱のミニチュア"],
+    Mammalia: ["どんぐりのストラップ", "足あとの型", "けもの道の地図", "使いこんだフィールドノート"],
+    Fungi: ["きのこのイラストカード", "胞子の模様のしおり", "落ち葉の小箱", "秘密のきのこスポットのメモ"],
+    Amphibia: ["カエルの折り紙", "雨音の録音", "水辺の小石", "雨の日のお守り"],
+    other: ["手書きのお礼のカード", "キャンパスの絵はがき", "お気に入りの観察メモ", "いつものお守り"],
+  };
+  // おみやげの見た目（アイコンと色）
+  const GIFT_LOOK = {
+    "押し花のしおり": ["flower", "#d96b8f"], "木の実のかざり": ["tree", "#9a6b3f"], "葉っぱのスケッチ": ["leaf", "#4f8a3c"], "とっておきの花の種": ["sakura", "#e48aa8"],
+    "拾った鳥の羽根": ["bird", "#5a86b8"], "鳥の声のメモ帳": ["book", "#3d7fa8"], "手作りの巣箱の模型": ["here", "#a0703c"], "愛用の双眼鏡ストラップ": ["telescope", "#4a5f78"],
+    "抜けがらのお守り": ["bug", "#b08a3c"], "虫の観察ルーペ": ["search", "#3c8a7a"], "蝶の模様のハンカチ": ["butterfly", "#c86ab8"], "標本箱のミニチュア": ["chart", "#7a6a4f"],
+    "どんぐりのストラップ": ["paw", "#8a5a2f"], "足あとの型": ["paw", "#6f5a48"], "けもの道の地図": ["map", "#5f7f4f"], "使いこんだフィールドノート": ["book", "#5f6f3f"],
+    "きのこのイラストカード": ["mushroom", "#c0583c"], "胞子の模様のしおり": ["mushroom", "#8a6aa8"], "落ち葉の小箱": ["leaf", "#c07a2f"], "秘密のきのこスポットのメモ": ["map", "#8a4f3c"],
+    "カエルの折り紙": ["frog", "#3f9a5a"], "雨音の録音": ["drop", "#3f7fbf"], "水辺の小石": ["drop", "#6f8a9a"], "雨の日のお守り": ["rain", "#4f6fa8"],
+    "手書きのお礼のカード": ["heart", "#d1607a"], "キャンパスの絵はがき": ["photo", "#3f8aa8"], "お気に入りの観察メモ": ["book", "#7a6a3f"], "いつものお守り": ["star", "#c9a227"],
+  };
+  const giftIcon = (item) => { const [ic, c] = GIFT_LOOK[item] || ["gift", "#b0435a"]; return `<span class="gift-art" style="--gc:${c}">${icon(ic) || icon("gift")}</span>`; };
+  const GIFT_KEY = "npcGifts";
+  let gifts = (() => { try { return JSON.parse(localStorage.getItem(GIFT_KEY)) || []; } catch { return []; } })();
+  const FRIEND_LINES = ["", "また会えたね。きみの名前、覚えたよ。", "いつもありがとう。きみと探すの、楽しいな。", "もうすっかり親友だね。とっておきの話を教えてあげる。", "きみがいてくれて、ほんとうによかった。これからもよろしくね！"];
+  function giveGift(n, k) {
+    const list = GIFTS[(n.def.groups || [])[0]] || GIFTS.other;
+    const item = list[k - 1] || list[list.length - 1];
+    if (!gifts.some((g) => g.npc === n.def.id && g.tier === k)) {
+      gifts.push({ npc: n.def.id, tier: k, item, t: Date.now() });
+      try { localStorage.setItem(GIFT_KEY, JSON.stringify(gifts)); } catch { /* 保存できなくても続ける */ }
+    }
+    return item;
+  }
+  // 親しくなったときの窓の中身（開発者用の見本でも使う）
+  const friendUpHtml = (n, k, item) => `<div class="q-friendup">${icon("heart")} <b>${esc(callName(n))}と「${esc(FRIEND_TIERS[k][1])}」になった！</b>
+      <p>${esc(FRIEND_LINES[k])}</p><p class="q-gift">${giftIcon(item)}<span>おみやげ「${esc(item)}」をもらった（野帳の「ランクとバッジ」で見られる）</span></p></div>`;
+  function friendUp(n, before) {
+    const k = friendTier(n);
+    if (k <= before || k < 1) return "";
+    const item = giveGift(n, k);
+    ui.showToast(`${callName(n)}と「${FRIEND_TIERS[k][1]}」になった！おみやげ「${item}」をもらった`, 4500);
+    return friendUpHtml(n, k, item);
+  }
   const state = (n) => { const s = st(n), q = current(n); return !q ? "done" : s.active === q.name ? (s.found ? "found" : "active") : "none"; };
   const doneCount = () => Object.values(save).reduce((s, bySeason) => s + Object.values(bySeason).reduce((a, x) => a + (x.done?.length || 0), 0), 0);
   const speciesCount = () => Object.keys(book).length;
@@ -336,7 +387,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   const revealed = (n) => dev || !n.def.unlockAfter || doneCount() >= n.def.unlockAfter;
   // 時間で出る人（hours: [何時から, 何時まで]。夜をまたいでもよい）。ゲームの時刻で決める
   const inHours = ([a, b], h) => (a <= b ? h >= a && h < b : h >= a || h < b);
-  const present = (n) => n.lucky && (!n.def.hours || inHours(n.def.hours, ui.hour?.() ?? 12));
+  const present = (n) => dev || (n.lucky && (!n.def.hours || inHours(n.def.hours, ui.hour?.() ?? 12)));
   // いまキャンパスにいる人。クエストを受けている途中の人は、条件に合わないときも残す（報告できるように）
   const unlocked = (n) => revealed(n) && (present(n) || (st(n).active && current(n)?.name === st(n).active));
   const activeCount = () => npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).length;
@@ -365,7 +416,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
 
   function showWindow(n, body, buttons) {
     const d = n.def;
-    el.innerHTML = `<div class="q-head"><span class="q-face">${(icon(d.face) || icon("smile"))}</span><div><b>${esc(npcDisplayName(d))}</b>${getLanguage() === "ja" && d.role ? `<small>${esc(d.role)}</small>` : ""}</div></div>
+    el.innerHTML = `<div class="q-head"><span class="q-face">${(icon(d.face) || icon("smile"))}</span><div><b>${esc(npcDisplayName(d))}</b>${getLanguage() === "ja" && d.role ? `<small>${esc(d.role)}</small>` : ""}${d.game ? "" : friendHtml(n)}</div></div>
       <div class="q-body">${body}</div>
       <div class="q-buttons">${buttons.map(([t], i) => `<button type="button" data-i="${i}" class="${i ? "" : "primary"}">${i ? "" : "<kbd>Enter</kbd>"}${t}</button>`).join("")}</div>`;
     el.querySelectorAll(".q-buttons button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); buttons[Number(b.dataset.i)][1](); }));
@@ -399,6 +450,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     } else {
       const first = !book[q.name];
       const before = achieved();
+      const friendBefore = friendTier(n);
       s.done.push(q.name); s.active = null; s.found = false; s.hint = false;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       persist();
@@ -414,6 +466,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           const items = ups.flatMap((tr) => ui.unlocksAt?.(tr.id, after[tr.id].level) || []);
           return items.length ? `<p class="lu-items">${icon("hanger")} 新しく着られるようになった：${items.map(esc).join("・")}（スタート画面の「着替える」から）</p>` : "";
         })()}</div>` : "")
+        + friendUp(n, friendBefore)
         + (rare ? `<p class="q-rare">${icon("star")} 「${esc(rare.where)}」のそばに、${esc(rare.def.name)}が現れたみたい…！</p>` : "");
       buttons = [["どういたしまして", close]];
       ui.showBubble(n.mesh, "ありがとう！");
@@ -680,6 +733,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(rank.name)}</b><small>バッジ ${rank.sum} / ${rank.max} 段階</small></div>
       <p class="fb-help">大学で記録された ${totalAll}種類のうち、${foundAll}種類を見つけました。お題のバッジは、見つけるほどブロンズ → シルバー → ゴールド → プラチナ → ダイヤと上がります。</p>
       <ul class="fb-goals-list">${badges}</ul>
+      <h3 class="fb-gifts-title">${icon("gift")} もらったおみやげ（${gifts.length}）</h3>
+      ${gifts.length ? `<ul class="fb-gifts">${gifts.slice().sort((a, b) => b.t - a.t).map((g) => { const nn = npcs.find((x) => x.def.id === g.npc);
+        return `<li>${giftIcon(g.item)}<b>${esc(g.item)}</b><small>${nn ? `${esc(nn.def.name)}から` : ""}<br>「${esc(FRIEND_TIERS[g.tier]?.[1] || "")}」の記念</small></li>`; }).join("")}</ul>`
+        : `<p class="fb-empty">同じ人に何度も報告すると、親しくなっておみやげをもらえるよ。</p>`}
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
   }
@@ -827,6 +884,19 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return best && { name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    // ---- 開発者用: 条件を満たさなくても見られるように ----
+    // 親しさの段階: [段階の番号, 名前] の一覧と、NPC の一覧（クエストをくれる人だけ）
+    devFriendTiers: FRIEND_TIERS.map(([, name], i) => [i, name]).slice(1),
+    devNpcs: () => npcs.filter((n) => !n.def.game).map((n) => [n.def.id, n.def.name]),
+    // その NPC と、その段階になったときの窓を見る（おみやげももらう）
+    devFriendUp(id, k) {
+      const n = npcs.find((x) => x.def.id === id);
+      if (!n) return;
+      talking = n;
+      showWindow(n, `<p class="q-dev">開発者用の見本です（実際には、この人に報告したときに出ます）</p>${friendUpHtml(n, k, giveGift(n, k))}`, [["閉じる", close]]);
+    },
+    // すべての NPC から、すべての段階のおみやげをもらう
+    devGiftAll() { let c = 0; for (const n of npcs) if (!n.def.game) for (let k = 1; k < FRIEND_TIERS.length; k++) { const before = gifts.length; giveGift(n, k); c += gifts.length - before; } return c; },
     // グループの仲間がクエストを報告した生き物を、自分の野帳にも書きこむ（まだ書いていないときだけ）
     // race: 早探しゲームで見つけた（by は見つけた人）
     teamBook(name, by, race = false) {
@@ -971,7 +1041,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         const want = d < 9 ? Math.atan2(-dx, -dz) : n.yaw;
         let dy = want - n.mesh.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         n.mesh.rotation.y += dy * Math.min(1, dt * 4);
-        if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : "おーい！"); }
+        if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : friendTier(n) >= 2 ? "あ、また来てくれたね！" : "おーい！"); }
         if (d > 14) n.greeted = false;
         const mark = s === "found" ? "?" : s === "none" ? "!" : null;
         n.marks.beam.visible = s === "found" || !!n.def.game;

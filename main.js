@@ -1407,7 +1407,13 @@ function syncEnvButtons() {
   }
 }
 syncEnvButtons();
-env.onChange(({ weather }) => { showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); updateBirches(); });
+// 特別な空が出たら知らせる
+env.onChange((e) => {
+  if (e.type !== "sky") return;
+  const text = { rainbow: "空に虹がかかっています！太陽と反対の空を見てみよう", vivid: "空がまっ赤な夕焼けに染まっています", aurora: "北の空にオーロラが！めったに見られない光景です" }[e.sky];
+  if (text) showToast(text, 5000);
+});
+env.onChange(({ type, weather }) => { if (type !== "weather") return; showToast(`天気が${WEATHERS[weather].name}になりました`); updateClock(); updateBirches(); });
 updateClock();
 
 // ---- ジェスチャー ----
@@ -1865,6 +1871,12 @@ addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea, select")) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
+  // 「閉じる」のある窓が開いているときの Enter は、その窓を閉じるだけ（チャットは、もう一度 Enter を押したときに開く）
+  if (e.code === "Enter" && !e.repeat) {
+    if (!detail.hidden) { detail.hidden = true; e.preventDefault(); return; }
+    const open = DISMISSABLE.find((d) => d.el() !== chatEl && d.open());
+    if (open) { open.close(); e.preventDefault(); return; }
+  }
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
   if (e.code === "KeyH" && !e.repeat) toggleKeyHelp();
   if (bigMapKey(e)) return;
@@ -3030,7 +3042,12 @@ if (DEV) document.querySelector("#start .card h1")?.insertAdjacentHTML("afterend
 if (DEV) {
   const box = document.createElement("div");
   box.className = "dev-summon";
-  box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>`;
+  // 条件を満たさないと見られないもの・まれに出るものを、ここからいつでも見られるようにする
+  box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>
+    <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
+    <label for="dev-npc">開発者用：NPC と親しくなったときの窓を見る</label><div><select id="dev-npc">${quests.devNpcs().map(([id, n]) => `<option value="${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</select>
+      <select id="dev-tier">${quests.devFriendTiers.map(([k, n]) => `<option value="${k}">${escapeHtml(n)}</option>`).join("")}</select><button type="button" id="dev-friend-go">見る</button></div>
+    <div class="dev-row"><button type="button" id="dev-gifts">おみやげを全部もらう</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
   box.querySelector("#dev-wild-go").onclick = (e) => {
     e.stopPropagation();
@@ -3040,6 +3057,28 @@ if (DEV) {
     const c = wildlife.summon(kind, player.x + f.x * 4, player.z + f.z * 4);
     if (c) showToast(`${c.t.name}を呼び出しました（目の前 4m）`, 2000);
     playBtn.click();
+  };
+  // 特別な空: 見やすい時刻・天気にしてから出す（虹は昼、夕焼けは夕方、オーロラは冬の夜）
+  box.querySelectorAll("[data-sky]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    const k = b.dataset.sky;
+    if (k === "aurora") chooseEnv("season", "winter");
+    chooseEnv("time", k === "rainbow" ? "fixed" : k === "vivid" ? "evening" : "night");
+    chooseEnv("weather", "clear");
+    env.showSky(k);
+    playBtn.click();
+  }));
+  box.querySelector("#dev-friend-go").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    playBtn.click();
+    quests.devFriendUp(box.querySelector("#dev-npc").value, Number(box.querySelector("#dev-tier").value));
+  };
+  box.querySelector("#dev-gifts").onclick = (e) => {
+    e.stopPropagation();
+    const c = quests.devGiftAll();
+    showToast(`おみやげを ${c}個もらいました（野帳の「ランクとバッジ」で見られます）`, 3000);
   };
 }
 document.getElementById("wardrobe-btn").onclick = (e) => { e.stopPropagation(); wardrobe.open(); };
