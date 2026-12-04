@@ -1629,6 +1629,7 @@ const quests = createQuests({
   ui: { hour: () => env.hour, extraTargets: () => race.targets(), openGame: (n) => { raceCtx.npcName = npcDisplayName(n.def); race.open(); },
     teamReported: (name) => { try { if (net.groupSize) net.sendTeam({ t: "qd", n: name }); } catch { /* net がまだないときは何もしない */ } },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+    makeSummaryCard: () => openSummaryCard(),
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
     questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
@@ -1769,20 +1770,69 @@ const bigmap = createBigMap({
     targets: quests.targets(),
     species: mapSpecies,
     obs: mapObs(),
+    trail: walkTrailOn ? walkTrail : [],
   }),
   onPin: (x, z, tol) => placePin(x, z, tol),
   onError: (m) => { showToast(`全体図を開けませんでした（${m}）。通信を確かめてください`, 3500); toggleBigMap(false); },
 });
-// 全体図に出す生き物の記録（場所と分類の色だけ）。絞り込み（分類・季節）が変わったときだけ作り直す
-let mapObsFrom = null, mapObsList = [];
+// 全体図に出す生き物の記録（場所と分類の色だけ）。絞り込み（分類・季節・月）が変わったときだけ作り直す
+let mapObsFrom = null, mapObsMonth = -1, mapObsList = [];
+let bmMonth = 0, bmPlayTimer = 0;
+const bmCalPlay = document.getElementById("bm-cal-play");
+const bmCalAll = document.getElementById("bm-cal-all");
+const bmCalRange = document.getElementById("bm-cal-month");
+const bmCalLabel = document.getElementById("bm-cal-label");
+function updateCalLabel() {
+  if (bmCalLabel) bmCalLabel.textContent = bmMonth ? `${bmMonth}月（${mapObsList.length}件）` : `すべて（${mapObsList.length}件）`;
+}
 function mapObs() {
-  if (mapObsFrom !== markers.visible) { mapObsFrom = markers.visible; mapObsList = markers.visible.map((o) => ({ x: o.x, z: o.z, color: GROUPS[o.group]?.[1] || "#888" })); }
+  if (mapObsFrom !== markers.visible || mapObsMonth !== bmMonth) {
+    mapObsFrom = markers.visible;
+    mapObsMonth = bmMonth;
+    const src = bmMonth > 0 ? markers.visible.filter((o) => Number(o.date?.slice(5, 7)) === bmMonth) : markers.visible;
+    mapObsList = src.map((o) => ({ x: o.x, z: o.z, color: GROUPS[o.group]?.[1] || "#888" }));
+    updateCalLabel();
+  }
   return mapObsList;
 }
+function stopCalPlay() {
+  if (bmPlayTimer) { clearInterval(bmPlayTimer); bmPlayTimer = 0; }
+  if (bmCalPlay) { bmCalPlay.innerHTML = icon("play"); bmCalPlay.classList.remove("on"); bmCalPlay.setAttribute("aria-label", "1年を再生"); }
+}
+bmCalPlay?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (bmPlayTimer) { stopCalPlay(); return; }
+  if (bmMonth <= 0) bmMonth = 1;
+  bmCalAll?.classList.remove("on");
+  if (bmCalRange) bmCalRange.value = String(bmMonth);
+  bigmap.refresh();
+  bmCalPlay.innerHTML = icon("stop");
+  bmCalPlay.classList.add("on");
+  bmCalPlay.setAttribute("aria-label", "再生を止める");
+  bmPlayTimer = setInterval(() => {
+    bmMonth = (bmMonth % 12) + 1;
+    if (bmCalRange) bmCalRange.value = String(bmMonth);
+    bigmap.refresh();
+  }, 900);
+});
+bmCalAll?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  stopCalPlay();
+  bmMonth = 0;
+  bmCalAll.classList.add("on");
+  bigmap.refresh();
+});
+bmCalRange?.addEventListener("input", (e) => {
+  e.stopPropagation();
+  stopCalPlay();
+  bmMonth = Number(bmCalRange.value) || 1;
+  bmCalAll?.classList.remove("on");
+  bigmap.refresh();
+});
 // 地図の大きさ: 画面に収まる正方形（最大 900px）
 function sizeBigMap() {
   const el = document.getElementById("bigmap-gl");
-  const size = Math.max(240, Math.min(innerWidth - 40, innerHeight - 150, 900));
+  const size = Math.max(220, Math.min(innerWidth - 40, innerHeight - 195, 900));
   el.style.width = el.style.height = `${size}px`;
 }
 function toggleBigMap(open = bigmapEl.hidden) {
@@ -1790,9 +1840,16 @@ function toggleBigMap(open = bigmapEl.hidden) {
   bigmapEl.hidden = !open;
   if (open) {
     sizeBigMap();
+    mapObs();
+    updateCalLabel();
     panelOpened();
     bigmap.open().then((ok) => { if (ok) { if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
-  } else { bigmap.cancelPick(); document.getElementById("bm-mode").hidden = true; bigmap.close(); mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed(); }
+  } else {
+    stopCalPlay();
+    bmMonth = 0;
+    bmCalAll?.classList.add("on");
+    bigmap.cancelPick(); document.getElementById("bm-mode").hidden = true; bigmap.close(); mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed();
+  }
 }
 function showSpeciesOnMap(name, recs) {
   mapSpecies = { name, recs };
@@ -1814,6 +1871,177 @@ document.getElementById("bm-in").onclick = (e) => { e.stopPropagation(); bigmap.
 document.getElementById("bm-out").onclick = (e) => { e.stopPropagation(); bigmap.zoomOut(); };
 document.getElementById("bm-me").onclick = (e) => { e.stopPropagation(); bigmap.centerOn(player.x, player.z); };
 document.getElementById("bm-all").onclick = (e) => { e.stopPropagation(); bigmap.showAll(); };
+// 散歩の足あと（歩いたルート）と野帳まとめカード（第2弾 E）
+const walkTrail = [];
+let walkDist = 0, walkTrailPoints = 0, walkTrailOn = true;
+const walkSpots = [];
+function recordWalkTrail() {
+  if (startEl.classList.contains("hidden") === false) return;
+  const x = player.x, z = player.z;
+  let seg = walkTrail[walkTrail.length - 1];
+  if (!seg || !seg.length) {
+    walkTrail.push([[x, z]]);
+    walkTrailPoints++;
+    return;
+  }
+  const [lx, lz] = seg[seg.length - 1];
+  const d = Math.hypot(x - lx, z - lz);
+  if (d < 6) return;
+  if (d >= 120) {
+    walkTrail.push([[x, z]]);
+  } else {
+    seg.push([x, z]);
+    walkDist += d;
+  }
+  walkTrailPoints++;
+  while (walkTrailPoints > 1500 && walkTrail.length) {
+    const first = walkTrail[0];
+    if (first.length > 1) { first.shift(); walkTrailPoints--; }
+    else { walkTrailPoints -= first.length; walkTrail.shift(); }
+  }
+}
+const bmTrailBtn = document.getElementById("bm-trail");
+bmTrailBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  walkTrailOn = !walkTrailOn;
+  bmTrailBtn.classList.toggle("on", walkTrailOn);
+  bigmap.refresh();
+});
+let summaryCardEl = null;
+function closeSummaryCard() {
+  if (!summaryCardEl || summaryCardEl.hidden) return;
+  summaryCardEl.hidden = true;
+  panelClosed();
+}
+function openSummaryCard() {
+  const sum = quests.walkSummary();
+  const bingo = quests.bingoSummary();
+  const W = 900, H = 1040;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  // 野帳の紙の地と表紙の帯
+  g.fillStyle = "#f6f7f3"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#23392a"; g.fillRect(0, 0, W, 94);
+  g.fillStyle = "#fff";
+  g.font = 'bold 30px "BIZ UDPGothic", sans-serif';
+  g.fillText("酪農学園大学 いきもの散歩 — 野帳まとめ", 36, 48);
+  const d = new Date();
+  const dateStr = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+  g.font = '20px "BIZ UDPGothic", sans-serif';
+  g.fillStyle = "rgba(255,255,255,.88)";
+  g.fillText(`${dateStr} ・ 調査員ランク：${sum.rank}`, 36, 78);
+
+  // 成績カード 4枠
+  const stats = [
+    ["見つけた種", `${sum.found} / ${sum.total} 種`],
+    ["歩いた距離", `${Math.round(walkDist)} m`],
+    ["観察ビンゴ", `${bingo.done} / 9 マス（${bingo.lines}列）`],
+    ["今回の観察", `${walkSpots.length} か所`],
+  ];
+  const cardW = (W - 72 - 36) / 4;
+  stats.forEach(([k, v], i) => {
+    const x = 36 + i * (cardW + 12), y = 114;
+    g.fillStyle = "#fff"; g.strokeStyle = "#b9c6bd"; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(x, y, cardW, 82, 8); g.fill(); g.stroke();
+    g.fillStyle = "#55635a"; g.font = '16px "BIZ UDPGothic", sans-serif'; g.fillText(k, x + 14, y + 30);
+    g.fillStyle = "#23392a"; g.font = 'bold 24px "BIZ UDPGothic", sans-serif'; g.fillText(v, x + 14, y + 64);
+  });
+
+  // ミニ地図枠（キャンパスの形＋歩いたルート＋観察地点）
+  const mx = 36, my = 216, mw = W - 72, mh = 430;
+  g.fillStyle = "#eef3ea"; g.strokeStyle = "#b9c6bd"; g.lineWidth = 2;
+  g.beginPath(); g.roundRect(mx, my, mw, mh, 10); g.fill(); g.stroke();
+  const allPts = campusPolys.flat();
+  const minX = Math.min(...allPts.map((p) => p[0])), maxX = Math.max(...allPts.map((p) => p[0]));
+  const minZ = Math.min(...allPts.map((p) => p[1])), maxZ = Math.max(...allPts.map((p) => p[1]));
+  const spanX = (maxX - minX) || 1, spanZ = (maxZ - minZ) || 1;
+  const pad = 22, scale = Math.min((mw - pad * 2) / spanX, (mh - pad * 2) / spanZ);
+  const ox = mx + (mw - spanX * scale) / 2, oz = my + (mh - spanZ * scale) / 2;
+  const proj = (x, z) => [ox + (x - minX) * scale, oz + (z - minZ) * scale];
+  g.save();
+  g.beginPath(); g.roundRect(mx, my, mw, mh, 10); g.clip();
+  // キャンパス境界
+  g.fillStyle = "#dce8d5"; g.strokeStyle = "#9ab390"; g.lineWidth = 2;
+  for (const poly of campusPolys) {
+    g.beginPath();
+    poly.forEach(([x, z], idx) => { const [px, pz] = proj(x, z); if (idx === 0) g.moveTo(px, pz); else g.lineTo(px, pz); });
+    g.closePath(); g.fill(); g.stroke();
+  }
+  // 建物
+  g.fillStyle = "rgba(181, 85, 63, .35)";
+  for (const b of osm.buildings) {
+    if (b.part || b.pts.length < 3) continue;
+    g.beginPath();
+    b.pts.forEach(([lon, lat], idx) => { const [wx, wz] = toXZ(lon, lat); const [px, pz] = proj(wx, wz); if (idx === 0) g.moveTo(px, pz); else g.lineTo(px, pz); });
+    g.closePath(); g.fill();
+  }
+  // 歩いた足あと
+  g.strokeStyle = "#3d6b35"; g.lineWidth = 4; g.lineCap = "round"; g.lineJoin = "round";
+  for (const seg of walkTrail) {
+    if (seg.length < 2) continue;
+    g.beginPath();
+    seg.forEach(([x, z], idx) => { const [px, pz] = proj(x, z); if (idx === 0) g.moveTo(px, pz); else g.lineTo(px, pz); });
+    g.stroke();
+  }
+  // 今回観察した地点
+  for (const sp of walkSpots) {
+    const [px, pz] = proj(sp.x, sp.z);
+    g.fillStyle = "#e0b43a"; g.strokeStyle = "#1c1d1b"; g.lineWidth = 2;
+    g.beginPath(); g.arc(px, pz, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+  // 現在地
+  const [mpx, mpz] = proj(player.x, player.z);
+  g.fillStyle = "#d33"; g.strokeStyle = "#fff"; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(mpx, mpz, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.restore();
+
+  // 地図の凡例
+  g.fillStyle = "#4a5a50"; g.font = '15px "BIZ UDPGothic", sans-serif';
+  g.fillText("緑の線：歩いた足あと ／ 黄色の点：今回観察した場所 ／ 赤の点：現在地", 44, my + mh + 26);
+
+  // 最近見つけた生き物
+  g.fillStyle = "#23392a"; g.font = 'bold 20px "BIZ UDPGothic", sans-serif';
+  g.fillText("野帳に記録した生き物（最近）", 36, 706);
+  const rec = sum.recent;
+  if (rec.length) {
+    rec.forEach((item, i) => {
+      const colIdx = i % 2, rowIdx = Math.floor(i / 2);
+      const bx = 36 + colIdx * 420, by = 724 + rowIdx * 58;
+      g.fillStyle = "#fff"; g.strokeStyle = "#d0dad2"; g.lineWidth = 1.5;
+      g.beginPath(); g.roundRect(bx, by, 408, 48, 6); g.fill(); g.stroke();
+      g.fillStyle = "#1c1d1b"; g.font = 'bold 18px "BIZ UDPGothic", sans-serif';
+      g.fillText(item.name, bx + 14, by + 30);
+      if (item.group) {
+        g.fillStyle = "#55635a"; g.font = '14px "BIZ UDPGothic", sans-serif';
+        g.textAlign = "right"; g.fillText(item.group, bx + 394, by + 29); g.textAlign = "left";
+      }
+    });
+  } else {
+    g.fillStyle = "#55635a"; g.font = '17px "BIZ UDPGothic", sans-serif';
+    g.fillText("まだ野帳に見つけた生き物がありません。NPC からクエストを受けて探してみよう。", 36, 756);
+  }
+  g.fillStyle = "#6b766e"; g.font = '14px "BIZ UDPGothic", sans-serif';
+  g.fillText("iNaturalist「酪農学園大学の生き物マップ」の観察記録より", 36, H - 24);
+
+  const url = c.toDataURL("image/png");
+  if (!summaryCardEl) {
+    summaryCardEl = document.createElement("div");
+    summaryCardEl.id = "summary-card";
+    summaryCardEl.setAttribute("role", "dialog");
+    summaryCardEl.setAttribute("aria-label", "野帳まとめカード");
+    document.body.append(summaryCardEl);
+    for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) summaryCardEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  summaryCardEl.innerHTML = `<div class="sc-head"><b>${icon("photo")} 野帳まとめカード</b><button type="button" class="sc-close" aria-label="閉じる">×</button></div>
+    <p class="sc-note">歩いた足あとと野帳の記録を1枚の画像にしました。</p>
+    <img class="sc-img" src="${url}" alt="野帳まとめカード" />
+    <div class="sc-buttons"><a class="sc-save" href="${url}" download="rakuno-fieldbook-${stamp}.png">${icon("check")} 画像を保存</a><button type="button" class="sc-close-btn">閉じる</button></div>`;
+  summaryCardEl.querySelectorAll(".sc-close, .sc-close-btn").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); closeSummaryCard(); }));
+  summaryCardEl.hidden = false;
+  panelOpened();
+}
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
 function syncMapLanguage() {
@@ -1928,6 +2156,10 @@ addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
   if (playBtn.disabled || autoWalk) return;
   if (e.target.closest?.("input, textarea, select")) return;
+  if (summaryCardEl && !summaryCardEl.hidden) {
+    if (e.code === "Escape" || e.code === "Enter") { closeSummaryCard(); e.preventDefault(); }
+    return;
+  }
   if (quests.key(e)) return;
   if (chatKey(e)) return;
   // 「閉じる」のある窓が開いているときの Enter は、その窓を閉じるだけ（チャットは、もう一度 Enter を押したときに開く）
@@ -2290,6 +2522,7 @@ function showDetail(o) {
   taxonLink.hidden = !o.taxonId;
   if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
   detail.hidden = false;
+  if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
   quests.onDetail(o, player.x, player.z);
   race.onObserve(o, player.x, player.z);
 }
@@ -2494,6 +2727,7 @@ function autoWalkStep(dt) {
     player.set(start.x, heightAt(start.x, start.z) + EYE, start.z);
     trail.length = 0;
     recordTrail();
+  recordWalkTrail();
     vy = 0;
     viewMode = lastGroundView = 1;
     zoom = innerWidth < innerHeight ? 1.35 : 1.15;
@@ -2856,6 +3090,7 @@ function tick() {
     riding.phase += flying() ? dt * (flapping ? 9 : 2.5) : moved * 1.6;
   }
   recordTrail();
+  recordWalkTrail();
   for (const c of cows) {
     let amp = c === riding ? (flying() ? (flapping ? 0.45 : 0.05) : Math.min(0.5, speedNow * 0.06)) : 0;
     // 口笛で呼ばれた相棒は、自分のそばまで走ってくる
@@ -3088,7 +3323,8 @@ const DISMISSABLE = [
   { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook" },
   { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
   { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog" },
-  { el: () => $id("fieldbook"), open: () => !$id("fieldbook").hidden, close: () => quests.close(), keep: "#questlog, #detail, #bigmap" },
+  { el: () => $id("summary-card"), open: () => summaryCardEl && !summaryCardEl.hidden, close: () => closeSummaryCard(), keep: "#summary-card" },
+  { el: () => $id("fieldbook"), open: () => !$id("fieldbook").hidden, close: () => quests.close(), keep: "#questlog, #detail, #bigmap, #summary-card" },
 ];
 document.addEventListener("pointerdown", (e) => {
   const t = e.target;

@@ -159,12 +159,18 @@ export function createBigMap(opts) {
     map.on("mouseleave", "bld-fill", () => { map.getCanvas().style.cursor = ""; });
 
     // 動くもの（0.25 秒ごとに更新）
-    for (const id of ["obs", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
+    for (const id of ["obs", "trail", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
     // 生き物の記録（場所だけ。分類の色）
     map.addLayer({
       id: "obs", type: "circle", source: "obs",
       paint: { "circle-color": ["get", "c"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 2, 16, 3.5, 19, 6],
         "circle-stroke-color": "rgba(255,255,255,.85)", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 17, 1], "circle-opacity": 0.9 },
+    });
+    // 散歩の足あと（歩いたルートを薄い緑の破線で出す）
+    map.addLayer({
+      id: "trail", type: "line", source: "trail",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#3d6b35", "line-width": 3, "line-opacity": 0.78, "line-dasharray": [2, 1.5] },
     });
     map.addLayer({ id: "targets-fill", type: "fill", source: "targets", paint: { "fill-color": "rgba(255,210,60,.3)" } });
     map.addLayer({ id: "targets-line", type: "line", source: "targets", paint: { "line-color": "rgba(255,190,0,.95)", "line-width": 2 } });
@@ -253,6 +259,8 @@ export function createBigMap(opts) {
     map.getSource("pins").setData(fc(s.pins.map((p) => pt(L(p.x, p.z), { img: flagFor(p.color), label: p.label || "" }))));
     map.getSource("targets").setData(fc(s.targets.map((t) => circle(L(t.x, t.z), t.r, opts.mPerDegX, opts.mPerDegY))));
     map.getSource("species").setData(fc((s.species?.recs || []).map((r) => pt(L(r.x, r.z)))));
+    const lines = (s.trail || []).filter((seg) => seg.length >= 2).map((seg) => seg.map(([x, z]) => L(x, z)));
+    map.getSource("trail").setData(fc(lines.length ? [{ type: "Feature", geometry: { type: "MultiLineString", coordinates: lines }, properties: {} }] : []));
   }
 
   const api = {
