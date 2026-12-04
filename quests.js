@@ -600,7 +600,20 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <span class="bd-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></span><small class="bd-next">${esc(nextText)}</small></span></li>`;
   }
 
-  let bookTab = "all"; // 一覧で選んでいる分類（"all" はすべて）
+  let bookTab = "all"; // 図鑑で選んでいる分類（"all" はすべて）
+  // 野帳の区切り（いちばん上に並べる色分けしたタブ）: 図鑑・今週の新着・ランクとバッジ・記録してみよう
+  let bookSec = "zukan";
+  const SECTIONS = [["zukan", "book", "図鑑"], ["new", "star", "今週の新着"], ["rank", "medal", "ランクとバッジ"], ["join", "leaf", "記録してみよう"]];
+  function sectionTabsHtml() {
+    return `<nav class="fb-sections" role="tablist">${SECTIONS.map(([id, ic, name]) =>
+      `<button type="button" role="tab" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${icon(ic)} ${name}${id === "new" ? ` <small>${weekNew().length}</small>` : ""}</button>`).join("")}</nav>`;
+  }
+  const bookHead = (foundAll) => `<div class="fb-head"><b>${icon("book")} 野帳</b><span>${esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>${sectionTabsHtml()}`;
+  function wireBook() {
+    bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };
+    bookEl.querySelectorAll(".fb-sec").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookSec = b.dataset.sec; bookPage = null; renderBook(); bookEl.scrollTop = 0; }));
+    bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookTab = b.dataset.tab; renderBook(); }));
+  }
   function renderBook() {
     if (bookPage && book[bookPage]) return renderSpecies(bookPage);
     bookPage = null;
@@ -610,6 +623,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 割合の表示: 10% 未満は小数1けたまで（少し見つけただけでも進んだのがわかるように）
     const rateText = (a, b) => { const r = b ? (a / b) * 100 : 0; return r > 0 && r < 10 ? (Math.floor(r * 10) / 10).toFixed(1) : String(Math.floor(r)); };
     const groupsShown = Object.entries(groupCounts).filter(([, x]) => x.total > 0 || x.found > 0).sort((a, b) => b[1].total - a[1].total);
+    if (bookSec === "new" || bookSec === "join") return renderBookExtra(foundAll);
+    if (bookSec === "rank") return renderRank(lv, rank, foundAll, totalAll);
     if (bookTab !== "all" && !groupCounts[bookTab]) bookTab = "all";
     const entries = Object.entries(book).filter(([name]) => bookTab === "all" || groupOf(name) === bookTab).sort((a, b) => b[1].t - a[1].t);
     const tabName = (g) => ui.groupName?.({ group: g }) || g;
@@ -623,30 +638,82 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     }).join("");
     const cur = bookTab === "all" ? { found: foundAll, total: totalAll } : groupCounts[bookTab];
     const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
-    bookEl.innerHTML = `<div class="fb-head"><b>${icon("book")} 野帳</b><span>${esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>
+    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-zukan">
       <div class="fb-progress">
         <div class="fb-rate"><b>${rateText(foundAll, totalAll)}%</b><span>${esc(t("大学で記録された {total}種類のうち、{found}種類を見つけた", { total: totalAll, found: foundAll }))}</span></div>
         <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
       </div>
-      <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(rank.name)}</b><small>バッジ ${rank.sum} / ${rank.max} 段階</small></div>
-      <details class="fb-goals" open><summary>お題のバッジ（見つけるほどレベルアップ）</summary><ul>${badges}</ul></details>
-      <div class="fb-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="all" class="${bookTab === "all" ? "on" : ""}">すべて <small>${foundAll}/${totalAll}</small></button>
-        ${groupsShown.map(([g, x]) => `<button type="button" role="tab" data-tab="${esc(g)}" class="${bookTab === g ? "on" : ""}">${esc(tabName(g))} <small>${x.found}/${x.total}</small></button>`).join("")}
-      </div>
+      ${bookTabsHtml(groupsShown, foundAll, totalAll)}
       ${bookTab !== "all" ? `<div class="fb-bar small"><i style="width:${pct(cur.found, cur.total)}%"></i></div>` : ""}
       ${entries.length ? `<p class="fb-help">カードを押すと、その生き物のページを開きます。大学のどこで記録されたかを地図で見たり、iNaturalist で調べたりできます。</p><div class="fb-grid">${cards}</div>`
         : foundAll ? `<p class="fb-empty">${esc(t("この分類は、まだ見つけていません。あと {count}種類が大学で記録されています。", { count: cur.total }))}</p>`
           : `<p class="fb-empty">まだ何も書いていません。頭に「！」の出ている人からクエストを受けて、生き物を見つけて報告すると、ここに書きこまれます。</p>`}
-      <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
-    bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };
-    bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookTab = b.dataset.tab; renderBook(); }));
+      <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+    wireBook();
     bookEl.querySelectorAll(".fb-card").forEach((c) => (c.onclick = (e) => {
       e.stopPropagation();
       bookPage = c.dataset.name;
       renderBook();
       bookEl.scrollTop = 0;
     }));
+  }
+  // 野帳のタブ: 今週の新着・記録してみよう（iNaturalist）・すべて・分類ごと
+  function bookTabsHtml(groupsShown, foundAll, totalAll) {
+    const tabName = (g) => ui.groupName?.({ group: g }) || g;
+    return `<div class="fb-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="all" class="${bookTab === "all" ? "on" : ""}">すべて <small>${foundAll}/${totalAll}</small></button>
+        ${groupsShown.map(([g, x]) => `<button type="button" role="tab" data-tab="${esc(g)}" class="${bookTab === g ? "on" : ""}">${esc(tabName(g))} <small>${x.found}/${x.total}</small></button>`).join("")}
+      </div>`;
+  }
+  // 今週（日本時間の月曜〜日曜）に iNaturalist へ登録された記録
+  function weekStart() {
+    const now = new Date(Date.now() + 9 * 3600e3);
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); // 月曜まで戻る
+    return d.toISOString().slice(0, 10);
+  }
+  const weekNew = () => { const w = weekStart(); return obs.filter((o) => o.added && o.added >= w).sort((a, b) => (b.added > a.added ? 1 : b.added < a.added ? -1 : 0)); };
+  // ランクとバッジの区切り
+  function renderRank(lv, rank, foundAll, totalAll) {
+    const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
+    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-rank">
+      <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(rank.name)}</b><small>バッジ ${rank.sum} / ${rank.max} 段階</small></div>
+      <p class="fb-help">大学で記録された ${totalAll}種類のうち、${foundAll}種類を見つけました。お題のバッジは、見つけるほどブロンズ → シルバー → ゴールド → プラチナ → ダイヤと上がります。</p>
+      <ul class="fb-goals-list">${badges}</ul>
+      <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+    wireBook();
+  }
+  function renderBookExtra(foundAll) {
+    let body;
+    if (bookSec === "new") {
+      const list = weekNew(), w = weekStart();
+      const [, m, d] = w.split("-").map(Number);
+      const cards = list.map((o, i) => `<button type="button" class="fb-card fb-new" data-i="${i}">
+          ${o.photo ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, o.name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
+          <b>${esc(speciesName(o, o.name))}</b><i class="sci">${esc(o.sci || "")}</i>
+          <small>${esc([book[o.name] ? "野帳にあり" : "まだ見つけていない", o.added.slice(5).replace("-", "/") + " 登録", o.user ? `記録: ${o.user}` : ""].filter(Boolean).join("・"))}</small></button>`).join("");
+      body = `<p class="fb-help">今週（${m}月${d}日の月曜から）、大学で iNaturalist に新しく登録された記録です（毎朝5時に取り直します）。カードを押すと、その記録の詳しい内容と場所を開きます。</p>
+        ${list.length ? `<div class="fb-grid">${cards}</div>` : `<p class="fb-empty">今週は、まだ新しい記録がありません。あなたが最初の記録者になれるかも？「記録してみよう」のタブを見てね。</p>`}`;
+    } else {
+      const projUrl = `https://www.inaturalist.org/projects/${PROJECT_ID}`;
+      body = `<div class="fb-join">
+        <p>このゲームの生き物の記録は、本物の観察記録です。キャンパスで見つけた生き物を、あなたも記録してみませんか？記録すると、次の日の朝にはこのゲームの中にも現れます。</p>
+        <ol>
+          <li>スマホのアプリ「iNaturalist」をインストールするか、ウェブサイトを開いて、アカウントを作ります。</li>
+          <li>プロジェクト「酪農学園大学の生き物マップ」のページを開き、「参加する」を押します。<b>このプロジェクトは参加している人の記録だけを集める設定なので、参加しないとゲームに出てきません。</b></li>
+          <li>キャンパスで生き物の写真を撮り、アプリから投稿します（撮った場所が記録に付くように、位置情報をオンにしてね）。</li>
+          <li>名前がわからなくても大丈夫。ほかの利用者が名前を一緒に考えてくれます。</li>
+        </ol>
+        <p class="fb-manner">${icon("info")} 生き物にさわったり、追いかけたり、えさをあげたりはしないでね。立ち入り禁止の場所や、牛舎・畑の中には入らないでね。</p>
+        <p class="fb-links"><a href="${projUrl}" target="_blank" rel="noopener">${icon("link")} プロジェクトのページを開く</a>
+          <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">${icon("web")} iNaturalist を開く</a>
+          <a href="https://www.inaturalist.org/pages/terms" target="_blank" rel="noopener">${icon("info")} 利用規約（使える年齢などの条件）</a></p>
+      </div>`;
+    }
+    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-${bookSec}">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+    wireBook();
+    const list = bookSec === "new" ? weekNew() : [];
+    bookEl.querySelectorAll(".fb-new").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); const o = list[Number(c.dataset.i)]; if (o) { closeBook(); ui.showDetail(o); } }));
   }
   // 種のページ: 写真・名前・大学内の記録の数と場所・多い月。地図で記録の場所を見る／iNaturalist の種のページを開く
   function renderSpecies(name) {
@@ -700,6 +767,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     }));
   }
   function toggleBook() { if (bookEl.hidden) openBook(); else closeBook(); }
+  // 区切りを指定して開く（左下の iNaturalist のボタンなど）
+  function openBookAt(sec) { bookSec = sec; bookPage = null; if (bookEl.hidden) openBook(); else renderBook(); bookEl.scrollTop = 0; }
   function openBook() {
     if (!el.hidden) close();
     bookPage = null;
@@ -833,7 +902,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     },
     close() { close(); closeJournal(); closeBook(); },
     toggleJournal,
-    toggleBook,
+    toggleBook, openBookAt,
     activeCount: () => activeCount(),
     activeList: () => npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name })),
     // 野帳のバッジの段階（着替えで、着られる服を決めるのに使う）

@@ -1141,3 +1141,49 @@ body.touch #race-hud .rc-scores { font-size: 11px; gap: 2px 8px; }
 .rc-ready b { font-weight: 700; }
 /* スマホ: 早探しの表示は、ミニマップのすぐ左（右上）。下のボタンの列と重ならないように */
 body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; right: calc(126px + env(safe-area-inset-right)); width: min(220px, 38vw); }
+
+/* ---------- 音と見え方の設定 ---------- */
+.ui-prefs { display: grid; gap: 6px; margin: 0 0 10px; font-size: 13px; }
+.ui-prefs label { display: grid; grid-template-columns: 8em 1fr 3.2em; align-items: center; gap: 8px; }
+.ui-prefs output { text-align: right; font-variant-numeric: tabular-nums; }
+.ui-prefs .pref-row { display: grid; grid-template-columns: 8em 1fr; align-items: center; gap: 8px; }
+.ui-prefs .pref-row .env-row { margin: 0; }
+/* 文字の大きさ: 文章の多い画面を、まとめて拡大・縮小する */
+#quest, #journal, #fieldbook, #detail, #toast, #hint, #tutorial, #chatlog, #race-panel, #race-hud, #questlog, #invite, #keyhelp, #licenses, #legend-banner { zoom: var(--ui-zoom, 1); }
+/* ---------- 野帳: 今週の新着・記録してみよう ---------- */
+.fb-tabs .fb-tab-new, .fb-tabs .fb-tab-join { font-weight: 700; }
+.fb-join { font-size: 14px; line-height: 1.7; }
+.fb-join ol { padding-left: 1.4em; }
+.fb-join li { margin: 4px 0; }
+.fb-manner { padding: 6px 10px; border-left: 4px solid #c9a227; background: rgba(201, 162, 39, .1); font-size: 13px; }
+.fb-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-links a { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid #9fb2a5; border-radius: 4px; background: #fff; color: inherit; text-decoration: none; font-size: 13px; }
+
+/* ---------- 野帳: 色分けした区切りのタブ ---------- */
+.fb-sections { display: flex; gap: 3px; margin: 8px -4px 0; padding: 0 4px; border-bottom: 3px solid var(--sec-color, #3c7a4d); }
+.fb-sections .fb-sec { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0;
+  padding: 9px 6px 7px; border: 0; border-radius: 8px 8px 0 0; cursor: pointer; font-size: 14px; font-weight: 700;
+  color: #fff; opacity: .55; background: var(--c); transform: translateY(3px); transition: opacity .15s, transform .15s; }
+.fb-sections .fb-sec:hover { opacity: .8; }
+.fb-sections .fb-sec.on { opacity: 1; transform: none; box-shadow: 0 -2px 6px rgba(0, 0, 0, .12); }
+.fb-sections .fb-sec small { background: rgba(255, 255, 255, .3); border-radius: 999px; padding: 0 6px; font-size: 11px; }
+.fb-sec-zukan { --c: #3c7a4d; } .fb-sec-new { --c: #c7632a; } .fb-sec-rank { --c: #7a4fa3; } .fb-sec-join { --c: #2c7fae; }
+#fieldbook:has(.fb-sec-zukan.on) .fb-sections { --sec-color: #3c7a4d; }
+#fieldbook:has(.fb-sec-new.on) .fb-sections { --sec-color: #c7632a; }
+#fieldbook:has(.fb-sec-rank.on) .fb-sections { --sec-color: #7a4fa3; }
+#fieldbook:has(.fb-sec-join.on) .fb-sections { --sec-color: #2c7fae; }
+.fb-page { padding-top: 10px; }
+.fb-page-new { border-top: 0; }
+.fb-goals-list { list-style: none; margin: 8px 0; padding: 0; }
+@media (max-width: 520px) { .fb-sections .fb-sec { font-size: 12px; padding: 8px 3px 6px; } .fb-sections .fb-sec .ic { display: none; } }
+
+/* ---------- 左下の iNaturalist の入口（PC） ---------- */
+#side-buttons .inat-cta { width: 252px; height: auto; min-height: 76px; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px;
+  align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 0; color: #fff;
+  background: linear-gradient(135deg, #2c7fae, #3c9a5a); box-shadow: 0 6px 18px rgba(20, 60, 90, .3); }
+#side-buttons .inat-cta i { grid-row: 1 / 3; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .22); }
+#side-buttons .inat-cta i .ic { width: 24px; height: 24px; }
+#side-buttons .inat-cta span { font-size: 15px; line-height: 1.3; }
+#side-buttons .inat-cta span b { font-size: 17px; margin-right: 2px; }
+#side-buttons .inat-cta small { font-size: 11px; opacity: .9; line-height: 1.35; }
+#side-buttons .inat-cta:hover { background: linear-gradient(135deg, #3290c4, #45ad66); }

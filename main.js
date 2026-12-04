@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle } from "./models.js";
-import { playWhistle, playRururu } from "./sounds.js";
+import { playWhistle, playRururu, setSfxVolume } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
@@ -26,6 +26,9 @@ import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
 import { initDevMode } from "./devmode.js";
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
 const DEV = await initDevMode();
+// ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
+const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1 }; } })();
+const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
 const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 
@@ -921,6 +924,30 @@ const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 const bgm = createBgm();
 const bgmChoice = document.getElementById("bgm-choice");
+// 音と見え方の設定のつまみ
+{
+  const TEXT_SIZES = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]];
+  const apply = () => {
+    bgm.setLevel(uiPrefs.bgm / 100);
+    setSfxVolume(uiPrefs.sfx / 100);
+    renderer.toneMappingExposure = 1.05 * (uiPrefs.bright / 100);
+    document.documentElement.style.setProperty("--ui-zoom", String(uiPrefs.text));
+  };
+  for (const [key, id] of [["bgm", "pref-bgm"], ["sfx", "pref-sfx"], ["bright", "pref-bright"]]) {
+    const input = document.getElementById(id), out = input.nextElementSibling;
+    input.value = uiPrefs[key]; out.textContent = `${uiPrefs[key]}%`;
+    input.addEventListener("input", () => { uiPrefs[key] = Number(input.value); out.textContent = `${input.value}%`; apply(); saveUiPrefs(); });
+  }
+  const textRow = document.getElementById("pref-text");
+  for (const [label, v] of TEXT_SIZES) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.v = v;
+    b.onclick = (e) => { e.stopPropagation(); uiPrefs.text = v; apply(); saveUiPrefs(); for (const c of textRow.children) c.classList.toggle("on", Number(c.dataset.v) === v); };
+    b.classList.toggle("on", uiPrefs.text === v);
+    textRow.append(b);
+  }
+  apply();
+}
 for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
 try {
   const saved = localStorage.getItem("rakuno-bgm-choice");
@@ -1449,6 +1476,8 @@ document.getElementById("pc-settings").onclick = (e) => {
   if (controls.isLocked) controls.unlock(); // マウスの固定を外すと、一時停止の画面が出る
   else pause();
 };
+// 左下の iNaturalist の入口: 野帳の「記録してみよう」を開く
+document.getElementById("pc-inat").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.openBookAt("join"); };
 document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
 function toggleChat(open = chatEl.hidden) {
@@ -2053,6 +2082,7 @@ if (TOUCH) {
   document.getElementById("t-jump").onclick = jump; // ワシで飛んでいる間だけ出す（上昇）
   document.getElementById("t-stop").onclick = () => setAutoMove(0);
   document.getElementById("t-home").onclick = goHome;
+  document.getElementById("t-inat").onclick = () => quests.openBookAt("join");
   viewBtn.onclick = cycleView;
   document.getElementById("t-ride").onclick = interact;
   document.getElementById("t-call").onclick = callCritters;

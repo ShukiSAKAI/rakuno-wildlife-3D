@@ -55,6 +55,7 @@ for (;;) {
       taxonId: t.id || null,                      // iNaturalist の種のページ（/taxa/番号）を開くため
       iconic: t.iconic_taxon_name || "Unknown",
       date: o.observed_on || "",
+      added: (o.created_at || "").slice(0, 10),   // iNaturalist に登録された日（野帳の「今週の新着」に使う）
       photo: p ? p.url.replace("square", "small") : null,
       photoCredit: p ? p.attribution : null,        // 例: "(c) 名前, some rights reserved (CC BY-NC)"
       photoRestricted: !p && anyPhoto,              // 写真はあるが使えないライセンス

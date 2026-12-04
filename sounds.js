@@ -1,6 +1,8 @@
 // 効果音。録音は使わず、ブラウザの Web Audio で音を合成する。
 // ブラウザは、ユーザーがキーやボタンを押したあとでないと音を出さないので、呼び出しは操作の中から行う。
-let ctx = null, out = null;
+let ctx = null, out = null, sfx = null, sfxLevel = 1;
+// 効果音の音量（0〜1）
+export function setSfxVolume(v) { sfxLevel = v; if (sfx) sfx.gain.value = v; }
 function audio() {
   if (!ctx) {
     // iPhone: マナーモード（消音スイッチ）のときも、音楽アプリと同じように鳴らす（対応しているブラウザだけ）
@@ -8,6 +10,9 @@ function audio() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     out = ctx.createGain(); // すべての音はここを通ってスピーカーへ（録画のときはここから音を分ける）
     out.connect(ctx.destination);
+    sfx = ctx.createGain(); // 効果音だけの音量（設定で変える）
+    sfx.gain.value = sfxLevel;
+    sfx.connect(out);
   }
   if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
   return ctx;
@@ -53,7 +58,7 @@ export function playWhistle() {
   lfo.frequency.value = 9; lg.gain.value = 25;
   lfo.connect(lg).connect(o.frequency);
   envelope(g, t, 0.04, 0.5, 0.12, 0.25);
-  o.connect(g).connect(out);
+  o.connect(g).connect(sfx);
   o.start(t); lfo.start(t);
   o.stop(t + 0.75); lfo.stop(t + 0.75);
 }
@@ -75,7 +80,7 @@ export function playRururu() {
     lfo.frequency.value = 6; lg.gain.value = 4;
     lfo.connect(lg).connect(o.frequency);
     envelope(g, t, 0.03, len - 0.06, 0.06, 0.5);
-    o.connect(f).connect(g).connect(out);
+    o.connect(f).connect(g).connect(sfx);
     o.start(t); lfo.start(t);
     o.stop(t + len + 0.05); lfo.stop(t + len + 0.05);
     t += len + 0.04;

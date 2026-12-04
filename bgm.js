@@ -57,7 +57,7 @@ function prepareTrack(buffer, loop) {
 export function createBgm() {
   const queues = new Map();
   const unavailable = new Set();
-  let ctx, volume, current, requested, ducked = false;
+  let ctx, volume, current, requested, ducked = false, level = 1;
   let retryAt = 0, playback, unconfigured = false;
 
   async function loadPlayback() {
@@ -157,13 +157,15 @@ export function createBgm() {
   }
 
   return {
+    // BGM の音量（0〜1。設定で変える）
+    setLevel(v) { level = v; if (volume) volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.1); },
     start() {
       if (!globalThis.crypto?.subtle || new URLSearchParams(location.search).get("bgm") === "off") return;
       const audio = getAudio();
       if (ctx) return;
       ctx = audio.ctx;
       volume = ctx.createGain();
-      volume.gain.value = 0.18;
+      volume.gain.value = 0.18 * level;
       volume.connect(audio.out);
     },
     update(season, weather, hour, talking, choice) {
@@ -183,7 +185,7 @@ export function createBgm() {
       }
       if (ducked !== talking) {
         ducked = talking;
-        volume.gain.setTargetAtTime(ducked ? 0.11 : 0.18, ctx.currentTime, 0.14);
+        volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.14);
       }
       const night = hour >= 20 || hour < 5;
       const scene = ["rain", "snow", "fog"].includes(weather) ? weather : night ? "night" : season;

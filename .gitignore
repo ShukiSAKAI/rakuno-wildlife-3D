@@ -12,6 +12,7 @@ node_modules/
 # 手元だけで使う計画メモ（GitHub には送らない）
 docs/ROADMAP.md
 docs/HANDOFF.md
+docs/IDEAS.md
 
 # ICOOON MONO の元の素材（再配布が禁止されているので、GitHub には送らない。scripts/build-icooon.mjs で使う）
 icon-src/
