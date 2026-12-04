@@ -28,11 +28,12 @@ export function nameLabel(text) {
 // グループ: onInvite(id, name) 誘われた、onDecline(name) 断られた、onGroup(ids) 顔ぶれが変わった（[] で解散・抜けた）
 // onTeamFound(探していた生き物, x, z, 見つけた人の名前): グループの人が、自分の探している生き物を見つけたとき
 // onTeam(知らせ, 送った人の名前): グループの人からの知らせ（仲間の報告・早探しゲーム）
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onDecline, onGroup, onGroupBook, onTeamFound, onTeam }) {
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
   let group = new Set();        // 同じグループの人の id（自分は入れない）
   let groupKey = null;
+  let meetings = [];
   const groupBook = new Map();  // 種名 → 記録した人の id と表示名
   const pins = new Map();        // id → { x, z }（グループの人の目印）
   const teamQuests = new Map();  // id → [{ n: 生き物, r: 頼んだ人 }]（グループの人が受けているクエスト）
@@ -66,7 +67,10 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
   function clearPeers() { for (const id of [...peers.keys()]) removePeer(id); setGroup([]); }
   function setGroup(ids, key = null) {
     group = new Set(ids.filter((id) => id !== myId));
-    if (key !== groupKey) groupBook.clear();
+    if (key !== groupKey) {
+      groupBook.clear();
+      meetings = [];
+    }
     groupKey = key;
     for (const id of [...pins.keys()]) if (!group.has(id)) pins.delete(id);
     for (const id of [...teamQuests.keys()]) if (!group.has(id)) teamQuests.delete(id);
@@ -110,6 +114,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       for (const p of m.pins || []) if (p.id !== myId && group.has(p.id)) pins.set(p.id, { x: p.x, z: p.z });
       for (const q of m.quests || []) if (q.id !== myId && group.has(q.id)) teamQuests.set(q.id, q.list || []);
       if (group.size && myQuests.length) send({ t: "qs", list: myQuests }); // グループに入ったら、受けているクエストを知らせる
+    } else if (m.t === "meeting" && groupKey && m.g === groupKey && Array.isArray(m.list)) {
+      meetings = m.list;
+      onMeetings?.();
     } else if (m.t === "pin") {
       if (!group.has(m.id)) return;
       if (Number.isFinite(m.x)) pins.set(m.id, { x: m.x, z: m.z }); else pins.delete(m.id);
@@ -236,6 +243,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     get groupSize() { return group.size; },
     get groupBookReady() { return groupKey !== null; },
     groupBook() { return groupBook; },
+    meetings() { return meetings; },
+    setAttendance(key, state) { if (groupKey) send({ t: "attendance", key, state }); },
     addGroupBook(n) { if (groupKey && group.size) send({ t: "gb", n }); },
     inGroup(id) { return group.has(id); },
     // 目印（1 人 1 つ）。null で消す。グループの人には、その人の目印が見える

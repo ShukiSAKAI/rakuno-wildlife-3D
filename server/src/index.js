@@ -128,12 +128,23 @@ export class Room extends DurableObject {
     const pins = ms.filter(({ a }) => a.pin).map(({ a }) => ({ id: a.id, ...a.pin }));
     const quests = ms.filter(({ a }) => a.qs?.length).map(({ a }) => ({ id: a.id, list: a.qs }));
     for (const { ws } of ms) this.sendTo(ws, { t: "grp", g: group, members, pins, quests });
+    this.announceMeetings(group, ms);
     if (joining) {
       const list = this.ctx.storage.sql.exec(
         "SELECT species AS n, player_id AS id, name FROM group_book WHERE group_id = ?", group,
       ).toArray();
       if (list.length) this.sendTo(joining, { t: "gb", g: group, list });
     }
+  }
+  announceMeetings(group, members = this.members(group)) {
+    const list = members.filter(({ a }) => a.pin?.meeting).map(({ a }) => ({
+      id: a.id, name: a.name, x: a.pin.x, z: a.pin.z, key: a.pin.meeting,
+      replies: members.filter((member) => member.a.attendance?.group === group &&
+        member.a.attendance.key === a.pin.meeting).map((member) => ({
+        id: member.a.id, name: member.a.name, state: member.a.attendance.state,
+      })),
+    }));
+    for (const { ws } of members) this.sendTo(ws, { t: "meeting", g: group, list });
   }
   recordGroupBook(a, n) {
     const inserted = this.ctx.storage.sql.exec(`INSERT OR IGNORE INTO group_book (group_id, species, player_id, name)
@@ -224,8 +235,18 @@ export class Room extends DurableObject {
       this.leaveGroup(ws, a);
     } else if (m.t === "pin") {
       // 目印を置く・消す（x が数でなければ消す）。グループの人にだけ届ける
-      a.pin = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10 } : null;
+      const pin = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10, meeting: crypto.randomUUID() } : null;
+      a.pin = pin;
       for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, { t: "pin", id: a.id, ...(a.pin || { x: null, z: null }) });
+      ws.serializeAttachment(a);
+      if (a.group) this.announceMeetings(a.group);
+    } else if (m.t === "attendance") {
+      if (!a.group || typeof m.key !== "string" || m.key.length !== 36 || !["going", "arrived", "clear"].includes(m.state)) return;
+      const members = this.members(a.group);
+      if (!members.some(({ a: member }) => member.pin?.meeting === m.key)) return;
+      a.attendance = m.state === "clear" ? null : { group: a.group, key: m.key, state: m.state };
+      ws.serializeAttachment(a);
+      this.announceMeetings(a.group);
     } else if (m.t === "qs") {
       // 受けているクエストを、グループの人にだけ知らせる（グループの人が手伝えるように）
       a.qs = cleanQuests(m.list);

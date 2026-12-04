@@ -32,6 +32,21 @@ export function createSocial(ctx) {
   // オンラインの人の一覧
   // 方向の矢印を出さない人（オンラインの一覧のチェックを外した人）
   const arrowOff = new Set();
+  const attendanceLabels = { going: "向かっている", arrived: "着いた", clear: "取り消す" };
+  function meetingList() {
+    const places = net().meetings();
+    if (!places.length) return "";
+    return `<section class="ol-meetings" aria-label="集合場所"><b>集合場所</b>
+      ${places.map((place) => {
+        const own = place.replies.find((reply) => reply.id === net().myId)?.state;
+        const actions = ["going", "arrived", ...(own ? ["clear"] : [])];
+        const names = place.replies.map((reply) => `<li>${escapeHtml(reply.name)}・${attendanceLabels[reply.state]}</li>`);
+        return `<div><p>${escapeHtml(place.name)}の目印・${escapeHtml(whereIs(place.x, place.z).near)}</p>
+          ${actions.map((state) => `<button type="button" data-meeting="${escapeHtml(place.key)}" data-attendance="${state}"
+            ${state !== "clear" ? `aria-pressed="${own === state}"` : ""}>${attendanceLabels[state]}</button>`).join("")}
+          ${names.length ? `<ul>${names.join("")}</ul>` : ""}</div>`;
+      }).join("")}</section>`;
+  }
   function renderOnlineList() {
     if (onlineListEl.hidden) return;
     const me = whereIs(player().x, player().z);
@@ -46,7 +61,7 @@ export function createSocial(ctx) {
     }
     const leave = net().groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
     const help = net().groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
-    onlineListEl.innerHTML = net().online ? `<ul>${rows.join("")}</ul>${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「みんなと一緒に歩く」をオンにしてください）</p>";
+    onlineListEl.innerHTML = net().online ? `<ul>${rows.join("")}</ul>${meetingList()}${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「みんなと一緒に歩く」をオンにしてください）</p>";
   }
   function toggleOnlineList(open = onlineListEl.hidden) {
     onlineListEl.hidden = !open;
@@ -100,6 +115,7 @@ export function createSocial(ctx) {
     e.stopPropagation();
     if (b.dataset.invite) { net().invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${withSan(b.dataset.name)}を誘いました`); }
     if (b.dataset.leave) { net().leaveGroup(); }
+    if (b.dataset.meeting) net().setAttendance(b.dataset.meeting, b.dataset.attendance);
   });
   onlineListEl.addEventListener("change", (e) => {
     const c = e.target.closest?.("input[data-arrow]");

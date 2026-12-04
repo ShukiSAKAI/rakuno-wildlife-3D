@@ -18,40 +18,40 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612042012" />
+  <link rel="stylesheet" href="style.css?v=202612042208" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612042012",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612042012",
-      "./sounds.js": "./sounds.js?v=202612042012",
-      "./bgm.js": "./bgm.js?v=202612042012",
-      "./environment.js": "./environment.js?v=202612042012",
-      "./vegetation.js": "./vegetation.js?v=202612042012",
-      "./device.js": "./device.js?v=202612042012",
-      "./net.js": "./net.js?v=202612042012",
-      "./chat.js": "./chat.js?v=202612042012",
-      "./quests.js": "./quests.js?v=202612042012",
-      "./icons.js": "./icons.js?v=202612042012",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612042012",
-      "./markers.js": "./markers.js?v=202612042012",
-      "./minimap.js": "./minimap.js?v=202612042012",
-      "./social.js": "./social.js?v=202612042012",
-      "./keyhelp.js": "./keyhelp.js?v=202612042012",
-      "./quickwheel.js": "./quickwheel.js?v=202612042012",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612042012",
-      "./devmode.js": "./devmode.js?v=202612042012",
-      "./tutorial.js": "./tutorial.js?v=202612042012",
-      "./gestures.js": "./gestures.js?v=202612042012",
-      "./wildlife.js": "./wildlife.js?v=202612042012",
-      "./race.js": "./race.js?v=202612042012",
-      "./photo.js": "./photo.js?v=202612042012",
-      "./quiz.js": "./quiz.js?v=202612042012",
-      "./campus-spots.js": "./campus-spots.js?v=202612042012",
-      "./drone.js": "./drone.js?v=202612042012",
-      "./i18n.js": "./i18n.js?v=202612042012",
-      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612042012"
+      "./models.js": "./models.js?v=202612042208",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612042208",
+      "./sounds.js": "./sounds.js?v=202612042208",
+      "./bgm.js": "./bgm.js?v=202612042208",
+      "./environment.js": "./environment.js?v=202612042208",
+      "./vegetation.js": "./vegetation.js?v=202612042208",
+      "./device.js": "./device.js?v=202612042208",
+      "./net.js": "./net.js?v=202612042208",
+      "./chat.js": "./chat.js?v=202612042208",
+      "./quests.js": "./quests.js?v=202612042208",
+      "./icons.js": "./icons.js?v=202612042208",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612042208",
+      "./markers.js": "./markers.js?v=202612042208",
+      "./minimap.js": "./minimap.js?v=202612042208",
+      "./social.js": "./social.js?v=202612042208",
+      "./keyhelp.js": "./keyhelp.js?v=202612042208",
+      "./quickwheel.js": "./quickwheel.js?v=202612042208",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612042208",
+      "./devmode.js": "./devmode.js?v=202612042208",
+      "./tutorial.js": "./tutorial.js?v=202612042208",
+      "./gestures.js": "./gestures.js?v=202612042208",
+      "./wildlife.js": "./wildlife.js?v=202612042208",
+      "./race.js": "./race.js?v=202612042208",
+      "./photo.js": "./photo.js?v=202612042208",
+      "./quiz.js": "./quiz.js?v=202612042208",
+      "./campus-spots.js": "./campus-spots.js?v=202612042208",
+      "./drone.js": "./drone.js?v=202612042208",
+      "./i18n.js": "./i18n.js?v=202612042208",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612042208"
     } }
   </script>
 </head>
@@ -75,6 +75,32 @@
       <p id="startup-message" role="status" hidden></p>
       <button type="button" id="startup-retry" hidden>再読み込み</button>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
+      <form id="startup-avoid" hidden>
+        <h2 id="startup-step-title">散歩の準備</h2>
+        <div data-startup-step="0">
+        <fieldset><legend>操作方法</legend>
+          <label><input type="radio" name="controls" value="pc"> キーボードとマウス</label>
+          <label><input type="radio" name="controls" value="touch"> タッチ操作</label>
+        </fieldset>
+        <fieldset><legend>苦手な生き物</legend>
+          <p>おすすめや野帳で見たくないものを選べます。</p>
+          <div class="env-row avoid-row" id="startup-avoid-groups"></div>
+        </fieldset>
+        <label for="startup-name">名前 <input type="text" id="startup-name" maxlength="16" autocomplete="off"></label>
+        <div id="startup-online-slot"></div>
+        </div>
+        <div data-startup-step="1" hidden>
+          <p>学類ごとのおすすめを試したり、服・帽子・小物を組み合わせたりできます。</p>
+          <div id="startup-outfits" aria-label="着替えの例"></div>
+          <button type="button" id="startup-outfits-motion" hidden>動きを止める</button>
+          <button type="button" id="startup-wardrobe">着替える</button>
+        </div>
+        <div data-startup-step="2" id="startup-settings-slot" hidden></div>
+        <div class="startup-step-actions">
+          <button type="button" id="startup-back" hidden>戻る</button>
+          <button type="submit" id="startup-continue">次へ</button>
+        </div>
+      </form>
     </div>
   </section>
   <div id="start" inert>
@@ -356,14 +382,14 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612042012").catch((error) => {
+    import("./main.js?v=202612042208").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612042012"></script>
+  <script type="module" src="mobile-ui.js?v=202612042208"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612042012"></script>
+  <script type="module" src="licenses.js?v=202612042208"></script>
 </body>
 </html>

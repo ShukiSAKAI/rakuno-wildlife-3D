@@ -180,7 +180,7 @@ export function createTutorial(api) {
     clearInterval(timer); timer = 0;
     for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
     el.hidden = true; i = -1;
-    try { localStorage.setItem(DONE_KEY, "1"); } catch {}
+    if (!api.progressPreview?.()) try { localStorage.setItem(DONE_KEY, "1"); } catch {}
   }
   function next() {
     if (i < 0) return;
@@ -223,7 +223,7 @@ export function createTutorial(api) {
   });
 
   return {
-    get seen() { try { return localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } },
+    get seen() { try { return api.progressPreview?.() || localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } },
     get running() { return i >= 0; },
     start() {
       el.hidden = false;

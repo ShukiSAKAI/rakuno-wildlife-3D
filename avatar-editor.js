@@ -197,6 +197,10 @@ export function createAvatarEditor(api) {
           <canvas></canvas><button type="button" class="wd-zoom" aria-pressed="false">拡大</button>
         </div>
         <div class="wd-side">
+          <label class="wd-base-choice">学類ごとのおすすめ
+            <select class="wd-base">${Object.entries(AVATAR_STYLES).map(([id, style]) =>
+              `<option value="${esc(id)}" ${id === base ? "selected" : ""}>${esc(t(style.name))}</option>`).join("")}</select>
+          </label>
           <div class="wd-tabs" role="tablist">${TABS.map(([t], i) => `<button type="button" role="tab" data-tab="${i}" class="${i === tab ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
           <p class="wd-trying" hidden>${icon("lock")} ${LOCKED_TRY_ON}</p>
           <div class="wd-options"></div>
@@ -209,6 +213,7 @@ export function createAvatarEditor(api) {
         <button type="button" class="wd-reset">学類のおすすめに戻す</button>
       </div>
       <dialog class="wd-confirm wd-preset-dialog" aria-label="コーデ帳">
+        <h3>コーデ帳</h3>
         <form class="wd-preset-form">
           <label>コーデ名 <input name="title" maxlength="24" required></label>
           <button type="submit">試着中のコーデを保存</button>
@@ -229,6 +234,13 @@ export function createAvatarEditor(api) {
         </form>
       </dialog>`;
     el.querySelector(".wd-close").onclick = requestClose;
+    el.querySelector(".wd-base").onchange = (e) => {
+      ({ base, look } = decodeLook(e.target.value));
+      el.querySelector(".wd-head span").textContent = t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) });
+      updateOk();
+      renderOptions(true);
+      updatePreview();
+    };
     el.querySelector(".wd-presets").onclick = openPresets;
     el.querySelector(".wd-zoom").onclick = togglePreview;
     el.querySelectorAll(".wd-tabs button").forEach((b) => (b.onclick = (e) => {
@@ -288,6 +300,7 @@ export function createAvatarEditor(api) {
         load.textContent = preset.title;
         load.onclick = () => {
           ({ base, look } = decodeLook(preset.style));
+          el.querySelector(".wd-base").value = base;
           el.querySelector(".wd-head span").textContent = t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) });
           renderOptions();
           updatePreview();
@@ -374,7 +387,60 @@ export function createAvatarEditor(api) {
     if (el.classList.contains("wd-expanded")) togglePreview();
     else requestClose();
   });
-  return { open, close, get isOpen() { return el.open; } };
+  function showExamples(windowEl, motionButton) {
+    if (windowEl.childElementCount) return;
+    let thumbnailRenderer;
+    try {
+      thumbnailRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+    } catch { windowEl.hidden = true; return; }
+    const stage = new THREE.Scene();
+    stage.add(new THREE.HemisphereLight("#ffffff", "#a89c86", 2.5));
+    const light = new THREE.DirectionalLight("#ffffff", 2);
+    light.position.set(-2, 4, -3);
+    stage.add(light);
+    const view = new THREE.OrthographicCamera(-0.86, 0.86, 1.12, -1.12, 0.1, 12);
+    view.position.set(0, 1.27, -4);
+    view.lookAt(0, 1.02, 0);
+    thumbnailRenderer.setSize(144, 188);
+    const strip = document.createElement("div");
+    strip.className = "startup-outfit-strip";
+    const cards = document.createElement("div");
+    cards.className = "startup-outfit-cards";
+    try {
+      for (const id of ["junkan", "kankyo", "jui", "shoku", "kango"]) {
+        const avatar = makePerson(id);
+        avatar.rotation.y = Math.PI / 10;
+        stage.add(avatar);
+        try {
+          thumbnailRenderer.render(stage, view);
+          const card = document.createElement("figure");
+          const picture = new Image(144, 188);
+          picture.src = thumbnailRenderer.domElement.toDataURL();
+          picture.alt = t(AVATAR_STYLES[id].outfit);
+          const caption = document.createElement("figcaption");
+          caption.textContent = t(AVATAR_STYLES[id].name);
+          card.append(picture, caption);
+          cards.append(card);
+        } finally {
+          stage.remove(avatar);
+          disposeModel(avatar);
+        }
+      }
+    } finally {
+      thumbnailRenderer.dispose();
+      thumbnailRenderer.forceContextLoss();
+    }
+    const repeated = cards.cloneNode(true);
+    repeated.setAttribute("aria-hidden", "true");
+    strip.append(cards, repeated);
+    windowEl.append(strip);
+    motionButton.hidden = false;
+    motionButton.onclick = () => {
+      const paused = windowEl.classList.toggle("paused");
+      motionButton.textContent = paused ? "動きを再開" : "動きを止める";
+    };
+  }
+  return { open, close, showExamples, get isOpen() { return el.open; } };
 }
 
 // バッジの段階 level（track）で、新しく着られるようになるものの名前

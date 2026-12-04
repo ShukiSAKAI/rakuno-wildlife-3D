@@ -30,6 +30,7 @@ import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
 import { initDevMode } from "./devmode.js";
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
 const DEV = await initDevMode();
+let devProgressPreview = false;
 // ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
 const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1 }; } })();
 const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
@@ -1042,6 +1043,13 @@ const savedStyle = (() => { try { return localStorage.getItem("avatarStyle"); } 
 let avatar = makePerson(savedStyle || AVATAR_KEYS[0]);
 scene.add(avatar);
 const avatarPickerEl = document.getElementById("avatar-picker");
+function updateAvatarChoices(base) {
+    for (const button of avatarPickerEl.children) {
+      const selected = button.dataset.style === base;
+      button.classList.toggle("on", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+}
 function setAvatarStyle(id, announce = false) {
   const { base } = decodeLook(id);
   const old = avatar;
@@ -1052,7 +1060,7 @@ function setAvatarStyle(id, announce = false) {
   old.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   scene.add(avatar);
   try { localStorage.setItem("avatarStyle", id); } catch { /* 保存できなくても続ける */ }
-  for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === base);
+  updateAvatarChoices(base);
   if (announce) showToast(`アバター: ${AVATAR_STYLES[base].name}`);
   net.setProfile(myName(), id); // オンラインの相手にも見た目の変更を知らせる
 }
@@ -1065,7 +1073,7 @@ for (const id of AVATAR_KEYS) {
   b.onclick = (e) => { e.stopPropagation(); setAvatarStyle(id); };
   avatarPickerEl.append(b);
 }
-for (const b of avatarPickerEl.children) b.classList.toggle("on", b.dataset.style === avatar.userData.base);
+updateAvatarChoices(avatar.userData.base);
 const cycleAvatar = () => setAvatarStyle(AVATAR_KEYS[(AVATAR_KEYS.indexOf(avatar.userData.base) + 1) % AVATAR_KEYS.length], true);
 let bodyYaw = yawOf(), walkPhase = 0;
 
@@ -1599,7 +1607,7 @@ const photo = createPhoto({ renderer, scene, camera, net: () => net, avatar: () 
   playGesture: (id) => playGesture(id), showToast: (...a) => showToast(...a), withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed() });
 // ---- 早探しゲーム（race.js）。中央館のゲームの係に話しかけると始められる ----
 const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near,
-  addToBook: (name) => { quests.recordRace(name); net.addGroupBook(name); },
+  addToBook: (name) => { quests.recordRace(name); if (!devProgressPreview) net.addGroupBook(name); },
   // 答え合わせ: 見つけた場所のすぐそばへワープする
   warp: (x, z) => {
     if (riding) toggleRide(null, true);
@@ -1649,7 +1657,7 @@ function pickTodayPhoto(list) {
   const obs = pool[(h >>> 0) % pool.length];
   return { obs, reason };
 }
-const todayPick = pickTodayPhoto(allObs);
+let todayPick;
 // 掲示板・今日の一枚からの一時プレビュー移動（動き回れず、ボタンまたは 10秒後に元の場所へ自動で戻る）
 let obsPreview = null;
 let previewBarEl = null;
@@ -1731,7 +1739,7 @@ const quests = createQuests({
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();
     },
-    teamReported: (name) => { try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
+    teamReported: (name) => { if (!devProgressPreview) try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
     groupBook: () => {
       try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook() }; }
       catch { return null; }
@@ -1739,34 +1747,51 @@ const quests = createQuests({
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
     todayPick: () => todayPick,
+    bookOwner: () => myName(),
+    recommendObservation: (o) => !avoidGroups.includes(o.group),
     warpToObs: (o) => warpToObs(o),
     seasonBulletin: () => SEASON_BULLETINS[env.season] || SEASON_BULLETINS.spring,
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
-    questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
+    questsChanged: (list) => { try { net.setQuests(devProgressPreview ? [] : list); } catch { /* まだ net がない */ } },
     teamQuests: () => { try { return net.teamQuests(); } catch { return []; } },
     sendFound: (n, x, z) => { try { net.sendFound(n, x, z); } catch { /* まだ net がない */ } } },
 });
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
-let avoidGroups = (() => { try { return JSON.parse(localStorage.getItem("avoidGroups")) || []; } catch { return []; } })();
-const avoidRow = document.getElementById("avoid-groups");
-for (const [g, label] of AVOID_GROUPS) {
-  const b = document.createElement("button");
-  b.type = "button"; b.innerHTML = label;
-  b.classList.toggle("on", avoidGroups.includes(g));
-  b.onclick = (e) => {
-    e.stopPropagation();
-    avoidGroups = avoidGroups.includes(g) ? avoidGroups.filter((x) => x !== g) : [...avoidGroups, g];
-    b.classList.toggle("on", avoidGroups.includes(g));
-    try { localStorage.setItem("avoidGroups", JSON.stringify(avoidGroups)); } catch { /* 保存できなくても続ける */ }
-    quests.setAvoid(avoidGroups);
-    wildlife.setAvoid(avoidGroups);
-  };
-  avoidRow.append(b);
+let avoidGroups = [];
+try {
+  const saved = JSON.parse(localStorage.getItem("avoidGroups"));
+  if (Array.isArray(saved)) avoidGroups = saved;
+} catch { /* 保存済みの設定が読めない場合は選択なしで始める */ }
+const avoidButtons = [];
+function applyAvoidGroups() {
+  todayPick = pickTodayPhoto(allObs.filter((o) => !avoidGroups.includes(o.group)));
+  for (const button of avoidButtons) {
+    const selected = avoidGroups.includes(button.dataset.group);
+    button.classList.toggle("on", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  quests.setAvoid(avoidGroups);
+  wildlife.setAvoid(avoidGroups);
 }
-quests.setAvoid(avoidGroups);
-wildlife.setAvoid(avoidGroups);
+for (const id of ["avoid-groups", "startup-avoid-groups"]) {
+  const row = document.getElementById(id);
+  for (const [group, label] of AVOID_GROUPS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = label;
+    button.dataset.group = group;
+    button.onclick = () => {
+      avoidGroups = avoidGroups.includes(group) ? avoidGroups.filter((x) => x !== group) : [...avoidGroups, group];
+      try { localStorage.setItem("avoidGroups", JSON.stringify(avoidGroups)); } catch { /* 保存できなくても続ける */ }
+      applyAvoidGroups();
+    };
+    row.append(button);
+    avoidButtons.push(button);
+  }
+}
+applyAvoidGroups();
 // アライグマ（外来種）を出すか
 {
   const chk = document.getElementById("wild-raccoon");
@@ -1806,6 +1831,8 @@ resetBtn.onclick = (e) => {
 };
 // E キー・話しかけるボタン: そばに NPC や掲示板・解説看板があれば開く。いなければ動物に乗る／降りる
 const campusSpots = createCampusSpots({
+  recommendObservation: (o) => !avoidGroups.includes(o.group),
+  progressPreview: () => devProgressPreview,
   scene,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
   waterPolys: osm.water.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat))).filter((pts) => pts.some(([x, z]) => inCampus(x, z))),
@@ -1864,6 +1891,7 @@ const net = createNet({
   onInvite: (id, name) => social.showInvite(id, name),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
+  onMeetings: renderOnlineList,
   onGroupBook: () => quests.refreshGroupBook(),
   onTeam: (m, from) => { if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
@@ -1876,12 +1904,15 @@ const net = createNet({
 });
 const savedOnline = (() => { try { return JSON.parse(localStorage.getItem("online")) || {}; } catch { return {}; } })();
 nameInput.value = savedOnline.name || "";
+const startupName = document.getElementById("startup-name");
+startupName.value = nameInput.value;
 onlineChk.checked = !!savedOnline.on && !!RELAY_URL;
 onlineChk.disabled = !RELAY_URL;
 const myName = () => nameInput.value.trim().slice(0, 16) || "ゲスト";
 function saveOnline() { try { localStorage.setItem("online", JSON.stringify({ name: nameInput.value.trim().slice(0, 16), on: onlineChk.checked })); } catch { /* 保存できなくても続ける */ } }
 onlineChk.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userData.style); net.setEnabled(onlineChk.checked); };
-nameInput.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userData.style); };
+nameInput.onchange = () => { startupName.value = nameInput.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
+startupName.oninput = () => { nameInput.value = startupName.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
 net.setProfile(myName(), avatar.userData.style);
 net.setEnabled(onlineChk.checked);
 net.setQuests(quests.activeList()); // クエストを作ったときは、まだ net がなかったので、受けているクエストを送り直す
@@ -2268,6 +2299,7 @@ bmGpsBtn?.addEventListener("click", (e) => {
 
 // ---- 生き物クイズ（問野 コトハに話しかけて始める） ----
 const quiz = createQuiz({
+  progressPreview: () => devProgressPreview,
   obs: allObs,
   groups: GROUPS,
   whereIs,
@@ -2422,7 +2454,12 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
   if (e.code === "KeyO" && !e.repeat) toggleOnlineList();
   if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
-  if (e.code === "Escape" && !gestureEl.hidden) toggleGestures(false);
+  if (e.code === "Escape" && !gestureEl.hidden) { toggleGestures(false); return; }
+  if (e.code === "Escape" && startEl.classList.contains("hidden") && !controls.isLocked) {
+    touchPlaying = false;
+    pause();
+    return;
+  }
   keys[e.code] = true;
   // スペースキー: 飛んでいるとき・マウスが固定されていないときは、すぐジャンプ（上昇）。歩いているときは、長押しでクイックコマンド
   if (e.code === "Space") { if (TOUCH || flying() || !controls.isLocked) jump(); else if (!e.repeat) quick.press(); }
@@ -3721,7 +3758,8 @@ if (DEV) {
       <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
       <optgroup label="キャンパスの建物">${devBlds.map((b) => `<option value="bld:${b.i}">${escapeHtml(b.label)}</option>`).join("")}</optgroup>
     </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
-    <div class="dev-row"><button type="button" id="dev-gifts">おみやげを全部もらう</button>
+    <div class="dev-row"><button type="button" id="dev-progress" aria-pressed="false">全達成プレビュー</button>
+      <button type="button" id="dev-gifts">おみやげを全部もらう</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
       <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button>
       <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>`;
@@ -3820,9 +3858,19 @@ if (DEV) {
     const c = quests.devGiftAll();
     showToast(`おみやげを ${c}個もらいました（野帳の「ランクとバッジ」で見られます）`, 3000);
   };
+  box.querySelector("#dev-progress").onclick = (e) => {
+    e.stopPropagation();
+    devProgressPreview = !devProgressPreview;
+    quests.setDevProgressPreview(devProgressPreview);
+    campusSpots.setDevProgressPreview(devProgressPreview);
+    e.currentTarget.setAttribute("aria-pressed", String(devProgressPreview));
+    e.currentTarget.textContent = devProgressPreview ? "全達成プレビューを解除" : "全達成プレビュー";
+    showToast(devProgressPreview ? "全達成プレビュー中（この回だけ）" : "通常の進み具合に戻しました");
+  };
 }
 document.getElementById("wardrobe-btn").onclick = (e) => { e.stopPropagation(); wardrobe.open(); };
 const tutorial = createTutorial({
+  progressPreview: () => devProgressPreview,
   touch: TOUCH,
   pos: () => [player.x, player.z],
   yaw: () => yawOf(),
@@ -3843,14 +3891,64 @@ tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(); };
 const loadingEl = document.getElementById("loading");
 const startupEl = document.getElementById("startup");
 const startupNext = document.getElementById("startup-next");
-startupNext.onclick = () => {
+const startupAvoid = document.getElementById("startup-avoid");
+const onlineRow = onlineChk.closest(".online-row");
+const settings = document.querySelector(".set-tabs").closest("details");
+const onlineHome = onlineRow.parentElement;
+const settingsHome = settings.parentElement;
+const onlineAnchor = onlineRow.nextSibling;
+const settingsAnchor = settings.nextSibling;
+const startupBack = document.getElementById("startup-back");
+const startupContinue = document.getElementById("startup-continue");
+let startupStep = 0;
+let settingsWasOpen = false;
+function showStartupStep(step) {
+  if (step === 1) wardrobe.showExamples(document.getElementById("startup-outfits"), document.getElementById("startup-outfits-motion"));
+  startupStep = step;
+  for (const panel of startupAvoid.querySelectorAll("[data-startup-step]")) panel.hidden = Number(panel.dataset.startupStep) !== step;
+  const title = document.getElementById("startup-step-title");
+  title.textContent = ["散歩の準備", "着替え", "ゲーム設定"][step];
+  title.tabIndex = -1;
+  startupBack.hidden = step === 0;
+  startupContinue.textContent = step === 2 ? "散歩をはじめる" : "次へ";
+  startupEl.scrollTop = 0;
+  title.focus();
+}
+function openStartupSetup(step = 0) {
+  for (const child of startupAvoid.parentElement.children) child.hidden = child !== startupAvoid;
+  settingsWasOpen = settings.open;
+  document.getElementById("startup-settings-slot").append(settings);
+  document.getElementById("startup-online-slot").append(onlineRow);
+  settings.open = true;
+  showStartupStep(step);
+}
+startupAvoid.elements.controls.value = TOUCH ? "touch" : "pc";
+document.getElementById("startup-wardrobe").onclick = () => wardrobe.open();
+startupNext.onclick = () => openStartupSetup();
+startupBack.onclick = () => showStartupStep(startupStep - 1);
+startupAvoid.onsubmit = (event) => {
+  event.preventDefault();
+  const mode = startupAvoid.elements.controls.value;
+  if (startupStep === 0 && (mode === "touch") !== TOUCH) {
+    try { sessionStorage.setItem("resumeAfterControlChoice", mode); } catch { /* 再読み込み後に再確認する */ }
+    setInputMode(mode);
+    return;
+  }
+  if (startupStep < 2) { showStartupStep(startupStep + 1); return; }
+  finishStartup();
+};
+function finishStartup() {
+  settingsHome.insertBefore(settings, settingsAnchor);
+  onlineHome.insertBefore(onlineRow, onlineAnchor);
+  settings.open = settingsWasOpen;
   startupEl.hidden = true;
   startEl.inert = false;
   playBtn.disabled = tutorialAgain.disabled = false;
   const fullscreenStart = document.getElementById("fs-start");
   if (fullscreenStart) fullscreenStart.disabled = false;
-  playBtn.focus({ preventScroll: true });
-};
+  startEl.classList.add("hidden");
+  playBtn.click();
+}
 
 let startupFrame = 0, startupSince = 0, stableFrames = 0;
 let reducedStartupResolution = false;
@@ -3874,6 +3972,11 @@ function checkStartupFrame() {
   }
   updateObservationCount();
   startupProgress.value = startupProgress.max;
+  try {
+    const resume = sessionStorage.getItem("resumeAfterControlChoice");
+    sessionStorage.removeItem("resumeAfterControlChoice");
+    if (resume === (TOUCH ? "touch" : "pc")) { openStartupSetup(1); return; }
+  } catch { /* 通常の開始画面を使う */ }
   startupNext.hidden = false;
 }
 

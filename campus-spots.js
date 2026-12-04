@@ -17,14 +17,14 @@ export const SEASON_BULLETINS = {
   },
   summer: {
     title: "夏の森・草原だより",
-    lead: "牧草地や林がいちばん緑濃くなる時期。昆虫やチョウ、水辺の生き物の観察記録が大きく増えます。",
+    lead: "牧草地や林がいちばん緑濃くなる時期。池のまわりと牧草地で、どんな観察記録があるか見比べてみよう。",
     tip: "季節のお題：池のまわりや牧草地のそばで、夏（6〜8月）に記録された生き物を探してみよう。",
     months: [6, 7, 8],
   },
   autumn: {
     title: "秋の紅葉・渡り鳥だより",
-    lead: "木の実やきのこが目立ちはじめ、冬に向けて移動する渡り鳥がキャンパスに立ち寄る季節です。",
-    tip: "季節のお題：林の中で、秋（9〜11月）に記録されたきのこや鳥を探してみよう。",
+    lead: "木の実が目立ちはじめ、冬に向けて移動する渡り鳥がキャンパスに立ち寄る季節です。",
+    tip: "季節のお題：林の中で、秋（9〜11月）に記録された生き物を探してみよう。",
     months: [9, 10, 11],
   },
   winter: {
@@ -191,11 +191,12 @@ export function createCampusSpots(ctx) {
   }
 
   function renderSpotContent(spot) {
+    const recommended = ctx.obs.filter((o) => ctx.recommendObservation?.(o) !== false);
     let inner = "";
     let pickList = [];
     if (spot.id === "board-hall") {
       // 今週の新着記録（なければ最新の登録記録5件）
-      const recent = ctx.obs.filter((o) => o.photo && o.added).sort((a, b) => (b.added > a.added ? 1 : -1)).slice(0, 5);
+      const recent = recommended.filter((o) => o.photo && o.added).sort((a, b) => (b.added > a.added ? 1 : -1)).slice(0, 5);
       pickList = recent;
       inner = `<p>iNaturalist「酪農学園大学の生き物マップ」に最近登録された観察記録です。押すとその記録の場所へワープして見られます。</p>
         <ul class="sp-list">${recent.map((o, i) => `<li><button type="button" class="sp-rec" data-i="${i}">
@@ -205,7 +206,7 @@ export function createCampusSpots(ctx) {
     } else if (spot.id === "board-kurosawa") {
       const s = ctx.seasonNow?.() || "spring";
       const b = SEASON_BULLETINS[s] || SEASON_BULLETINS.spring;
-      const seasonal = ctx.obs.filter((o) => o.photo && b.months.includes(Number(o.date?.slice(5, 7)))).slice(0, 4);
+      const seasonal = recommended.filter((o) => o.photo && b.months.includes(Number(o.date?.slice(5, 7)))).slice(0, 4);
       pickList = seasonal;
       inner = `<div class="sp-season"><h4>${icon("leaf")} ${esc(b.title)}</h4><p>${esc(b.lead)}</p><p class="sp-tip">${icon("star")} ${esc(b.tip)}</p></div>
         <h4>この季節の代表的な記録</h4>
@@ -224,10 +225,11 @@ export function createCampusSpots(ctx) {
         <div class="sp-riddle-box">
           <h4>${icon("search")} キャンパスのなぞ解き散歩（全4問）</h4>
           <p>手がかりを読んで、キャンパスの名所を順番に巡るミニゲームです。</p>
+          ${rState.step >= RIDDLES.length ? "<p>全問クリア</p>" : ""}
           <button type="button" class="sp-riddle-start">${icon("play")} ${rState.active ? "なぞ解き散歩をやり直す" : "なぞ解き散歩をはじめる"}</button>
         </div>`;
     } else if (spot.id === "board-info2") {
-      const pastureObs = ctx.obs.filter((o) => o.photo && o.name).slice(0, 3);
+      const pastureObs = recommended.filter((o) => o.photo && o.name).slice(0, 3);
       pickList = pastureObs;
       inner = `<div class="sp-manner">${icon("info")} <b>実際のキャンパスでの観察マナー</b>
           <ul>
@@ -277,7 +279,8 @@ export function createCampusSpots(ctx) {
     } catch { /* 無視 */ }
     return { active: false, step: 0 };
   })();
-  const saveRiddle = () => { try { localStorage.setItem(RIDDLE_KEY, JSON.stringify(riddle)); } catch { /* 無視 */ } };
+  let riddleBeforePreview = null;
+  const saveRiddle = () => { if (!riddleBeforePreview) try { localStorage.setItem(RIDDLE_KEY, JSON.stringify(riddle)); } catch { /* 無視 */ } };
   const riddleState = () => riddle;
 
   const riddleHud = document.createElement("div");
@@ -315,6 +318,16 @@ export function createCampusSpots(ctx) {
   }
 
   return {
+    setDevProgressPreview(enabled) {
+      if (enabled && !riddleBeforePreview) {
+        riddleBeforePreview = riddle;
+        riddle = { active: false, step: RIDDLES.length };
+      } else if (!enabled && riddleBeforePreview) {
+        riddle = riddleBeforePreview;
+        riddleBeforePreview = null;
+      }
+      renderRiddleHud();
+    },
     nearby(px, pz) {
       let best = null, bd = READ_DIST;
       for (const s of spots) {

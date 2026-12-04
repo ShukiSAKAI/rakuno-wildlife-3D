@@ -1723,15 +1723,170 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 #bigmap .bm-legend i.sign { border-radius: 2px; background: var(--cover); }
 
 /* 野帳の表紙 */
-.fb-cover { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 6px; background: var(--cover); color: white; }
+.fb-cover { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px 27px; border-radius: 6px; background: var(--cover); color: white; box-shadow: inset 8px 0 0 rgb(0 0 0 / .18), var(--win-shadow); }
 .fb-cover-paper { background: var(--paper); color: var(--ink); border: 1px solid currentColor; }
 .fb-cover-brown { background: #594637; }
 .fb-cover h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
-.fb-cover figure { margin: 0; text-align: center; max-width: 90px; }
-.fb-cover img { width: 72px; height: 56px; object-fit: cover; border-radius: 6px; }
-.fb-cover figcaption { font-size: 11px; overflow-wrap: anywhere; }
+.fb-cover figure { margin: 0; min-width: 0; }
+.fb-cover img { display: block; width: 100%; height: clamp(170px, 49dvh, 365px); object-fit: cover; border-radius: 6px; background: var(--paper); }
+.fb-cover figcaption { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; overflow-wrap: anywhere; }
 .fb-cover-editor { margin-block: 6px 12px; }
 .fb-cover-editor form { display: grid; gap: 8px; margin-top: 8px; }
 .fb-cover-editor label { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; }
 .fb-cover-editor :is(input, select) { min-width: 0; font: inherit; padding: 6px; }
 .fb-cover-editor [role="status"]:empty { display: none; }
+
+/* 集合場所の出欠 */
+.ol-meetings > div { padding-block: 8px; border-bottom: 1px solid #b8c5b7; }
+.ol-meetings p { margin: 0 0 4px; }
+.ol-meetings button { margin: 0 4px 4px 0; }
+.ol-meetings button[aria-pressed="true"] { background: var(--pasture); color: white; }
+
+/* 野帳の表紙を背表紙からめくる */
+.fb-page { position: relative; }
+.fb-cover { min-height: 140px; transform-origin: left center; }
+.fb-open-cover { display: block; margin-top: 10px; }
+.fb-cover-turning { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; box-sizing: border-box; pointer-events: none; }
+
+.fb-cover-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: auto; }
+.fb-cover-actions button { min-height: 44px; }
+.fb-cover figcaption small { font-size: 11px; }
+#fieldbook:has(.fb-page-cover) { width: min(350px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); }
+@media (max-width: 520px) {
+  .fb-cover { padding: 14px 12px 12px 19px; }
+}
+.fb-cover-photo { display: block; width: 100%; padding: 0; border: 0; background: transparent; text-align: inherit; }
+.fb-cover-turning { max-width: 310px; left: 50%; translate: -50% 0; }
+#startup-avoid:not([hidden]) { display: grid; gap: 12px; }
+#startup-avoid h2, #startup-avoid p { margin: 0; }
+#startup-avoid-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+#startup-avoid-groups button[aria-pressed="true"] { background: var(--pasture); color: white; }
+/* 散歩前の選択とコーデ帳 */
+#startup-avoid { width: 100%; padding: 20px; background: var(--paper); color: var(--ink); border-radius: 10px; text-align: left; }
+#startup-avoid fieldset { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 10px 0; border: 0; border-bottom: 1px solid #cad3c8; }
+#startup-avoid legend { font-weight: 700; }
+#startup-avoid fieldset label { padding: 6px 0; }
+#startup-avoid p { font-size: 14px; }
+#startup-avoid #startup-avoid-groups { justify-content: flex-start; }
+#startup-avoid button, #wardrobe .wd-preset-dialog button { font: inherit; cursor: pointer; color: var(--cover); background: var(--paper); border: 1px solid #aab9ab; border-radius: 6px; padding: 8px 12px; }
+#startup-avoid button[type="submit"], #wardrobe .wd-preset-form button { background: var(--cover); color: white; font-weight: 700; }
+#startup-avoid button[type="submit"], #startup-wardrobe { min-height: 44px; }
+#startup-avoid #startup-avoid-groups button[aria-pressed="true"] { color: white; background: var(--pasture); }
+#wardrobe .wd-preset-dialog { max-height: 80dvh; overflow-y: auto; }
+#wardrobe .wd-preset-form { display: grid; gap: 8px; margin-block: 12px; }
+#wardrobe .wd-preset-form label { display: grid; gap: 4px; }
+#wardrobe .wd-preset-form input { min-width: 0; padding: 8px; border: 1px solid #aab9ab; border-radius: 6px; font: inherit; }
+#wardrobe .wd-preset-list { display: grid; gap: 6px; list-style: none; padding: 0; }
+#wardrobe .wd-preset-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+#wardrobe .wd-preset-list button:first-child { text-align: left; overflow-wrap: anywhere; }
+#wardrobe .wd-preset-list button:last-child { border-color: transparent; }
+#wardrobe .wd-preset-status:empty { display: none; }
+
+/* 野帳の表紙 */
+#fieldbook:has(.fb-page-cover) { background: transparent; box-shadow: none; padding: 0; border-radius: 6px; }
+#fieldbook .fb-page-cover { padding: 0; }
+.fb-cover { position: relative; --cover-gold: #e8cd84; }
+.fb-cover-paper { --cover-gold: #74521c; }
+.fb-cover h3 { padding-inline-end: 28px; font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; font-size: clamp(19px, 5vw, 24px); letter-spacing: .07em; }
+.fb-cover :is(h3, figcaption, .fb-cover-editor summary, .fb-open-cover, .fb-cover-species) { color: var(--cover-gold); }
+#fieldbook .fb-cover .fb-close { position: absolute; right: 8px; top: 8px; color: var(--cover-gold); min-width: 36px; min-height: 36px; }
+.fb-cover figcaption { display: grid; gap: 4px; line-height: 1.35; }
+.fb-cover-actions { justify-content: flex-start; }
+.fb-cover-actions button, .fb-cover .fb-cover-species { margin: 0; min-height: 32px; padding: 0; font: inherit; background: transparent; border: 0; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.fb-cover-editor { margin: 0; font-size: 12px; }
+.fb-cover-editor summary { cursor: pointer; }
+.fb-sections .fb-sec-cover { --c: #36503c; color: #fff; }
+
+#fieldbook:has(.fb-page-cover) { scrollbar-width: none; }
+#fieldbook:has(.fb-page-cover)::-webkit-scrollbar { display: none; }
+.fb-cover-editor label.fb-cover-check { display: flex; align-items: center; gap: 6px; }
+#startup-avatar-picker button.on { background: var(--pasture); color: white; }
+#startup-name { width: 100%; padding: 7px; border-radius: 6px; border: 1px solid #aab9ab; font: inherit; }
+
+.fb-cover img { height: auto; aspect-ratio: 16 / 10; }
+.fb-cover figcaption i { font-family: "Times New Roman", Times, serif; font-size: 17px; }
+.fb-cover-actions button { color: var(--cover-gold); }
+.fb-cover-paper { background: repeating-linear-gradient(4deg, transparent 0 18px, #76695044 19px 21px, transparent 22px 33px), #f3ead6; }
+.fb-cover-cow { --cover-gold: #f5d38a; background: radial-gradient(ellipse at 0 40%, #181c19 18%, transparent 18.5%), radial-gradient(ellipse at 103% 83%, #171b18 18%, transparent 18.5%), linear-gradient(#202620 0 20%, #f5f1e6 20% 78%, #202620 78%); }
+.fb-cover-cow figure { background: #202620; border-radius: 6px; padding: 6px; }
+.fb-cover-dialog, #fieldbook .fb-cover-editor { width: min(340px, calc(100vw - 24px)); max-height: 85dvh; overflow: auto; margin: auto; padding: 14px; border: 0; border-radius: 10px; color: var(--ink); background: var(--paper); box-shadow: var(--win-shadow); }
+.fb-cover-editor::backdrop { background: rgb(15 28 19 / .22); }
+.fb-cover-editor header { display: flex; align-items: center; justify-content: space-between; }
+.fb-cover-editor button { font: inherit; cursor: pointer; }
+.fb-settings-close { border: 0; background: transparent; font-size: 22px !important; min-width: 36px; }
+.fb-cover-groups { display: flex; flex-wrap: wrap; gap: 5px; }
+.fb-cover-groups button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #4c64564a; background: #4c64561f; color: var(--cover); }
+.fb-cover-groups button[aria-pressed="true"] { background: var(--cover); color: white; }
+@media (min-width: 1040px) {
+  #fieldbook .fb-cover-editor { margin: auto auto auto calc(50% + 185px); }
+}
+@media (max-width: 600px) {
+  #fieldbook .fb-cover-editor { margin: auto auto 8px; max-height: 52dvh; }
+  #fieldbook:has(.fb-cover-editor[open]) { top: 8px; transform: translateX(-50%); }
+}
+
+.fb-cover { min-height: min(560px, calc(100dvh - 16px)); }
+.fb-cover-photo { overflow: hidden; border-radius: 6px; }
+.fb-cover-photo img { object-position: var(--photo-anchor, center); transform: scale(var(--photo-zoom, 1)); transform-origin: var(--photo-anchor, center); }
+.fb-cover-zoom { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fb-cover-zoom input { flex: 1; min-width: 0; padding: 0; }
+.fb-cover-zoom output { min-width: 4ch; text-align: end; }
+
+.fb-cover figure figcaption { margin: 0 0 10px; text-align: center; }
+.fb-cover-photo { touch-action: none; cursor: grab; }
+.fb-cover-photo:active { cursor: grabbing; }
+.fb-cover-photo img { pointer-events: none; user-select: none; }
+.fb-cover-info { position: relative; margin-left: auto; }
+.fb-cover-info summary { display: grid; place-items: center; list-style: none; width: 36px; height: 36px; cursor: pointer; border: 1px solid currentColor; border-radius: 50%; color: var(--cover-gold); }
+.fb-cover-info summary::-webkit-details-marker { display: none; }
+.fb-cover-info p { position: absolute; z-index: 2; right: 0; bottom: 100%; width: min(245px, 68vw); margin: 0 0 6px; padding: 10px; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: var(--win-shadow); overflow-wrap: anywhere; }
+.fb-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 表紙の学名と右下の操作メニュー */
+.fb-cover { padding-inline: 22px; }
+.fb-cover figure figcaption { display: block; margin-bottom: 14px; }
+.fb-cover figcaption i { display: block; font-size: clamp(24px, 7vw, 30px); line-height: 1.12; overflow-wrap: anywhere; text-wrap: balance; }
+.fb-cover-info-panel { position: absolute; z-index: 2; right: 0; bottom: calc(100% + 6px); width: min(245px, 68vw); padding: 10px; border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: var(--win-shadow); overflow-wrap: anywhere; }
+.fb-cover-info .fb-cover-info-panel p { position: static; width: auto; margin: 0 0 8px; padding: 0; background: none; box-shadow: none; }
+.fb-cover-info .fb-cover-info-panel button { display: block; width: 100%; text-align: left; padding: 4px 6px; min-height: 36px; color: var(--cover); }
+
+/* 散歩を始めるまでの設定 */
+.startup-content:has(#startup-avoid:not([hidden])) { width: min(100%, 520px); }
+#startup [data-startup-step]:not([hidden]) { display: grid; gap: 12px; }
+#startup-settings-slot > details > summary, #startup-online-slot #online-name { display: none; }
+#startup-settings-slot .set-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
+#startup-settings-slot .set-tabs .on { background: var(--cover); color: white; }
+.startup-step-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#startup-continue { flex: 1; }
+.wd-base-choice { display: grid; gap: 4px; margin-bottom: 8px; font-size: 13px; }
+.wd-base-choice select { width: 100%; min-width: 0; padding: 7px; border: 1px solid #aab9ab; border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
+
+/* 野帳の紙面 */
+#fieldbook :is(.fb-page:not(.fb-page-cover), .fb-species) {
+  background-color: #f7f6eb;
+  background-image: linear-gradient(#64857729 1px, transparent 1px), linear-gradient(90deg, #64857729 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* 着替えの見本 */
+#startup-outfits { overflow: hidden; border: 1px solid #adbcad; border-radius: 6px; background: #e8eee3; }
+.startup-outfit-strip, .startup-outfit-cards { display: flex; width: max-content; }
+.startup-outfit-strip { animation: startup-outfit-scroll 22s linear infinite; }
+.startup-outfit-cards { gap: 8px; padding: 8px 8px 8px 0; }
+.startup-outfit-cards figure { width: 106px; margin: 0; padding: 5px; text-align: center; background: var(--paper); border-radius: 4px; }
+.startup-outfit-cards img { display: block; width: 100%; height: 115px; object-fit: contain; }
+.startup-outfit-cards figcaption { font-size: 11px; }
+#startup-outfits.paused .startup-outfit-strip, #startup-outfits:hover .startup-outfit-strip { animation-play-state: paused; }
+#startup-avoid #startup-outfits-motion { justify-self: end; border: 0; padding: 2px 4px; font-size: 12px; text-decoration: underline; }
+@keyframes startup-outfit-scroll { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  #startup-outfits { overflow-x: auto; }
+  .startup-outfit-strip { animation: none; }
+  .startup-outfit-cards[aria-hidden], #startup-avoid #startup-outfits-motion { display: none; }
+}
+
+/* 現在の季節・時間帯・天気の選択 */
+.env-row .env-tabs .env-tab.has, #startup-avoid .env-tabs .env-tab.has, #startup-avoid .env-row button.on {
+  background: var(--pasture); color: white; border-color: var(--pasture);
+}
+.env-row .env-tabs .env-tab.has::after { background: currentColor; }

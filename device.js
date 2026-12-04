@@ -9,5 +9,8 @@ export const TOUCH = q.has("touch") ? true : q.has("pc") ? false : saved === "to
 // スタート画面の「操作の方法」で選んだときに保存して、読み直す
 export function setInputMode(mode) {
   try { localStorage.setItem("inputMode", mode); } catch { /* 保存できなくてもよい */ }
-  location.reload();
+  const url = new URL(location.href);
+  url.searchParams.delete(mode === "touch" ? "pc" : "touch");
+  url.searchParams.set(mode, "1");
+  location.replace(url);
 }

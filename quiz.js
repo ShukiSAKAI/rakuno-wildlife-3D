@@ -65,6 +65,10 @@ export function createQuiz(ctx) {
   let isRetryWrong = false;
 
   function loadStats() {
+    if (ctx.progressPreview?.()) {
+      const bestTotal = Math.max(...COUNTS);
+      return { played: 1, totalQ: bestTotal, totalCorrect: bestTotal, bestScore: bestTotal, bestTotal };
+    }
     try {
       const s = JSON.parse(localStorage.getItem(STATS_KEY) || "null");
       if (s && typeof s === "object") return { played: s.played || 0, totalQ: s.totalQ || 0, totalCorrect: s.totalCorrect || 0, bestScore: s.bestScore || 0, bestTotal: s.bestTotal || 0 };
@@ -72,6 +76,7 @@ export function createQuiz(ctx) {
     return { played: 0, totalQ: 0, totalCorrect: 0, bestScore: 0, bestTotal: 0 };
   }
   function saveStats(s) {
+    if (ctx.progressPreview?.()) return;
     try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch { /* 保存できなくても続ける */ }
   }
   function recordResult(sc, tot, retry) {
