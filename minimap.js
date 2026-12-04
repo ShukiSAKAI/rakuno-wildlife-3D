@@ -2,7 +2,7 @@
 // main.js から分けたもの。あとで作られるもの（クエスト・オンライン・目印）は関数で受け取る
 import { t } from "./i18n.js";
 export function createMinimap(ctx) {
-  const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins, walkTarget, walkPath } = ctx;
+  const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins, signs, walkTarget, walkPath } = ctx;
   const [gx0, gz0, gx1, gz1] = ctx.bounds;
   const mg = mini.getContext("2d");
   const MINI_RANGE = 250; // ミニマップに映す半径 (m)
@@ -42,6 +42,14 @@ export function createMinimap(ctx) {
       mg.strokeStyle = "#7743ba"; mg.lineWidth = 2.5; mg.stroke();
     }
     mg.restore();
+    // 掲示板・解説看板。範囲外の看板は縁に集めず、近くに来たときだけ表示する。
+    for (const s of signs()) {
+      const a = 100 + (s.x - x) / MINI_RANGE * 100, b = 100 + (s.z - z) / MINI_RANGE * 100;
+      if (Math.hypot(a - 100, b - 100) > 91) continue;
+      mg.fillStyle = "#23392a"; mg.strokeStyle = "#fff"; mg.lineWidth = 1.5;
+      mg.beginPath(); mg.roundRect(a - 5.5, b - 5.5, 11, 11, 2); mg.fill(); mg.stroke();
+      mg.fillStyle = "#fff"; mg.fillRect(a - 2.5, b - 1.5, 5, 1); mg.fillRect(a - 2.5, b + 1, 5, 1);
+    }
     // クエストで探している生き物のあたり（黄色い円）と NPC
     for (const t of quests().targets()) {
       const a = 100 + ((t.x - x) / MINI_RANGE) * 100, b = 100 + ((t.z - z) / MINI_RANGE) * 100;

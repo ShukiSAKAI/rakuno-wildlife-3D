@@ -902,6 +902,7 @@ const allObs = markers.all, hiddenCount = markers.hiddenCount, rebuildMarkers = 
 const minimap = createMinimap({
   canvas: document.getElementById("minimap"), drawMapCanvas, campusPolys, GROUPS, bounds: [gx0, gz0, gx1, gz1],
   visible: () => markers.visible, quests: () => quests, net: () => net, pins: () => allPins(),
+  signs: () => mapSigns,
   walkTarget: () => walkStop(),
   walkPath: () => currentWalkCourse()?.path,
 });
@@ -1821,6 +1822,7 @@ const campusSpots = createCampusSpots({
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
 });
+const mapSigns = campusSpots.list();
 const drone = createDrone({
   scene, camera, head,
   central: buildingFootprints.find((f) => f.name === "中央館" && f.campus),
@@ -1901,6 +1903,7 @@ const bigmap = createBigMap({
     return [[Math.min(...ll.map((p) => p[0])), Math.min(...ll.map((p) => p[1]))], [Math.max(...ll.map((p) => p[0])), Math.max(...ll.map((p) => p[1]))]];
   })(),
   buildings: osm.buildings.filter((b) => b.name && !b.part && b.pts.length >= 4),
+  signs: mapSigns,
   state: () => ({
     player: { x: player.x, z: player.z, yaw: yawOf() },
     npcs: quests.npcPositions(),

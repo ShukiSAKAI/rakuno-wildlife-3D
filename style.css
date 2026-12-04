@@ -1718,3 +1718,6 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 @media (max-width: 520px) {
   #fieldbook .fb-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* 全体図の看板・掲示板の凡例 */
+#bigmap .bm-legend i.sign { border-radius: 2px; background: var(--cover); }

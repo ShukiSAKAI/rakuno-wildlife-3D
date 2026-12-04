@@ -1,6 +1,6 @@
 // 全体図（N キー / ミニマップを押す）を、MapLibre GL JS（地図を表示する部品）で描く。
 // 背景は OpenStreetMap と地理院タイル（rakuno-ikimono-map と同じ4種類）。生き物の記録は場所だけ（分類の色の点。種名は出さない）。
-// 建物の名前・自分・クエストの人・オンラインの人・目印・ヒントの円・野帳から選んだ種の記録を重ねる。
+// 建物と看板・自分・クエストの人・オンラインの人・目印・ヒントの円・野帳から選んだ種の記録を重ねる。
 // MapLibre は重いので、全体図を初めて開いたときに読み込む。
 import { getLanguage, placeName, t } from "./i18n.js";
 const ML_VER = "5.24.1";
@@ -89,6 +89,7 @@ function badgeImage(fill, ch) {
 // opts: {
 //   container, toLonLat(x, z) → [lon, lat], fromLonLat(lon, lat) → [x, z], mPerDegX, mPerDegY,
 //   bounds: [[西, 南], [東, 北]]（全体を表示する範囲）, buildings: [{ name, pts: [[lon, lat], ...] }],
+//   signs: [{ x, z, short, title }]（掲示板・解説看板）,
 //   state() → { player: { x, z, yaw }, npcs: [[x, z, "!"|"?"|""]], peers: [{ x, z, name }],
 //                pins: [{ x, z, color, label }], targets: [{ x, z, r }], species: { name, recs: [{ x, z }] } | null,
 //                obs: [{ x, z, color }]（生き物の記録の場所。絞り込みが変わったときだけ別の配列にする） },
@@ -137,6 +138,7 @@ export function createBigMap(opts) {
     map.addImage("npc-diamond", diamondImage("#b8740a"), { pixelRatio: 2 });
     map.addImage("npc-game-badge", badgeImage("#2c6fa8", "★"), { pixelRatio: 2 });
     map.addImage("npc-quiz-badge", badgeImage("#6b4fa3", "Q"), { pixelRatio: 2 });
+    map.addImage("sign-badge", badgeImage("#23392a", "掲"), { pixelRatio: 2 });
 
     // 建物（名前のあるもの）: 薄く塗り、拡大すると名前を出す。押すと名前を出す
     map.addSource("buildings", {
@@ -150,26 +152,27 @@ export function createBigMap(opts) {
       layout: { "text-field": ["get", "display"], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 16, 11, 19, 14], "text-max-width": 7, "text-padding": 2 },
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
-    // NPC（茶色の点）を押すと名前を出す。話しかけたことのない人は「まだ話していない人」
-    const npcAt = (p) => map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["npc-quiz", "npc-game", "npcs", "npc-report"] })[0];
+    // 看板と人が近くにいるときは、タップした場所に近い目印の名前を出す。
+    const markerAt = (p) => {
+      const hits = map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["sign-mark", "npc-quiz", "npc-game", "npcs", "npc-report"] });
+      const distance = (f) => map.project(f.geometry.coordinates).dist(p);
+      return hits.sort((a, b) => distance(a) - distance(b))[0];
+    };
     map.on("click", (e) => {
       if (pickCb || performance.now() - pickedAt < 400) return;
-      const f = npcAt(e.point);
-      if (!f) return;
-      const name = f.properties.name;
+      const marker = markerAt(e.point);
+      const building = marker ? null : map.queryRenderedFeatures(e.point, { layers: ["bld-fill"] })[0];
+      if (!marker && !building) return;
+      const name = marker ? marker.properties.title || marker.properties.name || t("まだ話していない人")
+        : placeName(building.properties.name, "キャンパスの建物");
       placePopup?.remove();
-      placePopup = new ml.Popup({ offset: 10, closeButton: false, className: "bm-popup" }).setLngLat(f.geometry.coordinates)
-        .setHTML(escapeHtml(name || t("まだ話していない人"))).addTo(map);
+      placePopup = new ml.Popup({ offset: marker ? 10 : 6, closeButton: false, className: "bm-popup" })
+        .setLngLat(marker ? marker.geometry.coordinates : e.lngLat).setHTML(escapeHtml(name)).addTo(map);
     });
-    map.on("mouseenter", "npcs", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "npcs", () => { map.getCanvas().style.cursor = ""; });
-    map.on("click", "bld-fill", (e) => {
-      if (pickCb || performance.now() - pickedAt < 400) return; // 場所を選んでいるときは、名前の吹き出しを出さない
-      if (npcAt(e.point)) return; // NPC を押したときは、NPC の名前を出す
-      const f = e.features[0];
-      placePopup?.remove();
-      placePopup = new ml.Popup({ offset: 6, closeButton: false, className: "bm-popup" }).setLngLat(e.lngLat).setHTML(escapeHtml(placeName(f.properties.name, "キャンパスの建物"))).addTo(map);
-    });
+    for (const layer of ["sign-mark", "npcs", "bld-fill"]) {
+      map.on("mouseenter", layer, () => { if (!pickCb) map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", layer, () => { if (!pickCb) map.getCanvas().style.cursor = ""; });
+    }
     // 場所を選んでいるとき: タップした所（と、そこにある建物の名前）を返す
     map.on("click", (e) => {
       if (!pickCb) return;
@@ -178,8 +181,8 @@ export function createBigMap(opts) {
       const name = map.queryRenderedFeatures(e.point, { layers: ["bld-fill"] })[0]?.properties?.name || "";
       cb(...opts.fromLonLat(e.lngLat.lng, e.lngLat.lat), name);
     });
-    map.on("mouseenter", "bld-fill", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "bld-fill", () => { map.getCanvas().style.cursor = ""; });
+
+    map.addSource("signs", { type: "geojson", data: fc(opts.signs.map((s) => pt(opts.toLonLat(s.x, s.z), { short: s.short, title: s.title }))) });
 
     // 動くもの（0.25 秒ごとに更新）
     for (const id of ["obs", "trail", "gps", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
@@ -198,6 +201,11 @@ export function createBigMap(opts) {
     map.addLayer({ id: "targets-fill", type: "fill", source: "targets", paint: { "fill-color": "rgba(255,210,60,.3)" } });
     map.addLayer({ id: "targets-line", type: "line", source: "targets", paint: { "line-color": "rgba(255,190,0,.95)", "line-width": 2 } });
     map.addLayer({ id: "species", type: "circle", source: "species", paint: { "circle-color": "#2e9b4f", "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "sign-mark", type: "symbol", source: "signs",
+      layout: { "icon-image": "sign-badge", "icon-allow-overlap": true, "icon-ignore-placement": true } });
+    map.addLayer({ id: "sign-name", type: "symbol", source: "signs", minzoom: 17,
+      layout: { "text-field": ["get", "short"], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, .9] },
+      paint: { "text-color": "#23392a", "text-halo-color": "#fff", "text-halo-width": 1.6 } });
     // 報告しに行く人（見つけたあと）: 緑の大きな輪と「報告」の文字
     map.addLayer({ id: "npc-report", type: "circle", source: "npcs", filter: ["==", ["get", "m"], "？"], paint: { "circle-color": "rgba(139,227,91,.45)", "circle-radius": 16, "circle-stroke-color": "#2f9e3a", "circle-stroke-width": 3 } });
     map.addLayer({

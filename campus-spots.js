@@ -357,6 +357,6 @@ export function createCampusSpots(ctx) {
     },
     startRiddleWalk,
     get isOpen() { return !panel.hidden; },
-    list: () => spots.map((s) => ({ id: s.id, short: s.short, x: s.x, z: s.z })),
+    list: () => spots.map(({ id, short, title, x, z }) => ({ id, short, title, x, z })),
   };
 }
