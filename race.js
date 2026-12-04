@@ -16,7 +16,7 @@ const NEAR_HINT = 25;      // お題の記録にこの距離まで近づいた�
 const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // ctx: { net: () => net, obs, showToast, photoAttrs, withSan, placeName(x, z), panelOpened, panelClosed, npcName,
-//        addToBook(自分が見つけた生き物), warp(x, z) }
+//        addToBook(自分が見つけた生き物), roundStarted(), warp(x, z) }
 export function createRace(ctx) {
   const { obs, showToast, photoAttrs, withSan } = ctx;
   // game: { g, need, list, k, scores, names, phase: "play" | "score" | "done", roundStart, hint, closed, scoreAt }
@@ -39,10 +39,19 @@ export function createRace(ctx) {
     panel.querySelectorAll("button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); buttons[Number(b.dataset.i)][1](); }));
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
   }
+  function hidePanel() {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    ctx.panelClosed?.();
+  }
+  function quit() {
+    send({ t: "rq", g: game.g });
+    end("ゲームをやめました");
+  }
   // 窓を閉じる（外をタップしたときも）。スコアの窓なら「閉じた」と知らせる
   function close() {
-    if (panel.hidden || game?.phase === "ready") return;
-    panel.hidden = true; ctx.panelClosed?.();
+    if (panel.hidden || (game?.phase === "ready" && !game.ready.has(myId()))) return;
+    hidePanel();
     if (game?.phase === "score") closedScore();
     else if (game?.phase === "done") game = null, render();
   }
@@ -56,15 +65,19 @@ export function createRace(ctx) {
         <p class="rc-note">オンラインにして、だれかとグループを組んでから来てね。</p>`, [["わかった", close]]);
       return;
     }
+    if (game?.phase === "ready") {
+      showReady();
+      return;
+    }
     if (game && game.phase !== "done") {
       show(`<p>いま早探しゲームの最中だよ（${game.need}問先取）。</p>${scoreHtml()}`,
-        [["ゲームをやめる", () => { send({ t: "rq", g: game.g }); end("ゲームをやめました"); panel.hidden = true; ctx.panelClosed?.(); }], ["つづける", close]]);
+        [["ゲームをやめる", quit], ["つづける", close]]);
       return;
     }
     show(`<p>グループのみんなで「早探しゲーム」をしよう！</p>
       <p>お題の生き物を、いちばん最初に近く（${NEAR}m 以内）でタップした人が1問取る。5分たっても見つからないときは、みんなにヒントを出すよ。何問先取にする？</p>
       <p class="rc-note">グループの全員（${net.groupSize + 1}人）に、すぐに始まりの合図が届くよ。</p>`,
-      [["やめておく", close], ...[1, 3, 5, 10].map((n) => [`${n}問先取`, () => { panel.hidden = true; ctx.panelClosed?.(); start(n); }])]);
+      [["やめておく", close], ...[1, 3, 5, 10].map((n) => [`${n}問先取`, () => start(n)])]);
   }
 
   // ---- 始める ----
@@ -95,8 +108,12 @@ export function createRace(ctx) {
     show(`<p class="rc-result">早探しゲーム（${game.need}問先取）</p>
       <p>${game.from === myId() ? "ゲームを用意しました。" : `${esc(nameOf(game.from))}が、ゲームをしようと呼んでいるよ。`}全員が「準備OK」を押したら、お題が出てスタート！</p>
       <ul class="rc-scores rc-ready">${list}</ul>`,
-      [["やめる", () => { send({ t: "rq", g: game.g }); end("ゲームをやめました"); panel.hidden = true; ctx.panelClosed?.(); }],
-       ...(mine ? [["待っています…", () => {}]] : [["準備OK", () => { setReady(myId()); send({ t: "ry", g: game.g }); }]])]);
+      [["やめる", quit], mine ? ["散歩に戻る", close] : ["準備OK", () => {
+        // クリック直後に見回しに戻す。仲間からの通信が届くまで待つと、PC ではマウスを固定できない。
+        hidePanel();
+        setReady(myId());
+        send({ t: "ry", g: game.g });
+      }]]);
   }
   setInterval(() => { if (game?.phase === "ready" && game.ready.has(myId())) send({ t: "ry", g: game.g }); }, 3000);
   function setReady(id) {
@@ -109,9 +126,10 @@ export function createRace(ctx) {
     if (!game || game.phase !== "ready") return;
     if (members().every((x) => game.ready.has(x))) {
       game.phase = "play"; game.roundStart = performance.now();
-      if (!panel.hidden) { panel.hidden = true; ctx.panelClosed?.(); }
+      hidePanel();
+      ctx.roundStarted?.();
       showToast(`早探しゲーム開始！第1問：${game.list[0]}を探そう！`, 3200);
-    } else showReady();
+    } else if (!panel.hidden || !game.ready.has(myId())) showReady();
     render();
   }
 
@@ -155,13 +173,15 @@ export function createRace(ctx) {
     if (!game || game.phase !== "score") return;
     game.k++; game.phase = "play"; game.roundStart = performance.now(); game.hint = null; game.near = false;
     if (game.k >= game.list.length) { end("お題がなくなったので、ゲームを終わります"); return; }
-    if (!panel.hidden) { panel.hidden = true; ctx.panelClosed?.(); }
+    hidePanel();
+    ctx.roundStarted?.();
     showToast(`第${game.k + 1}問：${game.list[game.k]}を探そう！`, 2600);
     render();
   }
   function end(text) {
     if (!game) return;
     game = null;
+    hidePanel();
     showToast(text, 3000);
     render();
   }

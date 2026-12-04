@@ -1607,7 +1607,14 @@ const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z
     player.set(wx, heightAt(wx, wz) + EYE, wz);
     camera.position.copy(player); camera.lookAt(x, player.y - 0.8, z); head.quaternion.copy(camera.quaternion); bodyYaw = yawOf();
     showToast("見つけた場所にワープしました", 2000);
-  }, showToast: (...a) => showToast(...a), photoAttrs, withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed(), npcName: "" };
+  }, showToast: (...a) => showToast(...a), photoAttrs, withSan,
+  panelOpened: () => { resetLookInput(); panelOpened(); },
+  panelClosed: () => {
+    resetLookInput();
+    // 通信や時間切れで閉じたときは、次のクリックでマウスを固定する。
+    if (navigator.userActivation?.isActive !== false) panelClosed();
+  },
+  roundStarted: resetLookInput, npcName: "" };
 const race = createRace(raceCtx);
 // ---- 今日の一枚（45）: 前日の記録を最優先、なければ現実の月・季節に合わせて日替わりで1件選ぶ ----
 function pickTodayPhoto(list) {
@@ -2502,7 +2509,7 @@ addEventListener("mousemove", (e) => {
   euler.x = Math.max(-1.4, Math.min(1.4, euler.x - e.movementY * 0.004));
   head.quaternion.setFromEuler(euler);
 });
-addEventListener("blur", () => setSneak(false));
+addEventListener("blur", resetLookInput);
 let autoMove = 0;
 const AUTO_LABELS = ["play", "walk", "run"];
 // 自動で進んでいる間は、「止まる」ボタンを出す
@@ -2541,6 +2548,16 @@ function goHome() {
 // ピンチ（2本指）でカメラの距離を変える。広げると寄る、狭めると引く。1人称で引くと3人称に、3人称で寄りきると1人称になる
 const ptrs = new Map(); // 画面（3D の部分）に触れている指
 let pinch = null;       // { d0: 指の間隔, z0: 始めの距離の倍率, drone: ドローンのピンチか }
+function resetLookInput() {
+  clearTimeout(sneakTimer);
+  look.id = null;
+  pinch = null;
+  const captured = [...ptrs.keys()];
+  ptrs.clear();
+  const canvas = renderer.domElement;
+  for (const id of captured) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  setSneak(false);
+}
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 // 3人称では、上空まで引ける（距離 5m × 40 = 200m）。引くほど高い所から見下ろす
 const ZOOM_SKY = 40;
@@ -2627,7 +2644,7 @@ if (TOUCH) {
     lastLook = elapsed;
   });
   const endLook = (e) => {
-    ptrs.delete(e.pointerId);
+    if (!ptrs.delete(e.pointerId)) return;
     if (e.pointerId === look.id || ptrs.size === 0) { clearTimeout(sneakTimer); if (sneak) { setSneak(false); look.id = null; return; } }
     // ピンチが終わったら（指が1本以下）、残った指では見回さない（指を全部離してから、また見回せる）
     if (pinch) { if (ptrs.size < 2) pinch = null; look.id = null; return; }
@@ -2639,6 +2656,7 @@ if (TOUCH) {
   };
   canvas.addEventListener("pointerup", endLook);
   canvas.addEventListener("pointercancel", endLook);
+  canvas.addEventListener("lostpointercapture", endLook);
 
   document.getElementById("t-info").onclick = showNearest;
   document.getElementById("t-jump").onclick = jump; // ワシで飛んでいる間だけ出す（上昇）
