@@ -1,0 +1,34 @@
+# このリポジトリで作業する AI エージェントへ
+
+- 返答と文書は日本語で書く。
+- アイコンは Streamline と ICOOON MONO だけ。絵文字は使わない。
+- commit・push・中継サーバーのデプロイは、内容を説明して利用者の了承を得てから行う。
+
+## 場面ごとに使うスキル
+
+Claude Code では、下の場面になったら右のスキルを呼び出してから作業する。
+スキルを使えないエージェントは、「使えないとき」の欄のとおりに同じことをする。
+
+| 場面 | スキル（Claude Code） | 使えないとき |
+|---|---|---|
+| 画面の見た目を作る・直す | `frontend-design:frontend-design` | [docs/DESIGN.md](docs/DESIGN.md) の「進め方」と決まりに従う |
+| 新しい機能に入る前 | `superpowers:brainstorming` | ねらい・だれが使うか・案を2〜3個書き、利用者に選んでもらってから作る |
+| 不具合を直す | `superpowers:systematic-debugging` | 再現する → 原因を1つずつ絞る → 原因を確かめてから直す。当てずっぽうで直さない |
+| 直したものを確かめる | `run` | プレビュー（`node scripts/preview.mjs`、ポート 8001）を開き、スマホ縦（`?touch=1`、幅 390px ほど）と PC で画面を見る |
+| commit の前 | `code-review` | 変更の差分を読み、壊れるところ・書きもれがないかを確かめる |
+| コードが大きくなり、整理したいとき | `simplify` | 動きを変えずに、重なったコードをまとめる |
+| 中継サーバー（`server/`）を変えたとき | `security-review` | 受け取る知らせの形と大きさ（1024 バイトまで）を確かめ、変な値で壊れないかを見る |
+
+デザインの決まりは [docs/DESIGN.md](docs/DESIGN.md) にある。
+
+## 学びの面を作るとき
+
+このゲームは、キャンパスの生き物を知る学びにつながるように作っている。次の場面では、教育向けのスキルを使う（使えないエージェントは、各項目の考え方で作る）。
+
+| 場面 | スキル（Claude Code） | 考え方 |
+|---|---|---|
+| NPC のクエストやせりふ | `education-agent-skills:place-based-inquiry-anchor` | キャンパスのその場所でしか考えられない問いにする |
+| 生き物クイズ | `education-agent-skills:retrieval-practice-generator` | 見たものを思い出して答える形にする |
+| おすすめ散歩のコース | `education-agent-skills:outdoor-learning-sequence-designer` | 歩く順に、見る → 気づく → 記録する流れを作る |
+
+足りないスキルを探すときは `find-skills` を使う。
