@@ -9,6 +9,9 @@ const MIN_ALT = 4;
 const MAX_ALT = 180;
 const DRONE_SPEED = 24;
 const DRONE_VERT = 14;
+const FOVS = [65, 42, 24];
+const ZOOM_NAMES = ["広角", "中望遠", "望遠"];
+const lensWidth = (fov) => Math.tan(THREE.MathUtils.degToRad(fov / 2));
 
 function makePadAndDrone() {
   const pad = new THREE.Group();
@@ -66,7 +69,7 @@ function makePadAndDrone() {
 // ctx: { scene, camera, head, central, groundAt, heightAt, showToast }
 export function createDrone(ctx) {
   if (!ctx.central) {
-    return { active: false, nearby: () => null, start: () => {}, stop: () => {}, update: () => {}, key: () => false, roofPos: () => null };
+    return { active: false, nearby: () => null, start: () => {}, stop: () => {}, update: () => {}, key: () => false, zoomBy: () => {}, roofPos: () => null };
   }
   const homeX = ctx.central.cx;
   const homeZ = ctx.central.cz;
@@ -78,10 +81,8 @@ export function createDrone(ctx) {
   ctx.scene.add(drone);
 
   let active = false;
-  let zoomLevel = 0; // 0: 広角 (65), 1: 標準 (42), 2: 望遠 (24)
-  const FOVS = [65, 42, 24];
-  const ZOOM_NAMES = ["広角", "中望遠", "望遠"];
-  let baseFov = ctx.camera.fov || 65;
+  let targetFov = FOVS[0];
+  let baseFov = ctx.camera.fov;
   let btnClimb = 0; // +1 上昇, -1 下降
   const pos = new THREE.Vector3(homeX, roofY + 4, homeZ);
   const fwd = new THREE.Vector3(), right = new THREE.Vector3();
@@ -95,11 +96,12 @@ export function createDrone(ctx) {
   hud.innerHTML = `<button type="button" id="dh-toggle" class="touch-only">${icon("tour")} <span>ドローン操作</span></button>
     <div class="dh-panel">
       <div class="dh-info">${icon("tour")} <b>ドローンカメラ</b><span id="dh-stat"></span></div>
-      <p class="dh-keys pc-only">WASD：移動 ／ マウス：見回す ／ Space：上昇 ／ C・Shift：下降 ／ Z：ズーム ／ E・X：回収</p>
+      <p class="dh-keys pc-only">WASD：移動 ／ マウス：見回す ／ Space：上昇 ／ C・Shift：下降 ／ ホイール・Z：ズーム ／ E・X：回収</p>
+      <p class="dh-keys touch-only">2本指を広げると寄り、つまむと引きます</p>
       <div class="dh-btns">
         <button type="button" id="dh-up" aria-label="上昇">${icon("jump")} 上昇</button>
         <button type="button" id="dh-down" aria-label="下降">${icon("land")} 下降</button>
-        <button type="button" id="dh-zoom">${icon("search")} 広角</button>
+        <button type="button" id="dh-zoom" aria-label="ズームを切り替える">${icon("search")} <span>広角</span></button>
         <button type="button" id="dh-exit">${icon("back")} 回収して戻る</button>
       </div>
     </div>`;
@@ -107,6 +109,7 @@ export function createDrone(ctx) {
   toggleBtn.onclick = (e) => { e.stopPropagation(); hud.classList.toggle("dh-open"); };
   const statEl = hud.querySelector("#dh-stat");
   const zoomBtn = hud.querySelector("#dh-zoom");
+  const zoomLabel = zoomBtn.querySelector("span");
   const bindHold = (btn, dir) => {
     const on = (e) => { e.preventDefault(); e.stopPropagation(); btnClimb = dir; };
     const off = () => { if (btnClimb === dir) btnClimb = 0; };
@@ -117,11 +120,23 @@ export function createDrone(ctx) {
   };
   bindHold(hud.querySelector("#dh-up"), 1);
   bindHold(hud.querySelector("#dh-down"), -1);
-  function cycleZoom() {
-    zoomLevel = (zoomLevel + 1) % FOVS.length;
-    ctx.camera.fov = FOVS[zoomLevel];
+  function setCameraFov(fov) {
+    if (ctx.camera.fov === fov) return;
+    ctx.camera.fov = fov;
     ctx.camera.updateProjectionMatrix();
-    zoomBtn.innerHTML = `${icon("search")} ${ZOOM_NAMES[zoomLevel]}`;
+  }
+  function setZoom(fov) {
+    targetFov = THREE.MathUtils.clamp(fov, FOVS.at(-1), FOVS[0]);
+    const preset = FOVS.findIndex((value) => Math.abs(targetFov - value) < 0.1);
+    const label = ZOOM_NAMES[preset] ?? `${(lensWidth(FOVS[0]) / lensWidth(targetFov)).toFixed(1)}倍`;
+    if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
+  }
+  function zoomBy(magnification) {
+    if (!active || !Number.isFinite(magnification) || magnification <= 0) return;
+    setZoom(THREE.MathUtils.radToDeg(2 * Math.atan(lensWidth(targetFov) / magnification)));
+  }
+  function cycleZoom() {
+    setZoom(FOVS.find((value) => value < targetFov - 0.1) ?? FOVS[0]);
   }
   zoomBtn.onclick = (e) => { e.stopPropagation(); cycleZoom(); };
   hud.querySelector("#dh-exit").onclick = (e) => { e.stopPropagation(); stop(); };
@@ -129,21 +144,20 @@ export function createDrone(ctx) {
   function start() {
     if (active) return;
     active = true;
-    baseFov = ctx.camera.fov || 65;
-    zoomLevel = 0;
-    zoomBtn.innerHTML = `${icon("search")} ${ZOOM_NAMES[0]}`;
+    baseFov = ctx.camera.fov;
+    setZoom(FOVS[0]);
+    setCameraFov(targetFov);
     pos.set(homeX, roofY + 5, homeZ);
     drone.visible = false; // カメラ視点なので自分の機体は隠す
     hud.classList.remove("dh-open");
     hud.hidden = false;
-    ctx.showToast?.("ドローン発進！WASD／スティック移動・Space上昇・C下降・Zズーム・Eで回収", 4200);
+    ctx.showToast?.("ドローンが発進しました。ホイールか2本指でズームできます", 3200);
   }
   function stop() {
     if (!active) return;
     active = false;
     btnClimb = 0;
-    ctx.camera.fov = baseFov;
-    ctx.camera.updateProjectionMatrix();
+    setCameraFov(baseFov);
     drone.position.set(homeX, roofY + 0.35, homeZ);
     drone.visible = true;
     hud.hidden = true;
@@ -162,6 +176,7 @@ export function createDrone(ctx) {
     },
     start,
     stop,
+    zoomBy,
     key(e, keys) {
       if (!active) return false;
       if (e.code === "KeyE" || e.code === "KeyX") { stop(); e.preventDefault(); return true; }
@@ -182,6 +197,8 @@ export function createDrone(ctx) {
         drone.position.y = roofY + 0.35 + Math.sin(t * 2.5) * 0.06;
         return;
       }
+      const fov = ctx.camera.fov;
+      setCameraFov(Math.abs(targetFov - fov) < 0.02 ? targetFov : THREE.MathUtils.damp(fov, targetFov, 17, dt));
       const yaw = yawOf();
       fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
       right.set(Math.cos(yaw), 0, -Math.sin(yaw));

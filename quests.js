@@ -464,7 +464,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       s.done.push(q.name); s.active = null; s.found = false; s.hint = false;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       persist();
-      ui.teamReported?.(q.name); // グループの仲間の野帳にも書きこんでもらう
+      ui.teamReported?.(q.name); // グループで歩いているときは、共有野帳にも記録する
       const after = achieved();
       const ups = TRACKS.filter((tr) => after[tr.id].level > before[tr.id].level);
       const rankUp = rankOf(after).name !== rankOf(before).name ? rankOf(after).name : null;
@@ -783,12 +783,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   let bookHabitat = "all"; // 環境絞り込み: all | forest | pasture | water | building
   // 野帳の区切り（いちばん上に並べる色分けしたタブ）: 図鑑・ビンゴ・新着・ランク・記録
   let bookSec = "zukan";
-  const SECTIONS = [["zukan", "book", "図鑑"], ["bingo", "star", "ビンゴ"], ["new", "clock", "新着"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"]];
+  const SECTIONS = [["zukan", "book", "図鑑"], ["bingo", "star", "ビンゴ"], ["new", "clock", "新着"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"], ["group", "online", "グループ"]];
   function sectionTabsHtml() {
     return `<nav class="fb-sections" role="tablist">${SECTIONS.map(([id, ic, name]) =>
       `<button type="button" role="tab" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${icon(ic)} ${name}${id === "new" ? ` <small>${weekNew().length}</small>` : ""}</button>`).join("")}</nav>`;
   }
-  const bookHead = (foundAll) => `<div class="fb-head"><b>${icon("book")} 野帳</b><span>${esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>${sectionTabsHtml()}`;
+  const bookHead = (foundAll) => `<div class="fb-head"><b>${icon("book")} 野帳</b><span>${bookSec === "group" ? "" : esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>${sectionTabsHtml()}`;
   function wireBook() {
     bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };
     bookEl.querySelectorAll(".fb-sec").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookSec = b.dataset.sec; bookPage = null; renderBook(); bookEl.scrollTop = 0; }));
@@ -873,6 +873,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   function renderBook() {
     if (bookPage && book[bookPage]) return renderSpecies(bookPage);
     bookPage = null;
+    if (bookSec === "group") return renderGroupBook();
     const groupCounts = tally(), lv = badgeLevels(), rank = rankOf(lv);
     const foundAll = Object.keys(book).length, totalAll = groupOfName.size;
     const pct = (a, b) => (b ? Math.floor((a / b) * 100) : 0);
@@ -946,6 +947,38 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (tp?.obs) { closeBook(); ui.warpToObs?.(tp.obs); }
     });
     renderBookResults();
+  }
+  function renderGroupBook() {
+    const shared = ui.groupBook?.();
+    const entries = [...(shared?.entries ?? [])].filter(([name]) => recsByName.has(name));
+    entries.sort(([a], [b]) => a.localeCompare(b, "ja"));
+    const empty = !shared?.active ? "グループに入ると、一緒に見つけた生き物をここで見られます。"
+      : !shared.ready ? "いま接続している中継サーバーは共有野帳に対応していません。"
+      : "クエストで報告したり、早探しで見つけたりした生き物がここに並びます。";
+    const list = entries.map(([name, people]) => {
+      const o = recsByName.get(name).find((r) => r.photo);
+      const others = [...people].filter(([id]) => id !== shared.self);
+      return `<li class="fb-group-entry">
+        ${o?.photo ? `<img ${photoAttrs(o.photo, "52px")} alt="" loading="lazy" />` : `<span class="fb-group-picture">${icon("photo")}</span>`}
+        <div><b>${esc(speciesName(o, name))}</b>
+          <div class="fb-group-people">
+            ${people.has(shared.self) ? '<span class="fb-group-self">自分の記録</span>' : ""}
+            ${others.map(([, by]) => `<span class="fb-group-peer">${icon("online")} ${esc(by)}の記録</span>`).join("")}
+          </div>
+        </div></li>`;
+    }).join("");
+    const listEl = bookEl.querySelector(".fb-group-list");
+    if (!listEl) {
+      bookEl.innerHTML = `${bookHead(0)}<div class="fb-page fb-page-group">
+        <h3 class="fb-group-total"></h3><p class="fb-group-empty"></p><ul class="fb-group-list"></ul>
+      </div>`;
+      wireBook();
+    }
+    bookEl.querySelector(".fb-group-total").textContent = `グループで見つけた生き物 ${entries.length}種類`;
+    const emptyEl = bookEl.querySelector(".fb-group-empty");
+    emptyEl.textContent = empty;
+    emptyEl.hidden = entries.length > 0;
+    (listEl || bookEl.querySelector(".fb-group-list")).innerHTML = list;
   }
   // 野帳のタブ: 今週の新着・記録してみよう（iNaturalist）・すべて・分類ごと
   function bookTabsHtml(groupsShown, foundAll, totalAll) {
@@ -1202,6 +1235,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
 
   return {
     setSeason(s) { season = s; rebuild(); },
+    refreshGroupBook() { if (!bookEl.hidden && bookSec === "group") renderGroupBook(); },
     setAvoid(groups) { avoid = new Set(groups); rebuild(); },
     // 進み具合（すべての季節の、見つけた生き物・受けているクエスト）を消す
     reset() { save = {}; book = {}; persist(); for (const n of npcs) n.greeted = false; rebuild(); },
@@ -1239,13 +1273,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     },
     // すべての NPC から、すべての段階のおみやげをもらう
     devGiftAll() { let c = 0; for (const n of npcs) if (!n.def.game) for (let k = 1; k < FRIEND_TIERS.length; k++) { const before = gifts.length; giveGift(n, k); c += gifts.length - before; } return c; },
-    // グループの仲間がクエストを報告した生き物を、自分の野帳にも書きこむ（まだ書いていないときだけ）
-    // race: 早探しゲームで見つけた（by は見つけた人）
-    teamBook(name, by, race = false) {
+    // 早探しで自分が見つけた種を、個人の野帳に書く
+    recordRace(name) {
       if (!name || book[name]) return;
-      book[name] = { t: Date.now(), npc: null, n: 0, by, race };
+      book[name] = { t: Date.now(), npc: null, n: 0, by: "あなた", race: true };
       persist();
-      ui.showToast(race ? `「${name}」を野帳に書きこんだ！（早探しゲーム・${speciesCount()}種類め）` : `${by}が報告した「${name}」が、あなたの野帳にも書きこまれた！（${speciesCount()}種類め）`, 3500);
+      ui.showToast(`「${name}」を野帳に書きこんだ！（早探しゲーム・${speciesCount()}種類め）`, 3500);
       if (!bookEl.hidden) renderBook();
     },
     // 季節に合わせて、人の服装を変える

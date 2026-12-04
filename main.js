@@ -1598,7 +1598,7 @@ const photo = createPhoto({ renderer, scene, camera, net: () => net, avatar: () 
   playGesture: (id) => playGesture(id), showToast: (...a) => showToast(...a), withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed() });
 // ---- 早探しゲーム（race.js）。中央館のゲームの係に話しかけると始められる ----
 const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near,
-  addToBook: (name, by) => quests.teamBook(name, by, true),
+  addToBook: (name) => { quests.recordRace(name); net.addGroupBook(name); },
   // 答え合わせ: 見つけた場所のすぐそばへワープする
   warp: (x, z) => {
     if (riding) toggleRide(null, true);
@@ -1723,7 +1723,11 @@ const quests = createQuests({
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();
     },
-    teamReported: (name) => { try { if (net.groupSize) net.sendTeam({ t: "qd", n: name }); } catch { /* net がまだないときは何もしない */ } },
+    teamReported: (name) => { try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
+    groupBook: () => {
+      try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook() }; }
+      catch { return null; }
+    },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
     todayPick: () => todayPick,
@@ -1850,9 +1854,9 @@ const net = createNet({
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => social.showInvite(id, name),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); },
-  // グループの人からの知らせ: 仲間の報告（野帳へ）と、早探しゲーム
-  onTeam: (m, from) => { if (m.t === "qd") quests.teamBook(m.n, withSan(from)); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
+  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
+  onGroupBook: () => quests.refreshGroupBook(),
+  onTeam: (m, from) => { if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),
@@ -2449,7 +2453,14 @@ addEventListener("keyup", (e) => {
 // マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
 let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
-  if (autoWalk || !isActive() || isBird() || e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp")) return;
+  if (e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp, #start, #drone-hud")) return;
+  if (drone.active) {
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    const pixels = THREE.MathUtils.clamp(e.deltaY * unit, -240, 240);
+    drone.zoomBy(Math.exp(-pixels * 0.0018));
+    return;
+  }
+  if (autoWalk || !isActive() || isBird()) return;
   const now = performance.now();
   if (now - wheelSwitchAt < 300) return; // 切り替えた直後は、続けて切り替わらないように少し待つ
   if (viewMode === 0) {
@@ -2529,7 +2540,7 @@ function goHome() {
 }
 // ピンチ（2本指）でカメラの距離を変える。広げると寄る、狭めると引く。1人称で引くと3人称に、3人称で寄りきると1人称になる
 const ptrs = new Map(); // 画面（3D の部分）に触れている指
-let pinch = null;       // { d0: 始めの指の間隔, z0: 始めの距離の倍率 }
+let pinch = null;       // { d0: 指の間隔, z0: 始めの距離の倍率, drone: ドローンのピンチか }
 const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
 // 3人称では、上空まで引ける（距離 5m × 40 = 200m）。引くほど高い所から見下ろす
 const ZOOM_SKY = 40;
@@ -2545,7 +2556,12 @@ function pinchDistance() {
 }
 function applyPinch() {
   const d = pinchDistance();
-  if (d < 10 || !pinch) return;
+  if (d < 10 || !pinch || Boolean(pinch.drone) !== drone.active) return;
+  if (pinch.drone) {
+    if (pinch.d0 >= 10) drone.zoomBy(d / pinch.d0);
+    pinch.d0 = d;
+    return;
+  }
   const ratio = pinch.d0 / d; // 1 より大きい = 指を狭めた（引く）
   if (isBird()) return;       // 上空の視点では変えない
   if (viewMode === 0) {
@@ -2588,7 +2604,7 @@ if (TOUCH) {
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     capture(canvas, e.pointerId);
     // 2本目の指が触れたら、見回すのをやめてピンチにする
-    if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom }; return; }
+    if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom, drone: drone.active }; return; }
     if (look.id !== null || pinch) return;
     look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
     // 指をあまり動かさずに押し続けたら、忍び足（指を動かすと、進む向きも変えられる）

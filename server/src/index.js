@@ -1,12 +1,14 @@
 // オンラインの中継サーバー（Cloudflare Workers + Durable Objects）。
 // 全員が「キャンパス」という 1 つの部屋（Room）に WebSocket でつながり、届いた位置やジェスチャーを他の全員に配る。
-// 内容は保存しない。参加者同士は直接つながらないので、互いの IP アドレスは見えない。
+// グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
 
 // つないでよいページ（Origin）。手元で試すときの localhost も許す
 const ALLOWED_ORIGINS = [/^https:\/\/shukisakai\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const MAX_PEERS = 60;          // 部屋の人数の上限
 const MAX_MSG_BYTES = 1024;    // 1 通の大きさの上限
+const messageBytes = new TextEncoder();
+const MAX_GROUP_BOOK_ROWS = 4096;
 const MAX_MSGS_PER_SEC = 20;   // 1 人が 1 秒に送れる数の上限（超えた分は捨てる）
 const STYLES = ["junkan", "shoku", "kankyo", "joho", "jui", "kango"];
 const GESTURES = ["bow", "wave", "joy", "angry", "sad", "point", "lie", "come"];
@@ -90,6 +92,10 @@ export class Room extends DurableObject {
     super(ctx, env);
     // 「ping」には部屋を起こさずに「pong」と返す（つながりを保つだけの通信を安くする）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS group_book (
+      group_id TEXT NOT NULL, species TEXT NOT NULL, player_id TEXT NOT NULL, name TEXT NOT NULL,
+      PRIMARY KEY (group_id, species, player_id)
+    )`);
   }
 
   peers() {
@@ -108,17 +114,34 @@ export class Room extends DurableObject {
   members(group, except) { return group ? this.peers().filter((p) => p.a.group === group && p.ws !== except) : []; }
   sendTo(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch { /* 切れかけの相手は無視 */ } }
   // グループの全員に、いまの顔ぶれと、それぞれの目印を知らせる
-  announceGroup(group, except) {
+  announceGroup(group, except, joining) {
     const ms = this.members(group, except);
-    if (ms.length === 1) { // 1 人だけ残ったら、グループを解く
-      const [only] = ms; only.a.group = null; only.ws.serializeAttachment(only.a);
-      this.sendTo(only.ws, { t: "grp", members: [] });
+    if (ms.length < 2) {
+      for (const { ws, a } of ms) {
+        a.group = null; ws.serializeAttachment(a);
+        this.sendTo(ws, { t: "grp", members: [] });
+      }
+      this.ctx.storage.sql.exec("DELETE FROM group_book WHERE group_id = ?", group);
       return;
     }
     const members = ms.map(({ a }) => a.id);
     const pins = ms.filter(({ a }) => a.pin).map(({ a }) => ({ id: a.id, ...a.pin }));
     const quests = ms.filter(({ a }) => a.qs?.length).map(({ a }) => ({ id: a.id, list: a.qs }));
-    for (const { ws } of ms) this.sendTo(ws, { t: "grp", members, pins, quests });
+    for (const { ws } of ms) this.sendTo(ws, { t: "grp", g: group, members, pins, quests });
+    if (joining) {
+      const list = this.ctx.storage.sql.exec(
+        "SELECT species AS n, player_id AS id, name FROM group_book WHERE group_id = ?", group,
+      ).toArray();
+      if (list.length) this.sendTo(joining, { t: "gb", g: group, list });
+    }
+  }
+  recordGroupBook(a, n) {
+    const inserted = this.ctx.storage.sql.exec(`INSERT OR IGNORE INTO group_book (group_id, species, player_id, name)
+      SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM group_book WHERE group_id = ?) < ?
+      RETURNING species AS n, player_id AS id, name`, a.group, n, a.id, a.name, a.group, MAX_GROUP_BOOK_ROWS).toArray();
+    if (!inserted.length) return;
+    const msg = { t: "gb", g: a.group, list: inserted };
+    for (const { ws } of this.members(a.group)) this.sendTo(ws, msg);
   }
   leaveGroup(ws, a) {
     const g = a.group;
@@ -156,7 +179,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== "string" || raw.length > MAX_MSG_BYTES) return;
+    if (typeof raw !== "string" || raw.length > MAX_MSG_BYTES || messageBytes.encode(raw).length > MAX_MSG_BYTES) return;
     const a = ws.deserializeAttachment();
     if (!a) return;
     const now = Date.now();
@@ -164,7 +187,7 @@ export class Room extends DurableObject {
     if (++a.n > MAX_MSGS_PER_SEC) { ws.serializeAttachment(a); return; }
     let m;
     try { m = JSON.parse(raw); } catch { return; }
-    if (!m || typeof m !== "object") return;
+    if (!m || typeof m.t !== "string") return;
     if (m.t === "s") {
       a.s = cleanState(m);
       this.broadcast({ t: "s", id: a.id, ...a.s }, ws);
@@ -191,7 +214,7 @@ export class Room extends DurableObject {
           if (a.group && a.group !== g) { ws.serializeAttachment(a); this.leaveGroup(ws, a); }
           o.a.inv = null; o.a.group = g; o.ws.serializeAttachment(o.a);
           a.group = g; ws.serializeAttachment(a);
-          this.announceGroup(g);
+          this.announceGroup(g, undefined, ws);
         }
       }
     } else if (m.t === "dec" && typeof m.from === "string") {
@@ -214,11 +237,17 @@ export class Room extends DurableObject {
         const msg = { t: "qf", id: a.id, n, x: Math.round(num(m.x, 5000) * 10) / 10, z: Math.round(num(m.z, 5000) * 10) / 10 };
         for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, msg);
       }
-    } else if (TEAM_MSG[m.t]) {
+    } else if (m.t === "gb") {
+      if (a.group && typeof m.n === "string" && m.n.length <= 64) {
+        const n = cleanText(m.n, 64);
+        if (n && n === m.n) this.recordGroupBook(a, n);
+      }
+    } else if (Object.hasOwn(TEAM_MSG, m.t)) {
       // グループの人にだけ届ける知らせ: qd（仲間が報告した生き物 → 野帳へ）と、早探しゲーム（rg 始める / rh 見つけた → サーバーが rr を返す / rc スコアの窓を閉じた / rq やめる）
       if (!a.group) return;
       const msg = TEAM_MSG[m.t](m);
       if (!msg) return;
+      if (m.t === "qd") this.recordGroupBook(a, msg.n); // 更新前のクライアントからのクエスト報告も受け取る
       msg.t = m.t; msg.id = a.id;
       if (m.t === "rh") {
         // 早探しの「見つけた」: そのお題で最初に届いた人に決め、本人も含めたグループ全員に「rr（だれが取ったか）」を送る

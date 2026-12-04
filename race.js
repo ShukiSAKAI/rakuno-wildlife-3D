@@ -16,7 +16,7 @@ const NEAR_HINT = 25;      // お題の記録にこの距離まで近づいた�
 const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // ctx: { net: () => net, obs, showToast, photoAttrs, withSan, placeName(x, z), panelOpened, panelClosed, npcName,
-//        addToBook(生き物, 見つけた人の名前), warp(x, z) }
+//        addToBook(自分が見つけた生き物), warp(x, z) }
 export function createRace(ctx) {
   const { obs, showToast, photoAttrs, withSan } = ctx;
   // game: { g, need, list, k, scores, names, phase: "play" | "score" | "done", roundStart, hint, closed, scoreAt }
@@ -131,8 +131,8 @@ export function createRace(ctx) {
     game.phase = winner ? "done" : "score";
     game.closed = new Set(); game.scoreAt = performance.now();
     const who = esc(nameOf(m.w));
-    // 野帳に書きこむ（だれが見つけても、グループの全員の野帳に）
-    ctx.addToBook?.(name, m.w === myId() ? "あなた" : nameOf(m.w));
+    // 見つけた本人が個人の野帳に書き、共有野帳にも知らせる
+    if (m.w === myId()) ctx.addToBook?.(name);
     const at = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: m.x, z: m.z } : null;
     show(`<p class="rc-result">${winner ? `${icon("medal")} 優勝：${who}！` : `第${m.k + 1}問は${who}が取った！`}</p>
       <p>お題：<b>${esc(name)}</b>（${at ? `「${esc(ctx.placeName?.(at.x, at.z) || "キャンパス")}」のあたりで見つけた` : "見つけた場所は不明"}）</p>${scoreHtml()}
