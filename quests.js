@@ -783,6 +783,52 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   let bookHabitat = "all"; // 環境絞り込み: all | forest | pasture | water | building
   // 野帳の区切り（いちばん上に並べる色分けしたタブ）: 図鑑・ビンゴ・新着・ランク・記録
   let bookSec = "zukan";
+  const coverKey = "rakuno-fieldbook-cover";
+  const coverColors = { green: "緑", paper: "白樺", brown: "茶色" };
+  let cover = { title: "", color: "green", species: "" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(coverKey));
+    if (saved && Object.hasOwn(coverColors, saved.color)) cover = saved;
+  } catch { /* 読み込めないときは標準の表紙を使う */ }
+  function bookCoverHtml() {
+    const favorite = cover.species && Object.hasOwn(book, cover.species) ? cover.species : "";
+    const record = favorite ? sampleOf(favorite) : null;
+    return `<div class="fb-cover fb-cover-${cover.color}">
+      <div><h3>${esc(cover.title || "わたしの野帳")}</h3>
+      ${favorite ? `<button type="button" class="fb-cover-species">${esc(speciesName(record, favorite))}</button>` : ""}</div>
+      ${record?.photo ? `<figure><img ${photoAttrs(record.photo, "72px", "medium")} alt="" />
+        <figcaption>${esc(record.photoCredit || "")}（iNaturalist）</figcaption></figure>` : ""}
+    </div><details class="fb-cover-editor"><summary>表紙を編集</summary>
+      <form><label>題字 <input name="title" maxlength="30" value="${esc(cover.title)}"></label>
+      <label>色 <select name="color">${Object.entries(coverColors).map(([key, label]) =>
+        `<option value="${key}" ${cover.color === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <label>お気に入り <select name="species"><option value="">なし</option>${Object.keys(book).sort((a, b) => a.localeCompare(b, "ja")).map((name) =>
+        `<option value="${esc(name)}" ${favorite === name ? "selected" : ""}>${esc(speciesName(sampleOf(name), name))}</option>`).join("")}</select></label>
+      <button type="submit">表紙を保存</button><p role="status"></p></form>
+    </details>`;
+  }
+  function wireBookCover() {
+    bookEl.querySelector(".fb-cover-species")?.addEventListener("click", () => {
+      bookPage = cover.species;
+      renderBook();
+      bookEl.scrollTop = 0;
+    });
+    const form = bookEl.querySelector(".fb-cover-editor form");
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const next = { title: data.get("title").trim(), color: data.get("color"), species: data.get("species") };
+      try {
+        localStorage.setItem(coverKey, JSON.stringify(next));
+      } catch {
+        form.querySelector("[role=status]").textContent = "表紙を保存できませんでした。";
+        return;
+      }
+      cover = next;
+      renderBook();
+      bookEl.querySelector(".fb-cover-editor summary").focus();
+    };
+  }
   const SECTIONS = [["zukan", "book", "図鑑"], ["bingo", "star", "ビンゴ"], ["new", "clock", "新着"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"], ["group", "online", "グループ"]];
   function sectionTabsHtml() {
     return `<nav class="fb-sections" role="tablist">${SECTIONS.map(([id, ic, name]) =>
@@ -897,6 +943,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         </div>
       </div>` : "";
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-zukan">
+      ${bookCoverHtml()}
       <div class="fb-progress">
         <div class="fb-rate"><b>${rateText(foundAll, totalAll)}%</b><span>${esc(t("大学で記録された {total}種類のうち、{found}種類を見つけた", { total: totalAll, found: foundAll }))}</span></div>
         <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
@@ -920,6 +967,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <div class="fb-results"></div>
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
+    wireBookCover();
     const searchEl = bookEl.querySelector(".fb-search");
     const clearEl = bookEl.querySelector(".fb-search-clear");
     const syncSearch = () => {

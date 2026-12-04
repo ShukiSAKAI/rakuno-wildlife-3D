@@ -1721,3 +1721,17 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 
 /* 全体図の看板・掲示板の凡例 */
 #bigmap .bm-legend i.sign { border-radius: 2px; background: var(--cover); }
+
+/* 野帳の表紙 */
+.fb-cover { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 6px; background: var(--cover); color: white; }
+.fb-cover-paper { background: var(--paper); color: var(--ink); border: 1px solid currentColor; }
+.fb-cover-brown { background: #594637; }
+.fb-cover h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
+.fb-cover figure { margin: 0; text-align: center; max-width: 90px; }
+.fb-cover img { width: 72px; height: 56px; object-fit: cover; border-radius: 6px; }
+.fb-cover figcaption { font-size: 11px; overflow-wrap: anywhere; }
+.fb-cover-editor { margin-block: 6px 12px; }
+.fb-cover-editor form { display: grid; gap: 8px; margin-top: 8px; }
+.fb-cover-editor label { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; }
+.fb-cover-editor :is(input, select) { min-width: 0; font: inherit; padding: 6px; }
+.fb-cover-editor [role="status"]:empty { display: none; }
