@@ -18,6 +18,7 @@ import { createRace } from "./race.js";
 import { createPhoto } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
+import { createDrone } from "./drone.js";
 import { icon, iconsReady } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
@@ -1805,14 +1806,24 @@ const campusSpots = createCampusSpots({
   photoAttrs,
   showDetail: (o) => showDetail(o),
   warpToObs: (o, backLabel) => warpToObs(o, backLabel),
+  showToast: (...a) => showToast(...a),
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
 });
+const drone = createDrone({
+  scene, camera, head,
+  central: buildingFootprints.find((f) => f.name === "中央館" && f.campus),
+  groundAt, heightAt,
+  showToast: (...a) => showToast(...a),
+});
 function interact() {
+  if (drone.active) { drone.stop(); return; }
   const npc = !riding && quests.nearby(player.x, player.z);
   if (npc) { npc.talk(); return; }
   const spot = !riding && campusSpots.nearby(player.x, player.z);
   if (spot) { spot.open(); return; }
+  const dr = !riding && drone.nearby(player.x, feetY(), player.z);
+  if (dr) { dr.start(); return; }
   toggleRide();
 }
 
@@ -2380,6 +2391,7 @@ addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (drone.key(e, keys)) return;
   if (campusSpots.key(e)) return;
   if (quiz.key(e)) return;
   if (quests.key(e)) return;
@@ -3307,7 +3319,9 @@ function tick() {
   elapsed += dt;
   let moved = 0;
   const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
-  if (obsPreview) {
+  if (drone.active) {
+    moved = 0;
+  } else if (obsPreview) {
     moved = 0;
     const tryingMove = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || Math.hypot(stick.x, stick.y) > 0.25;
     if (tryingMove && performance.now() - obsPreview.lastWarn > 2500) {
@@ -3454,7 +3468,9 @@ function tick() {
   if (gestureViewBack !== null && !avatar.userData.gestureActive()) { viewMode = gestureViewBack; gestureViewBack = null; }
 
   // カメラ
-  if (viewMode === 0) {
+  if (drone.active) {
+    drone.update(dt, keys, stick, yawOf, elapsed);
+  } else if (viewMode === 0) {
     camera.position.copy(player);
     camera.quaternion.copy(head.quaternion);
   } else if (isBird()) {
@@ -3492,7 +3508,7 @@ function tick() {
   const now = performance.now();
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
-    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); lastHud = now;
+    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); lastHud = now;
     // 季節の早回し: 早回しの日付が変わったら、次の季節へ
     if (seasonPref === "cycle" && cycleSeason() !== env.settings.season) {
       env.apply({ season: cycleSeason() });
@@ -3504,15 +3520,17 @@ function tick() {
     if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); quests.setWear(wildSeason); }
     checkLegend();
     race.update(player.x, player.z);
-    // 牛に乗る・降りる・話しかける・掲示板を読むの案内
-    const npc = !riding && quests.nearby(player.x, player.z);
-    const spot = !riding && !npc && campusSpots.nearby(player.x, player.z);
-    const near = !riding && !npc && !spot && nearestCow();
-    rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc && !spot);
+    // 牛に乗る・降りる・話しかける・掲示板を読む・ドローンを飛ばすの案内
+    const npc = !riding && !drone.active && quests.nearby(player.x, player.z);
+    const spot = !riding && !drone.active && !npc && campusSpots.nearby(player.x, player.z);
+    const dr = !riding && !drone.active && !npc && !spot && drone.nearby(player.x, feetY(), player.z);
+    const near = !riding && !drone.active && !npc && !spot && !dr && nearestCow();
+    rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc && !spot && !dr);
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
-    setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : spot ? icon("book") : near ? typeOf(near).icon : icon("cow"));
+    setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : spot ? icon("book") : dr ? icon("tour") : near ? typeOf(near).icon : icon("cow"));
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
       : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`
+      : dr ? `${TOUCH ? icon("tour") : "E"} · ${escapeHtml(dr.name)}`
       : riding
       ? `${TOUCH ? icon("land") : "E"} · ${escapeHtml(flying() && altitude() > 1
         ? t("着陸する（高さ {height}m）", { height: Math.round(altitude()) })
@@ -3533,6 +3551,7 @@ function tick() {
   veg.update(player.x, player.z);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
+  if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
   veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   renderer.render(scene, camera);
@@ -3640,6 +3659,21 @@ if (DEV) document.querySelector("#start .card h1")?.insertAdjacentHTML("afterend
 if (DEV) {
   const box = document.createElement("div");
   box.className = "dev-summon";
+  const devBlds = (() => {
+    const list = buildingFootprints.filter((f) => f.name && f.campus).sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    const counts = {};
+    for (const f of list) counts[f.name] = (counts[f.name] || 0) + 1;
+    const seen = {};
+    return list.map((f, i) => {
+      let label = f.name;
+      if (counts[f.name] > 1) {
+        seen[f.name] = (seen[f.name] || 0) + 1;
+        const dir = `${f.cz < HOME.z - 80 ? "北" : f.cz > HOME.z + 80 ? "南" : ""}${f.cx < HOME.x - 80 ? "西" : f.cx > HOME.x + 80 ? "東" : ""}` || "中央";
+        label = `${f.name}（${dir}・${seen[f.name]}）`;
+      }
+      return { i, f, label };
+    });
+  })();
   // 条件を満たさないと見られないもの・まれに出るものを、ここからいつでも見られるようにする
   box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>
     <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
@@ -3648,11 +3682,12 @@ if (DEV) {
     <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
       <optgroup label="掲示板・解説看板">${campusSpots.list().map((s) => `<option value="spot:${escapeHtml(s.id)}">${escapeHtml(s.short)}</option>`).join("")}</optgroup>
       <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
-      <optgroup label="キャンパスの建物">${buildingFootprints.filter((f) => f.name && f.campus).sort((a, b) => a.name.localeCompare(b.name, "ja")).map((f, i) => `<option value="bld:${escapeHtml(f.name)}">${escapeHtml(f.name)}</option>`).join("")}</optgroup>
+      <optgroup label="キャンパスの建物">${devBlds.map((b) => `<option value="bld:${b.i}">${escapeHtml(b.label)}</option>`).join("")}</optgroup>
     </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
     <div class="dev-row"><button type="button" id="dev-gifts">おみやげを全部もらう</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
-      <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button></div>`;
+      <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button>
+      <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
   // 開発者用: 指定した座標（または NPC・看板・建物）の手前へ移動（?at=npc:ID も開発者モード時だけ有効）
   const warpToPoint = (x, z, dist = 3, label = "") => {
@@ -3687,8 +3722,8 @@ if (DEV) {
     } else if (val.startsWith("npc:")) {
       if (warpToNpc(val.slice(4))) playBtn.click();
     } else if (val.startsWith("bld:")) {
-      const f = buildingFootprints.find((b) => b.name === val.slice(4) && b.campus);
-      if (f) { warpToPoint(f.cx, f.maxZ + 4, 2, f.name); playBtn.click(); }
+      const b = devBlds[Number(val.slice(4))];
+      if (b) { warpToPoint(b.f.cx, b.f.maxZ + 4, 2, b.label); playBtn.click(); }
     }
   };
   box.querySelector("#dev-warp-quiz").onclick = (e) => {
@@ -3700,6 +3735,22 @@ if (DEV) {
     e.stopPropagation();
     if (playBtn.disabled) return;
     if (warpToNpc("taikai")) playBtn.click();
+  };
+  box.querySelector("#dev-warp-drone").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    const rp = drone.roofPos();
+    if (!rp) return;
+    if (riding) toggleRide(null, true);
+    setAutoMove(0, false);
+    stopAutoWalk();
+    player.set(rp.x, rp.y + EYE, rp.z + 3);
+    camera.position.copy(player);
+    camera.lookAt(rp.x, rp.y + 0.5, rp.z);
+    head.quaternion.copy(camera.quaternion);
+    bodyYaw = yawOf();
+    showToast("中央館の屋上（ドローン発着台）へワープしました", 2600);
+    playBtn.click();
   };
   box.querySelector("#dev-wild-go").onclick = (e) => {
     e.stopPropagation();

@@ -214,12 +214,18 @@ export function createCampusSpots(ctx) {
           <span><b>${esc(o.name)}</b><small>${esc(o.date || "")}</small></span>
         </button></li>`).join("")}</ul>`;
     } else if (spot.id === "board-info1") {
+      const rState = riddleState();
       inner = `<p>酪農学園大学 いきもの散歩へようこそ！初めての方は、次の順番で歩くのがおすすめです。</p>
         <ol class="sp-steps">
           <li><b>白樺並木コース</b>を歩いて、キャンパスの雰囲気と操作に慣れる</li>
           <li>頭に「！」の出ている人から<b>生き物クエスト</b>を受けて野帳（図鑑）を埋める</li>
           <li>酪農学園本館のそばの<b>問野 コトハ</b>（生き物クイズ）や、中央館のそばの<b>競野 ハヤト</b>（早探しゲーム）に挑戦する</li>
-        </ol>`;
+        </ol>
+        <div class="sp-riddle-box">
+          <h4>${icon("search")} キャンパスのなぞ解き散歩（全4問）</h4>
+          <p>手がかりを読んで、キャンパスの名所を順番に巡るミニゲームです。</p>
+          <button type="button" class="sp-riddle-start">${icon("play")} ${rState.active ? "なぞ解き散歩をやり直す" : "なぞ解き散歩をはじめる"}</button>
+        </div>`;
     } else if (spot.id === "board-info2") {
       const pastureObs = ctx.obs.filter((o) => o.photo && o.name).slice(0, 3);
       pickList = pastureObs;
@@ -245,7 +251,62 @@ export function createCampusSpots(ctx) {
       const o = pickList[Number(b.dataset.i)];
       if (o) { close(); ctx.warpToObs?.(o, "元の看板"); }
     }));
+    panel.querySelector(".sp-riddle-start")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      close();
+      startRiddleWalk();
+    });
   }
+
+  // ---- なぞ解き散歩（50）: キャンパスの4か所を手がかりで巡る ----
+  const RIDDLE_KEY = "riddleWalk1";
+  const centralBld = byName("中央館");
+  const barnBld = byName("インテリジェント牛舎");
+  const pondPt = mainPond?.[0];
+  const RIDDLES = [
+    { name: "白樺並木", x: ctx.home.x, z: ctx.home.z, r: 18, clue: "白い幹がならぶ大学のシンボル。春は新緑、冬は雪景色が映える並木道の入口へ向かおう。" },
+    centralBld ? { name: "中央館", x: centralBld.cx, z: centralBld.cz, r: 30, clue: "キャンパスの中でひときわ高くそびえる建物。屋上からは大学じゅうを見渡せる場所のそばへ行こう。" } : null,
+    pondPt ? { name: "成池", x: pondPt[0], z: pondPt[1], r: 28, clue: "水鳥やトンボ、水辺の草花が集まる、大学構内の静かな池のほとりへ向かおう。" } : null,
+    barnBld ? { name: "インテリジェント牛舎", x: barnBld.cx, z: barnBld.cz, r: 32, clue: "乳牛たちが暮らし、牧草地が広がる実習エリア。インテリジェント牛舎のそばへ向かおう。" } : null,
+  ].filter(Boolean);
+
+  let riddle = (() => {
+    try {
+      const s = JSON.parse(localStorage.getItem(RIDDLE_KEY) || "null");
+      if (s && typeof s === "object") return { active: !!s.active, step: Number(s.step) || 0 };
+    } catch { /* 無視 */ }
+    return { active: false, step: 0 };
+  })();
+  const saveRiddle = () => { try { localStorage.setItem(RIDDLE_KEY, JSON.stringify(riddle)); } catch { /* 無視 */ } };
+  const riddleState = () => riddle;
+
+  const riddleHud = document.createElement("div");
+  riddleHud.id = "riddle-hud";
+  riddleHud.hidden = true;
+  document.getElementById("hud")?.append(riddleHud);
+  for (const ev of ["click", "pointerdown"]) riddleHud.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+
+  function renderRiddleHud() {
+    if (!riddle.active || riddle.step >= RIDDLES.length) { riddleHud.hidden = true; return; }
+    const cur = RIDDLES[riddle.step];
+    riddleHud.hidden = false;
+    riddleHud.innerHTML = `<div class="rh-head"><b>${icon("search")} なぞ解き散歩（${riddle.step + 1}/${RIDDLES.length}）</b><button type="button" class="rh-stop" aria-label="なぞ解きをやめる">×</button></div>
+      <p>${esc(cur.clue)}</p>`;
+    riddleHud.querySelector(".rh-stop").onclick = (e) => {
+      e.stopPropagation();
+      riddle.active = false;
+      saveRiddle();
+      renderRiddleHud();
+      ctx.showToast?.("なぞ解き散歩をやめました", 2000);
+    };
+  }
+  function startRiddleWalk() {
+    riddle = { active: true, step: 0 };
+    saveRiddle();
+    renderRiddleHud();
+    ctx.showToast?.("なぞ解き散歩スタート！左上の手がかりを読んで場所を探そう", 3600);
+  }
+  renderRiddleHud();
 
   function open(spot) {
     renderSpotContent(spot);
@@ -277,6 +338,24 @@ export function createCampusSpots(ctx) {
       return true;
     },
     close,
+    update(px, pz) {
+      if (!riddle.active || riddle.step >= RIDDLES.length) return;
+      const cur = RIDDLES[riddle.step];
+      if (Math.hypot(cur.x - px, cur.z - pz) <= cur.r) {
+        riddle.step += 1;
+        if (riddle.step >= RIDDLES.length) {
+          riddle.active = false;
+          saveRiddle();
+          renderRiddleHud();
+          ctx.showToast?.(`なぞ解き散歩 全${RIDDLES.length}問クリア！（最後は「${cur.name}」でした）`, 5000);
+        } else {
+          saveRiddle();
+          renderRiddleHud();
+          ctx.showToast?.(`なぞ解き 第${riddle.step}問クリア！「${cur.name}」に着いたよ。次の手がかりを見よう`, 4000);
+        }
+      }
+    },
+    startRiddleWalk,
     get isOpen() { return !panel.hidden; },
     list: () => spots.map((s) => ({ id: s.id, short: s.short, x: s.x, z: s.z })),
   };

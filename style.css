@@ -1632,14 +1632,70 @@ body.tour-mode #t-tour { display: none !important; }
 
 /* ---------- テスト用の仮文章である旨の注記（正式公開時に外す） ---------- */
 .draft-notice { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 10px; padding: 6px 10px;
-  border-radius: 6px; border: 1px solid #d59b2d; background: #fff7e2; color: #5c4106; font-size: 12px; line-height: 1.5; }
+  border-radius: 6px; border: 1px dashed rgba(35, 57, 42, .35); background: var(--pasture-pale); color: var(--cover); font-size: 12px; line-height: 1.5; }
 .draft-notice .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
 
 /* ---------- 記録場所の一時プレビュー中に出る「元の場所に戻る」バー ---------- */
 #preview-return { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 16;
-  max-width: calc(100vw - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
-  padding: 8px 12px; border-radius: 6px; background: var(--cover); color: #fff; font-size: 13px; box-shadow: var(--win-shadow); }
+  max-width: calc(100vw - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
+  padding: 6px 12px; border-radius: 6px; background: var(--float); color: #fff; font-size: 12px;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
 #preview-return[hidden] { display: none; }
 #preview-return .pr-back { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 0; border-radius: 6px;
-  background: var(--pasture); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  background: var(--pasture); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#preview-return .pr-back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #preview-return .pr-back .ic { width: 13px; height: 13px; }
+
+/* ---------- なぞ解き散歩 HUD（ステップ3: 50） ---------- */
+#spot-panel .sp-riddle-box { margin-top: 12px; padding: 10px 12px; border-radius: 6px; background: var(--pasture-pale); border: 1px solid var(--pasture); }
+#spot-panel .sp-riddle-box p { margin: 4px 0 8px; font-size: 13px; }
+#spot-panel .sp-riddle-start { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 0; border-radius: 6px;
+  background: var(--pasture); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+#spot-panel .sp-riddle-start .ic { width: 13px; height: 13px; }
+#riddle-hud { align-self: flex-start; max-width: min(300px, calc(100vw - 144px)); padding: 6px 10px; border-radius: 6px;
+  background: var(--float); color: #fff; border-left: 3px solid var(--pencil); box-shadow: var(--shadow); font-size: 12px; line-height: 1.45; pointer-events: auto; }
+#riddle-hud[hidden] { display: none; }
+#riddle-hud .rh-head { display: flex; align-items: center; gap: 6px; }
+#riddle-hud .rh-head b { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+#riddle-hud .rh-head .ic { width: 13px; height: 13px; }
+#riddle-hud .rh-stop { margin-left: auto; border: 0; background: none; color: #fff; font-size: 16px; cursor: pointer; padding: 0 4px; }
+#riddle-hud p { margin: 4px 0 0; }
+
+/* ---------- 中央館の頂上からドローンカメラ HUD（ステップ3: 61） ---------- */
+#drone-hud { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 16;
+  max-width: calc(100vw - 24px); display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 6px 10px; border-radius: 6px; background: var(--float); color: #fff; font-size: 12px;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
+#drone-hud[hidden] { display: none; }
+#drone-hud .dh-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+#drone-hud .dh-info .ic { width: 14px; height: 14px; color: #fff; }
+#drone-hud #dh-stat { font-size: 11px; color: rgba(255, 255, 255, .86); }
+#drone-hud .dh-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+#drone-hud .dh-btns button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 6px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+#drone-hud .dh-btns button:hover { background: rgba(255, 255, 255, .22); }
+#drone-hud .dh-btns button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#drone-hud .dh-btns #dh-exit { background: var(--pasture); border-color: var(--pasture); }
+#drone-hud .dh-btns .ic { width: 13px; height: 13px; }
+#drone-hud .dh-keys { margin: 0; font-size: 11px; color: rgba(255, 255, 255, .92); text-align: center; }
+#drone-hud .dh-panel { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+#drone-hud #dh-toggle { display: none; }
+
+/* ---------- スマホ: 上部中央・画面中央の被り禁止（右上のメニューボタンの下にコンパクトにまとめる） ---------- */
+body.touch #drone-hud,
+body.touch #preview-return,
+body.touch #race-hud { top: calc(178px + env(safe-area-inset-top)) !important; bottom: auto; left: auto;
+  right: calc(8px + env(safe-area-inset-right)); transform: none; }
+body.touch #drone-hud { align-items: flex-end; max-width: 176px; padding: 0; background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.touch #drone-hud #dh-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0;
+  border-radius: 6px; background: var(--float); color: #fff; font: inherit; font-size: 12px; font-weight: 700;
+  box-shadow: var(--shadow); cursor: pointer; touch-action: manipulation; }
+body.touch #drone-hud #dh-toggle .ic { width: 14px; height: 14px; }
+body.touch #drone-hud:not(.dh-open) .dh-panel { display: none; }
+body.touch #drone-hud.dh-open .dh-panel { margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--float);
+  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+body.touch #drone-hud .dh-btns { flex-direction: column; align-items: stretch; width: 100%; }
+body.touch #drone-hud .dh-btns button { justify-content: center; }
+body.touch #preview-return { max-width: 185px; flex-direction: column; align-items: flex-end; text-align: right; gap: 5px; padding: 6px 8px; }
+body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
