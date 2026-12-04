@@ -11,7 +11,7 @@ Claude Code では、下の場面になったら右のスキルを呼び出し�
 
 | 場面 | スキル（Claude Code） | 使えないとき |
 |---|---|---|
-| 画面の見た目を作る・直す | `frontend-design:frontend-design` | [docs/DESIGN.md](docs/DESIGN.md) の「進め方」と決まりに従う |
+| 画面の見た目を作る・直す | `frontend-design:frontend-design` | 下記のリポジトリ共通スキルを読む |
 | 新しい機能に入る前 | `superpowers:brainstorming` | ねらい・だれが使うか・案を2〜3個書き、利用者に選んでもらってから作る |
 | 不具合を直す | `superpowers:systematic-debugging` | 再現する → 原因を1つずつ絞る → 原因を確かめてから直す。当てずっぽうで直さない |
 | 直したものを確かめる | `run` | プレビュー（`node scripts/preview.mjs`、ポート 8001）を開き、スマホ縦（`?touch=1`、幅 390px ほど）と PC で画面を見る |
@@ -19,7 +19,7 @@ Claude Code では、下の場面になったら右のスキルを呼び出し�
 | コードが大きくなり、整理したいとき | `simplify` | 動きを変えずに、重なったコードをまとめる |
 | 中継サーバー（`server/`）を変えたとき | `security-review` | 受け取る知らせの形と大きさ（1024 バイトまで）を確かめ、変な値で壊れないかを見る |
 
-デザインの決まりは [docs/DESIGN.md](docs/DESIGN.md) にある。
+画面や操作を作る・直すときは、どのAIエージェントもリポジトリ共通の [frontend-design スキル](docs/skills/frontend-design/SKILL.md) を適用する。着手前に読み、設計から画面確認まで手順に従う。Claude Code では、利用できる場合にプラグインの同名スキルも呼び出す。
 
 ## 学びの面を作るとき
 
