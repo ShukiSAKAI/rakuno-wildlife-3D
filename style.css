@@ -1335,9 +1335,9 @@ body.touch #hud #questlog #journal-btn { background: var(--pencil); color: var(-
 #fieldbook .fb-sections .fb-sec { border-radius: 8px 8px 0 0 !important; }
 @media (max-width: 480px) { #fieldbook .fb-sections .fb-sec { font-size: 12px; padding-left: 2px; padding-right: 2px; line-height: 1.2; } }
 
-/* ---------- スタート画面: 「散歩をはじめる」をカードの下の端にいつも出す ---------- */
+/* ---------- スタート画面: カードの角丸と影（散歩をはじめるボタンは通常の配置にして重なりを防ぐ） ---------- */
 #start .card { border-radius: 10px; box-shadow: var(--win-shadow); }
-#start .card #play { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -14px 14px -4px var(--paper), 0 36px 0 6px var(--paper), var(--shadow); }
+#start .card #play { position: static; box-shadow: var(--shadow); margin-top: 8px; }
 
 /* ---------- 野帳の検索・状態・環境の絞り込み（第1弾 B・D） ---------- */
 #fieldbook .fb-controls { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
@@ -1568,3 +1568,9 @@ body.tour-mode #t-tour { display: none !important; }
   background: rgba(255, 255, 255, .2); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
 #quiz-zoom img { max-width: min(94vw, 980px); max-height: 82vh; max-height: 82dvh; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
 #quiz-zoom .qz-credit { margin: 0; font-size: 12px; color: rgba(255, 255, 255, .86); text-align: center; }
+
+/* ---------- ボタン・見出しの重なり防止 ---------- */
+#start .card h1 { position: static; }
+#fieldbook .fb-head { z-index: 3; }
+.dev-summon > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.dev-summon select { max-width: 100%; }
