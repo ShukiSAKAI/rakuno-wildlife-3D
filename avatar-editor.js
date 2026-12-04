@@ -204,9 +204,19 @@ export function createAvatarEditor(api) {
       </div>
       <p class="wd-help">${api.dev ? "開発者モード：すべてのものを着られます。" : `${icon("lock")} の付いたものは、野帳のバッジの段階が上がると着られます。押すと見本で試着できます。`}</p>
       <div class="wd-buttons">
+        <button type="button" class="wd-presets">コーデ帳</button>
         <button type="button" class="wd-random">${icon("shuffle")} おまかせ</button>
         <button type="button" class="wd-reset">学類のおすすめに戻す</button>
       </div>
+      <dialog class="wd-confirm wd-preset-dialog" aria-label="コーデ帳">
+        <form class="wd-preset-form">
+          <label>コーデ名 <input name="title" maxlength="24" required></label>
+          <button type="submit">試着中のコーデを保存</button>
+        </form>
+        <ul class="wd-preset-list"></ul>
+        <p class="wd-preset-status" role="status"></p>
+        <form method="dialog"><button>閉じる</button></form>
+      </dialog>
       <dialog class="wd-confirm" role="alertdialog" aria-labelledby="wd-confirm-title">
         <form method="dialog">
           <h3 id="wd-confirm-title">変更を保存しますか？</h3>
@@ -219,6 +229,7 @@ export function createAvatarEditor(api) {
         </form>
       </dialog>`;
     el.querySelector(".wd-close").onclick = requestClose;
+    el.querySelector(".wd-presets").onclick = openPresets;
     el.querySelector(".wd-zoom").onclick = togglePreview;
     el.querySelectorAll(".wd-tabs button").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
@@ -242,9 +253,75 @@ export function createAvatarEditor(api) {
     el.querySelector(".wd-ok").onclick = save;
     el.querySelector(".wd-save").onclick = save;
     el.querySelector(".wd-discard").onclick = close;
-    el.querySelector(".wd-confirm").addEventListener("close", holdRotation);
+    el.querySelectorAll(".wd-confirm").forEach((dialog) => dialog.addEventListener("close", holdRotation));
     renderOptions();
     updateOk();
+  }
+  function openPresets() {
+    const dialog = el.querySelector(".wd-preset-dialog");
+    const form = dialog.querySelector(".wd-preset-form");
+    const list = dialog.querySelector(".wd-preset-list");
+    const status = dialog.querySelector(".wd-preset-status");
+    const key = "rakuno-wardrobe-presets";
+    let presets = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(stored)) presets = stored.filter((entry) =>
+        typeof entry?.title === "string" && typeof entry.style === "string");
+    } catch { /* 保存したコーデが読めないときは空の一覧を開く */ }
+    function write(next) {
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+        presets = next;
+        draw();
+        return true;
+      } catch {
+        status.textContent = "コーデ帳に保存できませんでした。";
+        return false;
+      }
+    }
+    function draw() {
+      list.replaceChildren();
+      for (const preset of presets) {
+        const row = document.createElement("li");
+        const load = document.createElement("button");
+        load.textContent = preset.title;
+        load.onclick = () => {
+          ({ base, look } = decodeLook(preset.style));
+          el.querySelector(".wd-head span").textContent = t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) });
+          renderOptions();
+          updatePreview();
+          updateOk();
+          dialog.close();
+        };
+        const remove = document.createElement("button");
+        remove.textContent = "削除";
+        remove.setAttribute("aria-label", `${preset.title}を削除`);
+        remove.onclick = () => {
+          if (write(presets.filter((entry) => entry !== preset))) status.textContent = "コーデを削除しました。";
+        };
+        row.append(load, remove);
+        list.append(row);
+      }
+    }
+    form.reset();
+    form.querySelector("button").disabled = tryingLocked();
+    status.textContent = tryingLocked() ? LOCKED_TRY_ON : "";
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const title = form.elements.namedItem("title").value.trim();
+      if (!title || tryingLocked()) return;
+      if (presets.some((entry) => entry.title === title)) {
+        status.textContent = "同じ名前があります。別の名前を入力してください。";
+        return;
+      }
+      if (write([...presets, { title, style: encodeLook(base, look) }])) {
+        form.reset();
+        status.textContent = "コーデを保存しました。";
+      }
+    };
+    draw();
+    dialog.showModal();
   }
   function open() {
     if (el.open) return;
@@ -268,7 +345,7 @@ export function createAvatarEditor(api) {
       close();
       return;
     }
-    const confirmation = el.querySelector(".wd-confirm");
+    const confirmation = el.querySelector(".wd-confirm[role='alertdialog']");
     if (confirmation.open) return;
     const locked = tryingLocked();
     confirmation.querySelector(".wd-save").disabled = locked;
