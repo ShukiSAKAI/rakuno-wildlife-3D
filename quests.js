@@ -892,7 +892,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         <div class="tp-body">
           <span class="tp-label">${icon("star")} 今日の一枚（${esc(tp.reason)}）</span>
           <b>${esc(speciesName(tp.obs, tp.obs.name))}</b>${tp.obs.sci ? `<i class="sci">${esc(tp.obs.sci)}</i>` : ""}
-          <button type="button" class="tp-warp">${icon("here")} この場所へワープして見る</button>
+          <button type="button" class="tp-warp">${icon("here")} 場所をのぞいてみる（30秒後に戻る）</button>
         </div>
       </div>` : "";
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-zukan">
@@ -1072,11 +1072,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (bookSec === "new") {
       const list = weekNew(), w = weekStart();
       const [, m, d] = w.split("-").map(Number);
+      const sb = ui.seasonBulletin?.();
+      const seasonHtml = sb ? `<div class="fb-season-banner"><b>${icon("leaf")} ${esc(sb.title)}</b><p>${esc(sb.lead)}</p><small>${icon("star")} ${esc(sb.tip)}</small></div>` : "";
       const cards = list.map((o, i) => `<button type="button" class="fb-card fb-new" data-i="${i}">
           ${o.photo ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, o.name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
           <b>${esc(speciesName(o, o.name))}</b><i class="sci">${esc(o.sci || "")}</i>
           <small>${esc([book[o.name] ? "野帳にあり" : "まだ見つけていない", o.added.slice(5).replace("-", "/") + " 登録", o.user ? `記録: ${o.user}` : ""].filter(Boolean).join("・"))}</small></button>`).join("");
-      body = `<p class="fb-help">今週（${m}月${d}日の月曜から）、大学で iNaturalist に新しく登録された記録です（毎朝5時に取り直します）。カードを押すと、その記録の詳しい内容と場所を開きます。</p>
+      body = `${seasonHtml}<p class="fb-help">今週（${m}月${d}日の月曜から）、大学で iNaturalist に新しく登録された記録です（毎朝5時に取り直します）。カードを押すと、その記録の詳しい内容と場所を開きます。</p>
         ${list.length ? `<div class="fb-grid">${cards}</div>` : `<p class="fb-empty">今週は、まだ新しい記録がありません。あなたが最初の記録者になれるかも？「記録してみよう」のタブを見てね。</p>`}`;
     } else {
       const projUrl = `https://www.inaturalist.org/projects/${PROJECT_ID}`;

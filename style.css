@@ -1596,3 +1596,50 @@ body.tour-mode #t-tour { display: none !important; }
   border: 1px solid #b9c6bd; background: #fff; color: var(--cover); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 #fieldbook .fb-export-btn:hover { background: var(--pasture-pale); }
 #fieldbook .fb-export-btn .ic { width: 14px; height: 14px; }
+
+/* ---------- 掲示板・解説看板・季節だより（ステップ2: 56・59・51） ---------- */
+#fieldbook .fb-season-banner { margin: 8px 0; padding: 10px 12px; border-radius: 6px; background: var(--pasture-pale); border: 1px solid var(--pasture); color: var(--ink); }
+#fieldbook .fb-season-banner b { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--cover); }
+#fieldbook .fb-season-banner p { margin: 4px 0; font-size: 13px; line-height: 1.5; }
+#fieldbook .fb-season-banner small { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--pasture); }
+#fieldbook .fb-season-banner .ic { width: 14px; height: 14px; flex: none; }
+
+#spot-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14;
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
+  padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
+#spot-panel[hidden] { display: none; }
+#spot-panel .sp-head { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--cover); }
+#spot-panel .sp-head .ic { width: 18px; height: 18px; flex: none; }
+#spot-panel .sp-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
+#spot-panel .sp-body { margin-top: 8px; font-size: 14px; line-height: 1.6; }
+#spot-panel .sp-body h4 { margin: 10px 0 6px; font-size: 14px; color: var(--cover); display: flex; align-items: center; gap: 5px; }
+#spot-panel .sp-body h4 .ic { width: 15px; height: 15px; }
+#spot-panel .sp-season { padding: 10px 12px; border-radius: 6px; background: var(--pasture-pale); border: 1px solid var(--pasture); }
+#spot-panel .sp-tip { font-size: 13px; font-weight: 700; color: var(--pasture); margin: 6px 0 0; display: flex; align-items: center; gap: 4px; }
+#spot-panel .sp-tip .ic { width: 14px; height: 14px; flex: none; }
+#spot-panel .sp-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#spot-panel .sp-rec { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid #c5d0c8; border-radius: 6px;
+  background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+#spot-panel .sp-rec:hover { background: var(--pasture-pale); }
+#spot-panel .sp-rec img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex: none; }
+#spot-panel .sp-rec b { display: block; font-size: 14px; color: var(--cover); }
+#spot-panel .sp-rec small { display: block; font-size: 11px; color: var(--ink-soft); }
+#spot-panel .sp-steps { margin: 6px 0; padding-left: 20px; }
+#spot-panel .sp-manner { padding: 10px 12px; border-radius: 6px; background: #fff7e2; border: 1px solid #d59b2d; color: #5c4106; font-size: 13px; }
+#spot-panel .sp-manner ul { margin: 6px 0 0; padding-left: 18px; }
+#spot-panel .sp-buttons { display: flex; justify-content: flex-end; margin-top: 12px; }
+#spot-panel .sp-close-btn { padding: 8px 14px; border-radius: 6px; border: 1px solid #b9c6bd; background: #fff; color: var(--cover); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+/* ---------- テスト用の仮文章である旨の注記（正式公開時に外す） ---------- */
+.draft-notice { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 10px; padding: 6px 10px;
+  border-radius: 6px; border: 1px solid #d59b2d; background: #fff7e2; color: #5c4106; font-size: 12px; line-height: 1.5; }
+.draft-notice .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+
+/* ---------- 記録場所の一時プレビュー中に出る「元の場所に戻る」バー ---------- */
+#preview-return { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 16;
+  max-width: calc(100vw - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 12px; border-radius: 6px; background: var(--cover); color: #fff; font-size: 13px; box-shadow: var(--win-shadow); }
+#preview-return[hidden] { display: none; }
+#preview-return .pr-back { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 0; border-radius: 6px;
+  background: var(--pasture); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#preview-return .pr-back .ic { width: 13px; height: 13px; }

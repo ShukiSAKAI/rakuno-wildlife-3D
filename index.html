@@ -18,38 +18,39 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612041727" />
+  <link rel="stylesheet" href="style.css?v=202612041815" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612041727",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612041727",
-      "./sounds.js": "./sounds.js?v=202612041727",
-      "./bgm.js": "./bgm.js?v=202612041727",
-      "./environment.js": "./environment.js?v=202612041727",
-      "./vegetation.js": "./vegetation.js?v=202612041727",
-      "./device.js": "./device.js?v=202612041727",
-      "./net.js": "./net.js?v=202612041727",
-      "./chat.js": "./chat.js?v=202612041727",
-      "./quests.js": "./quests.js?v=202612041727",
-      "./icons.js": "./icons.js?v=202612041727",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612041727",
-      "./markers.js": "./markers.js?v=202612041727",
-      "./minimap.js": "./minimap.js?v=202612041727",
-      "./social.js": "./social.js?v=202612041727",
-      "./keyhelp.js": "./keyhelp.js?v=202612041727",
-      "./quickwheel.js": "./quickwheel.js?v=202612041727",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612041727",
-      "./devmode.js": "./devmode.js?v=202612041727",
-      "./tutorial.js": "./tutorial.js?v=202612041727",
-      "./gestures.js": "./gestures.js?v=202612041727",
-      "./wildlife.js": "./wildlife.js?v=202612041727",
-      "./race.js": "./race.js?v=202612041727",
-      "./photo.js": "./photo.js?v=202612041727",
-      "./quiz.js": "./quiz.js?v=202612041727",
-      "./i18n.js": "./i18n.js?v=202612041727",
-      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612041727"
+      "./models.js": "./models.js?v=202612041815",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612041815",
+      "./sounds.js": "./sounds.js?v=202612041815",
+      "./bgm.js": "./bgm.js?v=202612041815",
+      "./environment.js": "./environment.js?v=202612041815",
+      "./vegetation.js": "./vegetation.js?v=202612041815",
+      "./device.js": "./device.js?v=202612041815",
+      "./net.js": "./net.js?v=202612041815",
+      "./chat.js": "./chat.js?v=202612041815",
+      "./quests.js": "./quests.js?v=202612041815",
+      "./icons.js": "./icons.js?v=202612041815",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612041815",
+      "./markers.js": "./markers.js?v=202612041815",
+      "./minimap.js": "./minimap.js?v=202612041815",
+      "./social.js": "./social.js?v=202612041815",
+      "./keyhelp.js": "./keyhelp.js?v=202612041815",
+      "./quickwheel.js": "./quickwheel.js?v=202612041815",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612041815",
+      "./devmode.js": "./devmode.js?v=202612041815",
+      "./tutorial.js": "./tutorial.js?v=202612041815",
+      "./gestures.js": "./gestures.js?v=202612041815",
+      "./wildlife.js": "./wildlife.js?v=202612041815",
+      "./race.js": "./race.js?v=202612041815",
+      "./photo.js": "./photo.js?v=202612041815",
+      "./quiz.js": "./quiz.js?v=202612041815",
+      "./campus-spots.js": "./campus-spots.js?v=202612041815",
+      "./i18n.js": "./i18n.js?v=202612041815",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612041815"
     } }
   </script>
 </head>
@@ -79,6 +80,8 @@
     <div class="card">
       <h1>酪農学園大学 いきもの散歩</h1>
       <p class="sub">キャンパスを歩いて、iNaturalist に記録された生き物を探そう（デモ版）</p>
+      <!-- 正式公開時に外す: テスト用の仮文章についての案内 -->
+      <p class="draft-notice">※ 画面や掲示板・看板・せりふ等の文章はテスト用の仮のものです。不自然な表現を含め、正式公開までに見直して修正します。</p>
       <label id="settings-language"><span>言語</span> <select id="settings-language-choice"></select></label>
       <h2 class="pick-title">アバター（学類のおすすめ）を選ぶ</h2>
       <div id="avatar-picker" aria-label="アバターの見た目を選ぶ"></div>
@@ -352,14 +355,14 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612041727").catch((error) => {
+    import("./main.js?v=202612041815").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612041727"></script>
+  <script type="module" src="mobile-ui.js?v=202612041815"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612041727"></script>
+  <script type="module" src="licenses.js?v=202612041815"></script>
 </body>
 </html>

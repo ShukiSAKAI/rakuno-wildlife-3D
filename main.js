@@ -17,6 +17,7 @@ import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
 import { createPhoto } from "./photo.js";
 import { createQuiz } from "./quiz.js";
+import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
 import { icon, iconsReady } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
 import { createMarkers } from "./markers.js";
@@ -1461,7 +1462,7 @@ function panelOpened() {
 function panelClosed() {
   if (!uiFree) return;
   uiFree = false;
-  if (chatEl.hidden && gestureEl.hidden && !quests.open && bigmapEl.hidden && !quiz?.isOpen) controls.lock();
+  if (chatEl.hidden && gestureEl.hidden && !quests.open && bigmapEl.hidden && !quiz?.isOpen && !campusSpots?.isOpen) controls.lock();
 }
 
 // ---- チャット（定型文だけ） ----
@@ -1640,11 +1641,29 @@ function pickTodayPhoto(list) {
   return { obs, reason };
 }
 const todayPick = pickTodayPhoto(allObs);
-function warpToObs(o) {
+// 掲示板・今日の一枚からの一時プレビュー移動（動き回れず、ボタンまたは 10秒後に元の場所へ自動で戻る）
+let obsPreview = null;
+let previewBarEl = null;
+function returnFromPreview() {
+  if (!obsPreview) return;
+  const p = obsPreview;
+  obsPreview = null;
+  clearInterval(p.timer);
+  player.set(p.x, p.y, p.z);
+  camera.position.copy(player);
+  head.quaternion.copy(p.quat);
+  bodyYaw = p.yaw;
+  detail.hidden = true;
+  if (previewBarEl) previewBarEl.hidden = true;
+  showToast(`${p.backLabel}に戻りました`, 2000);
+}
+function warpToObs(o, backLabel = "元の場所") {
   if (!o) return;
+  if (obsPreview) returnFromPreview();
   if (riding) toggleRide(null, true);
   setAutoMove(0, false);
   stopAutoWalk();
+  const saved = { x: player.x, y: player.y, z: player.z, quat: head.quaternion.clone(), yaw: bodyYaw, backLabel, left: 30, timer: 0, lastWarn: 0 };
   const offsets = [[2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [-2.5, -2.5], [0, 3.5], [3.5, 0]];
   let wx = o.x + 2.5, wz = o.z + 2.5;
   for (const [dx, dz] of offsets) {
@@ -1656,27 +1675,27 @@ function warpToObs(o) {
   head.quaternion.copy(camera.quaternion);
   bodyYaw = yawOf();
   showDetail(o);
-  showToast(`「${speciesName(o, o.name)}」の記録場所へワープしました`, 2800);
-}
-// スタート画面に「今日の一枚」を出す
-if (todayPick) {
-  const o = todayPick.obs;
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const box = document.createElement("div");
-  box.className = "today-pick";
-  box.innerHTML = `<img ${photoAttrs(o.photo, "96px", "medium")} alt="${esc(speciesName(o, o.name))}" />
-    <div class="tp-body">
-      <span class="tp-label">${icon("star")} 今日の一枚（${esc(todayPick.reason)}）</span>
-      <b>${esc(speciesName(o, o.name))}</b>${o.sci ? `<i class="sci">${esc(o.sci)}</i>` : ""}
-      <button type="button" class="tp-warp">${icon("here")} この場所へワープして見る</button>
-    </div>`;
-  document.querySelector("#start .card .sub")?.after(box);
-  box.querySelector(".tp-warp").onclick = (e) => {
-    e.stopPropagation();
-    if (playBtn.disabled) return;
-    playBtn.click();
-    warpToObs(o);
+  if (!previewBarEl) {
+    previewBarEl = document.createElement("div");
+    previewBarEl.id = "preview-return";
+    previewBarEl.hidden = true;
+    document.body.append(previewBarEl);
+    for (const ev of ["click", "pointerdown", "mousedown", "touchstart"]) previewBarEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  const spName = speciesName(o, o.name);
+  const renderBar = () => {
+    previewBarEl.innerHTML = `<span>「${escapeHtml(spName)}」の場所を見ています（あと <b>${saved.left}</b>秒で${escapeHtml(backLabel)}に戻ります）</span>
+      <button type="button" class="pr-back">${icon("back")} ${escapeHtml(backLabel)}に戻る</button>`;
+    previewBarEl.querySelector(".pr-back").onclick = (e) => { e.stopPropagation(); returnFromPreview(); };
   };
+  renderBar();
+  previewBarEl.hidden = false;
+  saved.timer = setInterval(() => {
+    saved.left -= 1;
+    if (saved.left <= 0) returnFromPreview();
+    else renderBar();
+  }, 1000);
+  obsPreview = saved;
 }
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
 const quests = createQuests({
@@ -1708,6 +1727,7 @@ const quests = createQuests({
     makeSummaryCard: () => openSummaryCard(),
     todayPick: () => todayPick,
     warpToObs: (o) => warpToObs(o),
+    seasonBulletin: () => SEASON_BULLETINS[env.season] || SEASON_BULLETINS.spring,
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
     questsChanged: (list) => { try { net.setQuests(list); } catch { /* まだ net がない */ } },
@@ -1771,10 +1791,29 @@ resetBtn.onclick = (e) => {
   resetBtn.textContent = "本当に消す？ もう一度押すとリセット";
   setTimeout(() => { if (resetArmed && performance.now() - resetArmed >= 3900) { resetArmed = 0; resetBtn.textContent = "クエストの進み具合をリセット"; } }, 4000);
 };
-// E キー・話しかけるボタン: そばに NPC がいれば話しかける。いなければ動物に乗る／降りる
+// E キー・話しかけるボタン: そばに NPC や掲示板・解説看板があれば開く。いなければ動物に乗る／降りる
+const campusSpots = createCampusSpots({
+  scene,
+  buildings: buildingFootprints.filter((f) => f.name && f.campus),
+  waterPolys: osm.water.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat))).filter((pts) => pts.some(([x, z]) => inCampus(x, z))),
+  heightAt,
+  isFree: (x, z) => !insideBuilding(x, z),
+  occupied: quests.npcPositions().map(([x, z]) => [x, z]),
+  home: HOME,
+  obs: allObs,
+  seasonNow: () => env.season,
+  photoAttrs,
+  showDetail: (o) => showDetail(o),
+  warpToObs: (o, backLabel) => warpToObs(o, backLabel),
+  panelOpened: () => panelOpened(),
+  panelClosed: () => panelClosed(),
+});
 function interact() {
   const npc = !riding && quests.nearby(player.x, player.z);
-  if (npc) npc.talk(); else toggleRide();
+  if (npc) { npc.talk(); return; }
+  const spot = !riding && campusSpots.nearby(player.x, player.z);
+  if (spot) { spot.open(); return; }
+  toggleRide();
 }
 
 // ---- オンライン（他の人が見える） ----
@@ -2336,6 +2375,12 @@ addEventListener("keydown", (e) => {
     if (e.code === "Escape") { closeGpsDialog(); e.preventDefault(); }
     return;
   }
+  if (obsPreview && (e.code === "Escape" || e.code === "Enter")) {
+    returnFromPreview();
+    e.preventDefault();
+    return;
+  }
+  if (campusSpots.key(e)) return;
   if (quiz.key(e)) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
@@ -2622,6 +2667,7 @@ function pickAt(px, py) {
   ray.far = isBird() ? 600 : 150 + (VIEWS[viewMode].dist || 0) * zoom;
   // 人（クエストをくれる NPC）に当たったら、目印より先に話しかける
   if (!riding && quests.pick(ray, player.x, player.z)) return true;
+  if (!riding && campusSpots.pick(ray, player.x, player.z)) return true;
   // 動物に当たったら乗る（近すぎなければ、近づくように知らせる）
   if (!riding) {
     const ah = ray.intersectObjects(cows.map((c) => c.mesh), true)[0];
@@ -2682,7 +2728,7 @@ function pickAt(px, py) {
 // 詳細パネル
 const detail = document.getElementById("detail");
 let detailObservation;
-document.getElementById("close").onclick = () => (detail.hidden = true);
+document.getElementById("close").onclick = () => { detail.hidden = true; if (obsPreview) returnFromPreview(); };
 let detailShown = 0; // 詳細を開いた回数
 function showDetail(o) {
   detailObservation = o;
@@ -3261,7 +3307,14 @@ function tick() {
   elapsed += dt;
   let moved = 0;
   const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
-  if (walkingAutomatically) {
+  if (obsPreview) {
+    moved = 0;
+    const tryingMove = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || Math.hypot(stick.x, stick.y) > 0.25;
+    if (tryingMove && performance.now() - obsPreview.lastWarn > 2500) {
+      obsPreview.lastWarn = performance.now();
+      showToast("ワープ後は操作がロックされています（元の場所に戻ると動けます）", 2200);
+    }
+  } else if (walkingAutomatically) {
     if (startEl.classList.contains("hidden") && isActive()) moved = autoWalkStep(dt);
   } else if (isActive() && flying()) moved = flyStep(dt);
   else if (isActive()) {
@@ -3451,13 +3504,16 @@ function tick() {
     if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); quests.setWear(wildSeason); }
     checkLegend();
     race.update(player.x, player.z);
-    // 牛に乗る・降りるの案内
+    // 牛に乗る・降りる・話しかける・掲示板を読むの案内
     const npc = !riding && quests.nearby(player.x, player.z);
-    const near = !riding && !npc && nearestCow();
-    rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc);
+    const spot = !riding && !npc && campusSpots.nearby(player.x, player.z);
+    const near = !riding && !npc && !spot && nearestCow();
+    rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc && !spot);
     if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
-    setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : near ? typeOf(near).icon : icon("cow"));
-    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}` : riding
+    setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : spot ? icon("book") : near ? typeOf(near).icon : icon("cow"));
+    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
+      : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`
+      : riding
       ? `${TOUCH ? icon("land") : "E"} · ${escapeHtml(flying() && altitude() > 1
         ? t("着陸する（高さ {height}m）", { height: Math.round(altitude()) })
         : t("{name}から降りる", { name: t(nameOf(riding)) }))}`
@@ -3552,6 +3608,7 @@ const DISMISSABLE = [
   { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook, #gps-dialog" },
   { el: () => $id("gps-dialog"), open: () => gpsDialogEl && !gpsDialogEl.hidden, close: () => closeGpsDialog(), keep: "#gps-dialog, #bm-gps" },
   { el: () => $id("tour-quiz"), open: () => quiz.isOpen, close: () => quiz.close(), keep: "#tour-quiz, #quiz-zoom, #walk-quiz-btn" },
+  { el: () => $id("spot-panel"), open: () => campusSpots.isOpen, close: () => campusSpots.close(), keep: "#spot-panel" },
   { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
   { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog" },
   { el: () => $id("summary-card"), open: () => summaryCardEl && !summaryCardEl.hidden, close: () => closeSummaryCard(), keep: "#summary-card" },
@@ -3588,24 +3645,52 @@ if (DEV) {
     <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
     <label for="dev-npc">開発者用：NPC と親しくなったときの窓を見る</label><div><select id="dev-npc">${quests.devNpcs().map(([id, n]) => `<option value="${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</select>
       <select id="dev-tier">${quests.devFriendTiers.map(([k, n]) => `<option value="${k}">${escapeHtml(n)}</option>`).join("")}</select><button type="button" id="dev-friend-go">見る</button></div>
+    <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
+      <optgroup label="掲示板・解説看板">${campusSpots.list().map((s) => `<option value="spot:${escapeHtml(s.id)}">${escapeHtml(s.short)}</option>`).join("")}</optgroup>
+      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
+      <optgroup label="キャンパスの建物">${buildingFootprints.filter((f) => f.name && f.campus).sort((a, b) => a.name.localeCompare(b.name, "ja")).map((f, i) => `<option value="bld:${escapeHtml(f.name)}">${escapeHtml(f.name)}</option>`).join("")}</optgroup>
+    </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
     <div class="dev-row"><button type="button" id="dev-gifts">おみやげを全部もらう</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
       <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
-  // 開発者用: 指定した NPC の 2m 手前へ移動（?at=npc:ID も開発者モード時だけ有効）
-  const warpToNpc = (id) => {
-    const pos = quests.npcPosById(id);
-    if (!pos) return false;
-    const tx = pos.x, tz = pos.z + 2;
+  // 開発者用: 指定した座標（または NPC・看板・建物）の手前へ移動（?at=npc:ID も開発者モード時だけ有効）
+  const warpToPoint = (x, z, dist = 3, label = "") => {
+    if (riding) toggleRide(null, true);
+    setAutoMove(0, false);
+    stopAutoWalk();
+    let tx = x, tz = z + dist;
+    for (const [dx, dz] of [[0, dist], [0, -dist], [dist, 0], [-dist, 0], [dist, dist], [-dist, dist]]) {
+      if (!insideBuilding(x + dx, z + dz)) { tx = x + dx; tz = z + dz; break; }
+    }
     player.set(tx, heightAt(tx, tz) + EYE, tz);
     camera.position.copy(player);
-    camera.lookAt(pos.x, player.y - 0.3, pos.z);
+    camera.lookAt(x, player.y - 0.3, z);
     head.quaternion.copy(camera.quaternion);
     bodyYaw = yawOf();
+    if (label) showToast(`「${label}」のそばへワープしました`, 2400);
     return true;
+  };
+  const warpToNpc = (id) => {
+    const pos = quests.npcPosById(id);
+    return pos ? warpToPoint(pos.x, pos.z, 2.2, pos.name) : false;
   };
   const devAt = new URLSearchParams(location.search).get("at") || "";
   if (devAt.startsWith("npc:")) warpToNpc(devAt.slice(4));
+  box.querySelector("#dev-warp-go").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    const val = box.querySelector("#dev-warp-place").value;
+    if (val.startsWith("spot:")) {
+      const s = campusSpots.list().find((x) => x.id === val.slice(5));
+      if (s) { warpToPoint(s.x, s.z, 3, s.short); playBtn.click(); }
+    } else if (val.startsWith("npc:")) {
+      if (warpToNpc(val.slice(4))) playBtn.click();
+    } else if (val.startsWith("bld:")) {
+      const f = buildingFootprints.find((b) => b.name === val.slice(4) && b.campus);
+      if (f) { warpToPoint(f.cx, f.maxZ + 4, 2, f.name); playBtn.click(); }
+    }
+  };
   box.querySelector("#dev-warp-quiz").onclick = (e) => {
     e.stopPropagation();
     if (playBtn.disabled) return;
