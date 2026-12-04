@@ -1925,3 +1925,24 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
     font-size: max(16px, 1em) !important;
   }
 }
+
+/* 方眼の紙面は、短いタブでも野帳の下端まで続ける */
+#fieldbook:not([hidden]):not(:has(.fb-page-cover)) { display: flex; flex-direction: column; }
+#fieldbook :is(.fb-head, .fb-sections) { flex-shrink: 0; }
+#fieldbook :is(.fb-page:not(.fb-page-cover), .fb-species) { flex: 1 0 auto; padding: 14px 12px 12px; }
+.fb-cover-photo { touch-action: auto; cursor: pointer; }
+.fb-cover-photo:active { cursor: pointer; }
+.fb-framing-preview { overflow: hidden; aspect-ratio: 16 / 10; border-radius: 6px; touch-action: none; cursor: grab; background: var(--cover); }
+.fb-framing-preview:active { cursor: grabbing; }
+.fb-framing-preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--photo-anchor, center); transform: scale(var(--photo-zoom, 1)); transform-origin: var(--photo-anchor, center); pointer-events: none; user-select: none; }
+.fb-framing-help { margin: 5px 0 8px; font-size: 12px; }
+
+/* 表紙設定は画面上から開き、本文だけ縦にスクロールする */
+#fieldbook .fb-cover-editor {
+  margin-block: max(8px, env(safe-area-inset-top)) auto;
+  max-height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.fb-cover-editor form > *, .fb-cover-editor :is(input,select) { min-width: 0; max-width: 100%; }
+.fb-cover-editor [role="status"] { overflow-wrap: anywhere; }

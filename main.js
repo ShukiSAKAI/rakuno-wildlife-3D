@@ -988,6 +988,9 @@ let viewMode = 0, lastGroundView = 0, zoom = 1;
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
 function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
+document.getElementById("return-to-title").onclick = () => {
+  location.reload();
+};
 playBtn.onclick = () => {
   bgm.start();
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }

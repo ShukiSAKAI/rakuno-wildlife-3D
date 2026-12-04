@@ -827,6 +827,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       </div></div>
       <dialog class="fb-cover-editor" aria-label="表紙の設定">
       <header><b>表紙の設定</b><button type="button" class="fb-settings-close" aria-label="閉じる">×</button></header>
+      <div class="fb-framing-preview" aria-label="写真の位置と拡大率を調整"></div>
+      <p class="fb-framing-help">ドラッグで位置を調整し、ピンチやホイールで拡大・縮小できます。</p>
       <form>
       <label>色 <select name="color">${Object.entries(coverColors).map(([key, label]) =>
         `<option value="${key}" ${cover.color === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>
@@ -837,7 +839,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <label>写真 <select name="photo"></select></label>
       <label>写真の左右 <input type="range" name="x" min="0" max="100" value="${photoPosition(cover.x)}"></label>
       <label>写真の上下 <input type="range" name="y" min="0" max="100" value="${photoPosition(cover.y)}"></label>
-      <label>写真の拡大 <span class="fb-cover-zoom"><input type="range" name="zoom" aria-label="写真の拡大率" min="100" max="300" step="5" value="${coverZoom()}"><output>${coverZoom()}%</output></span></label>
+      <label>写真の拡大 <span class="fb-cover-zoom"><input type="range" name="zoom" aria-label="写真の拡大率" min="100" max="300" value="${coverZoom()}"><output>${coverZoom()}%</output></span></label>
       <label class="fb-cover-check"><input type="checkbox" name="skip" ${skipCover ? "checked" : ""}> 次回から表紙をスキップ</label>
       <label>保存した表紙 <select name="preset"></select></label>
       <label>表紙の名前 <input name="presetName" maxlength="24"></label>
@@ -927,8 +929,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       };
       bookEl.querySelector(".fb-open-cover").onclick = openIndex;
       const photoButton = bookEl.querySelector(".fb-cover-photo");
-      if (photoButton) wireCoverPhoto(photoButton, openIndex, fields);
+      if (photoButton) photoButton.onclick = openIndex;
       bookEl.querySelector(".fb-settings-open").onclick = () => dialog.showModal();
+      const preview = dialog.querySelector(".fb-framing-preview");
+      const image = photoButton?.querySelector("img")?.cloneNode();
+      preview.replaceChildren(...(image ? [image] : []));
+      preview.hidden = !image;
+      dialog.querySelector(".fb-framing-help").hidden = !image;
+      if (image) wireCoverPhoto(preview, fields);
     }
     bindCoverButtons();
     form.onsubmit = (event) => event.preventDefault();
@@ -962,8 +970,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       cover.zoom = Number(fields.zoom.value);
       skipCover = fields.skip.checked;
       if (name === "x" || name === "y" || name === "zoom") {
-        const image = bookEl.querySelector(".fb-cover-photo img");
-        if (image) {
+        for (const image of bookEl.querySelectorAll(".fb-cover-photo img, .fb-framing-preview img")) {
           image.style.setProperty("--photo-anchor", `${cover.x}% ${cover.y}%`);
           image.style.setProperty("--photo-zoom", coverZoom() / 100);
         }
@@ -984,7 +991,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       }
     });
   }
-  function wireCoverPhoto(button, openIndex, fields) {
+  function wireCoverPhoto(button, fields) {
     const image = button.querySelector("img");
     const pointers = new Map();
     let moved = false;
@@ -993,6 +1000,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const [a, b] = pointers.values();
       return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
     };
+    function resetOrigin() {
+      const [a, b = a] = pointers.values();
+      origin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, panX: photoPosition(cover.x),
+        panY: photoPosition(cover.y), zoom: coverZoom(), distance: distance() };
+    }
     function apply(x, y, zoom) {
       cover.x = photoPosition(x);
       cover.y = photoPosition(y);
@@ -1009,33 +1021,31 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (!pointers.size) moved = false;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       button.setPointerCapture(e.pointerId);
-      origin = { x: e.clientX, y: e.clientY, panX: photoPosition(cover.x), panY: photoPosition(cover.y),
-        zoom: coverZoom(), distance: distance() };
+      resetOrigin();
       if (pointers.size > 1) moved = true;
     };
     button.onpointermove = (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 2) {
-        apply(origin.panX, origin.panY, origin.zoom * distance() / Math.max(1, origin.distance));
-      } else if (!origin.distance) {
-        const dx = e.clientX - origin.x, dy = e.clientY - origin.y;
-        if (!moved && Math.hypot(dx, dy) < 6) return;
-        moved = true;
-        const rect = button.getBoundingClientRect();
-        apply(origin.panX - dx * 100 / rect.width, origin.panY - dy * 100 / rect.height, origin.zoom);
-      }
+      const [a, b = a] = pointers.values();
+      const dx = (a.x + b.x) / 2 - origin.x, dy = (a.y + b.y) / 2 - origin.y;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      const rect = button.getBoundingClientRect();
+      const scale = pointers.size === 2 ? distance() / Math.max(1, origin.distance) : 1;
+      apply(origin.panX - dx * 100 / rect.width, origin.panY - dy * 100 / rect.height, origin.zoom * scale);
     };
-    button.onpointerup = button.onpointercancel = (e) => {
-      if (pointers.delete(e.pointerId) && moved && !pointers.size) saveFraming();
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture = (e) => {
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size) resetOrigin();
+      else if (moved) saveFraming();
     };
-    button.onclick = (e) => { if (!moved || e.detail === 0) openIndex(); };
     button.oncontextmenu = (e) => e.preventDefault();
-    button.addEventListener("wheel", (e) => {
+    button.onwheel = (e) => {
       e.preventDefault();
       apply(photoPosition(cover.x), photoPosition(cover.y), coverZoom() + (e.deltaY < 0 ? 5 : -5));
       saveFraming();
-    }, { passive: false });
+    };
   }
   const SECTIONS = [["cover", "book", "表紙"], ["zukan", "book", "図鑑"], ["bingo", "star", "ビンゴ"], ["new", "clock", "新着"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"], ["group", "online", "グループ"]];
   function sectionTabsHtml() {
@@ -1656,7 +1666,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       }
       if (el.hidden) {
         if (e.code === "KeyJ" && !e.repeat) { openJournal(); return true; }
-        if (e.code === "KeyK" && !e.repeat) { openBook(); return true; }
+        if (e.code === "KeyK" && !e.repeat) { toggleBook(); return true; }
         return false;
       }
       if (e.code === "Enter") el.querySelector(".q-buttons button")?.click();
