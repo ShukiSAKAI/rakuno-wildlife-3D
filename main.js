@@ -15,7 +15,7 @@ import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
-import { createPhoto } from "./photo.js";
+import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
 import { createDrone } from "./drone.js";
@@ -1694,7 +1694,7 @@ function warpToObs(o, backLabel = "元の場所") {
   camera.lookAt(o.x, player.y - 0.6, o.z);
   head.quaternion.copy(camera.quaternion);
   bodyYaw = yawOf();
-  showDetail(o);
+  detail.hidden = true; // 説明は閉じておき、まわりを見渡せるようにする（帯の「説明を見る」で開く）
   if (!previewBarEl) {
     previewBarEl = document.createElement("div");
     previewBarEl.id = "preview-return";
@@ -1705,8 +1705,10 @@ function warpToObs(o, backLabel = "元の場所") {
   const spName = speciesName(o, o.name);
   const renderBar = () => {
     previewBarEl.innerHTML = `<span>「${escapeHtml(spName)}」の場所を見ています（あと <b>${saved.left}</b>秒で${escapeHtml(backLabel)}に戻ります）</span>
-      <button type="button" class="pr-back">${icon("back")} ${escapeHtml(backLabel)}に戻る</button>`;
+      <span class="pr-btns"><button type="button" class="pr-info">${icon("search")} 説明を見る</button>
+      <button type="button" class="pr-back">${icon("back")} ${escapeHtml(backLabel)}に戻る</button></span>`;
     previewBarEl.querySelector(".pr-back").onclick = (e) => { e.stopPropagation(); returnFromPreview(); };
+    previewBarEl.querySelector(".pr-info").onclick = (e) => { e.stopPropagation(); if (detail.hidden || detailObservation !== o) showDetail(o); else detail.hidden = true; };
   };
   renderBar();
   previewBarEl.hidden = false;
@@ -2216,6 +2218,7 @@ function openSummaryCard() {
     <p class="sc-note">歩いた足あとと野帳の記録を1枚の画像にしました。</p>
     <img class="sc-img" src="${url}" alt="野帳まとめカード" />
     <div class="sc-buttons"><a class="sc-save" href="${url}" download="rakuno-fieldbook-${stamp}.png">${icon("check")} 画像を保存</a><button type="button" class="sc-close-btn">閉じる</button></div>`;
+  setupImageSave(summaryCardEl.querySelector(".sc-save"));
   summaryCardEl.querySelectorAll(".sc-close, .sc-close-btn").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); closeSummaryCard(); }));
   summaryCardEl.hidden = false;
   panelOpened();
@@ -2733,7 +2736,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("mousedown", (e) => {
   if (TOUCH || e.button !== 0) return;
-  if (controls.isLocked) { if (!pickAt(innerWidth / 2, innerHeight / 2)) detail.hidden = true; return; }
+  if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
     if (!chatEl.hidden) toggleChat(false);
@@ -2747,6 +2750,14 @@ addEventListener("mousedown", (e) => {
   if (e.ctrlKey) { const n = detailShown; if (!pickAt(e.clientX, e.clientY)) detail.hidden = true; if (detailShown > n) ctrlPickCount++; }
   else { ctrlFree = false; ctrlHint.hidden = true; controls.lock(); }
 });
+// 歩いている間のクリック（PC）: 画面の真ん中に目印・人・動物があれば選ぶ。なければ、近くの人・掲示板・ドローンに話しかけ（E と同じ）、
+// それもなければ、いちばん近い生き物の説明を出す（F と同じ）。動物に乗るのは E キーか、動物をクリックしたときだけ
+function clickAction() {
+  if (pickAt(innerWidth / 2, innerHeight / 2)) return;
+  if (!riding && !drone.active && (quests.nearby(player.x, player.z) || campusSpots.nearby(player.x, player.z) || drone.nearby(player.x, feetY(), player.z))) { interact(); return; }
+  if (drone.active) { drone.stop(); return; }
+  if (nearestObs[0]) showNearest(); else detail.hidden = true;
+}
 // 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央か Ctrl+クリックした所
 const proj = new THREE.Vector3();
 const INVITE_NEAR = 15; // 他の人を誘える距離 (m)
@@ -2817,7 +2828,7 @@ function pickAt(px, py) {
 // 詳細パネル
 const detail = document.getElementById("detail");
 let detailObservation;
-document.getElementById("close").onclick = () => { detail.hidden = true; if (obsPreview) returnFromPreview(); };
+document.getElementById("close").onclick = () => { detail.hidden = true; };
 let detailShown = 0; // 詳細を開いた回数
 function showDetail(o) {
   detailObservation = o;
@@ -3671,7 +3682,7 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests, quick, wildlife, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { quests, quick, wildlife, warpToObs, allObs, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,

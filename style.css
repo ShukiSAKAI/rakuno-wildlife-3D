@@ -1946,3 +1946,10 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 }
 .fb-cover-editor form > *, .fb-cover-editor :is(input,select) { min-width: 0; max-width: 100%; }
 .fb-cover-editor [role="status"] { overflow-wrap: anywhere; }
+
+/* 記録を見に行くワープの帯: 「説明を見る」と「戻る」を並べる（スマホでは縦に） */
+#preview-return .pr-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#preview-return .pr-info { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 6px;
+  background: transparent; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+#preview-return .pr-info:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#preview-return .pr-info .ic { width: 13px; height: 13px; }

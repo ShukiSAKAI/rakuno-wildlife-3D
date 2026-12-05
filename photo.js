@@ -6,6 +6,26 @@
 import * as THREE from "three";
 import { icon } from "./icons.js";
 
+// 画像の保存: スマホでは共有の画面を開き、「画像を保存」でカメラロールに入れられるようにする。
+// PC や共有できないブラウザーでは、これまでどおりダウンロードする。a: 保存のリンク（href に data URL、download にファイル名）
+export function setupImageSave(a) {
+  if (!a || !matchMedia("(pointer: coarse)").matches || !navigator.canShare) return;
+  let file = null;
+  try {
+    const [head, b64] = a.href.split(",");
+    const type = head.match(/data:([^;]+)/)?.[1] || "image/jpeg";
+    const bin = atob(b64), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    file = new File([buf], a.getAttribute("download") || "photo.jpg", { type });
+    if (!navigator.canShare({ files: [file] })) return;
+  } catch { return; }
+  a.innerHTML = a.innerHTML.replace("画像を保存", "写真に保存");
+  a.addEventListener("click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    navigator.share({ files: [file] }).catch(() => { /* やめたときは何もしない */ });
+  });
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // 選べるしぐさ（gestures.js の名前）
 export const PHOTO_POSES = [["", "そのまま"], ["wave", "手を振る"], ["joy", "喜ぶ"], ["point", "指を指す"], ["come", "一緒に行こう"], ["bow", "お辞儀"]];
@@ -118,8 +138,9 @@ export function createPhoto(ctx) {
       const url = c.toDataURL("image/jpeg", 0.9);
       show(`<div class="ph-head">${icon("camera")} <b>${fromName ? `${esc(ctx.withSan(fromName))}が撮った写真` : "写真が撮れたよ！"}</b></div>
         <img class="ph-img" src="${url}" alt="撮った写真" />
-        <p class="ph-note">${fromName ? "この写真を保存できます。" : ""}スマホは、写真を長押しして保存することもできます。</p>
+        <p class="ph-note">${fromName ? "この写真を保存できます。" : ""}スマホは「写真に保存」を押し、出てきた画面で「画像を保存」を選ぶと、カメラロールに入ります。</p>
         <div class="ph-buttons"><button type="button" class="ph-close">閉じる</button><a class="ph-save" href="${url}" download="ikimono-sanpo-${Date.now()}.jpg">${icon("photo")} 画像を保存</a></div>`);
+      setupImageSave(panel.querySelector(".ph-save"));
     };
     img.src = shot.url;
   }
