@@ -18,10 +18,34 @@ const CHAT_IDS = 100, CHAT_GAP_MS = 1500;
 // グループ: 誘われた人が受けると、同じグループになる。誘いは 60 秒で無効。1 グループ 8 人まで
 const INVITE_MS = 60000, MAX_GROUP = 8;
 
+// ---- 企画展（68）: だれでも読める・書ける HTTP の入口。展示・反応・報告は部屋の SQLite に置く ----
+// 開発者の合言葉のハッシュ（devmode.js と同じ値。合言葉そのものではない）
+const DEV_HASH = "161c37c2ae77967281d5fc27dc77b697f40949b6163b123724bd1d3b505eaba0";
+const EX = {
+  REACTIONS: 8, TITLES: 10, PLACES: 8, COMMENTS: 12, // 言葉の数（クライアントの exhibition.js と同じ）
+  PAPERS: 6, FASTS: 5, LAYOUTS: 3,                    // ポスターの見た目の数
+  MAX_ITEMS: 3, REPORT_HIDE: 3, TTL_MS: 60 * 24 * 3600e3, MAX_BODY: 4096, WRITES_PER_MIN: 10, MAX_EXHIBITS: 500, PER_IP: 5,
+};
+const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const corsHeaders = (origin) => ({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-Dev", Vary: "Origin" });
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/") return new Response("rakuno campus relay: ok\n");
+    if (url.pathname === "/exhibits") {
+      const origin = req.headers.get("Origin") || "";
+      if (!ALLOWED_ORIGINS.some((re) => re.test(origin))) return new Response("forbidden origin\n", { status: 403 });
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+      if (req.method !== "GET" && req.method !== "POST") return new Response("method not allowed\n", { status: 405, headers: corsHeaders(origin) });
+      const room = env.ROOM.get(env.ROOM.idFromName("campus"));
+      // 接続元の IP は Worker が付ける（遊ぶ人が送った同じ名前の見出しは捨てる）
+      const fwd = new Request(req); fwd.headers.set("X-Ex-Ip", req.headers.get("CF-Connecting-IP") || "local");
+      const res = await room.fetch(fwd);
+      const h = new Headers(res.headers);
+      for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
+      return new Response(res.body, { status: res.status, headers: h });
+    }
     if (url.pathname !== "/ws") return new Response("not found\n", { status: 404 });
     if (req.headers.get("Upgrade") !== "websocket") return new Response("expected websocket\n", { status: 426 });
     const origin = req.headers.get("Origin") || "";
@@ -30,6 +54,29 @@ export default {
     return room.fetch(req);
   },
 };
+
+// 企画展の展示を確かめて、保存する形にする。開発者だけ自由な文を使える
+function cleanExhibit(x, isDev) {
+  if (!x || typeof x !== "object" || !Array.isArray(x.items)) return null;
+  const n = (v, max) => (Number.isInteger(v) && v >= 0 && v < max ? v : null);
+  const name = cleanName(x.name);
+  let title;
+  if (isDev && typeof x.title === "string") title = cleanText(x.title, 30) || null;
+  else if (x.title && typeof x.title === "object") { const t = n(x.title.t, EX.TITLES); if (t === null) return null; title = { t, p: n(x.title.p, EX.PLACES) ?? 0 }; }
+  if (!title) return null;
+  const items = [];
+  for (const it of x.items.slice(0, EX.MAX_ITEMS)) {
+    if (!it || typeof it !== "object") return null;
+    const sp = cleanText(it.n, 64); if (!sp) return null;
+    let c = isDev && typeof it.c === "string" ? cleanText(it.c, 40) : n(it.c, EX.COMMENTS);
+    if (c === null || c === "") c = 0;
+    items.push({ n: sp, o: Number.isInteger(it.o) && it.o >= 0 && it.o < 2147483647 ? it.o : null, c });
+  }
+  if (!items.length) return null;
+  const L = x.look && typeof x.look === "object" ? x.look : {};
+  const look = { a: Number.isInteger(L.a) && L.a >= -8 && L.a <= 8 ? L.a : 0, p: n(L.p, EX.PAPERS) ?? 0, f: n(L.f, EX.FASTS) ?? 0, l: n(L.l, EX.LAYOUTS) ?? 0 };
+  return { name, title, items, look };
+}
 
 // 表示名: 制御文字を除き、前後の空白を取って 16 文字まで。空なら「ゲスト」
 function cleanName(s) {
@@ -99,6 +146,128 @@ export class Room extends DurableObject {
       group_id TEXT NOT NULL, species TEXT NOT NULL, player_id TEXT NOT NULL, name TEXT NOT NULL,
       PRIMARY KEY (group_id, species, player_id)
     )`);
+    // 企画展: owner と who は合い鍵のハッシュ（合い鍵そのものは保存しない）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS exhibits (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE, body TEXT NOT NULL,
+      dev INTEGER NOT NULL DEFAULT 0, pick INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
+      ip TEXT NOT NULL DEFAULT ''
+    )`);
+    try { ctx.storage.sql.exec("ALTER TABLE exhibits ADD COLUMN ip TEXT NOT NULL DEFAULT ''"); } catch { /* もう列がある */ }
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS exhibit_reactions (ex TEXT NOT NULL, who TEXT NOT NULL, r INTEGER NOT NULL, PRIMARY KEY (ex, who))`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS exhibit_reports (ex TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (ex, who))`);
+  }
+
+  // ---- 企画展 ----
+  async exhibits(req) {
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+    const sql = this.ctx.storage.sql;
+    // 期限: 60日更新のない展示を下ろす（開発者の展示とおすすめは残す）
+    const old = Date.now() - EX.TTL_MS;
+    for (const { id } of sql.exec("SELECT id FROM exhibits WHERE at < ? AND dev = 0 AND pick = 0", old).toArray()) this.dropExhibit(id);
+    let key, devPass, body = null;
+    if (req.method === "GET") {
+      const u = new URL(req.url); key = u.searchParams.get("k"); devPass = req.headers.get("X-Dev");
+    } else {
+      if (Number(req.headers.get("Content-Length") || 0) > EX.MAX_BODY) return json({ error: "too large" }, 413);
+      const raw = await req.text();
+      if (new TextEncoder().encode(raw).length > EX.MAX_BODY) return json({ error: "too large" }, 413);
+      try { body = JSON.parse(raw); } catch { return json({ error: "bad json" }, 400); }
+      if (!body || typeof body !== "object") return json({ error: "bad json" }, 400);
+      key = body.k; devPass = body.dev;
+    }
+    if (typeof key !== "string" || !/^[0-9a-z]{32}$/.test(key)) return json({ error: "bad key" }, 400);
+    const who = await sha256hex("exhibit:" + key);
+    // 接続元のハッシュ: 合い鍵を作り直しても、報告の数え直しや展示の量産ができないようにする
+    const ipWho = await sha256hex("exip:" + (req.headers.get("X-Ex-Ip") || "local"));
+    const isDev = typeof devPass === "string" && devPass.length <= 200 && (await sha256hex(devPass)) === DEV_HASH;
+    if (req.method === "GET") return json(this.exhibitList(who, isDev, ipWho));
+    // 書きこみの回数の上限（合い鍵ごと、1分に10回）
+    const now = Date.now(), wr = (this.exWrites ||= new Map());
+    for (const id of [who, ipWho]) { // 合い鍵ごとと接続元ごとの両方で数える
+      const w = wr.get(id) || { t: now, n: 0 };
+      if (now - w.t > 60000) { w.t = now; w.n = 0; }
+      if (++w.n > EX.WRITES_PER_MIN * (id === ipWho ? 3 : 1)) return json({ error: "too many" }, 429);
+      wr.set(id, w);
+    }
+    if (wr.size > 2000) wr.clear();
+    const mine = sql.exec("SELECT id FROM exhibits WHERE owner = ?", who).toArray()[0]?.id || null;
+    const exists = (id) => typeof id === "string" && sql.exec("SELECT id, owner FROM exhibits WHERE id = ?", id).toArray()[0];
+    switch (body.op) {
+      case "put": {
+        const ex = cleanExhibit(body.ex, isDev);
+        if (!ex) return json({ error: "bad exhibit" }, 400);
+        if (mine) sql.exec("UPDATE exhibits SET body = ?, dev = ?, ok = 0, at = ? WHERE id = ?", JSON.stringify(ex), isDev ? 1 : 0, now, mine);
+        else {
+          if (sql.exec("SELECT COUNT(*) AS c FROM exhibits").one().c >= EX.MAX_EXHIBITS) return json({ error: "full" }, 503);
+          if (!isDev && sql.exec("SELECT COUNT(*) AS c FROM exhibits WHERE ip = ?", ipWho).one().c >= EX.PER_IP) return json({ error: "too many" }, 429);
+          sql.exec("INSERT INTO exhibits (id, owner, body, dev, at, ip) VALUES (?, ?, ?, ?, ?, ?)", crypto.randomUUID().slice(0, 12), who, JSON.stringify(ex), isDev ? 1 : 0, now, ipWho);
+        }
+        // 差し替えても報告は消さない（隠れた展示を差し替えだけで出し直せないように）。消すのは開発者の「問題なし」だけ
+        break;
+      }
+      case "del": {
+        const id = isDev && body.id ? body.id : mine;
+        const e = exists(id);
+        if (!e || (e.owner !== who && !isDev)) return json({ error: "not found" }, 404);
+        this.dropExhibit(id);
+        break;
+      }
+      case "react": {
+        const e = exists(body.id), r = Number.isInteger(body.r) && body.r >= -1 && body.r < EX.REACTIONS ? body.r : null;
+        if (!e || r === null || e.owner === who) return json({ error: "bad reaction" }, 400);
+        if (r < 0) sql.exec("DELETE FROM exhibit_reactions WHERE ex = ? AND who = ?", body.id, who);
+        else sql.exec("INSERT INTO exhibit_reactions (ex, who, r) VALUES (?, ?, ?) ON CONFLICT (ex, who) DO UPDATE SET r = excluded.r", body.id, who, r);
+        break;
+      }
+      case "report": {
+        const e = exists(body.id);
+        if (!e || e.owner === who) return json({ error: "bad report" }, 400);
+        sql.exec("INSERT OR IGNORE INTO exhibit_reports (ex, who) VALUES (?, ?)", body.id, ipWho); // 報告は接続元ごとに1回
+        break;
+      }
+      case "pick": case "ok": {
+        if (!isDev) return json({ error: "forbidden" }, 403);
+        if (!exists(body.id)) return json({ error: "not found" }, 404);
+        if (body.op === "pick") sql.exec("UPDATE exhibits SET pick = ? WHERE id = ?", body.on ? 1 : 0, body.id);
+        else { sql.exec("UPDATE exhibits SET ok = 1 WHERE id = ?", body.id); sql.exec("DELETE FROM exhibit_reports WHERE ex = ?", body.id); }
+        break;
+      }
+      default: return json({ error: "bad op" }, 400);
+    }
+    return json({ ok: true, ...this.exhibitList(who, isDev, ipWho) });
+  }
+  dropExhibit(id) {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM exhibits WHERE id = ?", id);
+    sql.exec("DELETE FROM exhibit_reactions WHERE ex = ?", id);
+    sql.exec("DELETE FROM exhibit_reports WHERE ex = ?", id);
+  }
+  exhibitList(who, isDev, ipWho) {
+    const sql = this.ctx.storage.sql;
+    const counts = new Map();
+    for (const { ex, r, c } of sql.exec("SELECT ex, r, COUNT(*) AS c FROM exhibit_reactions GROUP BY ex, r").toArray()) {
+      if (!counts.has(ex)) counts.set(ex, Array(EX.REACTIONS).fill(0));
+      counts.get(ex)[r] = c;
+    }
+    const reps = new Map(sql.exec("SELECT ex, COUNT(*) AS c FROM exhibit_reports GROUP BY ex").toArray().map((x) => [x.ex, x.c]));
+    const my = {};
+    for (const { ex, r } of sql.exec("SELECT ex, r FROM exhibit_reactions WHERE who = ?", who).toArray()) my[ex] = r;
+    const reported = new Set(sql.exec("SELECT ex FROM exhibit_reports WHERE who = ?", ipWho).toArray().map((x) => x.ex));
+    let mine = null;
+    const list = [];
+    for (const row of sql.exec("SELECT id, owner, body, dev, pick, ok, at FROM exhibits ORDER BY pick DESC, at DESC").toArray()) {
+      const rep = reps.get(row.id) || 0;
+      const own = row.owner === who;
+      if (own) mine = row.id;
+      const hidden = rep >= EX.REPORT_HIDE && !row.ok;
+      if (hidden && !own && !isDev) continue;
+      const e = { id: row.id, ...JSON.parse(row.body), dev: !!row.dev, pick: !!row.pick, at: row.at, r: counts.get(row.id) || Array(EX.REACTIONS).fill(0) };
+      if (hidden) e.held = true;            // 報告で隠れている（本人と開発者にだけ見える）
+      if (isDev) e.rep = rep;
+      if (reported.has(row.id)) e.reported = true;
+      list.push(e);
+    }
+    return { list, mine, my, dev: isDev };
   }
 
   peers() {
@@ -166,6 +335,7 @@ export class Room extends DurableObject {
   }
 
   async fetch(req) {
+    if (new URL(req.url).pathname === "/exhibits") return this.exhibits(req);
     if (this.peers().length >= MAX_PEERS) return new Response("room is full\n", { status: 503 });
     const url = new URL(req.url);
     const pair = new WebSocketPair();

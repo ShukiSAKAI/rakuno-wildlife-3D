@@ -1970,3 +1970,109 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 #showme button:focus-visible { outline: 2px solid var(--pasture); outline-offset: 2px; }
 body.touch #showme { top: calc(150px + env(safe-area-inset-top)); max-width: min(240px, 56vw); font-size: 13px; }
 body.touch #showme .sm-buttons { flex-wrap: wrap; }
+
+/* ---------- わたしの小さな企画展（68）: コルクの掲示板に貼られたポスター。ここだけは色と傾きでにぎやかにしてよい ---------- */
+:root { --cork: #b98a5a; --dev: #6a3fb5; }
+#exhibit { position: fixed; inset: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); margin: auto; z-index: 15;
+  width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--paper); border-radius: 10px; box-shadow: var(--win-shadow); color: var(--ink); zoom: var(--ui-zoom, 1); }
+#exhibit[hidden] { display: none; }
+#exhibit .ex-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 18px; border-bottom: 1px solid #d6dbd2; }
+#exhibit .ex-head .ic { width: 20px; height: 20px; vertical-align: -3px; }
+#exhibit .ex-close { margin-left: auto; border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; color: inherit; padding: 4px 8px; }
+#exhibit .ex-back { border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+#exhibit .ex-lead { margin: 8px 14px 4px; font-size: 13px; color: var(--ink-soft); }
+#exhibit .ex-tools { display: flex; align-items: center; gap: 8px; padding: 4px 14px 10px; }
+#exhibit .ex-make, #exhibit .ex-post { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; font-weight: 700;
+  background: var(--pasture); color: #fff; cursor: pointer; touch-action: manipulation; }
+#exhibit .ex-make .ic, #exhibit .ex-post .ic { width: 16px; height: 16px; }
+/* コルクの板 */
+#exhibit .ex-cork { flex: 1; overflow-y: auto; padding: 22px 16px 28px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 26px 18px; align-items: start;
+  background-color: var(--cork); background-image: radial-gradient(rgba(70, 40, 15, .22) 1px, transparent 1.4px), radial-gradient(rgba(255, 235, 200, .18) 1px, transparent 1.6px);
+  background-size: 7px 7px, 11px 11px; background-position: 0 0, 3px 5px; box-shadow: inset 0 2px 10px rgba(40, 20, 5, .35); }
+#exhibit .ex-empty { grid-column: 1 / -1; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+/* ポスター */
+#exhibit .ex-poster { position: relative; background: var(--paper); padding: 16px 12px 10px; border-radius: 2px; transform: rotate(var(--a, 0deg));
+  box-shadow: 0 1px 1px rgba(0, 0, 0, .15), 0 8px 14px -6px rgba(40, 20, 5, .55); transition: transform .18s ease, box-shadow .18s ease; outline: none; }
+#exhibit .ex-poster:nth-child(3n+2) { margin-top: 14px; }
+#exhibit .ex-poster:nth-child(3n) { margin-top: 6px; }
+#exhibit .ex-poster:hover, #exhibit .ex-poster:focus-within { transform: rotate(calc(var(--a, 0deg) * .3)) scale(1.03); z-index: 2; box-shadow: 0 2px 2px rgba(0, 0, 0, .15), 0 16px 24px -8px rgba(40, 20, 5, .6); }
+#exhibit .ex-poster:focus-visible { outline: 3px solid var(--pasture); outline-offset: 3px; }
+#exhibit .ex-poster h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.35; color: var(--cover); }
+/* 留め方: 画びょう（赤・黄・緑）／マスキングテープ／クリップ */
+#exhibit .ex-poster::before { content: ""; position: absolute; left: 50%; top: -7px; transform: translateX(-50%); }
+#exhibit .fast-0::before, #exhibit .fast-1::before, #exhibit .fast-2::before { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8 0 2px, transparent 3px), var(--pin, #c8402f); box-shadow: 0 2px 3px rgba(0, 0, 0, .45); }
+#exhibit .fast-1 { --pin: #e0b43a; } #exhibit .fast-2 { --pin: #3d6b35; }
+#exhibit .fast-3::before { width: 70px; height: 20px; top: -10px; background: rgba(235, 215, 160, .75); transform: translateX(-50%) rotate(-3deg); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+#exhibit .fast-4::before { width: 12px; height: 30px; top: -14px; border: 3px solid #8d969b; border-radius: 8px; background: transparent; }
+/* 写真の並べ方 */
+#exhibit .ex-items { display: flex; gap: 6px; flex-wrap: wrap; }
+#exhibit .ex-ph { margin: 0; flex: 1 1 80px; min-width: 0; transform: rotate(var(--r, 0deg)); }
+#exhibit .ex-ph button { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 2px; overflow: hidden; background: #e3e6df; cursor: pointer; }
+#exhibit .ex-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#exhibit .ex-ph figcaption { font-size: 12px; line-height: 1.35; margin-top: 3px; }
+#exhibit .ex-ph figcaption b { display: block; }
+#exhibit .ex-ph figcaption span { color: var(--ink-soft); }
+#exhibit .lay-1 .ex-items { gap: 0; }
+#exhibit .lay-1 .ex-ph + .ex-ph { margin-left: -10px; }
+#exhibit .lay-1 .ex-ph button { box-shadow: 0 2px 4px rgba(0, 0, 0, .3); border: 3px solid #fff; }
+#exhibit .lay-2 .ex-ph { background: #fff; padding: 5px 5px 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+#exhibit .ex-by { margin: 8px 0 4px; font-size: 12px; color: var(--ink-soft); }
+#exhibit .ex-held { display: block; color: #9a3412; font-weight: 700; }
+/* 反応 */
+#exhibit .ex-counts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#exhibit .ex-count { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 6px; background: rgba(35, 57, 42, .08); font-size: 12px; }
+#exhibit .ex-count.mine { background: rgba(61, 107, 53, .2); }
+#exhibit .ex-count .ic { width: 13px; height: 13px; }
+#exhibit .ex-react { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(35, 57, 42, .25); font-size: 12px; }
+#exhibit .ex-react > span { width: 100%; color: var(--ink-soft); }
+#exhibit .ex-react button { display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border: 1px solid rgba(35, 57, 42, .25); border-radius: 6px; background: #fff;
+  font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); touch-action: manipulation; }
+#exhibit .ex-react button .ic { width: 13px; height: 13px; }
+#exhibit .ex-react button.on { background: var(--pasture); border-color: var(--pasture); color: #fff; }
+#exhibit .ex-react button.pop { animation: ex-pop .25s ease; }
+@keyframes ex-pop { 50% { transform: scale(1.18); } }
+#exhibit .ex-react .ex-report { border: 0; background: none; color: var(--ink-soft); text-decoration: underline; padding: 3px 2px; margin-left: auto; }
+#exhibit .ex-confirm { width: 100%; font-size: 12px; }
+#exhibit .ex-confirm button { border-color: #9a3412; color: #9a3412; }
+#exhibit .ex-reported { margin-left: auto; color: var(--ink-soft); }
+#exhibit .ex-own { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#exhibit .ex-own button { border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; padding: 4px 8px; white-space: nowrap; font: inherit; font-size: 12px; cursor: pointer; }
+/* おすすめ: 角に金色の星のシール */
+#exhibit .ex-pick { position: absolute; right: -8px; top: -8px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, #d4a017); color: #6b4a00; box-shadow: 0 2px 4px rgba(0, 0, 0, .35); }
+#exhibit .ex-pick .ic { width: 16px; height: 16px; }
+/* 開発者: 紫の紙・紫のテープ・「開発者」の札（ひと目で分かるように） */
+#exhibit .ex-devtag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: var(--dev); color: #fff; font-size: 11px; font-weight: 700; }
+#exhibit .ex-poster.dev { border-top: 6px solid var(--dev); }
+#exhibit .ex-poster.dev::before { background: rgba(106, 63, 181, .7); }
+#exhibit .ex-devband { position: absolute; right: 8px; bottom: -10px; padding: 2px 10px; border-radius: 4px; background: var(--dev); color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 2px 4px rgba(0, 0, 0, .3); }
+#exhibit .ex-devtools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 8px; padding: 6px; border: 2px dashed var(--dev); border-radius: 6px; background: rgba(106, 63, 181, .08); font-size: 12px; }
+#exhibit .ex-devtools button { border: 1px solid var(--dev); border-radius: 6px; background: #fff; color: var(--dev); padding: 3px 8px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+#exhibit .ex-devfield, #exhibit .ex-devnote { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border: 2px dashed var(--dev); border-radius: 6px; background: rgba(106, 63, 181, .08); font-size: 13px; margin: 0 0 6px; }
+/* 作る画面 */
+#exhibit .ex-make-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; padding: 12px 14px 16px; }
+#exhibit .ex-form h3, #exhibit .ex-preview h3 { margin: 12px 0 6px; font-size: 14px; color: var(--cover); }
+#exhibit .ex-row, #exhibit .ex-item { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+#exhibit select, #exhibit input[type="text"] { font: inherit; font-size: 16px; padding: 5px 6px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; max-width: 100%; }
+#exhibit .ex-item button, #exhibit .ex-add, #exhibit .ex-straight { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; padding: 5px 9px; font: inherit; font-size: 13px; cursor: pointer; }
+#exhibit .ex-item button .ic, #exhibit .ex-add .ic { width: 14px; height: 14px; }
+#exhibit .ex-angle { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; }
+#exhibit .ex-angle input { flex: 1; max-width: 180px; }
+#exhibit .ex-swatches { display: flex; gap: 6px; margin-bottom: 8px; }
+#exhibit .ex-swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #b9c6bd; background: var(--c); cursor: pointer; }
+#exhibit .ex-swatches button.on { border-color: var(--pasture); box-shadow: 0 0 0 2px var(--pasture); }
+#exhibit .ex-submit { margin-top: 12px; }
+#exhibit .ex-note { font-size: 12px; color: var(--ink-soft); }
+#exhibit .ex-preview { padding: 16px; border-radius: 6px; background-color: var(--cork); align-self: start; position: sticky; top: 0; }
+#exhibit .ex-preview > h3 { color: #fff; margin-top: 0; }
+#exhibit .ex-preview .ex-react, #exhibit .ex-preview .ex-own, #exhibit .ex-preview .ex-devtools { display: none; }
+@media (max-width: 640px) {
+  #exhibit { inset: calc(6px + env(safe-area-inset-top)) 6px calc(6px + env(safe-area-inset-bottom)); width: calc(100vw - 12px); max-height: calc(100dvh - 12px); }
+  #exhibit .ex-cork { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; padding: 18px 10px 24px; }
+  #exhibit .ex-poster { padding: 14px 8px 8px; }
+  #exhibit .ex-poster h3 { font-size: 14px; }
+  #exhibit .ex-make-grid { grid-template-columns: 1fr; }
+  #exhibit .ex-preview { position: static; order: -1; }
+}
+@media (prefers-reduced-motion: reduce) { #exhibit .ex-poster, #exhibit .ex-react button.pop { transition: none; animation: none; } }

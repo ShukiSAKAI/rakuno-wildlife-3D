@@ -18,6 +18,7 @@ import { createRace } from "./race.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
+import { createExhibition } from "./exhibition.js";
 import { createDrone } from "./drone.js";
 import { icon, iconsReady } from "./icons.js";
 import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
@@ -991,10 +992,13 @@ function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "�
 document.getElementById("return-to-title").onclick = () => {
   location.reload();
 };
+let exhibitNewsChecked = false;
 playBtn.onclick = () => {
   bgm.start();
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
   else controls.lock();
+  // 自分の企画展への反応が増えていたら知らせる（遊び始めて少ししてから、1回だけ）
+  if (!exhibitNewsChecked) { exhibitNewsChecked = true; setTimeout(() => exhibition.checkNews().catch(() => {}), 4000); }
   // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
   if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running) tutorial.start();
 };
@@ -1836,7 +1840,35 @@ resetBtn.onclick = (e) => {
   setTimeout(() => { if (resetArmed && performance.now() - resetArmed >= 3900) { resetArmed = 0; resetBtn.textContent = "クエストの進み具合をリセット"; } }, 4000);
 };
 // E キー・話しかけるボタン: そばに NPC や掲示板・解説看板があれば開く。いなければ動物に乗る／降りる
+// 企画展（68）の掲示板: 白樺並木の本館側の端の近く、道の脇の芝生。板の面は並木の道と平行にし、表を道に向ける。
+// 道路や建物にかからない所まで、道から横にずらして置く
+const exhibitSpot = (() => {
+  const segDist = (x, z, [ax, az], [bx, bz]) => {
+    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+    return Math.hypot(x - ax - dx * t, z - az - dz * t);
+  };
+  const roads = osm.roads.filter((r) => !r.tunnel && r.kind !== "steps").map((r) => ({ hw: (ROAD_W[r.kind] || 2.2) / 2, pts: r.pts.map(([lon, lat]) => toXZ(lon, lat)) }));
+  const clear = (x, z) => !insideBuilding(x, z) && roads.every((r) => r.pts.every((a, i) => i === 0 || segDist(x, z, r.pts[i - 1], a) > r.hw + 1.2));
+  const side = [-avDir[1], avDir[0]]; // 道に直角な向き
+  for (const along of [6, 4, 8, 10, 2, 12]) for (const s of [1, -1]) for (let off = 5; off <= 16; off += 0.5) {
+    const x = avE[0] + avDir[0] * along + side[0] * off * s, z = avE[1] + avDir[1] * along + side[1] * off * s;
+    // 板の幅（両端 1.5m）も道路と建物にかからないこと
+    if (!clear(x, z) || !clear(x + avDir[0] * 1.5, z + avDir[1] * 1.5) || !clear(x - avDir[0] * 1.5, z - avDir[1] * 1.5)) continue;
+    let rot = Math.atan2(-avDir[1], avDir[0]); // 板の横（ローカル X）を道に合わせる
+    if (Math.sin(rot) * -side[0] * s + Math.cos(rot) * -side[1] * s < 0) rot += Math.PI; // 表（ローカル +Z）を道へ
+    return { x, z, rot };
+  }
+  return null;
+})();
+const exhibition = createExhibition({
+  relay: new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws",
+  obs: allObs, dev: DEV,
+  showDetail: (o) => showDetail(o), myName: () => myName(),
+  showToast: (...a) => showToast(...a), panelOpened: () => panelOpened(), panelClosed: () => panelClosed(),
+});
 const campusSpots = createCampusSpots({
+  exhibitSpot, openExhibition: () => exhibition.open(),
   recommendObservation: (o) => !avoidGroups.includes(o.group),
   progressPreview: () => devProgressPreview,
   scene,
@@ -3683,7 +3715,7 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests, quick, wildlife, warpToObs, allObs, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { quests, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
@@ -3704,6 +3736,7 @@ hintEl.addEventListener("click", (e) => e.stopPropagation());
 // el: 一覧、open(): 開いているか、close(): 閉じる、keep: 押しても閉じない所（開け閉めのボタンなど）
 const $id = (id) => document.getElementById(id);
 const DISMISSABLE = [
+  { el: () => $id("exhibit"), open: () => exhibition.isOpen, close: () => exhibition.close(), keep: "#exhibit, #detail" },
   { el: () => $id("photo-panel"), open: () => photo.panelOpen, close: () => photo.close(), keep: "#photo-panel, #t-photo" },
   { el: () => $id("race-panel"), open: () => race.panelOpen, close: () => race.close(), keep: "#race-panel" },
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },

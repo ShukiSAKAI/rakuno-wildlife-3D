@@ -137,6 +137,7 @@ export function createCampusSpots(ctx) {
     const y = ctx.heightAt(x, z);
     const mesh = makeSpotMesh(def.kind, def.short);
     mesh.position.set(x, y, z);
+    if (Number.isFinite(def.rot)) mesh.rotation.y = def.rot; // 向きを決めた掲示板（企画展は道路と平行）
     const idx = spots.length;
     mesh.traverse((o) => { o.userData.spotIndex = idx; });
     ctx.scene.add(mesh);
@@ -147,6 +148,8 @@ export function createCampusSpots(ctx) {
   placeSpot({ id: "board-hall", kind: "board", short: "掲示板（新着）", title: "酪農学園ホール前 掲示板：今週の新着記録" }, findNearBuilding(byName("酪農学園ホール"), 5));
   placeSpot({ id: "board-kurosawa", kind: "board", short: "掲示板（季節）", title: "黒澤記念講堂前 掲示板：季節の開花・渡り鳥だより" }, findNearBuilding(byName("黒澤記念講堂"), 5));
   placeSpot({ id: "board-info1", kind: "board", short: "掲示板（案内）", title: "案内所（正門側） 掲示板：キャンパス散歩ガイド" }, findNearBuilding(infoOffices[0], 4));
+  // 企画展（68）: 酪農学園本館の白樺並木側の入口あたり。場所と向きは main.js が決める
+  if (ctx.exhibitSpot) placeSpot({ id: "board-exhibit", kind: "board", short: "掲示板（企画展）", title: "わたしの小さな企画展", rot: ctx.exhibitSpot.rot }, [ctx.exhibitSpot.x, ctx.exhibitSpot.z]);
   placeSpot({ id: "board-info2", kind: "board", short: "掲示板（マナー）", title: "案内所（牧場側） 掲示板：観察マナーと農場の生き物" }, findNearBuilding(infoOffices[1] || infoOffices[0], 5));
 
   // ---- ミニ解説看板（56）× 4か所 ----
@@ -312,6 +315,7 @@ export function createCampusSpots(ctx) {
   renderRiddleHud();
 
   function open(spot) {
+    if (spot.id === "board-exhibit") { ctx.openExhibition?.(); return; }
     renderSpotContent(spot);
     panel.hidden = false;
     ctx.panelOpened?.();
