@@ -152,6 +152,19 @@ export function createBigMap(opts) {
       layout: { "text-field": ["get", "display"], "text-font": ["Open Sans Semibold"], "text-size": ["interpolate", ["linear"], ["zoom"], 16, 11, 19, 14], "text-max-width": 7, "text-padding": 2 },
       paint: { "text-color": "#5a2216", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 },
     });
+    // 建物のない広い場所や名前のない主要建物の名前タグ
+    map.addSource("area-labels", {
+      type: "geojson",
+      data: fc([
+        pt([141.5062, 43.0684], { name: "南西の圃場" }),
+        pt([141.50275, 43.07094], { name: "とわの森三愛高等学校" }),
+      ]),
+    });
+    map.addLayer({
+      id: "area-label", type: "symbol", source: "area-labels", minzoom: 13.5,
+      layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 14, 12, 17, 15], "text-padding": 2 },
+      paint: { "text-color": "#2f5d34", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 2 },
+    });
     // 看板と人が近くにいるときは、タップした場所に近い目印の名前を出す。
     const markerAt = (p) => {
       const hits = map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["sign-mark", "npc-quiz", "npc-game", "npcs", "npc-report"] });

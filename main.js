@@ -839,6 +839,17 @@ const birches = (() => {
   label.position.set(mid[0], heightAt(mid[0], mid[1]) + 19, mid[1]);
   scene.add(label); labelSprites.push(label);
 
+  // 南西の圃場・とわの森三愛高等学校の名前タグ
+  for (const [lon, lat, text] of [
+    [141.5062, 43.0684, "南西の圃場"],
+    [141.50275, 43.07094, "とわの森三愛高等学校"],
+  ]) {
+    const [lx, lz] = toXZ(lon, lat);
+    const sp = makeLabel(text);
+    sp.position.set(lx, heightAt(lx, lz) + 22, lz);
+    scene.add(sp); labelSprites.push(sp);
+  }
+
   // 季節と天気に合わせる。冬か雪の日は葉が散って枝だけになる。
   // 季節が「すべて」のときは夏の姿（雪の日を除く）
   const LEAF = { spring: "#b9dd72", summer: "#5e9a45", autumn: "#f0c53c" };
@@ -3796,12 +3807,17 @@ if (DEV) {
       return { i, f, label };
     });
   })();
+  const devAreas = [
+    { id: "swf", label: "南西の圃場", lon: 141.5062, lat: 43.0684 },
+    { id: "sanai", label: "とわの森三愛高等学校", lon: 141.50275, lat: 43.07035 },
+  ];
   // 条件を満たさないと見られないもの・まれに出るものを、ここからいつでも見られるようにする
   box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>
     <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
     <label for="dev-npc">開発者用：NPC と親しくなったときの窓を見る</label><div><select id="dev-npc">${quests.devNpcs().map(([id, n]) => `<option value="${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</select>
       <select id="dev-tier">${quests.devFriendTiers.map(([k, n]) => `<option value="${k}">${escapeHtml(n)}</option>`).join("")}</select><button type="button" id="dev-friend-go">見る</button></div>
     <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
+      <optgroup label="エリア・施設">${devAreas.map((a) => `<option value="area:${a.id}">${escapeHtml(a.label)}</option>`).join("")}</optgroup>
       <optgroup label="掲示板・解説看板">${campusSpots.list().map((s) => `<option value="spot:${escapeHtml(s.id)}">${escapeHtml(s.short)}</option>`).join("")}</optgroup>
       <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
       <optgroup label="キャンパスの建物">${devBlds.map((b) => `<option value="bld:${b.i}">${escapeHtml(b.label)}</option>`).join("")}</optgroup>
@@ -3840,7 +3856,10 @@ if (DEV) {
     e.stopPropagation();
     if (playBtn.disabled) return;
     const val = box.querySelector("#dev-warp-place").value;
-    if (val.startsWith("spot:")) {
+    if (val.startsWith("area:")) {
+      const a = devAreas.find((x) => x.id === val.slice(5));
+      if (a) { const [ax, az] = toXZ(a.lon, a.lat); warpToPoint(ax, az, 2, a.label); playBtn.click(); }
+    } else if (val.startsWith("spot:")) {
       const s = campusSpots.list().find((x) => x.id === val.slice(5));
       if (s) { warpToPoint(s.x, s.z, 3, s.short); playBtn.click(); }
     } else if (val.startsWith("npc:")) {
