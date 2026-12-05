@@ -24,7 +24,8 @@ const DEV_HASH = "161c37c2ae77967281d5fc27dc77b697f40949b6163b123724bd1d3b505eab
 const EX = {
   REACTIONS: 8, TITLES: 10, PLACES: 8, COMMENTS: 12, // 言葉の数（クライアントの exhibition.js と同じ）
   PAPERS: 6, FASTS: 5, LAYOUTS: 3,                    // ポスターの見た目の数
-  MAX_ITEMS: 3, REPORT_HIDE: 3, TTL_MS: 60 * 24 * 3600e3, MAX_BODY: 4096, WRITES_PER_MIN: 10, MAX_EXHIBITS: 500, PER_IP: 5,
+  MAX_ITEMS: 3, REPORT_HIDE: 3, TTL_MS: 60 * 24 * 3600e3, MAX_BODY: 4096, WRITES_PER_MIN: 10, PER_IP: 9,
+  COLS: 16, ROWS: 12, PER_OWNER: 3, PER_OWNER_DEV: 12, // 掲示板のます目（1ますに1枚。ますの数が全体の上限）
 };
 const sha256hex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const corsHeaders = (origin) => ({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-Dev", Vary: "Origin" });
@@ -70,7 +71,11 @@ function cleanExhibit(x, isDev) {
     const sp = cleanText(it.n, 64); if (!sp) return null;
     let c = isDev && typeof it.c === "string" ? cleanText(it.c, 40) : n(it.c, EX.COMMENTS);
     if (c === null || c === "") c = 0;
-    items.push({ n: sp, o: Number.isInteger(it.o) && it.o >= 0 && it.o < 2147483647 ? it.o : null, c });
+    // 写真の見え方 v: [倍率 1〜4, 横のずれ −50〜50, 縦のずれ −50〜50]（作る画面で決めた切り取り）
+    const V = Array.isArray(it.v) ? it.v : [];
+    const num = (x, lo, hi, d) => (typeof x === "number" && Number.isFinite(x) ? Math.round(Math.min(hi, Math.max(lo, x)) * 100) / 100 : d);
+    const z = num(V[0], 1, 4, 1), m = (z - 1) * 50; // ずらせるのは、拡大してはみ出した分まで（画面の fixV と同じ）
+    items.push({ n: sp, o: Number.isInteger(it.o) && it.o >= 0 && it.o < 2147483647 ? it.o : null, c, v: [z, num(V[1], -m, m, 0), num(V[2], -m, m, 0)] });
   }
   if (!items.length) return null;
   const L = x.look && typeof x.look === "object" ? x.look : {};
@@ -147,12 +152,26 @@ export class Room extends DurableObject {
       PRIMARY KEY (group_id, species, player_id)
     )`);
     // 企画展: owner と who は合い鍵のハッシュ（合い鍵そのものは保存しない）
-    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS exhibits (
-      id TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE, body TEXT NOT NULL,
+    // ポスター: 1人3枚まで。cell は掲示板のますの番号（重ならないよう、1ますに1枚）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS posters (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL, body TEXT NOT NULL, cell INTEGER NOT NULL UNIQUE,
       dev INTEGER NOT NULL DEFAULT 0, pick INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
       ip TEXT NOT NULL DEFAULT ''
     )`);
-    try { ctx.storage.sql.exec("ALTER TABLE exhibits ADD COLUMN ip TEXT NOT NULL DEFAULT ''"); } catch { /* もう列がある */ }
+    // 前の形の表（一人1枚）に残っている展示は、空いたますに移してから消す
+    try {
+      const rows = ctx.storage.sql.exec("SELECT * FROM exhibits ORDER BY pick DESC, at DESC").toArray();
+      const used = new Set(ctx.storage.sql.exec("SELECT cell FROM posters").toArray().map((x) => x.cell));
+      let c = 0;
+      for (const x of rows) { // 空いたますに順に入れる。ますが足りない分は移さない
+        while (c < EX.COLS * EX.ROWS && used.has(c)) c++;
+        if (c >= EX.COLS * EX.ROWS) break;
+        ctx.storage.sql.exec("INSERT OR IGNORE INTO posters (id, owner, body, cell, dev, pick, ok, at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          x.id, x.owner, x.body, c, x.dev, x.pick, x.ok, x.at, x.ip || "");
+        used.add(c);
+      }
+      ctx.storage.sql.exec("DROP TABLE exhibits");
+    } catch { /* 前の表はない */ }
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS exhibit_reactions (ex TEXT NOT NULL, who TEXT NOT NULL, r INTEGER NOT NULL, PRIMARY KEY (ex, who))`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS exhibit_reports (ex TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (ex, who))`);
   }
@@ -163,7 +182,7 @@ export class Room extends DurableObject {
     const sql = this.ctx.storage.sql;
     // 期限: 60日更新のない展示を下ろす（開発者の展示とおすすめは残す）
     const old = Date.now() - EX.TTL_MS;
-    for (const { id } of sql.exec("SELECT id FROM exhibits WHERE at < ? AND dev = 0 AND pick = 0", old).toArray()) this.dropExhibit(id);
+    for (const { id } of sql.exec("SELECT id FROM posters WHERE at < ? AND dev = 0 AND pick = 0", old).toArray()) this.dropExhibit(id);
     let key, devPass, body = null;
     if (req.method === "GET") {
       const u = new URL(req.url); key = u.searchParams.get("k"); devPass = req.headers.get("X-Dev");
@@ -190,26 +209,39 @@ export class Room extends DurableObject {
       wr.set(id, w);
     }
     if (wr.size > 2000) wr.clear();
-    const mine = sql.exec("SELECT id FROM exhibits WHERE owner = ?", who).toArray()[0]?.id || null;
-    const exists = (id) => typeof id === "string" && sql.exec("SELECT id, owner FROM exhibits WHERE id = ?", id).toArray()[0];
+    const mine = sql.exec("SELECT id FROM posters WHERE owner = ?", who).toArray().map((x) => x.id);
+    const exists = (id) => typeof id === "string" && sql.exec("SELECT id, owner FROM posters WHERE id = ?", id).toArray()[0];
+    const cellOk = (c) => Number.isInteger(c) && c >= 0 && c < EX.COLS * EX.ROWS;
+    const cellFree = (c, self) => !sql.exec("SELECT id FROM posters WHERE cell = ? AND id != ?", c, self || "").toArray().length;
     switch (body.op) {
-      case "put": {
+      case "put": { // id があれば自分のポスターの差し替え、なければ新しく貼る（cell に）
         const ex = cleanExhibit(body.ex, isDev);
         if (!ex) return json({ error: "bad exhibit" }, 400);
-        if (mine) sql.exec("UPDATE exhibits SET body = ?, dev = ?, ok = 0, at = ? WHERE id = ?", JSON.stringify(ex), isDev ? 1 : 0, now, mine);
-        else {
-          if (sql.exec("SELECT COUNT(*) AS c FROM exhibits").one().c >= EX.MAX_EXHIBITS) return json({ error: "full" }, 503);
-          if (!isDev && sql.exec("SELECT COUNT(*) AS c FROM exhibits WHERE ip = ?", ipWho).one().c >= EX.PER_IP) return json({ error: "too many" }, 429);
-          sql.exec("INSERT INTO exhibits (id, owner, body, dev, at, ip) VALUES (?, ?, ?, ?, ?, ?)", crypto.randomUUID().slice(0, 12), who, JSON.stringify(ex), isDev ? 1 : 0, now, ipWho);
+        if (body.id) {
+          if (!mine.includes(body.id)) return json({ error: "not found" }, 404);
+          sql.exec("UPDATE posters SET body = ?, dev = ?, ok = 0, at = ? WHERE id = ?", JSON.stringify(ex), isDev ? 1 : 0, now, body.id);
+        } else {
+          if (mine.length >= (isDev ? EX.PER_OWNER_DEV : EX.PER_OWNER)) return json({ error: "limit" }, 409);
+          if (!cellOk(body.cell)) return json({ error: "bad cell" }, 400);
+          if (!cellFree(body.cell)) return json({ error: "taken" }, 409);
+          if (!isDev && sql.exec("SELECT COUNT(*) AS c FROM posters WHERE ip = ?", ipWho).one().c >= EX.PER_IP) return json({ error: "too many" }, 429);
+          sql.exec("INSERT INTO posters (id, owner, body, cell, dev, at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)", crypto.randomUUID().slice(0, 12), who, JSON.stringify(ex), body.cell, isDev ? 1 : 0, now, ipWho);
         }
         // 差し替えても報告は消さない（隠れた展示を差し替えだけで出し直せないように）。消すのは開発者の「問題なし」だけ
         break;
       }
-      case "del": {
-        const id = isDev && body.id ? body.id : mine;
-        const e = exists(id);
+      case "move": { // 自分のポスター（開発者はどれでも）を空いたますへ動かす
+        const e = exists(body.id);
         if (!e || (e.owner !== who && !isDev)) return json({ error: "not found" }, 404);
-        this.dropExhibit(id);
+        if (!cellOk(body.cell)) return json({ error: "bad cell" }, 400);
+        if (!cellFree(body.cell, body.id)) return json({ error: "taken" }, 409);
+        sql.exec("UPDATE posters SET cell = ? WHERE id = ?", body.cell, body.id);
+        break;
+      }
+      case "del": {
+        const e = exists(body.id);
+        if (!e || (e.owner !== who && !isDev)) return json({ error: "not found" }, 404);
+        this.dropExhibit(body.id);
         break;
       }
       case "react": {
@@ -228,8 +260,8 @@ export class Room extends DurableObject {
       case "pick": case "ok": {
         if (!isDev) return json({ error: "forbidden" }, 403);
         if (!exists(body.id)) return json({ error: "not found" }, 404);
-        if (body.op === "pick") sql.exec("UPDATE exhibits SET pick = ? WHERE id = ?", body.on ? 1 : 0, body.id);
-        else { sql.exec("UPDATE exhibits SET ok = 1 WHERE id = ?", body.id); sql.exec("DELETE FROM exhibit_reports WHERE ex = ?", body.id); }
+        if (body.op === "pick") sql.exec("UPDATE posters SET pick = ? WHERE id = ?", body.on ? 1 : 0, body.id);
+        else { sql.exec("UPDATE posters SET ok = 1 WHERE id = ?", body.id); sql.exec("DELETE FROM exhibit_reports WHERE ex = ?", body.id); }
         break;
       }
       default: return json({ error: "bad op" }, 400);
@@ -238,7 +270,7 @@ export class Room extends DurableObject {
   }
   dropExhibit(id) {
     const sql = this.ctx.storage.sql;
-    sql.exec("DELETE FROM exhibits WHERE id = ?", id);
+    sql.exec("DELETE FROM posters WHERE id = ?", id);
     sql.exec("DELETE FROM exhibit_reactions WHERE ex = ?", id);
     sql.exec("DELETE FROM exhibit_reports WHERE ex = ?", id);
   }
@@ -253,21 +285,21 @@ export class Room extends DurableObject {
     const my = {};
     for (const { ex, r } of sql.exec("SELECT ex, r FROM exhibit_reactions WHERE who = ?", who).toArray()) my[ex] = r;
     const reported = new Set(sql.exec("SELECT ex FROM exhibit_reports WHERE who = ?", ipWho).toArray().map((x) => x.ex));
-    let mine = null;
+    const mine = [];
     const list = [];
-    for (const row of sql.exec("SELECT id, owner, body, dev, pick, ok, at FROM exhibits ORDER BY pick DESC, at DESC").toArray()) {
+    for (const row of sql.exec("SELECT id, owner, body, cell, dev, pick, ok, at FROM posters ORDER BY pick DESC, at DESC").toArray()) {
       const rep = reps.get(row.id) || 0;
       const own = row.owner === who;
-      if (own) mine = row.id;
+      if (own) mine.push(row.id);
       const hidden = rep >= EX.REPORT_HIDE && !row.ok;
       if (hidden && !own && !isDev) continue;
-      const e = { id: row.id, ...JSON.parse(row.body), dev: !!row.dev, pick: !!row.pick, at: row.at, r: counts.get(row.id) || Array(EX.REACTIONS).fill(0) };
+      const e = { id: row.id, ...JSON.parse(row.body), dev: !!row.dev, pick: !!row.pick, cell: row.cell, at: row.at, r: counts.get(row.id) || Array(EX.REACTIONS).fill(0) };
       if (hidden) e.held = true;            // 報告で隠れている（本人と開発者にだけ見える）
       if (isDev) e.rep = rep;
       if (reported.has(row.id)) e.reported = true;
       list.push(e);
     }
-    return { list, mine, my, dev: isDev };
+    return { list, mine, my, dev: isDev, cols: EX.COLS, rows: EX.ROWS, max: isDev ? EX.PER_OWNER_DEV : EX.PER_OWNER };
   }
 
   peers() {
