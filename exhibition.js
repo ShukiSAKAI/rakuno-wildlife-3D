@@ -45,6 +45,11 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const fixV = (v) => { const z = clamp(Number(v?.[0]) || 1, 1, 4), m = (z - 1) * 50; return [z, clamp(Number(v?.[1]) || 0, -m, m), clamp(Number(v?.[2]) || 0, -m, m)]; };
 const imgStyle = (v) => { const [z, x, y] = fixV(v); return `transform:translate(${x.toFixed(1)}%,${y.toFixed(1)}%) scale(${z.toFixed(2)})`; };
 const sumR = (e) => (e?.r || []).reduce((a, b) => a + b, 0);
+// 作る画面で種を絞りこむ分類群（アイコンは ICOOON MONO）
+const TAXA = [["Aves", "鳥類", "bird"], ["Plantae", "植物", "leaf"], ["Insecta", "昆虫", "bug"], ["Arachnida", "クモ類", "spider"], ["Mammalia", "哺乳類", "paw"],
+  ["Amphibia", "両生類", "frog"], ["Reptilia", "爬虫類", "snake"], ["Mollusca", "軟体動物", "snail"], ["Fungi", "菌類", "mushroom"]];
+// ひらがなをカタカナに直して比べる（「しじゅうから」でもシジュウカラが見つかるように）
+const kata = (t) => String(t || "").toLowerCase().replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 const ERRORS = { limit: "ポスターは一人3枚までです", taken: "その場所はふさがっています。ほかの場所を選んでね", "too many": "少し待ってから、もう一度試してね" };
 
 // ctx: { relay: wss の URL, obs: 観察記録, showDetail(o), myName(), dev, showToast, panelOpened, panelClosed }
@@ -65,6 +70,7 @@ export function createExhibition(ctx) {
   let place = null;   // 貼る場所を選んでいるとき: { kind: "new", ex } か { kind: "move", id }
   let view = null;    // 掲示板の見え方 { s: 倍率, x, y }
   let focusId = null; // 次に掲示板を出すとき、まん中に出すポスター
+  let filt = { q: "", g: "" }; // 作る画面の種の絞りこみ（検索の文字と分類群）
   const panel = document.createElement("div");
   panel.id = "exhibit"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "わたしの小さな企画展");
   document.body.append(panel);
@@ -78,7 +84,7 @@ export function createExhibition(ctx) {
     try {
       const q = new URLSearchParams({ k: myKey() }); const d = devPass();
       // 合言葉は URL に入れない（記録に残らないよう、見出しで送る）
-      const r = await fetch(`${base}?${q}`, { cache: "no-store", headers: d ? { "X-Dev": d } : {} });
+      const r = await fetch(`${base}?${q}`, { cache: "no-store", headers: d ? { "X-Dev": d } : {}, signal: AbortSignal.timeout?.(8000) }); // 8秒で答えがなければ、つながらないとみなす
       if (!r.ok) throw new Error(String(r.status));
       data = await r.json(); offline = false;
       ls.set(CACHE, JSON.stringify(data));
@@ -94,7 +100,7 @@ export function createExhibition(ctx) {
     if (offline) { ctx.showToast("中継サーバーにつながらないので、あとで試してね", 2400); return false; }
     const d = devPass();
     try {
-      const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k: myKey(), ...(d ? { dev: d } : {}), ...body }) });
+      const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k: myKey(), ...(d ? { dev: d } : {}), ...body }), signal: AbortSignal.timeout?.(10000) });
       const j = await r.json();
       if (!r.ok || j.error) { ctx.showToast(ERRORS[j.error] || "うまく送れませんでした", 2600); return false; }
       data = j; offline = false; ls.set(CACHE, JSON.stringify(data));
@@ -154,7 +160,8 @@ export function createExhibition(ctx) {
         ${n ? `<span class="ex-minelinks">自分のポスター ${mine().map((id, k) => `<button type="button" data-goto="${esc(id)}">${k + 1}</button>`).join("")}</span>` : ""}
         ${data?.dev ? `<span class="ex-devtag">開発者モード</span>` : ""}
       </div>
-      <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。${offline ? `<br><b>中継サーバーにつながらないので、前に読みこんだ展示を出しています。</b>` : ""}</p>`}
+      <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。</p>
+      ${offline ? `<p class="ex-offline">中継サーバーにつながらないので、前に読みこんだ展示を出しています。</p>` : ""}`}
       <div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
         <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px">
           ${cells}
@@ -278,8 +285,16 @@ export function createExhibition(ctx) {
   // 選べる種: 野帳の種。開発者はキャンパスの全部の種
   const choices = () => {
     const b = book(), all = data?.dev ? [...byName.keys()] : Object.keys(b).filter((n) => byName.has(n));
-    return all.map((n) => ({ n, label: speciesName(recOf(n), n), notMine: !b[n] })).sort((x, y) => x.label.localeCompare(y.label, "ja"));
+    return all.map((n) => { const o = recOf(n); return { n, label: speciesName(o, n), sci: o?.sci || "", g: o?.group || o?.iconic || "", notMine: !b[n] }; })
+      .sort((x, y) => x.label.localeCompare(y.label, "ja"));
   };
+  // 種の選ぶ欄の中身。絞りこみに合う種だけ出す（いま選んでいる種は、合わなくても残す）
+  function speciesOptions(names, cur) {
+    const q = kata(filt.q.trim());
+    const hit = names.filter((x) => x.n === cur || ((!filt.g || x.g === filt.g) && (!q || kata(x.label).includes(q) || kata(x.sci).includes(q) || kata(x.n).includes(q))));
+    return `${hit.map(({ n, label, notMine }) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(label)}${notMine ? "（開発者）" : ""}</option>`).join("")}
+      ${hit.length <= 1 && (q || filt.g) ? `<option disabled>（ほかに合う種はありません）</option>` : ""}`;
+  }
   function startMake(id) {
     const names = choices();
     if (!names.length) { ctx.showToast("野帳に生き物が入ると、企画展を作れます", 2600); return; }
@@ -309,10 +324,17 @@ export function createExhibition(ctx) {
         <div class="ex-preview"><h3>見本（この形で貼られます）</h3>${preview}</div>
         <div class="ex-form">
           <h3>展示する生き物（1〜3種）</h3>
+          <div class="ex-filter">
+            <label class="ex-search">${icon("search")}<input type="search" data-filter-q value="${esc(filt.q)}" placeholder="種の名前で探す" aria-label="種の名前で探す" /></label>
+            <div class="ex-taxa" role="group" aria-label="分類群で絞る">
+              <button type="button" data-filter-g="" class="${filt.g ? "" : "on"}" aria-pressed="${!filt.g}">すべて</button>
+              ${TAXA.filter(([g]) => names.some((x) => x.g === g)).map(([g, label, ic]) => `<button type="button" data-filter-g="${g}" class="${filt.g === g ? "on" : ""}" aria-pressed="${filt.g === g}" title="${esc(label)}">${icon(ic)}<span>${esc(label)}</span></button>`).join("")}
+            </div>
+          </div>
           ${draft.items.map((it, k) => {
             const recs = (byName.get(it.n) || []).slice(0, 24), o = recOf(it.n, it.o);
             return `<section class="ex-item">
-            <div class="ex-row"><select data-f="n${k}" aria-label="生き物">${names.map(({ n, label, notMine }) => `<option value="${esc(n)}"${n === it.n ? " selected" : ""}>${esc(label)}${notMine ? "（開発者）" : ""}</option>`).join("")}</select>
+            <div class="ex-row"><select data-f="n${k}" aria-label="生き物">${speciesOptions(names, it.n)}</select>
               ${draft.items.length > 1 ? `<button type="button" data-rm="${k}" aria-label="この生き物を外す">${icon("minus")} 外す</button>` : ""}</div>
             ${recs.length > 1 ? `<p class="ex-sub">写真を選ぶ（${recs.length}枚）</p><div class="ex-thumbs">${recs.map((r) => `<button type="button" data-ph="${k}:${r.id}" class="${r.id === o?.id ? "on" : ""}" aria-label="この写真を使う" aria-pressed="${r.id === o?.id}"><img src="${esc(r.photo)}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
             <p class="ex-sub">見せる部分（ドラッグで移動、ピンチ・ホイールで拡大）</p>
@@ -357,6 +379,14 @@ export function createExhibition(ctx) {
       else if (/^c\d$/.test(f)) draft.items[Number(f[1])].c = Number(v);
       else draft.look[f] = Number(v);
       re();
+    }));
+    // 絞りこみ: 検索の文字は打つたびに選ぶ欄の中身だけを入れかえる（作り直すと文字の入力が切れるため）
+    const refilter = () => draft.items.forEach((it, k) => { const s = panel.querySelector(`[data-f="n${k}"]`); if (s) s.innerHTML = speciesOptions(names, it.n); });
+    panel.querySelector("[data-filter-q]").addEventListener("input", (e) => { filt.q = e.target.value; refilter(); });
+    panel.querySelectorAll("[data-filter-g]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation(); filt.g = b.dataset.filterG;
+      panel.querySelectorAll("[data-filter-g]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+      refilter();
     }));
     panel.querySelectorAll("[data-ph]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation(); const [k, id] = b.dataset.ph.split(":").map(Number);
@@ -415,7 +445,7 @@ export function createExhibition(ctx) {
 
   async function open() {
     mode = "board"; place = null;
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} わたしの小さな企画展</b></div><p class="ex-lead">読みこんでいます…</p>`;
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} わたしの小さな企画展</b></div><p class="ex-loading">読みこんでいます…</p>`;
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
     await load(); if (!panel.hidden) render();
   }

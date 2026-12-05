@@ -31,6 +31,12 @@ const bbox = {
 console.log("bbox", bbox);
 
 // ---------- 2. iNaturalist 観察記録 ----------
+// 死骸の記録はゲームに出さない（キャンパスの生き物を楽しむゲームなので）。
+// 1) iNaturalist の注記「Alive or Dead」（17）が「Dead」（19）の記録 2) data/excluded-observations.json に番号を書いた記録
+const isDead = (o) => (o.annotations || []).some((a) => a.controlled_attribute_id === 17 && a.controlled_value_id === 19);
+const excluded = new Set(existsSync(new URL("excluded-observations.json", OUT))
+  ? JSON.parse(await readFile(new URL("excluded-observations.json", OUT), "utf8")).ids || [] : []);
+let skippedDead = 0;
 const obs = [];
 let idAbove = 0;
 for (;;) {
@@ -41,6 +47,7 @@ for (;;) {
   for (const o of d.results) {
     idAbove = o.id;
     if (!o.location) continue;
+    if (isDead(o) || excluded.has(o.id)) { skippedDead++; continue; }
     const [lat, lng] = o.location.split(",").map(Number);
     const t = o.taxon || {};
     // 写真は CC ライセンス（license_code あり）のものだけ使う。null は「全権利保持」なので表示しない
@@ -63,7 +70,7 @@ for (;;) {
       grade: o.quality_grade,
     });
   }
-  console.log("observations", obs.length, "/", d.total_results);
+  console.log("observations", obs.length, "/", d.total_results, "（死骸などで外した記録", skippedDead, "件）");
   await sleep(1100); // API への負荷を抑える（1秒1リクエスト程度）
 }
 
