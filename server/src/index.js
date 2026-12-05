@@ -59,6 +59,9 @@ const TEAM_MSG = {
     return c && f ? { c, f, o } : null;
   },
   ry: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
+  // 今のをもう一度見せて: sr（見せて）/ sa（どうぞ。o: 記録の番号）。to の人にだけ届ける
+  sr: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32); return n && to ? { n, to } : null; },
+  sa: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32), o = intIn(m.o, 0, 2147483646); return n && to ? { n, to, o, no: m.no === 1 ? 1 : 0 } : null; }, // no: 1 なら断った
   rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200); return g && k !== null ? { g, k } : null; },
   rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
 };
@@ -282,7 +285,7 @@ export class Room extends DurableObject {
         for (const o of this.members(a.group)) this.sendTo(o.ws, rr);
         return;
       }
-      for (const o of this.members(a.group)) if (o.ws !== ws) this.sendTo(o.ws, msg);
+      for (const o of this.members(a.group)) if (o.ws !== ws && (!msg.to || o.a.id === msg.to)) this.sendTo(o.ws, msg);
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
       this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style }, ws);

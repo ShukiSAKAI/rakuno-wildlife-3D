@@ -458,14 +458,16 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       body = `<p>${esc(q.name)}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>${targetCard(q, s.hint, lv)}`;
       buttons = [["探してくる", close],
         ...(s.hint ? [] : [[`${icon("map")} ヒントをもらう`, () => { useMapHint(n); open(n); }]]),
-        ["やめる", () => { s.active = null; s.found = false; s.hint = false; persist(); close(); }]];
+        ["やめる", () => { s.active = null; s.found = false; s.hint = false; delete s.fo; persist(); close(); }]];
       ui.showBubble(n.mesh, "どうだった？");
     } else {
-      const first = !book[q.name];
+      const first = !book[q.name] || Boolean(book[q.name].shown); // 見せてもらっただけの種は、自分の初めての発見として扱う
       const before = achieved();
       const friendBefore = friendTier(n);
       s.done.push(q.name); s.active = null; s.found = false; s.hint = false;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
+      if (b.shown) { delete b.shown; delete b.by; b.npc = d.id; b.t = Date.now(); } // 見せてもらった種を自分で報告したら、自分の発見にする
+      if (Number.isInteger(s.fo)) { b.o = s.fo; delete s.fo; } // 見せてと頼まれたときに見せる記録
       persist();
       ui.teamReported?.(q.name); // グループで歩いているときは、共有野帳にも記録する
       const after = achieved();
@@ -1123,7 +1125,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const o = sampleOf(name) || recsByName.get(name)?.[0];
       if (b) {
         const date = b.t ? new Date(b.t).toLocaleDateString(getLanguage(), { month: "numeric", day: "numeric" }) : "";
-        const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.race ? `早探しで${b.by}が発見` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
+        const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.race ? `早探しで${b.by}が発見` : b.shown ? `${withSan(b.by)}に見せてもらった` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
         return `<button type="button" class="fb-card" data-name="${esc(name)}">
           ${o?.photo ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
           <b>${esc(speciesName(o, name))}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
@@ -1256,6 +1258,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const list = entries.map(([name, people]) => {
       const o = recsByName.get(name).find((r) => r.photo);
       const others = [...people].filter(([id]) => id !== shared.self);
+      const askTo = others.find(([id]) => shared.online?.has(id)); // 頼めるのは、今グループにいる人だけ
       return `<li class="fb-group-entry">
         ${o?.photo ? `<img ${photoAttrs(o.photo, "52px")} alt="" loading="lazy" />` : `<span class="fb-group-picture">${icon("photo")}</span>`}
         <div><b>${esc(speciesName(o, name))}</b>
@@ -1263,6 +1266,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
             ${people.has(shared.self) ? '<span class="fb-group-self">自分の記録</span>' : ""}
             ${others.map(([, by]) => `<span class="fb-group-peer">${icon("online")} ${esc(by)}の記録</span>`).join("")}
           </div>
+          ${askTo ? `<button type="button" class="fb-ask" data-ask="${esc(name)}" data-to="${esc(askTo[0])}"${asking.has(name) ? " disabled" : ""}>${asking.has(name) ? "返事を待っています" : `${icon("photo")} 見せて`}</button>` : ""}
         </div></li>`;
     }).join("");
     const listEl = bookEl.querySelector(".fb-group-list");
@@ -1276,7 +1280,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const emptyEl = bookEl.querySelector(".fb-group-empty");
     emptyEl.textContent = empty;
     emptyEl.hidden = entries.length > 0;
-    (listEl || bookEl.querySelector(".fb-group-list")).innerHTML = list;
+    const ul = listEl || bookEl.querySelector(".fb-group-list");
+    ul.innerHTML = list;
+    ul.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); askShow(b.dataset.ask, b.dataset.to); }));
   }
   // 野帳のタブ: 今週の新着・記録してみよう（iNaturalist）・すべて・分類ごと
   function bookTabsHtml(groupsShown, foundAll, totalAll) {
@@ -1458,7 +1464,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
             ${months.length ? `<dt>記録の多い月</dt><dd>${esc(monthNames(months))}</dd>` : ""}
             ${habList ? `<dt>よく見られる環境</dt><dd>${habList}</dd>` : ""}
             ${placeList ? `<dt>記録の多い場所</dt><dd>${placeList}</dd>` : ""}
-            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.race ? `（早探しゲームで${esc(b.by)}が発見）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
+            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.race ? `（早探しゲームで${esc(b.by)}が発見）` : b.shown ? `（${esc(withSan(b.by))}に見せてもらった）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
           </dl>
           <div class="fb-actions">
             <button type="button" class="fb-map">${icon("map")} 地図で記録の場所を見る</button>
@@ -1504,8 +1510,59 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // 画面の操作（歩く・見回す）に、野帳の中のクリックやスクロールが伝わらないようにする
   for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) bookEl.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 
-  function markFound(n, q) {
-    st(n).found = true; persist();
+  // ---- 今のをもう一度見せて（82）: グループタブから仲間に頼み、応じてもらうと、自分の画面にその記録が開く。
+  // 見せてもらった種は、日本時間の1日に3種まで野帳に登録する（自分で探す楽しみを残すため）
+  const SHOW_LIMIT = 3, SHOW_KEY = "showMeDay";
+  const asking = new Map(); // 種の名前 → 待つのをやめるタイマー
+  const askedAt = new Map(); // 種の名前 → 頼んだ時刻（返事を受け付けるのは2分まで）
+  const jstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  function showCount() { try { const v = JSON.parse(localStorage.getItem(SHOW_KEY) || "{}"); return v.d === jstDay() ? v.c || 0 : 0; } catch { return 0; } }
+  function addShowCount() { try { localStorage.setItem(SHOW_KEY, JSON.stringify({ d: jstDay(), c: showCount() + 1 })); } catch { /* 保存できなくても続ける */ } }
+  function refreshGroupIfOpen() { if (!bookEl.hidden && bookSec === "group") renderGroupBook(); }
+  function askShow(name, to) {
+    if (asking.has(name)) return;
+    ui.sendTeam?.({ t: "sr", n: name, to });
+    askedAt.set(name, Date.now());
+    asking.set(name, setTimeout(() => { asking.delete(name); refreshGroupIfOpen(); }, 60000));
+    ui.showToast(`${spName(name)}を見せてほしいと頼みました。返事を待っています`, 2500);
+    refreshGroupIfOpen();
+  }
+  const showEl = document.createElement("div");
+  showEl.id = "showme"; showEl.hidden = true; showEl.setAttribute("role", "dialog");
+  document.body.append(showEl);
+  for (const t of ["click", "pointerdown", "mousedown", "touchstart"]) showEl.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+  // 頼まれた: 応じるか選ぶ窓
+  const spName = (name) => speciesName(sampleOf(name), name);
+  function askedToShow(name, fromName, reply, decline = () => {}) {
+    showEl.innerHTML = `<p>${icon("photo")} ${esc(withSan(fromName))}が、<b>${esc(speciesName(sampleOf(name), name))}</b>を見せてほしいそうです</p>
+      <div class="sm-buttons"><button type="button" class="sm-no">今はやめる</button><button type="button" class="sm-yes">見せる</button></div>`;
+    showEl.hidden = false;
+    const done = () => { showEl.hidden = true; clearTimeout(showEl._t); };
+    showEl._decline?.(); // 前の頼みが開いたままなら、断ったことにする
+    showEl._decline = () => { showEl._decline = null; decline(); };
+    showEl.querySelector(".sm-yes").onclick = (e) => { e.stopPropagation(); showEl._decline = null; reply(); done(); ui.showToast(`${withSan(fromName)}に${spName(name)}を見せました`, 2200); };
+    showEl.querySelector(".sm-no").onclick = (e) => { e.stopPropagation(); showEl._decline?.(); done(); };
+    clearTimeout(showEl._t); showEl._t = setTimeout(() => { showEl._decline?.(); done(); }, 60000);
+  }
+  // 見せてもらった: 記録を開き、上限まで野帳に登録する
+  function shownToMe(name, oid, fromName, preview = false) {
+    clearTimeout(asking.get(name)); asking.delete(name); askedAt.delete(name); refreshGroupIfOpen();
+    if (!recsByName.has(name) || avoid.has(groupOf(name))) return;
+    const recs = recsByName.get(name);
+    const o = recs.find((r) => r.id === oid) || recs.find((r) => r.photo) || recs[0];
+    if (!o) return;
+    closeBook();
+    ui.showDetail(o);
+    const sp = spName(name);
+    if (preview) { ui.showToast(`（試し）${withSan(fromName)}が${sp}を見せてくれました。野帳への登録はしません（今日 ${showCount()}/${SHOW_LIMIT}種）`, 3500); return; }
+    if (book[name]) { ui.showToast(`${withSan(fromName)}が${sp}を見せてくれました（野帳にはもう入っています）`, 3000); return; }
+    if (showCount() >= SHOW_LIMIT) { ui.showToast(`${withSan(fromName)}が${sp}を見せてくれました。今日の登録は${SHOW_LIMIT}種まで。写真は見られます`, 3500); return; }
+    book[name] = { t: Date.now(), npc: null, n: 0, by: fromName, shown: true };
+    addShowCount(); persist();
+    ui.showToast(`${withSan(fromName)}が${sp}を見せてくれました。野帳に登録しました（今日 ${showCount()}/${SHOW_LIMIT}種）`, 3500);
+  }
+  function markFound(n, q, o) {
+    st(n).found = true; if (o) st(n).fo = o.id; persist();
     ui.showToast(`${q.name}を見つけた！${callName(n)}に報告しよう（緑の光の柱と、画面の端の緑の矢印の先にいます）`, 4500);
     renderLog();
   }
@@ -1540,6 +1597,25 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   });
 
   return {
+    // 今のをもう一度見せて: sr（見せて）・sa（どうぞ）を受け取る
+    onShowMe(m, fromName) {
+      if (m.t === "sr" && typeof m.n === "string") askedToShow(m.n, fromName,
+        () => ui.sendTeam?.({ t: "sa", n: m.n, o: book[m.n]?.o ?? recsByName.get(m.n)?.find((r) => r.photo)?.id ?? null, to: m.id }),
+        () => ui.sendTeam?.({ t: "sa", n: m.n, no: 1, to: m.id }));
+      else if (m.t === "sa" && typeof m.n === "string") {
+        // 自分が頼んだ種の返事だけ受け付ける（頼んでから2分まで）
+        if (!(Date.now() - (askedAt.get(m.n) ?? -Infinity) < 120000)) return;
+        if (m.no) { clearTimeout(asking.get(m.n)); asking.delete(m.n); askedAt.delete(m.n); refreshGroupIfOpen(); ui.showToast(`${withSan(fromName)}は、今は見せられないそうです`, 2400); return; }
+        shownToMe(m.n, m.o, fromName);
+      }
+    },
+    // 開発者用: 頼まれた窓を出し、「見せる」で自分に見せる（まだ野帳にない種を使う）
+    devShowMe() {
+      if (!dev) return;
+      const name = [...recsByName.keys()].find((n) => !book[n] && !avoid.has(groupOf(n)) && recsByName.get(n).some((r) => r.photo));
+      if (name) askedToShow(name, "開発者", () => shownToMe(name, null, "開発者", true)); // 試しなので、本物の野帳と1日の数は変えない
+      return showCount();
+    },
     setDevProgressPreview(enabled) {
       if (!dev || enabled === Boolean(progressBeforePreview)) return;
       if (enabled) {
@@ -1715,7 +1791,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         const q = current(n);
         if (!q || state(n) !== "active" || o.name !== q.name) continue;
         const d = Math.hypot(o.x - px, o.z - pz), od = obsDist(level(n));
-        if (d <= od) markFound(n, q);
+        if (d <= od) markFound(n, q, o);
         else ui.showToast(`${q.name}だ！もっと近くで観察しよう（あと${Math.ceil(d - od)}m）`, 2500);
       }
     },

@@ -1746,7 +1746,7 @@ const quests = createQuests({
     },
     teamReported: (name) => { if (!devProgressPreview) try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
     groupBook: () => {
-      try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook() }; }
+      try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook(), online: new Set(net.groupIds) }; }
       catch { return null; }
     },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
@@ -1755,6 +1755,7 @@ const quests = createQuests({
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
     warpToObs: (o) => warpToObs(o),
+    sendTeam: (m) => { try { net.sendTeam(m); } catch { /* net がまだないときは何もしない */ } },
     seasonBulletin: () => SEASON_BULLETINS[env.season] || SEASON_BULLETINS.spring,
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
@@ -1898,7 +1899,7 @@ const net = createNet({
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
   onMeetings: renderOnlineList,
   onGroupBook: () => quests.refreshGroupBook(),
-  onTeam: (m, from) => { if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
+  onTeam: (m, from) => { if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),
@@ -3774,6 +3775,7 @@ if (DEV) {
     </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
     <div class="dev-row"><button type="button" id="dev-progress" aria-pressed="false">全達成プレビュー</button>
       <button type="button" id="dev-gifts">おみやげを全部もらう</button>
+      <button type="button" id="dev-showme">「見せて」の窓を試す</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
       <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button>
       <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>`;
@@ -3866,6 +3868,11 @@ if (DEV) {
     if (playBtn.disabled) return;
     playBtn.click();
     quests.devFriendUp(box.querySelector("#dev-npc").value, Number(box.querySelector("#dev-tier").value));
+  };
+  box.querySelector("#dev-showme").onclick = (e) => {
+    e.stopPropagation();
+    const c = quests.devShowMe();
+    showToast(`散歩を始めると窓が出ます（今日見せてもらって登録した数: ${c}/3）`, 3000);
   };
   box.querySelector("#dev-gifts").onclick = (e) => {
     e.stopPropagation();

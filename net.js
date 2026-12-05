@@ -131,7 +131,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       onGroupBook?.();
     } else if (m.t === "qf") {
       if (group.has(m.id)) onTeamFound?.(m.n, m.x, m.z, peers.get(m.id)?.name || "グループの人");
-    } else if (["rg", "ry", "rr", "rc", "rq", "gp", "gs"].includes(m.t)) {
+    } else if (["rg", "ry", "rr", "rc", "rq", "gp", "gs", "sr", "sa"].includes(m.t)) {
+      if (m.to && m.to !== myId) return; // 宛先のある知らせ（sr・sa）は、自分あてのときだけ
       // rr（だれが取ったか）は、自分が取ったときも届く
       if (group.has(m.id) || (m.t === "rr" && m.id === myId)) onTeam?.(m, peers.get(m.id)?.name || "グループの人");
     }
@@ -241,6 +242,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     decline(id) { send({ t: "dec", from: id }); },
     leaveGroup() { send({ t: "lg" }); },
     get groupSize() { return group.size; },
+    get groupIds() { return [...group]; }, // 今グループにいる人（自分以外）の id
     get groupBookReady() { return groupKey !== null; },
     groupBook() { return groupBook; },
     meetings() { return meetings; },
