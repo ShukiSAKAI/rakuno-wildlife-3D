@@ -39,37 +39,41 @@ if (TOUCH) {
     if (e.target.closest?.("canvas#scene, #stick")) e.preventDefault();
   }, { passive: false });
 
-  // ---- 左上の情報: 「≡」で開け閉めする。閉じているときは「〇〇付近」とクエストだけ ----
+  // ---- 左上の情報: 「≡ 情報」ボタンと、独立した季節の札を横に並べる ----
   const hud = $("hud");
+  const clockEl = $("clock");
+  const hudBar = document.createElement("div");
+  hudBar.id = "hud-bar";
   const hudBtn = button("hud-toggle", `${icon("menu")} 情報`, "情報の表示を切り替える");
-  hud.prepend(hudBtn);
-  hudBtn.onclick = () => {
-    const min = document.body.classList.toggle("hud-min");
+  const seasonPill = document.createElement("span");
+  seasonPill.id = "hud-season";
+  seasonPill.hidden = true;
+  hudBar.append(hudBtn, seasonPill);
+  const syncHudBtn = () => {
+    const min = document.body.classList.contains("hud-min");
     hudBtn.innerHTML = min ? `${icon("menu")} 情報` : "× 閉じる";
+    const s = clockEl?.dataset?.season || "";
+    seasonPill.textContent = s;
+    seasonPill.dataset.season = clockEl?.dataset?.seasonKey || "";
+    seasonPill.hidden = !s;
   };
+  hud.prepend(hudBar);
+  hudBtn.onclick = () => {
+    document.body.classList.toggle("hud-min");
+    syncHudBtn();
+  };
+  if (clockEl) new MutationObserver(syncHudBtn).observe(clockEl, { attributes: true, attributeFilter: ["data-season", "data-season-key"] });
+  syncHudBtn();
 
-  // ---- 相棒にする動物: 「相棒」ボタンで選ぶ画面を開く ----
+  // ---- 相棒にする動物: 「…」メニューの中から開けるようにする ----
   const picker = $("picker");
   const pickBtn = button("pick-toggle", icon("paw"), "相棒にする動物を選ぶ");
-  document.body.append(pickBtn);
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
     const art = on?.firstChild;
-    pickBtn.innerHTML = `${art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw")}<small>相棒</small>`;
+    pickBtn.innerHTML = art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw");
   };
-  // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
-  let pickTapAt = 0, pickTimer = 0;
-  pickBtn.onclick = () => {
-    const now = performance.now();
-    if (now - pickTapAt < 400) {
-      clearTimeout(pickTimer); pickTapAt = 0;
-      document.body.classList.remove("pick-open");
-      dispatchEvent(new CustomEvent("call-buddy"));
-      return;
-    }
-    pickTapAt = now;
-    pickTimer = setTimeout(() => document.body.classList.toggle("pick-open"), 260);
-  };
+  pickBtn.onclick = () => { document.body.classList.toggle("pick-open"); };
   // 動物を選んだら、少し待ってから閉じる（続けてもう1回押す＝ダブルタップで呼べるように）。選ぶ・呼ぶ処理は main.js のボタンが行う。
   // main.js のボタンは「押された」知らせを外へ伝えないので、ボタンに届く前（capture）に受け取る
   let closeTimer = 0;
@@ -102,16 +106,31 @@ if (TOUCH) {
       label(); filters.before(b);
     }
   }
-  // ---- 右下のボタン: よく使うもの（ⓘ・乗る・相棒を呼ぶ・視点・自動で進む）だけ残し、ほかは「…」の中へ ----
+  // ---- 右下のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
   const tb = $("t-buttons");
+  if ($("t-info")) $("t-info").hidden = true;
+  if ($("t-run")) $("t-run").hidden = true;
+  const questBtn = button("t-quest", `${icon("quest")}<span class="t-badge">0/5</span>`, "クエストを開く");
+  questBtn.onclick = () => $("journal-btn")?.click();
+  const bookBtn = button("t-book", `${icon("book")}<small>野帳</small>`, "野帳を開く");
+  bookBtn.onclick = () => $("book-btn")?.click();
+  const syncQuestBadge = () => {
+    const m = $("journal-btn")?.textContent?.match(/\d+\s*\/\s*\d+/);
+    const b = questBtn.querySelector(".t-badge");
+    if (b && m) b.textContent = m[0].replace(/\s+/g, "");
+  };
+  new MutationObserver(syncQuestBadge).observe(hud, { childList: true, subtree: true, characterData: true });
+  syncQuestBadge();
   const more = button("t-more", icon("more"), "そのほかの操作");
-  tb.append(more);
+  for (const el of [$("t-ride"), $("t-stop"), $("t-jump"), $("t-inat"), $("t-view"), $("t-chat"), questBtn, bookBtn, $("t-auto"), more]) {
+    if (el) tb.append(el);
+  }
   const menu = document.createElement("div");
   menu.id = "t-more-menu";
   menu.hidden = true;
-  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-run", "走る"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-inat", "記録する"], ["t-photo", "写真"]];
+  const items = [["pick-toggle", "相棒"], ["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"]];
   for (const [id, label] of items) {
-    const b = $(id);
+    const b = id === "pick-toggle" ? pickBtn : $(id);
     if (!b) continue;
     const cell = document.createElement("label");
     cell.append(b, Object.assign(document.createElement("small"), { textContent: label }));

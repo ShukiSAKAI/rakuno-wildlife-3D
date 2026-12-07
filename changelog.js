@@ -34,8 +34,8 @@ function renderMarkdown(md) {
   return out.join("");
 }
 
-const btn = document.getElementById("ver-btn");
-if (btn) {
+const btns = [...document.querySelectorAll(".ver-pill")];
+if (btns.length) {
   let mdCache = "";
   let modal = null;
   let lastFocus = null;
@@ -47,7 +47,7 @@ if (btn) {
       if (!text) return;
       mdCache = text;
       const m = text.match(/^##\s+(v[0-9]+\.[0-9]+\.[0-9]+)/m);
-      if (m) btn.textContent = `${m[1]} 更新履歴`;
+      if (m) btns.forEach((b) => { b.textContent = `${m[1]} 更新履歴`; });
     })
     .catch(() => {});
 
@@ -89,5 +89,5 @@ if (btn) {
     modal.querySelector(".cl-close").focus();
   };
 
-  btn.addEventListener("click", openModal);
+  btns.forEach((b) => b.addEventListener("click", openModal));
 }

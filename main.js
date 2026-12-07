@@ -1320,10 +1320,13 @@ const clockEl = document.getElementById("clock");
 function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
+  const curSeason = SEASONS[env.season] ? t(SEASONS[env.season].name) : "";
   const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? t("（早回し）") : ""}　`;
   const rs = recordSeason();
   const season = rs === "all" ? "" : `　${t("{season}の記録", { season: t(SEASONS[rs].name) })}`;
-  setHTML(clockEl, `${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
+  setHTML(clockEl, `${curSeason ? `${curSeason}　` : ""}${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
+  if (clockEl.dataset.season !== curSeason) clockEl.dataset.season = curSeason;
+  if (clockEl.dataset.seasonKey !== env.season) clockEl.dataset.seasonKey = env.season || "";
 }
 const ENV_UI = {
   season: [
