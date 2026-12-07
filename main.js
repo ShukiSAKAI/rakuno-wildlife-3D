@@ -5,6 +5,10 @@ import { installRimLight, addLeafSway, updateLook } from "./look.js";
 installRimLight();
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
 import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
@@ -160,7 +164,7 @@ function setRenderResolution() {
   const pixelBudget = TOUCH ? 2_000_000 : 3_700_000;
   const maxRatio = Math.min(devicePixelRatio, 2, Math.sqrt(pixelBudget / (innerWidth * innerHeight)));
   const ratio = Math.min(maxRatio, Math.max(0.6, maxRatio * resolutionScale));
-  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  if (renderer.getPixelRatio() !== ratio) { renderer.setPixelRatio(ratio); if (typeof resizeComposer === "function") try { resizeComposer(); } catch {} }
 }
 setRenderResolution();
 renderer.setSize(innerWidth, innerHeight);
@@ -3737,17 +3741,32 @@ function tick() {
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
   veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
-  renderer.render(scene, camera);
+  if (composer) composer.render(); else renderer.render(scene, camera);
   checkStartupFrame();
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
 }
 
+// 光のにじみ（PC だけ）: 太陽や明るい空・灯りのまわりを、ふわっとにじませる。スマホは重いので使わない
+const composer = TOUCH ? null : (() => {
+  const c = new EffectComposer(renderer);
+  c.addPass(new RenderPass(scene, camera));
+  c.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.22, 0.35, 1.3));
+  c.addPass(new OutputPass());
+  return c;
+})();
+function resizeComposer() {
+  if (!composer) return;
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(innerWidth, innerHeight);
+}
+resizeComposer();
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   setRenderResolution();
   renderer.setSize(innerWidth, innerHeight);
+  resizeComposer();
 });
 
 let renderSampleStart = 0, renderSampleFrames = 0;
