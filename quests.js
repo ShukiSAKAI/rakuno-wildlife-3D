@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
+import { playPing } from "./sounds.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
 const CLICK_TALK_DIST = 14; // 人をクリック・タップして話しかけられる距離 (m)
@@ -289,11 +290,18 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         list = l.map(([k]) => k);
       }
       n.blocked = list.length > 0 && list.every((k) => !ok(k)); // 苦手な分類しか無いので頼めない
+      n.subst = false;
+      if (n.blocked && !n.def.species) {
+        // 苦手な分類しか無い人は、ほかの分類（苦手でないもの）から、記録の多い順に代わりの生き物を頼む
+        list = [...all.entries()].filter(([k, v]) => !avoid.has(v[0].iconic) && JP.test(k) && !NOT_SPECIES.test(k))
+          .sort((a, b) => b[1].length - a[1].length || nameHash(a[0]) - nameHash(b[0])).map(([k]) => k);
+        n.subst = list.length > 0;
+      }
       prefs.set(n, list.filter(ok));
       n.cands = [];
     }
     // 同じ種をほかの人とだぶらせないよう、名前で決めてある人 → レア → ふつうの人の順に、1種ずつ順番に配る
-    const order = [...npcs.filter((n) => n.def.species), ...npcs.filter((n) => !n.def.species && n.def.pick === "rare"), ...npcs.filter((n) => !n.def.species && n.def.pick !== "rare")];
+    const order = [...npcs.filter((n) => n.def.species), ...npcs.filter((n) => !n.def.species && !n.subst && n.def.pick === "rare"), ...npcs.filter((n) => !n.def.species && !n.subst && n.def.pick !== "rare"), ...npcs.filter((n) => n.subst)];
     const used = new Set(), pos = new Map(order.map((n) => [n, 0]));
     for (let more = true; more;) {
       more = false;
@@ -322,7 +330,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); localStorage.setItem(BOOK_KEY, JSON.stringify(book)); } catch { /* 保存できなくても続ける */ }
   };
   // その人に報告した回数（レベル）。多いほど難しいクエストになる
-  const level = (n) => st(n).done.length;
+  // ヒント（地図・自動で簡単になった）を使って報告した分は、2回で1つと数える
+  const level = (n) => { const s = st(n); return Math.max(0, s.done.length - Math.floor((s.as || 0) / 2)); };
   // いま頼まれている（または次に頼まれる）クエスト。まだ見つけていない種を易しい順に。全部見つけたら、もう一度探してもらう
   const current = (n) => {
     const s = st(n);
@@ -331,6 +340,19 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const next = n.cands.find((k) => !s.done.includes(k)) || n.cands[s.done.length % n.cands.length];
     return quest(next);
   };
+  // ---- 見つけた場所（種ごと）。60m 以上はなれた場所は、別の場所として数える ----
+  const SPOT_KEY = "spots1", SPOT_GAP = 60;
+  let spots = (() => { try { return JSON.parse(localStorage.getItem(SPOT_KEY) || "{}") || {}; } catch { return {}; } })();
+  function addSpot(name, o) {
+    const list = (spots[name] ||= []);
+    if (list.every(([x, z]) => Math.hypot(x - o.x, z - o.z) > SPOT_GAP)) {
+      list.push([Math.round(o.x), Math.round(o.z)]);
+      if (!progressBeforePreview) try { localStorage.setItem(SPOT_KEY, JSON.stringify(spots)); } catch { /* 保存できなくても続ける */ }
+    }
+    return list.length;
+  }
+  // 親しさ「なかよし」（3回報告）から、見つけたその場で報告できる
+  const QUICK_REPORT_TIER = 2;
   const isRepeat = (n, q) => st(n).done.includes(q.name);
   // ---- NPC との親しさ: その人に報告した回数（季節をまたいで数える）で段階が上がる ----
   const FRIEND_TIERS = [[0, "はじめまして"], [1, "顔見知り"], [3, "なかよし"], [6, "親友"], [10, "大の仲よし"]];
@@ -428,13 +450,25 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   };
   const diffFor = (n) => { const d = diff(); if (!n) return d; return DIFF_ORDER[Math.max(0, DIFF_ORDER.indexOf(d) - easeSteps(n))]; };
   const obsDist = (lv, d = diff()) => Math.max(3, observeDist(lv) + ({ easy: 4, normal: 0, hard: -2 }[d] || 0));
-  const hints = (q, map, lv = 0, d = diff()) => { lv = d === "hard" ? Math.max(lv, 6) : d === "easy" ? 0 : lv; return [
+  // 引き受けてからの分（前の版で受けたものは、今から数える）
+  const minutesOn = (n) => { const s = st(n); if (!s.active) return 0; if (!s.at) { s.at = Date.now(); persist(); } return (Date.now() - s.at) / 60000; };
+  const RELAX_MONTH_MIN = 10;
+  const hints = (q, map, lv = 0, d = diff(), n = null) => {
+    const relaxMonth = d === "hard" && n && minutesOn(n) >= RELAX_MONTH_MIN; // 「むずかしい」でも10分で月のヒントを戻す
+    lv = d === "hard" ? Math.max(lv, 6) : d === "easy" ? 0 : lv; return [
     d === "easy" ? `${icon("star")} 難しさ「かんたん」：探している生き物の目印に、光の柱が立っているよ` : "",
     `${icon("here")} ${esc(lv >= 6 ? t("どこで見たかは、もう教えないよ。自分で探してみて") : q.where ? t("「{place}」のあたりで記録されているよ", { place: placeName(q.where) }) : t("キャンパスのどこかで記録されているよ"))}`,
-    lv < 4 && q.months.length ? `${icon("clock")} ${esc(t("記録の多い月"))}: ${esc(monthNames(q.months))}` : "",
+    (lv < 4 || relaxMonth) && q.months.length ? `${icon("clock")} ${esc(t("記録の多い月"))}: ${esc(monthNames(q.months))}${relaxMonth && lv >= 4 ? esc(t("（10分たったので教えるね）")) : ""}` : "",
     map ? `${icon("map")} ${esc(t("ミニマップの黄色い円のあたりを探してみて"))}` : "",
     `${icon("search")} ${esc(t("目印の {distance} m 以内で観察しよう（PC は F、スマホは目印をタップ）", { distance: obsDist(lv, d) }))}`,
   ].filter(Boolean).map((t) => `<li>${t}</li>`).join(""); };
+  // ヒントの段階の印（場所・月・地図・光）。出ているものだけ塗る
+  const hintPips = (q, n) => {
+    const d = diffFor(n), lv = d === "hard" ? Math.max(level(n), 6) : d === "easy" ? 0 : level(n);
+    const on = [["here", "場所", lv < 6], ["clock", "月", (lv < 4 || (d === "hard" && minutesOn(n) >= RELAX_MONTH_MIN)) && q.months.length > 0],
+      ["map", "地図", !!st(n).hint || d === "easy"], ["star", "光", d === "easy"]];
+    return `<span class="q-pips" aria-label="出ているヒント">${on.map(([ic, label, o]) => `<span class="q-pip ${o ? "on" : ""}" title="${esc(label)}${o ? "" : "（まだ）"}">${icon(ic)}<small>${esc(label)}</small></span>`).join("")}</span>`;
+  };
   const monthNames = (months) => months.map((month) =>
     new Intl.DateTimeFormat(getLanguage(), { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, month - 1, 1)))
   ).join(", ");
@@ -467,20 +501,24 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     } else if (now === "none") {
       const full = activeCount() >= MAX_ACTIVE;
       const again = isRepeat(n, q) ? `<p class="q-again">前に見つけてくれた${esc(q.name)}、もう一度見てきてくれないかな？</p>` : "";
-      body = `<p>${esc(d.hello)}</p>${again || `<p>${esc(fill(d.ask, q.name))}</p>`}${targetCard(q, false, lv)}${full ? `<p class="q-warn">受けられるクエストは ${MAX_ACTIVE} つまで。ほかのクエストを報告してから、また来てね。</p>` : ""}`;
-      buttons = full ? [["わかった", close]] : [["引き受ける", () => { s.active = q.name; s.found = false; s.at = Date.now(); delete s.eased; persist(); ui.showToast(`クエスト開始：${q.name}を探そう（${activeCount()}/${MAX_ACTIVE}）`); close(); }], ["あとで", close]];
+      const subst = n.subst ? `<p class="q-again">いつも頼んでいる生き物は、きみの苦手なものだから、今は代わりに${esc(q.name)}を頼むね。</p>` : "";
+      body = `<p>${esc(d.hello)}</p>${subst}${again || `<p>${esc(fill(d.ask, q.name))}</p>`}${targetCard(q, false, lv)}${full ? `<p class="q-warn">受けられるクエストは ${MAX_ACTIVE} つまで。ほかのクエストを報告してから、また来てね。</p>` : ""}`;
+      buttons = full ? [["わかった", close]] : [["引き受ける", () => { s.active = q.name; s.found = false; s.at = Date.now(); delete s.eased; delete s.sh; delete s.inSaid; persist(); ui.showToast(`クエスト開始：${q.name}を探そう（${activeCount()}/${MAX_ACTIVE}）`); close(); }], ["あとで", close]];
       ui.showBubble(n.mesh, "ちょっといいかな？");
     } else if (now === "active") {
       body = `<p>${esc(q.name)}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>${targetCard(q, s.hint, lv)}`;
       buttons = [["探してくる", close],
         ...(s.hint ? [] : [[`${icon("map")} ヒントをもらう`, () => { useMapHint(n); open(n); }]]),
-        ["やめる", () => { s.active = null; s.found = false; s.hint = false; delete s.fo; delete s.at; delete s.eased; persist(); close(); }]];
+        ["やめる", () => { s.active = null; s.found = false; s.hint = false; delete s.fo; delete s.at; delete s.eased; delete s.sh; delete s.inSaid; persist(); close(); }]];
       ui.showBubble(n.mesh, "どうだった？");
     } else {
       const first = !book[q.name] || Boolean(book[q.name].shown); // 見せてもらっただけの種は、自分の初めての発見として扱う
       const before = achieved();
       const friendBefore = friendTier(n);
-      s.done.push(q.name); s.active = null; s.found = false; s.hint = false; delete s.at; delete s.eased;
+      const assisted = !!(s.hint || s.eased);
+      const src = q.records.find((r) => r.id === s.fo);
+      if (assisted) s.as = (s.as || 0) + 1;
+      s.done.push(q.name); s.active = null; s.found = false; s.hint = false; delete s.at; delete s.eased; delete s.sh; delete s.inSaid;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       if (b.shown) { delete b.shown; delete b.by; b.npc = d.id; b.t = Date.now(); } // 見せてもらった種を自分で報告したら、自分の発見にする
       if (Number.isInteger(s.fo)) { b.o = s.fo; delete s.fo; } // 見せてと頼まれたときに見せる記録
@@ -491,8 +529,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const rankUp = rankOf(after).name !== rankOf(before).name ? rankOf(after).name : null;
       const total = doneCount();
       const rare = npcs.find((r) => r.def.unlockAfter === total);
-      const up = stars(lv + 1) > stars(lv) ? `<p class="q-level">次からは、もう少しむずかしい生き物を頼むね（むずかしさ ${icon("star").repeat(stars(lv + 1))}）</p>` : "";
-      body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">${icon("medal")} ${first ? `野帳に「${esc(q.name)}」を書きこんだ！（${speciesCount()}種類め）` : `見つけた生き物：${speciesCount()}種類`}</p>${up}<p>また話しかけてね。次の生き物を頼みたいんだ。</p>`
+      const lvAfter = level(n);
+      const up = stars(lvAfter) > stars(lv) ? `<p class="q-level">次からは、もう少しむずかしい生き物を頼むね（むずかしさ ${icon("star").repeat(stars(lvAfter))}）</p>` : "";
+      const helpedNote = assisted ? `<p class="q-assisted">${icon("map")} ヒントを使って見つけたよ。次は、ヒントなしでも挑戦してみてね（ヒントを使うと、むずかしさの上がり方がゆっくりになります）</p>` : "";
+      body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">${icon("medal")} ${first ? `野帳に「${esc(q.name)}」を書きこんだ！（${speciesCount()}種類め）` : `見つけた生き物：${speciesCount()}種類`}</p>${up}${helpedNote}${src ? `<div class="q-source"><img ${photoAttrs(src.photo, "96px", "medium")} alt="" /><p>${icon("photo")} きみが見つけたのは、${esc(withSan(src.user || "だれか"))}が${src.date ? `${esc(src.date.replace(/^(\d+)-0?(\d+)-0?(\d+).*/, "$1年$2月$3日"))}に` : ""}記録した${esc(q.name)}だよ。実際にここで見た人がいるんだね（iNaturalist）</p></div>` : ""}<p>また話しかけてね。次の生き物を頼みたいんだ。</p>`
         + (ups.length ? `<div class="q-levelup"><p class="lu-title">レベルアップ！</p><ul>${ups.map((tr) => badgeHtml(tr, after[tr.id], "pop")).join("")}</ul>${rankUp ? `<p class="lu-rank">調査員ランクが「${esc(rankUp)}」になった！</p>` : ""}${(() => {
           const items = ups.flatMap((tr) => ui.unlocksAt?.(tr.id, after[tr.id].level) || []);
           return items.length ? `<p class="lu-items">${icon("hanger")} 新しく着られるようになった：${items.map(esc).join("・")}（スタート画面の「着替える」から）</p>` : "";
@@ -539,6 +579,50 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   // グループの人が見つけた場所: { 生き物の名前: { x, z, by } }（地図に印を出す。完了するには、本人がそこへ行って観察する）
   const teamSpots = new Map();
+  const TEAM_SPOT_MS = 30 * 60000;
+  const teamHintSeen = new Set();
+  // ---- ヒントの丸: 入ったら知らせ、中で5分見つからなければ小さくする（A2）。近づくと音で知らせる（A8） ----
+  const SHRINK_MIN = 5;
+  const BEEP_KEY = "questBeep";
+  let beepOn = (() => { try { return localStorage.getItem(BEEP_KEY) !== "0"; } catch { return true; } })();
+  const inCircle = new Map(); // npc id → 丸に入った時刻
+  let nextPing = 0;
+  function hintArea(n) {
+    const q = current(n), s = st(n), r = hintRadius(level(n));
+    if (s.sh) return { x: s.sh[0], z: s.sh[1], r: s.sh[2] };
+    return { x: q.cx, z: q.cz, r };
+  }
+  function hintTick(px, pz, t) {
+    const now = Date.now();
+    let nearest = Infinity;
+    for (const n of npcs) {
+      if (!unlocked(n) || state(n) !== "active") { inCircle.delete(n.def.id); continue; }
+      const q = current(n), s = st(n);
+      nearest = Math.min(nearest, ...q.records.map((o) => Math.hypot(o.x - px, o.z - pz)));
+      if (!(s.hint || diffFor(n) === "easy")) continue;
+      const a = hintArea(n);
+      if (Math.hypot(px - a.x, pz - a.z) > a.r) { inCircle.delete(n.def.id); continue; }
+      if (!inCircle.has(n.def.id)) {
+        inCircle.set(n.def.id, now);
+        if (!s.inSaid) { s.inSaid = true; persist(); ui.showToast(`ヒントの丸に入ったよ。${q.name}は、この丸の中で記録されているよ`, 3000); }
+      } else if (!s.sh && now - inCircle.get(n.def.id) >= SHRINK_MIN * 60000) {
+        // 丸の中の記録のうち、中心にいちばん近いものと、もとの中心のまん中を新しい中心にする（その記録は必ず中に入る）
+        const inside = q.records.filter((o) => Math.hypot(o.x - a.x, o.z - a.z) <= a.r);
+        const o = (inside.length ? inside : q.records).reduce((b, x) => (Math.hypot(x.x - a.x, x.z - a.z) < Math.hypot(b.x - a.x, b.z - a.z) ? x : b));
+        const cx = (o.x + a.x) / 2, cz = (o.z + a.z) / 2;
+        s.sh = [Math.round(cx), Math.round(cz), Math.max(15, Math.round(Math.max(a.r / 2, Math.hypot(o.x - cx, o.z - cz) + 6)))];
+        persist();
+        ui.showToast(`なかなか見つからないね。ヒントの丸を小さくしたよ`, 3200);
+      }
+    }
+    // あたたかい・つめたい: 60m 以内に入ると、近いほど早く高く鳴る（スマホは少し震える）
+    if (beepOn && nearest <= 60 && t >= nextPing && !ui.panelOpen?.()) {
+      const k = 1 - nearest / 60;
+      playPing(k);
+      if (ui.touch && navigator.vibrate) try { navigator.vibrate(15 + Math.round(25 * k)); } catch { /* 震えなくても続ける */ }
+      nextPing = t + 0.35 + (1 - k) * 1.6;
+    }
+  } // 知らせ済みの「グループの人のヒント」
   // 仲間のクエストを手伝った（見つけた場所を知らせた）生き物。同じものを何度も知らせない
   const helped = new Set();
   function renderLog() {
@@ -548,28 +632,50 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const label = t(found ? "{name}を見つけた。{person}に報告しよう" : "探す：{name}（依頼：{person}）", {
         name: speciesName(q.sample, q.name), person: getLanguage() === "ja" ? callName(n) : npcDisplayName(n.def),
       });
-      return `<div class="${found ? "found" : ""}">${found ? icon("check") : icon("search")} ${esc(label)}</div>`;
+      const quick = found && friendTier(n) >= QUICK_REPORT_TIER ? `<button type="button" class="ql-report" data-report="${esc(n.def.id)}">その場で報告</button>` : "";
+      return `<div class="${found ? "found" : ""}">${found ? icon("check") : icon("search")} ${esc(label)}${quick}</div>`;
     }).join("");
+    logEl.querySelectorAll("[data-report]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const n = npcs.find((x) => x.def.id === b.dataset.report); if (n) { if (!journalEl.hidden) closeJournal(true); open(n); } }));
     logEl.querySelector("#journal-btn").onclick = (e) => { e.stopPropagation(); toggleJournal(); };
     logEl.querySelector("#book-btn").onclick = (e) => { e.stopPropagation(); toggleBook(); };
   }
 
   // ---- クエストの確認画面（J キー / クエストのボタン） ----
+  // 受けているクエストの、いちばん近い目印までの距離（m）
+  const nearestDist = (q) => { const p = ui.playerXZ?.(); if (!p) return null; return Math.round(Math.min(...q.records.map((o) => Math.hypot(o.x - p.x, o.z - p.z)))); };
+  let journalSort = "near"; // near: 近い順 / taken: 受けた順
+  const SEASON_LABEL = { spring: "春", summer: "夏", autumn: "秋", winter: "冬", all: "季節を決めない" };
+  const agoText = (ts) => { const m = Math.floor((Date.now() - ts) / 60000); return m < 1 ? "今" : `${m}分前`; };
   function renderJournal() {
-    const mine = npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n)));
+    let mine = npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n)));
+    const distOf = new Map(mine.map((n) => [n, nearestDist(current(n))]));
+    if (journalSort === "near") mine = [...mine].sort((a, b) => (distOf.get(a) ?? Infinity) - (distOf.get(b) ?? Infinity));
+    else mine = [...mine].sort((a, b) => (st(a).at || 0) - (st(b).at || 0));
+    // ほかの季節で受けているクエスト（その季節に戻ると続けられる）と、今の条件で止めているクエスト
+    const otherSeason = Object.entries(save).filter(([k]) => k !== season).flatMap(([k, by]) => npcs.filter((n) => by[n.def.id]?.active).map((n) => ({ k, n, name: by[n.def.id].active })));
+    const paused = npcs.filter((n) => st(n).paused).map((n) => ({ n, name: st(n).paused }));
     const waiting = npcs.filter((n) => unlocked(n) && state(n) === "none");
     const rare = npcs.filter((n) => n.def.unlockAfter && !revealed(n));
     const total = doneCount();
     journalEl.innerHTML = `<div class="j-head"><b>${icon("quest")} クエスト</b><span>${icon("medal")} ${esc(t("見つけた生き物 {count}種類", { count: speciesCount() }))}</span><button type="button" class="j-close" aria-label="閉じる">×</button></div>
       <h3>${esc(t("受けているクエスト"))} (${mine.length}/${MAX_ACTIVE})</h3>
+      ${mine.length > 1 ? `<div class="j-sort" role="group" aria-label="並べ方"><button type="button" data-sort="near" class="${journalSort === "near" ? "on" : ""}">近い順</button><button type="button" data-sort="taken" class="${journalSort === "taken" ? "on" : ""}">受けた順</button></div>` : ""}
       ${mine.length ? mine.map((n) => {
-        const q = current(n), found = state(n) === "found";
+        const q = current(n), found = state(n) === "found", dist = distOf.get(n);
+        const ts = teamSpots.get(q.name);
         return `<div class="j-card ${found ? "found" : ""}"><img ${photoAttrs(q.sample.photo, "120px")} alt="" /><div>
           <b>${found ? icon("check") : icon("search")} ${esc(speciesName(q.sample, q.name))}</b><i class="sci">${esc(q.sci || "")}</i>
           <p>${found ? `見つけた！「${esc(n.where)}」のそばの${esc(callName(n))}に報告しよう` : `依頼：${esc(n.def.name)}（「${esc(n.where)}」のそば）`}</p>
-          ${!found && teamSpots.has(q.name) ? `<p class="j-teamspot">${icon("online")} ${esc(withSan(teamSpots.get(q.name).by))}が見つけてくれた場所が、地図に黄色い小さな円で出ています。そこへ行って、近くで観察しよう</p>` : ""}
-          ${found ? "" : `${starRow(level(n))}<ul>${hints(q, st(n).hint, level(n), diffFor(n))}</ul>${st(n).hint ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す</button>`}`}</div></div>`;
+          ${found && friendTier(n) >= QUICK_REPORT_TIER ? `<button type="button" class="j-report" data-report="${esc(n.def.id)}">${icon("check")} その場で報告する（${esc(callName(n))}となかよしだから）</button>` : ""}
+          ${!found && dist != null ? `<p class="j-dist">${icon("here")} いちばん近い目印まで 約${dist}m</p>` : ""}
+          ${!found && ts ? `<p class="j-teamspot">${icon("online")} ${esc(withSan(ts.by))}が見つけてくれた場所（${agoText(ts.t)}）が、地図に黄色い小さな円で出ています。そこへ行って、近くで観察しよう</p>` : ""}
+          ${!found && st(n).eased && diffMode === "auto" ? `<p class="j-eased">${icon("star")} なかなか見つからないので、ヒントを増やしたよ（いまの難しさ「${esc(DIFF_NAMES[diffFor(n)])}」）</p>` : ""}
+          ${found ? "" : `${starRow(level(n))}${hintPips(q, n)}<ul>${hints(q, st(n).hint, level(n), diffFor(n), n)}</ul>${st(n).hint || diffFor(n) === "easy" ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す<small>使うと、この人のむずかしさの上がり方がゆっくりになります</small></button>`}`}</div></div>`;
       }).join("") : "<p class='j-empty'>まだ受けていないよ。頭に「！」の出ている人に話しかけてみよう。</p>"}
+      ${paused.length || otherSeason.length ? `<h3>止めているクエスト</h3><ul class="j-paused">
+        ${paused.map(({ n, name }) => `<li>${icon("clock")} ${esc(name)} <small>（${esc(n.def.name)}の依頼）今の条件では記録がないので止めています。条件を戻すと続けられます</small></li>`).join("")}
+        ${otherSeason.map(({ k, n, name }) => `<li>${icon("clock")} ${esc(name)} <small>（${esc(n.def.name)}の依頼）「${esc(SEASON_LABEL[k] || k)}」で受けたクエスト。季節を「${esc(SEASON_LABEL[k] || k)}」にすると続けられます</small></li>`).join("")}
+      </ul>` : ""}
       ${(() => {
         const team = ui.teamQuests?.() || [];
         if (!team.length) return "";
@@ -592,6 +698,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <p class="j-rare">${icon("star")} ほかにも、ときどきしか現れない人や、ひみつの人がいるみたい…</p>
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
     journalEl.querySelector(".j-close").onclick = (e) => { e.stopPropagation(); closeJournal(); };
+    journalEl.querySelectorAll("[data-report]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const n = npcs.find((x) => x.def.id === b.dataset.report); if (n) { closeJournal(true); open(n); } }));
+    journalEl.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); journalSort = b.dataset.sort; renderJournal(); }));
     journalEl.querySelectorAll(".j-hint").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       const n = npcs.find((x) => x.def.id === b.dataset.npc);
@@ -1150,7 +1258,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const o = sampleOf(name) || recsByName.get(name)?.[0];
       if (b) {
         const date = b.t ? new Date(b.t).toLocaleDateString(getLanguage(), { month: "numeric", day: "numeric" }) : "";
-        const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.race ? `早探しで${b.by}が発見` : b.shown ? `${withSan(b.by)}に見せてもらった` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : ""].filter(Boolean).join("・");
+        const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.race ? `早探しで${b.by}が発見` : b.shown ? `${withSan(b.by)}に見せてもらった` : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : "", spots[name]?.length >= 2 ? `${spots[name].length}か所で見つけた` : ""].filter(Boolean).join("・");
         return `<button type="button" class="fb-card" data-name="${esc(name)}">
           ${o?.photo ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
           <b>${esc(speciesName(o, name))}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
@@ -1592,7 +1700,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function markFound(n, q, o) {
     st(n).found = true; if (o) st(n).fo = o.id; persist();
-    ui.showToast(`${q.name}を見つけた！${callName(n)}に報告しよう（緑の光の柱と、画面の端の緑の矢印の先にいます）`, 4500);
+    const k = o ? addSpot(q.name, o) : 0;
+    const where = k >= 2 ? `（${k}か所めで見つけた！）` : "";
+    const quick = friendTier(n) >= QUICK_REPORT_TIER ? `となかよしだから、クエストの列の「その場で報告」から報告できるよ` : `に報告しよう（緑の光の柱と、画面の端の緑の矢印の先にいます）`;
+    ui.showToast(`${q.name}を見つけた！${where}${callName(n)}${quick}`, 4500);
     renderLog();
   }
   function rebuild() {
@@ -1606,7 +1717,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       }
     }
     // 受けていたクエストが今の条件で出せなくなったら、受けていないことにする
-    for (const n of npcs) { const s = st(n); if (s.active && !n.cands.includes(s.active)) { s.active = null; s.found = false; s.hint = false; } }
+    for (const n of npcs) {
+      const s = st(n);
+      if (s.active && !n.cands.includes(s.active)) {
+        ui.showToast(`${s.active}は今の条件では記録がないので、クエストを止めておくね。条件を戻すと続けられるよ`, 3800);
+        s.paused = s.active; s.active = null; s.found = false;
+      } else if (!s.active && s.paused && n.cands.includes(s.paused) && activeCount() < MAX_ACTIVE) {
+        s.active = s.paused; delete s.paused; s.at = Date.now();
+        ui.showToast(`止めていたクエスト（${s.active}）を、また探せるようになったよ`, 3200);
+      }
+    }
+    persist();
     if (talking) close();
     renderLog();
     if (!journalEl.hidden) renderJournal();
@@ -1697,6 +1818,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 親しさの段階: [段階の番号, 名前] の一覧と、NPC の一覧（クエストをくれる人だけ）
     devFriendTiers: FRIEND_TIERS.map(([, name], i) => [i, name]).slice(1),
     devNpcs: () => npcs.filter((n) => !n.def.game).map((n) => [n.def.id, n.def.name]),
+    // 確認用: その人のクエストを、min 分前に引き受けたことにする
+    devAccept(id, min = 0) {
+      const n = npcs.find((x) => x.def.id === id), q = n && current(n);
+      if (!q) return null;
+      const s = st(n); s.active = q.name; s.found = false; s.at = Date.now() - min * 60000; delete s.eased; persist(); renderLog();
+      return q.name;
+    },
     // その NPC と、その段階になったときの窓を見る（おみやげももらう）
     devFriendUp(id, k) {
       const n = npcs.find((x) => x.def.id === id);
@@ -1739,7 +1867,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     teamFound(name, x, z, by) {
       const n = npcs.find((n) => unlocked(n) && state(n) === "active" && current(n).name === name);
       if (!n) return;
-      teamSpots.set(name, { x, z, by });
+      teamSpots.set(name, { x, z, by, t: Date.now() });
       ui.showToast(`${withSan(by)}が${name}を見つけてくれた！地図の黄色い小さな円の場所へ行って、近くで観察しよう`, 4500);
       renderLog();
       if (!journalEl.hidden) renderJournal();
@@ -1828,13 +1956,20 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       for (const n of npcs) {
         if (!unlocked(n) || state(n) !== "active") continue;
         const k = easeSteps(n), s = st(n);
-        if (k > (s.eased || 0)) {
+        if (k > (s.eased || 0) && DIFF_ORDER.indexOf(diffFor(n)) < DIFF_ORDER.indexOf(diff())) { // 実際に難しさが下がったときだけ
           s.eased = k; persist();
           ui.showToast(`${current(n).name}がなかなか見つからないので、ヒントを増やしたよ（難しさ「${DIFF_NAMES[diffFor(n)]}」）`, 4000);
           renderLog();
         }
       }
-      const hintAreas = npcs.filter((n) => unlocked(n) && state(n) === "active" && (st(n).hint || diffFor(n) === "easy")).map((n) => ({ x: current(n).cx, z: current(n).cz, r: hintRadius(level(n)) }));
+      // 仲間が見つけた場所は30分で消す（動く生き物の古い場所に向かわないように）
+      for (const [name, sp] of teamSpots) if (Date.now() - (sp.t || 0) > TEAM_SPOT_MS) teamSpots.delete(name);
+      // グループの人が地図のヒントを使ったら、一度だけ知らせる
+      for (const tm of ui.teamQuests?.() || []) for (const tq of tm.list) {
+        const key = `${tm.id}:${tq.n}`;
+        if (tq.h && !teamHintSeen.has(key)) { teamHintSeen.add(key); ui.showToast(`${withSan(tm.name)}が「${tq.n}」の地図のヒントを使ったよ。黄色い円が地図に出ています`, 3500); }
+      }
+      const hintAreas = npcs.filter((n) => unlocked(n) && state(n) === "active" && (st(n).hint || diffFor(n) === "easy")).map(hintArea);
       // グループの人が見つけた場所（自分がまだ見つけていないクエストだけ）
       const spots = npcs.filter((n) => unlocked(n) && state(n) === "active" && teamSpots.has(current(n).name)).map((n) => ({ ...teamSpots.get(current(n).name), r: 10 }));
       // グループの人が地図のヒントを使ったクエストも、同じ円を出す
@@ -1856,7 +1991,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       });
     },
     // 毎フレーム: 近くに来た人の方を向き、頭の上の印を出す。記録の場所に近づいたら「見つけた」
+    get beep() { return beepOn; },
+    setBeep(v) { beepOn = !!v; try { localStorage.setItem(BEEP_KEY, v ? "1" : "0"); } catch { /* 保存できなくても続ける */ } },
     update(dt, px, pz, t) {
+      hintTick(px, pz, t);
       for (const n of npcs) {
         const shown = unlocked(n);
         n.mesh.visible = shown;

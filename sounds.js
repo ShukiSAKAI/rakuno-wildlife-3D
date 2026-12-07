@@ -102,3 +102,13 @@ export function playBell() {
     }
   }
 }
+
+// クエストの「あたたかい・つめたい」: 近いほど高く、少し大きい短い音（strength 0〜1）
+export function playPing(strength = 0.5) {
+  const a = audio(), t0 = a.currentTime + 0.01, k = Math.max(0, Math.min(1, strength));
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(620 + 900 * k, t0);
+  envelope(g, t0, 0.005, 0.02, 0.12, 0.03 + 0.09 * k);
+  o.connect(g).connect(sfx);
+  o.start(t0); o.stop(t0 + 0.2);
+}

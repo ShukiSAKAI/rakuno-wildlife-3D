@@ -1590,13 +1590,38 @@ function setupQuestDifficulty() {
     b.onclick = (e) => { e.stopPropagation(); quests.setDifficulty(v); for (const c of row.children) c.classList.toggle("on", c === b); showToast(`クエストの難しさ：${label}（いまは「${quests.difficultyNow}」）`, 2600); };
     row.append(b);
   }
+  // 近づくと音で知らせる（あたたかい・つめたい）の切りかえ
+  const beep = document.createElement("button");
+  beep.type = "button"; beep.className = "quest-beep";
+  const sync = () => { beep.textContent = `近づくと音で知らせる：${quests.beep ? "オン" : "オフ"}`; beep.classList.toggle("on", quests.beep); };
+  beep.onclick = (e) => { e.stopPropagation(); quests.setBeep(!quests.beep); sync(); };
+  sync(); row.after(beep);
 }
 const glowBeams = [];
 const glowGeo = new THREE.CylinderGeometry(0.35, 0.35, 14, 10, 1, true).translate(0, 7, 0);
 let lastGlow = 0;
+// ヒントの丸（地図の黄色い円）を、景色の地面にも輪で出す。地面の高さに沿わせる
+const hintRings = [];
+let hintRingKey = "";
+function updateHintRings() {
+  const list = quests.targets().filter((a) => a.r >= 12);
+  const key = list.map((a) => `${Math.round(a.x)},${Math.round(a.z)},${Math.round(a.r)}`).join("|");
+  if (key === hintRingKey) return;
+  hintRingKey = key;
+  for (const m of hintRings) { scene.remove(m); m.geometry.dispose(); }
+  hintRings.length = 0;
+  for (const a of list) {
+    const pts = [];
+    const seg = Math.max(48, Math.round(a.r * 1.2));
+    for (let i = 0; i < seg; i++) { const th = (i / seg) * Math.PI * 2, x = a.x + Math.cos(th) * a.r, z = a.z + Math.sin(th) * a.r; pts.push(new THREE.Vector3(x, heightAt(x, z) + 0.6, z)); }
+    const m = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffc400, transparent: true, opacity: 0.85, fog: false }));
+    scene.add(m); hintRings.push(m);
+  }
+}
 function updateQuestGlow(t) {
   if (t - lastGlow > 0.5) {
     lastGlow = t;
+    updateHintRings();
     const list = quests.glowTargets();
     while (glowBeams.length < list.length) {
       const m = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide }));
@@ -1754,7 +1779,8 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, extraTargets: () => race.targets(),
+  ui: { hour: () => env.hour, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+    panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();

@@ -2134,3 +2134,32 @@ body.touch #showme .sm-buttons { flex-wrap: wrap; }
 #fieldbook .fb-bingo-cell.has-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(20,24,20,.82), rgba(20,24,20,.1) 65%); z-index: 0; }
 #fieldbook .fb-bingo-cell.has-photo b, #fieldbook .fb-bingo-cell.has-photo small, #fieldbook .fb-bingo-cell.has-photo .fb-bingo-state { color: #fff; }
 #fieldbook .fb-bingo-cell.has-photo .fb-bingo-state { position: absolute; top: 5px; right: 5px; }
+
+/* クエストの一覧: 並べ方・距離・ヒントの段階の印・止めているクエスト */
+#journal .j-sort { display: flex; gap: 6px; margin: 2px 0 6px; }
+#journal .j-sort button { padding: 4px 10px; border-radius: 999px; border: 1px solid #d8c69c; background: #fff; font-size: 12px; cursor: pointer; }
+#journal .j-sort button.on { background: var(--cover, #2f4a35); color: #fff; border-color: transparent; }
+#journal .j-dist, #journal .j-eased { display: flex; align-items: center; gap: 4px; color: #4a5a4c; }
+#journal .j-eased { color: #8a6412; }
+#journal .j-dist .ic, #journal .j-eased .ic { width: 13px; height: 13px; flex: none; }
+.q-pips { display: flex; gap: 4px; margin: 4px 0 2px; flex-wrap: wrap; }
+.q-pip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; border: 1px dashed #c9bfa6; color: #a59c86; font-size: 11px; }
+.q-pip .ic { width: 11px; height: 11px; }
+.q-pip.on { border-style: solid; border-color: var(--pencil, #e0b43a); background: #fff6dc; color: #6b4f08; }
+#journal .j-hint small { display: block; font-size: 11px; font-weight: normal; opacity: .8; }
+#journal .j-paused { list-style: none; padding: 0; margin: 4px 0; }
+#journal .j-paused li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; margin: 4px 0; background: #f6f2e8; border-radius: 8px; font-size: 13px; }
+#journal .j-paused li small { flex-basis: 100%; color: #6d6656; }
+#journal .j-paused .ic { width: 13px; height: 13px; }
+.q-assisted { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: #6b4f08; background: #fff6dc; border-radius: 8px; padding: 6px 8px; }
+.q-assisted .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+
+/* その場で報告・もとの記録・音の切りかえ */
+#questlog .ql-report { margin-left: 6px; padding: 2px 8px; border-radius: 999px; border: 0; background: var(--pasture, #4f8a4f); color: #fff; font-size: 12px; cursor: pointer; pointer-events: auto; }
+#journal .j-report { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0; padding: 6px 10px; border-radius: 8px; border: 0; background: var(--pasture, #4f8a4f); color: #fff; font-size: 13px; cursor: pointer; }
+#journal .j-report .ic { width: 14px; height: 14px; }
+.q-source { display: flex; gap: 8px; align-items: center; margin: 6px 0; padding: 6px; background: #f6f2e8; border-radius: 8px; }
+.q-source img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; flex: none; }
+.q-source p { margin: 0; font-size: 12px; line-height: 1.5; }
+.q-source .ic { width: 12px; height: 12px; }
+.quest-beep { display: block; margin-top: 6px; }
