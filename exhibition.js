@@ -59,8 +59,17 @@ export function createExhibition(ctx) {
   const byName = new Map();
   for (const o of ctx.obs) if (o.photo) { if (!byName.has(o.name)) byName.set(o.name, []); byName.get(o.name).push(o); }
   for (const l of byName.values()) l.sort((a, b) => (a.grade === "research" ? 0 : 1) - (b.grade === "research" ? 0 : 1));
-  const recOf = (name, oid) => { const l = byName.get(name) || []; return l.find((o) => o.id === oid) || l[0]; };
+  const recOf = (name, oid) => {
+    const l = byName.get(name) || []; const hit = l.find((o) => o.id === oid);
+    if (hit) return hit;
+    const s = !book()[name] && bingoSeen()[name]; // ビンゴだけで見た種は、そのときの記録を代表にする
+    return (s && l.find((o) => o.id === s.o)) || l[0];
+  };
   const book = () => { try { return JSON.parse(localStorage.getItem("fieldbook1") || "{}"); } catch { return {}; } };
+  // ビンゴで見た種（野帳には入っていない）。ポスターには、そのときの写真1枚だけを使える
+  const bingoSeen = () => { try { return JSON.parse(localStorage.getItem("bingoSeen1") || "{}") || {}; } catch { return {}; } };
+  const bingoOnly = (n) => !data?.dev && !book()[n] && bingoSeen()[n];
+  const recsOf = (n) => { const s = bingoOnly(n); if (s) { const r = (byName.get(n) || []).find((o) => o.id === s.o); return r ? [r] : []; } return (byName.get(n) || []).slice(0, 24); };
 
   // 写真の保存係（観察写真だけ）。つながらないときも、前に見たポスターの写真を出せるように
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("./sw-photos.js").catch(() => {});
@@ -284,20 +293,21 @@ export function createExhibition(ctx) {
   // ---- 作る画面（選ぶたびに見本が変わる） ----
   // 選べる種: 野帳の種。開発者はキャンパスの全部の種
   const choices = () => {
-    const b = book(), all = data?.dev ? [...byName.keys()] : Object.keys(b).filter((n) => byName.has(n));
-    return all.map((n) => { const o = recOf(n); return { n, label: speciesName(o, n), sci: o?.sci || "", g: o?.group || o?.iconic || "", notMine: !b[n] }; })
+    const b = book(), seen = bingoSeen();
+    const all = data?.dev ? [...byName.keys()] : [...new Set([...Object.keys(b), ...Object.keys(seen)])].filter((n) => byName.has(n));
+    return all.map((n) => { const o = recOf(n); return { n, label: speciesName(o, n), sci: o?.sci || "", g: o?.group || o?.iconic || "", notMine: !b[n] && !seen[n], bingo: !b[n] && !!seen[n] && !data?.dev }; })
       .sort((x, y) => x.label.localeCompare(y.label, "ja"));
   };
   // 種の選ぶ欄の中身。絞りこみに合う種だけ出す（いま選んでいる種は、合わなくても残す）
   function speciesOptions(names, cur) {
     const q = kata(filt.q.trim());
     const hit = names.filter((x) => x.n === cur || ((!filt.g || x.g === filt.g) && (!q || kata(x.label).includes(q) || kata(x.sci).includes(q) || kata(x.n).includes(q))));
-    return `${hit.map(({ n, label, notMine }) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(label)}${notMine ? "（開発者）" : ""}</option>`).join("")}
+    return `${hit.map(({ n, label, notMine, bingo }) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(label)}${notMine ? "（開発者）" : ""}${bingo ? "（ビンゴ）" : ""}</option>`).join("")}
       ${hit.length <= 1 && (q || filt.g) ? `<option disabled>（ほかに合う種はありません）</option>` : ""}`;
   }
   function startMake(id) {
     const names = choices();
-    if (!names.length) { ctx.showToast("野帳に生き物が入ると、企画展を作れます", 2600); return; }
+    if (!names.length) { ctx.showToast("野帳に生き物が入るか、ビンゴのマスを埋めると、企画展を作れます", 2600); return; }
     if (offline) { ctx.showToast("中継サーバーにつながらないので、あとで試してね", 2400); return; }
     if (!id && mine().length >= maxPosters()) { ctx.showToast(ERRORS.limit, 2400); return; }
     const cur = id && data.list.find((e) => e.id === id);
@@ -332,7 +342,7 @@ export function createExhibition(ctx) {
             </div>
           </div>
           ${draft.items.map((it, k) => {
-            const recs = (byName.get(it.n) || []).slice(0, 24), o = recOf(it.n, it.o);
+            const recs = recsOf(it.n), o = recOf(it.n, it.o);
             return `<section class="ex-item">
             <div class="ex-row"><select data-f="n${k}" aria-label="生き物">${speciesOptions(names, it.n)}</select>
               ${draft.items.length > 1 ? `<button type="button" data-rm="${k}" aria-label="この生き物を外す">${icon("minus")} 外す</button>` : ""}</div>

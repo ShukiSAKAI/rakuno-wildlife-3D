@@ -2571,9 +2571,25 @@ addEventListener("wheel", (e) => {
 // 画面下の短い知らせ
 const toastEl = document.getElementById("toast");
 let toastTimer = 0;
+function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; }
 function showToast(text, ms = 1800) {
   toastEl.textContent = t(text); toastEl.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms);
+}
+// 知らせはタップ・クリック・スワイプですぐ消せる（下の画面の操作には渡さない）
+{
+  let sx = 0, sy = 0;
+  toastEl.addEventListener("pointerdown", (e) => { e.stopPropagation(); sx = e.clientX; sy = e.clientY; });
+  toastEl.addEventListener("pointermove", (e) => {
+    if (!(e.buttons & 1) && e.pointerType === "mouse") return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    toastEl.style.transform = `translateX(calc(-50% + ${dx}px)) translateY(${Math.min(0, dy)}px)`;
+    toastEl.style.opacity = String(Math.max(0.2, 1 - Math.hypot(dx, dy) / 160));
+  });
+  const end = (e) => { e.stopPropagation(); toastEl.style.transform = ""; toastEl.style.opacity = ""; hideToast(); };
+  toastEl.addEventListener("pointerup", end);
+  toastEl.addEventListener("pointercancel", () => { toastEl.style.transform = ""; toastEl.style.opacity = ""; });
+  toastEl.addEventListener("click", (e) => e.stopPropagation());
 }
 
 // ---- タッチ操作 ----

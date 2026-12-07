@@ -653,6 +653,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
 
   // ---- 第2弾 A: 観察ビンゴ（3×3マス） ----
   const BINGO_KEY = "bingo1";
+  // ビンゴで見た種 { 種名: { o: 記録の番号, photo, t } }。カードを新しくしても残す
+  const BINGO_SEEN_KEY = "bingoSeen1";
+  const bingoSeen = (() => { try { return JSON.parse(localStorage.getItem(BINGO_SEEN_KEY) || "{}") || {}; } catch { return {}; } })();
   const monthOf = (o) => Number(o?.date?.slice(5, 7)) || 0;
   const BINGO_POOL = [
     { id: "forest-bird", title: "林の鳥", desc: "林で記録された鳥", match: (o) => o.group === "Aves" && habitatOfPoint(o.x, o.z) === "forest" },
@@ -711,12 +714,18 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (bingo.done[id]) continue;
       const item = bingoItem(id);
       if (item && item.match(o)) {
-        bingo.done[id] = { name: o.name || "観察記録", t: Date.now() };
+        bingo.done[id] = { name: o.name || "観察記録", t: Date.now(), photo: o.photo || "", o: o.id ?? null };
         newly.push(item.title);
       }
     }
     if (!newly.length) return;
     saveBingo(bingo);
+    // ビンゴで埋めた種は、野帳（見つけた数）には入れず、別に覚えておく。
+    // 図鑑では未発見のまま、そのときの写真だけを出す。企画展のポスターにも貼れる（開発者用プレビュー中は覚えない）
+    if (o.name && o.photo && !progressBeforePreview && !bingoSeen[o.name]) {
+      bingoSeen[o.name] = { o: o.id ?? null, photo: o.photo, t: Date.now() };
+      try { localStorage.setItem(BINGO_SEEN_KEY, JSON.stringify(bingoSeen)); } catch { /* 保存できなくても続ける */ }
+    }
     const after = bingoLines(bingo).count;
     if (after > before) ui.showToast(`ビンゴ！（${after}列そろった！野帳の「ビンゴ」で確認しよう）`, 4200);
     else ui.showToast(`ビンゴのマス達成：「${newly[0]}」（${o.name || "記録"}）`, 3400);
@@ -1134,9 +1143,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const habLabel = hab ? HABITAT_LABEL[hab.primary] || "" : "";
       const recs = recsByName.get(name) || [];
       const ms = topMonths(recs);
-      const meta = ["未発見", habLabel, ms.length ? `${monthNames(ms)}に多い` : ""].filter(Boolean).join("・");
-      return `<button type="button" class="fb-card fb-unfound" data-unfound="${esc(name)}">
-        <span class="fb-nophoto">${icon("search")}</span>
+      const seen = bingoSeen[name];
+      const meta = ["未発見", seen ? "ビンゴで見た" : "", habLabel, ms.length ? `${monthNames(ms)}に多い` : ""].filter(Boolean).join("・");
+      return `<button type="button" class="fb-card fb-unfound ${seen ? "fb-bingo-seen" : ""}" data-unfound="${esc(name)}">
+        ${seen ? `<img ${photoAttrs(seen.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("search")}</span>`}
         <b>${esc(speciesName(o, name))}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small></button>`;
     }).join("");
     const foundAll = Object.keys(book).length;
@@ -1308,10 +1318,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const item = bingoItem(id) || { title: id, desc: "" };
       const done = bingo.done[id];
       const inLine = res.cells.has(idx);
-      return `<div class="fb-bingo-cell ${done ? "done" : ""} ${inLine ? "line" : ""}">
+      // 埋めたマスには、その種の写真を出す（古い保存で写真がなければ、その種の代表の写真）
+      const photo = done ? (done.photo || sampleOf(done.name)?.photo || "") : "";
+      return `<div class="fb-bingo-cell ${done ? "done" : ""} ${inLine ? "line" : ""} ${photo ? "has-photo" : ""}">
+        ${photo ? `<img class="fb-bingo-photo" ${photoAttrs(photo, "(max-width: 520px) 30vw, 160px", "medium")} alt="${esc(spName(done.name))}" loading="lazy" />` : ""}
         <span class="fb-bingo-state">${done ? icon("check") : icon("star")}</span>
         <b>${esc(item.title)}</b>
-        <small>${done ? esc(done.name) : esc(item.desc)}</small>
+        <small>${done ? esc(spName(done.name)) : esc(item.desc)}</small>
       </div>`;
     }).join("");
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-bingo">

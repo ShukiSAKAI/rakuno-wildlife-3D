@@ -2123,3 +2123,14 @@ body.touch #showme .sm-buttons { flex-wrap: wrap; }
 #exhibit .ex-taxa button.on { background: var(--pasture); border-color: var(--pasture); color: #fff; }
 #exhibit .ex-loading { margin: 16px 14px; font-size: 14px; color: var(--ink-soft); }
 #exhibit .ex-offline { margin: 0 14px 8px; padding: 6px 10px; border-radius: 6px; background: #fff7dd; font-size: 12px; font-weight: 700; }
+
+/* 知らせはタップ・スワイプで消せる */
+#toast { pointer-events: auto; cursor: pointer; touch-action: none; user-select: none; }
+/* ビンゴの埋めたマスに種の写真 */
+#fieldbook .fb-bingo-cell { position: relative; overflow: hidden; }
+#fieldbook .fb-bingo-cell .fb-bingo-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+#fieldbook .fb-bingo-cell.has-photo > :not(.fb-bingo-photo) { position: relative; z-index: 1; }
+#fieldbook .fb-bingo-cell.has-photo { justify-content: flex-end; color: #fff; }
+#fieldbook .fb-bingo-cell.has-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(20,24,20,.82), rgba(20,24,20,.1) 65%); z-index: 0; }
+#fieldbook .fb-bingo-cell.has-photo b, #fieldbook .fb-bingo-cell.has-photo small, #fieldbook .fb-bingo-cell.has-photo .fb-bingo-state { color: #fff; }
+#fieldbook .fb-bingo-cell.has-photo .fb-bingo-state { position: absolute; top: 5px; right: 5px; }
