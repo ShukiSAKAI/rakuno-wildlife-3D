@@ -118,15 +118,20 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() },
-      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uSun: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uSun: { value: 0 }, uDusk: { value: 0 },
     },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uHorizon, uZenith, uSunDir, uSunColor; uniform float uSun; varying vec3 vDir;
+    fragmentShader: `uniform vec3 uHorizon, uZenith, uSunDir, uSunColor; uniform float uSun, uDusk; varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         vec3 col = mix(uHorizon, uZenith, pow(clamp(d.y, 0.0, 1.0), 0.55));
         float s = max(dot(d, uSunDir), 0.0);
+        // 朝夕: 地平線のあたりを暖かい色の帯にする。太陽のある側ほど濃い
+        vec2 hd = normalize(d.xz + 1e-5), hs = normalize(uSunDir.xz + 1e-5);
+        float side = 0.35 + 0.65 * pow(max(dot(hd, hs), 0.0), 2.0);
+        float band = exp(-abs(d.y) * 9.0) * side * uDusk;
+        col = mix(col, vec3(1.0, 0.55, 0.3), band * 0.7);
         col += uSunColor * uSun * (pow(s, 900.0) * 3.0 + pow(s, 60.0) * 0.35 + pow(s, 8.0) * 0.12);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -273,6 +278,7 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     u.uSunDir.value.copy(sun.position).normalize();
     u.uSunColor.value.copy(sun.color);
     u.uSun.value = smooth(-3, 4, elDeg) * look.sun;
+    u.uDusk.value = dusk * (1 - look.mix * 0.8);
 
     // ---- 特別な空 ----
     const clear = current === "clear";

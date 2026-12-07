@@ -170,7 +170,7 @@ export function createDrone(ctx) {
     nearby(px, py, pz) {
       if (active) return null;
       if (Math.hypot(px - homeX, pz - homeZ) <= 8 && Math.abs(py - roofY) <= 4.5) {
-        return { name: "ドローンを飛ばす（中央館 屋上）", start };
+        return { x: homeX, y: roofY, z: homeZ, name: "ドローンを飛ばす（中央館 屋上）", start };
       }
       return null;
     },

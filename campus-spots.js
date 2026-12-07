@@ -338,7 +338,7 @@ export function createCampusSpots(ctx) {
         const d = Math.hypot(s.x - px, s.z - pz);
         if (d < bd) { bd = d; best = s; }
       }
-      return best && { name: best.short, open: () => open(best) };
+      return best && { x: best.x, z: best.z, name: best.short, open: () => open(best) };
     },
     pick(ray, px, pz) {
       const meshes = spots.map((s) => s.mesh);

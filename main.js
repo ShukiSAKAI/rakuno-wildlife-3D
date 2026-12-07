@@ -1942,6 +1942,26 @@ const drone = createDrone({
   groundAt, heightAt,
   showToast: (...a) => showToast(...a),
 });
+// 話しかけられる物（NPC・看板・掲示板・ドローン）の足元に出す輪。近づいたときだけ、ゆっくり光る
+const talkRing = (() => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.35, 48), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 5; m.visible = false; scene.add(m);
+  return m;
+})();
+let talkRingLevel = 0;
+function updateTalkRing(t) {
+  const busy = riding || drone.active;
+  const n = busy ? null : quests.nearby(player.x, player.z) || campusSpots.nearby(player.x, player.z) || drone.nearby(player.x, feetY(), player.z);
+  const on = !!n && n.x !== undefined;
+  talkRingLevel = Math.max(0, Math.min(1, talkRingLevel + (on ? 0.08 : -0.08)));
+  talkRing.visible = talkRingLevel > 0;
+  if (!talkRing.visible) return;
+  if (on) talkRing.position.set(n.x, (n.y ?? heightAt(n.x, n.z)) + 0.06, n.z);
+  const p = 0.5 + 0.5 * Math.sin(t * 3);
+  talkRing.material.opacity = 0.85 * talkRingLevel * (0.65 + 0.35 * p);
+  talkRing.scale.setScalar(1 + 0.12 * p);
+}
+
 function interact() {
   if (drone.active) { drone.stop(); return; }
   const npc = !riding && quests.nearby(player.x, player.z);
@@ -3736,6 +3756,7 @@ function tick() {
   veg.update(player.x, player.z);
   updateLook(elapsed);
   markers.pulse(player.x, player.z, performance.now() / 1000);
+  updateTalkRing(performance.now() / 1000);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);

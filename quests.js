@@ -2000,7 +2000,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         const d = Math.hypot(n.mesh.position.x - px, n.mesh.position.z - pz);
         if (d < bd) { bd = d; best = n; }
       }
-      return best && { name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => open(best) };
+      return best && { x: best.mesh.position.x, z: best.mesh.position.z, name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
     // クエストの難しさ（設定画面から）
