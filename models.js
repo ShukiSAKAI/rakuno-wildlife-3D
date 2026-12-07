@@ -910,20 +910,48 @@ function moveHatToBone(oldPerson, model, headBone, newTop, newRadius, newCenterZ
   const p = new THREE.Vector3();
   oldPerson.traverse((o) => {
     if (!o.isMesh) return;
-    if (p.setFromMatrixPosition(local(o)).y < 1.72) return; // 目・頭・後ろ髪より上だけ
+    const y = p.setFromMatrixPosition(local(o)).y;
+    if (y < 1.72 && !(o.userData.overlay && y > 1.5)) return; // 帽子（目・頭・後ろ髪より上）と、首より上の小物（マスクなど）
     picked.push([o, local(o)]);
   });
+  const faceDown = new THREE.Matrix4().makeTranslation(0, -0.09, 0); // 新しい顔は頭の中で低い位置にあるので、顔につける小物は下げる
   for (const [o, lm] of picked) {
-    const m = toBone.clone().multiply(place).multiply(lm);
+    const onFace = p.setFromMatrixPosition(lm).y < 1.72;
+    const m = toBone.clone().multiply(onFace ? faceDown : new THREE.Matrix4()).multiply(place).multiply(lm);
     o.removeFromParent();
     m.decompose(o.position, o.quaternion, o.scale);
     headBone.add(o);
   }
 }
 
+// 服の飾りと小物: 今のアバターの胴の箱を、新しい体の胴の大きさに合わせて写し、胸（腰より下は腰）の骨に付ける
+function moveOverlaysToBones(oldPerson, chestBone, hipsBone, torso) {
+  oldPerson.updateMatrixWorld(true);
+  const oldInv = oldPerson.matrixWorld.clone().invert();
+  const OLD = { cy: 1.17, w: 0.44, h: 0.62, d: 0.25 }; // 今のアバターの胴の箱（中心の高さと大きさ）
+  const place = new THREE.Matrix4().makeTranslation(0, torso.cy, torso.cz)
+    .multiply(new THREE.Matrix4().makeScale(torso.w / OLD.w, torso.h / OLD.h, torso.d / OLD.d))
+    .multiply(new THREE.Matrix4().makeTranslation(0, -OLD.cy, 0));
+  const picked = [];
+  oldPerson.traverse((o) => { if (o.userData.overlay) picked.push([o, oldInv.clone().multiply(o.matrixWorld)]); });
+  const p = new THREE.Vector3();
+  for (const [o, lm] of picked) {
+    if (o.parent?.isBone) continue; // 首より上の小物は、帽子と一緒に頭の骨へ付け済み
+    const low = p.setFromMatrixPosition(lm).y < 0.95; // 白衣やコートのすそ
+    const b = low ? hipsBone : chestBone;
+    const m = b.matrixWorld.clone().invert().multiply(place).multiply(lm);
+    o.removeFromParent();
+    m.decompose(o.position, o.quaternion, o.scale);
+    b.add(o);
+  }
+}
+
 function buildModelPerson(look, oldPerson) {
   const model = SkeletonUtils.clone(personModel.scene);
   const bone = (n) => model.getObjectByName(n);
+  // 初めの形（腕を横に広げた姿）では脚がまっすぐ下を向いているので、立ち姿の脚はこれを使う
+  const legBind = [];
+  model.traverse((o) => o.isBone && /(UpLeg|Leg|Foot|Toe)/.test(o.name) && legBind.push([o, o.quaternion.clone()]));
   let skinned = null;
   model.traverse((o) => { if (o.isSkinnedMesh) skinned = o; });
   const pos = skinned.geometry.attributes.position;
@@ -935,7 +963,7 @@ function buildModelPerson(look, oldPerson) {
   skinned.frustumCulled = false;
 
   const outfit = OUTFITS[look.outfit].id;
-  const topHex = outfit === "fieldvest" ? "#5d6b3a" : outfit === "safety" ? "#d4e63a" : CLOTH_COLORS[look.top].c;
+  const topHex = CLOTH_COLORS[look.top].c; // ベストなどは、服の飾りの部品として上に重なる
   mutedColor(u.uTop.value, topHex);
   mutedColor(u.uPants.value, outfit === "coverall" || outfit === "scrubs" ? CLOTH_COLORS[look.top].c : CLOTH_COLORS[look.pants].c);
   mutedColor(u.uShoe.value, SHOE_COLORS[look.shoes].c);
@@ -958,7 +986,9 @@ function buildModelPerson(look, oldPerson) {
   }
 
   // 帽子（立ち姿で頭の大きさを測ってから付ける）
-  walk.time = standK * walk.getClip().duration; mixer.update(0); model.updateMatrixWorld(true);
+  walk.time = standK * walk.getClip().duration; mixer.update(0);
+  for (const [b, q] of legBind) b.quaternion.copy(q); // 脚はまっすぐに
+  model.updateMatrixWorld(true);
   const head = bone("mixamorigHead");
   const hb = new THREE.Box3().setFromObject(model, true);
   const neckY = bone("mixamorigNeck").getWorldPosition(tmpA).y;
@@ -969,7 +999,19 @@ function buildModelPerson(look, oldPerson) {
     if (hv.y < neckY + 0.05) continue;
     hx0 = Math.min(hx0, hv.x); hx1 = Math.max(hx1, hv.x); hz0 = Math.min(hz0, hv.z); hz1 = Math.max(hz1, hv.z);
   }
-  if (HATS[look.hat].id !== "none") moveHatToBone(oldPerson, model, head,hb.max.y - 0.02, (hx1 - hx0) * 0.42, (hz0 + hz1) / 2);
+  moveHatToBone(oldPerson, model, head,hb.max.y - 0.02, (hx1 - hx0) * 0.42, (hz0 + hz1) / 2);
+
+  // 胴の大きさ（シャツのすそ＝体の高さの 4 割から首まで、腕の付け根より少し外までの頂点で測る）
+  const hipsWY = hb.max.y * 0.4;
+  const shoulder = Math.abs(bone("mixamorigLeftArm").getWorldPosition(tmpA).x) + 0.03;
+  let tx0 = Infinity, tx1 = -Infinity, tz0 = Infinity, tz1 = -Infinity;
+  for (let i = 0; i < pos.count; i += 2) {
+    skinned.getVertexPosition(i, hv); hv.applyMatrix4(skinned.matrixWorld);
+    if (hv.y < hipsWY || hv.y > neckY || Math.abs(hv.x) > shoulder) continue;
+    tx0 = Math.min(tx0, hv.x); tx1 = Math.max(tx1, hv.x); tz0 = Math.min(tz0, hv.z); tz1 = Math.max(tz1, hv.z);
+  }
+  moveOverlaysToBones(oldPerson, bone("mixamorigSpine2"), bone("mixamorigHips"),
+    { cy: (hipsWY + neckY) / 2, cz: (tz0 + tz1) / 2, w: tx1 - tx0, h: neckY - hipsWY, d: tz1 - tz0 });
 
   // 乗るときの脚と腕: 体の向き（前 -Z、右 +X）でいう軸のまわりに、骨を回す
   const rest = [];
@@ -982,31 +1024,66 @@ function buildModelPerson(look, oldPerson) {
     b.quaternion.premultiply(rq.setFromAxisAngle(ax, a));
   };
   const hipsY = bone("mixamorigHips").getWorldPosition(tmpA).y - model.getWorldPosition(tmpB).y;
-  const thighLen = bone("mixamorigLeftUpLeg").getWorldPosition(tmpA).distanceTo(bone("mixamorigLeftLeg").getWorldPosition(tmpB));
+  const toStand = () => { for (const [b, p, q] of rest) { b.position.copy(p); b.quaternion.copy(q); } };
+  // またがる形: 太ももを a、すねを b だけ外へ開く（どちらも体の向きでいう角度）
+  const ridePose = (a, b) => {
+    toStand();
+    for (const [s, side] of [[-1, "Left"], [1, "Right"]]) {
+      const up = bone(`mixamorig${side}UpLeg`), low = bone(`mixamorig${side}Leg`);
+      turn(up, 0, 0, 1, -s * a);        // 太ももを胴の両側へ開く
+      turn(up, 1, 0, 0, 0.3);           // 少し前へ
+      turn(low, 1, 0, 0, -0.3);         // すねの前の傾きを戻す
+      turn(low, 0, 0, 1, s * (a - b));  // すねは外へ b だけ傾けて垂らす
+      turn(bone(`mixamorig${side}Arm`), 1, 0, 0, 0.35); // 腕を少し前へ（手綱を持つ形）
+    }
+  };
+  // 立ち止まりの動き: 胸が呼吸で上下し、頭と腕がかすかに揺れ、ときどきまわりを見回す。
+  // seed で一人ひとりの揺れの始まりをずらし、並んでも同じ動きにならないようにする
+  const seed = Math.random() * 100;
+  const idle = () => {
+    const t = performance.now() / 1000 + seed;
+    const breath = Math.sin(t * 2.1);
+    turn(bone("mixamorigSpine2"), 1, 0, 0, breath * 0.025);                  // 胸を呼吸で少し反らす
+    turn(bone("mixamorigHips"), 0, 0, 1, Math.sin(t * 0.7) * 0.02);          // 体重をゆっくり左右へ
+    // 見回し: ゆっくりした波を2つ重ね、ときどき大きく横を向く
+    const look = Math.sin(t * 0.37) * 0.25 + Math.sin(t * 0.13 + 1.7) * 0.2;
+    turn(bone("mixamorigHead"), 0, 1, 0, look);
+    turn(bone("mixamorigHead"), 1, 0, 0, Math.sin(t * 0.5) * 0.05 - breath * 0.015); // うなずくように少し上下
+    for (const [s, side] of [[-1, "Left"], [1, "Right"]]) {
+      turn(bone(`mixamorig${side}Arm`), 0, 0, 1, s * (0.03 + breath * 0.02)); // 腕は呼吸で少し開く
+    }
+  };
+  // 動物の胴の幅ごとに、ひざと足先が胴の外に出る角度を、実際に骨を動かして測って決める（1回だけ）
+  const solved = new Map();
+  const outX = (n) => {
+    model.updateMatrixWorld(true);
+    return Math.min(...["Left", "Right"].map((side) => Math.abs(model.worldToLocal(bone(`mixamorig${side}${n}`).getWorldPosition(new THREE.Vector3())).x)));
+  };
+  const solveRide = (hw) => {
+    let a = 0.5, b = 0;
+    for (; a < 1.5; a += 0.05) { ridePose(a, 0); if (outX("Leg") >= hw * 0.6 + 0.05) break; }
+    for (; b < 1.0; b += 0.05) { ridePose(a, b); if (outX("Foot") >= hw * 0.85 + 0.05) break; }
+    return [a, b];
+  };
 
   return {
     model,
     seatOffset: hipsY - 0.05, // 腰を背中より少し上に
     animate(phase, amp, rideHalfWidth = 0) {
       const moving = amp > 0.03 && !rideHalfWidth;
-      const r = moving ? THREE.MathUtils.clamp((amp - 0.5) / 0.15, 0, 1) : 0;
-      const k = moving ? (((phase / (Math.PI * 2)) % 1) + 1) % 1 : standK;
+      if (!moving) {
+        // 止まっているときと乗っているときは、毎回立ち姿に戻してから形を作る（前の回の回転が積み重ならないように）
+        if (!rideHalfWidth) { toStand(); idle(); return; }
+        // 脚が短いので、ひざ（胴の上のほう、幅は背中の 7 割ほど）と足先（ふくらんだ胴の横）が外に出るまで開く
+        if (!solved.has(rideHalfWidth)) solved.set(rideHalfWidth, solveRide(rideHalfWidth));
+        ridePose(...solved.get(rideHalfWidth));
+        return;
+      }
+      const r = THREE.MathUtils.clamp((amp - 0.5) / 0.15, 0, 1);
+      const k = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
       walk.time = k * walk.getClip().duration; run.time = k * run.getClip().duration;
       walk.setEffectiveWeight(1 - r); run.setEffectiveWeight(r);
       mixer.update(0);
-      if (rideHalfWidth) {
-        // ひざが胴の横より外に出るまで太ももを開き、すねはひざから真下へ垂らす（脚が短いので大きめに開く）
-        const spread = Math.asin(Math.min(0.97, (rideHalfWidth + 0.06) / Math.max(0.1, thighLen)));
-        for (const [s, side] of [[-1, "Left"], [1, "Right"]]) {
-          const up = bone(`mixamorig${side}UpLeg`), low = bone(`mixamorig${side}Leg`);
-          for (const [b, p, q] of rest) if (b === up || b === low) { b.position.copy(p); b.quaternion.copy(q); }
-          turn(up, 0, 0, 1, -s * spread);  // 胴の両側へ開く
-          turn(up, 1, 0, 0, 0.35);          // 太ももを少し前へ
-          turn(low, 1, 0, 0, -0.35);        // すねの前の傾きを戻す
-          turn(low, 0, 0, 1, s * spread);   // すねの開きを戻して、真下へ垂らす
-          turn(bone(`mixamorig${side}Arm`), 1, 0, 0, 0.35); // 腕を少し前へ（手綱を持つ形）
-        }
-      }
     },
   };
 }
@@ -1135,6 +1212,7 @@ function makeBlockPerson(style = "junkan") {
   }
 
   // ---- 服 ----
+  const outfitFrom = p.children.length; // ここから帽子の前までが服の飾り（新しいアバターでも使う）
   if (outfit === "coverall") {
     // 作業つなぎに胸ポケット、首にタオル
     p.add(box(0.3, 0.12, 0.02, lambert(shade(topC, -0.15)), 0, 1.25, -0.13));
@@ -1183,6 +1261,7 @@ function makeBlockPerson(style = "junkan") {
     else addCasualOutfit(p, arms, outfit, top, topC, white, dark);
   }
 
+  for (const o of p.children.slice(outfitFrom)) o.userData.overlay = true;
   // ---- 帽子（なしのときは髪で頭頂を覆う） ----
   if (hatId === "none") p.add(dome(hair, 1.68, 0.138));
   else if (hatId === "ainu-matanpusi") {
@@ -1400,6 +1479,7 @@ function makeBlockPerson(style = "junkan") {
   }
 
   // ---- 小物 ----
+  const accFrom = p.children.length; // ここから目の前までが小物（新しいアバターでも使う。ドローンは除く）
   let drone = null;
   if (accId.startsWith("ainu-")) {
     addAinuAccessory(accId, p, arms, { box, lambert });
@@ -1567,6 +1647,7 @@ function makeBlockPerson(style = "junkan") {
     drone.userData.rotors = rotors;
     p.add(drone);
   }
+  for (const o of p.children.slice(accFrom)) if (o !== drone) o.userData.overlay = true;
   // 顔: 黒い点の目（頭をかぶり物で覆う服のときは付けない）
   if (outfit !== "carrot" && outfit !== "onigiri") {
     const eyeMat = lambert("#1d1a18");
