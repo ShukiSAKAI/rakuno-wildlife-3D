@@ -29,3 +29,6 @@ icon-src/
 
 # three.js のスキルは .agents/skills/ に置く。.claude/skills/ にはその端末だけのリンク（npx skills install で作る）
 .claude/skills/threejs-*
+
+# 3D モデルの元ファイル（Meshy などで作ったもの。scripts/blender/lowpoly.py で assets/models/ に整えて書き出す）
+model-src/

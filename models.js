@@ -1,6 +1,9 @@
-// 動物と人のアバターの3Dモデル。外部の素材は使わず、単純な形を組み合わせて作る。
+// 動物と人のアバターの3Dモデル。多くは単純な形を組み合わせて作る（牛は利用者が作ったモデルを読み込む）。
 // どちらも足元が原点、正面が -Z 方向。rotation.y = θ のとき正面は (-sinθ, 0, -cosθ) を向く。
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { rigPerson, applyGesture, gestureDone } from "./gestures.js";
 import { EXTRA_OUTFITS, EXTRA_HATS, EXTRA_HAIR, EXTRA_ACCESSORIES, addCollectionOutfit, addAinuHeadband, addAinuAccessory } from "./wardrobe-models.js";
 
@@ -69,9 +72,70 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) {
 }
 
 // ---------------------------------------------------------------
-// 牛（体高 約1.45m、体長 約2.4m）
+// 牛: 利用者が作った骨と動き付きのモデル（assets/models/cow.glb、scripts/blender/rigged.py で整えたもの）。
+// 読み込みが終わるまでと、読み込めなかったときは、下の組み立ての牛を出す。
 // ---------------------------------------------------------------
+let cowModel = null;
+const cowLoaded = new GLTFLoader().loadAsync("assets/models/cow.glb?v=1").then((g) => {
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    // ほかの物と同じ Lambert にそろえ、縁どりの光がのるようにする
+    o.material = new THREE.MeshLambertMaterial({ map: o.material.map, flatShading: true });
+    o.castShadow = true;
+    o.frustumCulled = false; // 骨で動く形は、元の位置の箱で隠れると判定されることがある
+  });
+  // 書き出しは動きの途中の形で足元を合わせたので、立ち姿だと足が少し沈む。立ち姿の足元を地面にそろえる
+  g.scene.updateMatrixWorld(true);
+  g.scene.position.y -= new THREE.Box3().setFromObject(g.scene, true).min.y;
+  cowModel = g;
+}).catch((e) => console.warn("牛のモデルを読み込めませんでした。組み立ての牛を使います", e));
+
 export function makeCow(seed = 1) {
+  const cow = new THREE.Group();
+  const simple = makeSimpleCow(seed);
+  cow.add(simple);
+  cow.userData.animate = simple.userData.animate;
+  cow.userData.saddleY = 1.42; // 背中の高さ（人が座る位置）
+  cow.userData.halfWidth = 0.4; // 胴の半分の幅（またがる脚の開き方を決める）
+  const attach = () => {
+    if (!cowModel || !["Walking", "Running"].every((n) => cowModel.animations.some((c) => c.name === n))) return; // 動きが足りないときは組み立ての牛のまま
+    const model = SkeletonUtils.clone(cowModel.scene);
+    const mixer = new THREE.AnimationMixer(model);
+    const clip = (n) => cowModel.animations.find((c) => c.name === n);
+    // 牛らしく見せるため、歩き（Walking）も走り（Running）も、ゆっくり・小さく使う
+    const walk = mixer.clipAction(clip("Walking")), run = mixer.clipAction(clip("Running"));
+    for (const a of [walk, run]) { a.play(); a.paused = true; a.setEffectiveWeight(0); }
+    // 立ち姿の骨の向きと位置を覚えておき、止まったら戻す
+    const rest = [];
+    model.traverse((o) => o.isBone && rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
+    // 背中が上下に弾まないよう、腰まわりの骨の上下動を抑える
+    const calm = rest.filter(([b]) => /^(root|hips)$/.test(b.name));
+    const baseY = model.position.y;
+    cow.remove(simple);
+    cow.add(model);
+    cow.userData.saddleY = 1.56; // このモデルの背中の高さ（1.64m）より少し下に座る
+    // phase は歩いた量で進む角度。2周で歩きの動きを1回分すすめる（脚をゆっくり大きく運ぶ）
+    // amp は歩きで約 0.3、走りで 0.5。その間で歩きから走りへなめらかに移る
+    cow.userData.animate = (phase, amp) => {
+      const k = (((phase / (Math.PI * 4)) % 1) + 1) % 1;
+      const moving = amp > 0.02;
+      const r = moving ? THREE.MathUtils.clamp((amp - 0.36) / 0.1, 0, 1) : 0;
+      walk.time = k * walk.getClip().duration;
+      run.time = k * run.getClip().duration;
+      walk.setEffectiveWeight(moving ? 0.7 * (1 - r) : 0); // 振り幅は元の 7 割（残りは立ち姿）
+      run.setEffectiveWeight(0.8 * r); // 走りは 8 割。脚の回転はゆっくりで、どすどす走る
+      model.position.y = baseY + 0.07 * r; // 走りの形は足が少し沈むので、その分持ち上げる
+      mixer.update(0);
+      if (!moving) for (const [b, p, q, s] of rest) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
+      else for (const [b, p] of calm) b.position.lerp(p, 0.7 - 0.3 * r); // 走るときは体の上下を少し残す
+    };
+  };
+  if (cowModel) attach(); else cowLoaded.then(attach);
+  return cow;
+}
+
+// 組み立ての牛（体高 約1.45m、体長 約2.4m）
+function makeSimpleCow(seed = 1) {
   const cow = new THREE.Group();
   const hide = lambert("#ffffff", { map: holsteinTexture(seed) });
   const white = lambert("#f4f2ec"), black = lambert("#1c1c1c"), pink = lambert("#e9b3ad");
@@ -735,6 +799,53 @@ function addCasualOutfit(person, arms, outfit, top, color, white, dark) {
   }
 }
 
+// ---- アバターの作風: すっきりしたローポリ ----
+// 組み立てたあとの全部の部品に同じ仕上げをかけるので、服や帽子の組み合わせが増えても作風がそろう。
+// 箱は角を少し落とし、球と円柱は面の数を減らし、面ごとに陰影がくっきり分かれる塗り方にする。
+const lowGeoCache = new Map();
+function lowPolyGeometry(g) {
+  const pr = g.parameters;
+  if (!pr) return null;
+  // 頂点を手で動かした形（前髪など）は、そのまま残す
+  if (g.attributes.normal?.version > 0) return null;
+  let key, make;
+  if (g.type === "BoxGeometry") {
+    // 胴や服など大きな箱は角を大きめに丸めて、ころんとさせる
+    const r = Math.min(pr.width, pr.height, pr.depth) * (Math.max(pr.width, pr.height, pr.depth) >= 0.4 ? 0.34 : 0.22);
+    key = `b${pr.width},${pr.height},${pr.depth}`;
+    make = () => new RoundedBoxGeometry(pr.width, pr.height, pr.depth, 1, r);
+  } else if (g.type === "SphereGeometry") {
+    const ws = Math.min(pr.widthSegments, 9), hs = Math.min(pr.heightSegments, 6);
+    key = `s${pr.radius},${ws},${hs},${pr.phiStart},${pr.phiLength},${pr.thetaStart},${pr.thetaLength}`;
+    make = () => new THREE.SphereGeometry(pr.radius, ws, hs, pr.phiStart, pr.phiLength, pr.thetaStart, pr.thetaLength);
+  } else if (g.type === "CylinderGeometry") {
+    const rs = Math.min(pr.radialSegments, 8);
+    key = `c${pr.radiusTop},${pr.radiusBottom},${pr.height},${rs},${pr.openEnded},${pr.thetaStart},${pr.thetaLength}`;
+    make = () => new THREE.CylinderGeometry(pr.radiusTop, pr.radiusBottom, pr.height, rs, 1, pr.openEnded, pr.thetaStart, pr.thetaLength);
+  } else return null;
+  if (!lowGeoCache.has(key)) lowGeoCache.set(key, make());
+  return lowGeoCache.get(key);
+}
+const flatMatCache = new WeakMap();
+function stylizeLowPoly(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = lowPolyGeometry(o.geometry);
+    if (g) o.geometry = g;
+    const m = o.material;
+    if (m?.isMeshLambertMaterial && !m.flatShading) {
+      if (!flatMatCache.has(m)) {
+        const c = m.clone(); c.flatShading = true;
+        // 色は鮮やかさを少し落とし、つやのない落ち着いた色にそろえる
+        const hsl = {}; c.color.getHSL(hsl);
+        c.color.setHSL(hsl.h, hsl.s * 0.72, hsl.l * 0.94 + 0.04);
+        flatMatCache.set(m, c);
+      }
+      o.material = flatMatCache.get(m);
+    }
+  });
+}
+
 export function makePerson(style = "junkan") {
   const { base, look } = decodeLook(style);
   const outfit = OUTFITS[look.outfit].id, hatId = HATS[look.hat].id, accId = ACCESSORIES[look.acc].id, hairStyle = HAIRSTYLES[look.hair].id;
@@ -1267,10 +1378,21 @@ export function makePerson(style = "junkan") {
     drone.userData.rotors = rotors;
     p.add(drone);
   }
+  // 顔: 黒い点の目（頭をかぶり物で覆う服のときは付けない）
+  if (outfit !== "carrot" && outfit !== "onigiri") {
+    const eyeMat = lambert("#1d1a18");
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 4), eyeMat);
+      eye.position.set(s * 0.048, 1.67, -0.126); eye.scale.z = 0.5;
+      p.add(eye);
+    }
+  }
+  stylizeLowPoly(p);
   p.userData.style = encodeLook(base, look);
   p.userData.base = base;
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : []);
+  rig.head.scale.setScalar(1.14); // 頭を少し大きく（帽子や髪も一緒に、首の付け根を中心に大きくなる）
   // ジェスチャー: { id, t0 }（t0 は performance.now() の秒）。同じ id と t0 なら誰の画面でも同じ動きになる
   p.userData.gesture = null;
   p.userData.playGesture = (id, t0 = performance.now() / 1000) => { p.userData.gesture = { id, t0 }; };
