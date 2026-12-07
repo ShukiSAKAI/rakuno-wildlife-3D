@@ -26,3 +26,6 @@ icon-src/
 # 手元で使うBGMの元音源とゲーム用に変換した音源
 /*.mp3
 /assets/bgm/
+
+# three.js のスキルは .agents/skills/ に置く。.claude/skills/ にはその端末だけのリンク（npx skills install で作る）
+.claude/skills/threejs-*
