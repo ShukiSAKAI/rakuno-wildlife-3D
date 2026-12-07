@@ -737,8 +737,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       persist();
       ui.showToast(`協力クエスト達成！ ${coop.ns.map((k) => `${k}（${coop.found[k]}）`).join("・")}。野帳に書きこんだよ`, 5000);
       coop = null;
-    } else ui.showToast(`協力クエスト：${by === "あなた" ? "" : withSan(by) + "が"}${name}を見つけた！（${done}/3）`, 3200);
+      renderLog(); if (!journalEl.hidden) renderJournal();
+      return 5000;
+    }
+    ui.showToast(`協力クエスト：${by === "あなた" ? "" : withSan(by) + "が"}${name}を見つけた！（${done}/3）`, 3200);
     renderLog(); if (!journalEl.hidden) renderJournal();
+    return 3200; // 知らせを出している時間（ms）。続けて出す知らせは、このあとにする
   }
   function hintTick(px, pz, t) {
     // 散歩のコース: 次の地点（30m 以内）に着いたら、見る・気づく・記録するを知らせる
@@ -1008,7 +1012,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     }
     return { count, cells: hit };
   }
-  function checkBingoOnObserve(o) {
+  // wait: ほかの知らせ（協力クエストなど）を出している時間。そのあいだはビンゴの知らせを待たせて、上書きしない
+  function checkBingoOnObserve(o, wait = 0) {
     const before = bingoLines(bingo).count;
     const newly = [];
     for (const id of bingo.cells) {
@@ -1028,8 +1033,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       try { localStorage.setItem(BINGO_SEEN_KEY, JSON.stringify(bingoSeen)); } catch { /* 保存できなくても続ける */ }
     }
     const after = bingoLines(bingo).count;
-    if (after > before) ui.showToast(`ビンゴ！（${after}列そろった！野帳の「ビンゴ」で確認しよう）`, 4200);
-    else ui.showToast(`ビンゴのマス達成：「${newly[0]}」（${o.name || "記録"}）`, 3400);
+    const say = () => {
+      if (after > before) ui.showToast(`ビンゴ！（${after}列そろった！野帳の「ビンゴ」で確認しよう）`, 4200);
+      else ui.showToast(`ビンゴのマス達成：「${newly[0]}」（${o.name || "記録"}）`, 3400);
+    };
+    if (wait > 0) setTimeout(say, wait); else say();
     if (!bookEl.hidden && bookSec === "bingo") renderBook();
   }
   // 分類ごとの数 { 分類: { found, total } }
@@ -2138,11 +2146,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       else if (m.t === "cf" && coop && coop.k === m.k) coopFound(m.n, fromName);
     },
     onDetail(o, px, pz) {
+      let wait = 0;
       if (coop && coop.ns.includes(o.name) && !coop.found[o.name] && Math.hypot(o.x - px, o.z - pz) <= obsDist(0)) {
         ui.sendTeam?.({ t: "cf", k: coop.k, n: o.name });
-        coopFound(o.name, "あなた");
+        wait = coopFound(o.name, "あなた") || 0;
       }
-      if (Math.hypot(o.x - px, o.z - pz) <= 35) checkBingoOnObserve(o);
+      if (Math.hypot(o.x - px, o.z - pz) <= 35) checkBingoOnObserve(o, wait);
       // 仲間が探している生き物を、近くで観察した → 見つけた場所をグループに知らせる（自分のクエストの進み具合にはならない）
       const mine = new Set(npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => current(n).name));
       const team = (ui.teamQuests?.() || []).filter((t) => t.list.some((q) => q.n === o.name));
