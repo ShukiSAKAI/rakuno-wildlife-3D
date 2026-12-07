@@ -2184,3 +2184,17 @@ body.touch #showme .sm-buttons { flex-wrap: wrap; }
 #fieldbook .fb-spotmap .sm-key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 0; vertical-align: middle; }
 #fieldbook .fb-spotmap .sm-key.sm-r { background: #6f7d70; }
 #fieldbook .fb-spotmap .sm-key.sm-m { background: var(--pencil, #e0b43a); border: 1px solid #5a4306; margin-left: 8px; }
+
+/* つながりのある次のクエスト・散歩のコース・協力クエスト */
+.q-link { display: flex; gap: 5px; align-items: flex-start; font-size: 13px; background: #e6eee2; color: #2f5a32; border-radius: 8px; padding: 5px 8px; margin: 4px 0; }
+.q-link .ic { width: 13px; height: 13px; flex: none; margin-top: 3px; }
+#journal .j-course-btn { display: flex; align-items: center; gap: 5px; width: 100%; margin: 6px 0; padding: 8px 10px; border-radius: 8px; border: 1px dashed #c9a85a; background: #fffaf0; font-size: 13px; text-align: left; cursor: pointer; }
+#journal .j-course-btn .ic { width: 14px; height: 14px; flex: none; }
+#journal .j-course, #journal .j-coop { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+#journal .j-coop { list-style: none; padding-left: 0; }
+#journal .j-course li, #journal .j-coop li { margin: 3px 0; }
+#journal .j-course li small, #journal .j-coop li small { display: block; color: #6d6656; font-size: 12px; }
+#journal .j-course li.done, #journal .j-coop li.done { color: #6f7d70; text-decoration: line-through; }
+#journal .j-course li.now b { color: #8a6412; }
+#journal .j-coop .ic { width: 13px; height: 13px; vertical-align: -2px; }
+.q-course-sum { margin: 6px 0; padding-left: 18px; font-size: 13px; }

@@ -1780,6 +1780,7 @@ const quests = createQuests({
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
   ui: { hour: () => env.hour, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+    inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
@@ -1968,7 +1969,7 @@ const net = createNet({
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
   onMeetings: renderOnlineList,
   onGroupBook: () => quests.refreshGroupBook(),
-  onTeam: (m, from) => { if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
+  onTeam: (m, from) => { if (m.t === "cs" || m.t === "cf") quests.onCoop(m, from); else if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),

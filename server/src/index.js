@@ -116,6 +116,13 @@ const TEAM_MSG = {
   sa: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32), o = intIn(m.o, 0, 2147483646); return n && to ? { n, to, o, no: m.no === 1 ? 1 : 0 } : null; }, // no: 1 なら断った
   rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200); return g && k !== null ? { g, k } : null; },
   rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
+  // 協力クエスト: cs（始める。k: 番号、ns: 生き物の名前3つ）/ cf（1つ見つけた。n: 名前）
+  cs: (m) => {
+    const k = intIn(m.k, 1, 2147483646);
+    const ns = Array.isArray(m.ns) && m.ns.length === 3 ? m.ns.map((x) => cleanText(x, 32)) : null;
+    return k && ns && ns.every(Boolean) && new Set(ns).size === 3 ? { k, ns } : null;
+  },
+  cf: (m) => { const k = intIn(m.k, 1, 2147483646), n = cleanText(m.n, 32); return k && n ? { k, n } : null; },
 };
 // 見た目: 学類の名前（"junkan"）か、着替えた見た目（"junkan~" に 0〜9・a〜z の9〜12文字。部位が増えても通るように）。それ以外は学類の名前だけにする
 const cleanStyle = (s) => {
