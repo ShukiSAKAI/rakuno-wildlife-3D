@@ -846,7 +846,196 @@ function stylizeLowPoly(root) {
   });
 }
 
+// ---------------------------------------------------------------
+// 新しいアバター（試し）: 利用者が Meshy で作った骨と動き付きの体（assets/models/person.glb）。
+// アドレスに ?newavatar=1 を付けたときだけ使う。服・髪・肌は模様の画像の色を塗り替え、帽子は今の部品を頭の骨に付ける。
+// ---------------------------------------------------------------
+const NEW_AVATAR = typeof location !== "undefined" && new URLSearchParams(location.search).has("newavatar");
+let personModel = null;
+const personLoaded = NEW_AVATAR ? new GLTFLoader().loadAsync("assets/models/person.glb?v=1").then((g) => {
+  g.scene.updateMatrixWorld(true);
+  g.scene.position.y -= new THREE.Box3().setFromObject(g.scene, true).min.y; // 足元を地面に
+  personModel = g;
+}).catch((e) => console.warn("新しいアバターを読み込めませんでした", e)) : null;
+
+// 模様の画像の色で部位を見分け、着替えの色に塗る。vH は足元 0・頭頂 1 の高さ（骨で動かす前の形で測る）
+function recolorMaterial(map, y0, y1) {
+  const u = { uTop: { value: new THREE.Color() }, uPants: { value: new THREE.Color() }, uShoe: { value: new THREE.Color() },
+    uHair: { value: new THREE.Color() }, uSkin: { value: new THREE.Color() }, uY0: { value: y0 }, uY1: { value: y1 } };
+  const m = new THREE.MeshLambertMaterial({ map, flatShading: true });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uY0, uY1;\nvarying float vH;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvH = (position.y - uY0) / (uY1 - uY0);");
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTop, uPants, uShoe, uHair, uSkin;\nvarying float vH;")
+      .replace("#include <map_fragment>", `
+        vec3 tc = texture2D( map, vMapUv ).rgb;
+        vec3 sc = pow( tc, vec3( 1.0 / 2.2 ) );
+        float mx = max( sc.r, max( sc.g, sc.b ) ), mn = min( sc.r, min( sc.g, sc.b ) );
+        float sat = mx - mn, lum = dot( sc, vec3( 0.299, 0.587, 0.114 ) );
+        vec3 oc = tc;
+        if ( sat < 0.12 && lum > 0.3 ) {
+          if ( vH < 0.075 ) { if ( lum < 0.8 ) oc = uShoe * ( lum / 0.48 ); }
+          else if ( vH < 0.40 ) oc = uPants * ( lum / 0.68 );
+          else oc = uTop * ( lum / 0.93 );
+        } else if ( lum > 0.07 && lum < 0.3 && vH > 0.6 ) oc = uHair * ( lum / 0.15 );
+        else if ( sat > 0.15 && sc.r > sc.b && lum > 0.45 ) oc = uSkin * ( lum / 0.8 );
+        diffuseColor.rgb *= oc;`);
+  };
+  m.customProgramCacheKey = () => "personRecolor";
+  return { material: m, uniforms: u };
+}
+// 着替えの色を、ほかの物と同じく少し落ち着いた色にして渡す
+const mutedColor = (target, hex) => {
+  const hsl = {}; target.set(hex).getHSL(hsl);
+  return target.setHSL(hsl.h, hsl.s * 0.72, hsl.l * 0.94 + 0.04);
+};
+
+// 帽子: 今のアバターの頭より上の部品を取り出し、新しい頭の大きさに合わせて頭の骨に付ける
+// 位置はどれも、それぞれのアバターの足元から測る（置き場所や乗っている高さに左右されないように）
+function moveHatToBone(oldPerson, model, headBone, newTop, newRadius, newCenterZ) {
+  oldPerson.updateMatrixWorld(true);
+  model.updateMatrixWorld(true);
+  const oldInv = oldPerson.matrixWorld.clone().invert();
+  const local = (o) => oldInv.clone().multiply(o.matrixWorld);
+  const OLD_CENTER = 1.66, OLD_TOP = 1.823, OLD_R = 0.148; // 今のアバター（頭 1.14 倍）の頭の中心・頭頂・半径
+  const k = newRadius / OLD_R;
+  const place = new THREE.Matrix4().makeTranslation(0, newTop - k * (OLD_TOP - OLD_CENTER), newCenterZ)
+    .multiply(new THREE.Matrix4().makeScale(k, k, k))
+    .multiply(new THREE.Matrix4().makeTranslation(0, -OLD_CENTER, 0));
+  const toBone = headBone.matrixWorld.clone().invert(); // 新しい体はまだどこにも置いていないので、世界の原点＝足元
+  const picked = [];
+  const p = new THREE.Vector3();
+  oldPerson.traverse((o) => {
+    if (!o.isMesh) return;
+    if (p.setFromMatrixPosition(local(o)).y < 1.72) return; // 目・頭・後ろ髪より上だけ
+    picked.push([o, local(o)]);
+  });
+  for (const [o, lm] of picked) {
+    const m = toBone.clone().multiply(place).multiply(lm);
+    o.removeFromParent();
+    m.decompose(o.position, o.quaternion, o.scale);
+    headBone.add(o);
+  }
+}
+
+function buildModelPerson(look, oldPerson) {
+  const model = SkeletonUtils.clone(personModel.scene);
+  const bone = (n) => model.getObjectByName(n);
+  let skinned = null;
+  model.traverse((o) => { if (o.isSkinnedMesh) skinned = o; });
+  const pos = skinned.geometry.attributes.position;
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const { material, uniforms: u } = recolorMaterial(skinned.material.map, y0, y1);
+  skinned.material = material;
+  skinned.castShadow = true;
+  skinned.frustumCulled = false;
+
+  const outfit = OUTFITS[look.outfit].id;
+  const topHex = outfit === "fieldvest" ? "#5d6b3a" : outfit === "safety" ? "#d4e63a" : CLOTH_COLORS[look.top].c;
+  mutedColor(u.uTop.value, topHex);
+  mutedColor(u.uPants.value, outfit === "coverall" || outfit === "scrubs" ? CLOTH_COLORS[look.top].c : CLOTH_COLORS[look.pants].c);
+  mutedColor(u.uShoe.value, SHOE_COLORS[look.shoes].c);
+  mutedColor(u.uHair.value, HAIR_COLORS[look.hairC].c);
+  mutedColor(u.uSkin.value, SKIN_COLORS[look.skin].c);
+
+  // 動き: 歩きと走り。止まっているときは、歩きの中で両足がそろう瞬間で止める（骨の初めの形は腕を横に広げた姿のため）
+  const mixer = new THREE.AnimationMixer(model);
+  const clip = (n) => personModel.animations.find((c) => c.name === n);
+  const walk = mixer.clipAction(clip("Walking")), run = mixer.clipAction(clip("Running"));
+  for (const a of [walk, run]) { a.play(); a.paused = true; a.setEffectiveWeight(0); }
+  const footL = bone("mixamorigLeftFoot"), footR = bone("mixamorigRightFoot");
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  let standK = 0, best = Infinity;
+  walk.setEffectiveWeight(1);
+  for (let i = 0; i < 24; i++) {
+    walk.time = (i / 24) * walk.getClip().duration; mixer.update(0); model.updateMatrixWorld(true);
+    const d = footL.getWorldPosition(tmpA).distanceTo(footR.getWorldPosition(tmpB));
+    if (d < best) { best = d; standK = i / 24; }
+  }
+
+  // 帽子（立ち姿で頭の大きさを測ってから付ける）
+  walk.time = standK * walk.getClip().duration; mixer.update(0); model.updateMatrixWorld(true);
+  const head = bone("mixamorigHead");
+  const hb = new THREE.Box3().setFromObject(model, true);
+  const neckY = bone("mixamorigNeck").getWorldPosition(tmpA).y;
+  const hv = new THREE.Vector3(); // 首より上の頂点だけで、頭の幅と前後の中心を測る
+  let hx0 = Infinity, hx1 = -Infinity, hz0 = Infinity, hz1 = -Infinity;
+  for (let i = 0; i < pos.count; i += 3) {
+    skinned.getVertexPosition(i, hv); hv.applyMatrix4(skinned.matrixWorld);
+    if (hv.y < neckY + 0.05) continue;
+    hx0 = Math.min(hx0, hv.x); hx1 = Math.max(hx1, hv.x); hz0 = Math.min(hz0, hv.z); hz1 = Math.max(hz1, hv.z);
+  }
+  if (HATS[look.hat].id !== "none") moveHatToBone(oldPerson, model, head,hb.max.y - 0.02, (hx1 - hx0) * 0.42, (hz0 + hz1) / 2);
+
+  // 乗るときの脚と腕: 体の向き（前 -Z、右 +X）でいう軸のまわりに、骨を回す
+  const rest = [];
+  model.traverse((o) => o.isBone && rest.push([o, o.position.clone(), o.quaternion.clone()]));
+  const pq = new THREE.Quaternion(), rq = new THREE.Quaternion(), ax = new THREE.Vector3();
+  const turn = (b, x, y, z, a) => {
+    model.updateMatrixWorld(true);
+    b.parent.getWorldQuaternion(pq); model.getWorldQuaternion(rq);
+    ax.set(x, y, z).applyQuaternion(rq).applyQuaternion(pq.invert()).normalize();
+    b.quaternion.premultiply(rq.setFromAxisAngle(ax, a));
+  };
+  const hipsY = bone("mixamorigHips").getWorldPosition(tmpA).y - model.getWorldPosition(tmpB).y;
+  const thighLen = bone("mixamorigLeftUpLeg").getWorldPosition(tmpA).distanceTo(bone("mixamorigLeftLeg").getWorldPosition(tmpB));
+
+  return {
+    model,
+    seatOffset: hipsY - 0.05, // 腰を背中より少し上に
+    animate(phase, amp, rideHalfWidth = 0) {
+      const moving = amp > 0.03 && !rideHalfWidth;
+      const r = moving ? THREE.MathUtils.clamp((amp - 0.5) / 0.15, 0, 1) : 0;
+      const k = moving ? (((phase / (Math.PI * 2)) % 1) + 1) % 1 : standK;
+      walk.time = k * walk.getClip().duration; run.time = k * run.getClip().duration;
+      walk.setEffectiveWeight(1 - r); run.setEffectiveWeight(r);
+      mixer.update(0);
+      if (rideHalfWidth) {
+        // ひざが胴の横より外に出るまで太ももを開き、すねはひざから真下へ垂らす（脚が短いので大きめに開く）
+        const spread = Math.asin(Math.min(0.97, (rideHalfWidth + 0.06) / Math.max(0.1, thighLen)));
+        for (const [s, side] of [[-1, "Left"], [1, "Right"]]) {
+          const up = bone(`mixamorig${side}UpLeg`), low = bone(`mixamorig${side}Leg`);
+          for (const [b, p, q] of rest) if (b === up || b === low) { b.position.copy(p); b.quaternion.copy(q); }
+          turn(up, 0, 0, 1, -s * spread);  // 胴の両側へ開く
+          turn(up, 1, 0, 0, 0.35);          // 太ももを少し前へ
+          turn(low, 1, 0, 0, -0.35);        // すねの前の傾きを戻す
+          turn(low, 0, 0, 1, s * spread);   // すねの開きを戻して、真下へ垂らす
+          turn(bone(`mixamorig${side}Arm`), 1, 0, 0, 0.35); // 腕を少し前へ（手綱を持つ形）
+        }
+      }
+    },
+  };
+}
+
 export function makePerson(style = "junkan") {
+  const old = makeBlockPerson(style);
+  if (!NEW_AVATAR) return old;
+  // 試しの新しいアバター: 読み込みが済むまでは今のアバターを出し、済んだら差し替える
+  const g = new THREE.Group();
+  g.add(old);
+  for (const k of ["style", "base", "seatOffset", "gesture"]) g.userData[k] = old.userData[k];
+  g.userData.playGesture = (...a) => old.userData.playGesture(...a);
+  g.userData.stopGesture = () => old.userData.stopGesture();
+  g.userData.gestureActive = () => old.userData.gestureActive();
+  let impl = old.userData;
+  g.userData.animate = (...a) => impl.animate(...a);
+  const swap = () => {
+    if (!personModel) return;
+    const built = buildModelPerson(decodeLook(style).look, old);
+    g.remove(old);
+    g.add(built.model);
+    impl = built;
+    g.userData.seatOffset = built.seatOffset;
+  };
+  if (personModel) swap(); else personLoaded.then(swap);
+  return g;
+}
+
+function makeBlockPerson(style = "junkan") {
   const { base, look } = decodeLook(style);
   const outfit = OUTFITS[look.outfit].id, hatId = HATS[look.hat].id, accId = ACCESSORIES[look.acc].id, hairStyle = HAIRSTYLES[look.hair].id;
   const topC = CLOTH_COLORS[look.top].c, pantsC = CLOTH_COLORS[look.pants].c;
