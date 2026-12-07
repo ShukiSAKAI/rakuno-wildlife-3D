@@ -2163,3 +2163,24 @@ body.touch #showme .sm-buttons { flex-wrap: wrap; }
 .q-source p { margin: 0; font-size: 12px; line-height: 1.5; }
 .q-source .ic { width: 12px; height: 12px; }
 .quest-beep { display: block; margin-top: 6px; }
+
+/* 短い・長いクエスト、思い出すクイズ、気づいたこと、見つけた場所の地図 */
+.q-len { display: flex; align-items: center; gap: 5px; font-size: 13px; margin: 4px 0; padding: 4px 8px; border-radius: 8px; }
+.q-len .ic { width: 13px; height: 13px; flex: none; }
+.q-len.short { background: #e6eee2; color: #2f5a32; }
+.q-len.long { background: #fff6dc; color: #6b4f08; }
+.q-recall { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.q-recall img { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; flex: none; }
+.q-recall p { margin: 0; font-size: 14px; }
+.q-recall-help { font-size: 12px; color: #6d6656; }
+.q-note { display: flex; align-items: center; gap: 5px; font-size: 13px; }
+.q-note .ic { width: 13px; height: 13px; }
+#fieldbook .fb-spotmap { margin: 6px 0 10px; }
+#fieldbook .fb-spotmap svg { width: 100%; max-width: 420px; height: auto; display: block; background: #eef2e6; border-radius: 10px; }
+#fieldbook .fb-spotmap .sm-b { fill: #d6d2c4; }
+#fieldbook .fb-spotmap circle.sm-r { fill: #6f7d70; opacity: .75; }
+#fieldbook .fb-spotmap circle.sm-m { fill: var(--pencil, #e0b43a); stroke: #5a4306; stroke-width: 1.5; }
+#fieldbook .fb-spotmap figcaption { font-size: 12px; color: #6d6656; margin-top: 4px; }
+#fieldbook .fb-spotmap .sm-key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 0; vertical-align: middle; }
+#fieldbook .fb-spotmap .sm-key.sm-r { background: #6f7d70; }
+#fieldbook .fb-spotmap .sm-key.sm-m { background: var(--pencil, #e0b43a); border: 1px solid #5a4306; margin-left: 8px; }
