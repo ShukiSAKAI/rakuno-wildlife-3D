@@ -3663,7 +3663,7 @@ function tick() {
     riding.mesh.updateMatrixWorld();
     avatar.position.copy(riding.mesh.localToWorld(seatLocal.set(0, riding.mesh.userData.saddleY - avatar.userData.seatOffset + 0.05, 0)));
     avatar.rotation.copy(riding.mesh.rotation);
-    avatar.userData.animate(0, 0, riding.mesh.userData.halfWidth);
+    avatar.userData.animate(0, 0, riding.mesh.userData.rideBody || riding.mesh.userData.halfWidth);
   } else {
     avatar.rotation.set(0, bodyYaw, 0);
     avatar.position.set(player.x, footY, player.z);

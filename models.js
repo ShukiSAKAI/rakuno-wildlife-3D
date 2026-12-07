@@ -91,6 +91,7 @@ const cowLoaded = new GLTFLoader().loadAsync("assets/models/cow.glb?v=1").then((
 }).catch((e) => console.warn("牛のモデルを読み込めませんでした。組み立ての牛を使います", e));
 
 export function makeCow(seed = 1) {
+  const seed0 = seed;
   const cow = new THREE.Group();
   const simple = makeSimpleCow(seed);
   cow.add(simple);
@@ -113,7 +114,53 @@ export function makeCow(seed = 1) {
     const baseY = model.position.y;
     cow.remove(simple);
     cow.add(model);
-    cow.userData.saddleY = 1.56; // このモデルの背中の高さ（1.64m）より少し下に座る
+    cow.userData.saddleY = 1.6; // このモデルの背中の高さ（1.64m）より少し下に座る
+    // 乗る人が背中の上下についていくよう、胴の真ん中の背骨の骨の高さを測る
+    const at = (b) => { model.updateMatrixWorld(true); return cow.worldToLocal(b.getWorldPosition(new THREE.Vector3())); };
+    cow.updateMatrixWorld(true);
+    const spines = rest.map(([b]) => b).filter((b) => /spine/i.test(b.name));
+    const back = spines.length ? spines.reduce((m, b) => (Math.abs(at(b).z) < Math.abs(at(m).z) ? b : m)) : null;
+    const backY0 = back ? at(back).y : 0;
+    // 乗る人の脚が胴に入らないよう、胴の片側の幅を高さごとに測る（座る高さ 1.6m からの差 dy で引く）
+    const prof = [];
+    {
+      const v = new THREE.Vector3(), inv = cow.matrixWorld.clone().invert();
+      model.updateMatrixWorld(true);
+      model.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+          o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          if (Math.abs(v.z) > 0.3) continue; // 乗る人の脚のまわりだけ
+          const k = Math.round((v.y - 1.6) / 0.05) + 40;
+          prof[k] = Math.max(prof[k] || 0, Math.abs(v.x));
+        }
+      });
+    }
+    cow.userData.rideBody = { width: (dy) => prof[Math.round(dy / 0.05) + 40] || 0 };
+    // 骨を、牛の体の向きを基準にした軸で回す（x: 横の軸＝うなずき、y: 縦の軸＝左右を向く）
+    const bones = {};
+    model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+    const pq = new THREE.Quaternion(), rq = new THREE.Quaternion(), ax = new THREE.Vector3();
+    const turn = (name, x, y, z, a) => {
+      const b = bones[name];
+      if (!b || !b.parent) return;
+      model.updateMatrixWorld(true);
+      b.parent.getWorldQuaternion(pq); model.getWorldQuaternion(rq);
+      ax.set(x, y, z).applyQuaternion(rq).applyQuaternion(pq.invert()).normalize();
+      b.quaternion.premultiply(rq.setFromAxisAngle(ax, a));
+    };
+    const seed = seed0 * 7.3 + Math.random() * 50;
+    // 立ち止まり: 胸が呼吸でふくらみ、ゆっくりまわりを見て、ときどき草を食べるように首を下げ、しっぽを振る
+    const idle = () => {
+      const t = performance.now() / 1000 + seed;
+      turn("chest", 1, 0, 0, Math.sin(t * 1.3) * 0.015);
+      const graze = Math.max(0, Math.sin(t * 0.11)) ** 3;               // ときどき（数十秒に1回）首を下げる
+      turn("neck1", 1, 0, 0, -0.55 * graze + Math.sin(t * 0.4) * 0.04);
+      turn("neck1", 0, 1, 0, Math.sin(t * 0.23) * 0.18 * (1 - graze));
+      turn("head", 1, 0, 0, Math.sin(t * 2.3) * 0.03 * graze);          // 草をはむ
+      const swish = Math.sin(t * 1.7) * (0.5 + 0.5 * Math.sin(t * 0.31)); // しっぽは強弱をつけて振る
+      for (const n of ["tail1", "tail2", "tail3"]) turn(n, 0, 1, 0, swish * 0.25);
+    };
     // phase は歩いた量で進む角度。2周で歩きの動きを1回分すすめる（脚をゆっくり大きく運ぶ）
     // amp は歩きで約 0.3、走りで 0.5。その間で歩きから走りへなめらかに移る
     cow.userData.animate = (phase, amp) => {
@@ -125,9 +172,18 @@ export function makeCow(seed = 1) {
       walk.setEffectiveWeight(moving ? 0.7 * (1 - r) : 0); // 振り幅は元の 7 割（残りは立ち姿）
       run.setEffectiveWeight(0.8 * r); // 走りは 8 割。脚の回転はゆっくりで、どすどす走る
       model.position.y = baseY + 0.07 * r; // 走りの形は足が少し沈むので、その分持ち上げる
+      for (const [b, , q] of rest) if (/^(neck1|head|tail1)$/.test(b.name)) b.quaternion.copy(q); // 首振りが積み重ならないよう戻す
       mixer.update(0);
-      if (!moving) for (const [b, p, q, s] of rest) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
-      else for (const [b, p] of calm) b.position.lerp(p, 0.7 - 0.3 * r); // 走るときは体の上下を少し残す
+      if (!moving) { for (const [b, p, q, s] of rest) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); } idle(); }
+      else {
+        for (const [b, p] of calm) b.position.lerp(p, 0.7 - 0.3 * r); // 走るときは体の上下を少し残す
+        // 首を歩みに合わせて上下に振る（1歩ごとに1回。走るほど大きく）
+        const nod = Math.sin(k * Math.PI * 4);
+        turn("neck1", 1, 0, 0, nod * (0.04 + 0.1 * r));
+        turn("head", 1, 0, 0, -nod * 0.04 * r);
+        turn("tail1", 0, 1, 0, Math.sin(k * Math.PI * 2) * (0.1 + 0.2 * r));
+      }
+      if (back) cow.userData.saddleY = 1.6 + (at(back).y - backY0);
     };
   };
   if (cowModel) attach(); else cowLoaded.then(attach);
@@ -1024,16 +1080,17 @@ function buildModelPerson(look, oldPerson) {
     b.quaternion.premultiply(rq.setFromAxisAngle(ax, a));
   };
   const hipsY = bone("mixamorigHips").getWorldPosition(tmpA).y - model.getWorldPosition(tmpB).y;
+  let cycle = 0, lastPhase = null; // 歩き・走りの動きが何周目まで進んだか
   const toStand = () => { for (const [b, p, q] of rest) { b.position.copy(p); b.quaternion.copy(q); } };
   // またがる形: 太ももを a、すねを b だけ外へ開く（どちらも体の向きでいう角度）
   const ridePose = (a, b) => {
     toStand();
     for (const [s, side] of [[-1, "Left"], [1, "Right"]]) {
       const up = bone(`mixamorig${side}UpLeg`), low = bone(`mixamorig${side}Leg`);
-      turn(up, 0, 0, 1, -s * a);        // 太ももを胴の両側へ開く
+      turn(up, 0, 0, 1, s * a);         // 太ももを胴の両側へ開く（左脚 s=-1 は -x 側へ）
       turn(up, 1, 0, 0, 0.3);           // 少し前へ
       turn(low, 1, 0, 0, -0.3);         // すねの前の傾きを戻す
-      turn(low, 0, 0, 1, s * (a - b));  // すねは外へ b だけ傾けて垂らす
+      turn(low, 0, 0, 1, -s * (a - b)); // すねは外へ b だけ傾けて垂らす
       turn(bone(`mixamorig${side}Arm`), 1, 0, 0, 0.35); // 腕を少し前へ（手綱を持つ形）
     }
   };
@@ -1053,17 +1110,30 @@ function buildModelPerson(look, oldPerson) {
       turn(bone(`mixamorig${side}Arm`), 0, 0, 1, s * (0.03 + breath * 0.02)); // 腕は呼吸で少し開く
     }
   };
-  // 動物の胴の幅ごとに、ひざと足先が胴の外に出る角度を、実際に骨を動かして測って決める（1回だけ）
+  // 動物の胴の幅ごとに、ひざと足先が胴の外に出る角度（骨の位置で測るので、脚の太さの分を足す）を、実際に骨を動かして測って決める（1回だけ）
   const solved = new Map();
-  const outX = (n) => {
+  const legPts = () => {
     model.updateMatrixWorld(true);
-    return Math.min(...["Left", "Right"].map((side) => Math.abs(model.worldToLocal(bone(`mixamorig${side}${n}`).getWorldPosition(new THREE.Vector3())).x)));
+    const pts = [];
+    for (const side of ["Left", "Right"]) {
+      const [h, k, f] = ["UpLeg", "Leg", "Foot"].map((n) => model.worldToLocal(bone(`mixamorig${side}${n}`).getWorldPosition(new THREE.Vector3())));
+      for (let t = 0.3; t <= 1.001; t += 0.1) pts.push(h.clone().lerp(k, t), k.clone().lerp(f, t));
+    }
+    return pts;
   };
-  const solveRide = (hw) => {
-    let a = 0.5, b = 0;
-    for (; a < 1.5; a += 0.05) { ridePose(a, 0); if (outX("Leg") >= hw * 0.6 + 0.05) break; }
-    for (; b < 1.0; b += 0.05) { ridePose(a, b); if (outX("Foot") >= hw * 0.85 + 0.05) break; }
-    return [a, b];
+  // 動物の胴の形（body.width: 座る高さからの差 → 片側の幅。数だけのときは同じ幅の筒）に対して、
+  // 太ももとすねのどこも胴に入らない角度のうち、いちばん控えめなもの（開き a ＋ すねの外への傾き b が小さい）を探す（1回だけ）
+  const LEG_R = 0.07; // 脚の太さ（半分）
+  const solveRide = (body) => {
+    const width = typeof body === "number" ? (dy) => (dy < 0 ? body : 0) : body.width;
+    let best = [1.2, 0.3], cost = Infinity;
+    for (let a = 0.3; a <= 1.5; a += 0.05) {
+      for (let b = 0; b <= 0.8 && a + b < cost; b += 0.05) {
+        ridePose(a, b);
+        if (legPts().every((p) => Math.abs(p.x) - LEG_R >= width(p.y - hipsY + 0.1))) { best = [a, b]; cost = a + b; break; }
+      }
+    }
+    return best;
   };
 
   return {
@@ -1080,7 +1150,12 @@ function buildModelPerson(look, oldPerson) {
         return;
       }
       const r = THREE.MathUtils.clamp((amp - 0.5) / 0.15, 0, 1);
-      const k = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
+      // 走るときは大またにする: 同じ距離で進む動きの量を、走りに寄るほど減らす（最大で 2.2 分の 1）。
+      // 切り替えで形が飛ばないよう、進んだ量を自分で足していく
+      const dp = lastPhase === null ? 0 : phase - lastPhase;
+      lastPhase = phase;
+      if (dp > 0 && dp < 2) cycle += dp / (Math.PI * 2) / (1 + 1.2 * r);
+      const k = ((cycle % 1) + 1) % 1;
       walk.time = k * walk.getClip().duration; run.time = k * run.getClip().duration;
       walk.setEffectiveWeight(1 - r); run.setEffectiveWeight(r);
       mixer.update(0);
@@ -1679,7 +1754,7 @@ function makeBlockPerson(style = "junkan") {
     }
     if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
-      const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.86));
+      const spread = Math.asin(Math.min(0.95, ((typeof rideHalfWidth === "number" ? rideHalfWidth : 0.4) + 0.1) / 0.86));
       // rotation.x は正で前（-Z）へ振る
       legs.forEach((l, i) => { l.rotation.set(0.3, 0, (i ? 1 : -1) * spread); });
       arms.forEach((a, i) => { a.rotation.set(0.85, 0, (i ? -1 : 1) * 0.18); });
