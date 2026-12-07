@@ -199,7 +199,41 @@ export function createMarkers(ctx) {
   photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
   filtersEl.prepend(photoBtn);
 
+  // 手ごたえ: 近くの印はゆっくり脈打ち、タップした印はぽよんと弾む
+  const NEAR = 14; // 脈打たせる距離 (m)
+  const pulsing = new Set(); // いま大きさを変えている visibleObs の番号
+  let bounceObs = null, bounceAt = -9;
+  const pm = new THREE.Matrix4();
+  function ballScale(o) { return photoMode && o.photo ? 0.4 : 1; }
+  function bounce(o) { bounceObs = o; bounceAt = performance.now() / 1000; }
+  function pulse(px, pz, t) {
+    const now = new Set();
+    visibleObs.forEach((o, i) => {
+      const d = Math.abs(o.x - px) + Math.abs(o.z - pz);
+      if (d < NEAR || o === bounceObs) now.add(i);
+    });
+    for (const i of new Set([...pulsing, ...now])) {
+      const o = visibleObs[i];
+      if (!o) continue;
+      let f = 1;
+      if (now.has(i)) {
+        const near = 1 - Math.min(1, Math.hypot(o.x - px, o.z - pz) / NEAR);
+        f += near * 0.18 * (0.5 + 0.5 * Math.sin(t * 3 + i));
+        const b = t - bounceAt;
+        if (o === bounceObs && b < 0.7) f += Math.sin(b * 14) * Math.exp(-b * 6) * 0.6;
+      }
+      const sc = ballScale(o) * f, top = markerTop(o);
+      pm.makeScale(sc, sc, sc).setPosition(o.x, o.y + top + (f - 1) * 0.3, o.z);
+      balls.setMatrixAt(i, pm);
+      const sp = activePhotos.get(o.id);
+      if (sp) sp.scale.set(PHOTO.size * f, PHOTO.size * f, 1);
+    }
+    if (pulsing.size || now.size) balls.instanceMatrix.needsUpdate = true;
+    pulsing.clear(); now.forEach((i) => pulsing.add(i));
+  }
+
   return {
+    pulse, bounce,
     all: allObs, hiddenCount, balls, poles, activePhotos, markerTop, inSeason,
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },

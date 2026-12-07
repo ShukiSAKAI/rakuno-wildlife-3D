@@ -1,6 +1,8 @@
 import { TOUCH, setInputMode } from "./device.js";
 import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./i18n.js";
 import * as THREE from "three";
+import { installRimLight, addLeafSway, updateLook } from "./look.js";
+installRimLight();
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
@@ -810,6 +812,7 @@ const birches = (() => {
   const branchMat = new THREE.MeshLambertMaterial({ color: "#d8d3c8" });  // 太い枝は白っぽい
   const twigMat = new THREE.MeshLambertMaterial({ color: "#3a2c2a" });    // 細い枝は黒っぽい
   const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
+  addLeafSway(leafMat);
   const groups = shapes.map((sh, v) => {
     const mine = spots.filter((_, i) => i % 3 === v);
     const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, mine.length); scene.add(im); return im; };
@@ -2900,7 +2903,7 @@ function pickAt(px, py) {
     }
   }
   const hit = ray.intersectObjects([markers.balls, ...markers.activePhotos.values()], false)[0];
-  if (hit) { showDetail(hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]); return true; }
+  if (hit) { const o = hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]; markers.bounce(o); showDetail(o); return true; }
   // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
   let best = null, bd = 28;
   for (const o of markers.visible) {
@@ -3727,6 +3730,8 @@ function tick() {
   updateEdgeArrows();
   updateQuestGlow(elapsed);
   veg.update(player.x, player.z);
+  updateLook(elapsed);
+  markers.pulse(player.x, player.z, performance.now() / 1000);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
@@ -3766,6 +3771,10 @@ function updateRenderPerformance() {
   renderSampleFrames = 0;
   if (frameMs > 25 && resolutionScale > 0.5) {
     resolutionScale = Math.max(0.5, resolutionScale * 0.82);
+    setRenderResolution();
+  } else if (frameMs < 13 && resolutionScale < 1) {
+    // 余裕がある状態が続いたら、少しずつ細かさを戻す
+    resolutionScale = Math.min(1, resolutionScale * 1.08);
     setRenderResolution();
   }
 }
