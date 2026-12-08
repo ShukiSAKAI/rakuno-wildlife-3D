@@ -1003,7 +1003,7 @@ if (bgmBtn) bgmBtn.onclick = () => {
 };
 setTimeout(showBgmState, 0);
 let touchPlaying = false;
-let viewMode = 0, lastGroundView = 0, zoom = 1;
+let viewMode = 1, lastGroundView = 1, zoom = 1; // はじめは3人称（自分の姿が見える）。1人称へは視点ボタンで切り替える
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
 function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
