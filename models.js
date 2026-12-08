@@ -114,6 +114,12 @@ export function makeCow(seed = 1) {
     cow.remove(simple);
     cow.add(model);
     cow.userData.saddleY = 1.56; // このモデルの背中の高さ（1.64m）より少し下に座る
+    // 乗る人が背中の上下についていくよう、胴の真ん中の背骨の骨の高さを測る
+    const at = (b) => { model.updateMatrixWorld(true); return cow.worldToLocal(b.getWorldPosition(new THREE.Vector3())); };
+    cow.updateMatrixWorld(true);
+    const spines = rest.map(([b]) => b).filter((b) => /spine/i.test(b.name));
+    const back = spines.length ? spines.reduce((m, b) => (Math.abs(at(b).z) < Math.abs(at(m).z) ? b : m)) : null;
+    const backY0 = back ? at(back).y : 0;
     // phase は歩いた量で進む角度。2周で歩きの動きを1回分すすめる（脚をゆっくり大きく運ぶ）
     // amp は歩きで約 0.3、走りで 0.5。その間で歩きから走りへなめらかに移る
     cow.userData.animate = (phase, amp) => {
@@ -128,6 +134,8 @@ export function makeCow(seed = 1) {
       mixer.update(0);
       if (!moving) for (const [b, p, q, s] of rest) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
       else for (const [b, p] of calm) b.position.lerp(p, 0.7 - 0.3 * r); // 走るときは体の上下を少し残す
+      // 背骨の上下だけでは背中の表面の盛り上がりに足りないので、歩き・走りの分を少し足す
+      if (back) cow.userData.saddleY = 1.56 + (at(back).y - backY0) + (moving ? 0.015 + 0.036 * r : 0);
     };
   };
   if (cowModel) attach(); else cowLoaded.then(attach);
@@ -865,7 +873,7 @@ export function makePerson(style = "junkan") {
     const leg = new THREE.Group();
     leg.position.set(s * 0.11, 0.86, 0);
     if (outfit === "jinbei") leg.add(box(.17, .36, .19, pants, 0, -.18, 0), box(.137, .26, .15, skin, 0, -.49, 0));
-    else leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
+    else leg.add(box(0.17, 0.36, 0.19, pants, 0, -0.18, 0), box(0.17, 0.26, 0.19, pants, 0, -0.49, 0)); // ひざで上下に分ける
     // 長靴は膝のすぐ下まで（脚と一緒に動くので、歩く動きとはぶつからない。ウェーダーはいつも長靴）
     if (zori) {
       leg.add(box(.188, .051, .273, lambert("#bda26e"), 0, -.829, -.04),
@@ -876,6 +884,11 @@ export function makePerson(style = "junkan") {
         leg.add(strap);
       }
     } else leg.add(tallBoots ? box(0.2, 0.46, 0.27, boot, 0, -0.63, -0.03) : box(0.19, 0.12, 0.26, boot, 0, -0.8, -0.03));
+    // ひざ: 下半分の部品をまとめ、乗るときに太ももとすねを別々に曲げられるようにする
+    const knee = new THREE.Group();
+    knee.position.y = -0.36;
+    for (const c of [...leg.children]) if (c.position.y < -0.36) { leg.remove(c); c.position.y += 0.36; knee.add(c); }
+    leg.add(knee); leg.userData.knee = knee;
     p.add(leg); legs.push(leg);
   }
   if (outfit !== "carrot" && outfit !== "onigiri") p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0)); // 胴
@@ -1409,12 +1422,17 @@ export function makePerson(style = "junkan") {
     }
     if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
-      const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.86));
+      // 太もも（0.36m）は胴の縁を越えるまで背中に沿って開き、すねはひざから少しだけ外へ傾けて垂らす
+      const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.36));
       // rotation.x は正で前（-Z）へ振る
-      legs.forEach((l, i) => { l.rotation.set(0.3, 0, (i ? 1 : -1) * spread); });
+      legs.forEach((l, i) => {
+        const s = i ? 1 : -1;
+        l.rotation.set(0.3, 0, s * spread);
+        l.userData.knee?.rotation.set(-0.3, 0, -s * (spread - 0.25));
+      });
       arms.forEach((a, i) => { a.rotation.set(0.85, 0, (i ? -1 : 1) * 0.18); });
     } else {
-      legs.forEach((l, i) => { l.rotation.set(Math.sin(phase) * amp * (i ? -1 : 1), 0, 0); });
+      legs.forEach((l, i) => { l.rotation.set(Math.sin(phase) * amp * (i ? -1 : 1), 0, 0); l.userData.knee?.rotation.set(0, 0, 0); });
       arms.forEach((a, i) => { a.rotation.set(-Math.sin(phase) * amp * 0.8 * (i ? -1 : 1), 0, 0); });
     }
     // ジェスチャーは基本の姿勢の上に重ねる。終わったら消す
