@@ -35,6 +35,7 @@ import { toggleKeyHelp } from "./keyhelp.js";
 import { createQuickWheel } from "./quickwheel.js";
 import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
 import { initDevMode } from "./devmode.js";
+import { createDiscovery } from "./discover.js";
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
 const DEV = await initDevMode();
 let devProgressPreview = false;
@@ -1779,6 +1780,25 @@ function warpToObs(o, backLabel = "元の場所") {
   obsPreview = saved;
 }
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
+// 記念カードのスタンプ用: 近くの建物の名前と、時間帯の名前
+function nearPlaceName() {
+  const b = buildingFootprints.filter((f) => f.name && f.campus)
+    .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
+    .sort((a, c) => a.d - c.d)[0];
+  return b && b.d < 80 ? t("{name}付近", { name: placeName(b.f.name) }) : t("キャンパス");
+}
+function timeOfDayName() {
+  const h = env.hour;
+  return t(h < 5 ? "夜" : h < 10 ? "朝" : h < 16 ? "昼" : h < 19 ? "夕方" : "夜");
+}
+const discovery = createDiscovery({
+  // 記念カードに出す写真と名前（写真のある記録を優先）
+  photoOf: (name) => {
+    const o = markers.all.find((x) => x.name === name && x.photo) || markers.all.find((x) => x.name === name);
+    return o ? { photo: o.photo, label: speciesName(o, name) } : null;
+  },
+  bookCount: () => { try { return quests.bookCount(); } catch { return 0; } }, // クエストの準備ができる前は 0
+});
 const quests = createQuests({
   scene, makePerson, makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
@@ -1812,6 +1832,9 @@ const quests = createQuests({
     },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
+    // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
+    stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
+    onNewSpecies: (ev) => discovery.celebrate(ev),
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -3021,8 +3044,12 @@ function updateNameTags(dt) {
   for (const [id, { o, target }] of want) {
     if (!nameTags.has(id)) {
       const el = document.createElement("div");
-      el.className = "name-tag";
-      el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i>${escapeHtml(speciesName(o))}`;
+      // まだ野帳にない種（116）: 星の印を付け、名前を一文字ずつ出す（140）
+      const fresh = !quests.inBook(o.name);
+      el.className = fresh ? "name-tag fresh" : "name-tag";
+      const label = speciesName(o);
+      const text = fresh ? [...label].map((c, i) => `<span style="animation-delay:${(i * 0.06).toFixed(2)}s">${escapeHtml(c)}</span>`).join("") : escapeHtml(label);
+      el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i>${fresh ? `<em class="nt-new" title="${escapeHtml(t("まだ野帳にない生き物"))}">${icon("star")}</em>` : ""}<span class="nt-text">${text}</span>`;
       nameTagLayer.append(el);
       nameTags.set(id, { el, a: 0, o });
     }
@@ -3049,6 +3076,7 @@ function updateHud() {
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
   // 近くの生き物の名前は、一覧ではなく目印の上の名札で見せる（updateNameTags）
+  discovery.syncCount(false); // 野帳のボタンの数字（139）
   const b = buildingFootprints
     .filter((f) => f.name && f.campus)
     .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))

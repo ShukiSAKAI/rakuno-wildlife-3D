@@ -516,6 +516,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <div><b>${esc(speciesName(q.sample, q.name))}</b><i class="sci">${esc(q.sci || "")}</i>${starRow(lv)}<ul>${hints(q, map, lv)}</ul>
       <small>${esc(t("写真"))} <span translate="no">${esc(q.sample.photoCredit || "")}</span>（iNaturalist）</small></div></div>`;
 
+  // 新しい種が野帳に入ったとき: 場所と時間帯のスタンプを残し、画面の側（記念カードの演出）へ知らせる
+  function newInBook(name, b) {
+    const st = ui.stampNow?.();
+    if (st) b.st = st;
+    persist();
+    ui.onNewSpecies?.({ name, b, count: speciesCount() });
+  }
   function showWindow(n, body, buttons) {
     const d = n.def;
     el.innerHTML = `<div class="q-head"><span class="q-face">${(icon(d.face) || icon("smile"))}</span><div><b>${esc(npcDisplayName(d))}</b>${getLanguage() === "ja" && d.role ? `<small>${esc(d.role)}</small>` : ""}${d.game ? "" : friendHtml(n)}</div></div>
@@ -609,6 +616,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (b.shown) { delete b.shown; delete b.by; b.npc = d.id; b.t = Date.now(); } // 見せてもらった種を自分で報告したら、自分の発見にする
       if (Number.isInteger(s.fo)) { b.o = s.fo; delete s.fo; } // 見せてと頼まれたときに見せる記録
       persist();
+      if (first) newInBook(q.name, b);
       ui.teamReported?.(q.name); // グループで歩いているときは、共有野帳にも記録する
       const after = achieved();
       const ups = TRACKS.filter((tr) => after[tr.id].level > before[tr.id].level);
@@ -733,8 +741,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     coop.found[name] = by;
     const done = coop.ns.filter((k) => coop.found[k]).length;
     if (done >= 3) {
-      for (const k of coop.ns) if (!book[k] && groupOfName.has(k)) book[k] = { t: Date.now(), npc: null, n: 0, coop: true, ...(coop.found[k] !== "あなた" ? { by: coop.found[k] } : {}) };
+      const added = [];
+      for (const k of coop.ns) if (!book[k] && groupOfName.has(k)) { book[k] = { t: Date.now(), npc: null, n: 0, coop: true, ...(coop.found[k] !== "あなた" ? { by: coop.found[k] } : {}) }; added.push(k); }
       persist();
+      for (const k of added) newInBook(k, book[k]);
       ui.showToast(`協力クエスト達成！ ${coop.ns.map((k) => `${k}（${coop.found[k]}）`).join("・")}。野帳に書きこんだよ`, 5000);
       coop = null;
       renderLog(); if (!journalEl.hidden) renderJournal();
@@ -1805,7 +1815,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
             ${habList ? `<dt>よく見られる環境</dt><dd>${habList}</dd>` : ""}
             ${placeList ? `<dt>記録の多い場所</dt><dd>${placeList}</dd>` : ""}
             ${notes[name] ? `<dt>気づいたこと</dt><dd>${esc(NOTICE_LABEL[notes[name]] || notes[name])}</dd>` : ""}
-            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.race ? `（早探しゲームで${esc(b.by)}が発見）` : b.shown ? `（${esc(withSan(b.by))}に見せてもらった）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}</dd>
+            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.race ? `（早探しゲームで${esc(b.by)}が発見）` : b.shown ? `（${esc(withSan(b.by))}に見せてもらった）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}${b.st ? `<span class="fb-stamp">${icon("here")} ${esc([b.st.p, b.st.tod].filter(Boolean).join("・"))}</span>` : ""}</dd>
           </dl>
           <div class="fb-actions">
             <button type="button" class="fb-map">${icon("map")} 地図で記録の場所を見る</button>
@@ -1901,6 +1911,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (showCount() >= SHOW_LIMIT) { ui.showToast(`${withSan(fromName)}が${sp}を見せてくれました。今日の登録は${SHOW_LIMIT}種まで。写真は見られます`, 3500); return; }
     book[name] = { t: Date.now(), npc: null, n: 0, by: fromName, shown: true };
     addShowCount(); persist();
+    newInBook(name, book[name]);
     ui.showToast(`${withSan(fromName)}が${sp}を見せてくれました。野帳に登録しました（今日 ${showCount()}/${SHOW_LIMIT}種）`, 3500);
   }
   function markFound(n, q, o) {
@@ -2045,11 +2056,15 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     },
     // すべての NPC から、すべての段階のおみやげをもらう
     devGiftAll() { let c = 0; for (const n of npcs) if (!n.def.game) for (let k = 1; k < FRIEND_TIERS.length; k++) { const before = gifts.length; giveGift(n, k); c += gifts.length - before; } return c; },
+    // 名札の「まだ野帳にない」印と、野帳ボタンの数字に使う
+    inBook: (name) => Boolean(book[name]),
+    bookCount: () => speciesCount(),
     // 早探しで自分が見つけた種を、個人の野帳に書く
     recordRace(name) {
       if (!name || book[name]) return;
       book[name] = { t: Date.now(), npc: null, n: 0, by: "あなた", race: true };
       persist();
+      newInBook(name, book[name]);
       ui.showToast(`「${name}」を野帳に書きこんだ！（早探しゲーム・${speciesCount()}種類め）`, 3500);
       if (!bookEl.hidden) renderBook();
     },

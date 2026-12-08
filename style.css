@@ -2415,3 +2415,45 @@ body.touch > #pick-toggle small { font-size: 9px; line-height: 1; }
 body.touch.pick-open > #pick-toggle { background: var(--pasture); }
 body.touch.pick-open > #pick-toggle small { color: #fff; }
 body.walk-auto-active > #pick-toggle { display: none; }
+
+/* 見つけた瞬間の演出（v0.15.0、IDEAS 115・122・138・139・116・140）。discover.js と main.js の updateNameTags が使う */
+/* 記念カード: 紙の色のカードがめくれて表になり、日付・場所・時間帯のスタンプを見せてから、野帳のボタンへ飛ぶ */
+.dc-card { position: fixed; left: 50%; top: 42%; z-index: 30; width: min(240px, 64vw); pointer-events: none;
+  transform: translate(-50%, -50%); perspective: 800px; }
+.dc-inner { background: var(--paper, #f6f7f3); color: var(--ink, #1c1d1b); border-radius: 10px; box-shadow: var(--win-shadow, 0 10px 30px rgba(0,0,0,.3));
+  padding: 10px 10px 12px; text-align: center; transform: rotateY(90deg) scale(.9); transform-origin: center;
+  transition: transform .45s cubic-bezier(.2, .9, .3, 1.2); backface-visibility: hidden; }
+.dc-card.open .dc-inner { transform: rotateY(0) scale(1); }
+.dc-inner img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.dc-nophoto { display: grid; place-items: center; aspect-ratio: 1; background: #e4e8df; border-radius: 6px; }
+.dc-label { margin: 8px 0 2px; font-size: 11px; color: var(--pasture, #3d6b35); display: flex; gap: 4px; justify-content: center; align-items: center; }
+.dc-label .ic { width: 14px; height: 14px; }
+.dc-name { display: block; font-size: 18px; }
+.dc-stamp { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 11px; color: var(--pasture, #3d6b35);
+  border: 1.5px solid var(--pasture, #3d6b35); border-radius: 6px; transform: rotate(-4deg); opacity: 0; }
+.dc-card.open .dc-stamp { animation: dc-stamp .35s .55s ease-out forwards; }
+@keyframes dc-stamp { from { opacity: 0; transform: rotate(-4deg) scale(1.8); } to { opacity: .9; transform: rotate(-4deg) scale(1); } }
+.dc-card.fly { transition: transform .6s cubic-bezier(.5, 0, .8, .4), opacity .6s ease-in;
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.12); opacity: .2; }
+.dc-card.fade { transition: opacity .3s; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .dc-inner { transform: none; transition: none; } .dc-stamp { opacity: .9; animation: none !important; } }
+/* 野帳のボタンがはずむ */
+.dc-bounce { animation: dc-bounce .45s ease-out; }
+@keyframes dc-bounce { 0% { transform: scale(1); } 35% { transform: scale(1.22); } 65% { transform: scale(.94); } 100% { transform: scale(1); } }
+/* 野帳のボタンの数字（スマホ）。増えたときはめくれるように入れ替わる */
+#t-book { position: relative; }
+#t-book .t-count { position: absolute; top: -4px; left: -4px; min-width: 18px; padding: 1px 5px; border-radius: 9px; box-sizing: border-box;
+  background: var(--cover, #23392a); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+#t-book .t-count[hidden] { display: none; }
+#t-book .t-count.flip { animation: t-count-flip .4s ease-out; }
+@keyframes t-count-flip { 0% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+/* 名札: まだ野帳にない種は星の印を付け、名前を一文字ずつ出す */
+.name-tag .nt-new { display: inline-flex; color: #fff; margin-right: -1px; }
+.name-tag .nt-new .ic { width: 12px; height: 12px; }
+.name-tag.fresh .nt-text span { opacity: 0; animation: nt-letter .25s ease-out forwards; }
+@keyframes nt-letter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .name-tag.fresh .nt-text span { animation: none; opacity: 1; } }
+/* 野帳の種のページ: 見つけたときの場所と時間帯のスタンプ */
+.fb-stamp { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; font-size: 11px; color: var(--pasture, #3d6b35);
+  border: 1px solid var(--pasture, #3d6b35); border-radius: 6px; vertical-align: middle; }
+.fb-stamp .ic { width: 12px; height: 12px; }
