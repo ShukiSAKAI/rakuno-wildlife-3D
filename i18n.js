@@ -105,6 +105,7 @@ const messages = {
   "白樺の幹や、道の両側の草木を見比べてみましょう。": ["Compare the birch trunks and the plants on both sides of the path.", "比較白樺樹幹和步道兩旁的植物。", "比较白桦树干和步道两旁的植物。", "Bandingkan batang pokok birch dan tumbuhan di kedua-dua sisi laluan."],
   "通れない場所で自動散歩を止めました。次の旗まで手動で進めます。": ["Auto walk stopped at an obstacle. Continue to the next flag manually.", "自動散步遇到障礙而停止。請手動前往下一面旗幟。", "自动散步遇到障碍而停止。请手动前往下一面旗帜。", "Jalan automatik terhenti di halangan. Teruskan ke bendera seterusnya secara manual."],
   "観察 {shown} 件を表示（位置が非公開・ぼかし済みの {hidden} 件は除外）": ["Showing {shown} observations. {hidden} with private or obscured locations are excluded.", "顯示 {shown} 筆觀察紀錄（排除 {hidden} 筆位置不公開或已模糊的紀錄）。", "显示 {shown} 条观察记录（排除 {hidden} 条位置不公开或已模糊的记录）。", "Memaparkan {shown} pemerhatian. {hidden} lokasi peribadi atau dirahsiakan tidak disertakan."],
+  "{m}月": ["Month {m}", "{m}月", "{m}月", "Bulan {m}"],
   "近くの生き物": ["Nearby wildlife", "附近的生物", "附近的生物", "Hidupan liar berdekatan"],
   "全体図": ["Campus map", "校園全圖", "校园全图", "Peta kampus"],
   "地図": ["Map", "地圖", "地图", "Peta"],

@@ -1324,6 +1324,12 @@ function toggleRunLock() {
 
 // ---- 時間帯・天気・季節の設定（スタート画面） ----
 const clockEl = document.getElementById("clock");
+// ゲームの中の月: 今の季節に現実の月が入っていれば現実の月、入っていなければその季節のまん中の月
+function gameMonth() {
+  const real = new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1;
+  const months = SEASONS[env.season]?.months;
+  return !months || months.includes(real) ? real : months[1];
+}
 function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
@@ -1331,7 +1337,10 @@ function updateClock() {
   const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? t("（早回し）") : ""}　`;
   const rs = recordSeason();
   const season = rs === "all" ? "" : `　${t("{season}の記録", { season: t(SEASONS[rs].name) })}`;
-  setHTML(clockEl, `${curSeason ? `${curSeason}　` : ""}${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
+  setHTML(clockEl, `${curSeason ? `${curSeason}　` : ""}${t("{m}月", { m: gameMonth() })}　${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
+  // スマホの左上の短い札: 季節・月・時刻・天気（mobile-ui.js が読む）
+  const short = `${t("{m}月", { m: gameMonth() })}|${hh}:${String(mm).padStart(2, "0")}|${w.icon}|${t(w.name)}`;
+  if (clockEl.dataset.short !== short) clockEl.dataset.short = short;
   if (clockEl.dataset.season !== curSeason) clockEl.dataset.season = curSeason;
   if (clockEl.dataset.seasonKey !== env.season) clockEl.dataset.seasonKey = env.season || "";
 }
@@ -2989,12 +2998,49 @@ function updateDetailLanguage(o) {
 // ---------------------------------------------------------------
 // ループ
 // ---------------------------------------------------------------
-const nearbyEl = document.getElementById("nearby");
 const hereEl = document.getElementById("here");
 let nearestObs = [];
 let lastHud = 0;
 const clock = new THREE.Clock();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+
+// ---- 目印の上の名札: 近づくと、生き物の名前がだんだん浮かび上がる ----
+const NAME_TAG = { far: 16, near: 9, max: 4 }; // 見え始める距離・はっきり見える距離 (m)・同時に出す数
+const nameTagLayer = Object.assign(document.createElement("div"), { id: "name-tags" });
+nameTagLayer.setAttribute("aria-hidden", "true"); // 同じ名前は詳しい説明（F・右下のボタン）で読める
+document.body.append(nameTagLayer);
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const nameTags = new Map(); // 観察 id → { el, a }
+const tagPos = new THREE.Vector3();
+function updateNameTags(dt) {
+  const want = new Map();
+  if (!isBird()) for (const { o, d } of nearestObs) {
+    if (want.size >= NAME_TAG.max || d > NAME_TAG.far) break;
+    want.set(o.id, { o, target: Math.min(1, (NAME_TAG.far - d) / (NAME_TAG.far - NAME_TAG.near)) });
+  }
+  for (const [id, { o, target }] of want) {
+    if (!nameTags.has(id)) {
+      const el = document.createElement("div");
+      el.className = "name-tag";
+      el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i>${escapeHtml(speciesName(o))}`;
+      nameTagLayer.append(el);
+      nameTags.set(id, { el, a: 0, o });
+    }
+    nameTags.get(id).target = target;
+  }
+  const k = reduceMotion.matches ? 1 : Math.min(1, dt * 3); // 1/3 秒ほどで目当ての濃さに近づく（「動きを減らす」ではすぐ）
+  for (const [id, tag] of nameTags) {
+    if (!want.has(id)) tag.target = 0;
+    tag.a += (tag.target - tag.a) * k;
+    if (tag.a < 0.02 && tag.target === 0) { tag.el.remove(); nameTags.delete(id); continue; }
+    // 写真の下の端（写真と丸の間）に置く。写真の上だと、近づいたときに画面の外へ出てしまう
+    const o = tag.o, photo = markers.activePhotos.has(o.id);
+    tagPos.set(o.x, o.y + markers.markerTop(o) + (photo ? 0.25 : 0.5), o.z).project(camera);
+    const show = tagPos.z < 1 && Math.abs(tagPos.x) < 1.1 && Math.abs(tagPos.y) < 1.1;
+    tag.el.style.opacity = show ? tag.a.toFixed(2) : "0";
+    if (show) tag.el.style.transform = `translate(${((tagPos.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - tagPos.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -50%)`;
+  }
+}
 
 function updateHud() {
   nearestObs = markers.visible
@@ -3002,11 +3048,7 @@ function updateHud() {
     .filter((e) => e.d < NEAR_RADIUS)
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
-  nearbyEl.innerHTML = nearestObs.length
-    ? `<h3>${t("近くの生き物")}（${TOUCH ? icon("info") : "F"}）</h3><ol>${nearestObs
-        .map((e, i) => `<li class="${i ? "" : "first"}"><span style="color:${GROUPS[e.o.group][1]}">●</span> ${escapeHtml(speciesName(e.o))} <small>${Math.round(e.d)}m</small></li>`)
-        .join("")}</ol>`
-    : "";
+  // 近くの生き物の名前は、一覧ではなく目印の上の名札で見せる（updateNameTags）
   const b = buildingFootprints
     .filter((f) => f.name && f.campus)
     .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
@@ -3762,6 +3804,7 @@ function tick() {
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
   veg.setVisible(!isBird());
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
+  updateNameTags(dt);
   if (composer) composer.render(); else renderer.render(scene, camera);
   checkStartupFrame();
   updateRenderPerformance();

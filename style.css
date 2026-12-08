@@ -2387,3 +2387,31 @@ body:not(.touch):has(#tutorial:not([hidden]):not(.folded)) #toast {
   border-color: rgba(255, 255, 255, .28);
 }
 #startup .ver-pill:hover { background: rgba(255, 255, 255, .22); }
+
+/* 左上の札を小さく（v0.14.0）: 「≡」・季節・月・時刻・天気を、高さ 32px の1枚の札にまとめる。
+   くわしい情報（場所・分類・クエスト）は「≡」で開く。時刻は札にあるので、開いた中の時計は出さない */
+body.touch #hud-bar { gap: 0; align-self: flex-start; pointer-events: auto; background: var(--float); border-radius: 6px; box-shadow: var(--shadow); overflow: hidden; }
+body.touch #hud #hud-toggle { min-height: 32px; min-width: 36px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 16px; font-weight: 700; color: #fff; }
+body.touch #hud #hud-toggle .ic { width: 17px; height: 17px; }
+body.touch #hud-season { min-height: 32px; min-width: 0; padding: 0 9px; border: 0; border-radius: 0; box-shadow: none; font-size: 13px; }
+#hud-now { display: none; }
+body.touch #hud-now { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: #fff; white-space: nowrap; }
+body.touch #hud-now > span { display: inline-flex; align-items: center; gap: 2px; }
+body.touch #hud-now .ic { width: 14px; height: 14px; }
+body.touch #hud #clock { display: none; }
+
+/* 目印の上の名札: 近づくと浮かび上がる（濃さは main.js の updateNameTags が距離で決める） */
+#name-tags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.name-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 3px 8px;
+  border-radius: 6px; background: var(--float, rgba(35, 57, 42, .8)); color: #fff; font-size: 12px; white-space: nowrap;
+  box-shadow: var(--shadow); opacity: 0; will-change: transform, opacity; }
+.name-tag i { width: 8px; height: 8px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
+body:not(.touch) .name-tag { font-size: 14px; padding: 4px 10px; }
+
+/* 相棒のボタン（v0.14.0）: 「…」メニューから出して、左下のスティックのすぐ上に置く。動物の一覧はその右に横に並ぶ */
+body.touch > #pick-toggle { background: rgba(246, 247, 243, .92); box-shadow: var(--shadow); gap: 1px; }
+body.touch > #pick-toggle .ic { width: 24px; height: 24px; margin: 0; }
+body.touch > #pick-toggle small { font-size: 9px; line-height: 1; }
+body.touch.pick-open > #pick-toggle { background: var(--pasture); }
+body.touch.pick-open > #pick-toggle small { color: #fff; }
+body.walk-auto-active > #pick-toggle { display: none; }
