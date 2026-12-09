@@ -17,6 +17,16 @@ const shuffle = (arr) => {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
+// 248: 答えのあとに出す「見分けのこつ」。掲示板の「見分けのこつ」（似ている2種）を先に、なければ豆知識の「記録に役立つ」を使う
+let pairs = [];
+fetch("data/board-learn.json").then((r) => r.json()).then((j) => { if (Array.isArray(j.pairs)) pairs = j.pairs; }).catch(() => {});
+function markTip(name, picked) {
+  const p = pairs.find((x) => x.names?.includes(name) && x.names.includes(picked) && picked !== name) || pairs.find((x) => x.names?.includes(name));
+  if (p?.text) return { text: p.text, draft: p.status !== "checked" };
+  const tv = triviaOf(name);
+  if (tv?.record) return { text: tv.record, draft: tv.status !== "checked" };
+  return null;
+}
 const largePhoto = (url) => (url ? url.replace(/\/small\.(jpe?g|png)/i, "/large.$1") : "");
 
 // ctx: { obs, groups, whereIs, showOnMap, bookNames, photoAttrs, showToast, panelOpened, panelClosed }
@@ -270,6 +280,7 @@ export function createQuiz(ctx) {
       ${q.picked !== null ? `<div class="tq-answer ${ok ? "ok" : "ng"}">
         <b>${ok ? "せいかい！" : `ざんねん！正解は「${esc(q.obs.name)}」です`}</b>
         <small>${q.obs.sci ? `<i class="sci">${esc(q.obs.sci)}</i>・` : ""}${esc(ctx.groups?.[q.obs.group]?.[0] || "")}</small>
+        ${(() => { const tip = markTip(q.obs.name, q.picked); return tip ? `<details class="tq-tip"><summary>${icon("search")} 写真のどこを見ると「${esc(q.obs.name)}」と分かる？ 考えてから押してね</summary><p>${esc(tip.text)}</p>${tip.draft ? `<small>${esc(DRAFT_NOTE)}</small>` : ""}</details>` : ""; })()}
         ${linksHtml(q.obs)}
         <div class="tq-buttons"><button type="button" class="tq-next">${idx + 1 < questions.length ? "次の問題へ" : "結果と復習を見る"}</button></div>
       </div>` : ""}`;

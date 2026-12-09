@@ -22,6 +22,15 @@ export async function loadTrivia() {
   } catch { /* 読めなくても続ける */ }
 }
 
+// 236: 名前の由来（data/name-origins.json）。これも下書きから始める
+let origins = {};
+fetch("data/name-origins.json").then((r) => r.json()).then((j) => { if (j && typeof j.species === "object") origins = j.species; }).catch(() => {});
+export function nameOriginHtml(name) {
+  const o = origins[name];
+  if (!o || typeof o.text !== "string") return "";
+  return `<div class="tv-block tv-origin"><b class="tv-title">${icon("book")} 名前の由来</b><p class="tv-text">${esc(o.text)}</p>${o.status !== "checked" ? `<small class="tv-draft">${icon("info")} ${esc(DRAFT_NOTE)}</small>` : ""}</div>`;
+}
+
 export const triviaOf = (name) => {
   const t = data[name];
   return t && typeof t.text === "string" ? t : null;

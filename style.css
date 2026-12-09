@@ -2610,8 +2610,8 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 @media (max-width: 480px) { .lb-row { flex-direction: column; } }
 
 /* 188: 名前を考えるのを手伝う */
-.fb-identify { margin: 12px 0; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
-.fb-identify p { margin: 6px 0; }
+.fb-identify, .fb-low { margin: 12px 0; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
+.fb-identify p, .fb-low p { margin: 6px 0; }
 .fb-identify a { color: var(--pasture); font-weight: 600; }
 
 /* 222: 看板の注意 */
@@ -2647,3 +2647,9 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 .fb-steps li b { display: block; }
 .fb-ask ul { margin: 4px 0; padding-left: 1.2em; }
 .fb-ask small { display: block; opacity: .75; }
+.fb-low ul { margin: 4px 0; padding-left: 1.2em; }
+/* 248: クイズの見分けのこつ */
+.tq-tip { margin: 8px 0; padding: 6px 10px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
+.tq-tip summary { cursor: pointer; min-height: 32px; font-weight: 700; }
+.tq-tip p { margin: 6px 0 2px; }
+.tq-tip small { display: block; opacity: .75; }

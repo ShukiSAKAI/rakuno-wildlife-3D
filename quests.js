@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { playPing } from "./sounds.js";
-import { markRead, readNames, triviaBlockHtml } from "./trivia.js";
+import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.js";
 import { glossaryHtml, term } from "./glossary.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
@@ -964,6 +964,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // 173: 見つけやすさ。北海道全体の記録数（7割）と大学の記録数（3割）の順位を混ぜ、3つに分ける。
   // 大学の数だけだと、どこにでもいる種ほど記録されず、まれな種ほど記録されるかたよりが出るため
   let findability = new Map(), hokkaidoOf = new Map();
+  let lowGroups = [];
+  const GROUP_JA = { Plantae: "植物", Aves: "鳥", Insecta: "昆虫", Arachnida: "クモのなかま", Mollusca: "貝・カタツムリのなかま", Fungi: "きのこ", Amphibia: "カエルなどの両生類", Reptilia: "ヘビ・トカゲなどの爬虫類", Mammalia: "けもの（哺乳類）", Actinopterygii: "魚" };
+  const pc = (x) => `${x >= 0.1 ? Math.round(x * 100) : (x * 100).toFixed(1)}%`;
+  const lowGroupsHtml = () => lowGroups.length ? `<div class="fb-low"><b>${icon("search")} 記録が少ないなかま</b>
+    <p>北海道全体の iNaturalist の記録とくらべて、この大学ではまだ記録が少ないなかまです。ここを記録すると、大学の生き物の様子がもっと分かるようになります。</p>
+    <ul>${lowGroups.map((r) => `<li><b>${esc(GROUP_JA[r.g])}</b>：北海道では記録の ${pc(r.hs)}、大学では ${pc(r.cs)}</li>`).join("")}</ul></div>` : "";
   fetch("data/hokkaido-counts.json").then((r) => r.json()).then((d) => {
     // 亜種まで決まった記録は、種まで決まった記録と合わせる（大学の数も、種の番号ごとに足す）
     const spKey = (list) => list[0].spId || list[0].taxonId;
@@ -979,6 +985,16 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const m = new Map();
     for (const r of rows) { const v = 0.7 * r.hp + 0.3 * r.cp; m.set(r.name, v >= 2 / 3 ? "easy" : v < 1 / 3 ? "rare" : "mid"); }
     findability = m;
+    // 220: 北海道全体にくらべて、大学で記録の少ないなかま（北海道で1%以上のなかまだけを見る）
+    if (d.groups) {
+      const hTot = Object.values(d.groups).reduce((x, y) => x + y, 0), cTot = obs.length || 1, cBy = {};
+      for (const o of obs) cBy[o.iconic] = (cBy[o.iconic] || 0) + 1;
+      lowGroups = Object.entries(d.groups)
+        .filter(([g, h]) => GROUP_JA[g] && h / hTot >= 0.01)
+        .map(([g, h]) => ({ g, hs: h / hTot, cs: (cBy[g] || 0) / cTot }))
+        .map((r) => ({ ...r, ratio: r.cs / r.hs }))
+        .filter((r) => r.ratio < 0.6).sort((x, y) => x.ratio - y.ratio).slice(0, 3);
+    }
     if (!bookEl.hidden && bookSec === "zukan") renderBook();
   }).catch(() => {});
   const FIND_NAMES = { easy: "見つけやすい", mid: "ふつう", rare: "まれ" };
@@ -1843,7 +1859,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const identifyHtml = `<div class="fb-identify"><b>${icon("search")} 名前を考えるのを手伝う</b>
         <p>この大学の記録のうち、${needId}件は、まだ名前が決まっていません（iNaturalist で「${term("要同定")}」）。ほかの人の記録に名前を付けて確かめる（${term("同定", "同定する")}）と、記録が研究に使える「${term("研究用")}」になります。慣れてきたら、手伝ってみませんか。</p>
         <a href="https://www.inaturalist.org/observations/identify?project_id=${PROJECT_ID}&quality_grade=needs_id" target="_blank" rel="noopener">${icon("link")} iNaturalist で、この大学の名前の決まっていない記録を見る</a></div>`;
-      body = `${findGuideHtml()}${projectStatsHtml()}${identifyHtml}<div class="fb-join">
+      body = `${findGuideHtml()}${projectStatsHtml()}${lowGroupsHtml()}${identifyHtml}<div class="fb-join">
         <p>このゲームの生き物の記録は、本物の観察記録です。キャンパスで見つけた生き物を、あなたも記録してみませんか？記録すると、次の日の朝にはこのゲームの中にも現れます。</p>
         <h4>はじめての記録まで 3ステップ</h4>
         <ol class="fb-steps">
@@ -1929,7 +1945,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           </div>
         </div>
       </div>
-      ${triviaBlockHtml(name)}
+      ${nameOriginHtml(name)}${triviaBlockHtml(name)}
       ${spotMap(name, recs)}
       ${photos.length > 1 ? `<h4>大学内の記録の写真</h4><div class="fb-photos">${photos.map((r) => `<button type="button" class="fb-photo" data-id="${esc(r.id)}"><img ${photoAttrs(r.photo, "120px")} alt="" loading="lazy" /><small>${esc(r.date || "")}</small></button>`).join("")}</div>` : ""}
       ${o?.photoCredit ? `<p class="fb-credit">${esc(t("写真"))} <span translate="no">${esc(o.photoCredit)}</span>（iNaturalist）</p>` : ""}
@@ -1995,7 +2011,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <li><b>虫</b>上からと横から。小さい虫は、何かと並べて大きさが分かるように。</li>
       <li><b>鳥</b>遠くてもかまいません。全身が入るように撮ります。</li>
       <li><b>きのこ</b>かさの上・かさの裏・柄の根元。採らずに撮ります。</li>
-      <li><b>姿が見えなくても</b>足あと・食べあと・ふん・羽根・抜けがらも記録になります。</li></ul></details></div>`;
+      <li><b>姿が見えなくても</b>足あと・食べあと・ふん・羽根・抜けがらも記録になります。</li></ul></details>
+    <details class="fb-tips"><summary>${icon("telescope")} あると見え方が変わる道具</summary><ul>
+      <li><b>ルーペ（虫めがね）</b>花のつくりや葉の毛、小さな虫の模様が見えます。ルーペを目に近づけて持ち、見るものの方を近づけるとピントが合います。</li>
+      <li><b>双眼鏡</b>鳥のように近づけない生き物を、おどかさずに見られます。倍率は8倍ほどが手ぶれしにくく、使いやすいです。</li>
+      <li><b>スマホのカメラ</b>ズームで遠くを、近くに寄れる設定で小さなものを撮れます。撮った写真を大きくすると、見落としに気づけます。</li>
+      <li><b>手帳とえんぴつ</b>見た場所・時間・気づいたことを書きます。えんぴつなら少しぬれても書けます。</li>
+      <li>${icon("info")} ルーペや双眼鏡で、太陽を見ないでね。目をいためます。</li></ul>
+      <small>この文は仮のものです。あとで確かめて直します</small></details></div>`;
   const GO_MANNER = `<p class="fb-manner">${icon("info")} 採らない・追いかけない・近づきすぎない。立ち入り禁止の場所や、牛舎・畑の中には入らないでね。鳥の巣やひなを見つけたら、近づかず、長く見ないで離れます。巣の場所は人に広めません（iNaturalist で場所をぼかすのも、そのためです）。</p>`;
   const dayOf = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10); // 日本時間の日付
   function goCard(name, inList) {

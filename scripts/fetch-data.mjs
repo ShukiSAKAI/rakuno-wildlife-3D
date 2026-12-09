@@ -89,7 +89,7 @@ const HOKKAIDO = 13078;
   const file = new URL("hokkaido-counts.json", OUT);
   const old = existsSync(file) ? JSON.parse(await readFile(file, "utf8")) : null;
   const ids = [...speciesIds].sort((a, b) => a - b);
-  const fresh = old && Date.now() - Date.parse(old.fetched) < 7 * 864e5 && ids.every((id) => id in old.counts);
+  const fresh = old && old.groups && Date.now() - Date.parse(old.fetched) < 7 * 864e5 && ids.every((id) => id in old.counts);
   if (fresh) console.log("hokkaido-counts.json: まだ新しいので取り直さない");
   else {
     const counts = {};
@@ -100,7 +100,14 @@ const HOKKAIDO = 13078;
       await sleep(1100);
     }
     for (const id of ids) counts[id] ??= 0;
-    await writeFile(file, JSON.stringify({ fetched: new Date().toISOString(), place: HOKKAIDO, counts }));
+    // 220: なかま（iconic taxon）ごとの北海道の記録数。大学で記録の少ないなかまを見つけるのに使う
+    const groups = {};
+    for (const g of ["Plantae", "Aves", "Insecta", "Arachnida", "Mollusca", "Fungi", "Amphibia", "Reptilia", "Mammalia", "Actinopterygii"]) {
+      const d = await getJSON(`https://api.inaturalist.org/v1/observations?place_id=${HOKKAIDO}&iconic_taxa=${g}&per_page=0`);
+      groups[g] = d.total_results;
+      await sleep(1100);
+    }
+    await writeFile(file, JSON.stringify({ fetched: new Date().toISOString(), place: HOKKAIDO, counts, groups }));
     console.log("hokkaido-counts.json", Object.keys(counts).length, "種");
   }
 }
