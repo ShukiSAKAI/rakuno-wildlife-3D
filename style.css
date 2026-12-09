@@ -2498,3 +2498,20 @@ body:not(.touch) #questlog #book-btn { display: none; }
 .fb-project { margin: 12px 0; padding: 10px 12px; border: 1px solid #9fb2a5; border-radius: 8px; background: #fff; font-size: 14px; }
 .fb-project p { margin: 4px 0; }
 .fb-project .fp-num { font-size: 20px; font-weight: 700; color: #2f5a2c; }
+
+/* ---------- v0.18.0: 豆知識（153・159・160・164・165） ---------- */
+.dc-card .dc-trivia { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: #23392a; text-align: left; }
+.dc-card .dc-draft { display: block; margin-top: 4px; font-size: 10px; color: #6b766e; text-align: left; }
+.tv-block { margin: 12px 0; padding: 10px 12px; border-left: 4px solid #5b7f3a; background: #f4f8ef; border-radius: 0 6px 6px 0; font-size: 14px; }
+.tv-block .tv-title { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.tv-block p { margin: 4px 0; line-height: 1.6; }
+.tv-block .tv-text { font-weight: 700; }
+.tv-block .tv-sub { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: #33463a; }
+.tv-block .tv-sub .ic { flex: none; width: 16px; height: 16px; margin-top: 3px; }
+.tv-draft { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 11px; color: #6b766e; }
+.tv-list { display: grid; gap: 6px; margin: 6px 0; }
+.tv-item { border: 1px solid #d5ddd3; border-radius: 6px; background: #fff; }
+.tv-item summary { padding: 8px 10px; cursor: pointer; font-weight: 700; min-height: 24px; }
+.tv-item .tv-block { margin: 0 8px 8px; }
+.tq-trivia { margin: 10px 0; padding: 14px 16px; border-left: 4px solid #5b7f3a; background: #f4f8ef; font-size: 16px; font-weight: 700; line-height: 1.6; }
+.tq-trivia small { display: block; margin-top: 6px; font-size: 11px; font-weight: 400; color: #6b766e; }

@@ -36,6 +36,8 @@ import { createQuickWheel } from "./quickwheel.js";
 import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
 import { initDevMode } from "./devmode.js";
 import { createDiscovery } from "./discover.js";
+import { loadTrivia } from "./trivia.js";
+loadTrivia(); // 豆知識（読めなくてもゲームは続ける）
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
 const DEV = await initDevMode();
 let devProgressPreview = false;
@@ -3918,7 +3920,7 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,

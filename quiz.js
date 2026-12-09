@@ -2,6 +2,7 @@
 // 分類・問題数・出題範囲（大学すべて／野帳から復習）を選び、写真の拡大表示（クレジット付き）や、
 // 回答後の解説・全問復習・間違えた問題だけの解き直し・地図と iNaturalist リンクに対応する。
 import { icon } from "./icons.js";
+import { DRAFT_NOTE, readNames, triviaOf } from "./trivia.js";
 
 const STATS_KEY = "quizStats1";
 const PROJECT_ID = 265479;
@@ -51,7 +52,7 @@ export function createQuiz(ctx) {
   }
   const allPool = [...repByName.values()];
 
-  let scope = "all"; // "all" | "book"
+  let scope = "all"; // "all" | "book" | "trivia"（読んだ豆知識から思い出す: 160）
   let group = "all"; // "all" | "Aves" | "Plantae" | "Insecta" | "Fungi"
   let count = 3;
   let npcTitle = "問野 コトハ";
@@ -145,8 +146,12 @@ export function createQuiz(ctx) {
     const names = new Set(ctx.bookNames?.() || []);
     return allPool.filter((o) => names.has(o.name));
   }
+  function triviaPool() {
+    const names = new Set(readNames());
+    return allPool.filter((o) => names.has(o.name));
+  }
   function candidatePool(sc = scope, gr = group) {
-    const base = sc === "book" ? bookPool() : allPool;
+    const base = sc === "book" ? bookPool() : sc === "trivia" ? triviaPool() : allPool;
     return gr === "all" ? base : base.filter((o) => o.group === gr);
   }
   function buildChoices(obs) {
@@ -170,6 +175,7 @@ export function createQuiz(ctx) {
         choices: buildChoices(obs),
         month: Number(obs.date?.slice(5, 7)) || 0,
         place: ctx.whereIs?.(obs.x, obs.z)?.near || "キャンパス内",
+        tv: scope === "trivia" ? triviaOf(obs.name) : null,
         picked: null,
       }));
     }
@@ -185,6 +191,8 @@ export function createQuiz(ctx) {
     const bookList = bookPool();
     const canBook = bookList.length >= 3;
     if (scope === "book" && !canBook) scope = "all";
+    const tvList = triviaPool(), canTv = tvList.length >= 3;
+    if (scope === "trivia" && !canTv) scope = "all";
     const curCands = candidatePool();
     const acc = stats.totalQ ? Math.round((stats.totalCorrect / stats.totalQ) * 100) : 0;
     el.innerHTML = `<div class="tq-head"><b>${icon("quest")} ${esc(npcTitle)}の生き物クイズ</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
@@ -196,7 +204,9 @@ export function createQuiz(ctx) {
           <div class="tq-opt-row">
             <button type="button" data-scope="all" class="${scope === "all" ? "on" : ""}">大学すべての種（${allPool.length}）</button>
             <button type="button" data-scope="book" class="${scope === "book" ? "on" : ""}" ${canBook ? "" : "disabled"}>野帳から復習（${bookList.length}）</button>
+            <button type="button" data-scope="trivia" class="${scope === "trivia" ? "on" : ""}" ${canTv ? "" : "disabled"}>豆知識から（${tvList.length}）</button>
           </div>
+          ${canTv ? "" : `<small class="tq-note">豆知識を3つ以上読むと「豆知識から」を選べます。読んだ豆知識の文から、どの生き物かを思い出します。</small>`}
           ${canBook ? "" : `<small class="tq-note">野帳に写真付きの生き物を3種類以上集めると「野帳から復習」を選べます。</small>`}
         </div>
         <div class="tq-opt-group">
@@ -247,11 +257,12 @@ export function createQuiz(ctx) {
     const ok = q.picked === q.obs.name;
     const hintText = `${q.place}${q.month ? `・${q.month}月に記録` : ""}`;
     el.innerHTML = `<div class="tq-head"><b>${icon("quest")} 生き物クイズ（${idx + 1} / ${questions.length}）</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
-      <p class="tq-hint">この写真に写っているキャンパスの生き物はどれ？（手がかり：${esc(hintText)}）</p>
+      ${q.tv && q.picked === null ? `<p class="tq-hint">前に読んだ豆知識です。どの生き物のことだったかな？</p>
+      <blockquote class="tq-trivia">${esc(q.tv.text)}${q.tv.status !== "checked" ? `<small>${esc(DRAFT_NOTE)}</small>` : ""}</blockquote>` : `<p class="tq-hint">この写真に写っているキャンパスの生き物はどれ？（手がかり：${esc(hintText)}）</p>
       <button type="button" class="tq-img-btn" data-zoom="${idx}" aria-label="写真を拡大して見る">
         <img class="tq-img" ${ctx.photoAttrs(q.obs.photo, "(max-width: 520px) 100vw, 460px", "medium")} alt="クイズの写真" />
         <span class="tq-zoom-tip">${icon("search")} タップで拡大</span>
-      </button>
+      </button>`}
       <div class="tq-choices">${q.choices.map((ch) => {
         const cls = q.picked === null ? "" : ch === q.obs.name ? "correct" : ch === q.picked ? "wrong" : "";
         return `<button type="button" class="tq-choice ${cls}" data-choice="${esc(ch)}" ${q.picked !== null ? "disabled" : ""}>${esc(ch)}</button>`;

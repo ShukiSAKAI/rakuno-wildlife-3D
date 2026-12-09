@@ -3,6 +3,7 @@
 // 小さくなりながら野帳のボタンへ飛び込み、ボタンがはずんで数字が1つ増える。
 // 窓（クエスト・野帳・説明など）が開いているあいだは待ち、閉じてから順に出す。
 import { icon } from "./icons.js";
+import { DRAFT_NOTE, markRead, triviaOf } from "./trivia.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -50,6 +51,7 @@ export function createDiscovery({ photoOf, bookCount }) {
     const detail = document.getElementById("detail");
     if (detail && !detail.hidden) detail.hidden = true;
     const o = photoOf(name);
+    const tv = triviaOf(name);
     const card = document.createElement("div");
     card.className = "dc-card";
     card.setAttribute("role", "status");
@@ -58,10 +60,12 @@ export function createDiscovery({ photoOf, bookCount }) {
         <p class="dc-label">${icon("book")} 野帳に書きこみました</p>
         <b class="dc-name">${esc(o?.label || name)}</b>
         <span class="dc-stamp">${esc(stampText(b))}</span>
+        ${tv ? `<p class="dc-trivia">${esc(tv.text)}</p>${tv.status !== "checked" ? `<small class="dc-draft">${esc(DRAFT_NOTE)}</small>` : ""}` : ""}
       </div>`;
+    if (tv) markRead(name); // 見つけたときの一言（153）は、しおりにたまる（159）
     document.body.append(card);
     const finish = () => { card.remove(); shield.hidden = true; playing = false; syncCount(true); bounce(); next(); };
-    if (reduceMotion.matches) { setTimeout(() => { card.classList.add("fade"); setTimeout(finish, 300); }, 1600); return; }
+    if (reduceMotion.matches) { setTimeout(() => { card.classList.add("fade"); setTimeout(finish, 300); }, tv ? 3600 : 1600); return; }
     requestAnimationFrame(() => card.classList.add("open")); // めくれて表になる
     setTimeout(() => {
       // 小さくなりながら野帳のボタンへ飛ぶ
@@ -74,7 +78,7 @@ export function createDiscovery({ photoOf, bookCount }) {
       }
       card.classList.add("fly");
       setTimeout(finish, 650);
-    }, 2300);
+    }, tv ? 4200 : 2300); // 一言があるときは、読めるように長めに出す
   }
   function bounce() {
     const btn = bookButton();

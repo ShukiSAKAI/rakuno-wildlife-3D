@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { playPing } from "./sounds.js";
+import { markRead, readNames, triviaBlockHtml } from "./trivia.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
 const CLICK_TALK_DIST = 14; // 人をクリック・タップして話しかけられる距離 (m)
@@ -1840,6 +1841,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           </div>
         </div>
       </div>
+      ${triviaBlockHtml(name)}
       ${spotMap(name, recs)}
       ${photos.length > 1 ? `<h4>大学内の記録の写真</h4><div class="fb-photos">${photos.map((r) => `<button type="button" class="fb-photo" data-id="${esc(r.id)}"><img ${photoAttrs(r.photo, "120px")} alt="" loading="lazy" /><small>${esc(r.date || "")}</small></button>`).join("")}</div>` : ""}
       ${o?.photoCredit ? `<p class="fb-credit">${esc(t("写真"))} <span translate="no">${esc(o.photoCredit)}</span>（iNaturalist）</p>` : ""}
@@ -1852,6 +1854,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       bookEl.hidden = true;
       ui.showOnMap?.(name, recs);
     };
+    markRead(name); // 種のページで読んだ豆知識も、しおりにたまる（159）
     bookEl.querySelector(".fb-go").onclick = (e) => { e.stopPropagation(); toggleGo(name); renderSpecies(name); };
     // 写真を押すと、その記録の詳細（撮影者・日付・iNaturalist の記録へのリンク）
     bookEl.querySelectorAll(".fb-photo").forEach((p) => (p.onclick = (e) => {
@@ -1931,6 +1934,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <h4>${icon("target")} 見に行くリスト</h4>
       ${goList.length ? `<p class="fb-help">ゲームを閉じたあと、キャンパスで探すときの手がかりです。図鑑の種のページや、目印の名札を押しても入れられます。</p><ul class="go-list">${goList.map((n) => goCard(n, true)).join("")}</ul>`
         : `<p class="fb-empty">まだ入っていません。図鑑の種のページの「見に行くリストに入れる」か、目印の名札を押すと入ります。</p>`}
+      <h4>${icon("book")} 豆知識のしおり</h4>
+      ${readNames().length ? `<p class="fb-help">見つけたときや種のページで読んだ豆知識です。生き物クイズの「豆知識から」でも出ます。</p>
+        <div class="tv-list">${readNames().map((n) => `<details class="tv-item"><summary>${esc(spName(n))}</summary>${triviaBlockHtml(n, { title: false })}</details>`).join("")}</div>`
+        : `<p class="fb-empty">新しい生き物を見つけると、豆知識がここにたまります。</p>`}
       <h4>${icon("search")} よく見るけど、名前を知らない？</h4>
       <p class="fb-help">大学で記録がいちばん多い生き物です。毎日すれ違っているかもしれません。</p>
       <ul class="go-list">${commonNames().map((n) => goCard(n, false)).join("")}</ul>
