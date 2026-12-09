@@ -1891,7 +1891,7 @@ const quests = createQuests({
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
   ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
-    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
@@ -4369,7 +4369,7 @@ async function checkTextSizes() {
   showToast("点検しています。しばらく画面がかわります", 2500);
   for (const [label, v] of sizes) {
     document.documentElement.style.setProperty("--ui-zoom", String(v));
-    for (const sec of ["cover", "zukan", "bingo", "new", "go", "rank", "join"]) {
+    for (const sec of ["cover", "zukan", "bingo", "new", "go", "rank", "stamp", "join"]) {
       quests.openBookAt(sec); await wait(250);
       const book = document.getElementById("fieldbook");
       const f = overflowsIn(book);
@@ -4389,7 +4389,7 @@ async function checkTextSizes() {
   }
   document.documentElement.style.setProperty("--ui-zoom", String(before));
   showDevReport("文字の大きさの点検", `${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
-    <small>野帳の7つのタブと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`);
+    <small>野帳の8つのページと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`);
 }
 // 開発者用の結果の窓（点検の結果・バッジの段階の表など）
 function showDevReport(title, html) {

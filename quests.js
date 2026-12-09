@@ -980,6 +980,15 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   bookEl.id = "fieldbook"; bookEl.hidden = true;
   bookEl.setAttribute("role", "dialog"); bookEl.setAttribute("aria-label", "野帳（見つけた生き物）");
   document.body.append(bookEl);
+  // スマホの目次を開いているとき: 目次の外（本文）を押したら、本文の操作はせずに目次だけを閉じる。Esc でも閉じる
+  bookEl.addEventListener("click", (e) => {
+    if (!bookEl.classList.contains("toc-open") || e.target.closest(".fb-sections, .fb-menu")) return;
+    e.stopPropagation(); e.preventDefault();
+    setToc(false);
+  }, true);
+  bookEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && bookEl.classList.contains("toc-open")) { e.stopPropagation(); e.preventDefault(); setToc(false); }
+  });
   // 名前 → 写真のある記録（季節に関係なく探す）
   const sampleOf = (name) => { const list = obs.filter((o) => o.name === name && o.photo); return list.find((o) => o.grade === "research") || list[0]; };
   const PROJECT_ID = 265479; // iNaturalist の「酪農学園大学の生き物マップ」
@@ -1512,13 +1521,58 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (ui.stampsOwned?.()) l.splice(l.findIndex(([id]) => id === "rank") + 1, 0, STAMP_SEC);
     return l;
   };
-  function sectionTabsHtml() {
-    return `<nav class="fb-sections" role="tablist">${shownSections().map(([id, ic, name]) =>
-      `<button type="button" role="tab" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${icon(ic)} ${name}${id === "new" ? ` <small>${weekNew().length}</small>` : id === "go" && goList.length ? ` <small>${goList.length}</small>` : ""}</button>`).join("")}</nav>`;
+  // 目次（PC はページの左に縦に並べていつも見せる。スマホは見出しの三本線で開く）。行の右に数を出す
+  function sectionCount(id) {
+    if (id === "zukan") return Object.keys(book).length;
+    if (id === "new") return weekNew().length;
+    if (id === "go") return goList.length || "";
+    if (id === "stamp") return ui.stampsCount?.() || "";
+    return "";
   }
-  const bookHead = (foundAll) => `<div class="fb-head"><b>${icon("book")} 野帳</b><span>${bookSec === "group" ? "" : esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><button type="button" class="fb-close" aria-label="閉じる">×</button></div>${sectionTabsHtml()}`;
+  function sectionTabsHtml() {
+    return `<nav class="fb-sections" role="tablist" aria-orientation="vertical" aria-label="野帳の目次">${shownSections().map(([id, ic, name]) => {
+      const n = sectionCount(id);
+      return `<button type="button" role="tab" aria-selected="${bookSec === id}" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${icon(ic)}<span class="fb-sec-name">${name}</span>${n !== "" ? `<small>${n}</small>` : ""}</button>`;
+    }).join("")}</nav>`;
+  }
+  const bookHead = (foundAll) => {
+    const cur = shownSections().find(([id]) => id === bookSec) || SECTIONS[1];
+    return `<div class="fb-head"><button type="button" class="fb-menu" aria-label="目次を開く" aria-expanded="false">${icon("menu")}</button>`
+      + `<b class="fb-title-book">${icon("book")} 野帳</b><b class="fb-title-sec fb-sec-${cur[0]}">${icon(cur[1])} ${cur[2]}</b>`
+      // 見つけた数: PC は「見つけた生き物 46種類」、スマホはページの名前と並ぶので「46種類」だけ
+      + `<span>${bookSec === "group" ? "" : `<span class="fb-count-long">${esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><span class="fb-count-short">${esc(t("{count}種類", { count: foundAll }))}</span>`}</span>`
+      + `<button type="button" class="fb-close" aria-label="閉じる">×</button></div>${sectionTabsHtml()}`;
+  };
+  // スマホの目次: 開く・閉じる（閉じるときは 0.15 秒で引っこめる）
+  function setToc(open) {
+    const nav = bookEl.querySelector(".fb-sections"), btn = bookEl.querySelector(".fb-menu");
+    if (!nav || !btn) { bookEl.classList.remove("toc-open", "toc-closing"); return; }
+    btn.setAttribute("aria-expanded", String(open));
+    btn.setAttribute("aria-label", open ? "目次を閉じる" : "目次を開く");
+    clearTimeout(bookEl._tocTimer);
+    if (open) {
+      bookEl.scrollTop = 0;
+      const head = bookEl.querySelector(".fb-head");
+      nav.style.top = `${head.offsetTop + head.offsetHeight}px`;
+      bookEl.classList.remove("toc-closing");
+      bookEl.classList.add("toc-open");
+      (nav.querySelector(".fb-sec.on") || nav.querySelector(".fb-sec"))?.focus({ preventScroll: true });
+      return;
+    }
+    if (!bookEl.classList.contains("toc-open")) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bookEl.classList.add("toc-closing");
+    bookEl._tocTimer = setTimeout(() => bookEl.classList.remove("toc-open", "toc-closing"), reduce ? 0 : 150);
+    btn.focus({ preventScroll: true });
+  }
   function wireBook() {
     bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };
+    bookEl.classList.remove("toc-open", "toc-closing");
+    // PC: ページの左の端の線を、選んでいるページの色にする（目次の --sec-color を写す）
+    const nav = bookEl.querySelector(".fb-sections");
+    if (nav) bookEl.style.setProperty("--page-color", getComputedStyle(nav).getPropertyValue("--sec-color").trim() || "var(--cover)");
+    const menu = bookEl.querySelector(".fb-menu");
+    if (menu) menu.onclick = (e) => { e.stopPropagation(); setToc(!bookEl.classList.contains("toc-open")); };
     bookEl.querySelectorAll(".fb-sec").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); changeBookSection(b.dataset.sec); }));
     bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookTab = b.dataset.tab; renderBook(); }));
   }
@@ -2528,7 +2582,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     key(e) {
       if (!bookEl.hidden) {
         const typing = document.activeElement?.tagName === "INPUT";
-        if (e.code === "Escape" && bookPage) { bookPage = null; renderBook(); e.preventDefault(); }
+        if (e.code === "Escape" && bookEl.classList.contains("toc-open")) { setToc(false); e.preventDefault(); }
+        else if (e.code === "Escape" && bookPage) { bookPage = null; renderBook(); e.preventDefault(); }
         else if (e.code === "Escape" || (e.code === "KeyK" && !typing)) { closeBook(); e.preventDefault(); }
         return true;
       }

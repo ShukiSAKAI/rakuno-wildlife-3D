@@ -69,16 +69,33 @@ export function createShiori(api) {
     const hello = h < 5 || h >= 19 ? "こんばんは。夜の散歩だね。" : h < 11 ? "おはよう。今日はどこを歩く？" : "こんにちは。今日はどこを歩く？";
     return [hello];
   }
+  // 目次の行の右に出す一言（聞く前に分かること）。報告できるものだけ強く出す
+  function preview(id) {
+    if (id === "request") {
+      if (!ready()) return ["練習のあとで"];
+      if (save.reqN >= REQUESTS.length) return ["全部かなえた"];
+      const mark = reqMark(), n = `${save.reqN + 1}/${REQUESTS.length}`;
+      return mark === "?" ? [`${n}・報告できる`, true] : mark === "!" ? [`${n}・新しいお願い`, true] : [`${n}・進めている`];
+    }
+    if (id === "today") return [api.todayPick?.()?.name || ""];
+    if (id === "next") return [api.nextStep?.() || ""];
+    if (id === "recall") return [save.recallDay === dayKey() ? "こたえた" : "今日の一問"];
+    if (id === "review") return [`野帳 ${api.bookCount?.() || 0}種類`];
+    if (id === "news") return [prev?.day ? `${api.newSince?.(prev.day) || 0}件` : ""];
+    if (id === "reward") { const n = rewardList().length; return [n ? `${n}こ` : ""]; }
+    return [""];
+  }
   function renderMenu() {
-    const recallDone = save.recallDay === dayKey();
-    const mark = reqMark();
-    const note = (id) => id === "recall" && recallDone ? "<small>こたえた</small>"
-      : id === "request" && mark === "?" ? "<small>報告できる</small>" : id === "request" && mark === "!" ? "<small>新しい</small>" : "";
-    const btn = ([id, ic, label]) => `<button type="button" data-role="${id}">${icon(ic)}<span>${label}</span>${note(id)}</button>`;
+    const row = ([id, ic, label]) => {
+      const [note, strong] = preview(id);
+      return `<button type="button" class="sh-row" data-role="${id}">${icon(ic)}<span class="sh-row-name">${label}</span>`
+        + `${note ? `<small class="sh-row-note${strong ? " strong" : ""}">${esc(note)}</small>` : ""}</button>`;
+    };
     paint(`${greeting().map(P).join("")}
-      <div class="sh-chips">${ROLES.filter((r) => MAIN.includes(r[0])).map(btn).join("")}</div>
-      <button type="button" class="sh-more-btn" aria-expanded="${moreOpen}">ほかにも聞く</button>
-      <div class="sh-more"${moreOpen ? "" : " hidden"}>${ROLES.filter((r) => !MAIN.includes(r[0])).map(btn).join("")}</div>`);
+      <div class="sh-rows">${ROLES.filter((r) => MAIN.includes(r[0])).map(row).join("")}
+        <button type="button" class="sh-row sh-more-btn" aria-expanded="${moreOpen}">${icon("more")}<span class="sh-row-name">ほかにも聞く</span></button>
+        <div class="sh-more"${moreOpen ? "" : " hidden"}>${ROLES.filter((r) => !MAIN.includes(r[0])).map(row).join("")}</div>
+      </div>`);
     wire();
   }
   async function renderRole(id) {

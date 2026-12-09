@@ -45,6 +45,7 @@ export function createStamps(api) {
   return {
     check, html,
     get all() { return allStamped(api.spots(), got); },
+    count: () => `${api.spots().filter((s) => got[s.id]).length}/${api.spots().length}`,
     // 開発者用: 全部押す・全部消す
     devFill(on) { got = on ? Object.fromEntries(api.spots().map((s) => [s.id, today()])) : {}; persist(); },
   };
