@@ -21,6 +21,13 @@
       "source": "CloudAI-X/threejs-skills",
       "sourceType": "github"
     },
+    "threejs-game-ui-designer": {
+      "commit": "04a71a7ceac0e144a7977f9e60df1cb7520bf5b4",
+      "computedHash": "23a738e4a17426f9010de7922b926403e3de3c85dbecd21068d6637e5c08548a",
+      "skillPath": "skills/threejs-game-ui-designer/SKILL.md",
+      "source": "majidmanzarpour/threejs-game-skills",
+      "sourceType": "github"
+    },
     "threejs-geometry": {
       "commit": "0e181866f095b5f06d005133876e926515390d95",
       "computedHash": "4762a54ba7a32357b80135b0c33cca56cccfb708c1e23d2f8aabd3bd8acc8a95",

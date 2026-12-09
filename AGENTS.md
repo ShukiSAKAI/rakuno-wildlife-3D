@@ -14,7 +14,7 @@ Claude Code では、下の場面になったら右のスキルを呼び出し�
 
 | 場面 | スキル（Claude Code） | 使えないとき |
 |---|---|---|
-| 画面の見た目を作る・直す | `frontend-design:frontend-design` | 下記のリポジトリ共通スキルを読む |
+| 画面の見た目を作る・直す | `frontend-design:frontend-design` と `threejs-game-ui-designer`（両方を毎回使う） | 下記のリポジトリ共通スキルと [.agents/skills/threejs-game-ui-designer/SKILL.md](.agents/skills/threejs-game-ui-designer/SKILL.md) を読む |
 | 3D の場面・光・材質・操作・重さを作る・直す | 内容に合う `threejs-*`（例：重いときは `threejs-performance`、3D の物を押す判定は `threejs-interaction`、光と影は `threejs-lighting`） | [.agents/skills/](.agents/skills/) の同じ名前の `SKILL.md` を読む |
 | 新しい機能に入る前 | `superpowers:brainstorming` | ねらい・だれが使うか・案を2〜3個書き、利用者に選んでもらってから作る |
 | 不具合を直す | `superpowers:systematic-debugging` | 再現する → 原因を1つずつ絞る → 原因を確かめてから直す。当てずっぽうで直さない |
@@ -24,6 +24,8 @@ Claude Code では、下の場面になったら右のスキルを呼び出し�
 | 中継サーバー（`server/`）を変えたとき | `security-review` | 受け取る知らせの形と大きさ（1024 バイトまで）を確かめ、変な値で壊れないかを見る |
 
 画面や操作を作る・直すときは、どのAIエージェントもリポジトリ共通の [frontend-design スキル](docs/skills/frontend-design/SKILL.md) を適用する。着手前に読み、設計から画面確認まで手順に従う。Claude Code では、利用できる場合にプラグインの同名スキルも呼び出す。
+
+あわせて、画面の作業では毎回 [threejs-game-ui-designer スキル](.agents/skills/threejs-game-ui-designer/SKILL.md) も使う。対象は、ゲームの上に重なる表示（HUD）、メニュー、野帳・掲示板などの重ね画面、設定、タッチ操作のボタン、文字の収まり、スマホの画面の端（安全領域）、3D の世界と画面の見た目のつながりである。小さな直しでも省かない。frontend-design と食い違うときは、このリポジトリの決まり（色を増やさない、アイコンは2つのサイトだけ、利用者が操作したときだけ動かす）を優先する。
 
 ## 学びの面を作るとき
 
