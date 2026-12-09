@@ -260,8 +260,11 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
 .sheet.closing { transform: translateY(20px); opacity: 0; transition: transform .15s ease-in, opacity .15s ease-in; }
 .sheet.dragging { transition: none; }
 .sheet[hidden] { display: none; }
-body:not(.touch) .sheet { top: 8vh; width: min(600px, calc(100vw - 32px));
-  box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .55); }
+/* PC: 画面の下に付けず、中身の高さだけの浮いた窓にする（ボタンが中身のすぐ下に来る）。まわりは暗くする。
+   #quest は下のほう（「#quest, #journal」の行）で影を上書きしているので、id を付けて強くする */
+body:not(.touch) .sheet, body:not(.touch) #quest.sheet { top: 8vh; bottom: auto; max-height: 84vh; width: min(600px, calc(100vw - 32px));
+  border-radius: 16px; padding-bottom: 16px;
+  box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .6); }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet.closing { transition: none; } }
 .sheet-grip { width: 40px; height: 4px; margin: 8px auto 6px; border-radius: 2px; background: var(--ink-soft); opacity: .45; cursor: grab; }
 #quest .sheet-grip { background: #c98a1c; }
