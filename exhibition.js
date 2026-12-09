@@ -6,6 +6,7 @@
 // 言葉は番号で送る。番号の数は server/src/index.js の EX と同じにすること。
 import { icon } from "./icons.js";
 import { speciesName } from "./i18n.js";
+import { loadLearn, learnHtml, LEARN_TABS } from "./learnboard.js";
 
 // ---- 言葉（このゲームはバーチャル。見ているのは、だれかが実際にキャンパスで撮った記録の写真） ----
 export const REACTIONS = [
@@ -153,8 +154,27 @@ export function createExhibition(ctx) {
   }
 
   // ---- 掲示板（拡大・縮小・移動できるキャンバス） ----
+  // 189・190・195: 掲示板の上のタブで、企画展と学びの掲示を切り替える
+  let boardTab = "exhibit";
+  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist">${[["exhibit", "photo", "みんなの企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
+    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="${boardTab === id ? "on" : ""}">${icon(ic)} ${label}</button>`).join("")}</nav>`;
+  function wireBoardTabs() {
+    panel.querySelectorAll("[data-board]").forEach((b) => (b.onclick = async (e) => {
+      e.stopPropagation();
+      boardTab = b.dataset.board;
+      if (boardTab !== "exhibit") await loadLearn();
+      render();
+    }));
+  }
+  function renderLearn() {
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+      ${boardTabsHtml()}<div class="lb-body">${learnHtml(boardTab, ctx.obs || [])}</div>`;
+    panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
+    wireBoardTabs();
+  }
   function render() {
     if (mode === "make") return renderMake();
+    if (boardTab !== "exhibit" && !place) return renderLearn();
     const list = data?.list || [];
     const used = new Set(list.map((e) => e.cell));
     const n = mine().length, max = maxPosters();
@@ -163,6 +183,7 @@ export function createExhibition(ctx) {
     const cells = place ? Array.from({ length: C * R }, (_, c) => c).filter((c) => !used.has(c))
       .map((c) => `<button type="button" class="ex-cell" data-cell="${c}" style="${at(c)}">${icon("plus")}<span>ここに貼る</span></button>`).join("") : "";
     panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} わたしの小さな企画展</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+      ${place ? "" : boardTabsHtml()}
       ${place ? `<div class="ex-placebar"><b>${place.kind === "new" ? "貼る場所を選んでください" : "動かす先を選んでください"}</b><span>点線のますを押します</span><button type="button" class="ex-cancel">やめる</button></div>`
         : `<div class="ex-bar">
         <button type="button" class="ex-make"${n >= max ? " disabled" : ""}>${icon("plus")} ポスターを作る <small>${n}/${max}</small></button>
@@ -248,6 +269,7 @@ export function createExhibition(ctx) {
   }
   function wire(list) {
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
+    wireBoardTabs();
     panel.querySelector(".ex-make")?.addEventListener("click", (e) => { e.stopPropagation(); startMake(null); });
     panel.querySelector(".ex-cancel")?.addEventListener("click", (e) => { e.stopPropagation(); if (place?.kind === "new") mode = "make"; place = null; render(); });
     const at = (s) => { const [i, k] = s.split(":").map(Number); return [list[i], k]; };
