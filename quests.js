@@ -1664,6 +1664,20 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); // 月曜まで戻る
     return d.toISOString().slice(0, 10);
   }
+  // 191: 今年はじめての記録。前の年にも記録がある種で、今年の最初の記録が30日以内のもの
+  function firstOfYear() {
+    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), y = today.slice(0, 4);
+    const since = new Date(Date.now() + 9 * 3600e3 - 30 * 864e5).toISOString().slice(0, 10);
+    const by = new Map();
+    for (const o of obs) {
+      if (!o.date || ui.recommendObservation?.(o) === false) continue;
+      const e = by.get(o.name) || { past: false, first: null };
+      if (o.date < `${y}-01-01`) e.past = true;
+      else if (!e.first || o.date < e.first.date) e.first = o;
+      by.set(o.name, e);
+    }
+    return [...by.values()].filter((e) => e.past && e.first && e.first.date >= since).map((e) => e.first).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 12);
+  }
   const weekNew = () => { const w = weekStart(); return obs.filter((o) => o.added && o.added >= w && ui.recommendObservation?.(o) !== false).sort((a, b) => (b.added > a.added ? 1 : b.added < a.added ? -1 : 0)); };
   // 観察ビンゴ（3×3マス）の区切り
   function renderBingo(foundAll) {
@@ -1783,7 +1797,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           ${o.photo ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, o.name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
           <b>${esc(speciesName(o, o.name))}</b><i class="sci">${esc(o.sci || "")}</i>
           <small>${esc([book[o.name] ? "野帳にあり" : "まだ見つけていない", o.added.slice(5).replace("-", "/") + " 登録", o.user ? `記録: ${o.user}` : ""].filter(Boolean).join("・"))}</small></button>`).join("");
-      body = `${seasonHtml}<p class="fb-help">今週（${m}月${d}日の月曜から）、大学で iNaturalist に新しく登録された記録です（毎朝5時に取り直します）。カードを押すと、その記録の詳しい内容と場所を開きます。</p>
+      const foy = firstOfYear();
+      const foyHtml = foy.length ? `<h4>${icon("clock")} 今年はじめての記録</h4><p class="fb-help">去年までも記録があり、今年になって最初に記録された生き物です（この30日）。季節がめぐってきた合図です。</p>
+        <ul class="go-list">${foy.map((o) => `<li class="go-item">${o.photo ? `<img ${photoAttrs(o.photo, "72px")} alt="" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}<div><b>${esc(spName(o.name))}</b><small>${esc(o.date.slice(5).replace("-", "/"))} に今年はじめて</small></div></li>`).join("")}</ul>` : "";
+      body = `${seasonHtml}${foyHtml}<p class="fb-help">今週（${m}月${d}日の月曜から）、大学で iNaturalist に新しく登録された記録です（毎朝5時に取り直します）。カードを押すと、その記録の詳しい内容と場所を開きます。</p>
         ${list.length ? `<div class="fb-grid">${cards}</div>` : `<p class="fb-empty">今週は、まだ新しい記録がありません。あなたが最初の記録者になれるかも？「記録してみよう」のタブを見てね。</p>`}`;
     } else {
       const projUrl = `https://www.inaturalist.org/projects/${PROJECT_ID}`;
@@ -2304,6 +2321,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     close() { close(); closeJournal(); closeBook(); },
     toggleJournal,
     toggleBook, openBookAt,
+    firstOfYear: () => firstOfYear().map((o) => spName(o.name)),
     activeCount: () => activeCount(),
     activeList: () => npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name })),
     // 野帳のバッジの段階（着替えで、着られる服を決めるのに使う）

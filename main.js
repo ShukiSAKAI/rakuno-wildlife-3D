@@ -3067,9 +3067,40 @@ fetch(withV("data/cautions.json")).then((r) => r.json()).then((d) => { cautions 
 function cautionOf(name) {
   return cautions.find((c) => (c.exact ? name === c.match : name?.includes(c.match)));
 }
+// 185: 同じ場所を何度も見る。場所ごとに、前に来た日とそこで見た生き物を覚えておく
+const PLACE_KEY = "placeLog";
+let placeLog = {};
+try { placeLog = JSON.parse(localStorage.getItem(PLACE_KEY)) || {}; } catch { placeLog = {}; }
+const todayStr = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+let lastPlace = "";
+function savePlaceLog() { try { localStorage.setItem(PLACE_KEY, JSON.stringify(placeLog)); } catch { /* 無視 */ } }
+function notePlaceSeen(o) {
+  const p = nearPlaceName();
+  if (p === t("キャンパス")) return;
+  const e = (placeLog[p] ||= { day: todayStr(), names: [] });
+  if (e.day !== todayStr()) { e.prev = { day: e.day, names: e.names }; e.day = todayStr(); e.names = []; }
+  const n = speciesName(o);
+  if (!e.names.includes(n)) e.names = [...e.names, n].slice(-8);
+  savePlaceLog();
+}
+function checkPlaceReturn() {
+  const p = nearPlaceName();
+  if (p === lastPlace) return;
+  lastPlace = p;
+  const e = placeLog[p];
+  if (!e || p === t("キャンパス")) return;
+  const today = todayStr();
+  const before = e.day !== today ? { day: e.day, names: e.names } : e.prev;
+  if (!before?.names?.length || e.told === today) return;
+  e.told = today; savePlaceLog();
+  const [, mm, dd] = before.day.split("-").map(Number);
+  showToast(t("前に{date}、{place}で見た生き物：{names}。今日は何がいるでしょう", { date: `${mm}/${dd}`, place: p, names: before.names.slice(0, 4).join("・") }), 5500);
+}
+setInterval(() => { if (startEl.classList.contains("hidden")) checkPlaceReturn(); }, 3000);
 function showDetail(o) {
   detailObservation = o;
   detailShown++;
+  notePlaceSeen(o);
   const cEl = document.getElementById("d-caution"), c = cautionOf(o.name);
   cEl.hidden = !c;
   if (c) cEl.innerHTML = `${icon("info")} <b>${t("注意")}</b> ${escapeHtml(c.text)}${c.status === "draft" ? `<small>${t("この文は仮のものです。あとで確かめて直します")}</small>` : ""}`;
