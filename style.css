@@ -2515,3 +2515,41 @@ body:not(.touch) #questlog #book-btn { display: none; }
 .tv-item .tv-block { margin: 0 8px 8px; }
 .tq-trivia { margin: 10px 0; padding: 14px 16px; border-left: 4px solid #5b7f3a; background: #f4f8ef; font-size: 16px; font-weight: 700; line-height: 1.6; }
 .tq-trivia small { display: block; margin-top: 6px; font-size: 11px; font-weight: 400; color: #6b766e; }
+
+/* ---------- v0.19.0: 見た目の動き（142・144・145・146・149・151・152） ---------- */
+/* 144 ボタンを押すと少し沈んで戻る */
+body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { transition: transform .08s ease-out; }
+body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transform: scale(.9); }
+#side-buttons button:active { transform: translateY(2px) scale(.95); }
+/* 145 野帳は左から本を開くように、設定（一時停止の画面）は下からせり上がる */
+/* 野帳が開く動きは quests.js の openBook（本の左端を背にして表紙がめくれて開く） */
+.fb-open-shade { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 5;
+  background: linear-gradient(to right, rgba(20, 35, 25, .55), rgba(20, 35, 25, .15) 45%, transparent 75%); }
+#start:not(.hidden) .card { animation: start-rise .3s cubic-bezier(.25, .8, .3, 1); }
+@keyframes start-rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* 149 バッジが回ってはまり、光が一度走る */
+.badge.pop .bd-emblem { position: relative; overflow: hidden; animation: bd-spin .9s cubic-bezier(.2, 1.4, .4, 1) both, bd-glow 1.6s ease-out .3s 2; }
+@keyframes bd-spin { 0% { transform: scale(.3) rotateY(0); opacity: 0; } 60% { transform: scale(1.15) rotateY(360deg); opacity: 1; } 100% { transform: scale(1) rotateY(360deg); } }
+.badge.pop .bd-emblem::after { content: ""; position: absolute; inset: -20%; background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, .85) 50%, transparent 60%);
+  transform: translateX(-120%); animation: bd-shine .7s ease-out .85s 1 forwards; pointer-events: none; }
+@keyframes bd-shine { to { transform: translateX(120%); } }
+/* 142 写真を撮った瞬間 */
+.ph-flash { position: fixed; inset: 0; z-index: 60; background: #fff; pointer-events: none; animation: ph-flash .45s ease-out forwards; }
+@keyframes ph-flash { from { opacity: .9; } to { opacity: 0; } }
+.ph-img.ph-snap { animation: ph-snap .5s cubic-bezier(.2, 1.2, .4, 1) both; }
+@keyframes ph-snap { from { transform: scale(1.12) rotate(-7deg); opacity: .4; } to { transform: rotate(-1.5deg); opacity: 1; } }
+/* 151 季節が変わる瞬間 */
+.season-sweep { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.season-sweep::before { content: ""; position: absolute; left: 0; right: 0; height: 60%; top: 100%;
+  background: linear-gradient(to top, transparent, var(--sw) 45%, var(--sw) 55%, transparent); animation: season-sweep 1.6s ease-in-out forwards; }
+@keyframes season-sweep { to { transform: translateY(-260%); } }
+/* 152 表紙に並ぶ見つけた生き物の印 */
+.fb-cover-marks { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; margin: 6px 12px 0; max-width: 320px; margin-inline: auto; }
+.fb-cover-marks .cm { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(255, 255, 255, .88); }
+.fb-cover-marks .cm .ic { width: 11px; height: 11px; }
+.fb-cover-marks .cm-Plantae { color: #3f9b4a; } .fb-cover-marks .cm-Aves { color: #2f7fd1; } .fb-cover-marks .cm-Insecta { color: #e2a21b; }
+.fb-cover-marks .cm-Fungi { color: #a0612e; } .fb-cover-marks .cm-Mammalia { color: #d9534f; } .fb-cover-marks .cm-other { color: #888888; }
+.fb-cover-marks small { font-size: 11px; opacity: .85; }
+@media (prefers-reduced-motion: reduce) {
+  #start:not(.hidden) .card, .badge.pop .bd-emblem, .badge.pop .bd-emblem::after, .ph-img.ph-snap { animation: none; }
+}

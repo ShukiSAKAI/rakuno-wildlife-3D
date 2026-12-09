@@ -1368,7 +1368,17 @@ function saveEnv() {
   try { localStorage.setItem("envSettings", JSON.stringify({ time: env.settings.time, seasonPref, cycleStart, weatherPref, records: recordPref })); } catch { /* 保存できなくても続ける */ }
 }
 // 季節が変わったときに作り直すもの
-function seasonChanged() { updateLand(); recordsChanged(); }
+const reduceMotionMq = matchMedia("(prefers-reduced-motion: reduce)");
+// 季節が変わる瞬間（151）: 新しい季節の色の帯が、画面の手前（下）から奥（上）へ流れる
+const SWEEP_COLOR = { spring: "rgba(240, 170, 190, .45)", summer: "rgba(90, 170, 80, .42)", autumn: "rgba(214, 120, 40, .45)", winter: "rgba(235, 242, 250, .6)" };
+function seasonSweep(s) {
+  if (reduceMotionMq.matches || !SWEEP_COLOR[s]) return;
+  const el = Object.assign(document.createElement("div"), { className: "season-sweep" });
+  el.style.setProperty("--sw", SWEEP_COLOR[s]);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1700);
+}
+function seasonChanged() { updateLand(); recordsChanged(); seasonSweep(landLook()); }
 // 出す記録が変わったら、目印とクエストを作り直す（季節を変えたとき・記録の設定を変えたとき・グループに入ったり抜けたりしたとき）
 let shownRecords = null;
 function recordsChanged(force = false) {

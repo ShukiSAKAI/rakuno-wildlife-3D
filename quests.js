@@ -1147,6 +1147,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const saved = JSON.parse(localStorage.getItem(coverKey));
     if (saved && Object.hasOwn(coverColors, saved.color)) cover = saved;
   } catch { /* 読み込めないときは標準の表紙を使う */ }
+  // 野帳が埋まっていく絵（152）: 見つけた種の数だけ、分類に合わせた小さな印を表紙に並べる（多いときは 60 個まで）
+  const MARK_ICON = { Plantae: "leaf", Aves: "star", Insecta: "flower", Fungi: "tree", Mammalia: "paw" };
+  function coverMarksHtml() {
+    const names = Object.keys(book).sort((a, b) => (book[a].t || 0) - (book[b].t || 0));
+    if (!names.length) return "";
+    const shown = names.slice(-60);
+    return `<div class="fb-cover-marks" aria-label="見つけた生き物 ${names.length}種類">${shown.map((n) => {
+      const g = recsByName.get(n)?.[0]?.iconic;
+      return `<span class="cm cm-${esc(MARK_ICON[g] ? g : "other")}">${icon(MARK_ICON[g] || "paw")}</span>`;
+    }).join("")}${names.length > shown.length ? `<small>+${names.length - shown.length}</small>` : ""}</div>`;
+  }
   function bookCoverHtml() {
     const favorite = cover.species || "";
     const favoriteRecord = (recsByName.get(favorite) || []).find((o) => o.photo === cover.photo) || sampleOf(favorite);
@@ -1161,6 +1172,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           <img ${photoAttrs(record.photo, "(max-width: 390px) 82vw, 310px")} style="--photo-anchor:${photoPosition(cover.x)}% ${photoPosition(cover.y)}%; --photo-zoom:${coverZoom() / 100}" alt="${esc(speciesName(record, record.name))}" />
         </button>
       </figure>` : ""}
+      ${coverMarksHtml()}
       <div class="fb-cover-actions">
         <details class="fb-cover-info"><summary aria-label="表紙の情報と操作">${icon("info")}</summary>
           <div class="fb-cover-info-panel">
@@ -1413,7 +1425,15 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     bookEl.scrollTop = 0;
     const focus = bookEl.querySelector(next === "cover" ? ".fb-cover-info summary" : `.fb-sec[data-sec="${next}"]`);
     focus?.focus({ preventScroll: true });
-    if (!turning || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!turning) {
+      // ほかのタブへ: 紙を1枚めくるように、新しいページが右から寄ってくる（146）
+      bookEl.querySelector(".fb-page")?.animate([
+        { transform: "perspective(900px) rotateY(-18deg) translateX(14px)", transformOrigin: "left center", opacity: 0.35 },
+        { transform: "perspective(900px) rotateY(0deg)", transformOrigin: "left center", opacity: 1 },
+      ], { duration: 260, easing: "cubic-bezier(.3,.7,.3,1)" });
+      return;
+    }
     const page = bookEl.querySelector(".fb-page");
     const options = { duration: 540, easing: "cubic-bezier(.5,.05,.22,1)" };
     const flat = { transform: "perspective(850px) rotateY(0deg)", opacity: 1 };
@@ -1961,6 +1981,27 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     renderBook();
     bookEl.hidden = false;
     ui.openPanel();
+    playBookOpen();
+  }
+  // 野帳が開く動き（145）: 本の左端を背にして、表紙がめくれて開く。
+  // 開き終わりで少しだけ行き過ぎてから戻り（なめらかに減速）、背の側の影が引いていく。
+  function playBookOpen() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    bookEl.getAnimations().forEach((a) => a.cancel());
+    const base = getComputedStyle(bookEl).transform; // 画面の中央に置くための位置（端末ごとに違う）
+    const half = bookEl.offsetWidth / 2; // 左端を軸にして回す（中心から左端へずらして回し、戻す）
+    const at = (t) => `${base === "none" ? "" : base} translateX(${-half}px) ${t} translateX(${half}px)`;
+    bookEl.animate([
+      { transform: at("perspective(1400px) rotateY(-80deg) scale(.94)"), opacity: 0, offset: 0 },
+      { transform: at("perspective(1400px) rotateY(-80deg) scale(.94)"), opacity: 1, offset: 0.06, easing: "cubic-bezier(.35,.1,.25,1)" },
+      { transform: at("perspective(1400px) rotateY(6deg) scale(1)"), opacity: 1, offset: 0.7, easing: "ease-in-out" },
+      { transform: at("perspective(1400px) rotateY(-1.5deg) scale(1)"), opacity: 1, offset: 0.86, easing: "ease-out" },
+      { transform: at("perspective(1400px) rotateY(0deg) scale(1)"), opacity: 1, offset: 1 },
+    ], { duration: 600, easing: "linear" });
+    const shade = Object.assign(document.createElement("div"), { className: "fb-open-shade" });
+    bookEl.append(shade);
+    shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: "ease-out", fill: "forwards" })
+      .finished.then(() => shade.remove(), () => shade.remove());
   }
   function closeBook() {
     if (bookEl.hidden) return;
