@@ -53,7 +53,7 @@ export const REQUESTS = [
   { id: "friend3", friend: 3,
     check: (ctx, st) => (ctx.friendOf(st.target)?.tier || 0) >= 3, thanks: "親友になれたなんて、すごいね。" },
   { id: "stamps", text: "スタンプ帳のスタンプを、全部集めてみて。",
-    soon: true, check: (ctx) => !!ctx.stampsAll,
+    check: (ctx) => !!ctx.stampsAll,
     reward: { item: "match", title: "シオリさんの助手" }, thanks: "全部集めたんだね。わたしとおそろいの小物、使ってね。今日から、わたしの助手だよ。" },
 ];
 
@@ -112,7 +112,7 @@ const STORY_NAME = { pond: "成池の看板の話", central: "中央館の看板
 export function rewardLines(w = {}) {
   const l = [];
   if (w.title) l.push(`称号「${w.title}」（野帳の表紙に付く）`);
-  if (w.stamps) l.push("スタンプ帳（準備中。できたら野帳に増えるよ）");
+  if (w.stamps) l.push("スタンプ帳（野帳に「スタンプ」のページが増える）");
   if (w.posters) l.push(`掲示板に貼れるポスターが ${w.posters}枚に`);
   if (w.item) l.push(ITEM_NAME[w.item] + (w.item === "match" ? "（準備中）" : ""));
   if (w.story) l.push(`${STORY_NAME[w.story]}（準備中）`);

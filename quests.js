@@ -1505,7 +1505,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   const SECTIONS = [["cover", "book", "表紙"], ["zukan", "book", "図鑑"], ["bingo", "star", "ビンゴ"], ["new", "clock", "新着"], ["go", "target", "見に行く"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"], ["group", "online", "グループ"]];
   // 210: 開発者モードで、タブを減らした野帳を試す（ビンゴはランクのタブの中から開く）
   let fewTabs = (() => { try { return localStorage.getItem("fewTabs") === "1"; } catch { return false; } })();
-  const shownSections = () => (fewTabs ? SECTIONS.filter(([id]) => id !== "bingo") : SECTIONS);
+  // スタンプ帳（シオリさんのお願いのお礼）は、もらった人だけ「ランク」の後ろに出す
+  const STAMP_SEC = ["stamp", "here", "スタンプ"];
+  const shownSections = () => {
+    const l = fewTabs ? SECTIONS.filter(([id]) => id !== "bingo") : [...SECTIONS];
+    if (ui.stampsOwned?.()) l.splice(l.findIndex(([id]) => id === "rank") + 1, 0, STAMP_SEC);
+    return l;
+  };
   function sectionTabsHtml() {
     return `<nav class="fb-sections" role="tablist">${shownSections().map(([id, ic, name]) =>
       `<button type="button" role="tab" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${icon(ic)} ${name}${id === "new" ? ` <small>${weekNew().length}</small>` : id === "go" && goList.length ? ` <small>${goList.length}</small>` : ""}</button>`).join("")}</nav>`;
@@ -1640,6 +1646,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return;
     }
     if (bookSec === "group") return renderGroupBook();
+    if (bookSec === "stamp") {
+      bookEl.innerHTML = `${bookHead(Object.keys(book).length)}<div class="fb-page fb-page-stamp">${ui.stampsHtml?.() || ""}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+      wireBook();
+      return;
+    }
     const groupCounts = tally(), lv = badgeLevels(), rank = rankOf(lv);
     const foundAll = Object.keys(book).length, totalAll = groupOfName.size;
     const pct = (a, b) => (b ? Math.floor((a / b) * 100) : 0);

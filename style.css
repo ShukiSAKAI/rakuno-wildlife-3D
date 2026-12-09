@@ -1805,6 +1805,11 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 @media (max-width: 520px) {
   /* 8つのタブを2段に収める（3列だと3段になり、ページの上がかさばる） */
   #fieldbook .fb-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* スタンプのタブが増えて9つのときは、1段に5つ並べて2段に収める */
+  /* 幅は文字の長さに合わせて配る（同じ幅にすると「見に行く」がはみ出す） */
+  #fieldbook .fb-sections:has(.fb-sec-stamp) { display: flex; flex-wrap: wrap; }
+  #fieldbook .fb-sections:has(.fb-sec-stamp) .fb-sec { flex: 1 1 auto; font-size: 12px; padding-left: 6px; padding-right: 6px; gap: 2px; letter-spacing: 0; }
+  #fieldbook .fb-sections:has(.fb-sec-stamp) .fb-sec small { padding: 0 4px; font-size: 10px; }
 }
 
 /* 全体図の看板・掲示板の凡例 */
@@ -2763,3 +2768,17 @@ body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1
 .dev-report .dev-badges { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
 .dev-report .dev-badges th, .dev-report .dev-badges td { border-top: 1px solid rgba(35, 57, 42, .15); padding: 4px 6px; text-align: left; vertical-align: top; }
 .dev-report .dev-badges th small { display: block; font-weight: 400; }
+
+/* スタンプ帳（野帳の「スタンプ」のページ）。押したものは朱肉のように濃く、まだのものは点線の丸 */
+.st-page { padding: 4px 2px; }
+.st-lead { margin: 6px 0 10px; font-size: 14px; line-height: 1.6; color: var(--ink); }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.st-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; text-align: center; background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
+.st-cell b { font-size: 13px; line-height: 1.35; color: var(--ink-soft); overflow-wrap: anywhere; }
+.st-cell small { font-size: 12px; color: var(--ink-soft); }
+.st-mark { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px dashed var(--rule); color: var(--rule); }
+.st-mark svg { width: 26px; height: 26px; }
+.st-cell.on b { color: var(--ink); }
+.st-cell.on .st-mark { border: 3px double var(--hay-ink); color: var(--hay-ink); background: var(--hay-pale); transform: rotate(-8deg); }
+.fb-sections .fb-sec-stamp { --c: var(--hay-ink); }
+#fieldbook:has(.fb-sec-stamp.on) .fb-sections { --sec-color: var(--hay-ink); }

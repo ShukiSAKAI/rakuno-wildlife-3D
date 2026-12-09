@@ -24,6 +24,7 @@ import { createRace } from "./race.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createShiori } from "./shiori.js";
+import { createStamps } from "./stamps.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
 import { createExhibition } from "./exhibition.js";
 import { createDrone } from "./drone.js";
@@ -1889,7 +1890,8 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } }, bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+  ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
+    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
@@ -2667,10 +2669,36 @@ const shiori = createShiori({
   veteran: () => { try { return localStorage.getItem("tutorialDone") === "1" || quests.bookCount() > 0; } catch { return false; } },
   tutorialDone: () => { try { return localStorage.getItem("tutorialDone") === "1"; } catch { return true; } },
   reqCtx: () => ({
-    bookCount: quests.bookCount(), doneTotal: quests.doneTotal(), badges: quests.badgeLevels(), posters: shioriPosters,
+    bookCount: quests.bookCount(), doneTotal: quests.doneTotal(), stampsAll: stamps.all, badges: quests.badgeLevels(), posters: shioriPosters,
     friends: quests.friends(), friendNeed: quests.friendNeed, friendOf: quests.friendOf, nearestNpc: quests.nearestNpc,
   }),
   onReward: () => refreshShioriPosters(),
+});
+// スタンプ帳: 名前の付いた場所に行くと押される（お願い1のお礼。持っている人だけ）
+const stampSpots = (() => {
+  let list = null;
+  return () => {
+    if (list) return list;
+    const bld = (name) => buildingFootprints.find((f) => f.name === name && f.campus);
+    const at = (name, ic, f, r) => (f ? { id: name, name, icon: ic, pts: [[f.cx, f.cz]], r } : null);
+    const pond = campusSpots.list().find((s) => s.id === "sign-pond");
+    list = [
+      { id: "白樺並木", name: "白樺並木", icon: "tree", pts: [[HOME.x, HOME.z]], r: 18 },
+      at("中央館", "here", bld("中央館"), 30),
+      pond ? { id: "成池", name: "成池", icon: "rain", pts: [[pond.x, pond.z]], r: 30 } : null,
+      at("黒澤記念講堂", "here", bld("黒澤記念講堂"), 28),
+      at("希望の塔", "here", bld("希望の塔"), 20),
+      at("インテリジェント牛舎", "paw", bld("インテリジェント牛舎"), 32),
+      walkCourses.forest ? { id: "森の散策路", name: "森の散策路", icon: "leaf", pts: walkCourses.forest.path.map((p) => [p.x, p.z]), r: 15 } : null,
+      { id: "南西の圃場", name: "南西の圃場", icon: "flower", pts: [toXZ(141.5062, 43.0684)], r: 60 },
+    ].filter(Boolean);
+    return list;
+  };
+})();
+const stamps = createStamps({
+  owned: () => { try { return shiori.rewards().stamps; } catch { return false; } },
+  spots: stampSpots,
+  showToast: (...a) => showToast(...a),
 });
 // お願い「ポスターを1枚貼る」の判定に使う、自分が貼っている枚数（掲示板を閉じたときと、話しかけたときに数え直す）
 let shioriPosters = 0;
@@ -4135,7 +4163,7 @@ function tick() {
   placeGuideArrow();
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
-    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); lastHud = now;
+    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); stamps.check(player.x, player.z); lastHud = now;
     // 季節の早回し: 早回しの日付が変わったら、次の季節へ
     if (seasonPref === "cycle" && cycleSeason() !== env.settings.season) {
       env.apply({ season: cycleSeason() });
@@ -4249,7 +4277,7 @@ function updateRenderPerformance() {
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
-    shioriPlaces, shiori, allObs, player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+    shioriPlaces, shiori, stamps, allObs, player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
@@ -4399,6 +4427,7 @@ if (DEV) {
   // 条件を満たさないと見られないもの・まれに出るものを、ここからいつでも見られるようにする
   box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>
     <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
+    <label>開発者用：スタンプ帳（開発者モードでは、もらう前でも野帳にページが出る）</label><div class="dev-row"><button type="button" data-stamps="1">全部押す</button><button type="button" data-stamps="0">全部消す</button></div>
     <label for="dev-npc">開発者用：NPC と親しくなったときの窓を見る</label><div><select id="dev-npc">${quests.devNpcs().map(([id, n]) => `<option value="${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</select>
       <select id="dev-tier">${quests.devFriendTiers.map(([k, n]) => `<option value="${k}">${escapeHtml(n)}</option>`).join("")}</select><button type="button" id="dev-friend-go">見る</button></div>
     <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
@@ -4459,6 +4488,11 @@ if (DEV) {
       if (b) { warpToPoint(b.f.cx, b.f.maxZ + 4, 2, b.label); playBtn.click(); }
     }
   };
+  box.querySelectorAll("[data-stamps]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    stamps.devFill(b.dataset.stamps === "1");
+    showToast(b.dataset.stamps === "1" ? "スタンプを全部押しました" : "スタンプを全部消しました", 2000);
+  }));
   box.querySelector("#dev-warp-shiori").onclick = (e) => {
     e.stopPropagation();
     if (playBtn.disabled) return;

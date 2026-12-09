@@ -171,7 +171,6 @@ export function createShiori(api) {
     const def = REQUESTS[r.i], ok = reqDone();
     return `<p class="sh-count">${r.i + 1} / ${REQUESTS.length}</p>`
       + P(esc(requestText(r.i, r.st)))
-      + (def.soon ? P("（スタンプ帳はまだ準備中なので、このお願いは、できたら数えはじめるね）") : "")
       + (ok ? `${P("もうかなえてくれたみたいだね。")}<div class="sh-links"><button type="button" class="sh-report">${icon("check")} 報告する</button></div>`
         : P("かなえたら、またここに来て報告してね。"));
   }
