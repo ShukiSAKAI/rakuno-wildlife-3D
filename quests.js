@@ -1886,14 +1886,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     playDays = playDays.slice(-800);
     try { localStorage.setItem("playDays", JSON.stringify(playDays)); } catch { /* 保存できなくても続ける */ }
   }
-  let calShift = 0; // 0 は今月、-1 は先月
   function streakDays() {
     const set = new Set(playDays), d = new Date();
     let n = 0;
     while (set.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
     return n;
   }
-  function calendarHtml() {
+  function calendarHtml(calShift = 0) { // 0 は今月、-1 は先月（シオリさんの「散歩のふりかえり」で見せる）
     const perDay = {};
     for (const b of Object.values(book)) if (b?.t && !b.shown) { const k = dayKey(new Date(b.t)); perDay[k] = (perDay[k] || 0) + 1; }
     const played = new Set(playDays);
@@ -1919,7 +1918,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-rank">
       <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(rank.name)}</b><small>バッジ ${rank.sum} / ${rank.max} 段階</small></div>
-      ${calendarHtml()}
+      <p class="fb-help">遊んだ日のカレンダーは、白樺並木の前のシオリさんの「散歩のふりかえり」で見られます。</p>
       ${fewTabs ? `<p><button type="button" class="fb-open-bingo">${icon("star")} ビンゴを開く</button></p>` : ""}
       <div class="fb-summary-row">
         <button type="button" class="fb-summary-btn">${icon("photo")} 散歩のまとめカードを作る</button>
@@ -1935,8 +1934,6 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
     bookEl.querySelector(".fb-open-bingo")?.addEventListener("click", (e) => { e.stopPropagation(); bookSec = "bingo"; renderBook(); });
-    bookEl.querySelector(".cal-prev")?.addEventListener("click", (e) => { e.stopPropagation(); calShift--; renderBook(); });
-    bookEl.querySelector(".cal-next")?.addEventListener("click", (e) => { e.stopPropagation(); calShift = Math.min(0, calShift + 1); renderBook(); });
     bookEl.querySelector(".fb-summary-btn")?.addEventListener("click", (e) => {
       e.stopPropagation();
       ui.makeSummaryCard?.();
@@ -2428,6 +2425,31 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 名札の「まだ野帳にない」印と、野帳ボタンの数字に使う
     inBook: (name) => Boolean(book[name]),
     bookCount: () => speciesCount(),
+    // ---- シオリさんの役割に使う ----
+    calendarHtml: (shift) => calendarHtml(shift),
+    // 野帳に自分で書いた種（もらった写真は除く）。思い出す一問に使う
+    seenNames: () => Object.entries(book).filter(([, b]) => b && !b.shown).map(([k]) => k),
+    // 今日のおすすめ: 季節のお題があればそれ、なければ今の季節に記録の多い、まだ野帳にない種
+    todayPick() {
+      const ev = npcs.find((n) => n.eventSp && !book[n.eventSp] && unlocked(n));
+      if (ev) return { name: ev.eventSp, rec: all.get(ev.eventSp)?.[0] || null, event: true };
+      const best = [...all.entries()].filter(([k]) => !book[k] && JP.test(k) && !NOT_SPECIES.test(k))
+        .sort((a, b) => b[1].length - a[1].length || nameHash(a[0]) - nameHash(b[0]))[0];
+      return best ? { name: best[0], rec: best[1][0], event: false } : null;
+    },
+    // 次に何をすればいい？: 今の進み具合から、次の一歩を1つだけ
+    nextStep() {
+      const ready = npcs.filter((n) => unlocked(n) && !n.def.game);
+      const found = ready.find((n) => state(n) === "found");
+      if (found) return `見つけた生き物を、${callName(found)}に報告しに行こう。地図の緑の輪が目印だよ。`;
+      if (activeCount() === 0) {
+        const n = ready.find((x) => state(x) === "none");
+        if (n) return `頭に「！」が出ている人に話しかけて、クエストを受けてみよう。近くだと、${callName(n)}が「${n.where}」のそばにいるよ。`;
+      }
+      if (activeCount() > 0) return "受けているクエストの生き物を探そう。左上の「クエスト」に、記録された場所と時期のヒントがあるよ。";
+      if (speciesCount() < 10) return "まわりの名札を見て、野帳に10種類書きこんでみよう。";
+      return "野帳の「ランク」で、もう少しで上がりそうなバッジを探してみよう。";
+    },
     // 早探しで自分が見つけた種を、個人の野帳に書く
     recordRace(name) {
       if (!name || book[name]) return;

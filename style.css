@@ -1526,8 +1526,30 @@ body.tour-mode #t-tour { display: none !important; }
 #shiori .sh-buttons button { padding: 8px 14px; border-radius: 6px; font-size: 14px; cursor: pointer; }
 #shiori .sh-tutorial { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
 #shiori .sh-bye { background: var(--pasture); color: #fff; border: 0; font-weight: 700; }
+#shiori .sh-title { font-size: 15px; color: var(--cover); margin: 10px 0 4px; }
+#shiori .sh-line b { color: var(--cover); }
+#shiori .sh-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+#shiori .sh-menu button { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 10px; text-align: left;
+  border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover); font-size: 13px; cursor: pointer; }
+#shiori .sh-menu button:hover { background: var(--pasture-pale); }
+#shiori .sh-menu button span { min-width: 0; }
+#shiori .sh-menu button small { margin-left: auto; font-size: 11px; color: var(--ink-soft); white-space: nowrap; }
+#shiori .sh-menu .ic { width: 15px; height: 15px; color: var(--pasture); }
+#shiori .sh-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#shiori .sh-links button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 0; border-radius: 6px;
+  background: var(--pasture); color: #fff; font-size: 13px; cursor: pointer; }
+#shiori .sh-links .ic { width: 13px; height: 13px; }
+#shiori .sh-help { margin: 6px 0; font-size: 13px; line-height: 1.55; }
+#shiori .sh-help dt { font-weight: 700; color: var(--cover); margin-top: 8px; }
+#shiori .sh-help dd { margin: 2px 0 0; }
+#shiori .sh-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#shiori .sh-choices button { padding: 10px 12px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
+  font-size: 14px; text-align: left; cursor: pointer; }
+#shiori .sh-choices button:hover { background: var(--pasture-pale); }
+#shiori .sh-back { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+@media (max-width: 360px) { #shiori .sh-menu { grid-template-columns: 1fr; } }
 body.touch #shiori .sh-close { min-width: 44px; min-height: 44px; }
-body.touch #shiori .sh-buttons button { min-height: 44px; }
+body.touch #shiori .sh-buttons button, body.touch #shiori .sh-menu button, body.touch #shiori .sh-links button, body.touch #shiori .sh-choices button { min-height: 44px; }
 #tour-quiz .tq-head { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--cover); }
 #tour-quiz .tq-head .ic { width: 18px; height: 18px; }
 #tour-quiz .tq-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }

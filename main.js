@@ -2630,10 +2630,38 @@ const quiz = createQuiz({
   panelClosed: () => panelClosed(),
 });
 // ---- 案内役のシオリさん（白樺並木の前。話しかけると窓が開く） ----
+// 思い出す一問: 日付で決めた、自分が見た生き物1つ。答えは記録された場所、ほかの2つは別の種の場所
+// 場所の名前。「キャンパスの外れ」のような、どこか分からない名前は使わない
+const OUTSKIRT = "キャンパスの外れ";
+const shioriPlace = (name) => { for (const o of allObs) if (o.name === name) { const p = whereIs(o.x, o.z).near; if (p && p !== OUTSKIRT) return p; } return ""; };
+function shioriRecall() {
+  const names = quests.seenNames().filter((n) => shioriPlace(n));
+  if (!names.length) return null;
+  const d = new Date(), seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+  const name = names[seed % names.length], answer = shioriPlace(name);
+  const others = [...new Set(allObs.map((o) => whereIs(o.x, o.z).near))].filter((p) => p && p !== answer && p !== OUTSKIRT);
+  if (others.length < 2) return null;
+  const pick = (k) => others[(seed * 7 + k * 13) % others.length];
+  const wrong = [pick(1)]; for (let k = 2; wrong.length < 2; k++) if (pick(k) !== wrong[0]) wrong.push(pick(k));
+  const all3 = [answer, ...wrong], r = seed % 3;
+  const choices = [...all3.slice(r), ...all3.slice(0, r)]; // 正解の位置を日によって変える
+  return { name, answer, choices };
+}
 const shiori = createShiori({
+  touch: TOUCH,
+  hour: () => env.hour,
   startTutorial: (full) => tutorial.start(full),
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
+  openBook: (sec) => quests.openBookAt(sec),
+  openBoard: () => exhibition.open(),
+  todayPick: () => { const p = quests.todayPick(); return p ? { ...p, where: shioriPlace(p.name) } : null; },
+  newSince: (day) => allObs.filter((o) => o.added && o.added > day).length,
+  boardLatest: () => exhibition.latest(),
+  nextStep: () => quests.nextStep(),
+  bookCount: () => quests.bookCount(),
+  calendarHtml: (shift) => quests.calendarHtml(shift),
+  recall: shioriRecall,
 });
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");

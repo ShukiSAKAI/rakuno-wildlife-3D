@@ -504,5 +504,11 @@ export function createExhibition(ctx) {
     if (total > seen) ctx.showToast(`あなたの企画展に、新しく反応が${total - seen}つ届きました（酪農学園本館の白樺並木側の掲示板）`, 4500);
     ls.set(SEEN, String(total));
   }
-  return { open, close, checkNews, get isOpen() { return !panel.hidden; } };
+  // シオリさんの「掲示板の話題」: いちばん新しく貼られたポスター（隠れているものは除く）
+  async function latest() {
+    await load();
+    const e = (data?.list || []).filter((x) => !x.held).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    return e ? { title: titleText(e.title), name: e.name || "ゲスト", at: e.at || 0, offline } : null;
+  }
+  return { open, close, checkNews, latest, get isOpen() { return !panel.hidden; } };
 }
