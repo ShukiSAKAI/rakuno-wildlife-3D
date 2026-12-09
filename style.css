@@ -379,7 +379,7 @@ body.touch.pick-open #picker { display: flex; }
 #t-more-menu button { width: 52px; height: 52px; border: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.95);
   color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
 #t-more-menu button.on { background: #3c7a4d; color: #fff; }
-#t-more-menu small { font-size: 10px; color: #1d2a22; }
+#t-more-menu small { font-size: 12px; line-height: 1.2; white-space: nowrap; color: #1d2a22; }
 /* 下の出典: ふだんは短い1行。押すと全文 */
 body.touch #credits { padding-bottom: calc(4px + env(safe-area-inset-bottom)); cursor: pointer; }
 /* 全画面ボタンと、ホーム画面に追加する案内（スタート画面） */
@@ -1742,7 +1742,8 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 #fieldbook .fb-group-self { background: var(--pasture-pale); color: var(--cover); }
 #fieldbook .fb-group-peer { background: var(--cover); color: #fff; }
 @media (max-width: 520px) {
-  #fieldbook .fb-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 8つのタブを2段に収める（3列だと3段になり、ページの上がかさばる） */
+  #fieldbook .fb-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* 全体図の看板・掲示板の凡例 */
