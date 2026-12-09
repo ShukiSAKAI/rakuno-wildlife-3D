@@ -18,42 +18,42 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612091906" />
+  <link rel="stylesheet" href="style.css?v=202612091909" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612091906",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612091906",
-      "./sounds.js": "./sounds.js?v=202612091906",
-      "./bgm.js": "./bgm.js?v=202612091906",
-      "./environment.js": "./environment.js?v=202612091906",
-      "./look.js": "./look.js?v=202612091906",
-      "./vegetation.js": "./vegetation.js?v=202612091906",
-      "./device.js": "./device.js?v=202612091906",
-      "./net.js": "./net.js?v=202612091906",
-      "./chat.js": "./chat.js?v=202612091906",
-      "./quests.js": "./quests.js?v=202612091906",
-      "./icons.js": "./icons.js?v=202612091906",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612091906",
-      "./markers.js": "./markers.js?v=202612091906",
-      "./minimap.js": "./minimap.js?v=202612091906",
-      "./social.js": "./social.js?v=202612091906",
-      "./keyhelp.js": "./keyhelp.js?v=202612091906",
-      "./quickwheel.js": "./quickwheel.js?v=202612091906",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612091906",
-      "./devmode.js": "./devmode.js?v=202612091906",
-      "./tutorial.js": "./tutorial.js?v=202612091906",
-      "./gestures.js": "./gestures.js?v=202612091906",
-      "./wildlife.js": "./wildlife.js?v=202612091906",
-      "./race.js": "./race.js?v=202612091906",
-      "./photo.js": "./photo.js?v=202612091906",
-      "./quiz.js": "./quiz.js?v=202612091906",
-      "./campus-spots.js": "./campus-spots.js?v=202612091906",
-      "./exhibition.js": "./exhibition.js?v=202612091906",
-      "./drone.js": "./drone.js?v=202612091906",
-      "./i18n.js": "./i18n.js?v=202612091906",
-      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612091906"
+      "./models.js": "./models.js?v=202612091909",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612091909",
+      "./sounds.js": "./sounds.js?v=202612091909",
+      "./bgm.js": "./bgm.js?v=202612091909",
+      "./environment.js": "./environment.js?v=202612091909",
+      "./look.js": "./look.js?v=202612091909",
+      "./vegetation.js": "./vegetation.js?v=202612091909",
+      "./device.js": "./device.js?v=202612091909",
+      "./net.js": "./net.js?v=202612091909",
+      "./chat.js": "./chat.js?v=202612091909",
+      "./quests.js": "./quests.js?v=202612091909",
+      "./icons.js": "./icons.js?v=202612091909",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612091909",
+      "./markers.js": "./markers.js?v=202612091909",
+      "./minimap.js": "./minimap.js?v=202612091909",
+      "./social.js": "./social.js?v=202612091909",
+      "./keyhelp.js": "./keyhelp.js?v=202612091909",
+      "./quickwheel.js": "./quickwheel.js?v=202612091909",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612091909",
+      "./devmode.js": "./devmode.js?v=202612091909",
+      "./tutorial.js": "./tutorial.js?v=202612091909",
+      "./gestures.js": "./gestures.js?v=202612091909",
+      "./wildlife.js": "./wildlife.js?v=202612091909",
+      "./race.js": "./race.js?v=202612091909",
+      "./photo.js": "./photo.js?v=202612091909",
+      "./quiz.js": "./quiz.js?v=202612091909",
+      "./campus-spots.js": "./campus-spots.js?v=202612091909",
+      "./exhibition.js": "./exhibition.js?v=202612091909",
+      "./drone.js": "./drone.js?v=202612091909",
+      "./i18n.js": "./i18n.js?v=202612091909",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612091909"
     } }
   </script>
 </head>
@@ -404,16 +404,16 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612091906").catch((error) => {
+    import("./main.js?v=202612091909").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612091906"></script>
+  <script type="module" src="mobile-ui.js?v=202612091909"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612091906"></script>
+  <script type="module" src="licenses.js?v=202612091909"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->
-  <script type="module" src="changelog.js?v=202612091906"></script>
+  <script type="module" src="changelog.js?v=202612091909"></script>
 </body>
 </html>

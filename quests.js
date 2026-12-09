@@ -1833,7 +1833,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         ${list.length ? `<div class="fb-grid">${cards}</div>` : `<p class="fb-empty">今週は、まだ新しい記録がありません。あなたが最初の記録者になれるかも？「記録してみよう」のタブを見てね。</p>`}`;
     } else {
       const projUrl = `https://www.inaturalist.org/projects/${PROJECT_ID}`;
-      body = `${findGuideHtml()}${projectStatsHtml()}<div class="fb-join">
+      // 188: 慣れた人向けに、名前の決まっていない記録の名前を考える（同定する）入口
+      const needId = obs.filter((o) => o.grade === "needs_id").length;
+      const identifyHtml = `<div class="fb-identify"><b>${icon("search")} 名前を考えるのを手伝う</b>
+        <p>この大学の記録のうち、${needId}件は、まだ名前が決まっていません（iNaturalist で「要同定」）。ほかの人の記録に名前を付けて確かめる（同定する）と、記録が研究に使える「研究用」になります。慣れてきたら、手伝ってみませんか。</p>
+        <a href="https://www.inaturalist.org/observations/identify?project_id=${PROJECT_ID}&quality_grade=needs_id" target="_blank" rel="noopener">${icon("link")} iNaturalist で、この大学の名前の決まっていない記録を見る</a></div>`;
+      body = `${findGuideHtml()}${projectStatsHtml()}${identifyHtml}<div class="fb-join">
         <p>このゲームの生き物の記録は、本物の観察記録です。キャンパスで見つけた生き物を、あなたも記録してみませんか？記録すると、次の日の朝にはこのゲームの中にも現れます。</p>
         <ol>
           <li>スマホのアプリ「iNaturalist」をインストールするか、ウェブサイトを開いて、アカウントを作ります。</li>

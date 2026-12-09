@@ -988,10 +988,18 @@ const bgmChoice = document.getElementById("bgm-choice");
   }
   apply();
   const gfxRow = document.getElementById("pref-gfx"), gfxNote = document.getElementById("pref-gfx-note");
+  // 178: いまの動きの重さの目安。1こまにかかる時間から、なめらか・ふつう・重い に分ける
+  const perfLabel = () => {
+    let f = null;
+    try { f = renderPerformance.frameMs; } catch { /* 起動の途中はまだない */ }
+    if (!f) return "";
+    return `　いまの動き：${f <= 20 ? "なめらか" : f <= 33 ? "ふつう" : "重い"}（1こま ${Math.round(f)} ミリ秒）`;
+  };
   const syncGfx = () => {
     for (const c of gfxRow.children) c.classList.toggle("on", c.dataset.v === uiPrefs.gfx);
-    gfxNote.textContent = uiPrefs.gfx === "auto" ? `重いときは、影や草を自動で減らします（いまは「${GFX_NAMES[gfxLevel]}」）` : "低いほど軽くなります（中：光のにじみなし、低：影と足もとの草もなし）";
+    gfxNote.textContent = (uiPrefs.gfx === "auto" ? `重いときは、影や草を自動で減らします（いまは「${GFX_NAMES[gfxLevel]}」）` : "低いほど軽くなります（中：光のにじみなし、低：影と足もとの草もなし）") + perfLabel();
   };
+  setInterval(() => { if (gfxNote.offsetParent) syncGfx(); }, 2000);
   for (const [label, v] of [["自動", "auto"], ["高", "high"], ["中", "mid"], ["低", "low"]]) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = label; b.dataset.v = v;

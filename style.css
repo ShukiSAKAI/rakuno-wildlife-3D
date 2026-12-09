@@ -2594,3 +2594,8 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 .lb-draft, .lb-src { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-soft); }
 .lb-empty { color: var(--ink-soft); }
 @media (max-width: 480px) { .lb-row { flex-direction: column; } }
+
+/* 188: 名前を考えるのを手伝う */
+.fb-identify { margin: 12px 0; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
+.fb-identify p { margin: 6px 0; }
+.fb-identify a { color: var(--pasture); font-weight: 600; }
