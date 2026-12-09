@@ -2492,3 +2492,6 @@ body.walk-auto-active > #pick-toggle { display: none; }
 #pc-book .t-count[hidden] { display: none; }
 #pc-book .t-count.flip { animation: t-count-flip .4s ease-out; }
 body:not(.touch) #questlog #book-btn { display: none; }
+/* 記念カードが出ているあいだ、画面全体を押せなくする透明な覆い（演出は飛ばせない） */
+.dc-shield { position: fixed; inset: 0; z-index: 29; background: transparent; touch-action: none; }
+.dc-shield[hidden] { display: none; }

@@ -3935,8 +3935,8 @@ const DISMISSABLE = [
   { el: () => $id("gps-dialog"), open: () => gpsDialogEl && !gpsDialogEl.hidden, close: () => closeGpsDialog(), keep: "#gps-dialog, #bm-gps" },
   { el: () => $id("tour-quiz"), open: () => quiz.isOpen, close: () => quiz.close(), keep: "#tour-quiz, #quiz-zoom, #walk-quiz-btn" },
   { el: () => $id("spot-panel"), open: () => campusSpots.isOpen, close: () => campusSpots.close(), keep: "#spot-panel" },
-  { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
-  { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog" },
+  { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog, #detail" },
+  { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog, #detail" },
   { el: () => $id("summary-card"), open: () => summaryCardEl && !summaryCardEl.hidden, close: () => closeSummaryCard(), keep: "#summary-card" },
   { el: () => $id("fieldbook"), open: () => !$id("fieldbook").hidden, close: () => quests.close(), keep: "#questlog, #detail, #bigmap, #summary-card" },
 ];

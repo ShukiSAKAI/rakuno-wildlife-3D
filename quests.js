@@ -392,6 +392,16 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       [...set.map(([k, label]) => [label, () => { notes[q.name] = k; if (!progressBeforePreview) try { localStorage.setItem(NOTE_KEY, JSON.stringify(notes)); } catch { /* 保存できなくても続ける */ } ui.showToast(`野帳に「${label}」を書いたよ`, 2200); close(); }]),
        ["あとで", close]]);
   }
+  // 見つけたときは生き物の詳細が開いているので、詳細を閉じてから「なにに気づいた？」を聞く（窓が重ならないように）
+  function askNoticeLater(n, q) {
+    const detailEl = document.getElementById("detail");
+    const tryAsk = (left) => {
+      if (st(n).active !== q.name || notes[q.name]) return; // もう報告した・もう書いた
+      if (detailEl && !detailEl.hidden) { if (left > 0) setTimeout(() => tryAsk(left - 1), 400); return; } // 2分ほど待つ
+      if (el.hidden && bookEl.hidden && journalEl.hidden) askNotice(n, q);
+    };
+    tryAsk(300);
+  }
   const isRepeat = (n, q) => st(n).done.includes(q.name);
   // ---- NPC との親しさ: その人に報告した回数（季節をまたいで数える）で段階が上がる ----
   const FRIEND_TIERS = [[0, "はじめまして"], [1, "顔見知り"], [3, "なかよし"], [6, "親友"], [10, "大の仲よし"]];
@@ -1995,7 +2005,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const quick = friendTier(n) >= QUICK_REPORT_TIER ? `となかよしだから、クエストの列の「その場で報告」から報告できるよ` : `に報告しよう（緑の光の柱と、画面の端の緑の矢印の先にいます）`;
     ui.showToast(`${q.name}を見つけた！${where}${callName(n)}${quick}`, 4500);
     courseStep(q.name);
-    if (el.hidden && bookEl.hidden && journalEl.hidden) askNotice(n, q);
+    askNoticeLater(n, q);
     renderLog();
   }
   function rebuild() {

@@ -7,7 +7,8 @@ import { icon } from "./icons.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // 開いていると演出を待つ窓
-const BLOCKING = "[role=dialog]:not([hidden]), #fieldbook:not([hidden]), #detail:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
+// 生き物の詳細（#detail）は画面の端の小さな窓で、開いたまま歩くことも多いので、待たない
+const BLOCKING = "[role=dialog]:not([hidden]), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
 
 export function createDiscovery({ photoOf, bookCount }) {
   const queue = [];
@@ -34,8 +35,20 @@ export function createDiscovery({ photoOf, bookCount }) {
     return [`${d.getMonth() + 1}月${d.getDate()}日`, b.st?.p, b.st?.tod].filter(Boolean).join("・");
   }
 
+  // 演出は飛ばせない（ゲームの体験に欠かせないため）。出ているあいだは、画面を押してもキーを押しても、ほかのことが起きない
+  const shield = Object.assign(document.createElement("div"), { className: "dc-shield", hidden: true });
+  for (const ev of ["pointerdown", "pointerup", "click", "mousedown", "touchstart", "touchend", "wheel", "contextmenu"])
+    shield.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
+  document.body.append(shield);
+  window.addEventListener("keydown", (e) => { if (playing) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  // キーを離した合図は止めない（押したまま始まると、歩き続けてしまうため）
+
   function play({ name, b }) {
     playing = true;
+    shield.hidden = false;
+    // 生き物の詳細が開いていたら閉じて、カードと重ならないようにする（詳細は目印を押せばまた開ける）
+    const detail = document.getElementById("detail");
+    if (detail && !detail.hidden) detail.hidden = true;
     const o = photoOf(name);
     const card = document.createElement("div");
     card.className = "dc-card";
@@ -47,7 +60,7 @@ export function createDiscovery({ photoOf, bookCount }) {
         <span class="dc-stamp">${esc(stampText(b))}</span>
       </div>`;
     document.body.append(card);
-    const finish = () => { card.remove(); playing = false; syncCount(true); bounce(); next(); };
+    const finish = () => { card.remove(); shield.hidden = true; playing = false; syncCount(true); bounce(); next(); };
     if (reduceMotion.matches) { setTimeout(() => { card.classList.add("fade"); setTimeout(finish, 300); }, 1600); return; }
     requestAnimationFrame(() => card.classList.add("open")); // めくれて表になる
     setTimeout(() => {
