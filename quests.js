@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
+import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
 import { playPing } from "./sounds.js";
 import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.js";
 import { glossaryHtml, term } from "./glossary.js";
@@ -505,6 +506,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
 
   // ---- 会話の窓 ----
   const el = document.getElementById("quest");
+  el.classList.add("sheet"); // 下からせり上がる窓（sheet.js）
   const logEl = document.getElementById("questlog");
   const journalEl = document.getElementById("journal");
   let talking = null;
@@ -566,11 +568,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function showWindow(n, body, buttons) {
     const d = n.def;
-    el.innerHTML = `<div class="q-head"><span class="q-face">${(icon(d.face) || icon("smile"))}</span><div><b>${esc(npcDisplayName(d))}</b>${getLanguage() === "ja" && d.role ? `<small>${esc(d.role)}</small>` : ""}${d.game ? "" : friendHtml(n)}</div></div>
+    el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div><div class="q-head"><span class="q-face">${(icon(d.face) || icon("smile"))}</span><div><b>${esc(npcDisplayName(d))}</b>${getLanguage() === "ja" && d.role ? `<small>${esc(d.role)}</small>` : ""}${d.game ? "" : friendHtml(n)}</div></div>
       <div class="q-body">${body}</div>
       <div class="q-buttons">${buttons.map(([t], i) => `<button type="button" data-i="${i}" class="${i ? "" : "primary"}">${i ? "" : "<kbd>Enter</kbd>"}${t}</button>`).join("")}</div>`;
     el.querySelectorAll(".q-buttons button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); buttons[Number(b.dataset.i)][1](); }));
-    if (el.hidden) { el.hidden = false; ui.openPanel(); }
+    if (el.hidden || el.classList.contains("closing")) { const was = el.hidden || el.classList.contains("closing"); resetSheet(el); el.hidden = false; if (was) ui.openPanel(); }
   }
   // ---- D1: 思い出すクイズ。この人に報告して2日以上たった種を、写真から思い出す（3日に1回まで・点はつけない） ----
   const RECALL_KEY = "recall1", RECALL_AFTER = 2 * 86400000, RECALL_GAP = 3 * 86400000;
@@ -702,12 +704,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     ui.showToast(`ヒント：ミニマップの黄色い円のあたりに${current(n).name}がいるよ`, 3500);
   }
   function close() {
-    if (el.hidden) return;
-    el.hidden = true;
+    if (!closeSheet(el)) return;
     talking = null;
     ui.closePanel();
     renderLog();
   }
+  swipeToClose(el, ".q-head", close);
   // ---- グループで一緒にクエスト ----
   // 自分が受けているクエスト（グループの人に知らせる）
   let lastShared = "";

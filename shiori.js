@@ -2,6 +2,7 @@
 // 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
 //       思い出す一問（1日1問）・iNaturalist の窓口・報酬の受け取り（お願いは段階4で足す）
 import { icon } from "./icons.js";
+import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
 
 const SAVE_KEY = "shiori";
 const OLD_TALKS_KEY = "shioriTalks";
@@ -19,6 +20,7 @@ export function createShiori(api) {
 
   const el = document.createElement("div");
   el.id = "shiori";
+  el.className = "sheet";
   el.hidden = true;
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "シオリさん");
@@ -29,8 +31,13 @@ export function createShiori(api) {
   let prev = null, first = false;
   let calShift = 0;
 
-  const head = `<div class="sh-head"><b>シオリさん</b><small>案内役</small>
+  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>案内役</small>
     <button type="button" class="sh-close" aria-label="閉じる">×</button></div>`;
+  // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
+  const paint = (inner) => { el.innerHTML = `${head}<div class="sh-body">${inner}</div>`; };
+  // よく使う4つを先に並べ、残りは「ほかにも聞く」で開く
+  const MAIN = ["today", "next", "recall", "review"];
+  let moreOpen = false;
   const back = `<div class="sh-buttons"><button type="button" class="sh-back">ほかの話を聞く</button><button type="button" class="sh-bye">またね</button></div>`;
   const P = (t) => `<p class="sh-line">${t}</p>`;
 
@@ -48,20 +55,19 @@ export function createShiori(api) {
 
   function greeting() {
     if (first) return [
-      "はじめまして。この大学で生き物を調べている、シオリです。",
-      "キャンパスには、たくさんの人が見つけた生き物の記録があるよ。歩いて、名札を見つけて、野帳にためていこう。",
-      "困ったら、いつでもこの白樺並木の前に来てね。聞きたいことを選んでね。",
+      "はじめまして。生き物を調べている、シオリです。困ったら、いつでもこの白樺並木の前に来てね。",
     ];
     const h = api.hour?.() ?? 12;
     const hello = h < 5 || h >= 19 ? "こんばんは。夜の散歩だね。" : h < 11 ? "おはよう。今日はどこを歩く？" : "こんにちは。今日はどこを歩く？";
-    return [hello, "聞きたいことを選んでね。"];
+    return [hello];
   }
   function renderMenu() {
     const recallDone = save.recallDay === dayKey();
-    el.innerHTML = `${head}${greeting().map(P).join("")}
-      <div class="sh-menu">${ROLES.map(([id, ic, label]) =>
-        `<button type="button" data-role="${id}">${icon(ic)}<span>${label}</span>${id === "recall" && recallDone ? "<small>今日はこたえた</small>" : ""}</button>`).join("")}</div>
-      <div class="sh-buttons"><button type="button" class="sh-bye">またね</button></div>`;
+    const btn = ([id, ic, label]) => `<button type="button" data-role="${id}">${icon(ic)}<span>${label}</span>${id === "recall" && recallDone ? "<small>こたえた</small>" : ""}</button>`;
+    paint(`${greeting().map(P).join("")}
+      <div class="sh-chips">${ROLES.filter((r) => MAIN.includes(r[0])).map(btn).join("")}</div>
+      <button type="button" class="sh-more-btn" aria-expanded="${moreOpen}">ほかにも聞く</button>
+      <div class="sh-more"${moreOpen ? "" : " hidden"}>${ROLES.filter((r) => !MAIN.includes(r[0])).map(btn).join("")}</div>`);
     wire();
   }
   async function renderRole(id) {
@@ -81,7 +87,7 @@ export function createShiori(api) {
       body += P("新しい記録は、野帳の「新着」でも見られるよ。")
         + `<div class="sh-links"><button type="button" class="sh-open" data-book="new">${icon("clock")} 野帳の「新着」を開く</button></div>`;
     } else if (id === "board") {
-      el.innerHTML = `${head}${P("掲示板を見てくるね…")}`;
+      paint(P("掲示板を見てくるね…"));
       wire();
       const e = await api.boardLatest?.().catch(() => null);
       if (el.hidden) return;
@@ -116,8 +122,7 @@ export function createShiori(api) {
       body = P("今はまだ、渡せるお礼はないよ。") + P("もうすぐ、わたしからのお願いを頼むね。かなえてくれたら、ここでお礼を渡すよ。");
     }
     const label = ROLES.find((r) => r[0] === id)?.[2] || "";
-    el.innerHTML = `${head}<h3 class="sh-title">${label}</h3>${body}${back}`;
-    el.scrollTop = 0;
+    paint(`<h3 class="sh-title">${label}</h3>${body}${back}`);
     wire(id);
   }
 
@@ -135,9 +140,9 @@ export function createShiori(api) {
     const ok = choice === quiz.answer;
     save.recallDay = dayKey(); save.recallOk = ok; persist();
     const label = ROLES.find((r) => r[0] === "recall")[2];
-    el.innerHTML = `${head}<h3 class="sh-title">${label}</h3>
+    paint(`<h3 class="sh-title">${label}</h3>
       ${P(ok ? "正解！よく覚えていたね。" : `おしい。${esc(quiz.name)}は「${esc(quiz.answer)}」で記録されているよ。`)}
-      ${P("次にそこを通ったら、また探してみてね。")}${back}`;
+      ${P("次にそこを通ったら、また探してみてね。")}${back}`);
     quiz = null;
     wire("recall");
   }
@@ -151,6 +156,11 @@ export function createShiori(api) {
     on(".sh-open", (b) => { close(); api.openBook?.(b.dataset.book); });
     on(".sh-board", () => { close(); api.openBoard?.(); });
     on("[data-ans]", (b) => answer(b.dataset.ans));
+    on(".sh-more-btn", (b) => {
+      moreOpen = !moreOpen;
+      b.setAttribute("aria-expanded", String(moreOpen));
+      el.querySelector(".sh-more").hidden = !moreOpen;
+    });
     if (role === "review") {
       on(".cal-prev", () => { calShift--; renderRole("review"); });
       on(".cal-next", () => { calShift = Math.min(0, calShift + 1); renderRole("review"); });
@@ -167,17 +177,17 @@ export function createShiori(api) {
     if (first) prev = null;
     save.talks = (save.talks || 0) + 1;
     persist();
-    calShift = 0;
+    calShift = 0; moreOpen = false;
     renderMenu();
-    el.hidden = false;
-    el.scrollTop = 0;
+    resetSheet(el);
+    el.hidden = false; // 出る動きは CSS の @starting-style
     api.panelOpened?.();
   }
   function close() {
-    if (el.hidden) return;
-    el.hidden = true;
-    api.panelClosed?.();
+    if (closeSheet(el)) api.panelClosed?.();
   }
+  swipeToClose(el, ".sh-head", close);
+
   return {
     open, close,
     get isOpen() { return !el.hidden; },
