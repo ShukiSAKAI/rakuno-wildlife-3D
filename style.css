@@ -2560,3 +2560,12 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 .play-map li { margin: 0 0 6px; }
 .play-map li b { color: var(--pasture); }
 .play-map-note { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+/* 183: 注意 / 182: 植えた・飼っている記録 / 181: 撮り方 */
+.d-caution { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--ink); background: rgba(0, 0, 0, 0.04); font-size: 14px; line-height: 1.5; }
+.d-caution small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 12px; }
+.d-captive { margin: 6px 0; font-size: 13px; color: var(--ink-soft); }
+.fb-tips { margin-top: 8px; }
+.fb-tips summary { cursor: pointer; font-weight: 600; }
+.fb-tips ul { margin: 6px 0 0; padding-left: 1.2em; }
+.fb-tips li b { margin-right: 6px; }

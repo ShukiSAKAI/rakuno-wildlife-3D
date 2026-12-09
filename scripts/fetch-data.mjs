@@ -68,6 +68,7 @@ for (;;) {
       photoRestricted: !p && anyPhoto,              // 写真はあるが使えないライセンス
       user: o.user?.login || "",
       grade: o.quality_grade,
+      ...(o.captive ? { captive: true } : {}), // 182: 植えたもの・飼っているもの
     });
   }
   console.log("observations", obs.length, "/", d.total_results, "（死骸などで外した記録", skippedDead, "件）");

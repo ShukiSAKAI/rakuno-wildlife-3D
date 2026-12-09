@@ -3061,9 +3061,22 @@ function seenTip(o) {
   try { localStorage.setItem("seenTips", String(seenTips)); } catch { /* 無視 */ }
   showToast(t("「{name}」を見ました。人に頼まれた生き物を見て、その人に報告すると、野帳に書けます", { name: speciesName(o) }), 5000);
 }
+// 183: 近づかない・さわらない生き物の注意（data/cautions.json）
+let cautions = [];
+fetch(withV("data/cautions.json")).then((r) => r.json()).then((d) => { cautions = d.items || []; }).catch(() => {});
+function cautionOf(name) {
+  return cautions.find((c) => (c.exact ? name === c.match : name?.includes(c.match)));
+}
 function showDetail(o) {
   detailObservation = o;
   detailShown++;
+  const cEl = document.getElementById("d-caution"), c = cautionOf(o.name);
+  cEl.hidden = !c;
+  if (c) cEl.innerHTML = `${icon("info")} <b>${t("注意")}</b> ${escapeHtml(c.text)}${c.status === "draft" ? `<small>${t("この文は仮のものです。あとで確かめて直します")}</small>` : ""}`;
+  // 182: 植えたもの・飼っているものの記録
+  const capEl = document.getElementById("d-captive");
+  capEl.hidden = !o.captive;
+  if (o.captive) capEl.textContent = t("この記録は、植えたもの・飼っているものです。本物を記録するときも、iNaturalist で「野生ではない」に印を付けます。");
   setTimeout(() => seenTip(o), 300);
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");

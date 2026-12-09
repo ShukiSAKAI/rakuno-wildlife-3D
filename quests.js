@@ -1915,11 +1915,20 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const hab = habitatsOfName.get(name)?.sorted?.[0]?.[0] || "other";
     return { recs, place, months: topMonths(recs), tip: HABITAT_TIP[hab] || HABITAT_TIP.other };
   }
+  // 105・180・181・192・194: 本物を見つけたときの記録のしかた
   const findGuideHtml = () => `<div class="fb-guide"><b>${icon("camera")} 本物を見つけたら</b>
-    <ol><li><b>写真を撮る</b>近づきすぎず、何枚か撮れば十分です。</li>
-      <li><b>場所と日時はそのまま</b>iNaturalist のアプリで投稿すると、撮った場所と日時が付きます。</li>
-      <li><b>名前はわからなくてよい</b>ほかの利用者が一緒に考えてくれます。</li></ol></div>`;
-  const GO_MANNER = `<p class="fb-manner">${icon("info")} 採らない・追いかけない・近づきすぎない。立ち入り禁止の場所や、牛舎・畑の中には入らないでね。</p>`;
+    <p class="fb-help">記録には「いつ・どこで・証拠の写真」の3つが要ります。どれかが欠けると、研究に使いにくくなります。</p>
+    <ol><li><b>写真を撮る（証拠）</b>近づきすぎず、何枚か撮れば十分です。</li>
+      <li><b>場所と日時はそのまま（どこで・いつ）</b>iNaturalist のアプリで投稿すると、撮った場所と日時が付きます。地図の位置がずれていたら直し、誤差の円はなるべく小さくします。</li>
+      <li><b>名前はわからなくてよい</b>ほかの利用者が一緒に考えてくれます。</li>
+      <li><b>植えたもの・飼っているものなら</b>花壇の花や並木、牛や馬などは「野生ではない」に印を付けます。</li></ol>
+    <details class="fb-tips"><summary>${icon("photo")} 名前が決まりやすい写真の撮り方</summary><ul>
+      <li><b>草や木</b>花・葉の表と裏・全体の3枚。木は幹も撮ります。</li>
+      <li><b>虫</b>上からと横から。小さい虫は、何かと並べて大きさが分かるように。</li>
+      <li><b>鳥</b>遠くてもかまいません。全身が入るように撮ります。</li>
+      <li><b>きのこ</b>かさの上・かさの裏・柄の根元。採らずに撮ります。</li>
+      <li><b>姿が見えなくても</b>足あと・食べあと・ふん・羽根・抜けがらも記録になります。</li></ul></details></div>`;
+  const GO_MANNER = `<p class="fb-manner">${icon("info")} 採らない・追いかけない・近づきすぎない。立ち入り禁止の場所や、牛舎・畑の中には入らないでね。鳥の巣やひなを見つけたら、近づかず、長く見ないで離れます。巣の場所は人に広めません（iNaturalist で場所をぼかすのも、そのためです）。</p>`;
   const dayOf = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10); // 日本時間の日付
   function goCard(name, inList) {
     const o = sampleOf(name), g = goInfo(name);
