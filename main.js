@@ -1038,6 +1038,24 @@ function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "�
 document.getElementById("return-to-title").onclick = () => {
   location.reload();
 };
+// 171: スタート画面に、前回の続き（引き受けたクエストか、見に行くリスト）を1行出す
+const resumeLine = document.getElementById("resume-line");
+function updateResumeLine() {
+  if (!resumeLine) return;
+  let text = "";
+  const q = quests.activeList?.()[0];
+  if (q) text = t("続き：「{name}」を探して、{who}さんに報告する", { name: q.n, who: q.r });
+  else {
+    let go = [];
+    try { go = JSON.parse(localStorage.getItem("goList")) || []; } catch { /* 無視 */ }
+    const g = go.find((x) => !quests.inBook(x.n ?? x));
+    if (g) text = t("見に行くリスト：「{name}」", { name: g.n ?? g });
+  }
+  resumeLine.textContent = text;
+  resumeLine.hidden = !text;
+}
+new MutationObserver(updateResumeLine).observe(startEl, { attributes: true, attributeFilter: ["class"] });
+setTimeout(updateResumeLine, 0);
 let exhibitNewsChecked = false;
 playBtn.onclick = () => {
   bgm.start();
@@ -3035,9 +3053,18 @@ const detail = document.getElementById("detail");
 let detailObservation;
 document.getElementById("close").onclick = () => { detail.hidden = true; };
 let detailShown = 0; // 詳細を開いた回数
+// 167: 「見た」（写真と名前を見る）と「野帳に書いた」（頼まれて報告する）を言い分ける。はじめの2回だけ知らせる
+let seenTips = Number(localStorage.getItem("seenTips")) || 0;
+function seenTip(o) {
+  if (seenTips >= 2 || quests.inBook(o.name)) return;
+  seenTips++;
+  try { localStorage.setItem("seenTips", String(seenTips)); } catch { /* 無視 */ }
+  showToast(t("「{name}」を見ました。人に頼まれた生き物を見て、その人に報告すると、野帳に書けます", { name: speciesName(o) }), 5000);
+}
 function showDetail(o) {
   detailObservation = o;
   detailShown++;
+  setTimeout(() => seenTip(o), 300);
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
   const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px", "medium");
@@ -4191,9 +4218,10 @@ const tutorial = createTutorial({
   activeQuests: () => quests.activeCount(),
   tourMenuOpen: () => !document.getElementById("tour-menu").hidden || !!tour,
   homes: () => homeCount,
+  nearest: () => nearestObs[0] ? { name: speciesName(nearestObs[0].o), d: Math.max(1, Math.round(nearestObs[0].d)) } : null,
 });
 const tutorialAgain = document.getElementById("tut-again");
-tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(); };
+tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(true); };
 const loadingEl = document.getElementById("loading");
 const startupEl = document.getElementById("startup");
 const startupNext = document.getElementById("startup-next");

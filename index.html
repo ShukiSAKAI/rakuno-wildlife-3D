@@ -18,42 +18,42 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612091805" />
+  <link rel="stylesheet" href="style.css?v=202612091829" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612091805",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612091805",
-      "./sounds.js": "./sounds.js?v=202612091805",
-      "./bgm.js": "./bgm.js?v=202612091805",
-      "./environment.js": "./environment.js?v=202612091805",
-      "./look.js": "./look.js?v=202612091805",
-      "./vegetation.js": "./vegetation.js?v=202612091805",
-      "./device.js": "./device.js?v=202612091805",
-      "./net.js": "./net.js?v=202612091805",
-      "./chat.js": "./chat.js?v=202612091805",
-      "./quests.js": "./quests.js?v=202612091805",
-      "./icons.js": "./icons.js?v=202612091805",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612091805",
-      "./markers.js": "./markers.js?v=202612091805",
-      "./minimap.js": "./minimap.js?v=202612091805",
-      "./social.js": "./social.js?v=202612091805",
-      "./keyhelp.js": "./keyhelp.js?v=202612091805",
-      "./quickwheel.js": "./quickwheel.js?v=202612091805",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612091805",
-      "./devmode.js": "./devmode.js?v=202612091805",
-      "./tutorial.js": "./tutorial.js?v=202612091805",
-      "./gestures.js": "./gestures.js?v=202612091805",
-      "./wildlife.js": "./wildlife.js?v=202612091805",
-      "./race.js": "./race.js?v=202612091805",
-      "./photo.js": "./photo.js?v=202612091805",
-      "./quiz.js": "./quiz.js?v=202612091805",
-      "./campus-spots.js": "./campus-spots.js?v=202612091805",
-      "./exhibition.js": "./exhibition.js?v=202612091805",
-      "./drone.js": "./drone.js?v=202612091805",
-      "./i18n.js": "./i18n.js?v=202612091805",
-      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612091805"
+      "./models.js": "./models.js?v=202612091829",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612091829",
+      "./sounds.js": "./sounds.js?v=202612091829",
+      "./bgm.js": "./bgm.js?v=202612091829",
+      "./environment.js": "./environment.js?v=202612091829",
+      "./look.js": "./look.js?v=202612091829",
+      "./vegetation.js": "./vegetation.js?v=202612091829",
+      "./device.js": "./device.js?v=202612091829",
+      "./net.js": "./net.js?v=202612091829",
+      "./chat.js": "./chat.js?v=202612091829",
+      "./quests.js": "./quests.js?v=202612091829",
+      "./icons.js": "./icons.js?v=202612091829",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612091829",
+      "./markers.js": "./markers.js?v=202612091829",
+      "./minimap.js": "./minimap.js?v=202612091829",
+      "./social.js": "./social.js?v=202612091829",
+      "./keyhelp.js": "./keyhelp.js?v=202612091829",
+      "./quickwheel.js": "./quickwheel.js?v=202612091829",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612091829",
+      "./devmode.js": "./devmode.js?v=202612091829",
+      "./tutorial.js": "./tutorial.js?v=202612091829",
+      "./gestures.js": "./gestures.js?v=202612091829",
+      "./wildlife.js": "./wildlife.js?v=202612091829",
+      "./race.js": "./race.js?v=202612091829",
+      "./photo.js": "./photo.js?v=202612091829",
+      "./quiz.js": "./quiz.js?v=202612091829",
+      "./campus-spots.js": "./campus-spots.js?v=202612091829",
+      "./exhibition.js": "./exhibition.js?v=202612091829",
+      "./drone.js": "./drone.js?v=202612091829",
+      "./i18n.js": "./i18n.js?v=202612091829",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612091829"
     } }
   </script>
 </head>
@@ -137,10 +137,23 @@
         <label id="walk-auto-label"><input type="checkbox" id="walk-auto" disabled /> 自動で巡る（入口から開始）</label>
       </div>
       <div class="env-row tour-mode-row"><label><input type="checkbox" id="tour-mode-chk" /> 体験会・シンプルモード（ボタンを絞っておすすめ散歩＋3問クイズで遊ぶ）</label></div>
+      <p id="resume-line" class="resume-line" hidden></p>
       <button id="play" disabled>散歩をはじめる</button>
       <button type="button" id="return-to-title" class="link-btn">タイトルに戻る</button>
       <p id="loading"></p>
-      <button type="button" id="tut-again" class="link-btn" disabled>操作の練習（チュートリアル）をもう一度</button>
+      <button type="button" id="tut-again" class="link-btn" disabled>操作の練習をぜんぶ見る（乗る・飛ぶなども）</button>
+      <!-- 168: 遊び方の流れを1枚で見せる -->
+      <details class="fold">
+        <summary>遊び方の地図</summary>
+        <ol class="play-map">
+          <li><b>歩いて、見る</b>　名札を押すと、写真と名前が出ます。これで「見た」になります。</li>
+          <li><b>頼まれて、報告する</b>　頭に「！」の出た人に話しかけ、頼まれた生き物を見て報告すると、野帳に書けます。</li>
+          <li><b>野帳を育てる</b>　図鑑・ビンゴ・バッジがたまります。生き物クイズや、豆知識のしおりもあります。</li>
+          <li><b>本物を見に行く</b>　野帳の「見に行く」に入れた生き物を、キャンパスで探します。</li>
+          <li><b>本物を記録する</b>　見つけたら iNaturalist に記録します。次の日の朝には、このゲームの中にも現れます。</li>
+        </ol>
+        <p class="play-map-note">どこから始めてもかまいません。</p>
+      </details>
       <!-- 操作の一覧と細かい設定は、ふだんは畳んでおく -->
       <details class="fold">
         <summary>操作の一覧</summary>
@@ -389,16 +402,16 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612091805").catch((error) => {
+    import("./main.js?v=202612091829").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612091805"></script>
+  <script type="module" src="mobile-ui.js?v=202612091829"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612091805"></script>
+  <script type="module" src="licenses.js?v=202612091829"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->
-  <script type="module" src="changelog.js?v=202612091805"></script>
+  <script type="module" src="changelog.js?v=202612091829"></script>
 </body>
 </html>

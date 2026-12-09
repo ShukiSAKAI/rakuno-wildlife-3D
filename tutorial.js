@@ -9,6 +9,7 @@ export function createTutorial(api) {
   const T = api.touch;
   const steps = [
     {
+      core: true,
       title: "歩いてみよう",
       text: T ? "左下のスティックを倒すと歩きます。いちばん端まで倒すと走ります。" : "W A S D（または矢印キー）で歩きます。",
       target: "#stick",
@@ -16,6 +17,7 @@ export function createTutorial(api) {
       done: (s) => { const [x, z] = api.pos(); return Math.hypot(x - s.x, z - s.z) > 5; },
     },
     {
+      core: true,
       title: "見回してみよう",
       text: T ? "画面を指でなぞると、まわりを見回せます。" : "マウスを動かすと、まわりを見回せます。",
       start: () => ({ y: api.yaw(), turned: 0, last: api.yaw() }),
@@ -52,9 +54,12 @@ export function createTutorial(api) {
       done: () => api.sneaking(),
     },
     {
+      core: true,
       title: "生き物を見てみよう",
-      text: T ? "色の付いた玉が、生き物の記録です。右下の ⓘ を押すと、いちばん近い生き物の写真と名前が出ます。"
-        : "色の付いた玉が、生き物の記録です。F キーで、いちばん近い生き物の写真と名前が出ます。",
+      // 166: いちばん近い生き物の名前と距離を出して、最初の1種へ迷わず行けるようにする
+      text: T ? "色の付いた玉と名札が、生き物の記録です。名札か、右下の ⓘ を押すと、写真と名前が出ます。これで「見た」になります。"
+        : "色の付いた玉と名札が、生き物の記録です。F キーか Ctrl+クリックで、写真と名前が出ます。これで「見た」になります。",
+      textMore: () => { const n = api.nearest?.(); return n ? `いちばん近いのは「${n.name}」（約${n.d} m）です。` : "近くに名札がなければ、少し歩いてみましょう。"; },
       target: "#t-info",
       done: () => api.detailOpen(),
     },
@@ -91,6 +96,7 @@ export function createTutorial(api) {
       done: () => api.running(),
     }]),
     {
+      core: true,
       title: "クエスト: 人に話しかけよう",
       text: T ? "頭に「！」が出ている人は、生き物探しを頼みたい人です。ミニマップの「！」を目指して歩き、その人をタップするか、緑の案内をタップして話しかけます。"
         : "頭に「！」が出ている人は、生き物探しを頼みたい人です。ミニマップの「！」を目指して歩き、そばで E キーを押して話しかけます。",
@@ -98,15 +104,17 @@ export function createTutorial(api) {
       done: () => api.questOpen(),
     },
     {
+      core: true,
       title: "クエストを引き受けよう",
       text: "頼まれた生き物の写真と、記録された場所・時期のヒントが出ます。「引き受ける」を押しましょう（同時に5つまで受けられます）。",
       target: "#quest .q-buttons button.primary",
       done: () => api.activeQuests() > 0,
     },
     {
+      core: true,
       title: "クエストの流れ",
-      text: T ? "ヒントの場所で、その生き物の目印を見つけて、近くでタップして観察します。見つけたら、頼んだ人のところへ戻って報告すると、野帳（左上）に書きこまれ、バッジが上がります。グループの人には、見つけた場所を知らせて手伝ってもらえます。"
-        : "ヒントの場所で、その生き物の目印を見つけて、近くで F キー（または Ctrl+クリック）で観察します。見つけたら、頼んだ人のところへ戻って報告すると、野帳（K キー）に書きこまれ、バッジが上がります。グループの人には、見つけた場所を知らせて手伝ってもらえます。",
+      text: T ? "ヒントの場所で、その生き物の目印を見つけて、近くでタップして「見た」にします。見たら、頼んだ人のところへ戻って報告すると、野帳（左上）に書きこまれ、バッジが上がります。グループの人には、見つけた場所を知らせて手伝ってもらえます。"
+        : "ヒントの場所で、その生き物の目印を見つけて、近くで F キー（または Ctrl+クリック）で「見た」にします。見たら、頼んだ人のところへ戻って報告すると、野帳（K キー）に書きこまれ、バッジが上がります。グループの人には、見つけた場所を知らせて手伝ってもらえます。",
     },
     {
       title: "遊覧飛行の行き先を選ぼう",
@@ -123,12 +131,15 @@ export function createTutorial(api) {
       done: (s) => api.homes() > s.n,
     },
     {
+      core: true,
       title: "準備できました",
       text: T ? "ほかの操作は、右上の一時停止ボタン（丸に縦線2本）から「操作の一覧」で見られます。チュートリアルは、スタート画面からもう一度見られます。"
         : "ほかの操作は H キーで見られます。チュートリアルは、スタート画面からもう一度見られます。",
       last: true,
     },
   ].filter((s) => !(T && s.pcOnly));
+  // 179: はじめての人には、生き物を見るまでの短い練習だけを出す。全部はスタート画面から
+  let list = steps;
 
   const el = document.createElement("div");
   el.id = "tutorial";
@@ -147,11 +158,12 @@ export function createTutorial(api) {
 
   function show(n) {
     i = n; cleared = false;
-    const s = steps[i];
+    const s = list[i];
     state = s.start ? s.start() : {};
-    $(".tu-count").textContent = `${i + 1} / ${steps.length}`;
+    $(".tu-count").textContent = `${i + 1} / ${list.length}`;
     $(".tu-title").textContent = s.title;
-    $(".tu-text").textContent = s.text;
+    $(".tu-text").textContent = s.text + (s.textMore ? ` ${s.textMore()}` : "");
+    if (s.last && list !== steps) $(".tu-text").textContent += " 乗る・飛ぶなどの操作は、スタート画面の「操作の練習をぜんぶ見る」で練習できます。";
     $(".tu-next").textContent = s.last ? "はじめる" : s.done ? "とばして次へ" : "OK";
     $(".tu-skip").hidden = !!s.last;
     $(".tu-done").hidden = true;
@@ -161,7 +173,7 @@ export function createTutorial(api) {
   // 押すボタンを光らせる（できたら消す）。ボタンは作り直されることがあるので、毎回付け直す
   function glow() {
     for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
-    const s = steps[i];
+    const s = list[i];
     if (i < 0 || !s?.target || !T) return;
     if (cleared) { document.querySelector("#tutorial .tu-next")?.classList.add("tu-glow"); return; }
     for (const sel of s.target.split(",")) {
@@ -184,18 +196,19 @@ export function createTutorial(api) {
   }
   function next() {
     if (i < 0) return;
-    if (i + 1 >= steps.length) finish(); else show(i + 1);
+    if (i + 1 >= list.length) finish(); else show(i + 1);
   }
   // やってみたらチェックの印を付けて、少し置いてから次へ
   function check() {
     glow();
     placeFold();
-    const s = steps[i];
+    const s = list[i];
+    if (s?.textMore && !cleared) { const tx = `${s.text} ${s.textMore()}`; if ($(".tu-text").textContent !== tx) $(".tu-text").textContent = tx; }
     if (!s || cleared || !s.done || !s.done(state)) return;
     cleared = true;
     el.classList.add("cleared");
     $(".tu-done").hidden = false;
-    $(".tu-next").textContent = i + 2 >= steps.length ? "OK" : "OK（次へ）";
+    $(".tu-next").textContent = i + 2 >= list.length ? "OK" : "OK（次へ）";
     setFold(false); // たたんでいても、できたことが見えるように開く
     glow();
   }
@@ -225,7 +238,8 @@ export function createTutorial(api) {
   return {
     get seen() { try { return api.progressPreview?.() || localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } },
     get running() { return i >= 0; },
-    start() {
+    start(full = false) {
+      list = full ? steps : steps.filter((s) => s.core);
       el.hidden = false;
       show(0);
       clearInterval(timer);

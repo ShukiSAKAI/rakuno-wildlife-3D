@@ -2553,3 +2553,10 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 @media (prefers-reduced-motion: reduce) {
   #start:not(.hidden) .card, .badge.pop .bd-emblem, .badge.pop .bd-emblem::after, .ph-img.ph-snap { animation: none; }
 }
+
+/* 171: 前回の続き / 168: 遊び方の地図 */
+.resume-line { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--pasture); background: rgba(0, 0, 0, 0.03); font-size: 14px; color: var(--ink); }
+.play-map { margin: 8px 0 0; padding-left: 1.6em; font-size: 14px; line-height: 1.6; }
+.play-map li { margin: 0 0 6px; }
+.play-map li b { color: var(--pasture); }
+.play-map-note { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
