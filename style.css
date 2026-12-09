@@ -8,6 +8,7 @@ canvas#scene { display: block; }
 }
 #startup[hidden] { display: none; }
 .startup-content { width: min(100%, 360px); display: grid; justify-items: center; gap: 24px; }
+.startup-lead { margin: 4px 0 0; font-size: 17px; font-weight: 700; }
 #startup-title { margin: 0; font-size: clamp(26px, 7vw, 44px); line-height: 1.32; }
 #startup-language { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
 #language-choice { max-width: 100%; padding: 7px 10px; border-radius: 6px; font: inherit; color: #223b2c; background: #fbfaf5; }
@@ -2632,3 +2633,17 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 .lb-v-buttons .lb-v-pick { flex: 1; font-weight: 700; }
 .lb-v-buttons button:disabled { opacity: .55; cursor: default; }
 .lb-v-link { display: inline-block; margin-top: 8px; font-size: 13px; }
+
+/* 232: 用語のミニ辞書 */
+.term { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.term:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.term-pop { position: fixed; z-index: 100; max-width: min(300px, calc(100vw - 16px)); padding: 8px 10px; border-radius: 6px; background: #fbfaf5; color: #2b2b2b; border: 1px solid #c9c6b8; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 14px; line-height: 1.5; }
+.fb-terms { margin: 10px 0; }
+.fb-terms summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.fb-terms dt { font-weight: 700; margin-top: 6px; }
+.fb-terms dd { margin: 0 0 0 1em; font-size: 14px; }
+.fb-steps { margin: 6px 0 10px; padding-left: 1.4em; }
+.fb-steps li { margin: 6px 0; }
+.fb-steps li b { display: block; }
+.fb-ask ul { margin: 4px 0; padding-left: 1.2em; }
+.fb-ask small { display: block; opacity: .75; }

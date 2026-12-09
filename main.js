@@ -3231,7 +3231,36 @@ function updateNameTags(dt) {
   }
 }
 
+// 249: はじめての人だけの道しるべ。最初の3回、野帳が3種になるまで、いちばん近い名札の方へ足もとに矢印を出す
+let guideRuns = 0;
+try { guideRuns = Number(localStorage.getItem("guideRuns")) || 0; localStorage.setItem("guideRuns", String(guideRuns + 1)); } catch { /* 無視 */ }
+const guideArrow = (() => {
+  const g = new THREE.ConeGeometry(0.22, 0.6, 3); g.rotateX(Math.PI / 2); // 先を +Z に向けて寝かせる
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
+  m.visible = false; m.renderOrder = 2; scene.add(m); return m;
+})();
+let guideTarget = null;
+const GUIDE_FORCE = new URLSearchParams(location.search).has("guide"); // 開発者用：?guide=1 でいつも出す
+function pickGuideTarget() {
+  guideTarget = null;
+  if (isBird()) return;
+  if (!GUIDE_FORCE && (guideRuns >= 3 || (() => { try { return quests.bookCount() >= 3; } catch { return false; } })())) return;
+  let best = null, bd = Infinity;
+  for (const o of markers.visible) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
+  // 名札が見えるほど近ければ、矢印はいらない
+  if (best && bd > 5 && bd < 150) guideTarget = best;
+}
+function placeGuideArrow() {
+  guideArrow.visible = !!guideTarget;
+  if (!guideTarget) return;
+  const dx = guideTarget.x - player.x, dz = guideTarget.z - player.z, d = Math.hypot(dx, dz) || 1;
+  const ax = player.x + (dx / d) * 1.6, az = player.z + (dz / d) * 1.6;
+  guideArrow.position.set(ax, groundAt(ax, az, player.y) + 0.12, az);
+  guideArrow.rotation.y = Math.atan2(dx, dz);
+}
+
 function updateHud() {
+  pickGuideTarget();
   nearestObs = markers.visible
     .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
     .filter((e) => e.d < NEAR_RADIUS)
@@ -3943,6 +3972,7 @@ function tick() {
   }
 
   const now = performance.now();
+  placeGuideArrow();
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
     updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); lastHud = now;

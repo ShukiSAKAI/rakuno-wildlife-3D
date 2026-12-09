@@ -7,6 +7,7 @@ import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { playPing } from "./sounds.js";
 import { markRead, readNames, triviaBlockHtml } from "./trivia.js";
+import { glossaryHtml, term } from "./glossary.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
 const CLICK_TALK_DIST = 14; // 人をクリック・タップして話しかけられる距離 (m)
@@ -1840,21 +1841,31 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       // 188: 慣れた人向けに、名前の決まっていない記録の名前を考える（同定する）入口
       const needId = obs.filter((o) => o.grade === "needs_id").length;
       const identifyHtml = `<div class="fb-identify"><b>${icon("search")} 名前を考えるのを手伝う</b>
-        <p>この大学の記録のうち、${needId}件は、まだ名前が決まっていません（iNaturalist で「要同定」）。ほかの人の記録に名前を付けて確かめる（同定する）と、記録が研究に使える「研究用」になります。慣れてきたら、手伝ってみませんか。</p>
+        <p>この大学の記録のうち、${needId}件は、まだ名前が決まっていません（iNaturalist で「${term("要同定")}」）。ほかの人の記録に名前を付けて確かめる（${term("同定", "同定する")}）と、記録が研究に使える「${term("研究用")}」になります。慣れてきたら、手伝ってみませんか。</p>
         <a href="https://www.inaturalist.org/observations/identify?project_id=${PROJECT_ID}&quality_grade=needs_id" target="_blank" rel="noopener">${icon("link")} iNaturalist で、この大学の名前の決まっていない記録を見る</a></div>`;
       body = `${findGuideHtml()}${projectStatsHtml()}${identifyHtml}<div class="fb-join">
         <p>このゲームの生き物の記録は、本物の観察記録です。キャンパスで見つけた生き物を、あなたも記録してみませんか？記録すると、次の日の朝にはこのゲームの中にも現れます。</p>
-        <ol>
-          <li>スマホのアプリ「iNaturalist」をインストールするか、ウェブサイトを開いて、アカウントを作ります。</li>
-          <li>プロジェクト「酪農学園大学の生き物マップ」のページを開き、「参加する」を押します。<b>このプロジェクトは参加している人の記録だけを集める設定なので、参加しないとゲームに出てきません。</b></li>
-          <li>キャンパスで生き物の写真を撮り、アプリから投稿します（撮った場所が記録に付くように、位置情報をオンにしてね）。</li>
-          <li>名前がわからなくても大丈夫。ほかの利用者が名前を一緒に考えてくれます。</li>
+        <h4>はじめての記録まで 3ステップ</h4>
+        <ol class="fb-steps">
+          <li><b>アカウントを作る</b>iNaturalist のウェブサイトかアプリで、メールアドレスなどを使って作ります。使える年齢などの条件は、下の利用規約で確かめてね。</li>
+          <li><b>アプリを入れる</b>スマホのアプリストアで「iNaturalist」を探して入れ、作ったアカウントでログインします。</li>
+          <li><b>プロジェクトに参加する</b>下の「プロジェクトのページを開く」から「酪農学園大学の生き物マップ」を開き、「参加する」を押します。<b>このプロジェクトは参加している人の記録だけを集める設定なので、参加しないとゲームに出てきません。</b></li>
         </ol>
+        <p>あとは、キャンパスで生き物の写真を撮り、アプリから投稿するだけです（撮った場所が記録に付くように、位置情報をオンにしてね）。名前がわからなくても大丈夫。ほかの利用者が名前を一緒に考えてくれます。</p>
         <p class="fb-manner">${icon("info")} 生き物にさわったり、追いかけたり、えさをあげたりはしないでね。立ち入り禁止の場所や、牛舎・畑の中には入らないでね。</p>
         <p class="fb-links"><a href="${projUrl}" target="_blank" rel="noopener">${icon("link")} プロジェクトのページを開く</a>
           <a href="https://www.inaturalist.org/" target="_blank" rel="noopener">${icon("web")} iNaturalist を開く</a>
           <a href="https://www.inaturalist.org/pages/terms" target="_blank" rel="noopener">${icon("info")} 利用規約（使える年齢などの条件）</a></p>
-      </div>`;
+      </div>
+      <div class="fb-ask"><b>${icon("talk")} 名前が分からないときに聞ける所</b>
+        <ul>
+          <li>iNaturalist に、名前を空けたまま投稿する。ほかの利用者が名前を考えてくれます。</li>
+          <li><a href="https://forum.inaturalist.org/" target="_blank" rel="noopener">iNaturalist のフォーラム</a>（英語）で聞く。</li>
+          <li>大学の中なら、授業の先生や、生き物を調べている研究室・サークルの人に、写真を見せて聞いてみる。</li>
+        </ul>
+        <small>この文は仮のものです。あとで確かめて直します</small>
+      </div>
+      ${glossaryHtml()}`;
     }
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-${bookSec}">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
