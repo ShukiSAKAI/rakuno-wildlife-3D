@@ -58,6 +58,14 @@ export function createMinimap(ctx) {
     }
     for (const [nx, nz, m, , kind] of quests().npcPositions()) {
       let a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
+      if (kind === "guide") {
+        // 案内役のシオリさん: 緑の点と「i」
+        if (Math.hypot(a - 100, b - 100) > 94) continue;
+        mg.fillStyle = "#3c7a4d"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
+        mg.beginPath(); mg.arc(a, b, 7, 0, Math.PI * 2); mg.fill(); mg.stroke();
+        mg.fillStyle = "#fff"; mg.font = "bold 10px sans-serif"; mg.textAlign = "center"; mg.fillText("i", a, b + 3.5); mg.textAlign = "start";
+        continue;
+      }
       if (kind === "game") {
         // 早探しゲームの係: 青い大きな点と「遊」
         if (Math.hypot(a - 100, b - 100) > 94) continue;

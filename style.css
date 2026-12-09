@@ -1512,6 +1512,22 @@ body.tour-mode #t-tour { display: none !important; }
   width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
   padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
 #tour-quiz[hidden] { display: none; }
+/* 案内役のシオリさんの窓（shiori.js）。クイズの窓と同じ紙の窓 */
+#shiori { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
+  width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+  padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
+#shiori[hidden] { display: none; }
+#shiori .sh-head { display: flex; align-items: baseline; gap: 8px; color: var(--cover); }
+#shiori .sh-head b { font-size: 18px; }
+#shiori .sh-head small { font-size: 12px; color: var(--ink-soft); }
+#shiori .sh-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
+#shiori .sh-line { font-size: 14px; line-height: 1.6; margin: 8px 0; }
+#shiori .sh-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#shiori .sh-buttons button { padding: 8px 14px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+#shiori .sh-tutorial { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+#shiori .sh-bye { background: var(--pasture); color: #fff; border: 0; font-weight: 700; }
+body.touch #shiori .sh-close { min-width: 44px; min-height: 44px; }
+body.touch #shiori .sh-buttons button { min-height: 44px; }
 #tour-quiz .tq-head { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--cover); }
 #tour-quiz .tq-head .ic { width: 18px; height: 18px; }
 #tour-quiz .tq-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }

@@ -9,7 +9,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
 import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
@@ -23,6 +23,7 @@ import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
+import { createShiori } from "./shiori.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
 import { createExhibition } from "./exhibition.js";
 import { createDrone } from "./drone.js";
@@ -1870,7 +1871,7 @@ const discovery = createDiscovery({
   bookCount: () => { try { return quests.bookCount(); } catch { return 0; } }, // クエストの準備ができる前は 0
 });
 const quests = createQuests({
-  scene, makePerson, makeDog, seasonalStyle, heightAt, obs: allObs,
+  scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
   // 林・畑・牧草地・池（NPC を建物のまわり以外にも置くため）。大学の敷地の中だけに置く
   areas: {
@@ -1892,6 +1893,7 @@ const quests = createQuests({
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
+      if (n.def.game === "guide") { shiori.open(); return; }
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();
     },
@@ -2627,6 +2629,12 @@ const quiz = createQuiz({
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
 });
+// ---- 案内役のシオリさん（白樺並木の前。話しかけると窓が開く） ----
+const shiori = createShiori({
+  startTutorial: (full) => tutorial.start(full),
+  panelOpened: () => panelOpened(),
+  panelClosed: () => panelClosed(),
+});
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
 function syncMapLanguage() {
@@ -2757,6 +2765,7 @@ addEventListener("keydown", (e) => {
   if (drone.key(e, keys)) return;
   if (campusSpots.key(e)) return;
   if (quiz.key(e)) return;
+  if (shiori.key(e)) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
   // 「閉じる」のある窓が開いているときの Enter は、その窓を閉じるだけ（チャットは、もう一度 Enter を押したときに開く）
@@ -2922,10 +2931,8 @@ function setAutoMove(n, toast = true) {
 // 押すたびに 歩く → 走る → 止まる
 const cycleAutoMove = () => setAutoMove((autoMove + 1) % 3);
 // ---- はじめの場所（白樺並木の前）に戻る ----
-let homeCount = 0; // はじめの場所に戻った回数（チュートリアルで使う）
 function goHome() {
   if (autoWalk) return;
-  homeCount++;
   if (tour) toggleTour();
   if (riding) toggleRide(null, true);
   setAutoMove(0, false);
@@ -3340,6 +3347,8 @@ const GUIDE_FORCE = new URLSearchParams(location.search).has("guide"); // 開発
 function pickGuideTarget() {
   guideTarget = null;
   if (isBird()) return;
+  // チュートリアルの最後の段では、シオリさんの方へ矢印を出す
+  try { if (tutorial.step === "shiori") { const p = quests.npcPosById("shiori"); if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p; return; } } catch { /* まだ作っていない */ }
   if (!GUIDE_FORCE && (guideRuns >= 3 || (() => { try { return quests.bookCount() >= 3; } catch { return false; } })())) return;
   let best = null, bd = Infinity;
   for (const o of markers.visible) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
@@ -4217,6 +4226,7 @@ const DISMISSABLE = [
   { el: () => $id("licenses"), open: () => !$id("licenses").hidden, close: () => { $id("licenses").hidden = true; }, keep: "#credits-btn" },
   { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook, #gps-dialog" },
   { el: () => $id("gps-dialog"), open: () => gpsDialogEl && !gpsDialogEl.hidden, close: () => closeGpsDialog(), keep: "#gps-dialog, #bm-gps" },
+  { el: () => $id("shiori"), open: () => shiori.isOpen, close: () => shiori.close(), keep: "#shiori, #tutorial" },
   { el: () => $id("tour-quiz"), open: () => quiz.isOpen, close: () => quiz.close(), keep: "#tour-quiz, #quiz-zoom, #walk-quiz-btn" },
   { el: () => $id("spot-panel"), open: () => campusSpots.isOpen, close: () => campusSpots.close(), keep: "#spot-panel" },
   { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog, #detail" },
@@ -4256,7 +4266,7 @@ function overflowsIn(root) {
     let sc = el.parentElement, clip = root, skip = false;
     while (sc && sc !== root) {
       const ox = getComputedStyle(sc).overflowX;
-      if ((ox === "auto" || ox === "scroll") && sc.scrollWidth > sc.clientWidth + 1 && sc.scrollHeight <= sc.clientHeight + 1) { skip = true; break; }
+      if ((ox === "auto" || ox === "scroll") && sc.scrollWidth > sc.clientWidth + 1 && sc.scrollHeight <= sc.clientHeight + 4) { skip = true; break; } // 横にずらして見る欄（選んでいないタブを少し下げる見た目の数 px は、縦のはみ出しに数えない）
       if (ox !== "visible" && sc.scrollWidth > sc.clientWidth * 1.5) { skip = true; break; } // 何枚も横に並べてめくる枠
       if (ox !== "visible" && clip === root) clip = sc;
       sc = sc.parentElement;
@@ -4339,12 +4349,13 @@ if (DEV) {
     <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
       <optgroup label="エリア・施設">${devAreas.map((a) => `<option value="area:${a.id}">${escapeHtml(a.label)}</option>`).join("")}</optgroup>
       <optgroup label="掲示板・解説看板">${campusSpots.list().map((s) => `<option value="spot:${escapeHtml(s.id)}">${escapeHtml(s.short)}</option>`).join("")}</optgroup>
-      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
+      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:shiori">シオリさん（案内役）</option><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
       <optgroup label="キャンパスの建物">${devBlds.map((b) => `<option value="bld:${b.i}">${escapeHtml(b.label)}</option>`).join("")}</optgroup>
     </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
     <div class="dev-row"><button type="button" id="dev-progress" aria-pressed="false">全達成プレビュー</button>
       <button type="button" id="dev-gifts">おみやげを全部もらう</button>
       <button type="button" id="dev-showme">「見せて」の窓を試す</button>
+      <button type="button" id="dev-warp-shiori">シオリさんの前へ</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
       <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button>
       <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>
@@ -4392,6 +4403,11 @@ if (DEV) {
       const b = devBlds[Number(val.slice(4))];
       if (b) { warpToPoint(b.f.cx, b.f.maxZ + 4, 2, b.label); playBtn.click(); }
     }
+  };
+  box.querySelector("#dev-warp-shiori").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    if (warpToNpc("shiori")) playBtn.click();
   };
   box.querySelector("#dev-warp-quiz").onclick = (e) => {
     e.stopPropagation();
@@ -4487,10 +4503,7 @@ const tutorial = createTutorial({
   autoMove: () => autoMove,
   calls: () => buddyCalls,
   riding: () => !!riding,
-  questOpen: () => !document.getElementById("quest").hidden,
-  activeQuests: () => quests.activeCount(),
-  tourMenuOpen: () => !document.getElementById("tour-menu").hidden || !!tour,
-  homes: () => homeCount,
+  shioriTalks: () => shiori.talks,
   nearest: () => nearestObs[0] ? { name: speciesName(nearestObs[0].o), d: Math.max(1, Math.round(nearestObs[0].d)) } : null,
 });
 const tutorialAgain = document.getElementById("tut-again");

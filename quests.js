@@ -216,7 +216,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const A = def.anchor === "home" && homeXZ ? { x: homeXZ[0], z: homeXZ[1], r: def.radius || 60 }
       : Array.isArray(def.anchor) && toXZ ? (([x, z]) => ({ x, z, r: def.radius || 150 }))(toXZ(def.anchor[0], def.anchor[1])) : null;
     let spot = def.place ? placeIn(def.place, rand, def.side, A) : null, home = null, where = null;
-    if (spot) {
+    // at: はじめの場所からのずれ [dx, dz]（m）。ふさがっていれば、まわりの空いた所へ
+    if (!spot && Array.isArray(def.at) && homeXZ) {
+      const [hx, hz] = [homeXZ[0] + def.at[0], homeXZ[1] + def.at[1]];
+      for (let r = 0; r <= 6 && !spot; r += 1.5) for (let k = 0; k < 8 && !spot; k++) {
+        const x = hx + Math.cos(k * Math.PI / 4) * r, z = hz + Math.sin(k * Math.PI / 4) * r;
+        if (isFree(x, z)) spot = [x, z];
+        if (r === 0) break;
+      }
+      if (spot) where = def.spotName || "白樺並木";
+    }
+    if (where) { /* 置き場所の名前は決まっている */ } else if (spot) {
       const nb = nearestBuilding(spot[0], spot[1]).f;
       where = def.spotName || (nb ? (PLACE_LABEL[def.place] ? `${nb.name}近くの${PLACE_LABEL[def.place]}` : `${nb.name}の近く`) : PLACE_LABEL[def.place] || "キャンパス");
     } else {
@@ -239,7 +249,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       buddy.traverse((o) => { o.userData.npcIndex = i; });
     }
     const path = def.walk ? walkPath(spot[0], spot[1], def.walk, rand) : null;
-    const marks = { "!": markSprite("!", "#ffd23a"), "?": markSprite("?", "#9be36b"), ...(def.game === "quiz" ? { g: markSprite("Q", "#c7b0ff") } : def.game ? { g: markSprite("★", "#7fd8ff") } : {}) };
+    const marks = { "!": markSprite("!", "#ffd23a"), "?": markSprite("?", "#9be36b"), ...(def.game === "quiz" ? { g: markSprite("Q", "#c7b0ff") } : def.game === "guide" ? { g: markSprite("i", "#9be36b") } : def.game ?{ g: markSprite("★", "#7fd8ff") } : {}) };
     for (const m of Object.values(marks)) { m.visible = false; mesh.add(m); }
     // 見つけたあと、報告しに行く人の上に立つ緑の光の柱（遠くからでも見える）
     const beam = new THREE.Mesh(BEAM_GEO, new THREE.MeshBasicMaterial({ color: 0x8be35b, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide }));
@@ -921,8 +931,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <ul class="j-npcs">${waiting.filter((n) => met.has(n.def.id) || !secret(n)).map((n) => met.has(n.def.id)
         ? `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`
         : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
-      ${npcs.filter((n) => n.def.game).map((n) => n.def.game === "quiz"
-        ? `<p class="j-game">${icon("quest")} 生き物クイズ：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、写真を見て当てる生き物クイズができるよ</p>`
+      ${npcs.filter((n) => n.def.game).map((n) => n.def.game === "guide"
+        ? `<p class="j-game">${icon("smile")} 案内役：白樺並木の前の${esc(n.def.name)}に話しかけると、操作の練習をやり直せるよ</p>`
+        : n.def.game === "quiz"
+        ?`<p class="j-game">${icon("quest")} 生き物クイズ：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、写真を見て当てる生き物クイズができるよ</p>`
         : `<p class="j-game">${icon("medal")} グループで遊ぶなら：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、早探しゲームができるよ</p>`).join("")}
       <p class="j-rare">${icon("star")} ほかにも、ときどきしか現れない人や、ひみつの人がいるみたい…</p>
       <p class="j-help"><kbd>J</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
@@ -2591,8 +2603,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     npcPositions() {
       return npcs.filter(unlocked).map((n) => {
         const s = state(n);
-        const gkind = n.def.game === "quiz" ? "quiz" : n.def.game ? "game" : "";
+        const gkind = n.def.game === "quiz" ? "quiz" : n.def.game === "guide" ? "guide" : n.def.game ? "game" : "";
         const gname = gkind === "quiz" ? `${npcDisplayName(n.def)}（生き物クイズ）`
+          : gkind === "guide" ? `${npcDisplayName(n.def)}（案内役）`
           : gkind === "game" ? `${npcDisplayName(n.def)}（早探しゲーム）` : npcDisplayName(n.def);
         return [n.mesh.position.x, n.mesh.position.z, n.def.game ? "" : s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) || n.def.game ? gname : "", gkind];
       });

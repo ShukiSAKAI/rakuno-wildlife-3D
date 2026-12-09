@@ -1,13 +1,19 @@
 // はじめて遊ぶ人向けの操作の練習（チュートリアル）。
-// 1つずつ操作を案内し、実際にやってみたら次へ進む。「次へ」でも進められ、「とばす」でいつでもやめられる。
+// シオリさんの案内で1つずつ操作を練習し、最後にシオリさんに話しかけて終わる。実際にやってみたら次へ進む。「次へ」でも進められ、「とばす」でいつでもやめられる。
 // 一度見終わるか、とばしたら、次からは出さない（スタート画面の「もう一度」で、また見られる）。
 const DONE_KEY = "tutorialDone";
 
 // api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), ctrlPicks()（Ctrl+クリックで詳細を開いた回数）, running(),
-//        calls()（相棒を呼んだ回数）, riding(), questOpen(), activeQuests(), tourMenuOpen(), homes()（はじめの場所に戻った回数） }
+//        calls()（相棒を呼んだ回数）, riding(), autoMove(), shioriTalks()（シオリさんに話しかけた回数）, nearest() }
 export function createTutorial(api) {
   const T = api.touch;
   const steps = [
+    {
+      core: true,
+      title: "シオリさんより",
+      text: "ようこそ。案内役のシオリです。まずは歩き方と見回し方を練習しよう。最後に、白樺並木の前にいるわたしに話しかけてね。",
+      intro: true,
+    },
     {
       core: true,
       title: "歩いてみよう",
@@ -97,44 +103,13 @@ export function createTutorial(api) {
     }]),
     {
       core: true,
-      title: "クエスト: 人に話しかけよう",
-      text: T ? "頭に「！」が出ている人は、生き物探しを頼みたい人です。ミニマップの「！」を目指して歩き、その人をタップするか、緑の案内をタップして話しかけます。"
-        : "頭に「！」が出ている人は、生き物探しを頼みたい人です。ミニマップの「！」を目指して歩き、そばで E キーを押して話しかけます。",
+      id: "shiori",
+      title: "シオリさんに話しかけよう",
+      text: T ? "白樺並木の前（はじめの場所）に、緑のケープのシオリさんが立っています。足もとの矢印の方へ歩き、シオリさんをタップするか、下の緑の案内をタップして話しかけましょう。"
+        : "白樺並木の前（はじめの場所）に、緑のケープのシオリさんが立っています。足もとの矢印の方へ歩き、そばで E キーを押して話しかけましょう。",
       target: "#hint",
-      done: () => api.questOpen(),
-    },
-    {
-      core: true,
-      title: "クエストを引き受けよう",
-      text: "頼まれた生き物の写真と、記録された場所・時期のヒントが出ます。「引き受ける」を押しましょう（同時に5つまで受けられます）。",
-      target: "#quest .q-buttons button.primary",
-      done: () => api.activeQuests() > 0,
-    },
-    {
-      core: true,
-      title: "クエストの流れ",
-      text: T ? "ヒントの場所で、その生き物の目印を見つけて、近くでタップして「見た」にします。見たら、頼んだ人のところへ戻って報告すると、野帳（左上）に書きこまれ、バッジが上がります。グループの人には、見つけた場所を知らせて手伝ってもらえます。"
-        : "ヒントの場所で、その生き物の目印を見つけて、近くで F キー（または Ctrl+クリック）で「見た」にします。見たら、頼んだ人のところへ戻って報告すると、野帳（K キー）に書きこまれ、バッジが上がります。グループの人には、見つけた場所を知らせて手伝ってもらえます。",
-    },
-    {
-      title: "遊覧飛行の行き先を選ぼう",
-      text: T ? "右下の「…」の中の飛行機のボタンを押すと、遊覧飛行の行き先を選べます。ワシに乗っていなくても、相棒をワシにして飛び立ちます。" : "T キーで、遊覧飛行の行き先を選べます。ワシに乗っていなくても、相棒をワシにして飛び立ちます。",
-      target: "#t-more, #t-tour",
-      done: () => api.tourMenuOpen(),
-    },
-    {
-      title: "迷ったら戻ろう",
-      text: T ? "どこにいるかわからなくなったら、右下の「…」の中の「戻る」で、白樺並木の前（はじめの場所）に戻れます。試してみましょう。"
-        : "どこにいるかわからなくなったら、L キーか左下の「戻る」で、白樺並木の前（はじめの場所）に戻れます。試してみましょう。",
-      target: "#t-more, #t-home",
-      start: () => ({ n: api.homes() }),
-      done: (s) => api.homes() > s.n,
-    },
-    {
-      core: true,
-      title: "準備できました",
-      text: T ? "ほかの操作は、右上の一時停止ボタン（丸に縦線2本）から「操作の一覧」で見られます。チュートリアルは、スタート画面からもう一度見られます。"
-        : "ほかの操作は H キーで見られます。チュートリアルは、スタート画面からもう一度見られます。",
+      start: () => ({ n: api.shioriTalks() }),
+      done: (s) => api.shioriTalks() > s.n,
       last: true,
     },
   ].filter((s) => !(T && s.pcOnly));
@@ -164,7 +139,7 @@ export function createTutorial(api) {
     $(".tu-title").textContent = s.title;
     $(".tu-text").textContent = s.text + (s.textMore ? ` ${s.textMore()}` : "");
     if (s.last && list !== steps) $(".tu-text").textContent += " 乗る・飛ぶなどの操作は、スタート画面の「操作の練習をぜんぶ見る」で練習できます。";
-    $(".tu-next").textContent = s.last ? "はじめる" : s.done ? "とばして次へ" : "OK";
+    $(".tu-next").textContent = s.intro ? "はじめる" : s.last ? "あとで話す" : s.done ? "とばして次へ" : "OK";
     $(".tu-skip").hidden = !!s.last;
     $(".tu-done").hidden = true;
     el.classList.remove("cleared");
@@ -205,6 +180,7 @@ export function createTutorial(api) {
     const s = list[i];
     if (s?.textMore && !cleared) { const tx = `${s.text} ${s.textMore()}`; if ($(".tu-text").textContent !== tx) $(".tu-text").textContent = tx; }
     if (!s || cleared || !s.done || !s.done(state)) return;
+    if (s.last) { finish(); return; } // シオリさんの窓が開いているので、練習の窓はすぐ閉じる
     cleared = true;
     el.classList.add("cleared");
     $(".tu-done").hidden = false;
@@ -238,6 +214,7 @@ export function createTutorial(api) {
   return {
     get seen() { try { return api.progressPreview?.() || localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } },
     get running() { return i >= 0; },
+    get step() { return i >= 0 ? list[i]?.id || "" : ""; },
     start(full = false) {
       list = full ? steps : steps.filter((s) => s.core);
       el.hidden = false;

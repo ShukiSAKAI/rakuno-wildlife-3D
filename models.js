@@ -1444,6 +1444,26 @@ export function makePerson(style = "junkan") {
   return p;
 }
 
+// 案内役のシオリさん: ほかの人と見分けられるよう、着替えの一覧にない「案内のケープ」と「野帳かばん」を足す。
+// 着替えの一覧（保存の番号）は変えない。色は CLOTH_COLORS の中から使う
+const SHIORI_LOOK = encodeLook("kankyo", {
+  outfit: oi(OUTFITS, "tshirt"), hat: 0, acc: 0, hair: oi(HAIRSTYLES, "tied"),
+  top: 1, pants: 2, shoes: 2, hairC: 1, skin: 0, boots: 0,
+});
+export function makeShiori() {
+  const p = makePerson(SHIORI_LOOK);
+  const green = lambert("#3c7a4d"), white = lambert("#f6f6f2"), brown = lambert("#6b5a3e");
+  // ケープ: 肩から胸の上までを覆い、裾に白い縁
+  p.add(box(0.66, 0.24, 0.34, green, 0, 1.36, 0));
+  p.add(box(0.67, 0.035, 0.35, white, 0, 1.235, 0));
+  p.add(box(0.2, 0.06, 0.3, green, 0, 1.5, 0));                       // 立てた襟
+  // 野帳かばん: 右肩から左腰へのたすきと、ふたに白い四角
+  const strap = box(0.05, 0.8, 0.27, brown, 0, 1.12, 0); strap.rotation.z = -0.62; p.add(strap);
+  p.add(box(0.2, 0.17, 0.08, brown, -0.24, 0.9, -0.05));
+  p.add(box(0.09, 0.06, 0.01, white, -0.24, 0.94, -0.095));
+  return p;
+}
+
 // ---------------------------------------------------------------
 // ワシ（人が乗れるように実物の約3倍。翼を広げると約6m）
 // ---------------------------------------------------------------
