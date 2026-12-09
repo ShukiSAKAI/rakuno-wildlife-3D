@@ -96,5 +96,6 @@ export function createDiscovery({ photoOf, bookCount }) {
     // 報告の窓は、知らせのすぐあとに開く。窓が開いてから待ち始めるよう、少し遅らせる
     celebrate(ev) { queue.push(ev); setTimeout(next, 120); },
     syncCount,
+    busy: () => playing || queue.length > 0,
   };
 }

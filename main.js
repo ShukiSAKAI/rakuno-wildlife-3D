@@ -42,7 +42,18 @@ loadTrivia(); // 豆知識（読めなくてもゲームは続ける）
 const DEV = await initDevMode();
 let devProgressPreview = false;
 // ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
-const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1 }; } })();
+const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto", ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto" }; } })();
+// 画質（120）: 0 高・1 中（光のにじみなし・少し粗く）・2 低（さらに影と足もとの草なし）
+const GFX_KEYS = ["high", "mid", "low"], GFX_NAMES = ["高", "中", "低"];
+let gfxLevel = 0, onGfxChange = null; // 起動時の値は下の uiPrefs.gfx から
+function setGfxLevel(lv) {
+  gfxLevel = Math.max(0, Math.min(2, lv));
+  sun.castShadow = gfxLevel < 2; // 呼ばれるのは起動後だけ
+  setRenderResolution();
+  onGfxChange?.();
+}
+if (uiPrefs.gfx !== "auto") gfxLevel = Math.max(0, GFX_KEYS.indexOf(uiPrefs.gfx));
+
 const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
 const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
@@ -166,7 +177,8 @@ function setRenderResolution() {
   // 画面が高精細でもピクセル数を抑え、表示の大きさや操作座標は CSS ピクセルのままにする。
   const pixelBudget = TOUCH ? 2_000_000 : 3_700_000;
   const maxRatio = Math.min(devicePixelRatio, 2, Math.sqrt(pixelBudget / (innerWidth * innerHeight)));
-  const ratio = Math.min(maxRatio, Math.max(0.6, maxRatio * resolutionScale));
+  const cap = typeof gfxLevel === "number" ? [1, 0.8, 0.65][gfxLevel] : 1; // 画質（120）が低いほど粗くする
+  const ratio = Math.min(maxRatio * cap, Math.max(0.6, maxRatio * resolutionScale));
   if (renderer.getPixelRatio() !== ratio) { renderer.setPixelRatio(ratio); if (typeof resizeComposer === "function") try { resizeComposer(); } catch {} }
 }
 setRenderResolution();
@@ -193,7 +205,7 @@ scene.add(sun, sun.target);
 {
   const coarse = TOUCH;
   const R = 70; // 影を落とす範囲（自分のまわりの半径 m）
-  sun.castShadow = true;
+  sun.castShadow = gfxLevel < 2;
   sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 1400 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -975,6 +987,19 @@ const bgmChoice = document.getElementById("bgm-choice");
     textRow.append(b);
   }
   apply();
+  const gfxRow = document.getElementById("pref-gfx"), gfxNote = document.getElementById("pref-gfx-note");
+  const syncGfx = () => {
+    for (const c of gfxRow.children) c.classList.toggle("on", c.dataset.v === uiPrefs.gfx);
+    gfxNote.textContent = uiPrefs.gfx === "auto" ? `重いときは、影や草を自動で減らします（いまは「${GFX_NAMES[gfxLevel]}」）` : "低いほど軽くなります（中：光のにじみなし、低：影と足もとの草もなし）";
+  };
+  for (const [label, v] of [["自動", "auto"], ["高", "high"], ["中", "mid"], ["低", "low"]]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.v = v;
+    b.onclick = (e) => { e.stopPropagation(); uiPrefs.gfx = v; saveUiPrefs(); setGfxLevel(v === "auto" ? 0 : GFX_KEYS.indexOf(v)); syncGfx(); };
+    gfxRow.append(b);
+  }
+  syncGfx();
+  onGfxChange = syncGfx;
 }
 for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
 try {
@@ -1847,7 +1872,7 @@ const quests = createQuests({
     makeSummaryCard: () => openSummaryCard(),
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
     stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
-    onNewSpecies: (ev) => discovery.celebrate(ev),
+    onNewSpecies: (ev) => { discovery.celebrate(ev); firstRunFound(); },
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -3156,6 +3181,14 @@ const walkCourses = {
     [141.510190, 43.073376],
     [141.510290, 43.073434, "学内の小径のゴール"],
   ]),
+  // 119: はじめての人が5分ほどで回れる短い道。3種見つけたら「本物を見つけたら」へ
+  first: mappedWalkCourse("はじめての5分コース", [
+    [141.506530, 43.072586, "案内所そば"],
+    [141.507710, 43.073405, "学内道路の分かれ道"],
+    [141.508230, 43.073069, "小径の曲がり角"],
+    [141.508550, 43.073273],
+    [141.508710, 43.073390, "広場沿いの小径"],
+  ]),
   forest: mappedWalkCourse("森の散策路", [
     [141.510930, 43.072352, "森の入口"],
     [141.511050, 43.072294],
@@ -3219,9 +3252,33 @@ function stopAutoWalk() {
   autoWalk = null;
   document.body.classList.remove("walk-auto-active");
 }
+// 119: はじめての5分コースで、新しく見つけた種を3つまで数える
+const FIRST_GOAL = 3;
+let firstRun = null;
+if (walkCourseChoice.value === "" && !localStorage.getItem("fieldbook1") && !localStorage.getItem("firstRunDone")) {
+  walkCourseChoice.value = "first";
+  walkAutoChoice.disabled = false;
+}
+function syncFirstRun() { firstRun = walkCourseChoice.value === "first" ? { found: 0 } : null; }
+syncFirstRun();
+function firstRunFound() {
+  if (!firstRun || firstRun.found >= FIRST_GOAL) return;
+  firstRun.found++;
+  if (firstRun.found < FIRST_GOAL) return;
+  try { localStorage.setItem("firstRunDone", "1"); } catch { /* 無視 */ }
+  // 見つけた演出が終わってから、野帳の「記録」を開いて本物の探し方を見せる
+  const open = () => {
+    if (discovery.busy() || document.querySelector("#detail:not([hidden]), dialog[open]")) { setTimeout(open, 500); return; }
+    firstRun = null;
+    showToast(t("{n}種見つけました。次は、本物を見つけたときのやり方です", { n: FIRST_GOAL }), 4200);
+    quests.openBookAt("join");
+  };
+  setTimeout(open, 600);
+}
 walkCourseChoice.addEventListener("change", () => {
   stopAutoWalk();
   walkIndex = 0;
+  syncFirstRun();
   walkAutoChoice.disabled = !currentWalkCourse();
   if (walkAutoChoice.disabled) walkAutoChoice.checked = false;
 });
@@ -3235,6 +3292,9 @@ function reachWalkStop(course) {
   showToast(next
     ? (reached.note ? t(reached.note) : t("{name}に到着しました。", { name: t(reached.name) }))
     : t("{name}を巡り終えました。", { name: t(course.name) }), 4200);
+  if (!next && firstRun && firstRun.found < FIRST_GOAL) {
+    showToast(t("あと{n}種。このあたりで、名札の出ている生き物を探してみましょう", { n: FIRST_GOAL - firstRun.found }), 4500);
+  }
   if (!next) {
     walkCourseChoice.value = "";
     walkAutoChoice.checked = false;
@@ -3299,18 +3359,18 @@ function updateWalkCourse() {
     reachWalkStop(course);
     stop = walkStop();
   }
-  walkGuide.hidden = !stop && !tourMode;
+  walkGuide.hidden = !stop && !tourMode && !firstRun;
   walkBeam.visible = !!stop;
   if (!stop) {
     walkGuideIntro.hidden = true;
-    const modeLabel = tourMode ? "体験会モード" : "";
+    const modeLabel = firstRun ? `${t("見つけた生き物")} ${firstRun.found}/${FIRST_GOAL}` : tourMode ? "体験会モード" : "";
     if (walkGuideStop.textContent !== modeLabel) walkGuideStop.textContent = modeLabel;
     if (walkGuideDistance.textContent !== "") walkGuideDistance.textContent = "";
     return;
   }
   walkBeam.position.set(stop.x, heightAt(stop.x, stop.z), stop.z);
   walkGuideIntro.hidden = walkIndex !== 0 || walkAutoChoice.checked;
-  const label = `${t(autoWalk ? "自動散歩" : "紫の旗")} ${walkIndex + 1}/${course.stops.length} · ${t(stop.name)}`;
+  const label = `${t(autoWalk ? "自動散歩" : "紫の旗")} ${walkIndex + 1}/${course.stops.length} · ${t(stop.name)}${firstRun ? ` · ${t("見つけた")} ${firstRun.found}/${FIRST_GOAL}` : ""}`;
   if (walkGuideStop.textContent !== label) walkGuideStop.textContent = label;
   const distance = `${Math.round(Math.hypot(player.x - stop.x, player.z - stop.z))} m`;
   if (walkGuideDistance.textContent !== distance) walkGuideDistance.textContent = distance;
@@ -3861,17 +3921,17 @@ function tick() {
   updateBeacons();
   updateEdgeArrows();
   updateQuestGlow(elapsed);
-  veg.update(player.x, player.z);
+  if (gfxLevel < 2) veg.update(player.x, player.z);
   updateLook(elapsed);
   markers.pulse(player.x, player.z, performance.now() / 1000);
   updateTalkRing(performance.now() / 1000);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
-  veg.setVisible(!isBird());
+  veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   updateNameTags(dt);
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
   checkStartupFrame();
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
@@ -3918,7 +3978,11 @@ function updateRenderPerformance() {
   Object.assign(renderPerformance, { frameMs, pixelRatio: renderer.getPixelRatio(), calls, triangles });
   renderSampleStart = now;
   renderSampleFrames = 0;
-  if (frameMs > 25 && resolutionScale > 0.5) {
+  if (frameMs > 25 && resolutionScale <= 0.5 && uiPrefs.gfx === "auto" && gfxLevel < 2) {
+    // 画素を粗くしきっても重いときは、影や草を1段ずつ減らす（120）。ちらつかないよう、自動では戻さない
+    setGfxLevel(gfxLevel + 1);
+    showToast(`重いので、画質を「${GFX_NAMES[gfxLevel]}」にして軽くしました（設定の「画質」で変えられます）`, 4000);
+  } else if (frameMs > 25 && resolutionScale > 0.5) {
     resolutionScale = Math.max(0.5, resolutionScale * 0.82);
     setRenderResolution();
   } else if (frameMs < 13 && resolutionScale < 1) {
