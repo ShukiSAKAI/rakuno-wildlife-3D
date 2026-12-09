@@ -1872,7 +1872,7 @@ const quests = createQuests({
     makeSummaryCard: () => openSummaryCard(),
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
     stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
-    onNewSpecies: (ev) => { discovery.celebrate(ev); firstRunFound(); },
+    onNewSpecies: (ev) => discovery.celebrate(ev),
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -3181,14 +3181,6 @@ const walkCourses = {
     [141.510190, 43.073376],
     [141.510290, 43.073434, "学内の小径のゴール"],
   ]),
-  // 119: はじめての人が5分ほどで回れる短い道。3種見つけたら「本物を見つけたら」へ
-  first: mappedWalkCourse("はじめての5分コース", [
-    [141.506530, 43.072586, "案内所そば"],
-    [141.507710, 43.073405, "学内道路の分かれ道"],
-    [141.508230, 43.073069, "小径の曲がり角"],
-    [141.508550, 43.073273],
-    [141.508710, 43.073390, "広場沿いの小径"],
-  ]),
   forest: mappedWalkCourse("森の散策路", [
     [141.510930, 43.072352, "森の入口"],
     [141.511050, 43.072294],
@@ -3252,33 +3244,9 @@ function stopAutoWalk() {
   autoWalk = null;
   document.body.classList.remove("walk-auto-active");
 }
-// 119: はじめての5分コースで、新しく見つけた種を3つまで数える
-const FIRST_GOAL = 3;
-let firstRun = null;
-if (walkCourseChoice.value === "" && !localStorage.getItem("fieldbook1") && !localStorage.getItem("firstRunDone")) {
-  walkCourseChoice.value = "first";
-  walkAutoChoice.disabled = false;
-}
-function syncFirstRun() { firstRun = walkCourseChoice.value === "first" ? { found: 0 } : null; }
-syncFirstRun();
-function firstRunFound() {
-  if (!firstRun || firstRun.found >= FIRST_GOAL) return;
-  firstRun.found++;
-  if (firstRun.found < FIRST_GOAL) return;
-  try { localStorage.setItem("firstRunDone", "1"); } catch { /* 無視 */ }
-  // 見つけた演出が終わってから、野帳の「記録」を開いて本物の探し方を見せる
-  const open = () => {
-    if (discovery.busy() || document.querySelector("#detail:not([hidden]), dialog[open]")) { setTimeout(open, 500); return; }
-    firstRun = null;
-    showToast(t("{n}種見つけました。次は、本物を見つけたときのやり方です", { n: FIRST_GOAL }), 4200);
-    quests.openBookAt("join");
-  };
-  setTimeout(open, 600);
-}
 walkCourseChoice.addEventListener("change", () => {
   stopAutoWalk();
   walkIndex = 0;
-  syncFirstRun();
   walkAutoChoice.disabled = !currentWalkCourse();
   if (walkAutoChoice.disabled) walkAutoChoice.checked = false;
 });
@@ -3292,9 +3260,6 @@ function reachWalkStop(course) {
   showToast(next
     ? (reached.note ? t(reached.note) : t("{name}に到着しました。", { name: t(reached.name) }))
     : t("{name}を巡り終えました。", { name: t(course.name) }), 4200);
-  if (!next && firstRun && firstRun.found < FIRST_GOAL) {
-    showToast(t("あと{n}種。このあたりで、名札の出ている生き物を探してみましょう", { n: FIRST_GOAL - firstRun.found }), 4500);
-  }
   if (!next) {
     walkCourseChoice.value = "";
     walkAutoChoice.checked = false;
@@ -3359,18 +3324,18 @@ function updateWalkCourse() {
     reachWalkStop(course);
     stop = walkStop();
   }
-  walkGuide.hidden = !stop && !tourMode && !firstRun;
+  walkGuide.hidden = !stop && !tourMode;
   walkBeam.visible = !!stop;
   if (!stop) {
     walkGuideIntro.hidden = true;
-    const modeLabel = firstRun ? `${t("見つけた生き物")} ${firstRun.found}/${FIRST_GOAL}` : tourMode ? "体験会モード" : "";
+    const modeLabel = tourMode ? "体験会モード" : "";
     if (walkGuideStop.textContent !== modeLabel) walkGuideStop.textContent = modeLabel;
     if (walkGuideDistance.textContent !== "") walkGuideDistance.textContent = "";
     return;
   }
   walkBeam.position.set(stop.x, heightAt(stop.x, stop.z), stop.z);
   walkGuideIntro.hidden = walkIndex !== 0 || walkAutoChoice.checked;
-  const label = `${t(autoWalk ? "自動散歩" : "紫の旗")} ${walkIndex + 1}/${course.stops.length} · ${t(stop.name)}${firstRun ? ` · ${t("見つけた")} ${firstRun.found}/${FIRST_GOAL}` : ""}`;
+  const label = `${t(autoWalk ? "自動散歩" : "紫の旗")} ${walkIndex + 1}/${course.stops.length} · ${t(stop.name)}`;
   if (walkGuideStop.textContent !== label) walkGuideStop.textContent = label;
   const distance = `${Math.round(Math.hypot(player.x - stop.x, player.z - stop.z))} m`;
   if (walkGuideDistance.textContent !== distance) walkGuideDistance.textContent = distance;
