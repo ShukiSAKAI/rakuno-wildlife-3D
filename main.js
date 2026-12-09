@@ -3050,6 +3050,13 @@ function updateNameTags(dt) {
       const label = speciesName(o);
       const text = fresh ? [...label].map((c, i) => `<span style="animation-delay:${(i * 0.06).toFixed(2)}s">${escapeHtml(c)}</span>`).join("") : escapeHtml(label);
       el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i>${fresh ? `<em class="nt-new" title="${escapeHtml(t("まだ野帳にない生き物"))}">${icon("star")}</em>` : ""}<span class="nt-text">${text}</span>`;
+      // 名札を押すと、見に行くリストに入れる（129）。画面の操作（歩く・見回す）には伝えない
+      el.title = t("押すと、見に行くリストに入れます");
+      for (const ev of ["pointerdown", "mousedown", "touchstart"]) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (quests.addToGoList(o.name)) { el.classList.remove("added"); void el.offsetWidth; el.classList.add("added"); }
+      });
       nameTagLayer.append(el);
       nameTags.set(id, { el, a: 0, o });
     }

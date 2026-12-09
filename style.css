@@ -2457,3 +2457,28 @@ body.walk-auto-active > #pick-toggle { display: none; }
 .fb-stamp { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; font-size: 11px; color: var(--pasture, #3d6b35);
   border: 1px solid var(--pasture, #3d6b35); border-radius: 6px; vertical-align: middle; }
 .fb-stamp .ic { width: 12px; height: 12px; }
+
+/* ---------- v0.16.0: 見に行くリスト（98・127・129）・本物を見つけたら（105） ---------- */
+.name-tag { pointer-events: auto; cursor: pointer; }
+.name-tag.added { animation: nt-added .5s ease-out; }
+@keyframes nt-added { 40% { box-shadow: 0 0 0 4px rgba(255, 255, 255, .85), var(--shadow); } }
+@media (prefers-reduced-motion: reduce) { .name-tag.added { animation: none; } }
+.fb-sec-go { --c: #5b7f3a; }
+#fieldbook:has(.fb-sec-go.on) .fb-sections { --sec-color: #5b7f3a; }
+.fb-page-go h4 { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; }
+.go-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.go-item { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 10px; padding: 6px; border: 1px solid #d5ddd3; border-radius: 6px; background: #fff; }
+.go-item img, .go-item .fb-nophoto { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; }
+.go-item b { display: block; font-size: 15px; }
+.go-item small { display: block; font-size: 12px; color: #55635a; line-height: 1.5; }
+.go-item .go-tip { color: #2f5a2c; }
+.go-item button { min-height: 40px; padding: 6px 10px; border: 1px solid #9fb2a5; border-radius: 4px; background: #f6f8f4; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.go-in { font-size: 12px; color: #2f5a2c; display: inline-flex; align-items: center; gap: 3px; }
+.fb-guide { margin: 12px 0; padding: 10px 12px; border: 2px solid #5b7f3a; border-radius: 8px; background: #f4f8ef; font-size: 14px; }
+.fb-guide ol { margin: 6px 0 0; padding-left: 1.4em; line-height: 1.6; }
+.fb-guide li b { display: block; }
+.fb-go.on { background: #eef5e6; }
+.fb-page-go .fb-links button { display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border: 1px solid #9fb2a5; border-radius: 4px; background: #fff; font-size: 13px; cursor: pointer; }
+/* タブが8つになったので、文字を1行に収める */
+.fb-sections .fb-sec { white-space: nowrap; gap: 3px; padding-left: 3px; padding-right: 3px; }
+@media (min-width: 521px) { .fb-sections .fb-sec { font-size: 13px; } }

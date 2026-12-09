@@ -106,6 +106,7 @@ const messages = {
   "通れない場所で自動散歩を止めました。次の旗まで手動で進めます。": ["Auto walk stopped at an obstacle. Continue to the next flag manually.", "自動散步遇到障礙而停止。請手動前往下一面旗幟。", "自动散步遇到障碍而停止。请手动前往下一面旗帜。", "Jalan automatik terhenti di halangan. Teruskan ke bendera seterusnya secara manual."],
   "観察 {shown} 件を表示（位置が非公開・ぼかし済みの {hidden} 件は除外）": ["Showing {shown} observations. {hidden} with private or obscured locations are excluded.", "顯示 {shown} 筆觀察紀錄（排除 {hidden} 筆位置不公開或已模糊的紀錄）。", "显示 {shown} 条观察记录（排除 {hidden} 条位置不公开或已模糊的记录）。", "Memaparkan {shown} pemerhatian. {hidden} lokasi peribadi atau dirahsiakan tidak disertakan."],
   "まだ野帳にない生き物": ["Not yet in your field notebook", "還沒記在野帳上的生物", "还没记在野帐上的生物", "Belum ada dalam buku lapangan"],
+  "押すと、見に行くリストに入れます": ["Tap to add to your list of things to go and see", "點一下加入「去看看」清單", "点一下加入「去看看」清单", "Ketik untuk tambah ke senarai untuk dilihat"],
   "{m}月": ["Month {m}", "{m}月", "{m}月", "Bulan {m}"],
   "近くの生き物": ["Nearby wildlife", "附近的生物", "附近的生物", "Hidupan liar berdekatan"],
   "全体図": ["Campus map", "校園全圖", "校园全图", "Peta kampus"],
