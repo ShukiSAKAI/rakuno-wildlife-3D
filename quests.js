@@ -1766,7 +1766,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         ${list.length ? `<div class="fb-grid">${cards}</div>` : `<p class="fb-empty">今週は、まだ新しい記録がありません。あなたが最初の記録者になれるかも？「記録してみよう」のタブを見てね。</p>`}`;
     } else {
       const projUrl = `https://www.inaturalist.org/projects/${PROJECT_ID}`;
-      body = `${findGuideHtml()}<div class="fb-join">
+      body = `${findGuideHtml()}${projectStatsHtml()}<div class="fb-join">
         <p>このゲームの生き物の記録は、本物の観察記録です。キャンパスで見つけた生き物を、あなたも記録してみませんか？記録すると、次の日の朝にはこのゲームの中にも現れます。</p>
         <ol>
           <li>スマホのアプリ「iNaturalist」をインストールするか、ウェブサイトを開いて、アカウントを作ります。</li>
@@ -1908,6 +1908,19 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         : goList.includes(name) ? `<span class="go-in">${icon("check")} リスト</span>`
         : `<button type="button" class="go-add" data-n="${esc(name)}">${icon("plus")} リストへ</button>`}</li>`;
   }
+  // よく見るけど名前を知らない生き物（102）: 記録の多い順の上位。まだ野帳にない種を先に並べる
+  function commonNames(k = 6) {
+    const top = [...recsByName.keys()].map((n) => [n, goRecs(n).length]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => n);
+    return [...top.filter((n) => !book[n]), ...top.filter((n) => book[n])].slice(0, k);
+  }
+  // キャンパスの調査プロジェクト（109）: ゲームが持っている毎朝のデータから数える
+  function projectStatsHtml() {
+    const species = recsByName.size, week = weekNew().length;
+    return `<div class="fb-project"><b>${icon("chart")} 「酪農学園大学の生き物マップ」の記録</b>
+      <p><span class="fp-num">${obs.length}</span>件・<span class="fp-num">${species}</span>種${week ? `（今週 +${week}件）` : ""}</p>
+      <p class="fb-help">みんなの記録で、このゲームのキャンパスができています。あなたの記録も、次の日の朝からゲームに出てきます。</p>
+      <p class="fb-links"><a href="https://www.inaturalist.org/projects/${PROJECT_ID}" target="_blank" rel="noopener">${icon("link")} プロジェクトに参加する</a></p></div>`;
+  }
   function renderGo() {
     const today = dayOf(Date.now());
     const todays = Object.entries(book).filter(([n, b]) => b.t && dayOf(b.t) === today && recsByName.has(n)).sort((a, b) => b[1].t - a[1].t).map(([n]) => n);
@@ -1918,8 +1931,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <h4>${icon("target")} 見に行くリスト</h4>
       ${goList.length ? `<p class="fb-help">ゲームを閉じたあと、キャンパスで探すときの手がかりです。図鑑の種のページや、目印の名札を押しても入れられます。</p><ul class="go-list">${goList.map((n) => goCard(n, true)).join("")}</ul>`
         : `<p class="fb-empty">まだ入っていません。図鑑の種のページの「見に行くリストに入れる」か、目印の名札を押すと入ります。</p>`}
+      <h4>${icon("search")} よく見るけど、名前を知らない？</h4>
+      <p class="fb-help">大学で記録がいちばん多い生き物です。毎日すれ違っているかもしれません。</p>
+      <ul class="go-list">${commonNames().map((n) => goCard(n, false)).join("")}</ul>
       ${GO_MANNER}
       ${findGuideHtml()}
+      ${projectStatsHtml()}
       <p class="fb-links"><button type="button" class="go-join">${icon("leaf")} 記録のしかたをくわしく見る</button></p>`;
     bookEl.innerHTML = `${bookHead(Object.keys(book).length)}<div class="fb-page fb-page-go">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();

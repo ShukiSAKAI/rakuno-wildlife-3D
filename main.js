@@ -2372,6 +2372,23 @@ function stopGps(silent = false) {
   bigmap.refresh();
   if (!silent) showToast("現地散歩モード（GPS）をオフにしました", 2200);
 }
+// 現地にいるときの「この辺りで見つかっています」（108）: 30m 以内に記録がある種を、1種につき1回、1分に1回まで知らせる
+const GPS_HINT = { r: 30, gap: 60000 };
+const gpsHinted = new Set();
+let gpsHintAt = 0;
+function gpsNearbyHint(x, z) {
+  if (Date.now() - gpsHintAt < GPS_HINT.gap) return;
+  let best = null, bd = GPS_HINT.r;
+  for (const o of allObs) {
+    if (o.obscured || gpsHinted.has(o.name) || avoidGroups.includes(o.group)) continue;
+    const d = Math.hypot(o.x - x, o.z - z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (!best) return;
+  gpsHinted.add(best.name);
+  gpsHintAt = Date.now();
+  showToast(`この辺りで${speciesName(best)}が見つかっています。探してみよう（採らない・近づきすぎない）。見つけたら野帳の「見に行く」に記録のしかたがあります`, 6000);
+}
 function closeGpsDialog() {
   if (!gpsDialogEl || gpsDialogEl.hidden) return;
   gpsDialogEl.hidden = true;
@@ -2395,6 +2412,7 @@ function startGps(follow) {
         gpsOutsideNotified = true;
         showToast("現在はキャンパスの外にいるようです（全体図には現在地を表示します）", 3600);
       }
+      if (inside) gpsNearbyHint(x, z);
       if (inside && gpsFollow && !riding && !autoWalk && !insideBuilding(x, z)) {
         player.set(x, heightAt(x, z) + EYE, z);
       }

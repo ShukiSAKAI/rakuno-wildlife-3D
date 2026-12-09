@@ -2495,3 +2495,6 @@ body:not(.touch) #questlog #book-btn { display: none; }
 /* 記念カードが出ているあいだ、画面全体を押せなくする透明な覆い（演出は飛ばせない） */
 .dc-shield { position: fixed; inset: 0; z-index: 29; background: transparent; touch-action: none; }
 .dc-shield[hidden] { display: none; }
+.fb-project { margin: 12px 0; padding: 10px 12px; border: 1px solid #9fb2a5; border-radius: 8px; background: #fff; font-size: 14px; }
+.fb-project p { margin: 4px 0; }
+.fb-project .fp-num { font-size: 20px; font-weight: 700; color: #2f5a2c; }
