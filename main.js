@@ -1042,7 +1042,13 @@ let touchPlaying = false;
 let viewMode = 1, lastGroundView = 1, zoom = 1; // はじめは3人称（自分の姿が見える）。1人称へは視点ボタンで切り替える
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
-function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
+// 一時停止で開いたときは、戻るボタンを見出しのすぐ下に出す（下まで送らずに押せるように）
+function pause() {
+  startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
+  const card = startEl.querySelector(".card"), h1 = card?.querySelector("h1");
+  if (h1 && h1.nextElementSibling !== playBtn) { h1.after(playBtn); playBtn.classList.add("is-resume"); }
+  if (card) card.scrollTop = 0;
+}
 document.getElementById("return-to-title").onclick = () => {
   location.reload();
 };

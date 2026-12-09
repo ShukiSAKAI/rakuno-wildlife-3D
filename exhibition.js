@@ -221,14 +221,17 @@ export function createExhibition(ctx) {
     const minS = () => Math.max(0.04, Math.min(vEl.clientWidth / W, vEl.clientHeight / H) * 0.96);
     const centerOn = (fx, fy, s) => { view = { s, x: vEl.clientWidth / 2 - fx * s, y: vEl.clientHeight / 2 - fy * s }; };
     const cellCenter = (c) => [((c % cols()) + 0.5) * CW, (Math.floor(c / cols()) + 0.5) * CH];
-    const baseS = () => clamp(vEl.clientWidth / (CW * 2.2), 0.3, 0.75);
+    // 幅の狭い画面では、ポスター1枚がほぼ画面いっぱいになる大きさにする（ボタンを指で押せる大きさに保つ）
+    const narrow = () => vEl.clientWidth < 600;
+    const baseS = () => narrow() ? clamp(vEl.clientWidth / (CW * 1.08), 0.3, 1) : clamp(vEl.clientWidth / (CW * 2.2), 0.3, 0.75);
     const cellOf = (e) => e.cell ?? list.indexOf(e); // 前の版の一覧（ますの番号がない）でも位置を決められるように
     const target = focusId && list.find((e) => e.id === focusId);
     if (target) { centerOn(...cellCenter(cellOf(target)), Math.max(view?.s || 0, baseS())); focusId = null; }
     else if (!view) {
       // はじめは、貼られたポスターのまん中（なければ掲示板のまん中）を見せる
       const ps = list.map((e) => cellCenter(cellOf(e)));
-      const [fx, fy] = ps.length ? [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length] : [W / 2, H / 2];
+      // 狭い画面では、まん中だと何もない所になりやすいので、1枚目のポスターを見せる
+      const [fx, fy] = ps.length && narrow() ? ps[0] : ps.length ? [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length] : [W / 2, H / 2];
       centerOn(fx, fy, baseS());
     }
     apply();
