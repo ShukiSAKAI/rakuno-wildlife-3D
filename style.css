@@ -835,6 +835,9 @@ body.touch #questlog #book-btn kbd { display: none; }
 #fieldbook .fb-rank .ic { width: 22px; height: 22px; color: #c48a10; }
 #fieldbook .fb-rank b { font-size: 16px; }
 #fieldbook .fb-rank small { margin-left: auto; color: #8a6a20; }
+/* 狭い幅でも言葉の途中で割れないように、部品ごとに折り返さず、入らないときは丸ごと次の行へ */
+#fieldbook .fb-rank { flex-wrap: wrap; row-gap: 2px; }
+#fieldbook .fb-rank > span, #fieldbook .fb-rank b, #fieldbook .fb-rank small { white-space: nowrap; }
 /* 報告の窓のレベルアップ */
 .q-levelup { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, #fff8e1, #fff); border: 1px solid #e8c45a; }
 .q-levelup ul { margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -2687,3 +2690,7 @@ body.touch #fieldbook .fb-actions button, body.touch #fieldbook .fb-summary-row 
 body.touch #exhibit .ex-own button, body.touch #exhibit .ex-confirm button { min-height: 36px; padding: 6px 10px; }
 body.touch #exhibit .ex-report { min-height: 36px; padding: 8px 4px; font-size: 12px; }
 body.touch #tour-quiz .tq-ext { display: inline-flex; align-items: center; }
+/* 右下の、形の似たボタン（クエストの本・視点のカメラ）に短い名前を付けて、野帳や写真と見分けられるようにする */
+body.touch #t-buttons button:has(> .t-lab) { gap: 1px; }
+body.touch #t-buttons button:has(> .t-lab) .ic { margin: 0; width: 20px; height: 20px; }
+body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: 0; }

@@ -207,7 +207,7 @@ export function createQuiz(ctx) {
     const acc = stats.totalQ ? Math.round((stats.totalCorrect / stats.totalQ) * 100) : 0;
     el.innerHTML = `<div class="tq-head"><b>${icon("quest")} ${esc(npcTitle)}の生き物クイズ</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
       <p class="tq-intro">キャンパスの観察写真を見て、どの生き物かを当ててみよう。写真はタップすると大きく見られます。</p>
-      ${stats.played ? `<p class="tq-stats">${icon("medal")} これまでの記録：通算 <b>${stats.totalCorrect}</b>/${stats.totalQ}問せいかい（${acc}%）・最高 <b>${stats.bestScore}/${stats.bestTotal}</b>問</p>` : ""}
+      ${stats.played ? `<p class="tq-stats">${icon("medal")}<span>これまでの記録：通算 <b>${stats.totalCorrect}</b>/${stats.totalQ}問せいかい（${acc}%）・最高 <b>${stats.bestScore}/${stats.bestTotal}</b>問</span></p>` : ""}
       <div class="tq-setup">
         <div class="tq-opt-group">
           <span>出題する生き物</span>

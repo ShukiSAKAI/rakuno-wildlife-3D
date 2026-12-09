@@ -123,7 +123,7 @@ if (TOUCH) {
   const tb = $("t-buttons");
   if ($("t-info")) $("t-info").hidden = true;
   if ($("t-run")) $("t-run").hidden = true;
-  const questBtn = button("t-quest", `${icon("quest")}<span class="t-badge">0/5</span>`, "クエストを開く");
+  const questBtn = button("t-quest", `${icon("quest")}<small class="t-lab" aria-hidden="true">クエスト</small><span class="t-badge">0/5</span>`, "クエストを開く");
   questBtn.onclick = () => $("journal-btn")?.click();
   const bookBtn = button("t-book", `${icon("book")}<small>野帳</small>`, "野帳を開く");
   bookBtn.onclick = () => $("book-btn")?.click();
