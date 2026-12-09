@@ -4295,11 +4295,15 @@ async function checkTextSizes() {
     exhibition.close();
   }
   document.documentElement.style.setProperty("--ui-zoom", String(before));
+  showDevReport("文字の大きさの点検", `${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
+    <small>野帳の7つのタブと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`);
+}
+// 開発者用の結果の窓（点検の結果・バッジの段階の表など）
+function showDevReport(title, html) {
+  document.querySelector(".dev-report")?.remove();
   const out = document.createElement("div");
-  out.className = "dev-report"; out.setAttribute("role", "dialog"); out.setAttribute("aria-label", "文字の大きさの点検");
-  out.innerHTML = `<b>文字の大きさの点検</b><button type="button" class="dev-report-close" aria-label="閉じる">×</button>
-    ${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
-    <small>野帳の7つのタブと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`;
+  out.className = "dev-report"; out.setAttribute("role", "dialog"); out.setAttribute("aria-label", title);
+  out.innerHTML = `<b>${escapeHtml(title)}</b><button type="button" class="dev-report-close" aria-label="閉じる">×</button>${html}`;
   out.querySelector(".dev-report-close").onclick = (ev) => { ev.stopPropagation(); out.remove(); };
   document.body.append(out);
 }
@@ -4346,7 +4350,8 @@ if (DEV) {
       <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>
     <label>開発者用：画面の点検と試し</label><div class="dev-row">
       <button type="button" id="dev-textcheck">文字の大きさごとに、はみ出しを点検する</button>
-      <button type="button" id="dev-fewtabs" aria-pressed="${quests.fewTabs}">野帳のタブを減らす試し</button></div>`;
+      <button type="button" id="dev-fewtabs" aria-pressed="${quests.fewTabs}">野帳のタブを減らす試し</button>
+      <button type="button" id="dev-badges">バッジの段階を全部見る</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
   // 開発者用: 指定した座標（または NPC・看板・建物）の手前へ移動（?at=npc:ID も開発者モード時だけ有効）
   const warpToPoint = (x, z, dist = 3, label = "") => {
@@ -4458,6 +4463,7 @@ if (DEV) {
   };
   // 204: 文字の大きさを4段階に変えながら、野帳の各タブと掲示板の各タブで、文字がはみ出す・切れる所を数える
   box.querySelector("#dev-textcheck").onclick = (e) => { e.stopPropagation(); checkTextSizes(); };
+  box.querySelector("#dev-badges").onclick = (e) => { e.stopPropagation(); showDevReport("バッジの段階（必要な種の数）", quests.devBadgeTable()); };
   box.querySelector("#dev-progress").onclick = (e) => {
     e.stopPropagation();
     devProgressPreview = !devProgressPreview;

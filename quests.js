@@ -8,6 +8,7 @@ import { icon } from "./icons.js";
 import { playPing } from "./sounds.js";
 import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.js";
 import { glossaryHtml, term } from "./glossary.js";
+import { levelOf, stepsFor, tierClass, tierLabel } from "./badges.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
 const CLICK_TALK_DIST = 14; // 人をクリック・タップして話しかけられる距離 (m)
@@ -659,7 +660,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const helpedNote = assisted ? `<p class="q-assisted">${icon("map")} ヒントを使って見つけたよ。次は、ヒントなしでも挑戦してみてね（ヒントを使うと、むずかしさの上がり方がゆっくりになります）</p>` : "";
       body = `<p>${esc(fill(d.found, q.name))}</p><p class="q-reward">${icon("medal")} ${first ? `野帳に「${esc(q.name)}」を書きこんだ！（${speciesCount()}種類め）` : `見つけた生き物：${speciesCount()}種類`}</p>${up}${helpedNote}${notes[q.name] ? `<p class="q-note">${icon("book")} きみが気づいたこと：${esc(NOTICE_LABEL[notes[q.name]] || notes[q.name])}</p>` : ""}${src ? `<div class="q-source"><img ${photoAttrs(src.photo, "96px", "medium")} alt="" /><p>${icon("photo")} きみが見つけたのは、${esc(withSan(src.user || "だれか"))}が${src.date ? `${esc(src.date.replace(/^(\d+)-0?(\d+)-0?(\d+).*/, "$1年$2月$3日"))}に` : ""}記録した${esc(q.name)}だよ。実際にここで見た人がいるんだね（iNaturalist）</p></div>` : ""}<p>また話しかけてね。次の生き物を頼みたいんだ。</p>`
         + (ups.length ? `<div class="q-levelup"><p class="lu-title">レベルアップ！</p><ul>${ups.map((tr) => badgeHtml(tr, after[tr.id], "pop")).join("")}</ul>${rankUp ? `<p class="lu-rank">調査員ランクが「${esc(rankUp)}」になった！</p>` : ""}${(() => {
-          const items = ups.flatMap((tr) => ui.unlocksAt?.(tr.id, after[tr.id].level) || []);
+          const items = TRACKS.filter((tr) => after[tr.id].old > before[tr.id].old).flatMap((tr) => ui.unlocksAt?.(tr.id, after[tr.id].old) || []);
           return items.length ? `<p class="lu-items">${icon("hanger")} 新しく着られるようになった：${items.map(esc).join("・")}（スタート画面の「着替える」から）</p>` : "";
         })()}</div>` : "")
         + friendUp(n, friendBefore)
@@ -670,7 +671,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       // レベルアップ・珍しい人は、日本語では窓の中に書いてあるので、吹き出し（トースト）は重ねて出さない
       if (getLanguage() !== "ja") {
         if (rare) ui.showToast(`珍しい人が現れた！${rare.def.name}（${rare.where}のそば）`, 5000);
-        else if (ups.length) ui.showToast(`レベルアップ！ ${ups.map((tr) => `${tr.name} ${TIERS[after[tr.id].level - 1].name}`).join("・")}`, 4000);
+        else if (ups.length) ui.showToast(`レベルアップ！ ${ups.map((tr) => `${tr.name} ${after[tr.id].label}`).join("・")}`, 4000);
       }
     }
     if (getLanguage() !== "ja") {
@@ -1146,20 +1147,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   // ---- お題（バッジ）: 見つけるほどレベルアップする。ブロンズ → シルバー → ゴールド → プラチナ → ダイヤ ----
   // 段階は野帳の中身から毎回数えるので、保存しなくてよい。大学で記録された種より多い段階は作らない
-  const TIERS = [
-    { id: "bronze", name: "ブロンズ" }, { id: "silver", name: "シルバー" }, { id: "gold", name: "ゴールド" },
-    { id: "platinum", name: "プラチナ" }, { id: "diamond", name: "ダイヤ" },
-  ];
   const sumGroups = (t, gs) => gs.reduce((a, g) => a + (t[g]?.found || 0), 0);
   const sumTotal = (t, gs) => gs.reduce((a, g) => a + (t[g]?.total || 0), 0);
   const TRACKS = [
-    { id: "all", icon: "medal", name: "調査員", unit: "種類", steps: [1, 10, 30, 80, 150], count: (t) => Object.values(t).reduce((a, x) => a + x.found, 0), total: (t) => Object.values(t).reduce((a, x) => a + x.total, 0) },
+    { id: "all", icon: "medal", name: "生き物屋", unit: "種類", steps: [1, 10, 30, 80, 150], count: (t) => Object.values(t).reduce((a, x) => a + x.found, 0), total: (t) => Object.values(t).reduce((a, x) => a + x.total, 0) },
     { id: "plant", icon: "leaf", name: "草木の友", unit: "種類の植物", steps: [3, 10, 25, 60, 120], count: (t) => sumGroups(t, ["Plantae"]), total: (t) => sumTotal(t, ["Plantae"]) },
     { id: "bird", icon: "bird", name: "バードウォッチャー", unit: "種類の鳥", steps: [2, 5, 12, 25, 45], count: (t) => sumGroups(t, ["Aves"]), total: (t) => sumTotal(t, ["Aves"]) },
     { id: "insect", icon: "bug", name: "虫めがね名人", unit: "種類の昆虫", steps: [2, 6, 15, 40, 80], count: (t) => sumGroups(t, ["Insecta"]), total: (t) => sumTotal(t, ["Insecta"]) },
     { id: "fungi", icon: "mushroom", name: "きのこ探検家", unit: "種類のきのこ", steps: [1, 3, 6, 10, 15], count: (t) => sumGroups(t, ["Fungi"]), total: (t) => sumTotal(t, ["Fungi"]) },
     { id: "beast", icon: "fox", name: "けもの道", unit: "種類の哺乳類", steps: [1, 2, 4, 6, 8], count: (t) => sumGroups(t, ["Mammalia"]), total: (t) => sumTotal(t, ["Mammalia"]) },
     { id: "water", icon: "frog", name: "水辺の観察者", unit: "種類の両生類・爬虫類・魚", steps: [1, 2, 4, 6, 8], count: (t) => sumGroups(t, ["Amphibia", "Reptilia", "Actinopterygii"]), total: (t) => sumTotal(t, ["Amphibia", "Reptilia", "Actinopterygii"]) },
+    { id: "foot", icon: "snail", name: "足もと探検家", unit: "種類のクモ・貝のなかま", steps: [1, 3, 6, 10, 15], count: (t) => sumGroups(t, ["Arachnida", "Mollusca"]), total: (t) => sumTotal(t, ["Arachnida", "Mollusca"]) },
     { id: "variety", icon: "telescope", name: "なんでも観察", unit: "つの分類", steps: [2, 4, 6, 8, 10], count: (t) => Object.values(t).filter((x) => x.found > 0).length, total: (t) => Object.values(t).filter((x) => x.total > 0).length },
   ];
   // 段階の数え方: 大学の記録より多い段階は外す（最後の段階は「全部見つける」に置き換える）
@@ -1169,31 +1167,43 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (st.length < track.steps.length && total > 0) st.push(total);
     return st;
   }
-  // { 追跡の id: { level（0〜5）, count, next（次の段階に必要な数。最高なら null）, prev（今の段階の数） } }
+  // 届いた最高の段階（記録が増えて段階の数が変わっても、下げない）。n: 新しい段階、o: 今までの5段階（衣装の解放に使う）
+  const bestKey = "rakuno-badge-best";
+  let best = {};
+  try { best = JSON.parse(localStorage.getItem(bestKey)) || {}; } catch { /* はじめて */ }
+  // { 追跡の id: { level（0〜。ダイヤ 3 の上はマスター）, count, next（次の段階に必要な数。上がないなら null）, prev, max（ダイヤ 3 までの段階の数）, label, cls, old } }
   function badgeLevels() {
     const t = tally(), out = {};
+    let changed = false;
     for (const tr of TRACKS) {
-      const st = stepsOf(tr, t), c = tr.count(t);
-      const level = st.filter((n) => c >= n).length;
-      out[tr.id] = { level, count: c, next: st[level] ?? null, prev: level ? st[level - 1] : 0, max: st.length };
+      const total = tr.total(t), st = stepsFor(tr.steps, total), c = tr.count(t);
+      const b = best[tr.id] || { n: 0, o: 0 };
+      const r = levelOf(c, st, total, b.n);
+      const oldSt = stepsOf(tr, t), old = Math.max(b.o, oldSt.filter((n) => c >= n).length);
+      if (r.level > b.n || old > b.o) { best[tr.id] = { n: r.level, o: old }; changed = true; }
+      out[tr.id] = { level: r.level, count: c, next: r.next, prev: r.prev, max: st.length, total, label: tierLabel(r.level, st), cls: tierClass(r.level, st), old, oldMax: oldSt.length,
+        nextLabel: r.next == null ? null : tierLabel(levelOf(r.next, st, total).level, st) };
     }
+    if (changed && progressBeforePreview) try { best = JSON.parse(localStorage.getItem(bestKey) || "{}"); } catch { best = {}; } // 全達成プレビューの間は、届いた段階を保存しない（覚え直す）
+    else if (changed) try { localStorage.setItem(bestKey, JSON.stringify(best)); } catch { /* 保存できなくても表示は続ける */ }
     return out;
   }
   const achieved = badgeLevels;
   // 調査員ランク（すべての段階の合計で決める）
   const RANKS = ["見習い", "駆け出し調査員", "調査員", "ベテラン調査員", "フィールドの達人", "キャンパス博士"];
   function rankOf(lv) {
-    const sum = Object.values(lv).reduce((a, x) => a + x.level, 0), max = Object.values(lv).reduce((a, x) => a + x.max, 0) || 1;
+    // ランクは今までの5段階の決まりで数える（段階を細かくしても、今のランクが下がらないように。足もと探検家は入れない）
+    const xs = Object.entries(lv).filter(([id]) => id !== "foot").map(([, x]) => x);
+    const sum = xs.reduce((a, x) => a + Math.min(x.old, x.oldMax), 0), max = xs.reduce((a, x) => a + x.oldMax, 0) || 1;
     return { sum, max, name: RANKS[Math.min(RANKS.length - 1, Math.floor((sum / max) * RANKS.length))] };
   }
   // バッジ1つ分の HTML
   function badgeHtml(tr, b, extra = "") {
-    const tier = b.level ? TIERS[b.level - 1] : null;
-    const pct = b.next ? ((b.count - b.prev) / (b.next - b.prev)) * 100 : 100;
-    const nextText = b.next ? `あと${b.next - b.count}${tr.unit}で${TIERS[b.level].name}` : "最高の段階！";
-    return `<li class="badge ${tier ? `t-${tier.id}` : "t-none"} ${extra}" title="${esc(tr.name)}：${b.count}${esc(tr.unit)}">
-      <span class="bd-emblem">${icon(tr.icon)}<em>${b.level ? `Lv.${b.level}` : "—"}</em></span>
-      <span class="bd-text"><b>${esc(tr.name)}</b><small>${tier ? tier.name : "まだ"}・${b.count}${esc(tr.unit)}</small>
+    const pct = b.next && b.next > b.prev ? ((b.count - b.prev) / (b.next - b.prev)) * 100 : 100;
+    const nextText = b.next ? `あと${b.next - b.count}${tr.unit}で${b.nextLabel}` : b.total && b.count >= b.total ? "全部見つけた！" : "最高の段階！";
+    return `<li class="badge t-${b.cls === "master" ? "diamond t-master" : b.cls} ${extra}" title="${esc(tr.name)}：${b.count}${esc(tr.unit)}">
+      <span class="bd-emblem">${icon(tr.icon)}<em>${b.level ? esc(b.label) : "—"}</em></span>
+      <span class="bd-text"><b>${esc(tr.name)}</b><small>${esc(b.label)}・${b.count}${esc(tr.unit)}</small>
       <span class="bd-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></span><small class="bd-next">${esc(nextText)}</small></span></li>`;
   }
 
@@ -2488,8 +2498,19 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     activeCount: () => activeCount(),
     activeList: () => npcs.filter((n) => unlocked(n) && state(n) === "active").map((n) => ({ n: current(n).name, r: n.def.name })),
     // 野帳のバッジの段階（着替えで、着られる服を決めるのに使う）
-    badgeLevels: () => Object.fromEntries(Object.entries(badgeLevels()).map(([k, v]) => [k, v.level])),
-    badgeName: (track, level) => `${TRACKS.find((t) => t.id === track)?.name || track}の${TIERS[level - 1]?.name || ""}`,
+    // 着替えの衣装の鍵は、今までの5段階（ブロンズ〜ダイヤ）で決まっているので、その段階を返す
+    badgeLevels: () => Object.fromEntries(Object.entries(badgeLevels()).map(([k, v]) => [k, v.old])),
+    // 開発者用: すべてのバッジの段階と、届くのに必要な数（マスターは 3 まで）
+    devBadgeTable: () => {
+      const t = tally(), lv = badgeLevels();
+      return `<table class="dev-badges"><tbody>${TRACKS.map((tr) => {
+        const total = tr.total(t), st = stepsFor(tr.steps, total), m = Math.max(1, Math.ceil(total * 0.05));
+        const cells = st.map((n, i) => [tierLabel(i + 1, st), n]);
+        if (st.length && st.at(-1) < total) for (let k = 1; k <= 3; k++) { const n = Math.min(total, st.at(-1) + k * m); cells.push([`マスター ${k}`, n]); if (n >= total) break; }
+        return `<tr><th>${esc(tr.name)}<small>今 ${lv[tr.id].count}／大学 ${total}（${esc(lv[tr.id].label)}）</small></th><td>${cells.map(([l, n]) => `${esc(l)} ${n}`).join("、")}</td></tr>`;
+      }).join("")}</tbody></table>`;
+    },
+    badgeName: (track, level) => `${TRACKS.find((t) => t.id === track)?.name || track}の${["ブロンズ", "シルバー", "ゴールド", "プラチナ 3", "ダイヤ 3"][level - 1] || ""}`,
     bookNames: () => Object.keys(book),
     npcPosById: (id) => {
       const n = npcs.find((x) => x.def.id === id);

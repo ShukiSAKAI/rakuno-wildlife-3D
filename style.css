@@ -2695,3 +2695,9 @@ body.touch #tour-quiz .tq-ext { display: inline-flex; align-items: center; }
 body.touch #t-buttons button:has(> .t-lab) { gap: 1px; }
 body.touch #t-buttons button:has(> .t-lab) .ic { margin: 0; width: 20px; height: 20px; }
 body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: 0; }
+/* バッジのマスター: ダイヤの色のまま、紋章に枠を1本足して見分ける（新しい色は使わない） */
+.badge.t-master .bd-emblem { outline: 2px solid currentColor; outline-offset: 2px; }
+/* 開発者用: バッジの段階の表 */
+.dev-report .dev-badges { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.dev-report .dev-badges th, .dev-report .dev-badges td { border-top: 1px solid rgba(35, 57, 42, .15); padding: 4px 6px; text-align: left; vertical-align: top; }
+.dev-report .dev-badges th small { display: block; font-weight: 400; }
