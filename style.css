@@ -2482,3 +2482,13 @@ body.walk-auto-active > #pick-toggle { display: none; }
 /* タブが8つになったので、文字を1行に収める */
 .fb-sections .fb-sec { white-space: nowrap; gap: 3px; padding-left: 3px; padding-right: 3px; }
 @media (min-width: 521px) { .fb-sections .fb-sec { font-size: 13px; } }
+
+/* PC の野帳のボタン（v0.16.1）: スマホと同じ濃い緑で、左下の列の一番上に大きく置く。数字の札も付ける */
+#side-buttons #pc-book { position: relative; background: rgba(35, 57, 42, .95); color: #fff; border: 2px solid rgba(255, 255, 255, .48); }
+#side-buttons #pc-book:hover { background: rgba(35, 57, 42, 1); }
+#side-buttons #pc-book kbd { color: var(--cover, #23392a); }
+#pc-book .t-count { position: absolute; top: -6px; left: -6px; min-width: 20px; padding: 1px 6px; border-radius: 10px; box-sizing: border-box;
+  background: var(--cover, #23392a); color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+#pc-book .t-count[hidden] { display: none; }
+#pc-book .t-count.flip { animation: t-count-flip .4s ease-out; }
+body:not(.touch) #questlog #book-btn { display: none; }

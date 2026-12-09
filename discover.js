@@ -14,11 +14,12 @@ export function createDiscovery({ photoOf, bookCount }) {
   let playing = false;
 
   // 野帳のボタン（スマホは右下の「野帳」、PC は左上の「野帳を開く」）と、その数字の札
-  const bookButton = () => [document.getElementById("t-book"), document.getElementById("book-btn")].find((b) => b && b.offsetParent);
+  const bookButton = () => [document.getElementById("t-book"), document.getElementById("pc-book"), document.getElementById("book-btn")].find((b) => b && b.offsetParent);
   function syncCount(bump = false) {
     if (!bump && (playing || queue.length)) return; // 演出の途中は、カードが飛びこむまで数字を変えない
-    const btn = document.getElementById("t-book");
-    if (!btn) return;
+    for (const btn of [document.getElementById("t-book"), document.getElementById("pc-book")]) if (btn) countOn(btn, bump);
+  }
+  function countOn(btn, bump) {
     let c = btn.querySelector(".t-count");
     if (!c) { c = document.createElement("span"); c.className = "t-count"; btn.append(c); }
     const n = bookCount();
@@ -75,7 +76,8 @@ export function createDiscovery({ photoOf, bookCount }) {
 
   setTimeout(() => syncCount(false), 0);
   return {
-    celebrate(ev) { queue.push(ev); next(); },
+    // 報告の窓は、知らせのすぐあとに開く。窓が開いてから待ち始めるよう、少し遅らせる
+    celebrate(ev) { queue.push(ev); setTimeout(next, 120); },
     syncCount,
   };
 }

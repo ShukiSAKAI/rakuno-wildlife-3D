@@ -18,42 +18,42 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612091315" />
+  <link rel="stylesheet" href="style.css?v=202612091349" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612091315",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612091315",
-      "./sounds.js": "./sounds.js?v=202612091315",
-      "./bgm.js": "./bgm.js?v=202612091315",
-      "./environment.js": "./environment.js?v=202612091315",
-      "./look.js": "./look.js?v=202612091315",
-      "./vegetation.js": "./vegetation.js?v=202612091315",
-      "./device.js": "./device.js?v=202612091315",
-      "./net.js": "./net.js?v=202612091315",
-      "./chat.js": "./chat.js?v=202612091315",
-      "./quests.js": "./quests.js?v=202612091315",
-      "./icons.js": "./icons.js?v=202612091315",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612091315",
-      "./markers.js": "./markers.js?v=202612091315",
-      "./minimap.js": "./minimap.js?v=202612091315",
-      "./social.js": "./social.js?v=202612091315",
-      "./keyhelp.js": "./keyhelp.js?v=202612091315",
-      "./quickwheel.js": "./quickwheel.js?v=202612091315",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612091315",
-      "./devmode.js": "./devmode.js?v=202612091315",
-      "./tutorial.js": "./tutorial.js?v=202612091315",
-      "./gestures.js": "./gestures.js?v=202612091315",
-      "./wildlife.js": "./wildlife.js?v=202612091315",
-      "./race.js": "./race.js?v=202612091315",
-      "./photo.js": "./photo.js?v=202612091315",
-      "./quiz.js": "./quiz.js?v=202612091315",
-      "./campus-spots.js": "./campus-spots.js?v=202612091315",
-      "./exhibition.js": "./exhibition.js?v=202612091315",
-      "./drone.js": "./drone.js?v=202612091315",
-      "./i18n.js": "./i18n.js?v=202612091315",
-      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612091315"
+      "./models.js": "./models.js?v=202612091349",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612091349",
+      "./sounds.js": "./sounds.js?v=202612091349",
+      "./bgm.js": "./bgm.js?v=202612091349",
+      "./environment.js": "./environment.js?v=202612091349",
+      "./look.js": "./look.js?v=202612091349",
+      "./vegetation.js": "./vegetation.js?v=202612091349",
+      "./device.js": "./device.js?v=202612091349",
+      "./net.js": "./net.js?v=202612091349",
+      "./chat.js": "./chat.js?v=202612091349",
+      "./quests.js": "./quests.js?v=202612091349",
+      "./icons.js": "./icons.js?v=202612091349",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612091349",
+      "./markers.js": "./markers.js?v=202612091349",
+      "./minimap.js": "./minimap.js?v=202612091349",
+      "./social.js": "./social.js?v=202612091349",
+      "./keyhelp.js": "./keyhelp.js?v=202612091349",
+      "./quickwheel.js": "./quickwheel.js?v=202612091349",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612091349",
+      "./devmode.js": "./devmode.js?v=202612091349",
+      "./tutorial.js": "./tutorial.js?v=202612091349",
+      "./gestures.js": "./gestures.js?v=202612091349",
+      "./wildlife.js": "./wildlife.js?v=202612091349",
+      "./race.js": "./race.js?v=202612091349",
+      "./photo.js": "./photo.js?v=202612091349",
+      "./quiz.js": "./quiz.js?v=202612091349",
+      "./campus-spots.js": "./campus-spots.js?v=202612091349",
+      "./exhibition.js": "./exhibition.js?v=202612091349",
+      "./drone.js": "./drone.js?v=202612091349",
+      "./i18n.js": "./i18n.js?v=202612091349",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612091349"
     } }
   </script>
 </head>
@@ -316,6 +316,7 @@
   <!-- PC: 左下に、設定とチャットのボタンを縦に並べる（ほかより少し大きく） -->
   <div id="side-buttons" class="pc-only">
     <button type="button" id="pc-inat" class="inat-cta" title="iNaturalist で、キャンパスの生き物を本当に記録してみよう"><i data-icon="leaf"></i><span><b>iNaturalist</b>で記録してみよう</span><small>見つけた生き物が、次の日のゲームにも出てくる</small></button>
+    <button type="button" id="pc-book" title="野帳（K キー）"><i data-icon="book"></i><span>野帳</span><kbd>K</kbd></button>
     <button type="button" id="pc-chat" title="チャット（Enter キー）"><i data-icon="chat"></i><span>チャット</span><kbd>Enter</kbd></button>
     <button type="button" id="pc-home" title="白樺並木の前（はじめの場所）に戻る（L キー）"><i data-icon="here"></i><span>戻る</span><kbd>L</kbd></button>
     <button type="button" id="pc-settings" title="設定（Esc キー）"><i data-icon="settings"></i><span>設定</span><kbd>Esc</kbd></button>
@@ -386,16 +387,16 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612091315").catch((error) => {
+    import("./main.js?v=202612091349").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612091315"></script>
+  <script type="module" src="mobile-ui.js?v=202612091349"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612091315"></script>
+  <script type="module" src="licenses.js?v=202612091349"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->
-  <script type="module" src="changelog.js?v=202612091315"></script>
+  <script type="module" src="changelog.js?v=202612091349"></script>
 </body>
 </html>

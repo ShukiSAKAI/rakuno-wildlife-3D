@@ -442,7 +442,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const k = friendTier(n);
     if (k <= before || k < 1) return "";
     const item = giveGift(n, k);
-    ui.showToast(`${callName(n)}と「${FRIEND_TIERS[k][1]}」になった！おみやげ「${item}」をもらった`, 4500);
+    // 日本語では窓の中に書くので、吹き出しは重ねない（ほかの言語は窓の中身が短いので、吹き出しで知らせる）
+    if (getLanguage() !== "ja") ui.showToast(`${callName(n)}と「${FRIEND_TIERS[k][1]}」になった！おみやげ「${item}」をもらった`, 4500);
     return friendUpHtml(n, k, item);
   }
   const state = (n) => { const s = st(n), q = current(n); return !q ? "done" : s.active === q.name ? (s.found ? "found" : "active") : "none"; };
@@ -636,8 +637,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       buttons = [["どういたしまして", close]];
       ui.showBubble(n.mesh, "ありがとう！");
       n.mesh.userData.playGesture("joy");
-      if (rare) ui.showToast(`珍しい人が現れた！${rare.def.name}（${rare.where}のそば）`, 5000);
-      else if (ups.length) ui.showToast(`レベルアップ！ ${ups.map((tr) => `${tr.name} ${TIERS[after[tr.id].level - 1].name}`).join("・")}`, 4000);
+      // レベルアップ・珍しい人は、日本語では窓の中に書いてあるので、吹き出し（トースト）は重ねて出さない
+      if (getLanguage() !== "ja") {
+        if (rare) ui.showToast(`珍しい人が現れた！${rare.def.name}（${rare.where}のそば）`, 5000);
+        else if (ups.length) ui.showToast(`レベルアップ！ ${ups.map((tr) => `${tr.name} ${TIERS[after[tr.id].level - 1].name}`).join("・")}`, 4000);
+      }
     }
     if (getLanguage() !== "ja") {
       // 日本語の登場人物ごとの台詞とは別に、クエストの状態に応じた案内を各言語で出す。
@@ -2117,6 +2121,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const n = npcs.find((x) => x.def.id === id), q = n && current(n);
       if (!q) return null;
       const s = st(n); s.active = q.name; s.found = false; s.at = Date.now() - min * 60000; delete s.eased; persist(); renderLog();
+      return q.name;
+    },
+    // 開発者用: 引き受けて見つけた状態にして、報告の窓を開く（達成のときの見た目を確かめる）
+    devComplete(id) {
+      if (!dev) return null;
+      const n = npcs.find((x) => !id ? !x.def.game && unlocked(x) && current(x) : x.def.id === id), q = n && current(n);
+      if (!q) return null;
+      const s = st(n); s.active = q.name; s.found = true; persist(); talking = n; open(n);
       return q.name;
     },
     // その NPC と、その段階になったときの窓を見る（おみやげももらう）

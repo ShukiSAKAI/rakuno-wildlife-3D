@@ -1537,6 +1537,7 @@ document.getElementById("pc-settings").onclick = (e) => {
   else pause();
 };
 // 左下の iNaturalist の入口: 野帳の「記録してみよう」を開く
+document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.toggleBook(); };
 document.getElementById("pc-inat").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.openBookAt("join"); };
 document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
