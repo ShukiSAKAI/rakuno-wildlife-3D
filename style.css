@@ -2569,3 +2569,9 @@ body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transfor
 .fb-tips summary { cursor: pointer; font-weight: 600; }
 .fb-tips ul { margin: 6px 0 0; padding-left: 1.2em; }
 .fb-tips li b { margin-right: 6px; }
+
+/* 173: 見つけやすさ */
+.q-find { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--ink-soft); border-radius: 999px; font-size: 12px; line-height: 1.6; color: var(--ink-soft); vertical-align: middle; }
+.q-find-easy { border-color: var(--pasture); color: var(--pasture); }
+.q-find-rare { border-style: dashed; }
+.fb-card .q-find { align-self: flex-start; justify-self: start; width: auto; margin: 4px 0 0; }
