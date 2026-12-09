@@ -964,10 +964,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // 大学の数だけだと、どこにでもいる種ほど記録されず、まれな種ほど記録されるかたよりが出るため
   let findability = new Map(), hokkaidoOf = new Map();
   fetch("data/hokkaido-counts.json").then((r) => r.json()).then((d) => {
+    // 亜種まで決まった記録は、種まで決まった記録と合わせる（大学の数も、種の番号ごとに足す）
+    const spKey = (list) => list[0].spId || list[0].taxonId;
+    const campusBySp = new Map();
+    for (const list of recsByName.values()) { const k = spKey(list); campusBySp.set(k, (campusBySp.get(k) || 0) + list.length); }
     const rows = [];
     for (const [name, list] of recsByName) {
-      const h = d.counts?.[list[0].taxonId];
-      if (h != null) { rows.push({ name, h, c: list.length }); hokkaidoOf.set(name, h); }
+      const k = spKey(list), h = d.counts?.[k];
+      if (h != null) { rows.push({ name, h, c: campusBySp.get(k) }); hokkaidoOf.set(name, h); }
     }
     const pct = (key) => { const s = [...rows].sort((a, b) => a[key] - b[key]); s.forEach((r, i) => { r[key + "p"] = s.length > 1 ? i / (s.length - 1) : 0.5; }); };
     pct("h"); pct("c");

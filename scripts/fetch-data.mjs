@@ -51,7 +51,10 @@ for (;;) {
     if (isDead(o) || excluded.has(o.id)) { skippedDead++; continue; }
     const [lat, lng] = o.location.split(",").map(Number);
     const t = o.taxon || {};
-    if (t.rank === "species" && t.id) speciesIds.add(t.id);
+    // 亜種・変種・品種の記録は、上の種（min_species_taxon_id）の番号でも数える（例：亜種エゾアカゲラ → アカゲラ）
+    const below = ["subspecies", "variety", "form", "infrahybrid"].includes(t.rank);
+    const spId = t.rank === "species" ? t.id : below ? t.min_species_taxon_id : null;
+    if (spId) speciesIds.add(spId);
     // 写真は CC ライセンス（license_code あり）のものだけ使う。null は「全権利保持」なので表示しない
     const p = (o.photos || []).find((x) => x.license_code && !x.hidden);
     const anyPhoto = (o.photos || []).length > 0;
@@ -61,7 +64,8 @@ for (;;) {
       obscured: !!o.obscured || o.geoprivacy === "obscured",
       name: t.preferred_common_name || t.name || o.species_guess || "不明",
       sci: t.name || "",
-      taxonId: t.id || null,                      // iNaturalist の種のページ（/taxa/番号）を開くため
+      taxonId: t.id || null,
+      ...(below && spId ? { spId } : {}),          // 上の種の番号（北海道の記録数と、見つけやすさを種で合わせて数える）                      // iNaturalist の種のページ（/taxa/番号）を開くため
       iconic: t.iconic_taxon_name || "Unknown",
       date: o.observed_on || "",
       added: (o.created_at || "").slice(0, 10),   // iNaturalist に登録された日（野帳の「今週の新着」に使う）
