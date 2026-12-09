@@ -1889,11 +1889,11 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+  ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } }, bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
-      if (n.def.game === "guide") { shiori.open(); return; }
+      if (n.def.game === "guide") { refreshShioriPosters(); shiori.open(); return; }
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();
     },
@@ -2019,6 +2019,8 @@ const exhibition = createExhibition({
   obs: allObs, dev: DEV,
   showDetail: (o) => showDetail(o), myName: () => myName(),
   showToast: (...a) => showToast(...a), panelOpened: () => panelOpened(), panelClosed: () => panelClosed(),
+  // 貼れる枚数はシオリさんのお願いでふえる（シオリさんの準備ができる前は上限まで）
+  posterLimit: () => { try { return shiori.rewards().posters; } catch { return 3; } },
 });
 const campusSpots = createCampusSpots({
   exhibitSpot, openExhibition: () => exhibition.open(),
@@ -2662,7 +2664,31 @@ const shiori = createShiori({
   bookCount: () => quests.bookCount(),
   calendarHtml: (shift) => quests.calendarHtml(shift),
   recall: shioriRecall,
+  veteran: () => { try { return localStorage.getItem("tutorialDone") === "1" || quests.bookCount() > 0; } catch { return false; } },
+  tutorialDone: () => { try { return localStorage.getItem("tutorialDone") === "1"; } catch { return true; } },
+  reqCtx: () => ({
+    bookCount: quests.bookCount(), doneTotal: quests.doneTotal(), badges: quests.badgeLevels(), posters: shioriPosters,
+    friends: quests.friends(), friendNeed: quests.friendNeed, friendOf: quests.friendOf, nearestNpc: quests.nearestNpc,
+  }),
+  onReward: () => refreshShioriPosters(),
 });
+// お願い「ポスターを1枚貼る」の判定に使う、自分が貼っている枚数（掲示板を閉じたときと、話しかけたときに数え直す）
+let shioriPosters = 0;
+function refreshShioriPosters() { exhibition.myCount().then((n) => { shioriPosters = n; }).catch(() => {}); }
+setTimeout(refreshShioriPosters, 4000);
+// シオリさんのお願いの場所: 成池・中央館・森の散策路・南西の圃場
+function shioriPlaces(o) {
+  const out = [];
+  const pond = campusSpots.list().find((s) => s.id === "sign-pond");
+  if (pond && Math.hypot(o.x - pond.x, o.z - pond.z) < SHIORI_NEAR.pond) out.push("pond");
+  const c = buildingFootprints.find((f) => f.name === "中央館" && f.campus);
+  if (c && Math.hypot(o.x - c.cx, o.z - c.cz) < SHIORI_NEAR.central) out.push("central");
+  if (walkCourses.forest?.path.some((p) => Math.hypot(o.x - p.x, o.z - p.z) < SHIORI_NEAR.forest)) out.push("forest");
+  const [sx, sz] = toXZ(141.5062, 43.0684);
+  if (Math.hypot(o.x - sx, o.z - sz) < SHIORI_NEAR.swf) out.push("swf");
+  return out;
+}
+const SHIORI_NEAR = { pond: 60, central: 100, forest: 25, swf: 120 };
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
 function syncMapLanguage() {
@@ -3260,6 +3286,7 @@ function showDetail(o) {
   detailObservation = o;
   detailShown++;
   notePlaceSeen(o);
+  try { shiori.noteSeen({ t: Date.now(), places: shioriPlaces(o), group: o.group || "" }); } catch { /* シオリさんの準備ができる前は覚えない */ }
   const cEl = document.getElementById("d-caution"), c = cautionOf(o.name);
   cEl.hidden = !c;
   if (c) cEl.innerHTML = `${icon("info")} <b>${t("注意")}</b> ${escapeHtml(c.text)}${c.status === "draft" ? `<small>${t("この文は仮のものです。あとで確かめて直します")}</small>` : ""}`;
@@ -4222,7 +4249,7 @@ function updateRenderPerformance() {
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
-    player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+    shioriPlaces, shiori, allObs, player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },

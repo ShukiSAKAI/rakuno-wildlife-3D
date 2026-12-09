@@ -1263,6 +1263,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     return `<div class="fb-cover fb-cover-${cover.color}">
       <button type="button" class="fb-close" aria-label="閉じる">×</button>
       <h3>${esc(title)}の野帳</h3>
+      ${ui.bookTitle?.() ? `<p class="fb-cover-rank">称号　${esc(ui.bookTitle())}</p>` : ""}
       ${record?.photo ? `<figure>
         <figcaption><i lang="la">${esc(record.sci || "")}</i></figcaption>
         <button type="button" class="fb-cover-photo" aria-label="表紙をめくる">
@@ -2427,7 +2428,16 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 名札の「まだ野帳にない」印と、野帳ボタンの数字に使う
     inBook: (name) => Boolean(book[name]),
     bookCount: () => speciesCount(),
-    // ---- シオリさんの役割に使う ----
+    // ---- シオリさんの役割とお願いに使う ----
+    // かなえた頼みごとの数（すべての季節・すべての人）
+    doneTotal: () => Object.values(save).reduce((a, bySeason) => a + Object.values(bySeason || {}).reduce((b, x) => b + (x?.done?.length || 0), 0), 0),
+    // 話したことのある人と、仲良しの段階。tier は FRIEND_TIERS の番号（1 顔見知り・2 なかよし・3 親友）
+    friends: () => npcs.filter((n) => !n.def.game && met.has(n.def.id)).map((n) => ({ id: n.def.id, call: callName(n), count: friendCount(n), tier: friendTier(n), where: n.where })),
+    friendNeed: (tier) => FRIEND_TIERS[tier]?.[0] ?? Infinity,
+    friendOf: (id) => { const n = npcs.find((x) => x.def.id === id); return n ? { call: callName(n), count: friendCount(n), tier: friendTier(n), where: n.where } : null; },
+    nearestNpc: () => { const p = ui.playerXZ?.(); const l = npcs.filter((n) => !n.def.game && unlocked(n)); if (!p || !l.length) return null;
+      const n = l.sort((a, b) => Math.hypot(a.mesh.position.x - p.x, a.mesh.position.z - p.z) - Math.hypot(b.mesh.position.x - p.x, b.mesh.position.z - p.z))[0];
+      return { id: n.def.id, call: callName(n), count: friendCount(n), tier: friendTier(n), where: n.where }; },
     calendarHtml: (shift) => calendarHtml(shift),
     // 野帳に自分で書いた種（もらった写真は除く）。思い出す一問に使う
     seenNames: () => Object.entries(book).filter(([, b]) => b && !b.shown).map(([k]) => k),
@@ -2667,12 +2677,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         n.mesh.rotation.y += dy * Math.min(1, dt * 4);
         if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : friendTier(n) >= 2 ? "あ、また来てくれたね！" : "おーい！"); }
         if (d > 14) n.greeted = false;
-        const mark = s === "found" ? "?" : s === "none" ? "!" : null;
+        // シオリさん: 報告できるお願いがあれば「？」、まだ聞いていないお願いがあれば「！」（shiori.js が決める）
+        const mark = n.def.game === "guide" ? ui.guideMark?.() || null : s === "found" ? "?" : s === "none" ? "!" : null;
         n.marks.beam.visible = s === "found";
         if (s === "found") n.marks.beam.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
         for (const [k, m] of Object.entries(n.marks)) {
           if (k === "beam") continue;
-          m.visible = k === "g" || (k === mark && talking !== n);
+          m.visible = (k === "g" && !(n.def.game === "guide" && mark)) || (k === mark && talking !== n);
           m.position.y = n.markY + Math.sin(t * 3) * 0.08;
         }
         n.phase += mv * (n.isDog ? 9 : 2.2);

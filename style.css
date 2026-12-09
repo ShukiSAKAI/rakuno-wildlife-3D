@@ -1541,6 +1541,8 @@ body.tour-mode #t-tour { display: none !important; }
 #shiori .sh-bye { background: var(--pasture); color: #fff; border: 0; font-weight: 700; }
 #shiori .sh-title { font-size: 15px; color: var(--cover); margin: 10px 0 4px; }
 #shiori .sh-line b { color: var(--cover); }
+#shiori .sh-count { margin: 0; font-size: 13px; opacity: .75; }
+#shiori .sh-list { margin: 6px 0; padding-inline-start: 1.3em; font-size: 15px; line-height: 1.6; }
 /* よく使う4つと、「ほかにも聞く」で開く残り。折り返して並べる */
 #shiori .sh-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
 #shiori .sh-chips button, #shiori .sh-more button { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 6px 14px;
@@ -1871,6 +1873,7 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 .fb-cover { position: relative; --cover-gold: #e8cd84; }
 .fb-cover-paper { --cover-gold: #74521c; }
 .fb-cover h3 { padding-inline-end: 28px; font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; font-size: clamp(19px, 5vw, 24px); letter-spacing: .07em; }
+.fb-cover-rank { margin: 0 0 6px; font-size: 13px; letter-spacing: .05em; opacity: .85; }
 .fb-cover :is(h3, figcaption, .fb-cover-editor summary, .fb-open-cover, .fb-cover-species) { color: var(--cover-gold); }
 #fieldbook .fb-cover .fb-close { position: absolute; right: 8px; top: 8px; color: var(--cover-gold); min-width: 36px; min-height: 36px; }
 .fb-cover figcaption { display: grid; gap: 4px; line-height: 1.35; }

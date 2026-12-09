@@ -51,7 +51,7 @@ const TAXA = [["Aves", "鳥類", "bird"], ["Plantae", "植物", "leaf"], ["Insec
   ["Amphibia", "両生類", "frog"], ["Reptilia", "爬虫類", "snake"], ["Mollusca", "軟体動物", "snail"], ["Fungi", "菌類", "mushroom"]];
 // ひらがなをカタカナに直して比べる（「しじゅうから」でもシジュウカラが見つかるように）
 const kata = (t) => String(t || "").toLowerCase().replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
-const ERRORS = { limit: "ポスターは一人3枚までです", taken: "その場所はふさがっています。ほかの場所を選んでね", "too many": "少し待ってから、もう一度試してね" };
+const ERRORS = { limit: "ポスターは、もう貼れる枚数まで貼っています", taken: "その場所はふさがっています。ほかの場所を選んでね", "too many": "少し待ってから、もう一度試してね" };
 
 // ctx: { relay: wss の URL, obs: 観察記録, showDetail(o), myName(), dev, showToast, panelOpened, panelClosed }
 export function createExhibition(ctx) {
@@ -87,7 +87,8 @@ export function createExhibition(ctx) {
   for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) panel.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 
   const mine = () => (Array.isArray(data?.mine) ? data.mine : data?.mine ? [data.mine] : []);
-  const maxPosters = () => data?.max || 3;
+  // 貼れる枚数: 中継サーバーの上限（3）と、シオリさんのお願いでふえる枚数の小さいほう。開発者は上限まで
+  const maxPosters = () => (data?.dev ? data?.max || 3 : Math.min(data?.max || 3, ctx.posterLimit?.() ?? 3));
   const cols = () => data?.cols || 16, rows = () => data?.rows || 12;
 
   async function load() {
@@ -201,7 +202,7 @@ export function createExhibition(ctx) {
         ${n ? `<span class="ex-minelinks">自分のポスター ${mine().map((id, k) => `<button type="button" data-goto="${esc(id)}">${k + 1}</button>`).join("")}</span>` : ""}
         ${data?.dev ? `<span class="ex-devtag">開発者モード</span>` : ""}
       </div>
-      <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。</p>
+      <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。${max < (data?.max || 3) ? "シオリさんのお願いをかなえると、貼れる枚数がふえます。" : ""}</p>
       ${offline ? `<p class="ex-offline">中継サーバーにつながらないので、前に読みこんだ展示を出しています。</p>` : ""}`}
       <div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
         <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px">
@@ -510,5 +511,7 @@ export function createExhibition(ctx) {
     const e = (data?.list || []).filter((x) => !x.held).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     return e ? { title: titleText(e.title), name: e.name || "ゲスト", at: e.at || 0, offline } : null;
   }
-  return { open, close, checkNews, latest, get isOpen() { return !panel.hidden; } };
+  // シオリさんのお願い「ポスターを1枚貼る」: 自分が貼っている枚数
+  async function myCount() { await load(); return mine().length; }
+  return { open, close, checkNews, latest, myCount, get isOpen() { return !panel.hidden; } };
 }

@@ -1,8 +1,9 @@
 // 案内役のシオリさん。白樺並木の前に立ち、話しかけると、その日の一言と、役割を選ぶ窓が出る。
 // 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
-//       思い出す一問（1日1問）・iNaturalist の窓口・報酬の受け取り（お願いは段階4で足す）
+//       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
 import { icon } from "./icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
+import { REQUESTS, startRequest, isDone, requestText, rewardsUpTo, rewardLines } from "./shiori-requests.js";
 
 const SAVE_KEY = "shiori";
 const OLD_TALKS_KEY = "shioriTalks";
@@ -11,11 +12,16 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 
 // api: { touch, hour(), startTutorial(full), panelOpened(), panelClosed(), openBook(sec), openBoard(),
 //        todayPick() → { name, where, event } | null, newSince(day) → 件数, boardLatest() → Promise<{ title, name, at } | null>,
-//        nextStep() → 文, bookCount(), calendarHtml(shift), recall() → { name, answer, choices } | null }
+//        nextStep() → 文, bookCount(), calendarHtml(shift), recall() → { name, answer, choices } | null,
+//        veteran() → この版より前から遊んでいる人か（お礼を全部わたす）, tutorialDone(), reqCtx() → お願いの判定に使う値, onReward() }
 export function createShiori(api) {
   let save = {};
   try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { save = {}; }
   if (save.talks === undefined) { try { save.talks = Number(localStorage.getItem(OLD_TALKS_KEY)) || 0; } catch { save.talks = 0; } }
+  // この版より前から遊んでいる人には、お願いのお礼を全部わたしておく（最初の1回だけ決める）
+  if (save.veteran === undefined) save.veteran = !!api.veteran?.();
+  save.seen ||= [];
+  save.reqN ||= 0;
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 保存できなくても続ける */ } };
 
   const el = document.createElement("div");
@@ -29,6 +35,7 @@ export function createShiori(api) {
 
   // 前に会ったときの様子（話しかけた時点で今日の分に更新する。ふりかえりと新着は、前の分と比べる）
   let prev = null, first = false;
+  let markAt = -1e9, markVal = null;
   let calShift = 0;
 
   const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>案内役</small>
@@ -36,21 +43,22 @@ export function createShiori(api) {
   // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
   const paint = (inner) => { el.innerHTML = `${head}<div class="sh-body">${inner}</div>`; };
   // よく使う4つを先に並べ、残りは「ほかにも聞く」で開く
-  const MAIN = ["today", "next", "recall", "review"];
+  const MAIN = ["request", "today", "next", "recall", "review"];
   let moreOpen = false;
   const back = `<div class="sh-buttons"><button type="button" class="sh-back">ほかの話を聞く</button><button type="button" class="sh-bye">またね</button></div>`;
   const P = (t) => `<p class="sh-line">${t}</p>`;
 
   const ROLES = [
+    ["request", "quest", "シオリさんのお願い"],
     ["today", "leaf", "今日のおすすめ"],
     ["news", "clock", "新しく届いた記録"],
     ["board", "photo", "掲示板の話題"],
     ["next", "target", "次にすること"],
-    ["recall", "quest", "思い出す一問"],
+    ["recall", "search", "思い出す一問"],
     ["review", "chart", "散歩のふりかえり"],
     ["help", "book", "操作や言葉を聞き直す"],
     ["inat", "online", "記録のしかた（iNaturalist）"],
-    ["reward", "gift", "お礼を受け取る"],
+    ["reward", "gift", "もらったお礼"],
   ];
 
   function greeting() {
@@ -63,7 +71,10 @@ export function createShiori(api) {
   }
   function renderMenu() {
     const recallDone = save.recallDay === dayKey();
-    const btn = ([id, ic, label]) => `<button type="button" data-role="${id}">${icon(ic)}<span>${label}</span>${id === "recall" && recallDone ? "<small>こたえた</small>" : ""}</button>`;
+    const mark = reqMark();
+    const note = (id) => id === "recall" && recallDone ? "<small>こたえた</small>"
+      : id === "request" && mark === "?" ? "<small>報告できる</small>" : id === "request" && mark === "!" ? "<small>新しい</small>" : "";
+    const btn = ([id, ic, label]) => `<button type="button" data-role="${id}">${icon(ic)}<span>${label}</span>${note(id)}</button>`;
     paint(`${greeting().map(P).join("")}
       <div class="sh-chips">${ROLES.filter((r) => MAIN.includes(r[0])).map(btn).join("")}</div>
       <button type="button" class="sh-more-btn" aria-expanded="${moreOpen}">ほかにも聞く</button>
@@ -118,12 +129,74 @@ export function createShiori(api) {
         + P("キャンパスで見つけた生き物を撮って iNaturalist に出すと、いつかこのキャンパスにも名札が立つかもしれないね。")
         + P("出しかたは、野帳の「記録」に書いてあるよ。")
         + `<div class="sh-links"><button type="button" class="sh-open" data-book="join">${icon("leaf")} 野帳の「記録」を開く</button></div>`;
+    } else if (id === "request") {
+      body = requestHtml();
     } else if (id === "reward") {
-      body = P("今はまだ、渡せるお礼はないよ。") + P("もうすぐ、わたしからのお願いを頼むね。かなえてくれたら、ここでお礼を渡すよ。");
+      const lines = rewardList();
+      body = (save.veteran ? P("前から歩いてくれているから、お礼は先に全部わたしてあるよ。") : "")
+        + (lines.length ? `<ul class="sh-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`
+          : P("まだお礼はないよ。わたしのお願いをかなえてくれたら、ここに並ぶよ。"));
     }
     const label = ROLES.find((r) => r[0] === id)?.[2] || "";
     paint(`<h3 class="sh-title">${label}</h3>${body}${back}`);
     wire(id);
+  }
+
+  // ---- お願い ----
+  // 判定に使う値（見た生き物の記録はシオリさんが覚えておく）
+  const ctx = () => ({ ...(api.reqCtx?.() || {}), seen: save.seen });
+  const ready = () => api.tutorialDone?.() !== false;
+  // 今のお願いを受けていなければ受ける（窓で見せたときに始める）
+  function current() {
+    if (save.reqN >= REQUESTS.length || !ready()) return null;
+    if (!save.req || save.req.i !== save.reqN) { save.req = { i: save.reqN, st: startRequest(save.reqN, ctx()), shown: false }; persist(); }
+    return save.req;
+  }
+  function reqDone() {
+    const r = save.req;
+    return !!r && r.i === save.reqN && isDone(r.i, r.st, ctx());
+  }
+  // 頭の上の印: 報告できるなら「?」、まだ見ていないお願いがあるなら「!」
+  function reqMark() {
+    if (!ready() || save.reqN >= REQUESTS.length) return null;
+    if (reqDone()) return "?";
+    if (!save.req || save.req.i !== save.reqN || !save.req.shown) return "!";
+    return null;
+  }
+  function requestHtml() {
+    if (!ready()) return P("まずは操作の練習を終えてね。そのあとで、お願いを頼むね。");
+    if (save.reqN >= REQUESTS.length) return P("お願いは、全部かなえてくれたね。本当にありがとう。") + P("これからも、キャンパスの生き物のことを教えてね。");
+    const r = current();
+    r.shown = true; persist();
+    const def = REQUESTS[r.i], ok = reqDone();
+    return `<p class="sh-count">${r.i + 1} / ${REQUESTS.length}</p>`
+      + P(esc(requestText(r.i, r.st)))
+      + (def.soon ? P("（スタンプ帳はまだ準備中なので、このお願いは、できたら数えはじめるね）") : "")
+      + (ok ? `${P("もうかなえてくれたみたいだね。")}<div class="sh-links"><button type="button" class="sh-report">${icon("check")} 報告する</button></div>`
+        : P("かなえたら、またここに来て報告してね。"));
+  }
+  function report() {
+    if (!reqDone()) { renderRole("request"); return; }
+    const def = REQUESTS[save.reqN];
+    save.reqN++; save.req = null;
+    // 「受けたあとに見た」の判定にだけ使うので、報告したら古い記録は捨てる
+    save.seen = [];
+    persist();
+    const lines = rewardLines(def.reward);
+    const label = ROLES.find((r) => r[0] === "request")[2];
+    paint(`<h3 class="sh-title">${label}</h3>${P(esc(def.thanks))}`
+      + (lines.length ? `${P("お礼に、これをどうぞ。")}<ul class="sh-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "")
+      + (save.reqN < REQUESTS.length ? P("次のお願いは、また話しかけてくれたときに頼むね。") : "") + back);
+    wire("request");
+    markAt = -1e9;
+    api.onReward?.();
+  }
+  // もらったお礼（前から遊んでいる人は全部）
+  function rewards() { return rewardsUpTo(save.veteran ? REQUESTS.length : save.reqN); }
+  // もらったお礼を1行ずつ（ポスターの枚数は、いちばん多いものだけ）
+  function rewardList() {
+    const n = save.veteran ? REQUESTS.length : save.reqN, max = rewardsUpTo(n).posters;
+    return REQUESTS.slice(0, n).flatMap((r) => rewardLines({ ...r.reward, posters: r.reward?.posters === max ? max : 0 }));
   }
 
   // 思い出す一問: 自分が見た生き物を1つ取り上げ、記録された場所を3つから選ぶ。1日1問
@@ -156,6 +229,7 @@ export function createShiori(api) {
     on(".sh-open", (b) => { close(); api.openBook?.(b.dataset.book); });
     on(".sh-board", () => { close(); api.openBoard?.(); });
     on("[data-ans]", (b) => answer(b.dataset.ans));
+    on(".sh-report", report);
     on(".sh-more-btn", (b) => {
       moreOpen = !moreOpen;
       b.setAttribute("aria-expanded", String(moreOpen));
@@ -190,6 +264,21 @@ export function createShiori(api) {
 
   return {
     open, close,
+    // 生き物の写真を開いたとき（main の showDetail から）: お願いの判定のために、時刻と場所と分類を覚える
+    noteSeen(entry) {
+      if (!ready() || save.reqN >= REQUESTS.length) return;
+      save.seen.push(entry);
+      if (save.seen.length > 200) save.seen.splice(0, save.seen.length - 200);
+      persist();
+    },
+    // 3D の頭の上の印（毎フレーム呼ばれるので、判定は1秒に1回）
+    guideMark() {
+      const now = performance.now();
+      if (now - markAt > 1000) { markAt = now; markVal = reqMark(); }
+      return markVal;
+    },
+    rewards,
+    get reqN() { return save.reqN; },
     get isOpen() { return !el.hidden; },
     get talks() { return save.talks || 0; },
     key(e) {
