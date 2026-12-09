@@ -1896,6 +1896,7 @@ const quests = createQuests({
     },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
+    makeShareCard: (o, name) => openShareCard(o, name),
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
     stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
     onNewSpecies: (ev) => discovery.celebrate(ev),
@@ -2290,6 +2291,95 @@ function closeSummaryCard() {
   summaryCardEl.hidden = true;
   panelClosed();
 }
+// 207: 友だちに教える札。他人の記録を自分の記録に見せないよう、観察した人を本文とクレジットの両方に出す。
+// 遊ぶ人の名前は入れない。写真を出せない記録は、なかまの色と名前の札にする
+async function openShareCard(o, name) {
+  if (!o) return;
+  const W = 900, H = 1180, M = 40;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const font = (px, bold = false) => `${bold ? "bold " : ""}${px}px "BIZ UDPGothic", sans-serif`;
+  const wrap = (text, x, y, maxW, lh) => {
+    let line = "";
+    for (const ch of text) { if (g.measureText(line + ch).width > maxW && line) { g.fillText(line, x, y); y += lh; line = ch; } else line += ch; }
+    if (line) { g.fillText(line, x, y); y += lh; }
+    return y;
+  };
+  g.fillStyle = "#f6f7f3"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#23392a"; g.fillRect(0, 0, W, 84);
+  g.fillStyle = "#fff"; g.font = font(28, true); g.fillText("酪農学園大学 いきもの散歩", M, 54);
+  // 写真（右下に切れないよう、写真の枠の中に収め、クレジットは写真のすぐ下の別の行に書く）
+  const px = M, py = 108, pw = W - M * 2, ph = 560;
+  let drawn = false;
+  if (o.photo && !o.photoRestricted) {
+    try {
+      // 前に表示したときの写真は、画像に描けない形でブラウザに残っていることがあるので、取り込み用に取り直す
+      const r = await fetch(o.photo.replace(/\/(small|square|thumb)\./, "/medium."), { mode: "cors", cache: "reload" });
+      if (!r.ok) throw new Error("photo");
+      const blobUrl = URL.createObjectURL(await r.blob());
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = blobUrl; });
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
+      const sc = Math.max(pw / img.width, ph / img.height), dw = img.width * sc, dh = img.height * sc;
+      g.save(); g.beginPath(); g.roundRect(px, py, pw, ph, 10); g.clip();
+      g.drawImage(img, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh); g.restore();
+      drawn = true;
+    } catch { /* 読めなければ札にする */ }
+  }
+  if (!drawn) {
+    const gr = GROUPS[o.group] || ["生き物", "#55635a"];
+    g.fillStyle = "#eef0ea"; g.beginPath(); g.roundRect(px, py, pw, ph, 10); g.fill();
+    g.fillStyle = gr[1]; g.beginPath(); g.arc(W / 2, py + ph / 2 - 30, 90, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff"; g.font = font(40, true); g.textAlign = "center"; g.fillText(t(gr[0]), W / 2, py + ph / 2 - 16);
+    g.fillStyle = "#55635a"; g.font = font(20); g.fillText("写真は撮影者の権利を守るため、iNaturalist でご覧ください", W / 2, py + ph - 40);
+    g.textAlign = "left";
+  }
+  let y = py + ph + 30;
+  g.fillStyle = "#3a4a40"; g.font = font(19);
+  y = wrap(drawn ? `写真：${o.photoCredit || o.user || "不明"}（iNaturalist）` : `観察：${o.user || "不明"}さん（iNaturalist）`, M, y, W - M * 2, 26);
+  y += 24;
+  g.fillStyle = "#1c1d1b"; g.font = font(44, true); g.fillText(speciesName(o, name), M, y + 20); y += 56;
+  if (o.sci) { g.fillStyle = "#55635a"; g.font = `italic ${font(22)}`; g.fillText(o.sci, M, y + 6); y += 40; }
+  g.fillStyle = "#23392a"; g.font = font(26, true);
+  y = wrap(`${o.user || "だれか"}さん（iNaturalist）が観察した記録を、野帳に書き込みました`, M, y + 16, W - M * 2, 36);
+  const observed = Date.parse(o.date);
+  const dateStr = Number.isFinite(observed) ? new Intl.DateTimeFormat("ja", { dateStyle: "long", timeZone: "UTC" }).format(observed) : "不明";
+  g.fillStyle = "#3a4a40"; g.font = font(20);
+  y += 14; g.fillText(`観察日：${dateStr}　場所：酪農学園大学`, M, y); y += 32;
+  g.fillText(`記録：https://www.inaturalist.org/observations/${o.id}`, M, y); y += 32;
+  g.fillStyle = "#6b766e"; g.font = font(18);
+  g.fillText(`ゲーム：${location.origin}${location.pathname}`, M, H - 30);
+  let url;
+  try { url = c.toDataURL("image/png"); } catch { showToast("写真を画像にできませんでした。少し待ってからもう一度ためしてね", 3200); return; }
+  if (!summaryCardEl) {
+    summaryCardEl = document.createElement("div");
+    summaryCardEl.id = "summary-card";
+    summaryCardEl.setAttribute("role", "dialog");
+    document.body.append(summaryCardEl);
+    for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) summaryCardEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  summaryCardEl.setAttribute("aria-label", "友だちに教える札");
+  const fileName = `rakuno-${o.id}.png`;
+  summaryCardEl.innerHTML = `<div class="sc-head"><b>${icon("photo")} 友だちに教える札</b><button type="button" class="sc-close" aria-label="閉じる">×</button></div>
+    <p class="sc-note">観察した人の名前と写真のクレジットが入ります。あなたの名前は入りません。</p>
+    <img class="sc-img" src="${url}" alt="${escapeHtml(speciesName(o, name))}の札" />
+    <div class="sc-buttons">${navigator.share ? `<button type="button" class="sc-share">${icon("link")} 送る</button>` : ""}<a class="sc-save" href="${url}" download="${fileName}">${icon("check")} 画像を保存</a><button type="button" class="sc-close-btn">閉じる</button></div>`;
+  setupImageSave(summaryCardEl.querySelector(".sc-save"));
+  summaryCardEl.querySelector(".sc-share")?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const text = `${o.user || "だれか"}さん（iNaturalist）が観察した${speciesName(o, name)}の記録を、いきもの散歩の野帳に書き込みました`;
+    const link = `${location.origin}${location.pathname}`;
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], fileName, { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text, url: link });
+      else await navigator.share({ text, url: link });
+    } catch { /* 送るのをやめたときも続ける */ }
+  });
+  summaryCardEl.querySelectorAll(".sc-close, .sc-close-btn").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); closeSummaryCard(); }));
+  summaryCardEl.hidden = false;
+  panelOpened();
+}
+
 function openSummaryCard() {
   const sum = quests.walkSummary();
   const bingo = quests.bingoSummary();
@@ -4088,7 +4178,7 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { showToast, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
@@ -4150,6 +4240,64 @@ const wardrobe = createAvatarEditor({
   dev: DEV,
 });
 if (DEV) document.querySelector("#start .card h1")?.insertAdjacentHTML("afterend", `<p class="dev-badge">${icon("settings")} 開発者モード（鍵付きのものをすべて使えます。?dev=off で切る）</p>`);
+// 204: 開発者用の点検。窓の中の文字が、窓の外にはみ出していないか・隠れて切れていないかを数える
+function overflowsIn(root) {
+  const found = [];
+  for (const el of root.querySelectorAll("*")) {
+    // 文字を直接持つものだけを見る（写真の枠などは数えない）
+    if (!el.offsetParent || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    // 横にずらして見る欄の中は数えない。いちばん近い「はみ出しを隠す枠」を探す
+    let sc = el.parentElement, clip = root, skip = false;
+    while (sc && sc !== root) {
+      const ox = getComputedStyle(sc).overflowX;
+      if ((ox === "auto" || ox === "scroll") && sc.scrollWidth > sc.clientWidth + 1 && sc.scrollHeight <= sc.clientHeight + 1) { skip = true; break; }
+      if (ox !== "visible" && sc.scrollWidth > sc.clientWidth * 1.5) { skip = true; break; } // 何枚も横に並べてめくる枠
+      if (ox !== "visible" && clip === root) clip = sc;
+      sc = sc.parentElement;
+    }
+    if (skip) continue;
+    const r = el.getBoundingClientRect(), b = clip.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.right <= b.left || r.left >= b.right) continue; // まるごと隠れているもの（めくる前のスライドなど）
+    const cut = r.right > b.right + 4 || r.left < b.left - 4;
+    const ellipsis = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 4; // 文字が自分の枠からあふれている
+    if (cut || ellipsis) found.push(`${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : ""}「${el.textContent.trim().slice(0, 14)}」`);
+  }
+  return found;
+}
+async function checkTextSizes() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sizes = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]], before = uiPrefs.text, rows = [];
+  showToast("点検しています。しばらく画面がかわります", 2500);
+  for (const [label, v] of sizes) {
+    document.documentElement.style.setProperty("--ui-zoom", String(v));
+    for (const sec of ["cover", "zukan", "bingo", "new", "go", "rank", "join"]) {
+      quests.openBookAt(sec); await wait(250);
+      const book = document.getElementById("fieldbook");
+      const f = overflowsIn(book);
+      if (f.length) rows.push(`${label}・野帳「${sec}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
+    }
+    quests.toggleBook();
+    exhibition.open(); await wait(400);
+    const ex = document.getElementById("exhibit");
+    for (const id of [...ex.querySelectorAll("[data-board]")].map((b) => b.dataset.board)) {
+      const tab = ex.querySelector(`[data-board="${id}"]`); if (!tab) continue;
+      const name = tab.textContent.trim();
+      tab.click(); await wait(500);
+      const f = overflowsIn(ex);
+      if (f.length) rows.push(`${label}・掲示板「${name}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
+    }
+    exhibition.close();
+  }
+  document.documentElement.style.setProperty("--ui-zoom", String(before));
+  const out = document.createElement("div");
+  out.className = "dev-report"; out.setAttribute("role", "dialog"); out.setAttribute("aria-label", "文字の大きさの点検");
+  out.innerHTML = `<b>文字の大きさの点検</b><button type="button" class="dev-report-close" aria-label="閉じる">×</button>
+    ${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
+    <small>野帳の7つのタブと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`;
+  out.querySelector(".dev-report-close").onclick = (ev) => { ev.stopPropagation(); out.remove(); };
+  document.body.append(out);
+}
+
 // 開発者用: 野生動物を選んで、自分のそばに呼び出す（季節や出る確率に関係なく）
 if (DEV) {
   const box = document.createElement("div");
@@ -4189,7 +4337,10 @@ if (DEV) {
       <button type="button" id="dev-showme">「見せて」の窓を試す</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
       <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button>
-      <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>`;
+      <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>
+    <label>開発者用：画面の点検と試し</label><div class="dev-row">
+      <button type="button" id="dev-textcheck">文字の大きさごとに、はみ出しを点検する</button>
+      <button type="button" id="dev-fewtabs" aria-pressed="${quests.fewTabs}">野帳のタブを減らす試し</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
   // 開発者用: 指定した座標（または NPC・看板・建物）の手前へ移動（?at=npc:ID も開発者モード時だけ有効）
   const warpToPoint = (x, z, dist = 3, label = "") => {
@@ -4293,6 +4444,14 @@ if (DEV) {
     const c = quests.devGiftAll();
     showToast(`おみやげを ${c}個もらいました（野帳の「ランクとバッジ」で見られます）`, 3000);
   };
+  // 210: 野帳のタブを減らした画面を試す（押すたびに切り替え）
+  box.querySelector("#dev-fewtabs").onclick = (e) => {
+    e.stopPropagation(); quests.setFewTabs(!quests.fewTabs);
+    e.currentTarget.setAttribute("aria-pressed", String(quests.fewTabs));
+    showToast(quests.fewTabs ? "野帳のタブを減らしました（ビンゴはランクのタブから）" : "野帳のタブを元に戻しました");
+  };
+  // 204: 文字の大きさを4段階に変えながら、野帳の各タブと掲示板の各タブで、文字がはみ出す・切れる所を数える
+  box.querySelector("#dev-textcheck").onclick = (e) => { e.stopPropagation(); checkTextSizes(); };
   box.querySelector("#dev-progress").onclick = (e) => {
     e.stopPropagation();
     devProgressPreview = !devProgressPreview;
