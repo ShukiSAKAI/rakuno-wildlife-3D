@@ -82,7 +82,7 @@ export function createExhibition(ctx) {
   let focusId = null; // 次に掲示板を出すとき、まん中に出すポスター
   let filt = { q: "", g: "" }; // 作る画面の種の絞りこみ（検索の文字と分類群）
   const panel = document.createElement("div");
-  panel.id = "exhibit"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "わたしの小さな企画展");
+  panel.id = "exhibit"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "生き物掲示板");
   document.body.append(panel);
   for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) panel.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 
@@ -157,17 +157,22 @@ export function createExhibition(ctx) {
   // 189・190・195: 掲示板の上のタブで、企画展と学びの掲示を切り替える
   let boardTab = "exhibit";
   const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist">${[["exhibit", "photo", "みんなの企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
-    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="${boardTab === id ? "on" : ""}">${icon(ic)} ${label}</button>`).join("")}</nav>`;
+    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${icon(ic)} ${label}</button>`).join("")}</nav>`;
+  // タブを押して描き直しても、タブの列の横の位置を保つ
+  let tabScroll = 0;
   function wireBoardTabs() {
+    const nav = panel.querySelector(".ex-boardtabs");
+    if (nav) { nav.scrollLeft = tabScroll; nav.onscroll = () => { tabScroll = nav.scrollLeft; }; }
     panel.querySelectorAll("[data-board]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
+      tabScroll = nav?.scrollLeft || 0;
       boardTab = b.dataset.board;
       if (boardTab !== "exhibit") await loadLearn();
       render();
     }));
   }
   function renderLearn() {
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
       ${boardTabsHtml()}<div class="lb-body">${learnHtml(boardTab, ctx.obs || [])}</div>`;
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
@@ -182,7 +187,7 @@ export function createExhibition(ctx) {
     const at = (c) => `left:${(c % C) * CW}px;top:${Math.floor(c / C) * CH}px`;
     const cells = place ? Array.from({ length: C * R }, (_, c) => c).filter((c) => !used.has(c))
       .map((c) => `<button type="button" class="ex-cell" data-cell="${c}" style="${at(c)}">${icon("plus")}<span>ここに貼る</span></button>`).join("") : "";
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} わたしの小さな企画展</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
       ${place ? "" : boardTabsHtml()}
       ${place ? `<div class="ex-placebar"><b>${place.kind === "new" ? "貼る場所を選んでください" : "動かす先を選んでください"}</b><span>点線のますを押します</span><button type="button" class="ex-cancel">やめる</button></div>`
         : `<div class="ex-bar">
@@ -477,7 +482,7 @@ export function createExhibition(ctx) {
 
   async function open() {
     mode = "board"; place = null;
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} わたしの小さな企画展</b></div><p class="ex-loading">読みこんでいます…</p>`;
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b></div><p class="ex-loading">読みこんでいます…</p>`;
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
     await load(); if (!panel.hidden) render();
   }
