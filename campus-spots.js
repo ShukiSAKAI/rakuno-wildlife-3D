@@ -170,6 +170,8 @@ export function createCampusSpots(ctx) {
     placeSpot({
       id: "sign-pond", kind: "sign", short: "解説：成池", title: "成池（なりいけ）の解説看板",
       body: "大学構内にある成池（なりいけ）のほとりです。池や水辺のまわりには、水鳥・トンボ・カエル・水辺の植物など、林や校舎まわりとは異なる生き物が集まります。全体図や野帳の「水辺（池）」絞り込みで、どんな種が記録されているか見比べてみましょう。",
+      // 222: 水辺の注意
+      caution: "水辺では、岸に近づきすぎない・身をのり出さない。足もとがぬかるんでいたら、近づかずに離れて見ましょう。水や泥にさわったら、あとで手を洗いましょう。",
     }, findClearNear(px + 3, pz + 3));
   }
 
@@ -243,7 +245,7 @@ export function createCampusSpots(ctx) {
         </div>
         <p>農場のまわりでは、牧草地ならではの草花や鳥、昆虫が観察されています。</p>`;
     } else {
-      inner = `<p class="sp-text">${esc(spot.body)}</p>`;
+      inner = `<p class="sp-text">${esc(spot.body)}</p>${spot.caution ? `<p class="sp-caution">${icon("info")} <b>注意</b> ${esc(spot.caution)}</p>` : ""}`;
     }
 
     panel.innerHTML = `<div class="sp-head"><b>${icon(spot.kind === "board" ? "book" : "info")} ${esc(spot.title)}</b><button type="button" class="sp-close" aria-label="閉じる">×</button></div>

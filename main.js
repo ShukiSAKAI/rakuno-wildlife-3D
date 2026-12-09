@@ -2742,10 +2742,30 @@ addEventListener("wheel", (e) => {
 // 画面下の短い知らせ
 const toastEl = document.getElementById("toast");
 let toastTimer = 0;
-function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; }
-function showToast(text, ms = 1800) {
-  toastEl.textContent = t(text); toastEl.hidden = false;
+// 203: 知らせが重なったら、大事な順に1つずつ出す。表示の長い知らせ（4秒以上）を大事とみなす。
+// 出ている知らせは少なくとも1.2秒は見せ、大事な知らせの間はふつうの知らせを待たせる。待ちは8秒で捨てる
+const toastQueue = [];
+let toastNow = null; // { text, prio, at }
+const toastPrio = (ms) => (ms >= 4000 ? 2 : 1);
+function hideToast() {
+  clearTimeout(toastTimer); toastEl.hidden = true; toastNow = null;
+  const now = Date.now();
+  while (toastQueue.length && now - toastQueue[0].queued > 8000) toastQueue.shift();
+  if (toastQueue.length) { const n = toastQueue.shift(); setTimeout(() => { if (!toastNow) putToast(n.text, n.ms); }, 150); }
+}
+function putToast(text, ms) {
+  toastEl.textContent = text; toastEl.hidden = false;
+  toastNow = { text, prio: toastPrio(ms), at: Date.now() };
   clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms);
+}
+function showToast(text, ms = 1800) {
+  const tx = t(text), prio = toastPrio(ms);
+  if (toastNow?.text === tx || toastQueue.some((q) => q.text === tx)) return;
+  const busy = toastNow && !toastEl.hidden && (Date.now() - toastNow.at < 1200 || toastNow.prio > prio);
+  if (!busy) { putToast(tx, ms); return; }
+  toastQueue.push({ text: tx, ms, prio, queued: Date.now() });
+  toastQueue.sort((x, y) => y.prio - x.prio || x.queued - y.queued);
+  if (toastQueue.length > 4) toastQueue.pop();
 }
 // 知らせはタップ・クリック・スワイプですぐ消せる（下の画面の操作には渡さない）
 {
@@ -4038,7 +4058,7 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { showToast, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,

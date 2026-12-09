@@ -6,7 +6,7 @@
 // 言葉は番号で送る。番号の数は server/src/index.js の EX と同じにすること。
 import { icon } from "./icons.js";
 import { speciesName } from "./i18n.js";
-import { loadLearn, learnHtml, LEARN_TABS } from "./learnboard.js";
+import { loadLearn, learnHtml, LEARN_TABS, openPhotoViewer } from "./learnboard.js";
 
 // ---- 言葉（このゲームはバーチャル。見ているのは、だれかが実際にキャンパスで撮った記録の写真） ----
 export const REACTIONS = [
@@ -176,6 +176,12 @@ export function createExhibition(ctx) {
       ${boardTabsHtml()}<div class="lb-body">${learnHtml(boardTab, ctx.obs || [])}</div>`;
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
+    const body = panel.querySelector(".lb-body");
+    panel.querySelectorAll("[data-lb]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      // 写真を選び直したら、読んでいた位置のまま描き直す
+      openPhotoViewer(panel, ctx.obs || [], b.dataset.lb, () => { const y = body.scrollTop; renderLearn(); panel.querySelector(".lb-body").scrollTop = y; });
+    }));
   }
   function render() {
     if (mode === "make") return renderMake();
