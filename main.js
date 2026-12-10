@@ -1922,6 +1922,16 @@ const quests = createQuests({
     teamQuests: () => { try { return net.teamQuests(); } catch { return []; } },
     sendFound: (n, x, z) => { try { net.sendFound(n, x, z); } catch { /* まだ net がない */ } } },
 });
+// 画面下の短い知らせの変数。起動の途中（苦手な生き物の反映でクエストが止まるとき）でも知らせが出るので、
+// 使われる場所より前に宣言しておく（後ろに置くと、宣言の前に使って起動に失敗する）
+const toastEl = document.getElementById("toast");
+let toastTimer = 0;
+// 203: 知らせが重なったら、大事な順に1つずつ出す。表示の長い知らせ（4秒以上）を大事とみなす。
+// 出ている知らせは少なくとも1.2秒は見せ、大事な知らせの間はふつうの知らせを待たせる。待ちは8秒で捨てる
+const toastQueue = [];
+let toastNow = null; // { text, prio, at }
+const toastPrio = (ms) => (ms >= 4000 ? 2 : 1);
+
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
 let avoidGroups = [];
@@ -2927,13 +2937,7 @@ addEventListener("wheel", (e) => {
 }, { passive: true });
 
 // 画面下の短い知らせ
-const toastEl = document.getElementById("toast");
-let toastTimer = 0;
-// 203: 知らせが重なったら、大事な順に1つずつ出す。表示の長い知らせ（4秒以上）を大事とみなす。
-// 出ている知らせは少なくとも1.2秒は見せ、大事な知らせの間はふつうの知らせを待たせる。待ちは8秒で捨てる
-const toastQueue = [];
-let toastNow = null; // { text, prio, at }
-const toastPrio = (ms) => (ms >= 4000 ? 2 : 1);
+// （知らせの変数は、起動の途中で知らせが出ても使えるように、上の「苦手な生き物」の前で宣言している）
 function hideToast() {
   clearTimeout(toastTimer); toastEl.hidden = true; toastNow = null;
   const now = Date.now();
