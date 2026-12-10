@@ -66,6 +66,8 @@ export function createSocial(ctx) {
   function toggleOnlineList(open = onlineListEl.hidden) {
     onlineListEl.hidden = !open;
     renderOnlineList();
+    // 左上の列は高さが決まっていて中が送れる。開いた一覧が列の外（下）に隠れないよう、見える所まで送る
+    if (open) onlineListEl.scrollIntoView({ block: "nearest" });
   }
   // ---- 目印（全体図で右クリック・長押し）。1 人 1 つ。グループの人にも見える ----
   let myPin = null; // { x, z }

@@ -812,7 +812,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (k == null) { if (warmEl) warmEl.hidden = true; return; }
     if (!warmEl) {
       warmEl = document.createElement("div"); warmEl.className = "q-warm"; warmEl.setAttribute("role", "status");
-      document.body.append(warmEl);
+      // スマホは、左上の列のクエストの一覧のすぐ上に置く（画面の上のまん中は、ほかの表示とぶつかるので使わない）
+      if (ui.touch && logEl.parentElement) logEl.before(warmEl); else document.body.append(warmEl);
     }
     const lv = Math.min(5, 1 + Math.floor(k * 5));
     const word = lv >= 5 ? "すぐ近く" : lv >= 4 ? "あたたかい" : lv >= 2 ? "少しあたたかい" : "まだつめたい";
@@ -831,6 +832,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     }
     const now = Date.now();
     let nearest = Infinity;
+    // 早探しゲームのお題の記録も、近づくと同じように鳴らす
+    for (const o of ui.extraPings?.() || []) nearest = Math.min(nearest, Math.hypot(o.x - px, o.z - pz));
     for (const n of npcs) {
       if (!unlocked(n) || state(n) !== "active") { inCircle.delete(n.def.id); continue; }
       const q = current(n), s = st(n);

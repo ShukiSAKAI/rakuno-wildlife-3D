@@ -1152,7 +1152,7 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 .env-note[hidden] { display: none; }
 
 /* ---------- 早探しゲーム ---------- */
-#race-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto;
+#race-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 17; /* 生き物の窓（16）より上 */ width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto;
   padding: 14px 16px 12px; border-radius: 6px; border-top: 5px solid #1f8fd6; background: rgba(246, 247, 243, .97); color: var(--ink, #1d2a22);
   box-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 14px 36px rgba(10, 25, 15, .3); }
 #race-panel[hidden] { display: none; }
@@ -2845,3 +2845,19 @@ body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1
   #fieldbook.toc-open nav.fb-sections, #fieldbook.toc-closing nav.fb-sections { transition: none; }
   body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on { animation: none; }
 }
+
+/* ---------- スマホの重なりの整理（v0.38.0） ---------- */
+/* 縦画面の左上の列のうち、いちばん上の札より下（クエスト・オンラインなど）は、右の帯（ワープ・早探し・ドローン。上から178px、幅185px）とぶつからない幅にする */
+@media (orientation: portrait) {
+  body.touch #hud > :not(#hud-bar) { max-width: min(46vw, 210px); box-sizing: border-box; }
+  body.touch #questlog { overflow-x: hidden; }
+  body.touch #questlog > div { overflow-wrap: anywhere; }
+}
+/* 生き物の場所を見ているあいだ（ワープ中）は、クエストの一覧を隠す */
+body.touch.previewing #hud > #questlog { display: none; }
+/* あたたかい・つめたいの目盛りは、左上の列のクエストの一覧のすぐ上に置く */
+body.touch #hud > .q-warm { position: sticky; top: 0; z-index: 1; transform: none; order: 2; align-self: flex-start; pointer-events: none; }
+/* 左上の列は、左下のボタン（PC は iNaturalist の入口などの列、スマホは相棒のボタン）の上端までに収める。--hud-max は main.js が入れる */
+body:not(.touch) #hud { max-height: var(--hud-max, calc(100dvh - 304px)); }
+body.touch #hud { max-height: var(--hud-max, calc(100dvh - 188px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
+#hud > * { flex-shrink: 0; } /* 左上の列の中の一覧はつぶさず、列の中を送って見る（PC・スマホとも） */

@@ -1215,14 +1215,20 @@ const nearestCow = () => {
 };
 // 飛んでいる最中か（ワシに乗っていて、地面から離れている）
 let landing = false, flySpeed = 0, climbBoost = 0, viewBeforeFlight = null;
+let landHeld = false; // 着陸を始めたときに Space を押していたか（押し直すまでは、着陸をやめない）
 const flying = () => riding && typeOf(riding).fly;
 const feetY = () => player.y - eyeH();
 const altitude = () => feetY() - groundAt(player.x, player.z, feetY());
 // target: 乗る動物（タップしたとき）。force: 空中でもすぐ降りる（はじめの場所に戻るとき）
 function toggleRide(target = null, force = false) {
   if (autoWalk && !force) return;
-  // 空中で降りようとしたら、まず着陸する
-  if (!force && flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
+  // 空中で降りようとしたら、まず着陸する。着陸の途中でもう一度押したら、着陸をやめる（押しまちがえたときに戻せるように）
+  if (!force && flying() && altitude() > 1) {
+    landing = !landing;
+    if (landing) { climbBoost = 0; landHeld = !!keys.Space; } // 押す前の上昇で、すぐ着陸がやめにならないように
+    showToast(landing ? `着陸します（もう一度押すか、${TOUCH ? "上昇ボタン" : "Space"}でやめる）` : "着陸をやめました", 2400);
+    return;
+  }
   if (riding) {
     if (typeOf(riding).fly) {
       riding.mesh.userData.flying = false;
@@ -1257,7 +1263,8 @@ function toggleRide(target = null, force = false) {
   vy = 0;
 }
 // 相棒の種類を変える（乗っているときはその場で乗り換える）
-function setBuddyKind(kind) {
+// quiet: 「相棒: 〇〇」を出さない（続けて呼ぶので、呼んだ知らせだけにする）
+function setBuddyKind(kind, quiet = false) {
   if (buddy.kind === kind) return;
   // 飛んでいる最中は、地上の動物に変えられない
   if (riding === buddy && flying() && !MOUNT_TYPES[kind].fly) { showToast("着陸してから変えてください"); return; }
@@ -1274,7 +1281,7 @@ function setBuddyKind(kind) {
     else player.y = foot + eyeH();
   }
   updatePicker();
-  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : TOUCH ? "（もう1回すばやく押すと呼べます）" : "（ダブルクリック、Q キー、同じ数字キーを2回で呼べます）"}`);
+  if (!quiet) showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy || TOUCH ? "" : "（Q キー、同じ数字キーを2回で呼べます）"}`);
 }
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
 let buddyCalls = 0; // 相棒を呼んだ回数（チュートリアルで使う）
@@ -1634,6 +1641,13 @@ function placeChatLog() {
     bottom = hud.getBoundingClientRect().bottom;
   }
   if (TOUCH) chatLogEl.style.top = bottom ? `${bottom + 8}px` : "";
+  // 左上の列（クエスト・オンラインの一覧など）は、左下のボタン（PC は iNaturalist の入口などの列、スマホは相棒のボタン）の上端までに収める
+  const side = document.getElementById(TOUCH ? "pick-toggle" : "side-buttons");
+  const hudEl = document.getElementById("hud");
+  if (side?.getClientRects().length && hudEl) {
+    const max = `${Math.max(120, Math.round(side.getBoundingClientRect().top - hudEl.getBoundingClientRect().top - 12))}px`;
+    if (document.documentElement.style.getPropertyValue("--hud-max") !== max) document.documentElement.style.setProperty("--hud-max", max);
+  }
 }
 function addChatLog(who, text) {
   const d = document.createElement("div");
@@ -1758,6 +1772,7 @@ const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z
     // 通信や時間切れで閉じたときは、次のクリックでマウスを固定する。
     if (navigator.userActivation?.isActive !== false) panelClosed();
   },
+  hideDetail: () => { detail.hidden = true; },
   roundStarted: resetLookInput, npcName: "" };
 const race = createRace(raceCtx);
 // ---- 今日の一枚（45）: 前日の記録を最優先、なければ現実の月・季節に合わせて日替わりで1件選ぶ ----
@@ -1807,6 +1822,7 @@ function returnFromPreview() {
   bodyYaw = p.yaw;
   detail.hidden = true;
   if (previewBarEl) previewBarEl.hidden = true;
+  document.body.classList.remove("previewing");
   showToast(`${p.backLabel}に戻りました`, 2000);
 }
 function warpToObs(o, backLabel = "元の場所") {
@@ -1844,6 +1860,7 @@ function warpToObs(o, backLabel = "元の場所") {
   };
   renderBar();
   previewBarEl.hidden = false;
+  document.body.classList.add("previewing"); // スマホでは、見ているあいだクエストの一覧を隠す（右の帯とぶつからないように）
   saved.timer = setInterval(() => {
     saved.left -= 1;
     if (saved.left <= 0) returnFromPreview();
@@ -1891,7 +1908,7 @@ const quests = createQuests({
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
   ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
-    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), extraPings: () => race.pingTargets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
@@ -2114,6 +2131,8 @@ const net = createNet({
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => social.showInvite(id, name),
+  // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
+  onInviteFailed: (name, full) => showToast(full ? "グループが満員（8人）なので、入れませんでした" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
   onMeetings: renderOnlineList,
@@ -2778,19 +2797,17 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
-let lastPick = { k: null, t: 0 };
 addEventListener("call-buddy", () => whistle()); // 閉じた相棒のボタンをダブルタップしたとき（mobile-ui.js）
 MOUNT_KEYS.forEach((k, i) => {
   const b = document.createElement("button");
   b.dataset.kind = k;
   // スマホは短い名前（ワシは絵が同じなので、名前で見分ける）
   b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? MOUNT_TYPES[k].short : i + 1 + " " + MOUNT_TYPES[k].name}</small>`;
-  // 1回押すと相棒にする。すばやく2回（ダブルタップ・ダブルクリック）で、その動物を相棒にして呼ぶ
+  // 1回押すと、その動物を相棒にして呼ぶ（乗っているときは、相棒を変えるだけ）
   b.onclick = (e) => {
     e.stopPropagation();
-    const now = performance.now();
-    if (lastPick.k === k && now - lastPick.t < 450) { lastPick = { k: null, t: 0 }; if (buddy.kind !== k) setBuddyKind(k); whistle(); }
-    else { lastPick = { k, t: now }; setBuddyKind(k); }
+    setBuddyKind(k, !riding);
+    if (buddy.kind === k && !riding) whistle();
     b.blur();
   };
   pickerEl.append(b);
@@ -3850,6 +3867,9 @@ function flyStep(dt) {
     const target = landing ? 6 : sneak ? Math.min(manualSpeed, t.walk * SNEAK_SPEED_FACTOR) : manualSpeed;
     flySpeed += (target - flySpeed) * Math.min(1, dt * 1.5);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
+    // 着陸中に上昇しようとしたら、着陸をやめる（遊覧飛行で着いたときの着陸も）
+    if (!keys.Space) landHeld = false;
+    if (landing && ((keys.Space && !landHeld) || climbBoost > 0)) { landing = false; showToast("着陸をやめました", 1800); }
     // 着陸中は水平に進みながら、秒速 12m で降りる
     if (landing) { dir.y = 0; dir.normalize(); }
     climb = !landing && (keys.Space || climbBoost > 0) ? 8 : 0;
@@ -4190,9 +4210,10 @@ function tick() {
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
       : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`
       : dr ? `${TOUCH ? icon("tour") : "E"} · ${escapeHtml(dr.name)}`
+      : riding && TOUCH && !(flying() && altitude() > 1) ? "" // スマホで地上を乗っているときは、降りるボタンだけにする
       : riding
       ? `${TOUCH ? icon("land") : "E"} · ${escapeHtml(flying() && altitude() > 1
-        ? t("着陸する（高さ {height}m）", { height: Math.round(altitude()) })
+        ? t(landing ? "着陸をやめる（高さ {height}m）" : "着陸する（高さ {height}m）", { height: Math.round(altitude()) })
         : t("{name}から降りる", { name: t(nameOf(riding)) }))}`
       : near ? `${TOUCH ? typeOf(near).icon : "E"} · ${escapeHtml(t("{name}に乗る", { name: t(nameOf(near)) }))}` : "");
   }

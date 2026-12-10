@@ -85,14 +85,26 @@ if (TOUCH) {
     const art = on?.firstChild;
     pickBtn.innerHTML = (art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw")) + "<small>相棒</small>";
   };
-  pickBtn.onclick = () => { document.body.classList.toggle("pick-open"); };
-  // 動物を選んだら、少し待ってから閉じる（続けてもう1回押す＝ダブルタップで呼べるように）。選ぶ・呼ぶ処理は main.js のボタンが行う。
+  // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
+  let pickTapAt = 0, pickTimer = 0;
+  pickBtn.onclick = () => {
+    const now = performance.now();
+    if (now - pickTapAt < 400) {
+      clearTimeout(pickTimer); pickTapAt = 0;
+      document.body.classList.remove("pick-open");
+      dispatchEvent(new CustomEvent("call-buddy"));
+      return;
+    }
+    pickTapAt = now;
+    pickTimer = setTimeout(() => document.body.classList.toggle("pick-open"), 260);
+  };
+  // 動物を選んだら、選んだことが見えるように少し待ってから閉じる。選ぶ・呼ぶ処理は main.js のボタンが行う。
   // main.js のボタンは「押された」知らせを外へ伝えないので、ボタンに届く前（capture）に受け取る
   let closeTimer = 0;
   picker.addEventListener("click", () => {
     clearTimeout(closeTimer);
     setTimeout(showBuddy, 0);
-    closeTimer = setTimeout(() => document.body.classList.remove("pick-open"), 450);
+    closeTimer = setTimeout(() => document.body.classList.remove("pick-open"), 300);
   }, true);
   new MutationObserver(showBuddy).observe(picker, { subtree: true, attributes: true, childList: true });
   showBuddy();
