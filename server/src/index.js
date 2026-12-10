@@ -17,6 +17,7 @@ const MOUNTS = ["cow", "horse", "bear", "deer", "ojiro", "oowashi"]; // 乗れ�
 const CHAT_IDS = 100, CHAT_GAP_MS = 1500;
 // グループ: 誘われた人が受けると、同じグループになる。誘いは 60 秒で無効。1 グループ 8 人まで
 const INVITE_MS = 60000, MAX_GROUP = 8;
+const KICK_MS = 60 * 60 * 1000; // 開発者に外された人が入れない時間（1 時間）
 // つなぎ直しても同じ番号にするための合言葉（タブごとに作る 32 文字の 16 進数）。番号は合言葉のハッシュの先頭 16 文字で、合言葉そのものは保存も中継もしない
 const PEER_KEY = /^[0-9a-f]{32}$/;
 
@@ -54,7 +55,9 @@ export default {
     const origin = req.headers.get("Origin") || "";
     if (!ALLOWED_ORIGINS.some((re) => re.test(origin))) return new Response("forbidden origin\n", { status: 403 });
     const room = env.ROOM.get(env.ROOM.idFromName("campus"));
-    return room.fetch(req);
+    // 開発者に外された人を、つなぎ直しても入れないようにするため、接続元の住所を部屋へ渡す（送られてきた同じ名前の欄は上書きする）
+    const fwd = new Request(req); fwd.headers.set("X-Ws-Ip", req.headers.get("CF-Connecting-IP") || "local");
+    return room.fetch(fwd);
   },
 };
 
@@ -168,6 +171,8 @@ export class Room extends DurableObject {
       ip TEXT NOT NULL DEFAULT ''
     )`);
     // グループの誘い（誘った人の番号 → 誘った相手と時刻）。つなぎ直したり部屋が眠ったりしても 60 秒は残す
+    // 開発者に外された人（番号、または接続元の住所と名前の組み合わせのハッシュ）と、入れない期限
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kicks (who TEXT PRIMARY KEY, until INTEGER NOT NULL)`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS invites (from_id TEXT PRIMARY KEY, to_id TEXT NOT NULL, at INTEGER NOT NULL)`);
     // 前の形の表（一人1枚）に残っている展示は、空いたますに移してから消す
     try {
@@ -393,6 +398,12 @@ export class Room extends DurableObject {
     // 合言葉があれば、つなぎ直しても同じ番号にする（スマホの画面が消えてつなぎ直したあとも、誘いを受けられるように）
     const key = url.searchParams.get("k");
     const id = key && PEER_KEY.test(key) ? (await sha256hex(`peer:${key}`)).slice(0, 16) : crypto.randomUUID().slice(0, 8);
+    // 開発者に外された人は、しばらく入れない。古い版のゲームは合言葉を送らず、つなぎ直すたびに番号が変わるので、
+    // 接続元の住所と名前の組み合わせでも見分ける（住所だけだと、学内の同じ Wi-Fi の人をまとめて止めてしまう）
+    const ban = await sha256hex(`kick:${req.headers.get("X-Ws-Ip") || "local"}|${cleanName(url.searchParams.get("name"))}`);
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM kicks WHERE until < ?", now);
+    if (this.ctx.storage.sql.exec("SELECT 1 FROM kicks WHERE who IN (?, ?)", id, ban).toArray().length) return new Response("kicked\n", { status: 403 });
     // 満員かどうかは、置きかわる自分の古いつながりを数えずに決める
     if (this.peers().filter((p) => p.a.id !== id).length >= MAX_PEERS) return new Response("room is full\n", { status: 503 });
     const pair = new WebSocketPair();
@@ -415,7 +426,8 @@ export class Room extends DurableObject {
       chatAt: 0,               // 最後にチャットを送った時刻
       group: carry.group || null, // 入っているグループ（なければ null）
       pin: carry.pin || null,  // 地図に置いた目印 { x, z }（1 人 1 つ。グループの人にだけ届ける）
-      win: Date.now(), n: 0,   // 送りすぎの判定（1 秒ごとの数）
+      win: Date.now(), n: 0,
+      ban,                     // 外されたときに、つなぎ直しを止める目印   // 送りすぎの判定（1 秒ごとの数）
     };
     if (carry.qs) a.qs = carry.qs;
     if (carry.attendance) a.attendance = carry.attendance;
@@ -480,7 +492,8 @@ export class Room extends DurableObject {
       // 開発者だけ: 放置している人などを、部屋から外す
       const o = a.dev && this.byId(m.id);
       if (o && o.ws !== ws) {
-        const g = o.a.group;
+        const g = o.a.group, until = now + KICK_MS;
+        for (const who of [o.a.id, o.a.ban]) if (who) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO kicks (who, until) VALUES (?, ?)", who, until);
         o.ws.serializeAttachment({ ...o.a, replaced: true, group: null }); // もういない扱い（閉じたときに二重に知らせない）
         this.sendTo(o.ws, { t: "kicked" });
         try { o.ws.close(4000, "kicked"); } catch { /* すでに閉じている */ }
