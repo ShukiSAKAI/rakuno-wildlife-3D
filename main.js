@@ -2136,6 +2136,10 @@ const net = createNet({
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
   onMeetings: renderOnlineList,
+  onGroups: renderOnlineList, // ほかの人のグループが変わった
+  // 開発者モードの端末は、中継サーバーに合言葉を送る（サーバーが確かめたら、一覧に「外す」が出る）
+  devPass: () => { try { return DEV ? localStorage.getItem("devMode") : null; } catch { return null; } },
+  onKicked: () => { onlineChk.checked = false; showToast("オンラインから外されました。スタート画面の「みんなと一緒に歩く」で、またつなげます", 4000); },
   onGroupBook: () => quests.refreshGroupBook(),
   onTeam: (m, from) => { if (m.t === "cs" || m.t === "cf") quests.onCoop(m, from); else if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
@@ -2161,6 +2165,23 @@ net.setProfile(myName(), avatar.userData.style);
 net.setEnabled(onlineChk.checked);
 net.setQuests(quests.activeList()); // クエストを作ったときは、まだ net がなかったので、受けているクエストを送り直す
 addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
+// しばらく何もしない人は、オフラインにする（開きっぱなしの画面が、ほかの人の一覧に残らないように）。画面にさわったら、つなぎ直す
+// 開発者モードの端末は、開きっぱなしにすることが多いので、オフラインにしない
+const IDLE_MS = 10 * 60 * 1000;
+let lastInput = performance.now(), idleOff = false;
+const markInput = () => {
+  lastInput = performance.now();
+  if (!idleOff) return;
+  idleOff = false;
+  if (onlineChk.checked) { net.setEnabled(true); showToast("オンラインにつなぎ直しました", 2000); }
+};
+for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(ev, markInput, { capture: true, passive: true });
+setInterval(() => {
+  if (DEV || idleOff || !net.enabled || performance.now() - lastInput < IDLE_MS) return;
+  idleOff = true;
+  net.setEnabled(false);
+  showToast("10分操作がなかったので、オフラインにしました。画面にさわると、つなぎ直します", 6000);
+}, 30000);
 
 // ---- 全体図（N キー / ミニマップをクリック）と、オンラインの人の一覧（O キー / 人数の表示を押す） ----
 const bigmapEl = document.getElementById("bigmap");

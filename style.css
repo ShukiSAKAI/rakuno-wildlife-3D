@@ -637,6 +637,12 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
   padding: 2px 10px; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
 #online-list .ol-mate, #online-list .ol-sent { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--sky); }
 #online-list .ol-sent { color: var(--ink-soft); }
+/* ほかの人のグループの札。札があるときは、うしろの「誘う」を札の横に寄せる */
+#online-list .ol-team { margin-left: auto; padding: 0 6px; border: 1px solid var(--ink-soft); border-radius: 4px; font-size: 11px; color: var(--ink-soft); white-space: nowrap; }
+#online-list .ol-team ~ .ol-invite, #online-list .ol-team ~ .ol-sent { margin-left: 0; }
+/* 開発者だけ: オンラインから外す */
+#online-list .ol-kick { border: 1px solid #d7b9b9; border-radius: 4px; background: transparent; color: #8a2f31;
+  padding: 2px 8px; font-size: 11px; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
 #online-list li.mate { border-left: 3px solid var(--sky); padding-left: 6px; }
 #online-list .ol-leave { margin: 6px 0 2px; border: 1px solid #d7b9b9; border-radius: 4px; background: transparent; color: #8a2f31;
   padding: 3px 10px; font-size: 12px; cursor: pointer; }

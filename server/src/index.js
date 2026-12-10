@@ -344,6 +344,7 @@ export class Room extends DurableObject {
         a.group = null; ws.serializeAttachment(a);
         this.sendTo(ws, { t: "grp", members: [] });
       }
+      this.broadcast({ t: "gm", g: group, members: [] });
       this.ctx.storage.sql.exec("DELETE FROM group_book WHERE group_id = ?", group);
       return;
     }
@@ -351,6 +352,7 @@ export class Room extends DurableObject {
     const pins = ms.filter(({ a }) => a.pin).map(({ a }) => ({ id: a.id, ...a.pin }));
     const quests = ms.filter(({ a }) => a.qs?.length).map(({ a }) => ({ id: a.id, list: a.qs }));
     for (const { ws } of ms) this.sendTo(ws, { t: "grp", g: group, members, pins, quests });
+    this.broadcast({ t: "gm", g: group, members }); // だれとだれがグループかを、全員に知らせる
     this.announceMeetings(group, ms);
     if (joining) {
       const list = this.ctx.storage.sql.exec(
@@ -421,7 +423,7 @@ export class Room extends DurableObject {
     server.serializeAttachment(a);
     server.send(JSON.stringify({
       t: "welcome", id: a.id,
-      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s })),
+      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null })),
     }));
     this.broadcast({ t: "join", id: a.id, name: a.name, style: a.style }, server);
     if (group) this.announceGroup(group);
@@ -460,7 +462,8 @@ export class Room extends DurableObject {
       // 誘いを受ける（誘った人が 60 秒以内に自分を誘っていたときだけ）
       const o = this.byId(m.from);
       const ok = o && this.takeInvite(m.from, a.id, now);
-      const g = ok && (o.a.group || crypto.randomUUID().slice(0, 8));
+      // 誘った人のグループに入る。誘った人がグループに入っていなければ、受けた人の今のグループに誘った人を入れる（受けた人のグループを解散させない）
+      const g = ok && (o.a.group || a.group || crypto.randomUUID().slice(0, 8));
       if (ok && this.members(g).length < MAX_GROUP) {
         if (a.group && a.group !== g) { ws.serializeAttachment(a); this.leaveGroup(ws, a); }
         o.a.group = g; o.ws.serializeAttachment(o.a);
@@ -470,6 +473,20 @@ export class Room extends DurableObject {
     } else if (m.t === "dec" && typeof m.from === "string") {
       const o = this.byId(m.from);
       if (o && this.takeInvite(m.from, a.id, now)) this.sendTo(o.ws, { t: "dec", id: a.id });
+    } else if (m.t === "dev" && typeof m.p === "string" && m.p.length <= 200) {
+      // 開発者の合言葉。合っていれば、この接続を開発者として扱う（ほかの人を外せる）
+      if (!a.dev && (await sha256hex(m.p)) === DEV_HASH) { a.dev = true; this.sendTo(ws, { t: "devok" }); }
+    } else if (m.t === "kick" && typeof m.id === "string") {
+      // 開発者だけ: 放置している人などを、部屋から外す
+      const o = a.dev && this.byId(m.id);
+      if (o && o.ws !== ws) {
+        const g = o.a.group;
+        o.ws.serializeAttachment({ ...o.a, replaced: true, group: null }); // もういない扱い（閉じたときに二重に知らせない）
+        this.sendTo(o.ws, { t: "kicked" });
+        try { o.ws.close(4000, "kicked"); } catch { /* すでに閉じている */ }
+        this.broadcast({ t: "leave", id: o.a.id }, o.ws);
+        if (g) this.announceGroup(g);
+      }
     } else if (m.t === "lg") {
       this.leaveGroup(ws, a);
     } else if (m.t === "pin") {
