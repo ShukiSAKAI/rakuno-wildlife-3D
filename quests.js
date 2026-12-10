@@ -348,7 +348,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // ---- 進み具合: { 季節: { npcId: { done: [見つけて報告した種], active: 受けている種 | null, found: 見つけたか, hint: 地図のヒントを使ったか } } } ----
   let save = {};
   try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { save = {}; }
-  const st = (n) => ((save[season] ||= {})[n.def.id] ||= { done: [], active: null, found: false });
+  const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  if (!isObj(save)) save = {}; // 保存データの形が崩れていても、始められるようにする
+  const st = (n) => {
+    if (!isObj(save[season])) save[season] = {};
+    const x = save[season][n.def.id];
+    return isObj(x) ? x : (save[season][n.def.id] = { done: [], active: null, found: false });
+  };
   // 野帳（季節をまたいで、見つけた生き物を覚えておく）
   let book = {};
   let progressBeforePreview = null;
@@ -493,7 +499,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // ひみつの人は、報告の数がたまると現れる（開発者モードでは、はじめから現れる）
   // 話しかけたことのある人（一覧では、話しかけるまで名前を「？？？」にする）
   const MET_KEY = "questMet";
-  let met = new Set((() => { try { return JSON.parse(localStorage.getItem(MET_KEY)) || []; } catch { return []; } })());
+  let met = new Set((() => { try { const v = JSON.parse(localStorage.getItem(MET_KEY)); return Array.isArray(v) ? v : []; } catch { return []; } })());
   // シークレット: 先生（報告の数で現れる）と、時間で現れる人。会うまでは一覧にも出さない
   const secret = (n) => !!(n.def.unlockAfter || n.def.hours);
   const revealed = (n) => dev || !n.def.unlockAfter || doneCount() >= n.def.unlockAfter;

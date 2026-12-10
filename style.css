@@ -24,6 +24,7 @@ html:lang(ja) .localized-controls, html:not(:lang(ja)) .japanese-controls { disp
 #startup-progress::-webkit-progress-value { background: #c7dfa2; transition: width .2s ease-out; }
 #startup-progress::-moz-progress-bar { background: #c7dfa2; }
 #startup-message { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+#startup-detail { margin: 0; max-width: 34em; font-size: 11px; line-height: 1.4; opacity: .6; overflow-wrap: anywhere; text-align: left; }
 #startup-next, #startup-retry {
   min-width: 9em; padding: 12px 24px; border: 0; border-radius: 6px;
   background: #c7dfa2; color: #223b2c; font: inherit; font-weight: 700; cursor: pointer;

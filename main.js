@@ -1063,7 +1063,7 @@ function updateResumeLine() {
   if (q) text = t("続き：「{name}」を探して、{who}さんに報告する", { name: q.n, who: q.r });
   else {
     let go = [];
-    try { go = JSON.parse(localStorage.getItem("goList")) || []; } catch { /* 無視 */ }
+    try { const v = JSON.parse(localStorage.getItem("goList")); go = Array.isArray(v) ? v : []; } catch { /* 無視 */ }
     const g = go.find((x) => !quests.inBook(x.n ?? x));
     if (g) text = t("見に行くリスト：「{name}」", { name: g.n ?? g });
   }
