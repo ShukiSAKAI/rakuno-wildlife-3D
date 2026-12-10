@@ -17,11 +17,12 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 export function createShiori(api) {
   let save = {};
   try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { save = {}; }
+  if (!save || typeof save !== "object" || Array.isArray(save)) save = {}; // 保存データの形が崩れていても、始められるようにする
   if (save.talks === undefined) { try { save.talks = Number(localStorage.getItem(OLD_TALKS_KEY)) || 0; } catch { save.talks = 0; } }
   // この版より前から遊んでいる人には、お願いのお礼を全部わたしておく（最初の1回だけ決める）
   if (save.veteran === undefined) save.veteran = !!api.veteran?.();
-  save.seen ||= [];
-  save.reqN ||= 0;
+  if (!Array.isArray(save.seen)) save.seen = [];
+  if (typeof save.reqN !== "number") save.reqN = 0;
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 保存できなくても続ける */ } };
 
   const el = document.createElement("div");
