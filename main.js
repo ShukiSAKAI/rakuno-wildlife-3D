@@ -12,8 +12,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
 import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
+import { enhanceGround, grassMask } from "./ground.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
-import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
+import { paintLandcover, createVegetation, classifyFields, PLANT_KINDS } from "./vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./trees.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet, nameLabel } from "./net.js";
@@ -300,6 +301,17 @@ for (let i = 0; i < gp.count; i++) {
 }
 groundGeo.setAttribute("uv1", new THREE.BufferAttribute(groundUv1, 2));
 groundGeo.computeVertexNormals();
+// 画面に描いている地面（約9m角の三角形の網）の高さ。heightAt は標高データを細かくなめらかに読むので、
+// くぼみでは網の面のほうが数十cm高くなり、背の低い草が埋もれる。草はこの高さに立てる
+function surfaceAt(x, z) {
+  const u = Math.max(0, Math.min(SEG_X - 1e-6, ((x - gx0) / (gx1 - gx0)) * SEG_X));
+  const v = Math.max(0, Math.min(SEG_Z - 1e-6, ((z - gz0) / (gz1 - gz0)) * SEG_Z));
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, row = SEG_X + 1;
+  const ha = gp.getY(i + row * j), hb = gp.getY(i + row * (j + 1));
+  const hc = gp.getY(i + 1 + row * (j + 1)), hd = gp.getY(i + 1 + row * j);
+  // PlaneGeometry の四角は (a, b, d) と (b, c, d) の2枚の三角形
+  return fu + fv <= 1 ? ha + (hd - ha) * fu + (hb - ha) * fv : hc + (hb - hc) * (1 - fu) + (hd - hc) * (1 - fv);
+}
 
 // 地形の傾斜陰影（Hillshade）を一度だけ生成しておき、地面テクスチャに薄く重ねて起伏の立体感を際立たせる
 const hillshadeCanvas = (() => {
@@ -534,6 +546,7 @@ const groundMat = new THREE.MeshLambertMaterial({
   bumpMap: (initWinter ? groundMicro.winter : groundMicro.normal).bump,
   bumpScale: initWinter ? 0.045 : 0.06,
 });
+enhanceGround(groundMat, maxAniso); // 芝・草地に、場所で変わる色むらと足もとの草の模様を足す（ground.js）
 const groundMesh = new THREE.Mesh(groundGeo, groundMat);
 groundMesh.userData.shadowSet = true;
 groundMesh.castShadow = false;
@@ -1061,7 +1074,7 @@ lamps.update(env.hour);
 
 // 牧草地・畑・デントコーン畑などの作物と草（自分のまわりだけに置く）。地面の色は季節で塗り直す
 // 作物や草を置かない所（道とその両側 1m、建物、林、水）。2m 四方のます目に塗っておき、すぐ引けるようにする
-const blocked = (() => {
+const makeBlocked = (woods) => {
   const RES = 2;
   const W = Math.ceil((gx1 - gx0) / RES), H = Math.ceil((gz1 - gz0) / RES);
   const c = document.createElement("canvas");
@@ -1069,15 +1082,56 @@ const blocked = (() => {
   const g = c.getContext("2d");
   const path = (pts) => { g.beginPath(); pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"]((x - gx0) / RES, (z - gz0) / RES); }); };
   g.fillStyle = g.strokeStyle = "#000"; g.lineCap = g.lineJoin = "round";
-  for (const f of [...osm.woods, ...osm.water, ...osm.buildings]) { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); }
+  for (const f of [...(woods ? osm.woods : []), ...osm.water, ...osm.buildings]) { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); }
   for (const r of osm.roads) { path(r.pts); g.lineWidth = ((ROAD_W[r.kind] || 2.2) + 2) / RES; g.stroke(); }
   const a = g.getImageData(0, 0, W, H).data;
   return (x, z) => {
     const i = Math.floor((x - gx0) / RES), j = Math.floor((z - gz0) / RES);
     return i < 0 || j < 0 || i >= W || j >= H || a[(j * W + i) * 4 + 3] > 0;
   };
-})();
-const veg = createVegetation({ scene, heightAt, blocked, polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })) });
+};
+const blocked = makeBlocked(true);
+// 芝の短い草は、林の中（キャンパスでは木の多い芝生が林として登録されている）にも置く
+const blockedLawn = makeBlocked(false);
+// 芝の草を置くかどうかと色: 地面の絵を縮めて写し、牧草地・畑など（上の草や作物を置く区画）を黒く塗りつぶしておく。
+// 草地（地面のシェーダーと同じ判定。ground.js の grassMask）なら、その色（線形）を返す
+let greenPixels = null, greenSize = 0;
+function readGreen() {
+  greenSize = TOUCH ? 1024 : 2048;
+  const c = document.createElement("canvas");
+  c.width = c.height = greenSize;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(groundTex.image, 0, 0, greenSize, greenSize);
+  // 牧草地・畑など立体の草を植える区画は黒く塗って外す。塗りの縁はぼけて色の比が残り草地に見えるので、
+  // 太めの線でも縁取って、区画の縁に芝の草が混ざらないようにする
+  g.fillStyle = g.strokeStyle = "#000";
+  g.lineWidth = 3;
+  for (const f of land.polys) {
+    if (!PLANT_KINDS.includes(f.kind)) continue;
+    g.beginPath();
+    f.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
+    g.closePath(); g.fill(); g.stroke();
+  }
+  greenPixels = g.getImageData(0, 0, greenSize, greenSize).data;
+}
+readGreen();
+const srgbToLinear = new Float32Array(256).map((_, v) => ((v / 255) <= 0.04045 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4));
+const greenRgb = [0, 0, 0];
+const greenAt = (x, z) => {
+  const i = Math.floor(((x - gx0) / (gx1 - gx0)) * greenSize), j = Math.floor(((z - gz0) / (gz1 - gz0)) * greenSize);
+  if (i < 0 || j < 0 || i >= greenSize || j >= greenSize) return null;
+  const o = (j * greenSize + i) * 4;
+  const r = srgbToLinear[greenPixels[o]], g = srgbToLinear[greenPixels[o + 1]], b = srgbToLinear[greenPixels[o + 2]];
+  if (grassMask(r, g, b) < 0.5) return null;
+  greenRgb[0] = r; greenRgb[1] = g; greenRgb[2] = b;
+  return greenRgb;
+};
+const veg = createVegetation({
+  scene, heightAt: surfaceAt, blocked, blockedLawn, greenAt,
+  polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })),
+  // 芝の短い草: スマホは範囲を狭く、間隔を広くして数を減らす
+  lawn: TOUCH ? { radius: 18, spacing: 0.42, move: 4 } : { radius: 26, spacing: 0.32, move: 5 },
+});
 veg.setSeason(landLook());
 function updateLand() {
   const season = landLook(), winter = season === "winter";
@@ -1090,6 +1144,7 @@ function updateLand() {
   groundMat.bumpScale = winter ? 0.045 : 0.06;
   roadMat.map = winter ? roadTextures.paved.winter : roadTextures.paved.normal;
   pathMat.map = winter ? roadTextures.path.winter : roadTextures.path.normal;
+  readGreen();
   veg.setSeason(season);
 }
 
@@ -4506,7 +4561,7 @@ function updateRenderPerformance() {
 if (new URLSearchParams(location.search).has("debug"))
   window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     shioriPlaces, shiori, stamps, allObs, player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
-    renderPerformance,
+    renderPerformance, veg, greenAt, surfaceAt, blocked, land, osm,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
     get followers() { return followers; }, get visibleObs() { return markers.visible; }, get viewMode() { return viewMode; },

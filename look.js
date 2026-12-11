@@ -63,6 +63,10 @@ export function addGrassSway(material, amount = 0.14) {
           transformed.z += sway * 0.55;
           transformed.y -= abs( sway ) * 0.14;
         }`);
+    // 草の板は両面を描く。three.js は裏面の法線を逆向きにするが、草の法線は上向きに寄せてあるので、
+    // 逆にすると裏から見える板だけ下向きになって暗く沈む。草は両面とも同じ向きの法線で光を当てる
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>",
+      THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
   };
   material.customProgramCacheKey = () => `grassSway_${amount.toFixed(3)}`;
 }

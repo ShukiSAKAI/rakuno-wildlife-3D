@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGrassSway } from "./look.js";
+import { tintPatch } from "./ground.js";
 
 export const LAND_KINDS = {
   pasture: "牧草地",
@@ -291,6 +292,41 @@ function curvedTuft(w, h, bend = 0.16, cards = 3) {
   return merged;
 }
 
+// 芝の短い草の束: 3 枚の板を交差させ、上ほど少し外へ開く（1 枚 2 三角形。数が多いので軽く作る）
+// 根元は地面になじむ暗い色、葉先は明るい色。法線は上向きに寄せ、地面と同じように光が当たって見えるようにする
+function lawnTuft() {
+  const parts = [];
+  for (let k = 0; k < 3; k++) {
+    const plane = new THREE.PlaneGeometry(0.42, 1, 1, 1);
+    plane.translate(0, 0.5, 0);
+    const pos = plane.getAttribute("position"), norm = plane.getAttribute("normal");
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const t = pos.getY(i);
+      pos.setX(i, pos.getX(i) * (1 + 0.5 * t));
+      const nx = norm.getX(i) * 0.25, ny = 0.97, nz = norm.getZ(i) * 0.25, nl = Math.hypot(nx, ny, nz);
+      norm.setXYZ(i, nx / nl, ny / nl, nz / nl);
+      // 草の絵は白〜灰色で描いてあり、そのままでは暗くなるので、明るさをかけて戻す。
+      // 地面と同じ明るさだと溶けて見えないので、根元は地面より暗く（株の影）、葉先は日を受けて明るく黄みに寄せる
+      const lit = t > 0.5 ? 2.1 : 0.85;
+      colors[i * 3] = lit * (t > 0.5 ? 1.08 : 1); colors[i * 3 + 1] = lit; colors[i * 3 + 2] = lit * (t > 0.5 ? 0.72 : 1);
+    }
+    plane.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    plane.rotateY((k / 3) * Math.PI);
+    parts.push(plane.toNonIndexed());
+    plane.dispose();
+  }
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+// 整数のます目ごとの乱数（0〜1）
+const cellHash = (i, j, salt) => {
+  let h = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(salt, 83492791)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+};
+
 // 季節の小さな野花クラスター（立体的な3輪の花＋葉）
 function createFlowerGeo() {
   const parts = [];
@@ -336,13 +372,18 @@ const PLANTS = {
   paddy: { tex: "paddy", rows: 0.95, along: 0.95, w: 0.78, bend: 0.14, sway: 0.13, h: { spring: 0.26, summer: 0.82, autumn: 0.96 }, color: { spring: "#88cc56", summer: "#66ab44", autumn: "#deb950" }, max: 30000 },
 };
 
+// 上の草や作物を置く種類（芝の草はここには置かない）
+export const PLANT_KINDS = Object.keys(PLANTS);
+
 const FLOWER_PALETTE = {
   spring: ["#f7d436", "#f2c629", "#fff8dc", "#f7d436"], // タンポポ中心
   summer: ["#ffffff", "#f6f8f0", "#e694b8", "#ffffff"], // シロツメクサ・アカツメクサ
   autumn: ["#d8c6ee", "#f2eef8", "#e8d6a8", "#cbb2e8"], // エゾノコンギク・秋の野花
 };
 
-export function createVegetation({ scene, polys, heightAt, blocked = () => false }) {
+// greenAt(x, z): その場所の地面の色（線形の [r, g, b]）。芝・草地でなければ null（芝の草を置かない）
+// lawn: 芝の草を置く範囲 { radius (m), spacing (m) }。null なら置かない
+export function createVegetation({ scene, polys, heightAt, blocked = () => false, blockedLawn = blocked, greenAt = null, lawn = null }) {
   const R = 130;           // 自分のまわり何 m まで立体を置くか
   const MOVE = 35;         // これだけ動いたら置き直す
   const textures = {
@@ -379,6 +420,70 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   const flowerMesh = new THREE.InstancedMesh(createFlowerGeo(), flowerMat, FLOWER_MAX);
   flowerMesh.count = 0; flowerMesh.frustumCulled = false;
   scene.add(flowerMesh);
+
+  // ---- 芝の短い草（芝地・区分のない緑の所。牧草地などは上の草があるので置かない） ----
+  const L = lawn && greenAt ? lawn : null;
+  let lawnMesh = null, lawnCx = Infinity, lawnCz = Infinity, lawnOn = true;
+  const lawnCenter = { value: new THREE.Vector3(1e9, 0, 1e9) };
+  if (L) {
+    const max = Math.ceil((Math.PI * L.radius * L.radius) / (L.spacing * L.spacing) * 1.05);
+    const mat = new THREE.MeshLambertMaterial({ map: textures.grass, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
+    addGrassSway(mat, 0.05);
+    // 自分から遠い草ほど小さくして消す（置いた範囲の端が見えないように）
+    const sway = mat.onBeforeCompile;
+    const fadeFrom = (L.radius * 0.5).toFixed(2), fadeTo = (L.radius * 0.82).toFixed(2);
+    mat.onBeforeCompile = (shader) => {
+      sway(shader);
+      shader.uniforms.uLawnCenter = lawnCenter;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform vec3 uLawnCenter;")
+        // 風の揺れ（begin_vertex のあと）を足し終えてから縮める。先に縮めると揺れの分だけ葉先が残る
+        .replace("#include <project_vertex>", `{
+            vec3 lawnBase = vec3(0.0);
+            #ifdef USE_INSTANCING
+            lawnBase = instanceMatrix[3].xyz;
+            #endif
+            transformed *= 1.0 - smoothstep(${fadeFrom}, ${fadeTo}, distance(lawnBase.xz, uLawnCenter.xz));
+          }
+          #include <project_vertex>`);
+    };
+    mat.customProgramCacheKey = () => `lawn_${fadeFrom}_${fadeTo}`;
+    lawnMesh = new THREE.InstancedMesh(lawnTuft(), mat, max);
+    lawnMesh.count = 0; lawnMesh.frustumCulled = false; lawnMesh.receiveShadow = true;
+    scene.add(lawnMesh);
+  }
+  const lawnRgb = [0, 0, 0];
+  function rebuildLawn(px, pz) {
+    lawnCx = px; lawnCz = pz;
+    if (look === "winter") { lawnMesh.count = 0; lawnMesh.visible = false; return; }
+    const R = L.radius, sp = L.spacing, R2 = R * R;
+    const i0 = Math.floor((px - R) / sp), i1 = Math.ceil((px + R) / sp);
+    const j0 = Math.floor((pz - R) / sp), j1 = Math.ceil((pz + R) / sp);
+    const tall = { spring: 0.18, summer: 0.24, autumn: 0.21 }[look] || 0.2;
+    let n = 0;
+    for (let i = i0; i <= i1 && n < lawnMesh.instanceMatrix.count; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const r1 = cellHash(i, j, 1), r2 = cellHash(i, j, 2), r3 = cellHash(i, j, 3);
+        const x = (i + r1) * sp, z = (j + r2) * sp;
+        if ((x - px) ** 2 + (z - pz) ** 2 > R2 || blockedLawn(x, z)) continue;
+        const g = greenAt(x, z);
+        if (!g) continue;
+        lawnRgb[0] = g[0]; lawnRgb[1] = g[1]; lawnRgb[2] = g[2];
+        tintPatch(lawnRgb, x, z);
+        const v = 0.82 + r3 * 0.34;
+        cTmp.setRGB(lawnRgb[0] * v, lawnRgb[1] * v, lawnRgb[2] * v);
+        const k = 0.75 + r3 * 0.45;
+        m.compose(pos.set(x, heightAt(x, z) - 0.02, z), q.setFromAxisAngle(up, r1 * 6.283), s.set(k, tall * (0.75 + r2 * 0.6), k));
+        lawnMesh.setMatrixAt(n, m);
+        lawnMesh.setColorAt(n, cTmp);
+        if (++n >= lawnMesh.instanceMatrix.count) break;
+      }
+    }
+    lawnMesh.count = n;
+    lawnMesh.instanceMatrix.needsUpdate = true;
+    if (lawnMesh.instanceColor) lawnMesh.instanceColor.needsUpdate = true;
+    lawnMesh.visible = lawnOn && n > 0;
+  }
 
   const inPoly = (x, z, pts) => {
     let inside = false;
@@ -466,9 +571,19 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
 
   return {
     // 季節（spring / summer / autumn / winter）。冬は雪で何も出さない
-    setSeason(l) { look = l; cx = cz = Infinity; },
-    update(px, pz) { if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz); },
+    setSeason(l) { look = l; cx = cz = Infinity; lawnCx = lawnCz = Infinity; },
+    update(px, pz) {
+      if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz);
+      if (lawnMesh) {
+        lawnCenter.value.set(px, 0, pz);
+        // 隠しているあいだ（鳥になって飛ぶときなど）は置き直さず、また見せるときに置き直す
+        if (!lawnOn) lawnCx = lawnCz = Infinity;
+        else if (Math.hypot(px - lawnCx, pz - lawnCz) > L.move) rebuildLawn(px, pz);
+      }
+    },
     setVisible(v) {
+      lawnOn = v;
+      if (lawnMesh) lawnMesh.visible = v && lawnMesh.count > 0;
       for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0;
       flowerMesh.visible = v && flowerMesh.count > 0;
     },
