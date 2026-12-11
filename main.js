@@ -9,7 +9,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
 import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
@@ -23,6 +23,8 @@ import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
+import { createShiori } from "./shiori.js";
+import { createStamps } from "./stamps.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
 import { createExhibition } from "./exhibition.js";
 import { createDrone } from "./drone.js";
@@ -35,11 +37,25 @@ import { toggleKeyHelp } from "./keyhelp.js";
 import { createQuickWheel } from "./quickwheel.js";
 import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
 import { initDevMode } from "./devmode.js";
+import { createDiscovery } from "./discover.js";
+import { loadTrivia } from "./trivia.js";
+loadTrivia(); // 豆知識（読めなくてもゲームは続ける）
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
 const DEV = await initDevMode();
 let devProgressPreview = false;
 // ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
-const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1 }; } })();
+const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto", ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto" }; } })();
+// 画質（120）: 0 高・1 中（光のにじみなし・少し粗く）・2 低（さらに影と足もとの草なし）
+const GFX_KEYS = ["high", "mid", "low"], GFX_NAMES = ["高", "中", "低"];
+let gfxLevel = 0, onGfxChange = null; // 起動時の値は下の uiPrefs.gfx から
+function setGfxLevel(lv) {
+  gfxLevel = Math.max(0, Math.min(2, lv));
+  sun.castShadow = gfxLevel < 2; // 呼ばれるのは起動後だけ
+  setRenderResolution();
+  onGfxChange?.();
+}
+if (uiPrefs.gfx !== "auto") gfxLevel = Math.max(0, GFX_KEYS.indexOf(uiPrefs.gfx));
+
 const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
 const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
@@ -163,7 +179,8 @@ function setRenderResolution() {
   // 画面が高精細でもピクセル数を抑え、表示の大きさや操作座標は CSS ピクセルのままにする。
   const pixelBudget = TOUCH ? 2_000_000 : 3_700_000;
   const maxRatio = Math.min(devicePixelRatio, 2, Math.sqrt(pixelBudget / (innerWidth * innerHeight)));
-  const ratio = Math.min(maxRatio, Math.max(0.6, maxRatio * resolutionScale));
+  const cap = typeof gfxLevel === "number" ? [1, 0.8, 0.65][gfxLevel] : 1; // 画質（120）が低いほど粗くする
+  const ratio = Math.min(maxRatio * cap, Math.max(0.6, maxRatio * resolutionScale));
   if (renderer.getPixelRatio() !== ratio) { renderer.setPixelRatio(ratio); if (typeof resizeComposer === "function") try { resizeComposer(); } catch {} }
 }
 setRenderResolution();
@@ -190,7 +207,7 @@ scene.add(sun, sun.target);
 {
   const coarse = TOUCH;
   const R = 70; // 影を落とす範囲（自分のまわりの半径 m）
-  sun.castShadow = true;
+  sun.castShadow = gfxLevel < 2;
   sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 1400 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -972,6 +989,27 @@ const bgmChoice = document.getElementById("bgm-choice");
     textRow.append(b);
   }
   apply();
+  const gfxRow = document.getElementById("pref-gfx"), gfxNote = document.getElementById("pref-gfx-note");
+  // 178: いまの動きの重さの目安。1こまにかかる時間から、なめらか・ふつう・重い に分ける
+  const perfLabel = () => {
+    let f = null;
+    try { f = renderPerformance.frameMs; } catch { /* 起動の途中はまだない */ }
+    if (!f) return "";
+    return `　いまの動き：${f <= 20 ? "なめらか" : f <= 33 ? "ふつう" : "重い"}（1こま ${Math.round(f)} ミリ秒）`;
+  };
+  const syncGfx = () => {
+    for (const c of gfxRow.children) c.classList.toggle("on", c.dataset.v === uiPrefs.gfx);
+    gfxNote.textContent = (uiPrefs.gfx === "auto" ? `重いときは、影や草を自動で減らします（いまは「${GFX_NAMES[gfxLevel]}」）` : "低いほど軽くなります（中：光のにじみなし、低：影と足もとの草もなし）") + perfLabel();
+  };
+  setInterval(() => { if (gfxNote.offsetParent) syncGfx(); }, 2000);
+  for (const [label, v] of [["自動", "auto"], ["高", "high"], ["中", "mid"], ["低", "low"]]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.v = v;
+    b.onclick = (e) => { e.stopPropagation(); uiPrefs.gfx = v; saveUiPrefs(); setGfxLevel(v === "auto" ? 0 : GFX_KEYS.indexOf(v)); syncGfx(); };
+    gfxRow.append(b);
+  }
+  syncGfx();
+  onGfxChange = syncGfx;
 }
 for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
 try {
@@ -1003,13 +1041,37 @@ if (bgmBtn) bgmBtn.onclick = () => {
 };
 setTimeout(showBgmState, 0);
 let touchPlaying = false;
-let viewMode = 0, lastGroundView = 0, zoom = 1;
+let viewMode = 1, lastGroundView = 1, zoom = 1; // はじめは3人称（自分の姿が見える）。1人称へは視点ボタンで切り替える
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
-function pause() { startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける"; }
+// 一時停止で開いたときは、戻るボタンを見出しのすぐ下に出す（下まで送らずに押せるように）
+function pause() {
+  startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
+  const card = startEl.querySelector(".card"), h1 = card?.querySelector("h1");
+  if (h1 && h1.nextElementSibling !== playBtn) { h1.after(playBtn); playBtn.classList.add("is-resume"); }
+  if (card) card.scrollTop = 0;
+}
 document.getElementById("return-to-title").onclick = () => {
   location.reload();
 };
+// 171: スタート画面に、前回の続き（引き受けたクエストか、見に行くリスト）を1行出す
+const resumeLine = document.getElementById("resume-line");
+function updateResumeLine() {
+  if (!resumeLine) return;
+  let text = "";
+  const q = quests.activeList?.()[0];
+  if (q) text = t("続き：「{name}」を探して、{who}さんに報告する", { name: q.n, who: q.r });
+  else {
+    let go = [];
+    try { const v = JSON.parse(localStorage.getItem("goList")); go = Array.isArray(v) ? v : []; } catch { /* 無視 */ }
+    const g = go.find((x) => !quests.inBook(x.n ?? x));
+    if (g) text = t("見に行くリスト：「{name}」", { name: g.n ?? g });
+  }
+  resumeLine.textContent = text;
+  resumeLine.hidden = !text;
+}
+new MutationObserver(updateResumeLine).observe(startEl, { attributes: true, attributeFilter: ["class"] });
+setTimeout(updateResumeLine, 0);
 let exhibitNewsChecked = false;
 playBtn.onclick = () => {
   bgm.start();
@@ -1153,14 +1215,20 @@ const nearestCow = () => {
 };
 // 飛んでいる最中か（ワシに乗っていて、地面から離れている）
 let landing = false, flySpeed = 0, climbBoost = 0, viewBeforeFlight = null;
+let landHeld = false; // 着陸を始めたときに Space を押していたか（押し直すまでは、着陸をやめない）
 const flying = () => riding && typeOf(riding).fly;
 const feetY = () => player.y - eyeH();
 const altitude = () => feetY() - groundAt(player.x, player.z, feetY());
 // target: 乗る動物（タップしたとき）。force: 空中でもすぐ降りる（はじめの場所に戻るとき）
 function toggleRide(target = null, force = false) {
   if (autoWalk && !force) return;
-  // 空中で降りようとしたら、まず着陸する
-  if (!force && flying() && altitude() > 1) { landing = true; showToast("着陸します"); return; }
+  // 空中で降りようとしたら、まず着陸する。着陸の途中でもう一度押したら、着陸をやめる（押しまちがえたときに戻せるように）
+  if (!force && flying() && altitude() > 1) {
+    landing = !landing;
+    if (landing) { climbBoost = 0; landHeld = !!keys.Space; } // 押す前の上昇で、すぐ着陸がやめにならないように
+    showToast(landing ? `着陸します（もう一度押すか、${TOUCH ? "上昇ボタン" : "Space"}でやめる）` : "着陸をやめました", 2400);
+    return;
+  }
   if (riding) {
     if (typeOf(riding).fly) {
       riding.mesh.userData.flying = false;
@@ -1195,7 +1263,8 @@ function toggleRide(target = null, force = false) {
   vy = 0;
 }
 // 相棒の種類を変える（乗っているときはその場で乗り換える）
-function setBuddyKind(kind) {
+// quiet: 「相棒: 〇〇」を出さない（続けて呼ぶので、呼んだ知らせだけにする）
+function setBuddyKind(kind, quiet = false) {
   if (buddy.kind === kind) return;
   // 飛んでいる最中は、地上の動物に変えられない
   if (riding === buddy && flying() && !MOUNT_TYPES[kind].fly) { showToast("着陸してから変えてください"); return; }
@@ -1212,7 +1281,7 @@ function setBuddyKind(kind) {
     else player.y = foot + eyeH();
   }
   updatePicker();
-  showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy ? "" : TOUCH ? "（もう1回すばやく押すと呼べます）" : "（ダブルクリック、Q キー、同じ数字キーを2回で呼べます）"}`);
+  if (!quiet) showToast(`相棒: ${MOUNT_TYPES[kind].name}${riding === buddy || TOUCH ? "" : "（Q キー、同じ数字キーを2回で呼べます）"}`);
 }
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
 let buddyCalls = 0; // 相棒を呼んだ回数（チュートリアルで使う）
@@ -1324,6 +1393,12 @@ function toggleRunLock() {
 
 // ---- 時間帯・天気・季節の設定（スタート画面） ----
 const clockEl = document.getElementById("clock");
+// ゲームの中の月: 今の季節に現実の月が入っていれば現実の月、入っていなければその季節のまん中の月
+function gameMonth() {
+  const real = new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1;
+  const months = SEASONS[env.season]?.months;
+  return !months || months.includes(real) ? real : months[1];
+}
 function updateClock() {
   const h = env.hour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
   const w = WEATHERS[env.weather];
@@ -1331,7 +1406,10 @@ function updateClock() {
   const time = `${icon("clock")} ${hh}:${String(mm).padStart(2, "0")}${env.settings.time === "fast" ? t("（早回し）") : ""}　`;
   const rs = recordSeason();
   const season = rs === "all" ? "" : `　${t("{season}の記録", { season: t(SEASONS[rs].name) })}`;
-  setHTML(clockEl, `${curSeason ? `${curSeason}　` : ""}${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
+  setHTML(clockEl, `${curSeason ? `${curSeason}　` : ""}${t("{m}月", { m: gameMonth() })}　${time}${icon(w.icon)} ${t(w.name)}${weatherPref === "auto" ? t("（移り変わる）") : ""}${season}`);
+  // スマホの左上の短い札: 季節・月・時刻・天気（mobile-ui.js が読む）
+  const short = `${t("{m}月", { m: gameMonth() })}|${hh}:${String(mm).padStart(2, "0")}|${w.icon}|${t(w.name)}`;
+  if (clockEl.dataset.short !== short) clockEl.dataset.short = short;
   if (clockEl.dataset.season !== curSeason) clockEl.dataset.season = curSeason;
   if (clockEl.dataset.seasonKey !== env.season) clockEl.dataset.seasonKey = env.season || "";
 }
@@ -1356,7 +1434,17 @@ function saveEnv() {
   try { localStorage.setItem("envSettings", JSON.stringify({ time: env.settings.time, seasonPref, cycleStart, weatherPref, records: recordPref })); } catch { /* 保存できなくても続ける */ }
 }
 // 季節が変わったときに作り直すもの
-function seasonChanged() { updateLand(); recordsChanged(); }
+const reduceMotionMq = matchMedia("(prefers-reduced-motion: reduce)");
+// 季節が変わる瞬間（151）: 新しい季節の色の帯が、画面の手前（下）から奥（上）へ流れる
+const SWEEP_COLOR = { spring: "rgba(240, 170, 190, .45)", summer: "rgba(90, 170, 80, .42)", autumn: "rgba(214, 120, 40, .45)", winter: "rgba(235, 242, 250, .6)" };
+function seasonSweep(s) {
+  if (reduceMotionMq.matches || !SWEEP_COLOR[s]) return;
+  const el = Object.assign(document.createElement("div"), { className: "season-sweep" });
+  el.style.setProperty("--sw", SWEEP_COLOR[s]);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1700);
+}
+function seasonChanged() { updateLand(); recordsChanged(); seasonSweep(landLook()); }
 // 出す記録が変わったら、目印とクエストを作り直す（季節を変えたとき・記録の設定を変えたとき・グループに入ったり抜けたりしたとき）
 let shownRecords = null;
 function recordsChanged(force = false) {
@@ -1527,6 +1615,7 @@ document.getElementById("pc-settings").onclick = (e) => {
   else pause();
 };
 // 左下の iNaturalist の入口: 野帳の「記録してみよう」を開く
+document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.toggleBook(); };
 document.getElementById("pc-inat").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.openBookAt("join"); };
 document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
@@ -1552,6 +1641,13 @@ function placeChatLog() {
     bottom = hud.getBoundingClientRect().bottom;
   }
   if (TOUCH) chatLogEl.style.top = bottom ? `${bottom + 8}px` : "";
+  // 左上の列（クエスト・オンラインの一覧など）は、左下のボタン（PC は iNaturalist の入口などの列、スマホは相棒のボタン）の上端までに収める
+  const side = document.getElementById(TOUCH ? "pick-toggle" : "side-buttons");
+  const hudEl = document.getElementById("hud");
+  if (side?.getClientRects().length && hudEl) {
+    const max = `${Math.max(120, Math.round(side.getBoundingClientRect().top - hudEl.getBoundingClientRect().top - 12))}px`;
+    if (document.documentElement.style.getPropertyValue("--hud-max") !== max) document.documentElement.style.setProperty("--hud-max", max);
+  }
 }
 function addChatLog(who, text) {
   const d = document.createElement("div");
@@ -1676,6 +1772,7 @@ const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z
     // 通信や時間切れで閉じたときは、次のクリックでマウスを固定する。
     if (navigator.userActivation?.isActive !== false) panelClosed();
   },
+  hideDetail: () => { detail.hidden = true; },
   roundStarted: resetLookInput, npcName: "" };
 const race = createRace(raceCtx);
 // ---- 今日の一枚（45）: 前日の記録を最優先、なければ現実の月・季節に合わせて日替わりで1件選ぶ ----
@@ -1725,6 +1822,7 @@ function returnFromPreview() {
   bodyYaw = p.yaw;
   detail.hidden = true;
   if (previewBarEl) previewBarEl.hidden = true;
+  document.body.classList.remove("previewing");
   showToast(`${p.backLabel}に戻りました`, 2000);
 }
 function warpToObs(o, backLabel = "元の場所") {
@@ -1762,6 +1860,7 @@ function warpToObs(o, backLabel = "元の場所") {
   };
   renderBar();
   previewBarEl.hidden = false;
+  document.body.classList.add("previewing"); // スマホでは、見ているあいだクエストの一覧を隠す（右の帯とぶつからないように）
   saved.timer = setInterval(() => {
     saved.left -= 1;
     if (saved.left <= 0) returnFromPreview();
@@ -1770,8 +1869,27 @@ function warpToObs(o, backLabel = "元の場所") {
   obsPreview = saved;
 }
 // ---- 生き物クエスト（NPC から話を聞いて、記録された生き物を探す） ----
+// 記念カードのスタンプ用: 近くの建物の名前と、時間帯の名前
+function nearPlaceName() {
+  const b = buildingFootprints.filter((f) => f.name && f.campus)
+    .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
+    .sort((a, c) => a.d - c.d)[0];
+  return b && b.d < 80 ? t("{name}付近", { name: placeName(b.f.name) }) : t("キャンパス");
+}
+function timeOfDayName() {
+  const h = env.hour;
+  return t(h < 5 ? "夜" : h < 10 ? "朝" : h < 16 ? "昼" : h < 19 ? "夕方" : "夜");
+}
+const discovery = createDiscovery({
+  // 記念カードに出す写真と名前（写真のある記録を優先）
+  photoOf: (name) => {
+    const o = markers.all.find((x) => x.name === name && x.photo) || markers.all.find((x) => x.name === name);
+    return o ? { photo: o.photo, label: speciesName(o, name) } : null;
+  },
+  bookCount: () => { try { return quests.bookCount(); } catch { return 0; } }, // クエストの準備ができる前は 0
+});
 const quests = createQuests({
-  scene, makePerson, makeDog, seasonalStyle, heightAt, obs: allObs,
+  scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
   // 林・畑・牧草地・池（NPC を建物のまわり以外にも置くため）。大学の敷地の中だけに置く
   areas: {
@@ -1789,10 +1907,12 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, extraTargets: () => race.targets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+  ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
+    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), extraPings: () => race.pingTargets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
+      if (n.def.game === "guide") { refreshShioriPosters(); shiori.open(); return; }
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();
     },
@@ -1803,6 +1923,10 @@ const quests = createQuests({
     },
     showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
+    makeShareCard: (o, name) => openShareCard(o, name),
+    // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
+    stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
+    onNewSpecies: (ev) => discovery.celebrate(ev),
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -1815,6 +1939,16 @@ const quests = createQuests({
     teamQuests: () => { try { return net.teamQuests(); } catch { return []; } },
     sendFound: (n, x, z) => { try { net.sendFound(n, x, z); } catch { /* まだ net がない */ } } },
 });
+// 画面下の短い知らせの変数。起動の途中（苦手な生き物の反映でクエストが止まるとき）でも知らせが出るので、
+// 使われる場所より前に宣言しておく（後ろに置くと、宣言の前に使って起動に失敗する）
+const toastEl = document.getElementById("toast");
+let toastTimer = 0;
+// 203: 知らせが重なったら、大事な順に1つずつ出す。表示の長い知らせ（4秒以上）を大事とみなす。
+// 出ている知らせは少なくとも1.2秒は見せ、大事な知らせの間はふつうの知らせを待たせる。待ちは8秒で捨てる
+const toastQueue = [];
+let toastNow = null; // { text, prio, at }
+const toastPrio = (ms) => (ms >= 4000 ? 2 : 1);
+
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
 let avoidGroups = [];
@@ -1914,6 +2048,8 @@ const exhibition = createExhibition({
   obs: allObs, dev: DEV,
   showDetail: (o) => showDetail(o), myName: () => myName(),
   showToast: (...a) => showToast(...a), panelOpened: () => panelOpened(), panelClosed: () => panelClosed(),
+  // 貼れる枚数はシオリさんのお願いでふえる（シオリさんの準備ができる前は上限まで）
+  posterLimit: () => { try { return shiori.rewards().posters; } catch { return 3; } },
 });
 const campusSpots = createCampusSpots({
   exhibitSpot, openExhibition: () => exhibition.open(),
@@ -1995,9 +2131,15 @@ const net = createNet({
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => social.showInvite(id, name),
+  // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
+  onInviteFailed: (name, full) => showToast(full ? "グループが満員（8人）なので、入れませんでした" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
   onMeetings: renderOnlineList,
+  onGroups: renderOnlineList, // ほかの人のグループが変わった
+  // 開発者モードの端末は、中継サーバーに合言葉を送る（サーバーが確かめたら、一覧に「外す」が出る）
+  devPass: () => { try { return DEV ? localStorage.getItem("devMode") : null; } catch { return null; } },
+  onKicked: () => { onlineChk.checked = false; showToast("オンラインから外されました。スタート画面の「みんなと一緒に歩く」で、またつなげます", 4000); },
   onGroupBook: () => quests.refreshGroupBook(),
   onTeam: (m, from) => { if (m.t === "cs" || m.t === "cf") quests.onCoop(m, from); else if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
@@ -2023,6 +2165,23 @@ net.setProfile(myName(), avatar.userData.style);
 net.setEnabled(onlineChk.checked);
 net.setQuests(quests.activeList()); // クエストを作ったときは、まだ net がなかったので、受けているクエストを送り直す
 addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
+// しばらく何もしない人は、オフラインにする（開きっぱなしの画面が、ほかの人の一覧に残らないように）。画面にさわったら、つなぎ直す
+// 開発者モードの端末は、開きっぱなしにすることが多いので、オフラインにしない
+const IDLE_MS = 10 * 60 * 1000;
+let lastInput = performance.now(), idleOff = false;
+const markInput = () => {
+  lastInput = performance.now();
+  if (!idleOff) return;
+  idleOff = false;
+  if (onlineChk.checked) { net.setEnabled(true); showToast("オンラインにつなぎ直しました", 2000); }
+};
+for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(ev, markInput, { capture: true, passive: true });
+setInterval(() => {
+  if (DEV || idleOff || !net.enabled || performance.now() - lastInput < IDLE_MS) return;
+  idleOff = true;
+  net.setEnabled(false);
+  showToast("10分操作がなかったので、オフラインにしました。画面にさわると、つなぎ直します", 6000);
+}, 30000);
 
 // ---- 全体図（N キー / ミニマップをクリック）と、オンラインの人の一覧（O キー / 人数の表示を押す） ----
 const bigmapEl = document.getElementById("bigmap");
@@ -2194,6 +2353,95 @@ function closeSummaryCard() {
   summaryCardEl.hidden = true;
   panelClosed();
 }
+// 207: 友だちに教える札。他人の記録を自分の記録に見せないよう、観察した人を本文とクレジットの両方に出す。
+// 遊ぶ人の名前は入れない。写真を出せない記録は、なかまの色と名前の札にする
+async function openShareCard(o, name) {
+  if (!o) return;
+  const W = 900, H = 1180, M = 40;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const font = (px, bold = false) => `${bold ? "bold " : ""}${px}px "BIZ UDPGothic", sans-serif`;
+  const wrap = (text, x, y, maxW, lh) => {
+    let line = "";
+    for (const ch of text) { if (g.measureText(line + ch).width > maxW && line) { g.fillText(line, x, y); y += lh; line = ch; } else line += ch; }
+    if (line) { g.fillText(line, x, y); y += lh; }
+    return y;
+  };
+  g.fillStyle = "#f6f7f3"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#23392a"; g.fillRect(0, 0, W, 84);
+  g.fillStyle = "#fff"; g.font = font(28, true); g.fillText("酪農学園大学 いきもの散歩", M, 54);
+  // 写真（右下に切れないよう、写真の枠の中に収め、クレジットは写真のすぐ下の別の行に書く）
+  const px = M, py = 108, pw = W - M * 2, ph = 560;
+  let drawn = false;
+  if (o.photo && !o.photoRestricted) {
+    try {
+      // 前に表示したときの写真は、画像に描けない形でブラウザに残っていることがあるので、取り込み用に取り直す
+      const r = await fetch(o.photo.replace(/\/(small|square|thumb)\./, "/medium."), { mode: "cors", cache: "reload" });
+      if (!r.ok) throw new Error("photo");
+      const blobUrl = URL.createObjectURL(await r.blob());
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = blobUrl; });
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
+      const sc = Math.max(pw / img.width, ph / img.height), dw = img.width * sc, dh = img.height * sc;
+      g.save(); g.beginPath(); g.roundRect(px, py, pw, ph, 10); g.clip();
+      g.drawImage(img, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh); g.restore();
+      drawn = true;
+    } catch { /* 読めなければ札にする */ }
+  }
+  if (!drawn) {
+    const gr = GROUPS[o.group] || ["生き物", "#55635a"];
+    g.fillStyle = "#eef0ea"; g.beginPath(); g.roundRect(px, py, pw, ph, 10); g.fill();
+    g.fillStyle = gr[1]; g.beginPath(); g.arc(W / 2, py + ph / 2 - 30, 90, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff"; g.font = font(40, true); g.textAlign = "center"; g.fillText(t(gr[0]), W / 2, py + ph / 2 - 16);
+    g.fillStyle = "#55635a"; g.font = font(20); g.fillText("写真は撮影者の権利を守るため、iNaturalist でご覧ください", W / 2, py + ph - 40);
+    g.textAlign = "left";
+  }
+  let y = py + ph + 30;
+  g.fillStyle = "#3a4a40"; g.font = font(19);
+  y = wrap(drawn ? `写真：${o.photoCredit || o.user || "不明"}（iNaturalist）` : `観察：${o.user || "不明"}さん（iNaturalist）`, M, y, W - M * 2, 26);
+  y += 24;
+  g.fillStyle = "#1c1d1b"; g.font = font(44, true); g.fillText(speciesName(o, name), M, y + 20); y += 56;
+  if (o.sci) { g.fillStyle = "#55635a"; g.font = `italic ${font(22)}`; g.fillText(o.sci, M, y + 6); y += 40; }
+  g.fillStyle = "#23392a"; g.font = font(26, true);
+  y = wrap(`${o.user || "だれか"}さん（iNaturalist）が観察した記録を、野帳に書き込みました`, M, y + 16, W - M * 2, 36);
+  const observed = Date.parse(o.date);
+  const dateStr = Number.isFinite(observed) ? new Intl.DateTimeFormat("ja", { dateStyle: "long", timeZone: "UTC" }).format(observed) : "不明";
+  g.fillStyle = "#3a4a40"; g.font = font(20);
+  y += 14; g.fillText(`観察日：${dateStr}　場所：酪農学園大学`, M, y); y += 32;
+  g.fillText(`記録：https://www.inaturalist.org/observations/${o.id}`, M, y); y += 32;
+  g.fillStyle = "#6b766e"; g.font = font(18);
+  g.fillText(`ゲーム：${location.origin}${location.pathname}`, M, H - 30);
+  let url;
+  try { url = c.toDataURL("image/png"); } catch { showToast("写真を画像にできませんでした。少し待ってからもう一度ためしてね", 3200); return; }
+  if (!summaryCardEl) {
+    summaryCardEl = document.createElement("div");
+    summaryCardEl.id = "summary-card";
+    summaryCardEl.setAttribute("role", "dialog");
+    document.body.append(summaryCardEl);
+    for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) summaryCardEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  summaryCardEl.setAttribute("aria-label", "友だちに教える札");
+  const fileName = `rakuno-${o.id}.png`;
+  summaryCardEl.innerHTML = `<div class="sc-head"><b>${icon("photo")} 友だちに教える札</b><button type="button" class="sc-close" aria-label="閉じる">×</button></div>
+    <p class="sc-note">観察した人の名前と写真のクレジットが入ります。あなたの名前は入りません。</p>
+    <img class="sc-img" src="${url}" alt="${escapeHtml(speciesName(o, name))}の札" />
+    <div class="sc-buttons">${navigator.share ? `<button type="button" class="sc-share">${icon("link")} 送る</button>` : ""}<a class="sc-save" href="${url}" download="${fileName}">${icon("check")} 画像を保存</a><button type="button" class="sc-close-btn">閉じる</button></div>`;
+  setupImageSave(summaryCardEl.querySelector(".sc-save"));
+  summaryCardEl.querySelector(".sc-share")?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const text = `${o.user || "だれか"}さん（iNaturalist）が観察した${speciesName(o, name)}の記録を、いきもの散歩の野帳に書き込みました`;
+    const link = `${location.origin}${location.pathname}`;
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], fileName, { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text, url: link });
+      else await navigator.share({ text, url: link });
+    } catch { /* 送るのをやめたときも続ける */ }
+  });
+  summaryCardEl.querySelectorAll(".sc-close, .sc-close-btn").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); closeSummaryCard(); }));
+  summaryCardEl.hidden = false;
+  panelOpened();
+}
+
 function openSummaryCard() {
   const sum = quests.walkSummary();
   const bingo = quests.bingoSummary();
@@ -2339,6 +2587,23 @@ function stopGps(silent = false) {
   bigmap.refresh();
   if (!silent) showToast("現地散歩モード（GPS）をオフにしました", 2200);
 }
+// 現地にいるときの「この辺りで見つかっています」（108）: 30m 以内に記録がある種を、1種につき1回、1分に1回まで知らせる
+const GPS_HINT = { r: 30, gap: 60000 };
+const gpsHinted = new Set();
+let gpsHintAt = 0;
+function gpsNearbyHint(x, z) {
+  if (Date.now() - gpsHintAt < GPS_HINT.gap) return;
+  let best = null, bd = GPS_HINT.r;
+  for (const o of allObs) {
+    if (o.obscured || gpsHinted.has(o.name) || avoidGroups.includes(o.group)) continue;
+    const d = Math.hypot(o.x - x, o.z - z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (!best) return;
+  gpsHinted.add(best.name);
+  gpsHintAt = Date.now();
+  showToast(`この辺りで${speciesName(best)}が見つかっています。探してみよう（採らない・近づきすぎない）。見つけたら野帳の「見に行く」に記録のしかたがあります`, 6000);
+}
 function closeGpsDialog() {
   if (!gpsDialogEl || gpsDialogEl.hidden) return;
   gpsDialogEl.hidden = true;
@@ -2362,6 +2627,7 @@ function startGps(follow) {
         gpsOutsideNotified = true;
         showToast("現在はキャンパスの外にいるようです（全体図には現在地を表示します）", 3600);
       }
+      if (inside) gpsNearbyHint(x, z);
       if (inside && gpsFollow && !riding && !autoWalk && !insideBuilding(x, z)) {
         player.set(x, heightAt(x, z) + EYE, z);
       }
@@ -2417,6 +2683,90 @@ const quiz = createQuiz({
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
 });
+// ---- 案内役のシオリさん（白樺並木の前。話しかけると窓が開く） ----
+// 思い出す一問: 日付で決めた、自分が見た生き物1つ。答えは記録された場所、ほかの2つは別の種の場所
+// 場所の名前。「キャンパスの外れ」のような、どこか分からない名前は使わない
+const OUTSKIRT = "キャンパスの外れ";
+const shioriPlace = (name) => { for (const o of allObs) if (o.name === name) { const p = whereIs(o.x, o.z).near; if (p && p !== OUTSKIRT) return p; } return ""; };
+function shioriRecall() {
+  const names = quests.seenNames().filter((n) => shioriPlace(n));
+  if (!names.length) return null;
+  const d = new Date(), seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+  const name = names[seed % names.length], answer = shioriPlace(name);
+  const others = [...new Set(allObs.map((o) => whereIs(o.x, o.z).near))].filter((p) => p && p !== answer && p !== OUTSKIRT);
+  if (others.length < 2) return null;
+  const pick = (k) => others[(seed * 7 + k * 13) % others.length];
+  const wrong = [pick(1)]; for (let k = 2; wrong.length < 2; k++) if (pick(k) !== wrong[0]) wrong.push(pick(k));
+  const all3 = [answer, ...wrong], r = seed % 3;
+  const choices = [...all3.slice(r), ...all3.slice(0, r)]; // 正解の位置を日によって変える
+  return { name, answer, choices };
+}
+const shiori = createShiori({
+  touch: TOUCH,
+  hour: () => env.hour,
+  startTutorial: (full) => tutorial.start(full),
+  panelOpened: () => panelOpened(),
+  panelClosed: () => panelClosed(),
+  openBook: (sec) => quests.openBookAt(sec),
+  openBoard: () => exhibition.open(),
+  todayPick: () => { const p = quests.todayPick(); return p ? { ...p, where: shioriPlace(p.name) } : null; },
+  newSince: (day) => allObs.filter((o) => o.added && o.added > day).length,
+  boardLatest: () => exhibition.latest(),
+  nextStep: () => quests.nextStep(),
+  bookCount: () => quests.bookCount(),
+  calendarHtml: (shift) => quests.calendarHtml(shift),
+  recall: shioriRecall,
+  veteran: () => { try { return localStorage.getItem("tutorialDone") === "1" || quests.bookCount() > 0; } catch { return false; } },
+  tutorialDone: () => { try { return localStorage.getItem("tutorialDone") === "1"; } catch { return true; } },
+  reqCtx: () => ({
+    bookCount: quests.bookCount(), doneTotal: quests.doneTotal(), stampsAll: stamps.all, badges: quests.badgeLevels(), posters: shioriPosters,
+    friends: quests.friends(), friendNeed: quests.friendNeed, friendOf: quests.friendOf, nearestNpc: quests.nearestNpc,
+  }),
+  onReward: () => refreshShioriPosters(),
+});
+// スタンプ帳: 名前の付いた場所に行くと押される（お願い1のお礼。持っている人だけ）
+const stampSpots = (() => {
+  let list = null;
+  return () => {
+    if (list) return list;
+    const bld = (name) => buildingFootprints.find((f) => f.name === name && f.campus);
+    const at = (name, ic, f, r) => (f ? { id: name, name, icon: ic, pts: [[f.cx, f.cz]], r } : null);
+    const pond = campusSpots.list().find((s) => s.id === "sign-pond");
+    list = [
+      { id: "白樺並木", name: "白樺並木", icon: "tree", pts: [[HOME.x, HOME.z]], r: 18 },
+      at("中央館", "here", bld("中央館"), 30),
+      pond ? { id: "成池", name: "成池", icon: "rain", pts: [[pond.x, pond.z]], r: 30 } : null,
+      at("黒澤記念講堂", "here", bld("黒澤記念講堂"), 28),
+      at("希望の塔", "here", bld("希望の塔"), 20),
+      at("インテリジェント牛舎", "paw", bld("インテリジェント牛舎"), 32),
+      walkCourses.forest ? { id: "森の散策路", name: "森の散策路", icon: "leaf", pts: walkCourses.forest.path.map((p) => [p.x, p.z]), r: 15 } : null,
+      { id: "南西の圃場", name: "南西の圃場", icon: "flower", pts: [toXZ(141.5062, 43.0684)], r: 60 },
+    ].filter(Boolean);
+    return list;
+  };
+})();
+const stamps = createStamps({
+  owned: () => { try { return shiori.rewards().stamps; } catch { return false; } },
+  spots: stampSpots,
+  showToast: (...a) => showToast(...a),
+});
+// お願い「ポスターを1枚貼る」の判定に使う、自分が貼っている枚数（掲示板を閉じたときと、話しかけたときに数え直す）
+let shioriPosters = 0;
+function refreshShioriPosters() { exhibition.myCount().then((n) => { shioriPosters = n; }).catch(() => {}); }
+setTimeout(refreshShioriPosters, 4000);
+// シオリさんのお願いの場所: 成池・中央館・森の散策路・南西の圃場
+function shioriPlaces(o) {
+  const out = [];
+  const pond = campusSpots.list().find((s) => s.id === "sign-pond");
+  if (pond && Math.hypot(o.x - pond.x, o.z - pond.z) < SHIORI_NEAR.pond) out.push("pond");
+  const c = buildingFootprints.find((f) => f.name === "中央館" && f.campus);
+  if (c && Math.hypot(o.x - c.cx, o.z - c.cz) < SHIORI_NEAR.central) out.push("central");
+  if (walkCourses.forest?.path.some((p) => Math.hypot(o.x - p.x, o.z - p.z) < SHIORI_NEAR.forest)) out.push("forest");
+  const [sx, sz] = toXZ(141.5062, 43.0684);
+  if (Math.hypot(o.x - sx, o.z - sz) < SHIORI_NEAR.swf) out.push("swf");
+  return out;
+}
+const SHIORI_NEAR = { pond: 60, central: 100, forest: 25, swf: 120 };
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
 function syncMapLanguage() {
@@ -2468,19 +2818,17 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
-let lastPick = { k: null, t: 0 };
 addEventListener("call-buddy", () => whistle()); // 閉じた相棒のボタンをダブルタップしたとき（mobile-ui.js）
 MOUNT_KEYS.forEach((k, i) => {
   const b = document.createElement("button");
   b.dataset.kind = k;
   // スマホは短い名前（ワシは絵が同じなので、名前で見分ける）
   b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? MOUNT_TYPES[k].short : i + 1 + " " + MOUNT_TYPES[k].name}</small>`;
-  // 1回押すと相棒にする。すばやく2回（ダブルタップ・ダブルクリック）で、その動物を相棒にして呼ぶ
+  // 1回押すと、その動物を相棒にして呼ぶ（乗っているときは、相棒を変えるだけ）
   b.onclick = (e) => {
     e.stopPropagation();
-    const now = performance.now();
-    if (lastPick.k === k && now - lastPick.t < 450) { lastPick = { k: null, t: 0 }; if (buddy.kind !== k) setBuddyKind(k); whistle(); }
-    else { lastPick = { k, t: now }; setBuddyKind(k); }
+    setBuddyKind(k, !riding);
+    if (buddy.kind === k && !riding) whistle();
     b.blur();
   };
   pickerEl.append(b);
@@ -2547,6 +2895,7 @@ addEventListener("keydown", (e) => {
   if (drone.key(e, keys)) return;
   if (campusSpots.key(e)) return;
   if (quiz.key(e)) return;
+  if (shiori.key(e)) return;
   if (quests.key(e)) return;
   if (chatKey(e)) return;
   // 「閉じる」のある窓が開いているときの Enter は、その窓を閉じるだけ（チャットは、もう一度 Enter を押したときに開く）
@@ -2626,12 +2975,26 @@ addEventListener("wheel", (e) => {
 }, { passive: true });
 
 // 画面下の短い知らせ
-const toastEl = document.getElementById("toast");
-let toastTimer = 0;
-function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; }
-function showToast(text, ms = 1800) {
-  toastEl.textContent = t(text); toastEl.hidden = false;
+// （知らせの変数は、起動の途中で知らせが出ても使えるように、上の「苦手な生き物」の前で宣言している）
+function hideToast() {
+  clearTimeout(toastTimer); toastEl.hidden = true; toastNow = null;
+  const now = Date.now();
+  while (toastQueue.length && now - toastQueue[0].queued > 8000) toastQueue.shift();
+  if (toastQueue.length) { const n = toastQueue.shift(); setTimeout(() => { if (!toastNow) putToast(n.text, n.ms); }, 150); }
+}
+function putToast(text, ms) {
+  toastEl.textContent = text; toastEl.hidden = false;
+  toastNow = { text, prio: toastPrio(ms), at: Date.now() };
   clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms);
+}
+function showToast(text, ms = 1800) {
+  const tx = t(text), prio = toastPrio(ms);
+  if (toastNow?.text === tx || toastQueue.some((q) => q.text === tx)) return;
+  const busy = toastNow && !toastEl.hidden && (Date.now() - toastNow.at < 1200 || toastNow.prio > prio);
+  if (!busy) { putToast(tx, ms); return; }
+  toastQueue.push({ text: tx, ms, prio, queued: Date.now() });
+  toastQueue.sort((x, y) => y.prio - x.prio || x.queued - y.queued);
+  if (toastQueue.length > 4) toastQueue.pop();
 }
 // 知らせはタップ・クリック・スワイプですぐ消せる（下の画面の操作には渡さない）
 {
@@ -2692,10 +3055,8 @@ function setAutoMove(n, toast = true) {
 // 押すたびに 歩く → 走る → 止まる
 const cycleAutoMove = () => setAutoMove((autoMove + 1) % 3);
 // ---- はじめの場所（白樺並木の前）に戻る ----
-let homeCount = 0; // はじめの場所に戻った回数（チュートリアルで使う）
 function goHome() {
   if (autoWalk) return;
-  homeCount++;
   if (tour) toggleTour();
   if (riding) toggleRide(null, true);
   setAutoMove(0, false);
@@ -2947,9 +3308,63 @@ const detail = document.getElementById("detail");
 let detailObservation;
 document.getElementById("close").onclick = () => { detail.hidden = true; };
 let detailShown = 0; // 詳細を開いた回数
+// 167: 「見た」（写真と名前を見る）と「野帳に書いた」（頼まれて報告する）を言い分ける。はじめの2回だけ知らせる
+let seenTips = Number(localStorage.getItem("seenTips")) || 0;
+function seenTip(o) {
+  if (seenTips >= 2 || quests.inBook(o.name)) return;
+  seenTips++;
+  try { localStorage.setItem("seenTips", String(seenTips)); } catch { /* 無視 */ }
+  showToast(t("「{name}」を見ました。人に頼まれた生き物を見て、その人に報告すると、野帳に書けます", { name: speciesName(o) }), 5000);
+}
+// 183: 近づかない・さわらない生き物の注意（data/cautions.json）
+let cautions = [];
+fetch(withV("data/cautions.json")).then((r) => r.json()).then((d) => { cautions = d.items || []; }).catch(() => {});
+function cautionOf(name) {
+  return cautions.find((c) => (c.exact ? name === c.match : name?.includes(c.match)));
+}
+// 185: 同じ場所を何度も見る。場所ごとに、前に来た日とそこで見た生き物を覚えておく
+const PLACE_KEY = "placeLog";
+let placeLog = {};
+try { placeLog = JSON.parse(localStorage.getItem(PLACE_KEY)) || {}; } catch { placeLog = {}; }
+const todayStr = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+let lastPlace = "";
+function savePlaceLog() { try { localStorage.setItem(PLACE_KEY, JSON.stringify(placeLog)); } catch { /* 無視 */ } }
+function notePlaceSeen(o) {
+  const p = nearPlaceName();
+  if (p === t("キャンパス")) return;
+  const e = (placeLog[p] ||= { day: todayStr(), names: [] });
+  if (e.day !== todayStr()) { e.prev = { day: e.day, names: e.names }; e.day = todayStr(); e.names = []; }
+  const n = speciesName(o);
+  if (!e.names.includes(n)) e.names = [...e.names, n].slice(-8);
+  savePlaceLog();
+}
+function checkPlaceReturn() {
+  const p = nearPlaceName();
+  if (p === lastPlace) return;
+  lastPlace = p;
+  const e = placeLog[p];
+  if (!e || p === t("キャンパス")) return;
+  const today = todayStr();
+  const before = e.day !== today ? { day: e.day, names: e.names } : e.prev;
+  if (!before?.names?.length || e.told === today) return;
+  e.told = today; savePlaceLog();
+  const [, mm, dd] = before.day.split("-").map(Number);
+  showToast(t("前に{date}、{place}で見た生き物：{names}。今日は何がいるでしょう", { date: `${mm}/${dd}`, place: p, names: before.names.slice(0, 4).join("・") }), 5500);
+}
+setInterval(() => { if (startEl.classList.contains("hidden")) checkPlaceReturn(); }, 3000);
 function showDetail(o) {
   detailObservation = o;
   detailShown++;
+  notePlaceSeen(o);
+  try { shiori.noteSeen({ t: Date.now(), places: shioriPlaces(o), group: o.group || "" }); } catch { /* シオリさんの準備ができる前は覚えない */ }
+  const cEl = document.getElementById("d-caution"), c = cautionOf(o.name);
+  cEl.hidden = !c;
+  if (c) cEl.innerHTML = `${icon("info")} <b>${t("注意")}</b> ${escapeHtml(c.text)}${c.status === "draft" ? `<small>${t("この文は仮のものです。あとで確かめて直します")}</small>` : ""}`;
+  // 182: 植えたもの・飼っているものの記録
+  const capEl = document.getElementById("d-captive");
+  capEl.hidden = !o.captive;
+  if (o.captive) capEl.textContent = t("この記録は、植えたもの・飼っているものです。本物を記録するときも、iNaturalist で「野生ではない」に印を付けます。");
+  setTimeout(() => seenTip(o), 300);
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
   const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px", "medium");
@@ -2989,24 +3404,100 @@ function updateDetailLanguage(o) {
 // ---------------------------------------------------------------
 // ループ
 // ---------------------------------------------------------------
-const nearbyEl = document.getElementById("nearby");
 const hereEl = document.getElementById("here");
 let nearestObs = [];
 let lastHud = 0;
 const clock = new THREE.Clock();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 
+// ---- 目印の上の名札: 近づくと、生き物の名前がだんだん浮かび上がる ----
+const NAME_TAG = { far: 16, near: 9, max: 4 }; // 見え始める距離・はっきり見える距離 (m)・同時に出す数
+const nameTagLayer = Object.assign(document.createElement("div"), { id: "name-tags" });
+nameTagLayer.setAttribute("aria-hidden", "true"); // 同じ名前は詳しい説明（F・右下のボタン）で読める
+document.body.append(nameTagLayer);
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const nameTags = new Map(); // 観察 id → { el, a }
+const tagPos = new THREE.Vector3();
+function updateNameTags(dt) {
+  const want = new Map();
+  if (!isBird()) for (const { o, d } of nearestObs) {
+    if (want.size >= NAME_TAG.max || d > NAME_TAG.far) break;
+    want.set(o.id, { o, target: Math.min(1, (NAME_TAG.far - d) / (NAME_TAG.far - NAME_TAG.near)) });
+  }
+  for (const [id, { o, target }] of want) {
+    if (!nameTags.has(id)) {
+      const el = document.createElement("div");
+      // まだ野帳にない種（116）: 星の印を付け、名前を一文字ずつ出す（140）
+      const fresh = !quests.inBook(o.name);
+      el.className = fresh ? "name-tag fresh" : "name-tag";
+      const label = speciesName(o);
+      const text = fresh ? [...label].map((c, i) => `<span style="animation-delay:${(i * 0.06).toFixed(2)}s">${escapeHtml(c)}</span>`).join("") : escapeHtml(label);
+      el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i>${fresh ? `<em class="nt-new" title="${escapeHtml(t("まだ野帳にない生き物"))}">${icon("star")}</em>` : ""}<span class="nt-text">${text}</span>`;
+      // 名札を押すと、見に行くリストに入れる（129）。画面の操作（歩く・見回す）には伝えない
+      el.title = t("押すと、見に行くリストに入れます");
+      for (const ev of ["pointerdown", "mousedown", "touchstart"]) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (quests.addToGoList(o.name)) { el.classList.remove("added"); void el.offsetWidth; el.classList.add("added"); }
+      });
+      nameTagLayer.append(el);
+      nameTags.set(id, { el, a: 0, o });
+    }
+    nameTags.get(id).target = target;
+  }
+  const k = reduceMotion.matches ? 1 : Math.min(1, dt * 3); // 1/3 秒ほどで目当ての濃さに近づく（「動きを減らす」ではすぐ）
+  for (const [id, tag] of nameTags) {
+    if (!want.has(id)) tag.target = 0;
+    tag.a += (tag.target - tag.a) * k;
+    if (tag.a < 0.02 && tag.target === 0) { tag.el.remove(); nameTags.delete(id); continue; }
+    // 写真の下の端（写真と丸の間）に置く。写真の上だと、近づいたときに画面の外へ出てしまう
+    const o = tag.o, photo = markers.activePhotos.has(o.id);
+    tagPos.set(o.x, o.y + markers.markerTop(o) + (photo ? 0.25 : 0.5), o.z).project(camera);
+    const show = tagPos.z < 1 && Math.abs(tagPos.x) < 1.1 && Math.abs(tagPos.y) < 1.1;
+    tag.el.style.opacity = show ? tag.a.toFixed(2) : "0";
+    if (show) tag.el.style.transform = `translate(${((tagPos.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - tagPos.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -50%)`;
+  }
+}
+
+// 249: はじめての人だけの道しるべ。最初の3回、野帳が3種になるまで、いちばん近い名札の方へ足もとに矢印を出す
+let guideRuns = 0;
+try { guideRuns = Number(localStorage.getItem("guideRuns")) || 0; localStorage.setItem("guideRuns", String(guideRuns + 1)); } catch { /* 無視 */ }
+const guideArrow = (() => {
+  const g = new THREE.ConeGeometry(0.22, 0.6, 3); g.rotateX(Math.PI / 2); // 先を +Z に向けて寝かせる
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
+  m.visible = false; m.renderOrder = 2; scene.add(m); return m;
+})();
+let guideTarget = null;
+const GUIDE_FORCE = new URLSearchParams(location.search).has("guide"); // 開発者用：?guide=1 でいつも出す
+function pickGuideTarget() {
+  guideTarget = null;
+  if (isBird()) return;
+  // チュートリアルの最後の段では、シオリさんの方へ矢印を出す
+  try { if (tutorial.step === "shiori") { const p = quests.npcPosById("shiori"); if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p; return; } } catch { /* まだ作っていない */ }
+  if (!GUIDE_FORCE && (guideRuns >= 3 || (() => { try { return quests.bookCount() >= 3; } catch { return false; } })())) return;
+  let best = null, bd = Infinity;
+  for (const o of markers.visible) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
+  // 名札が見えるほど近ければ、矢印はいらない
+  if (best && bd > 5 && bd < 150) guideTarget = best;
+}
+function placeGuideArrow() {
+  guideArrow.visible = !!guideTarget;
+  if (!guideTarget) return;
+  const dx = guideTarget.x - player.x, dz = guideTarget.z - player.z, d = Math.hypot(dx, dz) || 1;
+  const ax = player.x + (dx / d) * 1.6, az = player.z + (dz / d) * 1.6;
+  guideArrow.position.set(ax, groundAt(ax, az, player.y) + 0.12, az);
+  guideArrow.rotation.y = Math.atan2(dx, dz);
+}
+
 function updateHud() {
+  pickGuideTarget();
   nearestObs = markers.visible
     .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
     .filter((e) => e.d < NEAR_RADIUS)
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
-  nearbyEl.innerHTML = nearestObs.length
-    ? `<h3>${t("近くの生き物")}（${TOUCH ? icon("info") : "F"}）</h3><ol>${nearestObs
-        .map((e, i) => `<li class="${i ? "" : "first"}"><span style="color:${GROUPS[e.o.group][1]}">●</span> ${escapeHtml(speciesName(e.o))} <small>${Math.round(e.d)}m</small></li>`)
-        .join("")}</ol>`
-    : "";
+  // 近くの生き物の名前は、一覧ではなく目印の上の名札で見せる（updateNameTags）
+  discovery.syncCount(false); // 野帳のボタンの数字（139）
   const b = buildingFootprints
     .filter((f) => f.name && f.campus)
     .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
@@ -3397,6 +3888,9 @@ function flyStep(dt) {
     const target = landing ? 6 : sneak ? Math.min(manualSpeed, t.walk * SNEAK_SPEED_FACTOR) : manualSpeed;
     flySpeed += (target - flySpeed) * Math.min(1, dt * 1.5);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
+    // 着陸中に上昇しようとしたら、着陸をやめる（遊覧飛行で着いたときの着陸も）
+    if (!keys.Space) landHeld = false;
+    if (landing && ((keys.Space && !landHeld) || climbBoost > 0)) { landing = false; showToast("着陸をやめました", 1800); }
     // 着陸中は水平に進みながら、秒速 12m で降りる
     if (landing) { dir.y = 0; dir.normalize(); }
     climb = !landing && (keys.Space || climbBoost > 0) ? 8 : 0;
@@ -3711,9 +4205,10 @@ function tick() {
   }
 
   const now = performance.now();
+  placeGuideArrow();
   if (now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
-    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); lastHud = now;
+    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); stamps.check(player.x, player.z); lastHud = now;
     // 季節の早回し: 早回しの日付が変わったら、次の季節へ
     if (seasonPref === "cycle" && cycleSeason() !== env.settings.season) {
       env.apply({ season: cycleSeason() });
@@ -3736,9 +4231,10 @@ function tick() {
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
       : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`
       : dr ? `${TOUCH ? icon("tour") : "E"} · ${escapeHtml(dr.name)}`
+      : riding && TOUCH && !(flying() && altitude() > 1) ? "" // スマホで地上を乗っているときは、降りるボタンだけにする
       : riding
       ? `${TOUCH ? icon("land") : "E"} · ${escapeHtml(flying() && altitude() > 1
-        ? t("着陸する（高さ {height}m）", { height: Math.round(altitude()) })
+        ? t(landing ? "着陸をやめる（高さ {height}m）" : "着陸する（高さ {height}m）", { height: Math.round(altitude()) })
         : t("{name}から降りる", { name: t(nameOf(riding)) }))}`
       : near ? `${TOUCH ? typeOf(near).icon : "E"} · ${escapeHtml(t("{name}に乗る", { name: t(nameOf(near)) }))}` : "");
   }
@@ -3753,16 +4249,17 @@ function tick() {
   updateBeacons();
   updateEdgeArrows();
   updateQuestGlow(elapsed);
-  veg.update(player.x, player.z);
+  if (gfxLevel < 2) veg.update(player.x, player.z);
   updateLook(elapsed);
   markers.pulse(player.x, player.z, performance.now() / 1000);
   updateTalkRing(performance.now() / 1000);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
-  veg.setVisible(!isBird());
+  veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  updateNameTags(dt);
+  if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
   checkStartupFrame();
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
@@ -3809,7 +4306,11 @@ function updateRenderPerformance() {
   Object.assign(renderPerformance, { frameMs, pixelRatio: renderer.getPixelRatio(), calls, triangles });
   renderSampleStart = now;
   renderSampleFrames = 0;
-  if (frameMs > 25 && resolutionScale > 0.5) {
+  if (frameMs > 25 && resolutionScale <= 0.5 && uiPrefs.gfx === "auto" && gfxLevel < 2) {
+    // 画素を粗くしきっても重いときは、影や草を1段ずつ減らす（120）。ちらつかないよう、自動では戻さない
+    setGfxLevel(gfxLevel + 1);
+    showToast(`重いので、画質を「${GFX_NAMES[gfxLevel]}」にして軽くしました（設定の「画質」で変えられます）`, 4000);
+  } else if (frameMs > 25 && resolutionScale > 0.5) {
     resolutionScale = Math.max(0.5, resolutionScale * 0.82);
     setRenderResolution();
   } else if (frameMs < 13 && resolutionScale < 1) {
@@ -3821,8 +4322,8 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { quests, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
-    player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
+  window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+    shioriPlaces, shiori, stamps, allObs, player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,
     get riding() { return riding; }, get tour() { return tour; }, get buddy() { return buddy; }, get cows() { return cows; },
@@ -3854,10 +4355,11 @@ const DISMISSABLE = [
   { el: () => $id("licenses"), open: () => !$id("licenses").hidden, close: () => { $id("licenses").hidden = true; }, keep: "#credits-btn" },
   { el: () => $id("bigmap"), open: () => !bigmapEl.hidden, close: () => toggleBigMap(false), keep: "#minimap, #fieldbook, #gps-dialog" },
   { el: () => $id("gps-dialog"), open: () => gpsDialogEl && !gpsDialogEl.hidden, close: () => closeGpsDialog(), keep: "#gps-dialog, #bm-gps" },
+  { el: () => $id("shiori"), open: () => shiori.isOpen, close: () => shiori.close(), keep: "#shiori, #tutorial" },
   { el: () => $id("tour-quiz"), open: () => quiz.isOpen, close: () => quiz.close(), keep: "#tour-quiz, #quiz-zoom, #walk-quiz-btn" },
   { el: () => $id("spot-panel"), open: () => campusSpots.isOpen, close: () => campusSpots.close(), keep: "#spot-panel" },
-  { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog" },
-  { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog" },
+  { el: () => $id("quest"), open: () => !$id("quest").hidden, close: () => quests.close(), keep: "#questlog, #detail" },
+  { el: () => $id("journal"), open: () => !$id("journal").hidden, close: () => quests.close(), keep: "#questlog, #detail" },
   { el: () => $id("summary-card"), open: () => summaryCardEl && !summaryCardEl.hidden, close: () => closeSummaryCard(), keep: "#summary-card" },
   { el: () => $id("fieldbook"), open: () => !$id("fieldbook").hidden, close: () => quests.close(), keep: "#questlog, #detail, #bigmap, #summary-card" },
 ];
@@ -3883,6 +4385,68 @@ const wardrobe = createAvatarEditor({
   dev: DEV,
 });
 if (DEV) document.querySelector("#start .card h1")?.insertAdjacentHTML("afterend", `<p class="dev-badge">${icon("settings")} 開発者モード（鍵付きのものをすべて使えます。?dev=off で切る）</p>`);
+// 204: 開発者用の点検。窓の中の文字が、窓の外にはみ出していないか・隠れて切れていないかを数える
+function overflowsIn(root) {
+  const found = [];
+  for (const el of root.querySelectorAll("*")) {
+    // 文字を直接持つものだけを見る（写真の枠などは数えない）
+    if (!el.offsetParent || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    // 横にずらして見る欄の中は数えない。いちばん近い「はみ出しを隠す枠」を探す
+    let sc = el.parentElement, clip = root, skip = false;
+    while (sc && sc !== root) {
+      const ox = getComputedStyle(sc).overflowX;
+      if ((ox === "auto" || ox === "scroll") && sc.scrollWidth > sc.clientWidth + 1 && sc.scrollHeight <= sc.clientHeight + 4) { skip = true; break; } // 横にずらして見る欄（選んでいないタブを少し下げる見た目の数 px は、縦のはみ出しに数えない）
+      if (ox !== "visible" && sc.scrollWidth > sc.clientWidth * 1.5) { skip = true; break; } // 何枚も横に並べてめくる枠
+      if (ox !== "visible" && clip === root) clip = sc;
+      sc = sc.parentElement;
+    }
+    if (skip) continue;
+    const r = el.getBoundingClientRect(), b = clip.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.right <= b.left || r.left >= b.right) continue; // まるごと隠れているもの（めくる前のスライドなど）
+    const cut = r.right > b.right + 4 || r.left < b.left - 4;
+    const ellipsis = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 4; // 文字が自分の枠からあふれている
+    if (cut || ellipsis) found.push(`${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : ""}「${el.textContent.trim().slice(0, 14)}」`);
+  }
+  return found;
+}
+async function checkTextSizes() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sizes = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]], before = uiPrefs.text, rows = [];
+  showToast("点検しています。しばらく画面がかわります", 2500);
+  for (const [label, v] of sizes) {
+    document.documentElement.style.setProperty("--ui-zoom", String(v));
+    for (const sec of ["cover", "zukan", "bingo", "new", "go", "rank", "stamp", "join"]) {
+      quests.openBookAt(sec); await wait(250);
+      const book = document.getElementById("fieldbook");
+      const f = overflowsIn(book);
+      if (f.length) rows.push(`${label}・野帳「${sec}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
+    }
+    quests.toggleBook();
+    exhibition.open(); await wait(400);
+    const ex = document.getElementById("exhibit");
+    for (const id of [...ex.querySelectorAll("[data-board]")].map((b) => b.dataset.board)) {
+      const tab = ex.querySelector(`[data-board="${id}"]`); if (!tab) continue;
+      const name = tab.textContent.trim();
+      tab.click(); await wait(500);
+      const f = overflowsIn(ex);
+      if (f.length) rows.push(`${label}・掲示板「${name}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
+    }
+    exhibition.close();
+  }
+  document.documentElement.style.setProperty("--ui-zoom", String(before));
+  showDevReport("文字の大きさの点検", `${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
+    <small>野帳の8つのページと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`);
+}
+// 開発者用の結果の窓（点検の結果・バッジの段階の表など）
+function showDevReport(title, html) {
+  document.querySelector(".dev-report")?.remove();
+  const out = document.createElement("div");
+  out.className = "dev-report"; out.setAttribute("role", "dialog"); out.setAttribute("aria-label", title);
+  out.innerHTML = `<b>${escapeHtml(title)}</b><button type="button" class="dev-report-close" aria-label="閉じる">×</button>${html}`;
+  out.querySelector(".dev-report-close").onclick = (ev) => { ev.stopPropagation(); out.remove(); };
+  document.body.append(out);
+}
+
 // 開発者用: 野生動物を選んで、自分のそばに呼び出す（季節や出る確率に関係なく）
 if (DEV) {
   const box = document.createElement("div");
@@ -3909,20 +4473,26 @@ if (DEV) {
   // 条件を満たさないと見られないもの・まれに出るものを、ここからいつでも見られるようにする
   box.innerHTML = `<label for="dev-wild">開発者用：動物を呼び出す</label><div><select id="dev-wild">${Object.entries(WILD_TYPES).map(([k, t]) => `<option value="${k}">${escapeHtml(t.name)}${t.rarity ? `（${escapeHtml(t.rarity)}）` : ""}</option>`).join("")}</select><button type="button" id="dev-wild-go">そばに呼ぶ</button></div>
     <label>開発者用：特別な空を出す</label><div class="dev-row">${[["rainbow", "虹"], ["vivid", "真っ赤な夕焼け"], ["aurora", "オーロラ"]].map(([k, n]) => `<button type="button" data-sky="${k}">${n}</button>`).join("")}</div>
+    <label>開発者用：スタンプ帳（開発者モードでは、もらう前でも野帳にページが出る）</label><div class="dev-row"><button type="button" data-stamps="1">全部押す</button><button type="button" data-stamps="0">全部消す</button></div>
     <label for="dev-npc">開発者用：NPC と親しくなったときの窓を見る</label><div><select id="dev-npc">${quests.devNpcs().map(([id, n]) => `<option value="${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</select>
       <select id="dev-tier">${quests.devFriendTiers.map(([k, n]) => `<option value="${k}">${escapeHtml(n)}</option>`).join("")}</select><button type="button" id="dev-friend-go">見る</button></div>
     <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
       <optgroup label="エリア・施設">${devAreas.map((a) => `<option value="area:${a.id}">${escapeHtml(a.label)}</option>`).join("")}</optgroup>
       <optgroup label="掲示板・解説看板">${campusSpots.list().map((s) => `<option value="spot:${escapeHtml(s.id)}">${escapeHtml(s.short)}</option>`).join("")}</optgroup>
-      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
+      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:shiori">シオリさん（案内役）</option><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
       <optgroup label="キャンパスの建物">${devBlds.map((b) => `<option value="bld:${b.i}">${escapeHtml(b.label)}</option>`).join("")}</optgroup>
     </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
     <div class="dev-row"><button type="button" id="dev-progress" aria-pressed="false">全達成プレビュー</button>
       <button type="button" id="dev-gifts">おみやげを全部もらう</button>
       <button type="button" id="dev-showme">「見せて」の窓を試す</button>
+      <button type="button" id="dev-warp-shiori">シオリさんの前へ</button>
       <button type="button" id="dev-warp-quiz">問野 コトハの前へ</button>
       <button type="button" id="dev-warp-race">競野 ハヤトの前へ</button>
-      <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>`;
+      <button type="button" id="dev-warp-drone">中央館の屋上（ドローン）へ</button></div>
+    <label>開発者用：画面の点検と試し</label><div class="dev-row">
+      <button type="button" id="dev-textcheck">文字の大きさごとに、はみ出しを点検する</button>
+      <button type="button" id="dev-fewtabs" aria-pressed="${quests.fewTabs}">野帳のタブを減らす試し</button>
+      <button type="button" id="dev-badges">バッジの段階を全部見る</button></div>`;
   document.querySelector("#start .card .dev-badge")?.after(box);
   // 開発者用: 指定した座標（または NPC・看板・建物）の手前へ移動（?at=npc:ID も開発者モード時だけ有効）
   const warpToPoint = (x, z, dist = 3, label = "") => {
@@ -3963,6 +4533,16 @@ if (DEV) {
       const b = devBlds[Number(val.slice(4))];
       if (b) { warpToPoint(b.f.cx, b.f.maxZ + 4, 2, b.label); playBtn.click(); }
     }
+  };
+  box.querySelectorAll("[data-stamps]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    stamps.devFill(b.dataset.stamps === "1");
+    showToast(b.dataset.stamps === "1" ? "スタンプを全部押しました" : "スタンプを全部消しました", 2000);
+  }));
+  box.querySelector("#dev-warp-shiori").onclick = (e) => {
+    e.stopPropagation();
+    if (playBtn.disabled) return;
+    if (warpToNpc("shiori")) playBtn.click();
   };
   box.querySelector("#dev-warp-quiz").onclick = (e) => {
     e.stopPropagation();
@@ -4026,6 +4606,15 @@ if (DEV) {
     const c = quests.devGiftAll();
     showToast(`おみやげを ${c}個もらいました（野帳の「ランクとバッジ」で見られます）`, 3000);
   };
+  // 210: 野帳のタブを減らした画面を試す（押すたびに切り替え）
+  box.querySelector("#dev-fewtabs").onclick = (e) => {
+    e.stopPropagation(); quests.setFewTabs(!quests.fewTabs);
+    e.currentTarget.setAttribute("aria-pressed", String(quests.fewTabs));
+    showToast(quests.fewTabs ? "野帳のタブを減らしました（ビンゴはランクのタブから）" : "野帳のタブを元に戻しました");
+  };
+  // 204: 文字の大きさを4段階に変えながら、野帳の各タブと掲示板の各タブで、文字がはみ出す・切れる所を数える
+  box.querySelector("#dev-textcheck").onclick = (e) => { e.stopPropagation(); checkTextSizes(); };
+  box.querySelector("#dev-badges").onclick = (e) => { e.stopPropagation(); showDevReport("バッジの段階（必要な種の数）", quests.devBadgeTable()); };
   box.querySelector("#dev-progress").onclick = (e) => {
     e.stopPropagation();
     devProgressPreview = !devProgressPreview;
@@ -4049,13 +4638,11 @@ const tutorial = createTutorial({
   autoMove: () => autoMove,
   calls: () => buddyCalls,
   riding: () => !!riding,
-  questOpen: () => !document.getElementById("quest").hidden,
-  activeQuests: () => quests.activeCount(),
-  tourMenuOpen: () => !document.getElementById("tour-menu").hidden || !!tour,
-  homes: () => homeCount,
+  shioriTalks: () => shiori.talks,
+  nearest: () => nearestObs[0] ? { name: speciesName(nearestObs[0].o), d: Math.max(1, Math.round(nearestObs[0].d)) } : null,
 });
 const tutorialAgain = document.getElementById("tut-again");
-tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(); };
+tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(true); };
 const loadingEl = document.getElementById("loading");
 const startupEl = document.getElementById("startup");
 const startupNext = document.getElementById("startup-next");

@@ -21,6 +21,7 @@ export function createRace(ctx) {
   const { obs, showToast, photoAttrs, withSan } = ctx;
   // game: { g, need, list, k, scores, names, phase: "play" | "score" | "done", roundStart, hint, closed, scoreAt }
   let game = null;
+  let pingCache = { name: null, list: [] }; // いまのお題の記録（近づいたときの音のため。お題が変わったら作り直す）
   const myId = () => ctx.net().myId;
   const nameOf = (id) => (id === myId() ? "あなた" : withSan(game?.names.get(id) || "グループの人"));
   const members = () => [myId(), ...ctx.net().positions().filter((p) => p[5]).map((p) => p[4])];
@@ -152,6 +153,7 @@ export function createRace(ctx) {
     // 見つけた本人が個人の野帳に書き、共有野帳にも知らせる
     if (m.w === myId()) ctx.addToBook?.(name);
     const at = Number.isFinite(m.x) && Number.isFinite(m.z) ? { x: m.x, z: m.z } : null;
+    ctx.hideDetail?.(); // 見つけたときに開いた生き物の窓を閉じ、結果の窓を見えるようにする
     show(`<p class="rc-result">${winner ? `${icon("medal")} 優勝：${who}！` : `第${m.k + 1}問は${who}が取った！`}</p>
       <p>お題：<b>${esc(name)}</b>（${at ? `「${esc(ctx.placeName?.(at.x, at.z) || "キャンパス")}」のあたりで見つけた` : "見つけた場所は不明"}）</p>${scoreHtml()}
       ${winner ? "" : `<p class="rc-note">全員がこの窓を閉じるか、1分30秒たったら、次のお題に進むよ。</p>`}`,
@@ -270,5 +272,12 @@ export function createRace(ctx) {
     get active() { return !!game; },
     // 地図に出すヒントの円
     targets() { return game?.hint && game.phase === "play" ? [{ x: game.hint.x, z: game.hint.z, r: game.hint.r }] : []; },
+    // お題の生き物の記録（近づくと、クエストと同じ「あたたかい・つめたい」の音を鳴らすため）
+    pingTargets() {
+      if (game?.phase !== "play") return [];
+      const name = game.list[game.k];
+      if (pingCache.name !== name) pingCache = { name, list: obs.filter((o) => o.name === name) };
+      return pingCache.list;
+    },
   };
 }

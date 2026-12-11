@@ -141,6 +141,13 @@ export function createPhoto(ctx) {
         <p class="ph-note">${fromName ? "この写真を保存できます。" : ""}スマホは「写真に保存」を押し、出てきた画面で「画像を保存」を選ぶと、カメラロールに入ります。</p>
         <div class="ph-buttons"><button type="button" class="ph-close">閉じる</button><a class="ph-save" href="${url}" download="ikimono-sanpo-${Date.now()}.jpg">${icon("photo")} 画像を保存</a></div>`);
       setupImageSave(panel.querySelector(".ph-save"));
+      // 撮れた手応え（142）: 画面が一瞬白く光り、写真が少し傾いて置かれる
+      if (!fromName && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const flash = Object.assign(document.createElement("div"), { className: "ph-flash" });
+        document.body.append(flash);
+        setTimeout(() => flash.remove(), 450);
+        panel.querySelector(".ph-img")?.classList.add("ph-snap");
+      }
     };
     img.src = shot.url;
   }

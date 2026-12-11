@@ -149,7 +149,7 @@ export function createCampusSpots(ctx) {
   placeSpot({ id: "board-kurosawa", kind: "board", short: "掲示板（季節）", title: "黒澤記念講堂前 掲示板：季節の開花・渡り鳥だより" }, findNearBuilding(byName("黒澤記念講堂"), 5));
   placeSpot({ id: "board-info1", kind: "board", short: "掲示板（案内）", title: "案内所（正門側） 掲示板：キャンパス散歩ガイド" }, findNearBuilding(infoOffices[0], 4));
   // 企画展（68）: 酪農学園本館の白樺並木側の入口あたり。場所と向きは main.js が決める
-  if (ctx.exhibitSpot) placeSpot({ id: "board-exhibit", kind: "board", short: "掲示板（企画展）", title: "わたしの小さな企画展", rot: ctx.exhibitSpot.rot }, [ctx.exhibitSpot.x, ctx.exhibitSpot.z]);
+  if (ctx.exhibitSpot) placeSpot({ id: "board-exhibit", kind: "board", short: "生き物掲示板", title: "生き物掲示板", rot: ctx.exhibitSpot.rot }, [ctx.exhibitSpot.x, ctx.exhibitSpot.z]);
   placeSpot({ id: "board-info2", kind: "board", short: "掲示板（マナー）", title: "案内所（牧場側） 掲示板：観察マナーと農場の生き物" }, findNearBuilding(infoOffices[1] || infoOffices[0], 5));
 
   // ---- ミニ解説看板（56）× 4か所 ----
@@ -170,6 +170,8 @@ export function createCampusSpots(ctx) {
     placeSpot({
       id: "sign-pond", kind: "sign", short: "解説：成池", title: "成池（なりいけ）の解説看板",
       body: "大学構内にある成池（なりいけ）のほとりです。池や水辺のまわりには、水鳥・トンボ・カエル・水辺の植物など、林や校舎まわりとは異なる生き物が集まります。全体図や野帳の「水辺（池）」絞り込みで、どんな種が記録されているか見比べてみましょう。",
+      // 222: 水辺の注意
+      caution: "水辺では、岸に近づきすぎない・身をのり出さない。足もとがぬかるんでいたら、近づかずに離れて見ましょう。水や泥にさわったら、あとで手を洗いましょう。",
     }, findClearNear(px + 3, pz + 3));
   }
 
@@ -243,7 +245,7 @@ export function createCampusSpots(ctx) {
         </div>
         <p>農場のまわりでは、牧草地ならではの草花や鳥、昆虫が観察されています。</p>`;
     } else {
-      inner = `<p class="sp-text">${esc(spot.body)}</p>`;
+      inner = `<p class="sp-text">${esc(spot.body)}</p>${spot.caution ? `<p class="sp-caution">${icon("info")} <b>注意</b> ${esc(spot.caution)}</p>` : ""}`;
     }
 
     panel.innerHTML = `<div class="sp-head"><b>${icon(spot.kind === "board" ? "book" : "info")} ${esc(spot.title)}</b><button type="button" class="sp-close" aria-label="閉じる">×</button></div>

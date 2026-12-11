@@ -39,30 +39,42 @@ if (TOUCH) {
     if (e.target.closest?.("canvas#scene, #stick")) e.preventDefault();
   }, { passive: false });
 
-  // ---- 左上の情報: 「≡ 情報」ボタンと、独立した季節の札を横に並べる ----
+  // ---- 左上の情報: 小さな「≡」ボタンと、季節・月・時刻・天気の1行の札を横に並べる ----
+  // 札は情報を閉じていてもいつも出す。くわしい情報（場所・分類・クエスト）は「≡」で開く
   const hud = $("hud");
   const clockEl = $("clock");
   const hudBar = document.createElement("div");
   hudBar.id = "hud-bar";
-  const hudBtn = button("hud-toggle", `${icon("menu")} 情報`, "情報の表示を切り替える");
+  const hudBtn = button("hud-toggle", icon("menu"), "情報を開く");
   const seasonPill = document.createElement("span");
   seasonPill.id = "hud-season";
   seasonPill.hidden = true;
-  hudBar.append(hudBtn, seasonPill);
+  const status = document.createElement("span");
+  status.id = "hud-now";
+  hudBar.append(hudBtn, seasonPill, status);
+  let lastShort = "";
   const syncHudBtn = () => {
     const min = document.body.classList.contains("hud-min");
-    hudBtn.innerHTML = min ? `${icon("menu")} 情報` : "× 閉じる";
+    hudBtn.innerHTML = min ? icon("menu") : "×";
+    hudBtn.setAttribute("aria-label", min ? "情報を開く" : "情報を閉じる");
+    hudBtn.setAttribute("aria-expanded", String(!min));
     const s = clockEl?.dataset?.season || "";
     seasonPill.textContent = s;
     seasonPill.dataset.season = clockEl?.dataset?.seasonKey || "";
     seasonPill.hidden = !s;
+    const short = clockEl?.dataset?.short || "";
+    if (short !== lastShort) {
+      lastShort = short;
+      const [month, time, w, wName] = short.split("|");
+      status.innerHTML = short ? `<span>${month}</span><span>${time}</span><span>${icon(w)}${wName}</span>` : "";
+    }
   };
   hud.prepend(hudBar);
   hudBtn.onclick = () => {
     document.body.classList.toggle("hud-min");
     syncHudBtn();
   };
-  if (clockEl) new MutationObserver(syncHudBtn).observe(clockEl, { attributes: true, attributeFilter: ["data-season", "data-season-key"] });
+  if (clockEl) new MutationObserver(syncHudBtn).observe(clockEl, { attributes: true, attributeFilter: ["data-season", "data-season-key", "data-short"] });
   syncHudBtn();
 
   // ---- 相棒にする動物: 「…」メニューの中から開けるようにする ----
@@ -71,16 +83,28 @@ if (TOUCH) {
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
     const art = on?.firstChild;
-    pickBtn.innerHTML = art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw");
+    pickBtn.innerHTML = (art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw")) + "<small>相棒</small>";
   };
-  pickBtn.onclick = () => { document.body.classList.toggle("pick-open"); };
-  // 動物を選んだら、少し待ってから閉じる（続けてもう1回押す＝ダブルタップで呼べるように）。選ぶ・呼ぶ処理は main.js のボタンが行う。
+  // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
+  let pickTapAt = 0, pickTimer = 0;
+  pickBtn.onclick = () => {
+    const now = performance.now();
+    if (now - pickTapAt < 400) {
+      clearTimeout(pickTimer); pickTapAt = 0;
+      document.body.classList.remove("pick-open");
+      dispatchEvent(new CustomEvent("call-buddy"));
+      return;
+    }
+    pickTapAt = now;
+    pickTimer = setTimeout(() => document.body.classList.toggle("pick-open"), 260);
+  };
+  // 動物を選んだら、選んだことが見えるように少し待ってから閉じる。選ぶ・呼ぶ処理は main.js のボタンが行う。
   // main.js のボタンは「押された」知らせを外へ伝えないので、ボタンに届く前（capture）に受け取る
   let closeTimer = 0;
   picker.addEventListener("click", () => {
     clearTimeout(closeTimer);
     setTimeout(showBuddy, 0);
-    closeTimer = setTimeout(() => document.body.classList.remove("pick-open"), 450);
+    closeTimer = setTimeout(() => document.body.classList.remove("pick-open"), 300);
   }, true);
   new MutationObserver(showBuddy).observe(picker, { subtree: true, attributes: true, childList: true });
   showBuddy();
@@ -91,8 +115,9 @@ if (TOUCH) {
     if (hud && here && clock) { const row = document.createElement("div"); row.id = "hud-status"; here.before(row); row.append(here, clock); }
     // 全画面のボタンは、このあとで作られるので、作られてからまとめる
     setTimeout(() => {
-      const fs2 = $("fs-hud"), tg = $("hud-toggle");
-      if (fs2 && tg && !$("hud-top")) { const row = document.createElement("div"); row.id = "hud-top"; fs2.before(row); row.append(fs2, tg); }
+      // 「≡」は左上の札（#hud-bar）に置いたままにし、全画面ボタンだけを札の下の行へ移す
+      const fs2 = $("fs-hud"), bar = $("hud-bar");
+      if (fs2 && bar && !$("hud-top")) { const row = document.createElement("div"); row.id = "hud-top"; bar.after(row); row.append(fs2); }
     }, 0);
   }
   // ---- 分類の絞りこみ: ふだんは1行にたたみ、押すと開く ----
@@ -110,7 +135,7 @@ if (TOUCH) {
   const tb = $("t-buttons");
   if ($("t-info")) $("t-info").hidden = true;
   if ($("t-run")) $("t-run").hidden = true;
-  const questBtn = button("t-quest", `${icon("quest")}<span class="t-badge">0/5</span>`, "クエストを開く");
+  const questBtn = button("t-quest", `${icon("quest")}<small class="t-lab" aria-hidden="true">クエスト</small><span class="t-badge">0/5</span>`, "クエストを開く");
   questBtn.onclick = () => $("journal-btn")?.click();
   const bookBtn = button("t-book", `${icon("book")}<small>野帳</small>`, "野帳を開く");
   bookBtn.onclick = () => $("book-btn")?.click();
@@ -128,15 +153,16 @@ if (TOUCH) {
   const menu = document.createElement("div");
   menu.id = "t-more-menu";
   menu.hidden = true;
-  const items = [["pick-toggle", "相棒"], ["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"]];
+  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"]];
   for (const [id, label] of items) {
-    const b = id === "pick-toggle" ? pickBtn : $(id);
+    const b = $(id);
     if (!b) continue;
     const cell = document.createElement("label");
     cell.append(b, Object.assign(document.createElement("small"), { textContent: label }));
     menu.append(cell);
   }
-  document.body.append(menu);
+  // 相棒のボタンは、メニューに入れず、左下のスティックのすぐ上にいつも出す（すぐ選べて、2回押しで呼べる）
+  document.body.append(menu, pickBtn);
   more.onclick = () => { menu.hidden = !menu.hidden; more.classList.toggle("on", !menu.hidden); };
   // メニューの中のボタンを押したら、メニューを閉じる（ボタンの働きは main.js がそのまま行う）
   menu.addEventListener("click", (e) => {

@@ -206,7 +206,24 @@ export function createMarkers(ctx) {
   const pm = new THREE.Matrix4();
   function ballScale(o) { return photoMode && o.photo ? 0.4 : 1; }
   function bounce(o) { bounceObs = o; bounceAt = performance.now() / 1000; }
+  // 137: いちばん近い目印（9m 以内）の写真の札を、ふわっと少し大きくする
+  const grow = new Map(); // 観察 id → 今の大きさの倍率
+  let lastPulseT = 0;
   function pulse(px, pz, t) {
+    const dt = Math.min(0.1, Math.max(0, t - lastPulseT)); lastPulseT = t;
+    let closest = null, closestD = 9;
+    for (const [id] of activePhotos) {
+      const o = activePhotos.get(id).userData.obs;
+      const d = Math.hypot(o.x - px, o.z - pz);
+      if (d < closestD) { closestD = d; closest = id; }
+    }
+    if (closest !== null && !grow.has(closest)) grow.set(closest, 1);
+    for (const [id, g] of grow) {
+      const target = id === closest ? 1.18 : 1;
+      const ng = g + (target - g) * Math.min(1, dt * 6);
+      if (Math.abs(ng - 1) < 0.005 && target === 1) { grow.delete(id); const sp = activePhotos.get(id); if (sp) sp.scale.set(PHOTO.size, PHOTO.size, 1); continue; }
+      grow.set(id, ng);
+    }
     const now = new Set();
     visibleObs.forEach((o, i) => {
       const d = Math.abs(o.x - px) + Math.abs(o.z - pz);
@@ -226,8 +243,9 @@ export function createMarkers(ctx) {
       pm.makeScale(sc, sc, sc).setPosition(o.x, o.y + top + (f - 1) * 0.3, o.z);
       balls.setMatrixAt(i, pm);
       const sp = activePhotos.get(o.id);
-      if (sp) sp.scale.set(PHOTO.size * f, PHOTO.size * f, 1);
+      if (sp) { const g = grow.get(o.id) || 1; sp.scale.set(PHOTO.size * f * g, PHOTO.size * f * g, 1); }
     }
+    for (const [id, g] of grow) { const sp = activePhotos.get(id); const o = sp?.userData.obs; if (sp && !now.has(visibleObs.indexOf(o))) sp.scale.set(PHOTO.size * g, PHOTO.size * g, 1); }
     if (pulsing.size || now.size) balls.instanceMatrix.needsUpdate = true;
     pulsing.clear(); now.forEach((i) => pulsing.add(i));
   }

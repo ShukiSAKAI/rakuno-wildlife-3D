@@ -38,6 +38,7 @@ const excluded = new Set(existsSync(new URL("excluded-observations.json", OUT))
   ? JSON.parse(await readFile(new URL("excluded-observations.json", OUT), "utf8")).ids || [] : []);
 let skippedDead = 0;
 const obs = [];
+const speciesIds = new Set(); // 173: 種の位まで決まった記録の種（北海道の記録数を取る）
 let idAbove = 0;
 for (;;) {
   const url = `https://api.inaturalist.org/v1/observations?project_id=${PROJECT_ID}` +
@@ -50,6 +51,10 @@ for (;;) {
     if (isDead(o) || excluded.has(o.id)) { skippedDead++; continue; }
     const [lat, lng] = o.location.split(",").map(Number);
     const t = o.taxon || {};
+    // 亜種・変種・品種の記録は、上の種（min_species_taxon_id）の番号でも数える（例：亜種エゾアカゲラ → アカゲラ）
+    const below = ["subspecies", "variety", "form", "infrahybrid"].includes(t.rank);
+    const spId = t.rank === "species" ? t.id : below ? t.min_species_taxon_id : null;
+    if (spId) speciesIds.add(spId);
     // 写真は CC ライセンス（license_code あり）のものだけ使う。null は「全権利保持」なので表示しない
     const p = (o.photos || []).find((x) => x.license_code && !x.hidden);
     const anyPhoto = (o.photos || []).length > 0;
@@ -59,7 +64,8 @@ for (;;) {
       obscured: !!o.obscured || o.geoprivacy === "obscured",
       name: t.preferred_common_name || t.name || o.species_guess || "不明",
       sci: t.name || "",
-      taxonId: t.id || null,                      // iNaturalist の種のページ（/taxa/番号）を開くため
+      taxonId: t.id || null,
+      ...(below && spId ? { spId } : {}),          // 上の種の番号（北海道の記録数と、見つけやすさを種で合わせて数える）                      // iNaturalist の種のページ（/taxa/番号）を開くため
       iconic: t.iconic_taxon_name || "Unknown",
       date: o.observed_on || "",
       added: (o.created_at || "").slice(0, 10),   // iNaturalist に登録された日（野帳の「今週の新着」に使う）
@@ -68,10 +74,42 @@ for (;;) {
       photoRestricted: !p && anyPhoto,              // 写真はあるが使えないライセンス
       user: o.user?.login || "",
       grade: o.quality_grade,
+      ...(o.captive ? { captive: true } : {}), // 182: 植えたもの・飼っているもの
     });
   }
   console.log("observations", obs.length, "/", d.total_results, "（死骸などで外した記録", skippedDead, "件）");
   await sleep(1100); // API への負荷を抑える（1秒1リクエスト程度）
+}
+
+// ---------- 2b. 北海道全体の記録数（173: 見つけやすさの印） ----------
+// どこにでもいる種ほど大学では記録されにくいので、北海道（place 13078）の記録数とくらべる。
+// 数は毎日少しずつ変わるため、取り直すのは7日に1回か、大学に新しい種が増えたときだけにする。
+const HOKKAIDO = 13078;
+{
+  const file = new URL("hokkaido-counts.json", OUT);
+  const old = existsSync(file) ? JSON.parse(await readFile(file, "utf8")) : null;
+  const ids = [...speciesIds].sort((a, b) => a - b);
+  const fresh = old && old.groups && Date.now() - Date.parse(old.fetched) < 7 * 864e5 && ids.every((id) => id in old.counts);
+  if (fresh) console.log("hokkaido-counts.json: まだ新しいので取り直さない");
+  else {
+    const counts = {};
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      const d = await getJSON(`https://api.inaturalist.org/v1/observations/species_counts?place_id=${HOKKAIDO}&per_page=500&taxon_id=${part.join(",")}`);
+      for (const r of d.results) if (part.includes(r.taxon.id)) counts[r.taxon.id] = r.count;
+      await sleep(1100);
+    }
+    for (const id of ids) counts[id] ??= 0;
+    // 220: なかま（iconic taxon）ごとの北海道の記録数。大学で記録の少ないなかまを見つけるのに使う
+    const groups = {};
+    for (const g of ["Plantae", "Aves", "Insecta", "Arachnida", "Mollusca", "Fungi", "Amphibia", "Reptilia", "Mammalia", "Actinopterygii"]) {
+      const d = await getJSON(`https://api.inaturalist.org/v1/observations?place_id=${HOKKAIDO}&iconic_taxa=${g}&per_page=0`);
+      groups[g] = d.total_results;
+      await sleep(1100);
+    }
+    await writeFile(file, JSON.stringify({ fetched: new Date().toISOString(), place: HOKKAIDO, counts, groups }));
+    console.log("hokkaido-counts.json", Object.keys(counts).length, "種");
+  }
 }
 
 // --obs-only: 観察記録だけ更新して終わる（地図・標高の取り直しは数分かかるため）

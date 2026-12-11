@@ -51,13 +51,21 @@ export function createSocial(ctx) {
     if (onlineListEl.hidden) return;
     const me = whereIs(player().x, player().z);
     const rows = [`<li class="me">${icon("me")} ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
-    for (const [x, z, name, , id, mate] of net().positions()) {
+    // ほかの人のグループには A・B…の札を付け、同じグループの人を並べる（自分のグループの人が先）
+    const teams = new Map();
+    const people = net().positions().map((p) => ({ p, g: p[5] ? null : net().groupOf(p[4]) }));
+    for (const { g } of people) if (g && !teams.has(g)) teams.set(g, String.fromCharCode(65 + (teams.size % 26)));
+    const rank = ({ p, g }) => (p[5] ? -1 : g ? [...teams.keys()].indexOf(g) : teams.size);
+    people.sort((a, b) => rank(a) - rank(b));
+    for (const { p: [x, z, name, , id, mate], g } of people) {
       const w = whereIs(x, z);
+      const team = g ? `<span class="ol-team">グループ${teams.get(g)}</span>` : "";
+      const kick = net().isDev ? `<button type="button" class="ol-kick" data-kick="${escapeHtml(id)}" data-name="${escapeHtml(name)}">${kickArmed === id ? "本当に外す" : "外す"}</button>` : "";
       const btn = mate ? `<span class="ol-mate">グループ</span>`
-        : performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`;
+        : team + (performance.now() - (invited.get(id) ?? -1e9) < 60000 ? `<span class="ol-sent">誘いました</span>` : `<button type="button" class="ol-invite" data-invite="${escapeHtml(id)}" data-name="${escapeHtml(name)}">誘う</button>`);
       // グループの人: 方向の矢印を出すかどうか（人が多いときに、見たい人だけ選べる）
       const arrow = mate ? `<label class="ol-arrow"><input type="checkbox" data-arrow="${escapeHtml(id)}"${arrowOff.has(id) ? "" : " checked"} /> 矢印</label>` : "";
-      rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}${arrow}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
+      rows.push(`<li${mate ? ' class="mate"' : ""}><span class="ol-row">${icon("person")} ${escapeHtml(name)}${btn}${arrow}${kick}</span><small>${escapeHtml(w.near)}・${escapeHtml(w.far)}</small></li>`);
     }
     const leave = net().groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
     const help = net().groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
@@ -66,6 +74,8 @@ export function createSocial(ctx) {
   function toggleOnlineList(open = onlineListEl.hidden) {
     onlineListEl.hidden = !open;
     renderOnlineList();
+    // 左上の列は高さが決まっていて中が送れる。開いた一覧が列の外（下）に隠れないよう、見える所まで送る
+    if (open) onlineListEl.scrollIntoView({ block: "nearest" });
   }
   // ---- 目印（全体図で右クリック・長押し）。1 人 1 つ。グループの人にも見える ----
   let myPin = null; // { x, z }
@@ -107,6 +117,7 @@ export function createSocial(ctx) {
     }
     for (const [k, b] of beacons) if (!keep.has(k)) { scene.remove(b.mesh); b.mesh.material.dispose(); beacons.delete(k); }
   }
+  let kickArmed = null, kickTimer = 0; // 開発者の「外す」: 押しまちがえないよう、2 回目で外す
   const invited = new Map(); // 誘った相手の id → 誘った時刻（60 秒は「誘いました」と出す）
   // ---- グループ: オンラインの一覧で誘う。誘われたら、参加するか断るかを選ぶ ----
   onlineListEl.addEventListener("click", (e) => {
@@ -115,6 +126,12 @@ export function createSocial(ctx) {
     e.stopPropagation();
     if (b.dataset.invite) { net().invite(b.dataset.invite); invited.set(b.dataset.invite, performance.now()); renderOnlineList(); showToast(`${withSan(b.dataset.name)}を誘いました`); }
     if (b.dataset.leave) { net().leaveGroup(); }
+    if (b.dataset.kick) {
+      clearTimeout(kickTimer);
+      if (kickArmed === b.dataset.kick) { net().kick(kickArmed); kickArmed = null; showToast(`${withSan(b.dataset.name)}をオンラインから外しました`); }
+      else { kickArmed = b.dataset.kick; kickTimer = setTimeout(() => { kickArmed = null; renderOnlineList(); }, 3000); }
+      renderOnlineList();
+    }
     if (b.dataset.meeting) net().setAttendance(b.dataset.meeting, b.dataset.attendance);
   });
   onlineListEl.addEventListener("change", (e) => {
@@ -127,7 +144,11 @@ export function createSocial(ctx) {
   document.body.append(inviteEl);
   let inviteTimer = 0;
   function showInvite(id, name) {
-    inviteEl.innerHTML = `<p><b>${escapeHtml(withSan(name))}</b>から、グループに誘われました。一緒に歩くと、地図の目印を見せ合えます。</p>
+    // 自分がグループにいるとき: 誘った人がほかのグループなら、今のグループを抜けて移る。そうでなければ、誘った人が今のグループに入る
+    const theirs = net().groupOf(id);
+    const note = !net().groupSize ? "一緒に歩くと、地図の目印を見せ合えます。"
+      : theirs ? "参加すると、今のグループを抜けて、こちらのグループに移ります。" : "参加すると、今のグループに入ってもらいます。";
+    inviteEl.innerHTML = `<p><b>${escapeHtml(withSan(name))}</b>から、グループに誘われました。${note}</p>
       <div class="iv-buttons"><button type="button" class="iv-no">断る</button><button type="button" class="iv-yes">参加する</button></div>`;
     inviteEl.hidden = false;
     clearTimeout(inviteTimer);

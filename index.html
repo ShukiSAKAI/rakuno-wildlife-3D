@@ -18,42 +18,51 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612080346" />
+  <link rel="stylesheet" href="style.css?v=202612101852" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./models.js": "./models.js?v=202612080346",
-      "./wardrobe-models.js": "./wardrobe-models.js?v=202612080346",
-      "./sounds.js": "./sounds.js?v=202612080346",
-      "./bgm.js": "./bgm.js?v=202612080346",
-      "./environment.js": "./environment.js?v=202612080346",
-      "./look.js": "./look.js?v=202612080346",
-      "./vegetation.js": "./vegetation.js?v=202612080346",
-      "./device.js": "./device.js?v=202612080346",
-      "./net.js": "./net.js?v=202612080346",
-      "./chat.js": "./chat.js?v=202612080346",
-      "./quests.js": "./quests.js?v=202612080346",
-      "./icons.js": "./icons.js?v=202612080346",
-      "./bigmap-gl.js": "./bigmap-gl.js?v=202612080346",
-      "./markers.js": "./markers.js?v=202612080346",
-      "./minimap.js": "./minimap.js?v=202612080346",
-      "./social.js": "./social.js?v=202612080346",
-      "./keyhelp.js": "./keyhelp.js?v=202612080346",
-      "./quickwheel.js": "./quickwheel.js?v=202612080346",
-      "./avatar-editor.js": "./avatar-editor.js?v=202612080346",
-      "./devmode.js": "./devmode.js?v=202612080346",
-      "./tutorial.js": "./tutorial.js?v=202612080346",
-      "./gestures.js": "./gestures.js?v=202612080346",
-      "./wildlife.js": "./wildlife.js?v=202612080346",
-      "./race.js": "./race.js?v=202612080346",
-      "./photo.js": "./photo.js?v=202612080346",
-      "./quiz.js": "./quiz.js?v=202612080346",
-      "./campus-spots.js": "./campus-spots.js?v=202612080346",
-      "./exhibition.js": "./exhibition.js?v=202612080346",
-      "./drone.js": "./drone.js?v=202612080346",
-      "./i18n.js": "./i18n.js?v=202612080346",
-      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612080346"
+      "./models.js": "./models.js?v=202612101852",
+      "./wardrobe-models.js": "./wardrobe-models.js?v=202612101852",
+      "./sounds.js": "./sounds.js?v=202612101852",
+      "./bgm.js": "./bgm.js?v=202612101852",
+      "./environment.js": "./environment.js?v=202612101852",
+      "./look.js": "./look.js?v=202612101852",
+      "./vegetation.js": "./vegetation.js?v=202612101852",
+      "./device.js": "./device.js?v=202612101852",
+      "./net.js": "./net.js?v=202612101852",
+      "./chat.js": "./chat.js?v=202612101852",
+      "./quests.js": "./quests.js?v=202612101852",
+      "./icons.js": "./icons.js?v=202612101852",
+      "./bigmap-gl.js": "./bigmap-gl.js?v=202612101852",
+      "./markers.js": "./markers.js?v=202612101852",
+      "./minimap.js": "./minimap.js?v=202612101852",
+      "./social.js": "./social.js?v=202612101852",
+      "./keyhelp.js": "./keyhelp.js?v=202612101852",
+      "./quickwheel.js": "./quickwheel.js?v=202612101852",
+      "./avatar-editor.js": "./avatar-editor.js?v=202612101852",
+      "./devmode.js": "./devmode.js?v=202612101852",
+      "./tutorial.js": "./tutorial.js?v=202612101852",
+      "./gestures.js": "./gestures.js?v=202612101852",
+      "./wildlife.js": "./wildlife.js?v=202612101852",
+      "./race.js": "./race.js?v=202612101852",
+      "./photo.js": "./photo.js?v=202612101852",
+      "./quiz.js": "./quiz.js?v=202612101852",
+      "./campus-spots.js": "./campus-spots.js?v=202612101852",
+      "./exhibition.js": "./exhibition.js?v=202612101852",
+      "./drone.js": "./drone.js?v=202612101852",
+      "./i18n.js": "./i18n.js?v=202612101852",
+      "./badges.js": "./badges.js?v=202612101852",
+      "./discover.js": "./discover.js?v=202612101852",
+      "./glossary.js": "./glossary.js?v=202612101852",
+      "./learnboard.js": "./learnboard.js?v=202612101852",
+      "./sheet.js": "./sheet.js?v=202612101852",
+      "./shiori-requests.js": "./shiori-requests.js?v=202612101852",
+      "./shiori.js": "./shiori.js?v=202612101852",
+      "./stamps.js": "./stamps.js?v=202612101852",
+      "./trivia.js": "./trivia.js?v=202612101852",
+      "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612101852"
     } }
   </script>
 </head>
@@ -61,6 +70,7 @@
   <section id="startup" aria-labelledby="startup-title">
     <div class="startup-content">
       <h1 id="startup-title">酪農学園大学<br />いきもの散歩</h1>
+      <p class="startup-lead">近くの名札を押して、生き物を見てみよう</p>
       <label id="startup-language">
         <span>言語</span>
         <select id="language-choice">
@@ -75,6 +85,7 @@
       </label>
       <progress id="startup-progress" value="0" max="4" aria-label="読み込みの進捗"></progress>
       <p id="startup-message" role="status" hidden></p>
+      <p id="startup-detail" hidden></p>
       <button type="button" id="startup-retry" hidden>再読み込み</button>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
       <button type="button" class="ver-pill" aria-label="バージョンと更新履歴を見る">v0.10.0 更新履歴</button>
@@ -137,10 +148,23 @@
         <label id="walk-auto-label"><input type="checkbox" id="walk-auto" disabled /> 自動で巡る（入口から開始）</label>
       </div>
       <div class="env-row tour-mode-row"><label><input type="checkbox" id="tour-mode-chk" /> 体験会・シンプルモード（ボタンを絞っておすすめ散歩＋3問クイズで遊ぶ）</label></div>
+      <p id="resume-line" class="resume-line" hidden></p>
       <button id="play" disabled>散歩をはじめる</button>
       <button type="button" id="return-to-title" class="link-btn">タイトルに戻る</button>
       <p id="loading"></p>
-      <button type="button" id="tut-again" class="link-btn" disabled>操作の練習（チュートリアル）をもう一度</button>
+      <button type="button" id="tut-again" class="link-btn" disabled>操作の練習をぜんぶ見る（乗る・飛ぶなども）</button>
+      <!-- 168: 遊び方の流れを1枚で見せる -->
+      <details class="fold">
+        <summary>遊び方の地図</summary>
+        <ol class="play-map">
+          <li><b>歩いて、見る</b>　名札を押すと、写真と名前が出ます。これで「見た」になります。</li>
+          <li><b>頼まれて、報告する</b>　頭に「！」の出た人に話しかけ、頼まれた生き物を見て報告すると、野帳に書けます。</li>
+          <li><b>野帳を育てる</b>　図鑑・ビンゴ・バッジがたまります。生き物クイズや、豆知識のしおりもあります。</li>
+          <li><b>本物を見に行く</b>　野帳の「見に行く」に入れた生き物を、キャンパスで探します。</li>
+          <li><b>本物を記録する</b>　見つけたら iNaturalist に記録します。次の日の朝には、このゲームの中にも現れます。</li>
+        </ol>
+        <p class="play-map-note">どこから始めてもかまいません。</p>
+      </details>
       <!-- 操作の一覧と細かい設定は、ふだんは畳んでおく -->
       <details class="fold">
         <summary>操作の一覧</summary>
@@ -151,14 +175,14 @@
           <li><i class="ki" data-icon="play"></i>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける。右上に出る <i class="ki" data-icon="stop"></i> か、スティックを動かすと止まる。画面をなぞると、進む向きも変わる</li>
           <li><b>2本指で広げる・狭める</b>：カメラを寄せる・引く（1人称と3人称も切り替わる）</li>
           <li><b>目印をタップ</b>：生き物の詳細（何もない所をタップすると閉じる）</li>
-          <li><i class="ki" data-icon="menu"></i><b>情報</b>（左上）：押すと、分類の切り替え・近くの生き物・天気などを表示する</li>
+          <li><i class="ki" data-icon="menu"></i><b>情報</b>（左上）：押すと、場所・分類の切り替え・クエストなどを表示する。季節・月・時刻・天気は、その横にいつも出る</li>
           <li><i class="ki" data-icon="photo"></i><b>写真で表示</b>（情報の中）：目印の上に生き物の写真を浮かべる（最初はオン）</li>
           <li><b>右下のボタン</b>：<i class="ki" data-icon="info"></i> 近くの生き物／<i class="ki" data-icon="chat"></i> チャット／<i class="ki" data-icon="view"></i> 視点の切り替え／<i class="ki" data-icon="more"></i> そのほか（はじめの場所に戻る・呼び寄せる・走りっぱなし・遊覧・しぐさ）</li>
-          <li><i class="ki" data-icon="cow"></i>：動物のそばで押すと乗る（動物や、下の緑の案内をタップしても乗り降りできる）。<i class="ki" data-icon="land"></i> で降りる</li>
+          <li><i class="ki" data-icon="cow"></i>：動物のそばで押すと乗る（動物や、下の緑の案内をタップしても乗れる）。<i class="ki" data-icon="land"></i> で降りる</li>
           <li><i class="ki" data-icon="paw"></i><b>相棒</b>（左下）：押すと、相棒にする動物を選べる（牛・馬・ヒグマ・エゾシカ・オジロワシ・オオワシ）</li>
           <li><b>ワシに乗ると遊覧飛行</b>：スティック前で加速、左右で旋回、<i class="ki" data-icon="jump"></i>（飛んでいる間だけ出る）で上昇、<i class="ki" data-icon="land"></i> で着陸</li>
           <li><i class="ki" data-icon="tour"></i>：遊覧飛行。行き先（建物・地図で選んだ場所・大学をぐるっと）を選んで、ワシで高さ100mを自動で飛ぶ。ワシに乗っていなくてもよい（もう一度でやめる）</li>
-          <li><i class="ki" data-icon="paw"></i><b>相棒</b>（左下）：動物をダブルタップすると、その動物を相棒にして呼ぶ（閉じているときは、相棒のボタンをダブルタップ）　<i class="ki" data-icon="here"></i>（「…」の中）：白樺並木の前（はじめの場所）に戻る　<i class="ki" data-icon="call"></i>：「るーるるるる」で動物を呼び寄せる</li>
+          <li><i class="ki" data-icon="paw"></i><b>相棒</b>（左下）：動物を押すと、その動物を相棒にして呼ぶ（閉じているときは、相棒のボタンをダブルタップ）　<i class="ki" data-icon="here"></i>（「…」の中）：白樺並木の前（はじめの場所）に戻る　<i class="ki" data-icon="call"></i>：「るーるるるる」で動物を呼び寄せる</li>
           <li><i class="ki" data-icon="talk"></i>：頭に「！」の出ている人のそばで押すと話しかける（人を直接タップしても話しかけられる）。同じ人から何度でもクエストを受けられ、だんだんむずかしくなる</li>
           <li><i class="ki" data-icon="book"></i><b>野帳を開く</b>（左上）：クエストで見つけた生き物を、図鑑のように見返す</li>
           <li><i class="ki" data-icon="quest"></i><b>クエスト</b>（左上）：受けているクエストを確かめる（同時に5つまで）</li>
@@ -172,7 +196,7 @@
           <li>2本指でカメラを寄せたり引いたりできます。右下の再生ボタンで自動歩行と走行を切り替え、停止ボタンかスティックで止まります。</li>
           <li>色の付いた目印をタップすると観察記録が開きます。左上の情報ボタンから分類を切り替えたり、写真を表示したりできます。</li>
           <li>ミニマップをタップすると全体図が開き、長押しで目印を置けます。「！」の人物をタップするとクエストを受けられます。</li>
-          <li>相棒のボタンで動物を選び、ダブルタップで呼びます。動物か緑の案内をタップして乗り降りします。遊覧飛行のボタンで行き先を選べます。</li>
+          <li>相棒のボタンで動物を選ぶと、その動物を呼べます。動物か緑の案内をタップして乗り、右下のボタンで降ります。遊覧飛行のボタンで行き先を選べます。</li>
           <li>右下の「…」からチャット、ジェスチャー、開始地点へ戻る操作ができます。設定と言語を変更するには、右上の一時停止ボタンを使います。</li>
         </ul>
         <div class="keys pc-only" id="pc-keys" aria-label="PC の操作"></div>
@@ -214,6 +238,8 @@
           <label>効果音の音量 <input type="range" id="pref-sfx" min="0" max="100" step="5" /><output></output></label>
           <label>画面の明るさ <input type="range" id="pref-bright" min="60" max="160" step="5" /><output></output></label>
           <div class="pref-row"><span>文字の大きさ</span><span class="env-row" id="pref-text"></span></div>
+          <div class="pref-row"><span>画質</span><span class="env-row" id="pref-gfx"></span></div>
+          <small class="pref-note" id="pref-gfx-note"></small>
         </div>
         </div>
         <div class="set-pane" data-pane="quest" hidden>
@@ -235,7 +261,6 @@
       <button type="button" id="walk-quiz-btn" hidden>クイズ係（問野コトハ）の場所を見る</button>
     </div>
     <div id="filters"></div>
-    <div id="nearby"></div>
     <div id="here"></div>
     <div id="clock"></div>
     <button type="button" id="online" title="オンラインの人の一覧（O キー）"></button>
@@ -254,7 +279,7 @@
     <!-- 2段目の左: ふだんは「チャット」。ワシで飛んでいる間は「上昇」に入れ替える -->
     <button id="t-chat" data-icon="chat" aria-label="チャット"></button>
     <button id="t-jump" data-icon="jump" aria-label="上昇（ワシで飛んでいるとき）" hidden></button>
-    <button id="t-view" data-icon="view" aria-label="視点を切り替える"></button>
+    <button id="t-view" data-icon="view" aria-label="視点を切り替える"><small class="t-lab" aria-hidden="true">視点</small></button>
     <button id="t-auto" aria-label="自動で歩く" data-icon="play"></button>
     <button id="t-home" data-icon="here" aria-label="白樺並木の前（はじめの場所）に戻る"></button>
     <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）" data-icon="call"></button>
@@ -317,6 +342,7 @@
   <!-- PC: 左下に、設定とチャットのボタンを縦に並べる（ほかより少し大きく） -->
   <div id="side-buttons" class="pc-only">
     <button type="button" id="pc-inat" class="inat-cta" title="iNaturalist で、キャンパスの生き物を本当に記録してみよう"><i data-icon="leaf"></i><span><b>iNaturalist</b>で記録してみよう</span><small>見つけた生き物が、次の日のゲームにも出てくる</small></button>
+    <button type="button" id="pc-book" title="野帳（K キー）"><i data-icon="book"></i><span>野帳</span><kbd>K</kbd></button>
     <button type="button" id="pc-chat" title="チャット（Enter キー）"><i data-icon="chat"></i><span>チャット</span><kbd>Enter</kbd></button>
     <button type="button" id="pc-home" title="白樺並木の前（はじめの場所）に戻る（L キー）"><i data-icon="here"></i><span>戻る</span><kbd>L</kbd></button>
     <button type="button" id="pc-settings" title="設定（Esc キー）"><i data-icon="settings"></i><span>設定</span><kbd>Esc</kbd></button>
@@ -333,6 +359,8 @@
     <div class="d-body">
       <h2 id="d-name"></h2>
       <p id="d-sci"></p>
+      <p id="d-caution" class="d-caution" hidden></p>
+      <p id="d-captive" class="d-captive" hidden></p>
       <dl id="d-common-names">
         <div><dt>和名</dt><dd id="d-name-ja" lang="ja" translate="no"></dd></div>
         <div><dt>英名</dt><dd id="d-name-en" lang="en" translate="no"></dd></div>
@@ -356,6 +384,7 @@
     const progress = document.getElementById("startup-progress");
     const message = document.getElementById("startup-message");
     const retry = document.getElementById("startup-retry");
+    const detail = document.getElementById("startup-detail");
     const next = document.getElementById("startup-next");
     const slow = setTimeout(() => {
       if (progress.value >= progress.max) return;
@@ -369,7 +398,7 @@
       checkProgress.disconnect();
     });
     checkProgress.observe(progress, { attributeFilter: ["value"] });
-    function showStartupFailure(text) {
+    function showStartupFailure(text, error) {
       clearTimeout(slow);
       checkProgress.disconnect();
       next.hidden = progress.hidden = true;
@@ -377,6 +406,13 @@
       renderMessage();
       document.addEventListener("languagechange", renderMessage);
       message.hidden = retry.hidden = startup.hidden = false;
+      // 原因を調べられるように、エラーの内容を小さく出す（見せられた人が、そのまま画面を撮って送れる）
+      if (error) {
+        const e = error.cause && !error.message ? error.cause : error;
+        const lines = String(e.stack || "").split("\n").slice(0, 3).map((l) => l.replace(/https?:\/\/[^/]+\/[^/]+\//, "")).join(" / ");
+        detail.textContent = `${e.name || "Error"}: ${e.message || e} ${lines}`.slice(0, 400);
+        detail.hidden = false;
+      }
       if (document.pointerLockElement) document.exitPointerLock();
     }
     retry.onclick = () => location.reload();
@@ -387,16 +423,16 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612080346").catch((error) => {
+    import("./main.js?v=202612101852").catch((error) => {
       console.error(error);
-      showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。");
+      showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="mobile-ui.js?v=202612080346"></script>
+  <script type="module" src="mobile-ui.js?v=202612101852"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="licenses.js?v=202612080346"></script>
+  <script type="module" src="licenses.js?v=202612101852"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->
-  <script type="module" src="changelog.js?v=202612080346"></script>
+  <script type="module" src="changelog.js?v=202612101852"></script>
 </body>
 </html>

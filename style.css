@@ -8,6 +8,7 @@ canvas#scene { display: block; }
 }
 #startup[hidden] { display: none; }
 .startup-content { width: min(100%, 360px); display: grid; justify-items: center; gap: 24px; }
+.startup-lead { margin: 4px 0 0; font-size: 17px; font-weight: 700; }
 #startup-title { margin: 0; font-size: clamp(26px, 7vw, 44px); line-height: 1.32; }
 #startup-language { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
 #language-choice { max-width: 100%; padding: 7px 10px; border-radius: 6px; font: inherit; color: #223b2c; background: #fbfaf5; }
@@ -23,6 +24,7 @@ html:lang(ja) .localized-controls, html:not(:lang(ja)) .japanese-controls { disp
 #startup-progress::-webkit-progress-value { background: #c7dfa2; transition: width .2s ease-out; }
 #startup-progress::-moz-progress-bar { background: #c7dfa2; }
 #startup-message { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+#startup-detail { margin: 0; max-width: 34em; font-size: 11px; line-height: 1.4; opacity: .6; overflow-wrap: anywhere; text-align: left; }
 #startup-next, #startup-retry {
   min-width: 9em; padding: 12px 24px; border: 0; border-radius: 6px;
   background: #c7dfa2; color: #223b2c; font: inherit; font-weight: 700; cursor: pointer;
@@ -247,10 +249,30 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
 #bigmap:not([hidden]) ~ #chatlog { z-index: 14; }
 
 /* ---------- 生き物クエスト ---------- */
-#quest { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(520px, calc(100vw - 24px));
-  max-height: calc(100vh - 40px); overflow-y: auto; background: #fffaf0; border: 3px solid #c98a1c; border-radius: 16px;
-  box-shadow: 0 10px 40px rgba(0,0,0,.35); padding: 14px 16px; }
+#quest { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; background: #fffaf0; border: 3px solid #c98a1c; border-bottom: 0; padding: 0 16px 14px; }
+/* 下からせり上がる窓（sheet.js）。シオリさんと NPC の会話で使う。これから作る窓もこの形にそろえる。
+   スマホ: 画面全体を覆う。PC: 幅を決めて下から出し、まわりを暗くする */
+/* スマホ: 横幅いっぱいで、高さは中身に合わせる（最大で画面の 88%）。窓の上は強く暗くして、3D の画面をほとんど見せない */
+.sheet { position: fixed; z-index: 16; left: 0; right: 0; top: auto; bottom: 0;
+  margin-inline: auto; width: auto; max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 10px)); border-radius: 16px 16px 0 0;
+  box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .75);
+  padding-bottom: calc(14px + env(safe-area-inset-bottom)); zoom: var(--ui-zoom, 1); touch-action: pan-y;
+  transform: translateY(0); opacity: 1;
+  transition: transform .25s cubic-bezier(.34, 1.36, .64, 1), opacity .2s ease-out; }
+@starting-style { .sheet { transform: translateY(20px); opacity: 0; } }
+.sheet.closing { transform: translateY(20px); opacity: 0; transition: transform .15s ease-in, opacity .15s ease-in; }
+.sheet.dragging { transition: none; }
+.sheet[hidden] { display: none; }
+/* PC: 画面の下に付けず、中身の高さだけの浮いた窓にする（ボタンが中身のすぐ下に来る）。まわりは暗くする。
+   #quest は下のほう（「#quest, #journal」の行）で影を上書きしているので、id を付けて強くする */
+body:not(.touch) .sheet, body:not(.touch) #quest.sheet { top: 8vh; bottom: auto; max-height: 84vh; width: min(600px, calc(100vw - 32px));
+  border-radius: 16px; padding-bottom: 16px;
+  box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .6); }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet.closing { transition: none; } }
+.sheet-grip { width: 40px; height: 4px; margin: 8px auto 6px; border-radius: 2px; background: var(--ink-soft); opacity: .45; cursor: grab; }
+#quest .sheet-grip { background: #c98a1c; }
 #quest[hidden] { display: none; }
+#quest.sheet { box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .75); }
 #quest .q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 #quest .q-face { font-size: 34px; width: 52px; height: 52px; display: grid; place-items: center; background: #ffe7b0; border-radius: 50%; }
 #quest .q-head b { display: block; font-size: 17px; color: #6b3d00; }
@@ -263,7 +285,7 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
 #quest .q-target i { display: block; font-size: 12px; color: #666; margin-bottom: 4px; }
 #quest .q-target ul { margin: 0; padding-left: 0; list-style: none; font-size: 12.5px; line-height: 1.6; }
 #quest .q-target small { display: block; margin-top: 4px; font-size: 10px; color: #888; }
-#quest .q-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+#quest .q-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: auto; padding-top: 12px; }
 #quest .q-buttons button { border: 0; border-radius: 999px; padding: 8px 16px; font-size: 14px; cursor: pointer; background: #eee5d3; }
 #quest .q-buttons button.primary { background: #c98a1c; color: #fff; }
 #quest .q-buttons kbd { margin-right: 6px; }
@@ -378,7 +400,7 @@ body.touch.pick-open #picker { display: flex; }
 #t-more-menu button { width: 52px; height: 52px; border: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.95);
   color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
 #t-more-menu button.on { background: #3c7a4d; color: #fff; }
-#t-more-menu small { font-size: 10px; color: #1d2a22; }
+#t-more-menu small { font-size: 12px; line-height: 1.2; white-space: nowrap; color: #1d2a22; }
 /* 下の出典: ふだんは短い1行。押すと全文 */
 body.touch #credits { padding-bottom: calc(4px + env(safe-area-inset-bottom)); cursor: pointer; }
 /* 全画面ボタンと、ホーム画面に追加する案内（スタート画面） */
@@ -615,6 +637,12 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
   padding: 2px 10px; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
 #online-list .ol-mate, #online-list .ol-sent { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--sky); }
 #online-list .ol-sent { color: var(--ink-soft); }
+/* ほかの人のグループの札。札があるときは、うしろの「誘う」を札の横に寄せる */
+#online-list .ol-team { margin-left: auto; padding: 0 6px; border: 1px solid var(--ink-soft); border-radius: 4px; font-size: 11px; color: var(--ink-soft); white-space: nowrap; }
+#online-list .ol-team ~ .ol-invite, #online-list .ol-team ~ .ol-sent { margin-left: 0; }
+/* 開発者だけ: オンラインから外す */
+#online-list .ol-kick { border: 1px solid #d7b9b9; border-radius: 4px; background: transparent; color: #8a2f31;
+  padding: 2px 8px; font-size: 11px; cursor: pointer; touch-action: manipulation; white-space: nowrap; }
 #online-list li.mate { border-left: 3px solid var(--sky); padding-left: 6px; }
 #online-list .ol-leave { margin: 6px 0 2px; border: 1px solid #d7b9b9; border-radius: 4px; background: transparent; color: #8a2f31;
   padding: 3px 10px; font-size: 12px; cursor: pointer; }
@@ -834,6 +862,9 @@ body.touch #questlog #book-btn kbd { display: none; }
 #fieldbook .fb-rank .ic { width: 22px; height: 22px; color: #c48a10; }
 #fieldbook .fb-rank b { font-size: 16px; }
 #fieldbook .fb-rank small { margin-left: auto; color: #8a6a20; }
+/* 狭い幅でも言葉の途中で割れないように、部品ごとに折り返さず、入らないときは丸ごと次の行へ */
+#fieldbook .fb-rank { flex-wrap: wrap; row-gap: 2px; }
+#fieldbook .fb-rank > span, #fieldbook .fb-rank b, #fieldbook .fb-rank small { white-space: nowrap; }
 /* 報告の窓のレベルアップ */
 .q-levelup { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, #fff8e1, #fff); border: 1px solid #e8c45a; }
 .q-levelup ul { margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -1127,7 +1158,7 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 .env-note[hidden] { display: none; }
 
 /* ---------- 早探しゲーム ---------- */
-#race-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto;
+#race-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 17; /* 生き物の窓（16）より上 */ width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto;
   padding: 14px 16px 12px; border-radius: 6px; border-top: 5px solid #1f8fd6; background: rgba(246, 247, 243, .97); color: var(--ink, #1d2a22);
   box-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 14px 36px rgba(10, 25, 15, .3); }
 #race-panel[hidden] { display: none; }
@@ -1359,6 +1390,7 @@ body.touch #hud #questlog #journal-btn { background: var(--pencil); color: var(-
 /* ---------- スタート画面: カードの角丸と影（散歩をはじめるボタンは通常の配置にして重なりを防ぐ） ---------- */
 #start .card { border-radius: 10px; box-shadow: var(--win-shadow); }
 #start .card #play { position: static; box-shadow: var(--shadow); margin-top: 8px; }
+#start .card #play.is-resume { margin: 12px 0 16px; }
 
 /* ---------- 野帳の検索・状態・環境の絞り込み（第1弾 B・D） ---------- */
 #fieldbook .fb-controls { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
@@ -1507,6 +1539,55 @@ body.tour-mode #t-tour { display: none !important; }
   width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
   padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
 #tour-quiz[hidden] { display: none; }
+/* 案内役のシオリさんの窓（shiori.js）。クイズの窓と同じ紙の窓 */
+#shiori { display: flex; flex-direction: column; padding: 0 16px 14px; color: var(--ink); background: var(--paper); }
+#shiori[hidden] { display: none; }
+#shiori .sh-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#shiori .sh-head { flex: none; display: flex; align-items: center; gap: 8px; color: var(--cover); cursor: grab; }
+#shiori .sh-head b { font-size: 16px; }
+#shiori .sh-head small { font-size: 12px; color: var(--ink-soft); }
+#shiori .sh-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
+#shiori .sh-line { font-size: 15px; line-height: 1.6; margin: 6px 0; }
+#shiori .sh-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#shiori .sh-buttons button { padding: 8px 14px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+#shiori .sh-tutorial { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+#shiori .sh-bye { background: var(--pasture); color: #fff; border: 0; font-weight: 700; }
+#shiori .sh-title { font-size: 15px; color: var(--cover); margin: 10px 0 4px; }
+#shiori .sh-line b { color: var(--cover); }
+#shiori .sh-count { margin: 0; font-size: 13px; opacity: .75; }
+#shiori .sh-list { margin: 6px 0; padding-inline-start: 1.3em; font-size: 15px; line-height: 1.6; }
+/* 役割は野帳の目次と同じ「行」で並べる（アイコン・名前・右に一言）。よく使う5つの下に「ほかにも聞く」 */
+#shiori .sh-rows { display: flex; flex-direction: column; margin: 6px 0 2px; border-top: 1px solid var(--rule); }
+#shiori .sh-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 8px; border: 0; border-bottom: 1px solid var(--rule);
+  border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer;
+  transition: background-color .15s; }
+#shiori .sh-row:hover { background: rgba(35, 57, 42, .07); }
+#shiori .sh-row:focus-visible { outline: 2px solid var(--pasture); outline-offset: -2px; }
+#shiori .sh-row .ic { flex: none; width: 18px; height: 18px; color: var(--pasture); }
+#shiori .sh-row-name { flex: none; white-space: nowrap; }
+#shiori .sh-row-note { flex: 1 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  font-size: 13px; font-weight: 400; color: var(--ink-soft); }
+#shiori .sh-row-note.strong { flex: none; padding: 1px 7px; border-radius: 4px; background: var(--pasture); color: #fff; font-weight: 700; }
+#shiori .sh-more-btn { color: var(--cover); }
+#shiori .sh-more-btn::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: auto; margin-right: 6px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-3px) rotate(45deg); }
+#shiori .sh-more-btn[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
+#shiori .sh-more { display: flex; flex-direction: column; }
+#shiori .sh-more[hidden] { display: none; }
+#shiori .sh-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#shiori .sh-links button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 0; border-radius: 6px;
+  background: var(--pasture); color: #fff; font-size: 13px; cursor: pointer; }
+#shiori .sh-links .ic { width: 13px; height: 13px; }
+#shiori .sh-help { margin: 6px 0; font-size: 13px; line-height: 1.55; }
+#shiori .sh-help dt { font-weight: 700; color: var(--cover); margin-top: 8px; }
+#shiori .sh-help dd { margin: 2px 0 0; }
+#shiori .sh-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#shiori .sh-choices button { padding: 10px 12px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
+  font-size: 14px; text-align: left; cursor: pointer; }
+#shiori .sh-choices button:hover { background: var(--pasture-pale); }
+#shiori .sh-back { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+body.touch #shiori .sh-close { min-width: 44px; min-height: 44px; }
+body.touch #shiori .sh-buttons button, body.touch #shiori .sh-chips button, body.touch #shiori .sh-more button, body.touch #shiori .sh-more-btn, body.touch #shiori .sh-links button, body.touch #shiori .sh-choices button { min-height: 44px; }
 #tour-quiz .tq-head { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--cover); }
 #tour-quiz .tq-head .ic { width: 18px; height: 18px; }
 #tour-quiz .tq-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
@@ -1736,9 +1817,6 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 #fieldbook .fb-group-people .ic { flex: none; width: 12px; height: 12px; }
 #fieldbook .fb-group-self { background: var(--pasture-pale); color: var(--cover); }
 #fieldbook .fb-group-peer { background: var(--cover); color: #fff; }
-@media (max-width: 520px) {
-  #fieldbook .fb-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 
 /* 全体図の看板・掲示板の凡例 */
 #bigmap .bm-legend i.sign { border-radius: 2px; background: var(--cover); }
@@ -1809,6 +1887,7 @@ body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 .fb-cover { position: relative; --cover-gold: #e8cd84; }
 .fb-cover-paper { --cover-gold: #74521c; }
 .fb-cover h3 { padding-inline-end: 28px; font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; font-size: clamp(19px, 5vw, 24px); letter-spacing: .07em; }
+.fb-cover-rank { margin: 0 0 6px; font-size: 13px; letter-spacing: .05em; opacity: .85; }
 .fb-cover :is(h3, figcaption, .fb-cover-editor summary, .fb-open-cover, .fb-cover-species) { color: var(--cover-gold); }
 #fieldbook .fb-cover .fb-close { position: absolute; right: 8px; top: 8px; color: var(--cover-gold); min-width: 36px; min-height: 36px; }
 .fb-cover figcaption { display: grid; gap: 4px; line-height: 1.35; }
@@ -2387,3 +2466,404 @@ body:not(.touch):has(#tutorial:not([hidden]):not(.folded)) #toast {
   border-color: rgba(255, 255, 255, .28);
 }
 #startup .ver-pill:hover { background: rgba(255, 255, 255, .22); }
+
+/* 左上の札を小さく（v0.14.0）: 「≡」・季節・月・時刻・天気を、高さ 32px の1枚の札にまとめる。
+   くわしい情報（場所・分類・クエスト）は「≡」で開く。時刻は札にあるので、開いた中の時計は出さない */
+body.touch #hud-bar { gap: 0; align-self: flex-start; pointer-events: auto; background: var(--float); border-radius: 6px; box-shadow: var(--shadow); overflow: hidden; }
+body.touch #hud #hud-toggle { min-height: 32px; min-width: 36px; padding: 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 16px; font-weight: 700; color: #fff; }
+body.touch #hud #hud-toggle .ic { width: 17px; height: 17px; }
+body.touch #hud-season { min-height: 32px; min-width: 0; padding: 0 9px; border: 0; border-radius: 0; box-shadow: none; font-size: 13px; }
+#hud-now { display: none; }
+body.touch #hud-now { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: #fff; white-space: nowrap; }
+body.touch #hud-now > span { display: inline-flex; align-items: center; gap: 2px; }
+body.touch #hud-now .ic { width: 14px; height: 14px; }
+body.touch #hud #clock { display: none; }
+
+/* 目印の上の名札: 近づくと浮かび上がる（濃さは main.js の updateNameTags が距離で決める） */
+#name-tags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.name-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 3px 8px;
+  border-radius: 6px; background: var(--float, rgba(35, 57, 42, .8)); color: #fff; font-size: 12px; white-space: nowrap;
+  box-shadow: var(--shadow); opacity: 0; will-change: transform, opacity; }
+.name-tag i { width: 8px; height: 8px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
+body:not(.touch) .name-tag { font-size: 14px; padding: 4px 10px; }
+
+/* 相棒のボタン（v0.14.0）: 「…」メニューから出して、左下のスティックのすぐ上に置く。動物の一覧はその右に横に並ぶ */
+body.touch > #pick-toggle { background: rgba(246, 247, 243, .92); box-shadow: var(--shadow); gap: 1px; }
+body.touch > #pick-toggle .ic { width: 24px; height: 24px; margin: 0; }
+body.touch > #pick-toggle small { font-size: 9px; line-height: 1; }
+body.touch.pick-open > #pick-toggle { background: var(--pasture); }
+body.touch.pick-open > #pick-toggle small { color: #fff; }
+body.walk-auto-active > #pick-toggle { display: none; }
+
+/* 見つけた瞬間の演出（v0.15.0、IDEAS 115・122・138・139・116・140）。discover.js と main.js の updateNameTags が使う */
+/* 記念カード: 紙の色のカードがめくれて表になり、日付・場所・時間帯のスタンプを見せてから、野帳のボタンへ飛ぶ */
+.dc-card { position: fixed; left: 50%; top: 42%; z-index: 30; width: min(240px, 64vw); pointer-events: none;
+  transform: translate(-50%, -50%); perspective: 800px; }
+.dc-inner { background: var(--paper, #f6f7f3); color: var(--ink, #1c1d1b); border-radius: 10px; box-shadow: var(--win-shadow, 0 10px 30px rgba(0,0,0,.3));
+  padding: 10px 10px 12px; text-align: center; transform: rotateY(90deg) scale(.9); transform-origin: center;
+  transition: transform .45s cubic-bezier(.2, .9, .3, 1.2); backface-visibility: hidden; }
+.dc-card.open .dc-inner { transform: rotateY(0) scale(1); }
+.dc-inner img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.dc-nophoto { display: grid; place-items: center; aspect-ratio: 1; background: #e4e8df; border-radius: 6px; }
+.dc-label { margin: 8px 0 2px; font-size: 11px; color: var(--pasture, #3d6b35); display: flex; gap: 4px; justify-content: center; align-items: center; }
+.dc-label .ic { width: 14px; height: 14px; }
+.dc-name { display: block; font-size: 18px; }
+.dc-stamp { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 11px; color: var(--pasture, #3d6b35);
+  border: 1.5px solid var(--pasture, #3d6b35); border-radius: 6px; transform: rotate(-4deg); opacity: 0; }
+.dc-card.open .dc-stamp { animation: dc-stamp .35s .55s ease-out forwards; }
+@keyframes dc-stamp { from { opacity: 0; transform: rotate(-4deg) scale(1.8); } to { opacity: .9; transform: rotate(-4deg) scale(1); } }
+.dc-card.fly { transition: transform .6s cubic-bezier(.5, 0, .8, .4), opacity .6s ease-in;
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.12); opacity: .2; }
+.dc-card.fade { transition: opacity .3s; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .dc-inner { transform: none; transition: none; } .dc-stamp { opacity: .9; animation: none !important; } }
+/* 野帳のボタンがはずむ */
+.dc-bounce { animation: dc-bounce .45s ease-out; }
+@keyframes dc-bounce { 0% { transform: scale(1); } 35% { transform: scale(1.22); } 65% { transform: scale(.94); } 100% { transform: scale(1); } }
+/* 野帳のボタンの数字（スマホ）。増えたときはめくれるように入れ替わる */
+#t-book { position: relative; }
+#t-book .t-count { position: absolute; top: -4px; left: -4px; min-width: 18px; padding: 1px 5px; border-radius: 9px; box-sizing: border-box;
+  background: var(--cover, #23392a); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+#t-book .t-count[hidden] { display: none; }
+#t-book .t-count.flip { animation: t-count-flip .4s ease-out; }
+@keyframes t-count-flip { 0% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+/* 名札: まだ野帳にない種は星の印を付け、名前を一文字ずつ出す */
+.name-tag .nt-new { display: inline-flex; color: #fff; margin-right: -1px; }
+.name-tag .nt-new .ic { width: 12px; height: 12px; }
+.name-tag.fresh .nt-text span { opacity: 0; animation: nt-letter .25s ease-out forwards; }
+@keyframes nt-letter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .name-tag.fresh .nt-text span { animation: none; opacity: 1; } }
+/* 野帳の種のページ: 見つけたときの場所と時間帯のスタンプ */
+.fb-stamp { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; font-size: 11px; color: var(--pasture, #3d6b35);
+  border: 1px solid var(--pasture, #3d6b35); border-radius: 6px; vertical-align: middle; }
+.fb-stamp .ic { width: 12px; height: 12px; }
+
+/* ---------- v0.16.0: 見に行くリスト（98・127・129）・本物を見つけたら（105） ---------- */
+.name-tag { pointer-events: auto; cursor: pointer; }
+.name-tag.added { animation: nt-added .5s ease-out; }
+@keyframes nt-added { 40% { box-shadow: 0 0 0 4px rgba(255, 255, 255, .85), var(--shadow); } }
+@media (prefers-reduced-motion: reduce) { .name-tag.added { animation: none; } }
+.fb-sec-go { --c: #5b7f3a; }
+#fieldbook:has(.fb-sec-go.on) .fb-sections { --sec-color: #5b7f3a; }
+.fb-page-go h4 { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; }
+.go-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.go-item { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 10px; padding: 6px; border: 1px solid #d5ddd3; border-radius: 6px; background: #fff; }
+.go-item img, .go-item .fb-nophoto { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; }
+.go-item b { display: block; font-size: 15px; }
+.go-item small { display: block; font-size: 12px; color: #55635a; line-height: 1.5; }
+.go-item .go-tip { color: #2f5a2c; }
+.go-item button { min-height: 40px; padding: 6px 10px; border: 1px solid #9fb2a5; border-radius: 4px; background: #f6f8f4; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.go-in { font-size: 12px; color: #2f5a2c; display: inline-flex; align-items: center; gap: 3px; }
+.fb-guide { margin: 12px 0; padding: 10px 12px; border: 2px solid #5b7f3a; border-radius: 8px; background: #f4f8ef; font-size: 14px; }
+.fb-guide ol { margin: 6px 0 0; padding-left: 1.4em; line-height: 1.6; }
+.fb-guide li b { display: block; }
+.fb-go.on { background: #eef5e6; }
+.fb-page-go .fb-links button { display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border: 1px solid #9fb2a5; border-radius: 4px; background: #fff; font-size: 13px; cursor: pointer; }
+/* タブが8つになったので、文字を1行に収める */
+.fb-sections .fb-sec { white-space: nowrap; gap: 3px; padding-left: 3px; padding-right: 3px; }
+@media (min-width: 521px) { .fb-sections .fb-sec { font-size: 13px; } }
+
+/* PC の野帳のボタン（v0.16.1）: スマホと同じ濃い緑で、左下の列の一番上に大きく置く。数字の札も付ける */
+#side-buttons #pc-book { position: relative; background: rgba(35, 57, 42, .95); color: #fff; border: 2px solid rgba(255, 255, 255, .48); }
+#side-buttons #pc-book:hover { background: rgba(35, 57, 42, 1); }
+#side-buttons #pc-book kbd { color: var(--cover, #23392a); }
+#pc-book .t-count { position: absolute; top: -6px; left: -6px; min-width: 20px; padding: 1px 6px; border-radius: 10px; box-sizing: border-box;
+  background: var(--cover, #23392a); color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+#pc-book .t-count[hidden] { display: none; }
+#pc-book .t-count.flip { animation: t-count-flip .4s ease-out; }
+body:not(.touch) #questlog #book-btn { display: none; }
+/* 記念カードが出ているあいだ、画面全体を押せなくする透明な覆い（演出は飛ばせない） */
+.dc-shield { position: fixed; inset: 0; z-index: 29; background: transparent; touch-action: none; }
+.dc-shield[hidden] { display: none; }
+.fb-project { margin: 12px 0; padding: 10px 12px; border: 1px solid #9fb2a5; border-radius: 8px; background: #fff; font-size: 14px; }
+.fb-project p { margin: 4px 0; }
+.fb-project .fp-num { font-size: 20px; font-weight: 700; color: #2f5a2c; }
+
+/* ---------- v0.18.0: 豆知識（153・159・160・164・165） ---------- */
+.dc-card .dc-trivia { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: #23392a; text-align: left; }
+.dc-card .dc-draft { display: block; margin-top: 4px; font-size: 10px; color: #6b766e; text-align: left; }
+.tv-block { margin: 12px 0; padding: 10px 12px; border-left: 4px solid #5b7f3a; background: #f4f8ef; border-radius: 0 6px 6px 0; font-size: 14px; }
+.tv-block .tv-title { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.tv-block p { margin: 4px 0; line-height: 1.6; }
+.tv-block .tv-text { font-weight: 700; }
+.tv-block .tv-sub { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: #33463a; }
+.tv-block .tv-sub .ic { flex: none; width: 16px; height: 16px; margin-top: 3px; }
+.tv-draft { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 11px; color: #6b766e; }
+.tv-list { display: grid; gap: 6px; margin: 6px 0; }
+.tv-item { border: 1px solid #d5ddd3; border-radius: 6px; background: #fff; }
+.tv-item summary { padding: 8px 10px; cursor: pointer; font-weight: 700; min-height: 24px; }
+.tv-item .tv-block { margin: 0 8px 8px; }
+.tq-trivia { margin: 10px 0; padding: 14px 16px; border-left: 4px solid #5b7f3a; background: #f4f8ef; font-size: 16px; font-weight: 700; line-height: 1.6; }
+.tq-trivia small { display: block; margin-top: 6px; font-size: 11px; font-weight: 400; color: #6b766e; }
+
+/* ---------- v0.19.0: 見た目の動き（142・144・145・146・149・151・152） ---------- */
+/* 144 ボタンを押すと少し沈んで戻る */
+body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { transition: transform .08s ease-out; }
+body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transform: scale(.9); }
+#side-buttons button:active { transform: translateY(2px) scale(.95); }
+/* 145 野帳は左から本を開くように、設定（一時停止の画面）は下からせり上がる */
+/* 野帳が開く動きは quests.js の openBook（本の左端を背にして表紙がめくれて開く） */
+.fb-open-shade { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 5;
+  background: linear-gradient(to right, rgba(20, 35, 25, .55), rgba(20, 35, 25, .15) 45%, transparent 75%); }
+#start:not(.hidden) .card { animation: start-rise .3s cubic-bezier(.25, .8, .3, 1); }
+@keyframes start-rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* 149 バッジが回ってはまり、光が一度走る */
+.badge.pop .bd-emblem { position: relative; overflow: hidden; animation: bd-spin .9s cubic-bezier(.2, 1.4, .4, 1) both, bd-glow 1.6s ease-out .3s 2; }
+@keyframes bd-spin { 0% { transform: scale(.3) rotateY(0); opacity: 0; } 60% { transform: scale(1.15) rotateY(360deg); opacity: 1; } 100% { transform: scale(1) rotateY(360deg); } }
+.badge.pop .bd-emblem::after { content: ""; position: absolute; inset: -20%; background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, .85) 50%, transparent 60%);
+  transform: translateX(-120%); animation: bd-shine .7s ease-out .85s 1 forwards; pointer-events: none; }
+@keyframes bd-shine { to { transform: translateX(120%); } }
+/* 142 写真を撮った瞬間 */
+.ph-flash { position: fixed; inset: 0; z-index: 60; background: #fff; pointer-events: none; animation: ph-flash .45s ease-out forwards; }
+@keyframes ph-flash { from { opacity: .9; } to { opacity: 0; } }
+.ph-img.ph-snap { animation: ph-snap .5s cubic-bezier(.2, 1.2, .4, 1) both; }
+@keyframes ph-snap { from { transform: scale(1.12) rotate(-7deg); opacity: .4; } to { transform: rotate(-1.5deg); opacity: 1; } }
+/* 151 季節が変わる瞬間 */
+.season-sweep { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.season-sweep::before { content: ""; position: absolute; left: 0; right: 0; height: 60%; top: 100%;
+  background: linear-gradient(to top, transparent, var(--sw) 45%, var(--sw) 55%, transparent); animation: season-sweep 1.6s ease-in-out forwards; }
+@keyframes season-sweep { to { transform: translateY(-260%); } }
+/* 152 表紙に並ぶ見つけた生き物の印 */
+.fb-cover-marks { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; margin: 6px 12px 0; max-width: 320px; margin-inline: auto; }
+.fb-cover-marks .cm { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(255, 255, 255, .88); }
+.fb-cover-marks .cm .ic { width: 11px; height: 11px; }
+.fb-cover-marks .cm-Plantae { color: #3f9b4a; } .fb-cover-marks .cm-Aves { color: #2f7fd1; } .fb-cover-marks .cm-Insecta { color: #e2a21b; }
+.fb-cover-marks .cm-Fungi { color: #a0612e; } .fb-cover-marks .cm-Mammalia { color: #d9534f; } .fb-cover-marks .cm-other { color: #888888; }
+.fb-cover-marks small { font-size: 11px; opacity: .85; }
+@media (prefers-reduced-motion: reduce) {
+  #start:not(.hidden) .card, .badge.pop .bd-emblem, .badge.pop .bd-emblem::after, .ph-img.ph-snap { animation: none; }
+}
+
+/* 171: 前回の続き / 168: 遊び方の地図 */
+.resume-line { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--pasture); background: rgba(0, 0, 0, 0.03); font-size: 14px; color: var(--ink); }
+.play-map { margin: 8px 0 0; padding-left: 1.6em; font-size: 14px; line-height: 1.6; }
+.play-map li { margin: 0 0 6px; }
+.play-map li b { color: var(--pasture); }
+.play-map-note { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+/* 183: 注意 / 182: 植えた・飼っている記録 / 181: 撮り方 */
+.d-caution { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--ink); background: rgba(0, 0, 0, 0.04); font-size: 14px; line-height: 1.5; }
+.d-caution small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 12px; }
+.d-captive { margin: 6px 0; font-size: 13px; color: var(--ink-soft); }
+.fb-tips { margin-top: 8px; }
+.fb-tips summary { cursor: pointer; font-weight: 600; }
+.fb-tips ul { margin: 6px 0 0; padding-left: 1.2em; }
+.fb-tips li b { margin-right: 6px; }
+
+/* 173: 見つけやすさ */
+.q-find { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--ink-soft); border-radius: 999px; font-size: 12px; line-height: 1.6; color: var(--ink-soft); vertical-align: middle; }
+.q-find-easy { border-color: var(--pasture); color: var(--pasture); }
+.q-find-rare { border-style: dashed; }
+.fb-card .q-find { align-self: flex-start; justify-self: start; width: auto; margin: 4px 0 0; }
+
+/* 189・190・195: 掲示板の学びのタブ */
+/* 野帳のタブと同じ形: 色の付いたタブと、選んだタブの色の帯。色はゲームで使っている色だけ */
+#exhibit .ex-boardtabs { display: flex; gap: 3px; flex: none; padding: 8px 10px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  border-bottom: 3px solid var(--bt-color, #3c7a4d); }
+#exhibit .ex-boardtabs::-webkit-scrollbar { display: none; }
+#exhibit .ex-boardtabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 9px 12px 7px; border: 0; border-radius: 8px 8px 0 0; background: var(--c); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
+  white-space: nowrap; cursor: pointer; opacity: .55; transform: translateY(3px); transition: opacity .15s, transform .15s; }
+#exhibit .ex-boardtabs button:hover { opacity: .8; }
+#exhibit .ex-boardtabs button.on { opacity: 1; transform: none; box-shadow: 0 -2px 6px rgba(0, 0, 0, .12); }
+#exhibit .ex-boardtabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#exhibit .ex-boardtabs .ic { width: 16px; height: 16px; }
+#exhibit .ex-bt-exhibit { --c: #3c7a4d; } #exhibit .ex-bt-pairs { --c: #7a4fa3; } #exhibit .ex-bt-aliens { --c: #c7632a; } #exhibit .ex-bt-experts { --c: #23392a; }
+#exhibit:has(.ex-bt-exhibit.on) .ex-boardtabs { --bt-color: #3c7a4d; }
+#exhibit:has(.ex-bt-pairs.on) .ex-boardtabs { --bt-color: #7a4fa3; }
+#exhibit:has(.ex-bt-aliens.on) .ex-boardtabs { --bt-color: #c7632a; }
+#exhibit:has(.ex-bt-experts.on) .ex-boardtabs { --bt-color: #23392a; }
+@media (prefers-reduced-motion: reduce) { #exhibit .ex-boardtabs button { transition: none; } }
+#exhibit .lb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 20px; }
+.lb-lead { margin: 0 0 12px; font-size: 14px; line-height: 1.6; }
+.lb-card { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
+.lb-card p { margin: 6px 0 0; }
+.lb-pics { display: flex; gap: 8px; overflow-x: auto; }
+.lb-row { display: flex; gap: 12px; align-items: flex-start; }
+.lb-row p { margin: 0; }
+.lb-pic { margin: 0; flex: none; width: 120px; }
+.lb-pic img, .lb-nophoto { display: flex; align-items: center; justify-content: center; width: 120px; height: 90px; object-fit: cover; border-radius: 6px; background: #eef0ea; }
+.lb-pic figcaption { margin-top: 2px; font-size: 13px; font-weight: 700; }
+.lb-draft, .lb-src { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-soft); }
+.lb-empty { color: var(--ink-soft); }
+@media (max-width: 480px) { .lb-row { flex-direction: column; } }
+
+/* 188: 名前を考えるのを手伝う */
+.fb-identify, .fb-low { margin: 12px 0; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
+.fb-identify p, .fb-low p { margin: 6px 0; }
+.fb-identify a { color: var(--pasture); font-weight: 600; }
+
+/* 222: 看板の注意 */
+.sp-caution { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--ink); background: rgba(0, 0, 0, 0.04); font-size: 14px; line-height: 1.5; }
+
+/* 生き物掲示板の写真：クレジットと、大きく見る窓 */
+.lb-zoom { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; }
+.lb-zoom:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.lb-credit { display: block; font-size: 11px; line-height: 1.3; opacity: .75; overflow-wrap: anywhere; }
+.lb-viewer { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0,0,0,.72); }
+.lb-v-inner { width: min(100%, 560px); max-height: 100%; overflow-y: auto; padding: 10px; border-radius: 8px; background: #fbfaf5; color: #2b2b2b; }
+.lb-v-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lb-v-head b { flex: 1; }
+.lb-v-close { min-width: 40px; min-height: 40px; font-size: 20px; border: 0; background: none; cursor: pointer; }
+.lb-v-img { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: #eef0ea; border-radius: 6px; }
+.lb-v-credit { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+.lb-v-buttons { display: flex; gap: 6px; }
+.lb-v-buttons button { min-height: 44px; padding: 0 10px; border-radius: 6px; border: 1px solid #c9c6b8; background: #fff; cursor: pointer; }
+.lb-v-buttons .lb-v-pick { flex: 1; font-weight: 700; }
+.lb-v-buttons button:disabled { opacity: .55; cursor: default; }
+.lb-v-link { display: inline-block; margin-top: 8px; font-size: 13px; }
+
+/* 232: 用語のミニ辞書 */
+.term { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.term:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.term-pop { position: fixed; z-index: 100; max-width: min(300px, calc(100vw - 16px)); padding: 8px 10px; border-radius: 6px; background: #fbfaf5; color: #2b2b2b; border: 1px solid #c9c6b8; box-shadow: 0 2px 8px rgba(0,0,0,.25); font-size: 14px; line-height: 1.5; }
+.fb-terms { margin: 10px 0; }
+.fb-terms summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.fb-terms dt { font-weight: 700; margin-top: 6px; }
+.fb-terms dd { margin: 0 0 0 1em; font-size: 14px; }
+.fb-steps { margin: 6px 0 10px; padding-left: 1.4em; }
+.fb-steps li { margin: 6px 0; }
+.fb-steps li b { display: block; }
+.fb-ask ul { margin: 4px 0; padding-left: 1.2em; }
+.fb-ask small { display: block; opacity: .75; }
+.fb-low ul { margin: 4px 0; padding-left: 1.2em; }
+/* 248: クイズの見分けのこつ */
+.tq-tip { margin: 8px 0; padding: 6px 10px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
+.tq-tip summary { cursor: pointer; min-height: 32px; font-weight: 700; }
+.tq-tip p { margin: 6px 0 2px; }
+.tq-tip small { display: block; opacity: .75; }
+/* 212: あたたかい・つめたいの目盛り（音を消していても分かる） */
+.q-warm { position: fixed; z-index: 6; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: 13px; pointer-events: none; }
+.q-warm[hidden] { display: none; }
+.q-warm i { display: flex; gap: 3px; }
+.q-warm b, .q-warm em { width: 8px; height: 12px; border-radius: 2px; }
+.q-warm b { background: #fff; }
+.q-warm em { background: rgba(255,255,255,.3); }
+/* 202: 野帳のカレンダー */
+.fb-cal { margin: 12px 0; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cal-head button { min-height: 36px; padding: 0 10px; border: 1px solid #c9c6b8; border-radius: 6px; background: #fff; cursor: pointer; }
+.cal-head button:disabled { opacity: .4; cursor: default; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.cal-grid i { font-style: normal; font-size: 12px; opacity: .7; }
+.cal-day { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 40px; border-radius: 6px; font-size: 13px; }
+.cal-day.played { background: #eef0ea; box-shadow: inset 0 -3px 0 var(--pasture); font-weight: 700; }
+.cal-day.today { outline: 2px solid var(--pasture); outline-offset: -2px; }
+.cal-day small { font-size: 10px; font-weight: 700; color: var(--pasture); }
+.cal-sum { margin: 8px 0 2px; font-size: 14px; }
+.cal-help { opacity: .75; }
+.q-event { margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--pasture); background: #eef0ea; font-size: 14px; }
+/* 204: 開発者用の点検の結果 */
+.dev-report { position: fixed; z-index: 120; inset: auto 12px 12px 12px; max-height: 60vh; overflow-y: auto; padding: 10px 12px; border-radius: 8px; background: #fbfaf5; color: #2b2b2b; border: 1px solid #c9c6b8; font-size: 13px; }
+.dev-report-close { float: right; min-width: 36px; min-height: 36px; border: 0; background: none; font-size: 18px; cursor: pointer; }
+.dev-report small { display: block; opacity: .75; }
+
+/* ---------- タッチ操作のときの押しやすさ（指で押せる高さ：閉じる・主なボタンは 44px、並んだタブや選択肢は 40px） ---------- */
+body.touch #fieldbook .fb-close, body.touch #exhibit .ex-close, body.touch #tour-quiz .tq-close { min-width: 44px; min-height: 44px; }
+body.touch #fieldbook .fb-tabs button, body.touch #fieldbook .fb-sections .fb-sec, body.touch #exhibit [data-board], body.touch #tour-quiz .tq-opt-row button { min-height: 40px; }
+body.touch #fieldbook .fb-actions button, body.touch #fieldbook .fb-summary-row button, body.touch #tour-quiz .tq-start-row button, body.touch #tour-quiz .tq-buttons button, body.touch #tour-quiz .tq-done-btns button, body.touch #tour-quiz .tq-choice, body.touch #tour-quiz .tq-links button, body.touch #tour-quiz .tq-ext { min-height: 44px; }
+body.touch #exhibit .ex-own button, body.touch #exhibit .ex-confirm button { min-height: 36px; padding: 6px 10px; }
+body.touch #exhibit .ex-report { min-height: 36px; padding: 8px 4px; font-size: 12px; }
+body.touch #tour-quiz .tq-ext { display: inline-flex; align-items: center; }
+/* 右下の、形の似たボタン（クエストの本・視点のカメラ）に短い名前を付けて、野帳や写真と見分けられるようにする */
+body.touch #t-buttons button:has(> .t-lab) { gap: 1px; }
+body.touch #t-buttons button:has(> .t-lab) .ic { margin: 0; width: 20px; height: 20px; }
+body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: 0; }
+/* バッジのマスター: ダイヤの色のまま、紋章に枠を1本足して見分ける（新しい色は使わない） */
+.badge.t-master .bd-emblem { outline: 2px solid currentColor; outline-offset: 2px; }
+/* 開発者用: バッジの段階の表 */
+.dev-report .dev-badges { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.dev-report .dev-badges th, .dev-report .dev-badges td { border-top: 1px solid rgba(35, 57, 42, .15); padding: 4px 6px; text-align: left; vertical-align: top; }
+.dev-report .dev-badges th small { display: block; font-weight: 400; }
+
+/* スタンプ帳（野帳の「スタンプ」のページ）。押したものは朱肉のように濃く、まだのものは点線の丸 */
+.st-page { padding: 4px 2px; }
+.st-lead { margin: 6px 0 10px; font-size: 14px; line-height: 1.6; color: var(--ink); }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.st-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; text-align: center; background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
+.st-cell b { font-size: 13px; line-height: 1.35; color: var(--ink-soft); overflow-wrap: anywhere; }
+.st-cell small { font-size: 12px; color: var(--ink-soft); }
+.st-mark { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px dashed var(--rule); color: var(--rule); }
+.st-mark svg { width: 26px; height: 26px; }
+.st-cell.on b { color: var(--ink); }
+.st-cell.on .st-mark { border: 3px double var(--hay-ink); color: var(--hay-ink); background: var(--hay-pale); transform: rotate(-8deg); }
+.fb-sections .fb-sec-stamp { --c: var(--hay-ink); }
+#fieldbook:has(.fb-sec-stamp.on) .fb-sections { --sec-color: var(--hay-ink); }
+
+/* ---------- 野帳の目次（2026-12-10）----------
+   スマホ: 見出しの三本線で、左から縦の目次を出す。PC（幅 600px 以上・タッチでない）: ページの左に目次をいつも出し、
+   選んだ行は手帳の耳のように、ページの端の線（そのページの色）につながる。動きは押したときだけ */
+#fieldbook .fb-head .fb-menu { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -4px -4px -8px;
+  border: 0; border-radius: 6px; background: none; color: var(--cover); cursor: pointer; }
+#fieldbook .fb-head .fb-menu .ic { width: 22px; height: 22px; }
+#fieldbook .fb-head .fb-menu:hover, #fieldbook .fb-head .fb-menu[aria-expanded="true"] { background: rgba(35, 57, 42, .08); }
+#fieldbook .fb-head .fb-title-book { display: none; }
+#fieldbook .fb-head .fb-title-sec { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: nowrap; }
+#fieldbook .fb-head .fb-title-sec .ic { color: var(--c, var(--cover)); }
+#fieldbook .fb-head .fb-title-sec.fb-sec-stamp { --c: var(--hay-ink); }
+/* 見出しの「見つけた生き物 46種類」は1行に収め、入りきらないときは「…」で切る */
+#fieldbook .fb-head > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fieldbook .fb-head .fb-count-long { display: none; }
+@media (min-width: 600px) {
+  body:not(.touch) #fieldbook .fb-head .fb-count-long { display: inline; }
+  body:not(.touch) #fieldbook .fb-head .fb-count-short { display: none; }
+}
+#fieldbook .fb-head .fb-title-sec.fb-sec-cover { --c: #36503c; }
+#fieldbook nav.fb-sections { display: none; }
+#fieldbook.toc-open { overflow: hidden; }
+#fieldbook.toc-open .fb-head { z-index: 5; }
+#fieldbook.toc-open nav.fb-sections { display: flex; flex-direction: column; gap: 2px; position: absolute; left: 0; bottom: 0; z-index: 4;
+  width: min(80%, 300px); margin: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--paper); border: 0; border-right: 1px solid var(--rule); box-shadow: 0 0 0 200vmax rgba(10, 25, 15, .35);
+  transform: translateX(0); opacity: 1; transition: transform .2s ease-out, opacity .2s ease-out; }
+@starting-style { #fieldbook.toc-open nav.fb-sections { transform: translateX(-16px); opacity: 0; } }
+#fieldbook.toc-closing nav.fb-sections { transform: translateX(-16px); opacity: 0; transition: transform .15s ease-in, opacity .15s ease-in; }
+/* 目次の1行: アイコン（ページの色）・名前・数 */
+#fieldbook nav.fb-sections .fb-sec { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 44px; min-width: 0;
+  padding: 8px 10px; border: 0; border-radius: 6px !important; background: transparent; color: var(--ink); opacity: 1; transform: none; box-shadow: none;
+  font-size: 14px; font-weight: 700; line-height: 1.3; text-align: left; white-space: nowrap; cursor: pointer;
+  transition: background-color .15s, transform .18s ease-out; }
+#fieldbook nav.fb-sections .fb-sec .ic { display: inline-block; flex: none; width: 18px; height: 18px; color: var(--c); }
+#fieldbook nav.fb-sections .fb-sec .fb-sec-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#fieldbook nav.fb-sections .fb-sec small { flex: none; margin-left: auto; padding: 1px 7px; border-radius: 4px; background: rgba(35, 57, 42, .08);
+  color: var(--ink-soft); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#fieldbook nav.fb-sections .fb-sec:hover { background: rgba(35, 57, 42, .07); opacity: 1; }
+#fieldbook nav.fb-sections .fb-sec.on { background: var(--c); color: #fff; }
+#fieldbook nav.fb-sections .fb-sec.on .ic { color: #fff; }
+#fieldbook nav.fb-sections .fb-sec.on small { background: rgba(255, 255, 255, .25); color: #fff; }
+#fieldbook nav.fb-sections .fb-sec:focus-visible { outline: 2px solid var(--pasture); outline-offset: 1px; }
+@media (min-width: 600px) {
+  body:not(.touch) #fieldbook:not([hidden]):has(> nav.fb-sections) { display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto 1fr;
+    align-items: start; width: min(900px, calc(100vw - 24px)); }
+  body:not(.touch) #fieldbook:has(> nav.fb-sections) .fb-head { grid-column: 1 / -1; }
+  body:not(.touch) #fieldbook .fb-head .fb-menu, body:not(.touch) #fieldbook .fb-head .fb-title-sec { display: none; }
+  body:not(.touch) #fieldbook .fb-head .fb-title-book { display: inline; }
+  body:not(.touch) #fieldbook nav.fb-sections { display: flex; flex-direction: column; gap: 2px; grid-column: 1; grid-row: 2; align-self: start;
+    position: sticky; top: 52px; margin: 8px 0 0; padding: 0; border: 0; box-shadow: none; }
+  /* ページの左の端の線（そのページの色）。選んだ耳がこの線につながる。色は quests.js が --page-color に入れる */
+  body:not(.touch) #fieldbook:has(> nav.fb-sections) > .fb-page { grid-column: 2; grid-row: 2; min-width: 0; align-self: stretch;
+    border-left: 3px solid var(--page-color, var(--cover)); }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec { border-radius: 6px 0 0 6px !important; margin-right: 6px; }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on { margin-right: 0; }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on { animation: fb-ear .18s ease-out; }
+}
+@keyframes fb-ear { from { transform: translateX(-6px); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  #fieldbook.toc-open nav.fb-sections, #fieldbook.toc-closing nav.fb-sections { transition: none; }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on { animation: none; }
+}
+
+/* ---------- スマホの重なりの整理（v0.38.0） ---------- */
+/* 縦画面の左上の列のうち、いちばん上の札より下（クエスト・オンラインなど）は、右の帯（ワープ・早探し・ドローン。上から178px、幅185px）とぶつからない幅にする */
+@media (orientation: portrait) {
+  body.touch #hud > :not(#hud-bar) { max-width: min(46vw, 210px); box-sizing: border-box; }
+  body.touch #questlog { overflow-x: hidden; }
+  body.touch #questlog > div { overflow-wrap: anywhere; }
+}
+/* 生き物の場所を見ているあいだ（ワープ中）は、クエストの一覧を隠す */
+body.touch.previewing #hud > #questlog { display: none; }
+/* あたたかい・つめたいの目盛りは、左上の列のクエストの一覧のすぐ上に置く */
+body.touch #hud > .q-warm { position: sticky; top: 0; z-index: 1; transform: none; order: 2; align-self: flex-start; pointer-events: none; }
+/* 左上の列は、左下のボタン（PC は iNaturalist の入口などの列、スマホは相棒のボタン）の上端までに収める。--hud-max は main.js が入れる */
+body:not(.touch) #hud { max-height: var(--hud-max, calc(100dvh - 304px)); }
+body.touch #hud { max-height: var(--hud-max, calc(100dvh - 188px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
+#hud > * { flex-shrink: 0; } /* 左上の列の中の一覧はつぶさず、列の中を送って見る（PC・スマホとも） */

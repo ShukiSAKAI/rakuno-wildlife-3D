@@ -114,14 +114,16 @@ export function makeCow(seed = 1) {
     const baseY = model.position.y;
     cow.remove(simple);
     cow.add(model);
-    cow.userData.saddleY = 1.6; // このモデルの背中の高さ（1.64m）より少し下に座る
+    // このモデルの背中の高さ（1.64m）より少し下に座る。新しいアバターは 1.6m、今のアバターはめり込まないよう 1.56m
+    const SEAT = NEW_AVATAR ? 1.6 : 1.56;
+    cow.userData.saddleY = SEAT;
     // 乗る人が背中の上下についていくよう、胴の真ん中の背骨の骨の高さを測る
     const at = (b) => { model.updateMatrixWorld(true); return cow.worldToLocal(b.getWorldPosition(new THREE.Vector3())); };
     cow.updateMatrixWorld(true);
     const spines = rest.map(([b]) => b).filter((b) => /spine/i.test(b.name));
     const back = spines.length ? spines.reduce((m, b) => (Math.abs(at(b).z) < Math.abs(at(m).z) ? b : m)) : null;
     const backY0 = back ? at(back).y : 0;
-    // 乗る人の脚が胴に入らないよう、胴の片側の幅を高さごとに測る（座る高さ 1.6m からの差 dy で引く）
+    // 乗る人の脚が胴に入らないよう、胴の片側の幅を高さごとに測る（座る高さ SEAT からの差 dy で引く）
     const prof = [];
     {
       const v = new THREE.Vector3(), inv = cow.matrixWorld.clone().invert();
@@ -131,7 +133,7 @@ export function makeCow(seed = 1) {
         for (let i = 0; i < o.geometry.attributes.position.count; i++) {
           o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(inv);
           if (Math.abs(v.z) > 0.3) continue; // 乗る人の脚のまわりだけ
-          const k = Math.round((v.y - 1.6) / 0.05) + 40;
+          const k = Math.round((v.y - SEAT) / 0.05) + 40;
           prof[k] = Math.max(prof[k] || 0, Math.abs(v.x));
         }
       });
@@ -183,7 +185,10 @@ export function makeCow(seed = 1) {
         turn("head", 1, 0, 0, -nod * 0.04 * r);
         turn("tail1", 0, 1, 0, Math.sin(k * Math.PI * 2) * (0.1 + 0.2 * r));
       }
-      if (back) cow.userData.saddleY = 1.6 + (at(back).y - backY0);
+      // 背骨の上下だけでは背中の表面の盛り上がりに足りないので、今のアバターは歩き・走りの分を少し足す
+      // （新しいアバターは胴の幅を測って脚を開くので足さない）
+      const lift = !NEW_AVATAR && moving ? 0.015 + 0.036 * r : 0;
+      if (back) cow.userData.saddleY = SEAT + (at(back).y - backY0) + lift;
     };
   };
   if (cowModel) attach(); else cowLoaded.then(attach);
@@ -1206,7 +1211,7 @@ function makeBlockPerson(style = "junkan") {
     const leg = new THREE.Group();
     leg.position.set(s * 0.11, 0.86, 0);
     if (outfit === "jinbei") leg.add(box(.17, .36, .19, pants, 0, -.18, 0), box(.137, .26, .15, skin, 0, -.49, 0));
-    else leg.add(box(0.17, 0.62, 0.19, pants, 0, -0.31, 0));
+    else leg.add(box(0.17, 0.36, 0.19, pants, 0, -0.18, 0), box(0.17, 0.26, 0.19, pants, 0, -0.49, 0)); // ひざで上下に分ける
     // 長靴は膝のすぐ下まで（脚と一緒に動くので、歩く動きとはぶつからない。ウェーダーはいつも長靴）
     if (zori) {
       leg.add(box(.188, .051, .273, lambert("#bda26e"), 0, -.829, -.04),
@@ -1217,6 +1222,11 @@ function makeBlockPerson(style = "junkan") {
         leg.add(strap);
       }
     } else leg.add(tallBoots ? box(0.2, 0.46, 0.27, boot, 0, -0.63, -0.03) : box(0.19, 0.12, 0.26, boot, 0, -0.8, -0.03));
+    // ひざ: 下半分の部品をまとめ、乗るときに太ももとすねを別々に曲げられるようにする
+    const knee = new THREE.Group();
+    knee.position.y = -0.36;
+    for (const c of [...leg.children]) if (c.position.y < -0.36) { leg.remove(c); c.position.y += 0.36; knee.add(c); }
+    leg.add(knee); leg.userData.knee = knee;
     p.add(leg); legs.push(leg);
   }
   if (outfit !== "carrot" && outfit !== "onigiri") p.add(box(0.44, 0.62, 0.25, top, 0, 1.17, 0)); // 胴
@@ -1754,12 +1764,19 @@ function makeBlockPerson(style = "junkan") {
     }
     if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
-      const spread = Math.asin(Math.min(0.95, ((typeof rideHalfWidth === "number" ? rideHalfWidth : 0.4) + 0.1) / 0.86));
+      // 太もも（0.36m）は胴の縁を越えるまで背中に沿って開き、すねはひざから少しだけ外へ傾けて垂らす
+      // 牛は胴の幅を数でなく測った形（rideBody）で渡すので、そのときは背中の半分の幅 0.4m とみなす
+      const half = typeof rideHalfWidth === "number" ? rideHalfWidth : 0.4;
+      const spread = Math.asin(Math.min(0.95, (half + 0.1) / 0.36));
       // rotation.x は正で前（-Z）へ振る
-      legs.forEach((l, i) => { l.rotation.set(0.3, 0, (i ? 1 : -1) * spread); });
+      legs.forEach((l, i) => {
+        const s = i ? 1 : -1;
+        l.rotation.set(0.3, 0, s * spread);
+        l.userData.knee?.rotation.set(-0.3, 0, -s * (spread - 0.25));
+      });
       arms.forEach((a, i) => { a.rotation.set(0.85, 0, (i ? -1 : 1) * 0.18); });
     } else {
-      legs.forEach((l, i) => { l.rotation.set(Math.sin(phase) * amp * (i ? -1 : 1), 0, 0); });
+      legs.forEach((l, i) => { l.rotation.set(Math.sin(phase) * amp * (i ? -1 : 1), 0, 0); l.userData.knee?.rotation.set(0, 0, 0); });
       arms.forEach((a, i) => { a.rotation.set(-Math.sin(phase) * amp * 0.8 * (i ? -1 : 1), 0, 0); });
     }
     // ジェスチャーは基本の姿勢の上に重ねる。終わったら消す
@@ -1768,6 +1785,26 @@ function makeBlockPerson(style = "junkan") {
     applyGesture(rig, p.userData.gesture, now, !!rideHalfWidth);
   };
   p.userData.seatOffset = 0.86; // 座ったとき、腰（脚の付け根）から足元までの高さ
+  return p;
+}
+
+// 案内役のシオリさん: ほかの人と見分けられるよう、着替えの一覧にない「案内のケープ」と「野帳かばん」を足す。
+// 着替えの一覧（保存の番号）は変えない。色は CLOTH_COLORS の中から使う
+const SHIORI_LOOK = encodeLook("kankyo", {
+  outfit: oi(OUTFITS, "tshirt"), hat: 0, acc: 0, hair: oi(HAIRSTYLES, "tied"),
+  top: 1, pants: 2, shoes: 2, hairC: 1, skin: 0, boots: 0,
+});
+export function makeShiori() {
+  const p = makePerson(SHIORI_LOOK);
+  const green = lambert("#3c7a4d"), white = lambert("#f6f6f2"), brown = lambert("#6b5a3e");
+  // ケープ: 肩から胸の上までを覆い、裾に白い縁
+  p.add(box(0.66, 0.24, 0.34, green, 0, 1.36, 0));
+  p.add(box(0.67, 0.035, 0.35, white, 0, 1.235, 0));
+  p.add(box(0.2, 0.06, 0.3, green, 0, 1.5, 0));                       // 立てた襟
+  // 野帳かばん: 右肩から左腰へのたすきと、ふたに白い四角
+  const strap = box(0.05, 0.8, 0.27, brown, 0, 1.12, 0); strap.rotation.z = -0.62; p.add(strap);
+  p.add(box(0.2, 0.17, 0.08, brown, -0.24, 0.9, -0.05));
+  p.add(box(0.09, 0.06, 0.01, white, -0.24, 0.94, -0.095));
   return p;
 }
 

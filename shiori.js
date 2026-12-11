@@ -1,0 +1,307 @@
+// 案内役のシオリさん。白樺並木の前に立ち、話しかけると、その日の一言と、役割を選ぶ窓が出る。
+// 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
+//       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
+import { icon } from "./icons.js";
+import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
+import { REQUESTS, startRequest, isDone, requestText, rewardsUpTo, rewardLines } from "./shiori-requests.js";
+
+const SAVE_KEY = "shiori";
+const OLD_TALKS_KEY = "shioriTalks";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// api: { touch, hour(), startTutorial(full), panelOpened(), panelClosed(), openBook(sec), openBoard(),
+//        todayPick() → { name, where, event } | null, newSince(day) → 件数, boardLatest() → Promise<{ title, name, at } | null>,
+//        nextStep() → 文, bookCount(), calendarHtml(shift), recall() → { name, answer, choices } | null,
+//        veteran() → この版より前から遊んでいる人か（お礼を全部わたす）, tutorialDone(), reqCtx() → お願いの判定に使う値, onReward() }
+export function createShiori(api) {
+  let save = {};
+  try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { save = {}; }
+  if (!save || typeof save !== "object" || Array.isArray(save)) save = {}; // 保存データの形が崩れていても、始められるようにする
+  if (save.talks === undefined) { try { save.talks = Number(localStorage.getItem(OLD_TALKS_KEY)) || 0; } catch { save.talks = 0; } }
+  // この版より前から遊んでいる人には、お願いのお礼を全部わたしておく（最初の1回だけ決める）
+  if (save.veteran === undefined) save.veteran = !!api.veteran?.();
+  if (!Array.isArray(save.seen)) save.seen = [];
+  if (typeof save.reqN !== "number") save.reqN = 0;
+  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 保存できなくても続ける */ } };
+
+  const el = document.createElement("div");
+  el.id = "shiori";
+  el.className = "sheet";
+  el.hidden = true;
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "シオリさん");
+  document.body.append(el);
+  for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+
+  // 前に会ったときの様子（話しかけた時点で今日の分に更新する。ふりかえりと新着は、前の分と比べる）
+  let prev = null, first = false;
+  let markAt = -1e9, markVal = null;
+  let calShift = 0;
+
+  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>案内役</small>
+    <button type="button" class="sh-close" aria-label="閉じる">×</button></div>`;
+  // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
+  const paint = (inner) => { el.innerHTML = `${head}<div class="sh-body">${inner}</div>`; };
+  // よく使う4つを先に並べ、残りは「ほかにも聞く」で開く
+  const MAIN = ["request", "today", "next", "recall", "review"];
+  let moreOpen = false;
+  const back = `<div class="sh-buttons"><button type="button" class="sh-back">ほかの話を聞く</button><button type="button" class="sh-bye">またね</button></div>`;
+  const P = (t) => `<p class="sh-line">${t}</p>`;
+
+  const ROLES = [
+    ["request", "quest", "シオリさんのお願い"],
+    ["today", "leaf", "今日のおすすめ"],
+    ["news", "clock", "新しく届いた記録"],
+    ["board", "photo", "掲示板の話題"],
+    ["next", "target", "次にすること"],
+    ["recall", "search", "思い出す一問"],
+    ["review", "chart", "散歩のふりかえり"],
+    ["help", "book", "操作や言葉を聞き直す"],
+    ["inat", "online", "記録のしかた（iNaturalist）"],
+    ["reward", "gift", "もらったお礼"],
+  ];
+
+  function greeting() {
+    if (first) return [
+      "はじめまして。生き物を調べている、シオリです。困ったら、いつでもこの白樺並木の前に来てね。",
+    ];
+    const h = api.hour?.() ?? 12;
+    const hello = h < 5 || h >= 19 ? "こんばんは。夜の散歩だね。" : h < 11 ? "おはよう。今日はどこを歩く？" : "こんにちは。今日はどこを歩く？";
+    return [hello];
+  }
+  // 目次の行の右に出す一言（聞く前に分かること）。報告できるものだけ強く出す
+  function preview(id) {
+    if (id === "request") {
+      if (!ready()) return ["練習のあとで"];
+      if (save.reqN >= REQUESTS.length) return ["全部かなえた"];
+      const mark = reqMark(), n = `${save.reqN + 1}/${REQUESTS.length}`;
+      return mark === "?" ? [`${n}・報告できる`, true] : mark === "!" ? [`${n}・新しいお願い`, true] : [`${n}・進めている`];
+    }
+    if (id === "today") return [api.todayPick?.()?.name || ""];
+    if (id === "next") return [api.nextStep?.() || ""];
+    if (id === "recall") return [save.recallDay === dayKey() ? "こたえた" : "今日の一問"];
+    if (id === "review") return [`野帳 ${api.bookCount?.() || 0}種類`];
+    if (id === "news") return [prev?.day ? `${api.newSince?.(prev.day) || 0}件` : ""];
+    if (id === "reward") { const n = rewardList().length; return [n ? `${n}こ` : ""]; }
+    return [""];
+  }
+  function renderMenu() {
+    const row = ([id, ic, label]) => {
+      const [note, strong] = preview(id);
+      return `<button type="button" class="sh-row" data-role="${id}">${icon(ic)}<span class="sh-row-name">${label}</span>`
+        + `${note ? `<small class="sh-row-note${strong ? " strong" : ""}">${esc(note)}</small>` : ""}</button>`;
+    };
+    paint(`${greeting().map(P).join("")}
+      <div class="sh-rows">${ROLES.filter((r) => MAIN.includes(r[0])).map(row).join("")}
+        <button type="button" class="sh-row sh-more-btn" aria-expanded="${moreOpen}">${icon("more")}<span class="sh-row-name">ほかにも聞く</span></button>
+        <div class="sh-more"${moreOpen ? "" : " hidden"}>${ROLES.filter((r) => !MAIN.includes(r[0])).map(row).join("")}</div>
+      </div>`);
+    wire();
+  }
+  async function renderRole(id) {
+    let body = "";
+    if (id === "today") {
+      const p = api.todayPick?.();
+      body = p ? P(`${p.event ? "季節のお題だよ。" : ""}今の季節なら、<b>${esc(p.name)}</b>を探してみよう。${p.where ? `「${esc(p.where)}」で記録されているよ。` : ""}`)
+        + (p.event ? P("この生き物は、この大学では今の季節にしか記録されていないんだ。") : "")
+        + P("名札を見つけたら、近くで写真を開いて「見た」にしてね。")
+        : P("今の季節の生き物は、もう野帳にそろっているみたい。すごいね。");
+    } else if (id === "news") {
+      const since = prev?.day;
+      const n = since ? api.newSince?.(since) || 0 : 0;
+      body = !since ? P("次に来たとき、そのあいだに新しく届いた記録を教えるね。")
+        : n ? P(`前に会った日（${esc(since)}）から、新しく ${n}件の記録が届いているよ。`)
+        : P(`前に会った日（${esc(since)}）から、新しい記録はまだ届いていないみたい。`);
+      body += P("新しい記録は、野帳の「新着」でも見られるよ。")
+        + `<div class="sh-links"><button type="button" class="sh-open" data-book="new">${icon("clock")} 野帳の「新着」を開く</button></div>`;
+    } else if (id === "board") {
+      paint(P("掲示板を見てくるね…"));
+      wire();
+      const e = await api.boardLatest?.().catch(() => null);
+      if (el.hidden) return;
+      body = e ? P(`酪農学園本館の白樺並木側の掲示板に、${esc(e.name)}さんの「${esc(e.title)}」が貼られているよ。`) + P("見に行って、気に入ったら反応を送ってみよう。")
+        : P("掲示板のポスターを読みこめなかったよ。つながるときに、また聞いてね。");
+      body += `<div class="sh-links"><button type="button" class="sh-board">${icon("photo")} 掲示板を開く</button></div>`;
+    } else if (id === "next") {
+      body = P(esc(api.nextStep?.() || "まわりを歩いて、名札を探してみよう。"));
+    } else if (id === "recall") {
+      body = recallHtml();
+    } else if (id === "review") {
+      const count = api.bookCount?.() || 0;
+      const diff = prev ? count - (prev.count || 0) : 0;
+      body = P(`野帳には今、${count}種類の生き物が書いてあるよ。`)
+        + (prev && diff > 0 ? P(`前に会ったときから、${diff}種類ふえたね。`) : "")
+        + (api.calendarHtml?.(calShift) || "");
+    } else if (id === "help") {
+      const T = api.touch;
+      body = `<dl class="sh-help">
+        <dt>クエスト</dt><dd>頭に「！」が出ている人に話しかけると、生き物探しを頼まれるよ。見つけたら、頼んだ人に報告しよう。${T ? "左上の「クエスト」" : "J キー"}で、受けているクエストを見られるよ。</dd>
+        <dt>野帳</dt><dd>見た生き物が書きこまれる帳面だよ。${T ? "右下の「野帳」" : "K キー"}で開けるよ。</dd>
+        <dt>遊覧飛行</dt><dd>${T ? "右下の「…」の中の飛行機のボタン" : "T キー"}で行き先を選ぶと、ワシに乗って空から見て回れるよ。</dd>
+        <dt>戻る</dt><dd>迷ったら、${T ? "右下の「…」の中の「戻る」" : "L キー"}で、この白樺並木の前に戻れるよ。</dd>
+        <dt>掲示板</dt><dd>本館の白樺並木側にある掲示板では、みんなのポスターを見たり、自分のポスターを貼ったりできるよ。</dd>
+      </dl><div class="sh-links"><button type="button" class="sh-tutorial">操作の練習をもう一度</button></div>`;
+    } else if (id === "inat") {
+      body = P("このゲームの生き物の記録は、iNaturalist（みんなで生き物の写真を記録して、名前を確かめあうサイト）から来ているよ。")
+        + P("キャンパスで見つけた生き物を撮って iNaturalist に出すと、いつかこのキャンパスにも名札が立つかもしれないね。")
+        + P("出しかたは、野帳の「記録」に書いてあるよ。")
+        + `<div class="sh-links"><button type="button" class="sh-open" data-book="join">${icon("leaf")} 野帳の「記録」を開く</button></div>`;
+    } else if (id === "request") {
+      body = requestHtml();
+    } else if (id === "reward") {
+      const lines = rewardList();
+      body = (save.veteran ? P("前から歩いてくれているから、お礼は先に全部わたしてあるよ。") : "")
+        + (lines.length ? `<ul class="sh-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`
+          : P("まだお礼はないよ。わたしのお願いをかなえてくれたら、ここに並ぶよ。"));
+    }
+    const label = ROLES.find((r) => r[0] === id)?.[2] || "";
+    paint(`<h3 class="sh-title">${label}</h3>${body}${back}`);
+    wire(id);
+  }
+
+  // ---- お願い ----
+  // 判定に使う値（見た生き物の記録はシオリさんが覚えておく）
+  const ctx = () => ({ ...(api.reqCtx?.() || {}), seen: save.seen });
+  const ready = () => api.tutorialDone?.() !== false;
+  // 今のお願いを受けていなければ受ける（窓で見せたときに始める）
+  function current() {
+    if (save.reqN >= REQUESTS.length || !ready()) return null;
+    if (!save.req || save.req.i !== save.reqN) { save.req = { i: save.reqN, st: startRequest(save.reqN, ctx()), shown: false }; persist(); }
+    return save.req;
+  }
+  function reqDone() {
+    const r = save.req;
+    return !!r && r.i === save.reqN && isDone(r.i, r.st, ctx());
+  }
+  // 頭の上の印: 報告できるなら「?」、まだ見ていないお願いがあるなら「!」
+  function reqMark() {
+    if (!ready() || save.reqN >= REQUESTS.length) return null;
+    if (reqDone()) return "?";
+    if (!save.req || save.req.i !== save.reqN || !save.req.shown) return "!";
+    return null;
+  }
+  function requestHtml() {
+    if (!ready()) return P("まずは操作の練習を終えてね。そのあとで、お願いを頼むね。");
+    if (save.reqN >= REQUESTS.length) return P("お願いは、全部かなえてくれたね。本当にありがとう。") + P("これからも、キャンパスの生き物のことを教えてね。");
+    const r = current();
+    r.shown = true; persist();
+    const def = REQUESTS[r.i], ok = reqDone();
+    return `<p class="sh-count">${r.i + 1} / ${REQUESTS.length}</p>`
+      + P(esc(requestText(r.i, r.st)))
+      + (ok ? `${P("もうかなえてくれたみたいだね。")}<div class="sh-links"><button type="button" class="sh-report">${icon("check")} 報告する</button></div>`
+        : P("かなえたら、またここに来て報告してね。"));
+  }
+  function report() {
+    if (!reqDone()) { renderRole("request"); return; }
+    const def = REQUESTS[save.reqN];
+    save.reqN++; save.req = null;
+    // 「受けたあとに見た」の判定にだけ使うので、報告したら古い記録は捨てる
+    save.seen = [];
+    persist();
+    const lines = rewardLines(def.reward);
+    const label = ROLES.find((r) => r[0] === "request")[2];
+    paint(`<h3 class="sh-title">${label}</h3>${P(esc(def.thanks))}`
+      + (lines.length ? `${P("お礼に、これをどうぞ。")}<ul class="sh-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "")
+      + (save.reqN < REQUESTS.length ? P("次のお願いは、また話しかけてくれたときに頼むね。") : "") + back);
+    wire("request");
+    markAt = -1e9;
+    api.onReward?.();
+  }
+  // もらったお礼（前から遊んでいる人は全部）
+  function rewards() { return rewardsUpTo(save.veteran ? REQUESTS.length : save.reqN); }
+  // もらったお礼を1行ずつ（ポスターの枚数は、いちばん多いものだけ）
+  function rewardList() {
+    const n = save.veteran ? REQUESTS.length : save.reqN, max = rewardsUpTo(n).posters;
+    return REQUESTS.slice(0, n).flatMap((r) => rewardLines({ ...r.reward, posters: r.reward?.posters === max ? max : 0 }));
+  }
+
+  // 思い出す一問: 自分が見た生き物を1つ取り上げ、記録された場所を3つから選ぶ。1日1問
+  let quiz = null;
+  function recallHtml() {
+    const today = dayKey();
+    if (save.recallDay === today) return P(save.recallOk ? "今日の一問は、もう正解したね。また明日ね。" : "今日の一問はもう答えたね。また明日、別の生き物で聞くね。");
+    quiz ||= api.recall?.();
+    if (!quiz) return P("野帳に生き物が書きこまれたら、思い出す一問を出すね。まずは名札を探してみよう。");
+    return P(`前に見た<b>${esc(quiz.name)}</b>。この大学では、どのあたりで記録されていたかな？`)
+      + `<div class="sh-choices">${quiz.choices.map((c) => `<button type="button" data-ans="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+  }
+  function answer(choice) {
+    const ok = choice === quiz.answer;
+    save.recallDay = dayKey(); save.recallOk = ok; persist();
+    const label = ROLES.find((r) => r[0] === "recall")[2];
+    paint(`<h3 class="sh-title">${label}</h3>
+      ${P(ok ? "正解！よく覚えていたね。" : `おしい。${esc(quiz.name)}は「${esc(quiz.answer)}」で記録されているよ。`)}
+      ${P("次にそこを通ったら、また探してみてね。")}${back}`);
+    quiz = null;
+    wire("recall");
+  }
+
+  function wire(role) {
+    const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); fn(b); }; });
+    on(".sh-close", close); on(".sh-bye", close);
+    on(".sh-back", () => { calShift = 0; renderMenu(); });
+    on("[data-role]", (b) => renderRole(b.dataset.role));
+    on(".sh-tutorial", () => { close(); api.startTutorial(true); });
+    on(".sh-open", (b) => { close(); api.openBook?.(b.dataset.book); });
+    on(".sh-board", () => { close(); api.openBoard?.(); });
+    on("[data-ans]", (b) => answer(b.dataset.ans));
+    on(".sh-report", report);
+    on(".sh-more-btn", (b) => {
+      moreOpen = !moreOpen;
+      b.setAttribute("aria-expanded", String(moreOpen));
+      el.querySelector(".sh-more").hidden = !moreOpen;
+    });
+    if (role === "review") {
+      on(".cal-prev", () => { calShift--; renderRole("review"); });
+      on(".cal-next", () => { calShift = Math.min(0, calShift + 1); renderRole("review"); });
+    }
+  }
+
+  function open() {
+    // 前に会ったときの様子を覚えておき、今日の様子で上書きする（同じ日に何度話しても、比べる相手は前の日）
+    const today = dayKey();
+    if (save.day !== today) { save.prev = save.day ? { day: save.day, count: save.count } : null; save.day = today; }
+    save.count = api.bookCount?.() || 0;
+    prev = save.prev || null;
+    first = !save.talks;
+    if (first) prev = null;
+    save.talks = (save.talks || 0) + 1;
+    persist();
+    calShift = 0; moreOpen = false;
+    renderMenu();
+    resetSheet(el);
+    el.hidden = false; // 出る動きは CSS の @starting-style
+    api.panelOpened?.();
+  }
+  function close() {
+    if (closeSheet(el)) api.panelClosed?.();
+  }
+  swipeToClose(el, ".sh-head", close);
+
+  return {
+    open, close,
+    // 生き物の写真を開いたとき（main の showDetail から）: お願いの判定のために、時刻と場所と分類を覚える
+    noteSeen(entry) {
+      if (!ready() || save.reqN >= REQUESTS.length) return;
+      save.seen.push(entry);
+      if (save.seen.length > 200) save.seen.splice(0, save.seen.length - 200);
+      persist();
+    },
+    // 3D の頭の上の印（毎フレーム呼ばれるので、判定は1秒に1回）
+    guideMark() {
+      const now = performance.now();
+      if (now - markAt > 1000) { markAt = now; markVal = reqMark(); }
+      return markVal;
+    },
+    rewards,
+    get reqN() { return save.reqN; },
+    get isOpen() { return !el.hidden; },
+    get talks() { return save.talks || 0; },
+    key(e) {
+      if (el.hidden) return false;
+      if (e.code === "Escape") { close(); e.preventDefault(); }
+      return true;
+    },
+  };
+}

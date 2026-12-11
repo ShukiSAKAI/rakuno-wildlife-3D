@@ -2,6 +2,7 @@
 // 分類・問題数・出題範囲（大学すべて／野帳から復習）を選び、写真の拡大表示（クレジット付き）や、
 // 回答後の解説・全問復習・間違えた問題だけの解き直し・地図と iNaturalist リンクに対応する。
 import { icon } from "./icons.js";
+import { DRAFT_NOTE, readNames, triviaOf } from "./trivia.js";
 
 const STATS_KEY = "quizStats1";
 const PROJECT_ID = 265479;
@@ -16,6 +17,16 @@ const shuffle = (arr) => {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
+// 248: 答えのあとに出す「見分けのこつ」。掲示板の「見分けのこつ」（似ている2種）を先に、なければ豆知識の「記録に役立つ」を使う
+let pairs = [];
+fetch("data/board-learn.json").then((r) => r.json()).then((j) => { if (Array.isArray(j.pairs)) pairs = j.pairs; }).catch(() => {});
+function markTip(name, picked) {
+  const p = pairs.find((x) => x.names?.includes(name) && x.names.includes(picked) && picked !== name) || pairs.find((x) => x.names?.includes(name));
+  if (p?.text) return { text: p.text, draft: p.status !== "checked" };
+  const tv = triviaOf(name);
+  if (tv?.record) return { text: tv.record, draft: tv.status !== "checked" };
+  return null;
+}
 const largePhoto = (url) => (url ? url.replace(/\/small\.(jpe?g|png)/i, "/large.$1") : "");
 
 // ctx: { obs, groups, whereIs, showOnMap, bookNames, photoAttrs, showToast, panelOpened, panelClosed }
@@ -51,7 +62,7 @@ export function createQuiz(ctx) {
   }
   const allPool = [...repByName.values()];
 
-  let scope = "all"; // "all" | "book"
+  let scope = "all"; // "all" | "book" | "trivia"（読んだ豆知識から思い出す: 160）
   let group = "all"; // "all" | "Aves" | "Plantae" | "Insecta" | "Fungi"
   let count = 3;
   let npcTitle = "問野 コトハ";
@@ -145,8 +156,12 @@ export function createQuiz(ctx) {
     const names = new Set(ctx.bookNames?.() || []);
     return allPool.filter((o) => names.has(o.name));
   }
+  function triviaPool() {
+    const names = new Set(readNames());
+    return allPool.filter((o) => names.has(o.name));
+  }
   function candidatePool(sc = scope, gr = group) {
-    const base = sc === "book" ? bookPool() : allPool;
+    const base = sc === "book" ? bookPool() : sc === "trivia" ? triviaPool() : allPool;
     return gr === "all" ? base : base.filter((o) => o.group === gr);
   }
   function buildChoices(obs) {
@@ -170,6 +185,7 @@ export function createQuiz(ctx) {
         choices: buildChoices(obs),
         month: Number(obs.date?.slice(5, 7)) || 0,
         place: ctx.whereIs?.(obs.x, obs.z)?.near || "キャンパス内",
+        tv: scope === "trivia" ? triviaOf(obs.name) : null,
         picked: null,
       }));
     }
@@ -185,18 +201,22 @@ export function createQuiz(ctx) {
     const bookList = bookPool();
     const canBook = bookList.length >= 3;
     if (scope === "book" && !canBook) scope = "all";
+    const tvList = triviaPool(), canTv = tvList.length >= 3;
+    if (scope === "trivia" && !canTv) scope = "all";
     const curCands = candidatePool();
     const acc = stats.totalQ ? Math.round((stats.totalCorrect / stats.totalQ) * 100) : 0;
     el.innerHTML = `<div class="tq-head"><b>${icon("quest")} ${esc(npcTitle)}の生き物クイズ</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
       <p class="tq-intro">キャンパスの観察写真を見て、どの生き物かを当ててみよう。写真はタップすると大きく見られます。</p>
-      ${stats.played ? `<p class="tq-stats">${icon("medal")} これまでの記録：通算 <b>${stats.totalCorrect}</b>/${stats.totalQ}問せいかい（${acc}%）・最高 <b>${stats.bestScore}/${stats.bestTotal}</b>問</p>` : ""}
+      ${stats.played ? `<p class="tq-stats">${icon("medal")}<span>これまでの記録：通算 <b>${stats.totalCorrect}</b>/${stats.totalQ}問せいかい（${acc}%）・最高 <b>${stats.bestScore}/${stats.bestTotal}</b>問</span></p>` : ""}
       <div class="tq-setup">
         <div class="tq-opt-group">
           <span>出題する生き物</span>
           <div class="tq-opt-row">
             <button type="button" data-scope="all" class="${scope === "all" ? "on" : ""}">大学すべての種（${allPool.length}）</button>
             <button type="button" data-scope="book" class="${scope === "book" ? "on" : ""}" ${canBook ? "" : "disabled"}>野帳から復習（${bookList.length}）</button>
+            <button type="button" data-scope="trivia" class="${scope === "trivia" ? "on" : ""}" ${canTv ? "" : "disabled"}>豆知識から（${tvList.length}）</button>
           </div>
+          ${canTv ? "" : `<small class="tq-note">豆知識を3つ以上読むと「豆知識から」を選べます。読んだ豆知識の文から、どの生き物かを思い出します。</small>`}
           ${canBook ? "" : `<small class="tq-note">野帳に写真付きの生き物を3種類以上集めると「野帳から復習」を選べます。</small>`}
         </div>
         <div class="tq-opt-group">
@@ -247,11 +267,12 @@ export function createQuiz(ctx) {
     const ok = q.picked === q.obs.name;
     const hintText = `${q.place}${q.month ? `・${q.month}月に記録` : ""}`;
     el.innerHTML = `<div class="tq-head"><b>${icon("quest")} 生き物クイズ（${idx + 1} / ${questions.length}）</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
-      <p class="tq-hint">この写真に写っているキャンパスの生き物はどれ？（手がかり：${esc(hintText)}）</p>
+      ${q.tv && q.picked === null ? `<p class="tq-hint">前に読んだ豆知識です。どの生き物のことだったかな？</p>
+      <blockquote class="tq-trivia">${esc(q.tv.text)}${q.tv.status !== "checked" ? `<small>${esc(DRAFT_NOTE)}</small>` : ""}</blockquote>` : `<p class="tq-hint">この写真に写っているキャンパスの生き物はどれ？（手がかり：${esc(hintText)}）</p>
       <button type="button" class="tq-img-btn" data-zoom="${idx}" aria-label="写真を拡大して見る">
         <img class="tq-img" ${ctx.photoAttrs(q.obs.photo, "(max-width: 520px) 100vw, 460px", "medium")} alt="クイズの写真" />
         <span class="tq-zoom-tip">${icon("search")} タップで拡大</span>
-      </button>
+      </button>`}
       <div class="tq-choices">${q.choices.map((ch) => {
         const cls = q.picked === null ? "" : ch === q.obs.name ? "correct" : ch === q.picked ? "wrong" : "";
         return `<button type="button" class="tq-choice ${cls}" data-choice="${esc(ch)}" ${q.picked !== null ? "disabled" : ""}>${esc(ch)}</button>`;
@@ -259,6 +280,7 @@ export function createQuiz(ctx) {
       ${q.picked !== null ? `<div class="tq-answer ${ok ? "ok" : "ng"}">
         <b>${ok ? "せいかい！" : `ざんねん！正解は「${esc(q.obs.name)}」です`}</b>
         <small>${q.obs.sci ? `<i class="sci">${esc(q.obs.sci)}</i>・` : ""}${esc(ctx.groups?.[q.obs.group]?.[0] || "")}</small>
+        ${(() => { const tip = markTip(q.obs.name, q.picked); return tip ? `<details class="tq-tip"><summary>${icon("search")} 写真のどこを見ると「${esc(q.obs.name)}」と分かる？ 考えてから押してね</summary><p>${esc(tip.text)}</p>${tip.draft ? `<small>${esc(DRAFT_NOTE)}</small>` : ""}</details>` : ""; })()}
         ${linksHtml(q.obs)}
         <div class="tq-buttons"><button type="button" class="tq-next">${idx + 1 < questions.length ? "次の問題へ" : "結果と復習を見る"}</button></div>
       </div>` : ""}`;

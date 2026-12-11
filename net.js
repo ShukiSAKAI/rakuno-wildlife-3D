@@ -28,9 +28,33 @@ export function nameLabel(text) {
 // グループ: onInvite(id, name) 誘われた、onDecline(name) 断られた、onGroup(ids) 顔ぶれが変わった（[] で解散・抜けた）
 // onTeamFound(探していた生き物, x, z, 見つけた人の名前): グループの人が、自分の探している生き物を見つけたとき
 // onTeam(知らせ, 送った人の名前): グループの人からの知らせ（仲間の報告・早探しゲーム）
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam }) {
+// タブごとの合言葉。つなぎ直しても中継サーバーで同じ番号になる（誘いの途中で画面が消えても、誘いを受けられるように）
+// fresh: 作り直す（複製したタブなど、同じ合言葉の別の画面に追い出されたとき）
+function peerKey(fresh = false) {
+  try {
+    let k = fresh ? "" : sessionStorage.getItem("rakuno-peer-key");
+    if (!/^[0-9a-f]{32}$/.test(k || "")) {
+      k = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      sessionStorage.setItem("rakuno-peer-key", k);
+    }
+    return k;
+  } catch { return null; }
+}
+
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onInviteFailed, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
+  let isDev = false; // 中継サーバーが開発者の合言葉を確かめた
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
+  let key = peerKey(); // この画面の合言葉（同じタブの別の画面が書きかえても、この画面では変えない）
+  // 複製したタブには合言葉もコピーされる。同じ合言葉の画面がほかにあれば（返事が来たら）、つなぐ前にこちらの合言葉を作り直す
+  try {
+    const bc = new BroadcastChannel("rakuno-peer-key");
+    bc.onmessage = (e) => {
+      if (e.data?.ask === key) bc.postMessage({ have: key });
+      else if (e.data?.have === key && !myId) key = peerKey(true);
+    };
+    bc.postMessage({ ask: key });
+  } catch { /* 使えないブラウザでは、つないだときに追い出された側が作り直す */ }
   let group = new Set();        // 同じグループの人の id（自分は入れない）
   let groupKey = null;
   let meetings = [];
@@ -44,14 +68,14 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
   const status = (s) => onStatus?.(s);
   const count = () => onCount?.(ws && ws.readyState === 1 ? peers.size + 1 : 0);
 
-  function addPeer({ id, name, style, s }) {
+  function addPeer({ id, name, style, s, g = null }) {
     removePeer(id);
     const mesh = makePerson(style);
     const label = nameLabel(name);
     mesh.add(label);
     mesh.visible = !!s;
     scene.add(mesh);
-    const p = { mesh, label, name, style, s, cur: s ? { ...s } : null, phase: 0 };
+    const p = { mesh, label, name, style, s, cur: s ? { ...s } : null, phase: 0, g }; // g: 入っているグループ（ほかの人のグループも見えるように）
     peers.set(id, p);
     count();
   }
@@ -94,6 +118,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       clearPeers();
       for (const p of m.peers) addPeer(p);
       status("online"); count();
+      const dp = devPass?.();
+      if (dp) send({ t: "dev", p: dp });
       if (myPin) send({ t: "pin", ...myPin });
       if (myQuests.length) send({ t: "qs", list: myQuests });
       sendState(); // つないだらすぐ自分の位置を知らせる（画面が止まっている裏のタブでも見えるように）
@@ -108,6 +134,14 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     } else if (m.t === "g") peers.get(m.id)?.mesh.userData.playGesture(m.g);
     else if (m.t === "c") { const p = peers.get(m.id); if (p) onChat?.(p.name, m.c, p.mesh); }
     else if (m.t === "inv") { if (peers.has(m.from)) onInvite?.(m.from, peers.get(m.from).name); }
+    else if (m.t === "gm" && typeof m.g === "string" && Array.isArray(m.members)) {
+      // だれとだれがグループか（自分のグループ以外も）
+      for (const [id, p] of peers) {
+        if (m.members.includes(id)) p.g = m.g; else if (p.g === m.g) p.g = null;
+      }
+      onGroups?.();
+    } else if (m.t === "devok") { isDev = true; onGroups?.(); }
+    else if (m.t === "ivx") onInviteFailed?.(peers.get(m.from)?.name || "", !!m.full);
     else if (m.t === "dec") onDecline?.(peers.get(m.id)?.name || "相手");
     else if (m.t === "grp") {
       setGroup(m.members || [], m.g || null);
@@ -138,7 +172,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     }
     else if (m.t === "p") {
       const p = peers.get(m.id);
-      if (p && (p.name !== m.name || p.style !== m.style)) addPeer({ id: m.id, name: m.name, style: m.style, s: p.s });
+      if (p && (p.name !== m.name || p.style !== m.style)) addPeer({ id: m.id, name: m.name, style: m.style, s: p.s, g: p.g });
     }
   }
 
@@ -146,9 +180,13 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     if (!want || !url) return;
     status("connecting");
     const q = new URLSearchParams({ name: profile.name, style: profile.style });
+    if (key) q.set("k", key);
     try { ws = new WebSocket(`${url}?${q}`); } catch { scheduleRetry(); return; }
     ws.onmessage = onMessage;
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      isDev = false;
+      if (e.reason === "kicked") { want = false; onKicked?.(); } // 開発者に外された: つなぎ直さない
+      if (e.reason === "replaced") key = peerKey(true); // 同じ合言葉の別の画面がつないだ: こちらは新しい合言葉でつなぎ直す
       clearInterval(pingTimer); clearPeers(); myId = null; ws = null; count();
       if (want) scheduleRetry(); else status("off");
     };
@@ -241,6 +279,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     accept(id) { send({ t: "acc", from: id }); },
     decline(id) { send({ t: "dec", from: id }); },
     leaveGroup() { send({ t: "lg" }); },
+    groupOf(id) { return peers.get(id)?.g || null; }, // ほかの人が入っているグループ
+    get isDev() { return isDev; },
+    kick(id) { if (isDev) send({ t: "kick", id }); },
     get groupSize() { return group.size; },
     get groupIds() { return [...group]; }, // 今グループにいる人（自分以外）の id
     get groupBookReady() { return groupKey !== null; },
