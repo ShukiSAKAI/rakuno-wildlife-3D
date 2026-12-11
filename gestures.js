@@ -62,10 +62,123 @@ function sprite(tex, w, h) {
   return s;
 }
 
+// ---- 案Bの顔テクスチャ（8表情: ふつう・まばたき・うれしい・怒る・悲しい・すやすや・お辞儀・発見） ----
+// 頭（球）の前面にピッタリ沿う部分球面メッシュへ貼る。テクスチャは全員で使い回す
+export function faceTexture(expr = "normal") {
+  return canvasTex("face_" + expr, 256, 256, (g) => {
+    g.clearRect(0, 0, 256, 256);
+    g.lineCap = "round";
+    g.lineJoin = "round";
+
+    // やわらかな桃色のチーク（両頬の外寄りにふんわり大きく）
+    const blush = (alpha = 0.38, r = 42) => {
+      for (const cx of [40, 216]) {
+        const gr = g.createRadialGradient(cx, 158, 4, cx, 158, r);
+        gr.addColorStop(0, `rgba(235, 112, 100, ${alpha})`);
+        gr.addColorStop(0.6, `rgba(235, 112, 100, ${alpha * 0.45})`);
+        gr.addColorStop(1, "rgba(235, 112, 100, 0)");
+        g.fillStyle = gr;
+        g.beginPath(); g.arc(cx, 158, r, 0, Math.PI * 2); g.fill();
+      }
+    };
+
+    // 案Bのくっきり大きめ縦長つぶらな瞳（白い光点つき）
+    const ovalEye = (cx, cy, rx = 19, ry = 30, extraTear = false) => {
+      g.fillStyle = "#231712";
+      g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.ellipse(cx - rx * 0.28, cy - ry * 0.30, rx * 0.34, ry * 0.27, -0.15, 0, Math.PI * 2); g.fill();
+      if (extraTear) {
+        g.fillStyle = "rgba(255,255,255,0.88)";
+        g.beginPath(); g.arc(cx + rx * 0.24, cy + ry * 0.35, rx * 0.24, 0, Math.PI * 2); g.fill();
+      }
+    };
+
+    if (expr === "normal") {
+      blush(0.36, 42);
+      ovalEye(68, 112, 19, 30);
+      ovalEye(188, 112, 19, 30);
+      // 案Bのゆったりやさしい弧の笑顔
+      g.strokeStyle = "#5c3626"; g.lineWidth = 8;
+      g.beginPath(); g.arc(128, 156, 35, 0.24 * Math.PI, 0.76 * Math.PI); g.stroke();
+    } else if (expr === "blink") {
+      blush(0.36, 42);
+      g.strokeStyle = "#2a1d17"; g.lineWidth = 8;
+      for (const cx of [68, 188]) {
+        g.beginPath(); g.moveTo(cx - 21, 116); g.quadraticCurveTo(cx, 126, cx + 21, 116); g.stroke();
+      }
+      g.strokeStyle = "#5c3626"; g.lineWidth = 8;
+      g.beginPath(); g.arc(128, 156, 35, 0.24 * Math.PI, 0.76 * Math.PI); g.stroke();
+    } else if (expr === "happy") {
+      blush(0.48, 44);
+      // にっこり笑い目（^ ^）
+      g.strokeStyle = "#231712"; g.lineWidth = 9.5;
+      for (const cx of [68, 188]) {
+        g.beginPath(); g.arc(cx, 122, 23, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke();
+      }
+      // うれしそうな大きな笑顔
+      g.fillStyle = "#c95b54";
+      g.beginPath(); g.arc(128, 162, 31, 0.1 * Math.PI, 0.9 * Math.PI); g.closePath(); g.fill();
+      g.strokeStyle = "#5c3626"; g.lineWidth = 6.5;
+      g.beginPath(); g.arc(128, 162, 31, 0.1 * Math.PI, 0.9 * Math.PI); g.closePath(); g.stroke();
+    } else if (expr === "angry") {
+      blush(0.42, 38);
+      ovalEye(68, 116, 18, 24);
+      ovalEye(188, 116, 18, 24);
+      // きりっと下がった眉
+      g.strokeStyle = "#3a251b"; g.lineWidth = 9;
+      g.beginPath(); g.moveTo(44, 74); g.lineTo(92, 92); g.stroke();
+      g.beginPath(); g.moveTo(212, 74); g.lineTo(164, 92); g.stroke();
+      // ぷんすか口
+      g.strokeStyle = "#5c3626"; g.lineWidth = 8;
+      g.beginPath(); g.arc(128, 202, 26, 1.22 * Math.PI, 1.78 * Math.PI); g.stroke();
+    } else if (expr === "sad") {
+      blush(0.24, 36);
+      ovalEye(68, 116, 18.5, 27, true);
+      ovalEye(188, 116, 18.5, 27, true);
+      // ハの字の困り眉
+      g.strokeStyle = "#3a251b"; g.lineWidth = 8;
+      g.beginPath(); g.moveTo(46, 90); g.quadraticCurveTo(68, 80, 90, 72); g.stroke();
+      g.beginPath(); g.moveTo(210, 90); g.quadraticCurveTo(188, 80, 166, 72); g.stroke();
+      // しょんぼり口
+      g.strokeStyle = "#5c3626"; g.lineWidth = 7.5;
+      g.beginPath(); g.arc(128, 202, 24, 1.24 * Math.PI, 1.76 * Math.PI); g.stroke();
+    } else if (expr === "sleep") {
+      blush(0.38, 40);
+      // すやすや閉じた目（u u）
+      g.strokeStyle = "#2a1d17"; g.lineWidth = 8.5;
+      for (const cx of [68, 188]) {
+        g.beginPath(); g.arc(cx, 108, 22, 0.16 * Math.PI, 0.84 * Math.PI); g.stroke();
+      }
+      // すやすや小さな丸口
+      g.fillStyle = "#c96f68";
+      g.beginPath(); g.ellipse(128, 178, 11, 13.5, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#5c3626"; g.lineWidth = 5.5; g.stroke();
+    } else if (expr === "bow") {
+      blush(0.34, 38);
+      // 穏やかに閉じた目
+      g.strokeStyle = "#2a1d17"; g.lineWidth = 8;
+      for (const cx of [68, 188]) {
+        g.beginPath(); g.arc(cx, 118, 21, 1.18 * Math.PI, 1.82 * Math.PI); g.stroke();
+      }
+      g.strokeStyle = "#5c3626"; g.lineWidth = 7.5;
+      g.beginPath(); g.arc(128, 162, 26, 0.24 * Math.PI, 0.76 * Math.PI); g.stroke();
+    } else if (expr === "focus") {
+      blush(0.36, 40);
+      ovalEye(68, 110, 20.5, 31.5);
+      ovalEye(188, 110, 20.5, 31.5);
+      // 「あ！」と気づいた小さな丸口
+      g.fillStyle = "#c95b54";
+      g.beginPath(); g.ellipse(128, 178, 13, 15.5, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#5c3626"; g.lineWidth = 5.5; g.stroke();
+    }
+  });
+}
+
 // makePerson で作った部品を、全身 → 上半身（腰が支点）→ 頭（首が支点）の入れ子に組み直す。
 // skip に渡した部品（浮かんでいるドローンなど）は、そのまま残す
 const HIP = 0.86, NECK = 1.52;
-export function rigPerson(p, legs, arms, skip = []) {
+export function rigPerson(p, legs, arms, skip = [], faceMesh = null) {
   const body = new THREE.Group(), upper = new THREE.Group(), head = new THREE.Group();
   upper.position.y = HIP; head.position.y = NECK - HIP;
   for (const c of [...p.children]) {
@@ -86,18 +199,45 @@ export function rigPerson(p, legs, arms, skip = []) {
   fx.tears.forEach((s) => head.add(s));
   head.add(fx.anger);
   body.add(fx.bubble);
-  return { body, upper, head, legs, arms, fx };
+  let curExpr = "normal";
+  const blinkSeed = Math.random() * 5;
+  const setFace = (expr) => {
+    if (!faceMesh || expr === curExpr) return;
+    curExpr = expr;
+    faceMesh.material.map = faceTexture(expr);
+    faceMesh.material.needsUpdate = true;
+  };
+  return { body, upper, head, legs, arms, fx, setFace, blinkSeed };
 }
+
+const GESTURE_FACE = {
+  bow: "bow",
+  wave: "happy",
+  joy: "happy",
+  angry: "angry",
+  sad: "sad",
+  point: "focus",
+  lie: "sleep",
+  come: "happy",
+};
 
 // 毎フレーム、歩きや乗るときの基本の姿勢を付けたあとに呼ぶ。g: { id, t0 }、now: 秒、riding: 動物に乗っているか
 export function applyGesture(rig, g, now, riding) {
-  const { body, upper, head, legs, arms, fx } = rig;
+  const { body, upper, head, legs, arms, fx, setFace, blinkSeed } = rig;
   body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
   upper.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
   for (const s of [...fx.notes, ...fx.tears, fx.anger, fx.bubble]) s.visible = false;
-  if (!g) return;
+  if (!g) {
+    // 平常時: 約 4.5 秒おきに一瞬だけ自然なまばたきをする
+    if (setFace) {
+      const cycle = (now + (blinkSeed || 0)) % 4.6;
+      setFace(cycle < 0.14 ? "blink" : "normal");
+    }
+    return;
+  }
   const def = GESTURES[g.id];
-  if (!def) return;
+  if (!def) { if (setFace) setFace("normal"); return; }
+  if (setFace) setFace(GESTURE_FACE[g.id] || "normal");
   const t = now - g.t0;
   // k: 0 → 1 → 0（始めと終わりはなめらかに）
   const k = def.dur === Infinity ? smooth(0, 0.6, t) : smooth(0, 0.3, t) * (1 - smooth(def.dur - 0.35, def.dur, t));

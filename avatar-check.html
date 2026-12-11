@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>アバター顔・髪・帽子・眼鏡・マスク・表情 一覧チェック</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #edf1ea; color: #1f2e24; }
+    header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: #23392a; color: #fff; }
+    header h1 { margin: 0; font-size: 15px; margin-right: auto; }
+    header button { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.14); color: #fff; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-weight: 700; }
+    header button.on { background: #e0b43a; color: #1c1d1b; border-color: #e0b43a; }
+    #wrap { position: relative; }
+    canvas { display: block; width: 100%; height: calc(100vh - 48px); }
+    #labels { position: fixed; inset: 48px 0 0 0; pointer-events: none; }
+    .lbl { position: absolute; transform: translate(-50%, 0); background: rgba(35,57,42,.82); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.184.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.184.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>アバター顔・髪・帽子・眼鏡・マスク・表情 一覧チェック（軽量版）</h1>
+    <button data-yaw="0" class="on">正面</button>
+    <button data-yaw="0.55">右斜め</button>
+    <button data-yaw="-0.55">左斜め</button>
+    <button data-yaw="1.57">真横</button>
+    <button data-yaw="3.14">後ろ</button>
+  </header>
+  <div id="wrap"><canvas id="c"></canvas><div id="labels"></div></div>
+  <script type="module">
+    import * as THREE from "three";
+    import { installRimLight } from "./look.js";
+    installRimLight();
+    import { makePerson, encodeLook, LOOK_PARTS } from "./models.js";
+
+    const idx = (part, id) => Math.max(0, LOOK_PARTS[part].findIndex((x) => x.id === id));
+    const mk = (o = {}) => encodeLook("junkan", {
+      outfit: idx("outfit", o.outfit || "coverall"),
+      hat: idx("hat", o.hat || "none"),
+      acc: idx("acc", o.acc || "none"),
+      hair: idx("hair", o.hair || "short"),
+      top: o.top ?? 0, pants: o.pants ?? 0, shoes: o.shoes ?? 0,
+      hairC: o.hairC ?? 0, skin: o.skin ?? 0, boots: o.boots ?? 1,
+      headlamp: o.headlamp ? 1 : 0,
+      glasses: idx("glasses", o.glasses || "none"),
+      frame: o.frame ?? 0,
+    });
+
+    const CASES = [
+      { label: "1. 基本・ショート", style: mk() },
+      { label: "2. 麦わら帽子", style: mk({ hat: "straw" }) },
+      { label: "3. ロング＋リボン", style: mk({ hair: "long", hat: "ribbon-red" }) },
+      { label: "4. 外ハネボブ＋丸眼鏡", style: mk({ hair: "outward-bob", glasses: "round" }) },
+      { label: "5. ツインテ＋細サングラス", style: mk({ hair: "twintails", glasses: "sunglasses" }) },
+      { label: "6. クラシック眼鏡＋マスク", style: mk({ glasses: "classic-shades", acc: "mask", hat: "cap" }) },
+      { label: "7. マスク単体＋衛生帽", style: mk({ acc: "mask", hat: "hygiene", outfit: "apron" }) },
+      { label: "8. ハート眼鏡＋ヘッドライト", style: mk({ glasses: "heart", headlamp: true, hat: "none" }) },
+      { label: "9. マタンプシ＋アットゥシ", style: mk({ hat: "ainu-matanpusi", outfit: "ainu-attus" }) },
+      { label: "10. 猫目眼鏡＋ニット帽", style: mk({ glasses: "cat-eye", hat: "knit" }) },
+      { label: "11. 表情：喜ぶ", style: mk({ hat: "straw" }), gesture: "joy" },
+      { label: "12. 表情：怒る", style: mk({ hat: "bush" }), gesture: "angry" },
+      { label: "13. 表情：悲しむ", style: mk({ hair: "tied" }), gesture: "sad" },
+      { label: "14. 表情：寝転がる(顔確認)", style: mk({ hat: "none" }), gesture: "lie", keepUpright: true },
+      { label: "15. 表情：お辞儀", style: mk({ hat: "none" }), gesture: "bow", keepUpright: true },
+      { label: "16. 表情：指差し＋モノクル", style: mk({ glasses: "monocle", hat: "feather" }), gesture: "point" },
+    ];
+
+    const canvas = document.getElementById("c");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#edf1ea");
+    scene.add(new THREE.HemisphereLight("#ffffff", "#8da088", 1.7));
+    const sun = new THREE.DirectionalLight("#fff8ea", 1.3);
+    sun.position.set(4, 7, 6);
+    scene.add(sun);
+
+    const COLS = 4, ROWS = 4, DX = 0.85, DY = 0.82;
+    const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 20);
+    camera.position.set(0, 0, 5);
+
+    // 顔と肩まわりのドアップが見やすいよう、各セルをビューポート分割（scissor）で独立描画する
+    renderer.setScissorTest(true);
+    const cellScenes = [];
+    const labelsEl = document.getElementById("labels");
+    CASES.forEach((c, i) => {
+      const sc = new THREE.Scene();
+      sc.background = new THREE.Color(i % 2 === 0 ? "#edf1ea" : "#e7ece3");
+      sc.add(new THREE.HemisphereLight("#ffffff", "#8da088", 1.7));
+      const d = new THREE.DirectionalLight("#fff8ea", 1.3); d.position.set(3, 5, 5); sc.add(d);
+      const pivot = new THREE.Group();
+      pivot.position.set(0, -1.67, 0);
+      const p = makePerson(c.style);
+      p.rotation.y = Math.PI;
+      if (c.gesture) p.userData.playGesture(c.gesture, 0);
+      pivot.add(p);
+      sc.add(pivot);
+      const el = document.createElement("div");
+      el.className = "lbl";
+      el.textContent = c.label;
+      labelsEl.append(el);
+      cellScenes.push({ sc, pivot, p, c, el, col: i % COLS, row: Math.floor(i / COLS) });
+    });
+
+    let targetYaw = 0;
+    document.querySelectorAll("header button").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll("header button").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on");
+        targetYaw = Number(b.dataset.yaw);
+      };
+    });
+
+    function resize() {
+      const w = innerWidth, h = innerHeight - 48;
+      renderer.setSize(w, h, false);
+      const cw = w / COLS, ch = h / ROWS;
+      const aspect = cw / ch;
+      const halfH = 0.36;
+      camera.left = -halfH * aspect; camera.right = halfH * aspect;
+      camera.top = halfH; camera.bottom = -halfH;
+      camera.updateProjectionMatrix();
+    }
+    addEventListener("resize", resize);
+    resize();
+
+    function tick() {
+      requestAnimationFrame(tick);
+      const w = innerWidth, h = innerHeight - 48;
+      const cw = w / COLS, ch = h / ROWS;
+      for (const it of cellScenes) {
+        it.pivot.rotation.y += (targetYaw - it.pivot.rotation.y) * 0.25;
+        if (it.c.gesture) {
+          it.p.userData.playGesture(it.c.gesture, performance.now() / 1000 - 0.9);
+          it.p.userData.animate(0, 0);
+          if (it.c.keepUpright && it.p.children[0]) {
+            it.p.children[0].rotation.x = 0;
+            it.p.children[0].position.y = 0;
+            if (it.p.children[0].children[2]) it.p.children[0].children[2].rotation.x = 0;
+          }
+        }
+        const x = Math.floor(it.col * cw);
+        const yFromBottom = Math.floor((ROWS - 1 - it.row) * ch);
+        renderer.setViewport(x, yFromBottom, Math.ceil(cw), Math.ceil(ch));
+        renderer.setScissor(x, yFromBottom, Math.ceil(cw), Math.ceil(ch));
+        renderer.render(it.sc, camera);
+        it.el.style.left = `${(it.col + 0.5) * cw}px`;
+        it.el.style.top = `${(it.row + 1) * ch - 26}px`;
+      }
+    }
+    tick();
+  </script>
+</body>
+</html>
