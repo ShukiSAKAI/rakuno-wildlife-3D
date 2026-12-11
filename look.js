@@ -39,6 +39,31 @@ export function addLeafSway(material, amount = 0.08) {
           transformed.z += cos( uWindTime * 1.3 + ph + position.x * 0.6 ) * ${amount.toFixed(3)} * h * 0.18;
         }`);
   };
-  material.customProgramCacheKey = () => "leafSway";
+  material.customProgramCacheKey = () => `leafSway_${amount.toFixed(3)}`;
+}
+// 草・作物の風波: 根元（y=0）は固定し、穂先ほど大きくしなる（y^2）。広い牧草地や畑を風が波のように渡る。
+export function addGrassSway(material, amount = 0.14) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windTime;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uWindTime;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        {
+          vec3 base = vec3( 0.0 );
+          #ifdef USE_INSTANCING
+          base = instanceMatrix[3].xyz;
+          #endif
+          float h = clamp( position.y, 0.0, 1.5 );
+          float bend = h * h;
+          // 大きな風波（約18m周期）＋小刻みなそよぎ
+          float gust = sin( uWindTime * 1.45 + base.x * 0.16 + base.z * 0.11 );
+          float flutter = sin( uWindTime * 3.1 + base.x * 0.65 - base.z * 0.55 ) * 0.28;
+          float sway = ( gust + flutter ) * ${amount.toFixed(3)} * bend;
+          transformed.x += sway;
+          transformed.z += sway * 0.55;
+          transformed.y -= abs( sway ) * 0.14;
+        }`);
+  };
+  material.customProgramCacheKey = () => `grassSway_${amount.toFixed(3)}`;
 }
 export function updateLook(elapsed) { windTime.value = elapsed; }

@@ -14,6 +14,7 @@ import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields } from "./vegetation.js";
+import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./trees.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet, nameLabel } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
@@ -143,11 +144,12 @@ const MY = 111320, MX = 111320 * Math.cos((LAT0 * Math.PI) / 180);
 const toXZ = (lon, lat) => [(lon - LON0) * MX, -(lat - LAT0) * MY];
 
 // ---------------------------------------------------------------
-// 地形（標高）
+// 地形（標高）。野幌丘陵の起伏がしっかり感じられるよう、基準標高まわりに少し強調する
 // ---------------------------------------------------------------
+const RELIEF_SCALE = 2.0;
 const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
 const demN = mercY(dem.north), demS = mercY(dem.south);
-function heightAtLonLat(lon, lat) {
+function rawHeightAtLonLat(lon, lat) {
   const fx = ((lon - dem.west) / (dem.east - dem.west)) * (dem.w - 1);
   const fy = ((demN - mercY(lat)) / (demN - demS)) * (dem.h - 1);
   const x = Math.max(0, Math.min(dem.w - 1.001, fx)), y = Math.max(0, Math.min(dem.h - 1.001, fy));
@@ -158,6 +160,8 @@ function heightAtLonLat(lon, lat) {
     d[(j + 1) * w + i] * (1 - u) * v + d[(j + 1) * w + i + 1] * u * v
   );
 }
+const BASE_ELEV = rawHeightAtLonLat(LON0, LAT0);
+const heightAtLonLat = (lon, lat) => BASE_ELEV + (rawHeightAtLonLat(lon, lat) - BASE_ELEV) * RELIEF_SCALE;
 const heightAt = (x, z) => heightAtLonLat(x / MX + LON0, -z / MY + LAT0);
 
 // 道の幅 (m)。国道12号（trunk）は上下線が別の道になっているので、片側2車線ぶん
@@ -278,16 +282,52 @@ function keepSnowInWinter() {
 }
 keepSnowInWinter();
 
-// --- 地面: 地形メッシュ + OSM を描いたテクスチャ ---
+// --- 地面: 地形メッシュ + OSM と傾斜陰影（Hillshade）を描いたテクスチャ ---
 const [gx0, gz0] = toXZ(dem.west, dem.north);
 const [gx1, gz1] = toXZ(dem.east, dem.south);
-const SEG_X = Math.min(dem.w - 1, 300), SEG_Z = Math.min(dem.h - 1, 300);
+const SEG_X = Math.min(dem.w - 1, 400), SEG_Z = Math.min(dem.h - 1, 400);
 const groundGeo = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, SEG_X, SEG_Z);
 groundGeo.rotateX(-Math.PI / 2);
 groundGeo.translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
 const gp = groundGeo.attributes.position;
 for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(gp.getX(i), gp.getZ(i)));
 groundGeo.computeVertexNormals();
+
+// 地形の傾斜陰影（Hillshade）を一度だけ生成しておき、地面テクスチャに薄く重ねて起伏の立体感を際立たせる
+const hillshadeCanvas = (() => {
+  const w = dem.w, h = dem.h, d = dem.data;
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  const img = g.createImageData(w, h);
+  const dxM = (gx1 - gx0) / (w - 1), dzM = (gz1 - gz0) / (h - 1);
+  // 北西（左上）からの仮想光で丘の斜面をやわらかく照らす
+  const lx = -0.58, ly = 0.62, lz = -0.53;
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - 1), x1 = Math.min(w - 1, x + 1);
+      const dzdx = ((d[y * w + x1] - d[y * w + x0]) * RELIEF_SCALE * 1.4) / ((x1 - x0) * dxM || 1);
+      const dzdz = ((d[y1 * w + x] - d[y0 * w + x]) * RELIEF_SCALE * 1.4) / ((y1 - y0) * dzM || 1);
+      let nx = -dzdx, ny = 1, nz = -dzdz;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      const dot = nx * lx + ny * ly + nz * lz;
+      // 平地(dot≈0.62)を基準に、日なたを白、日陰を黒のやわらかいアルファで表現
+      const diff = dot - 0.62;
+      const idx = (y * w + x) * 4;
+      if (diff >= 0) {
+        img.data[idx] = 255; img.data[idx + 1] = 252; img.data[idx + 2] = 235;
+        img.data[idx + 3] = Math.min(48, Math.round(diff * 135));
+      } else {
+        img.data[idx] = 18; img.data[idx + 1] = 32; img.data[idx + 2] = 28;
+        img.data[idx + 3] = Math.min(72, Math.round(-diff * 195));
+      }
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+})();
 
 function drawMapCanvas(size, opts = {}) {
   const c = document.createElement("canvas");
@@ -308,17 +348,104 @@ function drawMapCanvas(size, opts = {}) {
     g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = "round"; g.stroke();
   };
   const mpp = (gx1 - gx0) / size; // 1px あたりのメートル
-  g.fillStyle = opts.base || "#8fae5f"; g.fillRect(0, 0, size, size);
-  osm.fields.forEach((f) => poly(f.pts, f.kind === "farmland" ? "#b8b46a" : "#9cc06a"));
-  paintLandcover(g, land.polys, px, mpp, opts.season || "summer");
-  osm.woods.forEach((f) => poly(f.pts, "#4f7a3a"));
-  osm.water.forEach((f) => poly(f.pts, "#5d9ccc"));
-  osm.waterways.forEach((f) => line(f.pts, "#5d9ccc", Math.max(1, 3 / mpp)));
+  const season = opts.season || "summer";
+  const winter = season === "winter";
+  const baseBySeason = { spring: "#92b862", summer: "#84ab59", autumn: "#9ba358", winter: "#e6ecf0" };
+  g.fillStyle = opts.base || baseBySeason[season] || "#84ab59";
+  g.fillRect(0, 0, size, size);
+
+  osm.fields.forEach((f) => poly(f.pts, winter ? "#ecf0f4" : f.kind === "farmland" ? "#b4ab66" : "#95ba64"));
+  paintLandcover(g, land.polys, px, mpp, season);
+
+  // 森の床: 季節ごとの林床色＋やわらかな木漏れ日・落ち葉の濃淡
+  const woodFloor = { spring: "#5b8342", summer: "#486e37", autumn: "#6d663a", winter: "#dce4ea" }[season] || "#486e37";
+  const woodPatch = { spring: "#739c50", summer: "#3a5c2c", autumn: "#986d3c", winter: "#eef3f7" }[season] || "#3a5c2c";
+  osm.woods.forEach((f, wi) => {
+    poly(f.pts, woodFloor);
+    if (!opts.buildings) {
+      const pts = f.pts.map(([lon, lat]) => px(lon, lat));
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const w = maxX - minX, h = maxY - minY;
+      if (w > 20 && h > 20) {
+        g.save();
+        g.beginPath();
+        pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b)));
+        g.closePath(); g.clip();
+        g.fillStyle = woodPatch;
+        g.globalAlpha = 0.22;
+        const cnt = Math.min(30, Math.max(6, Math.round((w * h) / 2600)));
+        for (let k = 0; k < cnt; k++) {
+          const t1 = Math.sin((wi * 41 + k) * 12.9898) * 43758.5453;
+          const t2 = Math.sin((wi * 41 + k) * 78.233) * 43758.5453;
+          const rx = minX + (t1 - Math.floor(t1)) * w;
+          const ry = minY + (t2 - Math.floor(t2)) * h;
+          const r = 14 + ((t1 * 7) - Math.floor(t1 * 7)) * 34;
+          g.beginPath(); g.ellipse(rx, ry, r, r * 0.72, k, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+      }
+    }
+  });
+
+  // 池と水路（浅瀬の岸辺グラデーション付き）
+  osm.water.forEach((f) => {
+    const pts = f.pts.map(([lon, lat]) => px(lon, lat));
+    g.save();
+    g.beginPath();
+    pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b)));
+    g.closePath();
+    g.fillStyle = winter ? "#bdd0dc" : "#4b8cb8";
+    g.fill();
+    if (!opts.buildings) {
+      g.strokeStyle = winter ? "rgba(235,244,250,.8)" : "rgba(138,168,128,.75)";
+      g.lineWidth = Math.max(2, 2.2 / mpp);
+      g.stroke();
+    }
+    g.restore();
+  });
+  osm.waterways.forEach((f) => line(f.pts, winter ? "#bfd2de" : "#5594c0", Math.max(1, 3 / mpp)));
+
+  // 道路と歩道: 縁石（影＋明るい縁）→ 舗装本体 の多層描写で起伏に沿う道をくっきり見せる
   const roadW = ROAD_W;
+  const minL = opts.minLine || 0.5;
+  if (!opts.buildings) {
+    // 第1パス: 縁の暗い影・縁石
+    osm.roads.forEach((r) => {
+      const w = roadW[r.kind] || 2.2;
+      const pw = Math.max(minL, w / mpp);
+      line(r.pts, w > 3 ? "rgba(50,54,50,.48)" : "rgba(92,78,56,.34)", pw + Math.max(1.6, 1.4 / mpp));
+      if (w > 3) line(r.pts, winter ? "#d6dce0" : "#d9d4c7", pw + Math.max(0.8, 0.7 / mpp));
+    });
+  }
+  // 第2パス: 舗装本体（車道は落ち着いたスレートグレー、歩道は温かみのあるクリーム〜砂利色）
   osm.roads.forEach((r) => {
     const w = roadW[r.kind] || 2.2;
-    line(r.pts, w > 3 ? "#9a9890" : "#c9b48c", Math.max(opts.minLine || 0.5, w / mpp));
+    const pw = Math.max(minL, w / mpp);
+    const col = w > 3
+      ? (winter ? "#9aa2a8" : "#6b7075")
+      : (winter ? "#c9cfd4" : "#d8ccb2");
+    line(r.pts, col, pw);
   });
+  // 第3パス: 広い車道（国道・主要道）の控えめな中央線
+  if (!opts.buildings && !winter) {
+    g.save();
+    g.setLineDash([Math.max(3, 5 / mpp), Math.max(3, 6 / mpp)]);
+    osm.roads.forEach((r) => {
+      const w = roadW[r.kind] || 2.2;
+      if (w >= 7) line(r.pts, "rgba(244,240,224,.55)", Math.max(0.8, 0.3 / mpp));
+    });
+    g.restore();
+  }
+
+  // 地形の傾斜陰影（Hillshade）を薄く焼き込んで丘・谷の立体感をくっきり出す
+  if (!opts.buildings) {
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.drawImage(hillshadeCanvas, 0, 0, size, size);
+    g.restore();
+  }
+
   if (opts.buildings) osm.buildings.forEach((b) => poly(b.pts, "#d9d2c3"));
   return { canvas: c, px };
 }
@@ -559,11 +686,11 @@ for (const b of osm.buildings) {
   const totalHeight = b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
   const h = b.name === "中央館" ? totalHeight - CENTRAL_ROOF_OPENING : totalHeight;
   const minH = roofOnly ? Math.max(b.minHeight || 0, h - 0.4) : Math.min(b.minHeight || 0, h - 0.5);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 0.5), bevelEnabled: false });
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 3.8), bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
   let base = Infinity;
   for (const [x, z] of pts) base = Math.min(base, heightAt(x, z));
-  geo.translate(0, minH ? base + minH : base - 0.5, 0);
+  geo.translate(0, minH ? base + minH : base - 3.8, 0);
   const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
   const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name, kind: b.kind };
   fp.solid = minH < PASS_H; // 下を人が通れる高さがあれば、ぶつからない
@@ -655,40 +782,8 @@ const insideBuilding3D = (x, y, z) =>
     (f) => y < f.top + 0.3 && x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && pointInPoly(x, z, f.pts)
   );
 
-// --- 木（林の範囲にランダム配置） ---
-{
-  const spots = [];
-  const MAX_TREES = 9000;
-  const woods = osm.woods.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat)));
-  const areas = woods.map((p) => {
-    let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]);
-    return Math.abs(a / 2);
-  });
-  const total = areas.reduce((s, a) => s + a, 0) || 1;
-  const density = Math.min(1 / 60, MAX_TREES / total); // 60m² に 1 本程度
-  woods.forEach((p, k) => {
-    const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]);
-    const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-    const n = Math.round(areas[k] * density);
-    for (let tries = 0, made = 0; made < n && tries < n * 4; tries++) {
-      const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
-      if (pointInPoly(x, z, p) && !insideBuilding(x, z)) { spots.push([x, z]); made++; }
-    }
-  });
-  const crownGeo = new THREE.ConeGeometry(2.6, 9, 7); crownGeo.translate(0, 8.5, 0);
-  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 4.5, 5); trunkGeo.translate(0, 2.25, 0);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: "#ffffff" }), spots.length);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: "#5a4632" }), spots.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
-  spots.forEach(([x, z], i) => {
-    const k = 0.7 + Math.random() * 0.7;
-    pos.set(x, heightAt(x, z) - 0.2, z); s.set(k, k * (0.8 + Math.random() * 0.5), k);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI);
-    m.compose(pos, q, s); crowns.setMatrixAt(i, m); trunks.setMatrixAt(i, m);
-    crowns.setColorAt(i, col.setHSL(0.27 + Math.random() * 0.08, 0.45, 0.22 + Math.random() * 0.1));
-  });
-  scene.add(crowns, trunks);
-}
+// --- 木（北海道の混交林: トドマツ・広葉樹・シラカンバ。季節で色・落葉・雪化粧が変わる） ---
+const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding });
 
 // ---------------------------------------------------------------
 // 白樺並木（大学のシンボル）。国道12号側の入口から本館の前へ続く道の両側に植える
@@ -696,169 +791,12 @@ const insideBuilding3D = (x, y, z) =>
 // ---------------------------------------------------------------
 // 白樺並木の道（国道12号側 → 本館側）
 const AVENUE = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]];
-const birches = (() => {
-  const road = AVENUE.map(([lon, lat]) => toXZ(lon, lat));
-  const SIDE = 5.5, STEP = 6.5;          // 道の中心から木までの距離、木の間隔 (m)
-  const spots = [], lilacs = [];
-  // 国道などの広い道（と歩道ぶんの 3.5m）にかかる所には植えない
-  const mainRoads = osm.roads.filter((r) => r.kind === "trunk" || r.kind === "primary").map((r) => ({ w: ROAD_W[r.kind], pts: r.pts.map(([lon, lat]) => toXZ(lon, lat)) }));
-  const nearMainRoad = (x, z) => mainRoads.some(({ w, pts }) => pts.some(([ax, az], i) => {
-    if (i === 0) return false;
-    const [bx, bz] = pts[i - 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-    return Math.hypot(x - ax - dx * t, z - az - dz * t) < w / 2 + 3.5;
-  }));
-  let carry = 2;
-  for (let i = 0; i < road.length - 1; i++) {
-    const [x0, z0] = road[i], [x1, z1] = road[i + 1];
-    const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
-    for (let d = carry; d < len; d += STEP) {
-      for (const side of [-1, 1]) {
-        const j = (Math.random() - 0.5) * 0.8; // 少しだけ不揃いに
-        const x = x0 + ux * d - uz * (SIDE + j) * side, z = z0 + uz * d + ux * (SIDE + j) * side;
-        if (!insideBuilding(x, z) && !nearMainRoad(x, z)) spots.push([x, z]);
-      }
-      carry = d + STEP - len;
-    }
-  }
-  // ライラック: 入口側に左右5株ずつ、白樺の外側に
-  {
-    const [x0, z0] = road[0], [x1, z1] = road[road.length - 1];
-    const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
-    for (let k = 0; k < 5; k++) for (const side of [-1, 1]) {
-      const d = 5 + k * STEP;
-      lilacs.push([x0 + ux * d - uz * (SIDE + 2.2) * side, z0 + uz * d + ux * (SIDE + 2.2) * side]);
-    }
-  }
-
-  // シラカンバの特徴: 白い樹皮に横長の皮目と黒い「への字」の枝跡、根元は黒くざらつく。
-  // 枝は幹から斜め上に伸び、細い枝先は黒っぽい。葉は三角形に近い卵形で、春は若葉、秋は黄葉
-  const rnd = (a, b) => a + Math.random() * (b - a);
-
-  // 樹皮のテクスチャ（下が根元）
-  const c = document.createElement("canvas");
-  c.width = 64; c.height = 512;
-  const g = c.getContext("2d");
-  g.fillStyle = "#eeebe3"; g.fillRect(0, 0, 64, 512);
-  for (let i = 0; i < 160; i++) { // 横長の皮目
-    g.fillStyle = `rgba(35,32,30,${rnd(0.45, 0.95)})`;
-    g.fillRect(rnd(-8, 60), rnd(0, 480), rnd(4, 16), rnd(1, 2.5));
-  }
-  for (let i = 0; i < 9; i++) { // 枝の落ちた跡（黒い「への字」）
-    const x = rnd(0, 50), y = rnd(20, 440);
-    g.fillStyle = "#1b1917"; g.beginPath();
-    g.moveTo(x, y + 8); g.lineTo(x + 9, y); g.lineTo(x + 18, y + 8); g.lineTo(x + 9, y + 4); g.closePath(); g.fill();
-  }
-  const base = g.createLinearGradient(0, 512, 0, 430); // 根元の黒い部分
-  base.addColorStop(0, "rgba(40,36,32,1)"); base.addColorStop(1, "rgba(40,36,32,0)");
-  g.fillStyle = base; g.fillRect(0, 430, 64, 82);
-  const bark = new THREE.CanvasTexture(c);
-  bark.colorSpace = THREE.SRGBColorSpace;
-  bark.wrapS = THREE.RepeatWrapping;
-
-  // 葉のテクスチャ: 三角状の卵形の葉をたくさん描いた、すき間のある葉のかたまり。
-  // 色は白っぽく描いておき、季節の色をかけ合わせて使う
-  const lc = document.createElement("canvas");
-  lc.width = lc.height = 256;
-  const lg = lc.getContext("2d");
-  for (let i = 0; i < 150; i++) {
-    const r = Math.sqrt(Math.random()) * 112, a = Math.random() * Math.PI * 2;
-    const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.9, size = rnd(9, 14);
-    lg.save(); lg.translate(x, y); lg.rotate(rnd(0, Math.PI * 2));
-    const v = Math.round(rnd(165, 255));
-    lg.fillStyle = `rgb(${v},${v},${Math.round(v * 0.92)})`;
-    lg.beginPath(); // 付け根は幅広く、先はとがる
-    lg.moveTo(0, -size); lg.quadraticCurveTo(size * 0.75, -size * 0.1, size * 0.45, size * 0.55);
-    lg.quadraticCurveTo(0, size * 0.75, -size * 0.45, size * 0.55); lg.quadraticCurveTo(-size * 0.75, -size * 0.1, 0, -size);
-    lg.fill();
-    lg.strokeStyle = "rgba(0,0,0,.18)"; lg.lineWidth = 1; // 葉脈
-    lg.beginPath(); lg.moveTo(0, -size * 0.9); lg.lineTo(0, size * 0.6); lg.stroke();
-    lg.restore();
-  }
-  const leafTex = new THREE.CanvasTexture(lc);
-  leafTex.colorSpace = THREE.SRGBColorSpace;
-
-  // 1本の木の形を作る（3通り作って使い回す）。枝は円柱、葉は交差させた板に葉のテクスチャを貼る
-  const up = new THREE.Vector3(0, 1, 0);
-  const stick = (from, dir, len, r0, r1, list) => {
-    const geo = new THREE.CylinderGeometry(r1, r0, len, 5, 1, true);
-    geo.translate(0, len / 2, 0);
-    geo.applyMatrix4(new THREE.Matrix4().compose(from, new THREE.Quaternion().setFromUnitVectors(up, dir), new THREE.Vector3(1, 1, 1)));
-    list.push(geo);
-    return from.clone().addScaledVector(dir, len);
-  };
-  function makeBirchShape() {
-    const H = rnd(13, 16);
-    const trunk = new THREE.CylinderGeometry(0.11, 0.22, H, 10);
-    trunk.translate(0, H / 2, 0);
-    const branches = [], twigs = [], leafCards = [];
-    const leafAt = (p, size) => {
-      for (let k = 0; k < 2; k++) {
-        const pl = new THREE.PlaneGeometry(size, size * rnd(0.8, 1.1));
-        pl.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd(-0.5, 0.5), rnd(0, Math.PI) + k * Math.PI / 2, rnd(-0.3, 0.3))));
-        pl.translate(p.x + rnd(-0.3, 0.3), p.y + rnd(-0.3, 0.3), p.z + rnd(-0.3, 0.3));
-        leafCards.push(pl);
-      }
-    };
-    const nB = 11 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < nB; i++) {
-      const f = i / (nB - 1);                         // 0: 下の枝、1: てっぺん
-      const h = 4.5 + f * (H - 5.5);
-      const az = i * 2.4 + rnd(-0.4, 0.4);              // 枝はらせん状につく
-      const tilt = 0.95 - f * 0.55 + rnd(-0.1, 0.1);    // 下ほど開き、上ほど立つ（斜め上）
-      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
-      const len = (3.4 - f * 2.2) * rnd(0.85, 1.15);
-      const start = new THREE.Vector3(0, h, 0);
-      const tip = stick(start, dir, len, 0.07, 0.025, branches);
-      // 小枝: 枝の途中と先から。先は少したれる
-      for (const t of [0.45, 0.75, 1]) {
-        const p = start.clone().lerp(tip, t);
-        for (let k = 0; k < 2; k++) {
-          const tw = dir.clone().add(new THREE.Vector3(rnd(-0.7, 0.7), rnd(-0.55, 0.2), rnd(-0.7, 0.7))).normalize();
-          const end = stick(p, tw, rnd(0.7, 1.3) * (1.2 - f * 0.5), 0.022, 0.008, twigs);
-          leafAt(p.clone().lerp(end, 0.7), rnd(1.3, 1.9) * (1.1 - f * 0.3));
-        }
-      }
-    }
-    leafAt(new THREE.Vector3(0, H + 0.2, 0), 1.6); // てっぺん
-    return {
-      trunk,
-      branches: mergeGeometries(branches),
-      twigs: mergeGeometries(twigs),
-      leaves: mergeGeometries(leafCards),
-    };
-  }
-  const shapes = [makeBirchShape(), makeBirchShape(), makeBirchShape()];
-  const trunkMat = new THREE.MeshLambertMaterial({ map: bark });
-  const branchMat = new THREE.MeshLambertMaterial({ color: "#d8d3c8" });  // 太い枝は白っぽい
-  const twigMat = new THREE.MeshLambertMaterial({ color: "#3a2c2a" });    // 細い枝は黒っぽい
-  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
-  addLeafSway(leafMat);
-  const groups = shapes.map((sh, v) => {
-    const mine = spots.filter((_, i) => i % 3 === v);
-    const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, mine.length); scene.add(im); return im; };
-    return { mine, trunk: mk(sh.trunk, trunkMat), branches: mk(sh.branches, branchMat), twigs: mk(sh.twigs, twigMat), leaves: mk(sh.leaves, leafMat), shade: mine.map(() => rnd(0.85, 1.1)) };
-  });
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
-  for (const gr of groups) {
-    gr.mine.forEach(([x, z], i) => {
-      const k = rnd(0.85, 1.1);
-      m.compose(pos.set(x, heightAt(x, z) - 0.1, z), q.setFromAxisAngle(up, rnd(0, Math.PI * 2)), sc.set(k, k * rnd(0.92, 1.08), k));
-      for (const part of [gr.trunk, gr.branches, gr.twigs, gr.leaves]) part.setMatrixAt(i, m);
-    });
-  }
-
-  // ライラック（低い株）
-  const lilacGeo = new THREE.IcosahedronGeometry(1.1, 1); lilacGeo.scale(1, 0.85, 1); lilacGeo.translate(0, 1, 0);
-  const lilacMesh = new THREE.InstancedMesh(lilacGeo, new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), lilacs.length);
-  lilacs.forEach(([x, z], i) => {
-    m.compose(pos.set(x, heightAt(x, z) - 0.1, z), q.setFromAxisAngle(up, rnd(0, 6)), sc.setScalar(rnd(0.9, 1.2)));
-    lilacMesh.setMatrixAt(i, m);
-  });
-  scene.add(lilacMesh);
-
+const birches = createBirchAvenue({ scene, osm, avenue: AVENUE, roadWidths: ROAD_W, toXZ, heightAt, insideBuilding });
+const lamps = createStreetLamps({ scene, osm, avenue: AVENUE, roadWidths: ROAD_W, toXZ, heightAt, inCampus, insideBuilding });
+const waters = createWaterSurfaces({ scene, osm, toXZ, heightAt });
+{
   // 名前の札（並木の中ほど）
-  const mid = road[Math.floor(road.length / 2)];
+  const mid = birches.mid;
   const label = makeLabel("白樺並木");
   label.position.set(mid[0], heightAt(mid[0], mid[1]) + 19, mid[1]);
   scene.add(label); labelSprites.push(label);
@@ -873,29 +811,14 @@ const birches = (() => {
     sp.position.set(lx, heightAt(lx, lz) + 22, lz);
     scene.add(sp); labelSprites.push(sp);
   }
-
-  // 季節と天気に合わせる。冬か雪の日は葉が散って枝だけになる。
-  // 季節が「すべて」のときは夏の姿（雪の日を除く）
-  const LEAF = { spring: "#b9dd72", summer: "#5e9a45", autumn: "#f0c53c" };
-  const LILAC = { spring: "#b48ad8", summer: "#4f7f3e", autumn: "#7a7a3a" };
-  const col = new THREE.Color();
-  function update(season, weather) {
-    const look = season === "all" ? "summer" : season;
-    const bare = look === "winter" || weather === "snow";
-    for (const gr of groups) {
-      gr.leaves.visible = !bare;
-      if (!bare) {
-        gr.shade.forEach((v, i) => gr.leaves.setColorAt(i, col.set(LEAF[look]).multiplyScalar(v)));
-        gr.leaves.instanceColor.needsUpdate = true;
-      }
-    }
-    lilacMesh.visible = !bare;
-    if (!bare) lilacMesh.material.color.set(LILAC[look]);
-  }
-  return { update, count: spots.length };
-})();
-const updateBirches = () => birches.update(env.settings.season, env.weather);
+}
+const updateBirches = () => {
+  forest.update(env.settings.season, env.weather);
+  birches.update(env.settings.season, env.weather);
+  waters.update(env.settings.season, env.weather);
+};
 updateBirches();
+lamps.update(env.hour);
 
 // 牧草地・畑・デントコーン畑などの作物と草（自分のまわりだけに置く）。地面の色は季節で塗り直す
 // 作物や草を置かない所（道とその両側 1m、建物、林、水）。2m 四方のます目に塗っておき、すぐ引けるようにする
@@ -4241,6 +4164,7 @@ function tick() {
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
   minimap.draw(player.x, player.z, yaw);
   env.update(dt);
+  lamps.update(env.hour);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
   nearGlow.position.set(player.x, heightAt(player.x, player.z) + 2.6, player.z);
   nearGlow.intensity = 2.2 * env.night;

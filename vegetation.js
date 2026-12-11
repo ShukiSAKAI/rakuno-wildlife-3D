@@ -1,8 +1,11 @@
 // 牧草地・畑・デントコーン畑・雑草群落・水田の描き分け。
 // 区画の形は OSM の土地利用（landuse）に合わせ、種類は data/landcover.json（国土地理院の空中写真を見て
 // なぞった区画）から決める（classifyFields）。
-// 地面の色と筋は地図テクスチャに描き（paintLandcover）、作物や草の立体は自分のまわりだけに置く（createVegetation）。
+// 地面の色・畝の陰影・濃淡は地図テクスチャに描き（paintLandcover）、
+// 弧を描く立体草・作物・季節の野花は自分のまわりだけに置いて風で揺らす（createVegetation）。
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { addGrassSway } from "./look.js";
 
 export const LAND_KINDS = {
   pasture: "牧草地",
@@ -52,17 +55,17 @@ export function classifyFields(osmFields, hints) {
   return out;
 }
 
-// 季節ごとの地面の色（冬は雪）。stripe: 畝や刈り跡の筋の色と間隔 (m)
+// 季節ごとの地面の色（冬は雪）。stripe: [影色, ハイライト色, 間隔(m)]、mottle: 自然な濃淡斑
 const GROUND = {
-  pasture: { spring: "#8cc455", summer: "#6fae45", autumn: "#97a64c", stripe: ["rgba(255,255,255,.10)", 6] },
-  field: { spring: "#8b6c4c", summer: "#7da447", autumn: "#b39a5c", stripe: ["rgba(60,40,20,.22)", 2] },
-  corn: { spring: "#7d5f42", summer: "#55803a", autumn: "#a99459", stripe: ["rgba(40,30,15,.25)", 1.5] },
-  weeds: { spring: "#91b05a", summer: "#7b9a46", autumn: "#a6975d", stripe: null },
-  paddy: { spring: "#7ea6b8", summer: "#6aae4a", autumn: "#cdb05a", stripe: ["rgba(255,255,255,.12)", 1.5] },
-  bare: { spring: "#b6a484", summer: "#b8a585", autumn: "#b3a283", stripe: null },
-  lawn: { spring: "#8fc25a", summer: "#7db552", autumn: "#9aab5a", stripe: null },
+  pasture: { spring: "#89bf56", summer: "#6aa844", autumn: "#98a44c", stripe: ["rgba(38,72,22,.10)", "rgba(235,250,200,.11)", 6.5], mottle: ["#9fd164", "#5c963b"] },
+  field: { spring: "#846446", summer: "#769c46", autumn: "#ab8f56", stripe: ["rgba(48,30,14,.28)", "rgba(225,205,165,.14)", 2.2], mottle: ["#967454", "#6b4f34"] },
+  corn: { spring: "#795b3f", summer: "#537e39", autumn: "#a48d53", stripe: ["rgba(36,24,12,.30)", "rgba(210,195,145,.12)", 1.6], mottle: ["#678e46", "#46682f"] },
+  weeds: { spring: "#8cb058", summer: "#769644", autumn: "#a39158", stripe: null, mottle: ["#a0bf68", "#67853c"] },
+  paddy: { spring: "#7ca5ba", summer: "#68ab48", autumn: "#cba952", stripe: ["rgba(28,55,40,.14)", "rgba(255,255,255,.16)", 1.6], mottle: ["#95bdd0", "#5d9942"] },
+  bare: { spring: "#b4a080", summer: "#b6a382", autumn: "#b09e7e", stripe: null, mottle: ["#c4b292", "#9f8c6c"] },
+  lawn: { spring: "#8cc058", summer: "#77b04e", autumn: "#98a856", stripe: null, mottle: ["#9ecf6a", "#689e44"] },
 };
-const SNOW = "#eef1f4";
+const SNOW = "#edf1f5";
 
 // 区画のいちばん長い辺の向き（畝の向き）
 function mainAngle(pts) {
@@ -75,9 +78,12 @@ function mainAngle(pts) {
   return ang;
 }
 
-// 地図テクスチャに区画を塗る。px: 経緯度 → キャンバスの点、mpp: 1px あたりの m、look: 季節
+const hash = (a, b) => { const t = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return t - Math.floor(t); };
+
+// 地図テクスチャに区画を塗る（畝の明暗2本ライン＋自然な色ムラ斑で、のっぺり感をなくす）
 export function paintLandcover(g, polys, px, mpp, look) {
-  for (const f of polys) {
+  for (let idx = 0; idx < polys.length; idx++) {
+    const f = polys[idx];
     const st = GROUND[f.kind];
     if (!st) continue;
     const pts = f.pts.map(([lon, lat]) => px(lon, lat));
@@ -87,57 +93,159 @@ export function paintLandcover(g, polys, px, mpp, look) {
     g.closePath();
     g.fillStyle = look === "winter" ? SNOW : st[look];
     g.fill();
-    if (st.stripe && look !== "winter") {
-      // 筋は区画の長い辺に沿わせる
+
+    if (look !== "winter") {
       g.clip();
-      const ang = mainAngle(pts), [c, gap] = st.stripe, step = Math.max(2, gap / mpp);
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const R = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      g.translate(cx, cy); g.rotate(ang);
-      g.strokeStyle = c; g.lineWidth = Math.max(1, step * 0.4);
-      g.beginPath();
-      for (let y = -R; y < R; y += step) { g.moveTo(-R, y); g.lineTo(R, y); }
-      g.stroke();
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      const w = maxX - minX, h = maxY - minY;
+
+      // 絵画的なやわらかな色ムラ斑（土や草の自然な濃淡）
+      if (st.mottle && w > 8 && h > 8) {
+        const count = Math.min(28, Math.max(5, Math.round((w * h) / 1400)));
+        for (let k = 0; k < count; k++) {
+          const rx = minX + hash(idx * 31 + k, 1.7) * w;
+          const ry = minY + hash(idx * 31 + k, 5.3) * h;
+          const rad = Math.max(6, (8 + hash(idx + k, 9.1) * 26) * (f.kind === "pasture" ? 1.5 : 1));
+          g.globalAlpha = f.kind === "paddy" && look === "spring" ? 0.16 : 0.11;
+          g.fillStyle = st.mottle[k % 2];
+          g.beginPath();
+          g.ellipse(rx, ry, rad, rad * (0.55 + hash(k, idx) * 0.45), hash(k, 2.3) * Math.PI, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+      }
+
+      // 畝・刈り跡の立体的な明暗ライン（溝の影＋山のハイライト）
+      if (st.stripe) {
+        const ang = mainAngle(pts), [darkC, lightC, gap] = st.stripe, step = Math.max(2.4, gap / mpp);
+        const R = Math.hypot(w, h) * 0.55;
+        g.translate(cx, cy); g.rotate(ang);
+        g.strokeStyle = darkC; g.lineWidth = Math.max(1, step * 0.34);
+        g.beginPath();
+        for (let y = -R; y < R; y += step) { g.moveTo(-R, y); g.lineTo(R, y); }
+        g.stroke();
+        g.strokeStyle = lightC; g.lineWidth = Math.max(0.8, step * 0.22);
+        g.beginPath();
+        const off = step * 0.36;
+        for (let y = -R; y < R; y += step) { g.moveTo(-R, y + off); g.lineTo(R, y + off); }
+        g.stroke();
+      }
     }
     g.restore();
   }
 }
 
-// ---- 立体の作物と草 ----
+// ---- 立体の作物・草・季節の野花 ----
 const rnd = (a, b) => a + Math.random() * (b - a);
-const hash = (a, b) => { const t = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return t - Math.floor(t); };
 
-// 葉や茎を描いた、透明な部分のあるテクスチャ（白っぽく描き、季節の色をかけ合わせる）
+// 葉や茎を描いた高精細テクスチャ（256×256。白〜淡色で描き、季節の色と頂点カラーをかけ合わせる）
 function cardTexture(kind) {
   const c = document.createElement("canvas");
-  c.width = 128; c.height = 256;
+  c.width = 256; c.height = 256;
   const g = c.getContext("2d");
   g.lineCap = "round";
-  const shade = () => { const v = Math.round(rnd(170, 255)); return `rgb(${v},${v},${Math.round(v * 0.9)})`; };
+  const tone = (lo = 175, hi = 255, warm = 0.92) => {
+    const v = Math.round(rnd(lo, hi));
+    return `rgb(${v},${v},${Math.round(v * warm)})`;
+  };
+
   if (kind === "corn") {
-    // トウモロコシ: 太い茎に、弓なりに垂れる長い葉。てっぺんに雄穂
-    for (const x of [22, 52, 82, 108]) {
-      const top = rnd(14, 34);
-      g.strokeStyle = shade(); g.lineWidth = 5;
-      g.beginPath(); g.moveTo(x, 256); g.lineTo(x + rnd(-4, 4), top); g.stroke();
-      for (let y = 230; y > top + 30; y -= rnd(22, 32)) {
-        const s = Math.random() < 0.5 ? -1 : 1, L = rnd(28, 46);
-        g.strokeStyle = shade(); g.lineWidth = 5;
-        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + s * L * 0.6, y - L * 0.5, x + s * L, y + L * 0.25); g.stroke();
+    // デントコーン: 節のある太い茎＋弓なりに垂れる幅広い葉＋雄穂＋実のふくらみ
+    for (const x of [42, 102, 158, 214]) {
+      const top = rnd(20, 42);
+      const lean = rnd(-10, 10);
+      // 茎（下ほど太い）
+      g.strokeStyle = tone(185, 225, 0.85); g.lineWidth = 9;
+      g.beginPath(); g.moveTo(x, 256); g.quadraticCurveTo(x + lean * 0.4, 140, x + lean, top); g.stroke();
+      // 茎のハイライト筋
+      g.strokeStyle = "rgba(255,255,240,.35)"; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(x - 2, 256); g.quadraticCurveTo(x + lean * 0.4 - 2, 140, x + lean - 1, top); g.stroke();
+      // 長く弓なりに垂れる葉（左右交互に）
+      for (let y = 232, side = 1; y > top + 28; y -= rnd(20, 28), side = -side) {
+        const L = rnd(48, 76);
+        const sx = x + lean * (1 - (y - top) / (256 - top));
+        g.fillStyle = tone(175, 248, 0.88);
+        g.beginPath();
+        g.moveTo(sx, y + 4);
+        g.quadraticCurveTo(sx + side * L * 0.55, y - L * 0.42, sx + side * L, y + L * 0.28);
+        g.quadraticCurveTo(sx + side * L * 0.5, y - L * 0.16, sx, y - 4);
+        g.closePath();
+        g.fill();
+        // 中央脈
+        g.strokeStyle = "rgba(255,255,235,.45)"; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(sx, y); g.quadraticCurveTo(sx + side * L * 0.52, y - L * 0.3, sx + side * L * 0.92, y + L * 0.22); g.stroke();
       }
-      g.strokeStyle = "rgb(235,220,170)"; g.lineWidth = 2; // 雄穂
-      for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x, top); g.lineTo(x + k * 5, top - 12); g.stroke(); }
+      // 雌穂（茎の途中のトウモロコシのふくらみ）
+      const ey = rnd(125, 165), es = Math.random() < 0.5 ? -1 : 1;
+      g.fillStyle = "rgb(225,230,175)";
+      g.beginPath(); g.ellipse(x + es * 9, ey, 6, 14, es * 0.35, 0, Math.PI * 2); g.fill();
+      // てっぺんの雄穂
+      g.strokeStyle = "rgb(245,230,175)"; g.lineWidth = 2.4;
+      for (let k = -3; k <= 3; k++) {
+        g.beginPath(); g.moveTo(x + lean, top + 2);
+        g.quadraticCurveTo(x + lean + k * 5, top - 10, x + lean + k * 9, top - 18 + Math.abs(k) * 2);
+        g.stroke();
+      }
+    }
+  } else if (kind === "crop") {
+    // 畑の作物（テンサイ・ジャガイモ・ダイズ風のこんもり茂る丸葉）
+    for (let i = 0; i < 42; i++) {
+      const bx = rnd(28, 228), by = rnd(145, 248);
+      const ang = rnd(-1.1, 1.1), len = rnd(58, 125);
+      const ex = bx + Math.sin(ang) * len, ey = by - Math.cos(ang) * len;
+      // 葉柄
+      g.strokeStyle = tone(165, 210, 0.88); g.lineWidth = 3.2;
+      g.beginPath(); g.moveTo(bx, 256); g.quadraticCurveTo(bx + Math.sin(ang) * len * 0.4, by - len * 0.35, ex, ey); g.stroke();
+      // 丸みのある幅広い葉
+      g.save(); g.translate(ex, ey); g.rotate(ang);
+      g.fillStyle = tone(180, 255, 0.90);
+      const rw = rnd(16, 26), rh = rnd(22, 34);
+      g.beginPath(); g.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "rgba(255,255,240,.35)"; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(0, rh * 0.7); g.lineTo(0, -rh * 0.65); g.stroke();
+      g.restore();
+    }
+  } else if (kind === "paddy") {
+    // 水田の稲株: 根元から束になって広がり、先にふっくら垂れる稲穂
+    for (const cx of [64, 192]) {
+      for (let i = 0; i < 24; i++) {
+        const spread = rnd(-56, 56), h = rnd(145, 232);
+        g.strokeStyle = tone(175, 245, 0.88); g.lineWidth = rnd(2.2, 4.0);
+        g.beginPath();
+        g.moveTo(cx + rnd(-10, 10), 256);
+        g.quadraticCurveTo(cx + spread * 0.5, 256 - h * 0.75, cx + spread * 1.15, 256 - h + Math.abs(spread) * 0.35);
+        g.stroke();
+        // 稲穂
+        if (i % 2 === 0) {
+          const tx = cx + spread * 1.15, ty = 256 - h + Math.abs(spread) * 0.35;
+          g.fillStyle = "rgb(252,240,192)";
+          g.beginPath(); g.ellipse(tx, ty + 6, 4.5, 13, spread * 0.015, 0, Math.PI * 2); g.fill();
+        }
+      }
     }
   } else {
-    // 草: 細い葉をたくさん。雑草は丈がばらつき、穂を少し付ける
-    const n = kind === "weeds" ? 46 : 60;
+    // 牧草・雑草: 根元が太く先が細く尖る自然な草葉を扇状にたっぷり描く
+    const isWeeds = kind === "weeds";
+    const n = isWeeds ? 76 : 96;
     for (let i = 0; i < n; i++) {
-      const x = rnd(6, 122), h = kind === "weeds" ? rnd(90, 250) : rnd(140, 250), lean = rnd(-28, 28);
-      g.strokeStyle = shade(); g.lineWidth = rnd(1.5, 3.5);
-      g.beginPath(); g.moveTo(x, 256); g.quadraticCurveTo(x + lean * 0.3, 256 - h * 0.6, x + lean, 256 - h); g.stroke();
-      if (kind === "weeds" && Math.random() < 0.25) {
-        g.fillStyle = "rgb(250,245,225)"; g.beginPath(); g.ellipse(x + lean, 256 - h, 3, 8, 0, 0, Math.PI * 2); g.fill();
+      const x = rnd(10, 246);
+      const h = isWeeds ? rnd(95, 242) : rnd(125, 244);
+      const lean = rnd(-52, 52);
+      const bw = rnd(2.8, 6.2);
+      g.fillStyle = tone(165, 255, 0.90);
+      g.beginPath();
+      g.moveTo(x - bw, 256);
+      g.quadraticCurveTo(x + lean * 0.32 - bw * 0.45, 256 - h * 0.58, x + lean, 256 - h);
+      g.quadraticCurveTo(x + lean * 0.38 + bw * 0.45, 256 - h * 0.56, x + bw, 256);
+      g.closePath();
+      g.fill();
+      // 雑草はススキ風のふわっとした穂を添える
+      if (isWeeds && i % 4 === 0) {
+        const tx = x + lean, ty = 256 - h;
+        g.fillStyle = "rgba(252,246,226,.92)";
+        g.beginPath(); g.ellipse(tx, ty + 6, 5, 14, lean * 0.008, 0, Math.PI * 2); g.fill();
       }
     }
   }
@@ -146,45 +254,132 @@ function cardTexture(kind) {
   return tex;
 }
 
-// 十字に組んだ2枚の板（根元が原点）
-function crossCards(w, h) {
-  const a = new THREE.PlaneGeometry(w, h); a.translate(0, h / 2, 0);
-  const b = a.clone(); b.rotateY(Math.PI / 2);
-  const geo = new THREE.BufferGeometry();
-  const merge = (attr) => { const x = a.getAttribute(attr), y = b.getAttribute(attr); const arr = new Float32Array(x.array.length + y.array.length); arr.set(x.array); arr.set(y.array, x.array.length); return new THREE.BufferAttribute(arr, x.itemSize); };
-  geo.setAttribute("position", merge("position"));
-  geo.setAttribute("normal", merge("normal"));
-  geo.setAttribute("uv", merge("uv"));
-  const ia = a.index.array, n = a.getAttribute("position").count;
-  geo.setIndex([...ia, ...Array.from(ia, (i) => i + n)]);
-  return geo;
+// 3枚スター交差＋上に向かってふんわり外へ開く立体草ジオメトリ（根元暗→穂先明の頂点カラー＋上向き法線ブレンド）
+function curvedTuft(w, h, bend = 0.16, cards = 3) {
+  const parts = [];
+  for (let k = 0; k < cards; k++) {
+    const a = (k / cards) * Math.PI;
+    const plane = new THREE.PlaneGeometry(w, h, 2, 3);
+    plane.translate(0, h / 2, 0);
+    const pos = plane.getAttribute("position");
+    const norm = plane.getAttribute("normal");
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+      const t = Math.max(0, Math.min(1, py / h));
+      // 上に行くほど弧を描いてわずかに開き、板の「＋」感を消す
+      const arch = bend * h * t * t * (k % 2 === 0 ? 1 : -1);
+      const spread = 1 + 0.14 * t;
+      pos.setXYZ(i, px * spread, py, pz + arch);
+      // 法線を上向き(0,1,0)に7割寄せることで、板の表裏で不自然な暗い切れ目が出ない柔らかな陰影になる
+      const nx = norm.getX(i) * 0.3, ny = 0.92, nz = norm.getZ(i) * 0.3;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      norm.setXYZ(i, nx / nl, ny / nl, nz / nl);
+      // 頂点カラー: 根元は地面になじむ影色(0.62)、穂先は陽を透かす明るい色(1.14)
+      const lit = 0.62 + 0.52 * Math.pow(t, 0.85);
+      colors[i * 3] = lit;
+      colors[i * 3 + 1] = lit * (0.98 + 0.04 * t);
+      colors[i * 3 + 2] = lit * 0.94;
+    }
+    plane.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    plane.rotateY(a);
+    parts.push(plane.toNonIndexed());
+    plane.dispose();
+  }
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  return merged;
 }
 
-// 種類ごとの立体: 間隔 (m)、板の幅と高さ（季節ごと、0 なら出さない）、色
+// 季節の小さな野花クラスター（立体的な3輪の花＋葉）
+function createFlowerGeo() {
+  const parts = [];
+  const prep = (geo, r, g, b) => {
+    const ng = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (ng.getAttribute("uv")) ng.deleteAttribute("uv");
+    ng.computeVertexNormals();
+    const n = ng.getAttribute("position").count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { cols[i * 3] = r; cols[i * 3 + 1] = g; cols[i * 3 + 2] = b; }
+    ng.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    return ng;
+  };
+  const blooms = [
+    { x: 0.0, y: 0.34, z: 0.0, s: 1.0 },
+    { x: 0.16, y: 0.27, z: 0.12, s: 0.82 },
+    { x: -0.15, y: 0.29, z: -0.1, s: 0.88 },
+  ];
+  for (const b of blooms) {
+    // 茎
+    const st = new THREE.CylinderGeometry(0.012, 0.016, b.y, 4);
+    st.translate(b.x, b.y / 2, b.z);
+    parts.push(prep(st, 0.38, 0.56, 0.28));
+    st.dispose();
+    // 花冠（少し平たい多面体でふんわりした花を表現。instanceColor で季節色になるよう白系）
+    const fl = new THREE.DodecahedronGeometry(0.085 * b.s, 0);
+    fl.scale(1.15, 0.55, 1.15);
+    fl.translate(b.x, b.y + 0.02, b.z);
+    parts.push(prep(fl, 1.0, 1.0, 0.98));
+    fl.dispose();
+  }
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+// 種類ごとの立体: 間隔 (m)、幅・高さ（季節ごと、0なら出さない）、色・揺れ幅
 const PLANTS = {
-  corn: { tex: "corn", rows: 1.5, along: 1.1, w: 1.5, h: { spring: 0, summer: 2.6, autumn: 2.6 }, color: { summer: "#5f9a3e", autumn: "#c4a96a" }, max: 40000 },
-  field: { tex: "grass", rows: 1.6, along: 1.4, w: 1.2, h: { spring: 0.25, summer: 0.6, autumn: 0 }, color: { spring: "#8fcf5a", summer: "#6fa848" }, max: 30000 },
-  pasture: { tex: "grass", grid: 1.7, w: 1.1, h: { spring: 0.3, summer: 0.4, autumn: 0.3 }, color: { spring: "#8ccf52", summer: "#72b047", autumn: "#a8ad5a" }, max: 30000 },
-  weeds: { tex: "weeds", grid: 1.3, w: 1.2, h: { spring: 0.5, summer: 1.1, autumn: 1.0 }, color: { spring: "#94bb5c", summer: "#7fa04a", autumn: "#b59c62" }, max: 30000 },
-  paddy: { tex: "grass", rows: 0.9, along: 0.9, w: 0.7, h: { spring: 0.25, summer: 0.8, autumn: 0.95 }, color: { spring: "#8fcf5a", summer: "#69ad45", autumn: "#d9b955" }, max: 30000 },
+  corn: { tex: "corn", rows: 1.5, along: 1.15, w: 1.55, bend: 0.18, sway: 0.16, h: { spring: 0, summer: 2.6, autumn: 2.55 }, color: { summer: "#5e9a3d", autumn: "#c7aa68" }, max: 40000 },
+  field: { tex: "crop", rows: 1.55, along: 1.35, w: 1.25, bend: 0.15, sway: 0.08, h: { spring: 0.28, summer: 0.65, autumn: 0 }, color: { spring: "#88c954", summer: "#6aa446" }, max: 30000 },
+  pasture: { tex: "grass", grid: 1.65, w: 1.2, bend: 0.16, sway: 0.15, h: { spring: 0.34, summer: 0.46, autumn: 0.36 }, color: { spring: "#8bcc52", summer: "#6fae46", autumn: "#a8ac58" }, max: 30000 },
+  weeds: { tex: "weeds", grid: 1.3, w: 1.28, bend: 0.2, sway: 0.18, h: { spring: 0.52, summer: 1.15, autumn: 1.05 }, color: { spring: "#92ba5a", summer: "#7ca04a", autumn: "#b89f64" }, max: 30000 },
+  paddy: { tex: "paddy", rows: 0.95, along: 0.95, w: 0.78, bend: 0.14, sway: 0.13, h: { spring: 0.26, summer: 0.82, autumn: 0.96 }, color: { spring: "#88cc56", summer: "#66ab44", autumn: "#deb950" }, max: 30000 },
+};
+
+const FLOWER_PALETTE = {
+  spring: ["#f7d436", "#f2c629", "#fff8dc", "#f7d436"], // タンポポ中心
+  summer: ["#ffffff", "#f6f8f0", "#e694b8", "#ffffff"], // シロツメクサ・アカツメクサ
+  autumn: ["#d8c6ee", "#f2eef8", "#e8d6a8", "#cbb2e8"], // エゾノコンギク・秋の野花
 };
 
 export function createVegetation({ scene, polys, heightAt, blocked = () => false }) {
   const R = 130;           // 自分のまわり何 m まで立体を置くか
   const MOVE = 35;         // これだけ動いたら置き直す
-  const textures = { corn: cardTexture("corn"), grass: cardTexture("grass"), weeds: cardTexture("weeds") };
+  const textures = {
+    corn: cardTexture("corn"),
+    crop: cardTexture("crop"),
+    grass: cardTexture("grass"),
+    weeds: cardTexture("weeds"),
+    paddy: cardTexture("paddy"),
+  };
   const areas = polys.filter((f) => PLANTS[f.kind]).map((f) => {
     const xs = f.pts.map((p) => p[0]), zs = f.pts.map((p) => p[1]);
     return { ...f, ang: mainAngle(f.pts), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   });
+
   const meshes = {};
   for (const [kind, p] of Object.entries(PLANTS)) {
-    const mat = new THREE.MeshLambertMaterial({ map: textures[p.tex], alphaTest: 0.5, side: THREE.DoubleSide });
-    const mesh = new THREE.InstancedMesh(crossCards(p.w, 1), mat, p.max);
+    const mat = new THREE.MeshLambertMaterial({
+      map: textures[p.tex],
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    });
+    addGrassSway(mat, p.sway);
+    const mesh = new THREE.InstancedMesh(curvedTuft(p.w, 1, p.bend, 3), mat, p.max);
     mesh.count = 0; mesh.frustumCulled = false;
     scene.add(mesh);
     meshes[kind] = mesh;
   }
+
+  // 季節の野花（牧草地・雑草群落に点在）
+  const FLOWER_MAX = 4500;
+  const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  addGrassSway(flowerMat, 0.14);
+  const flowerMesh = new THREE.InstancedMesh(createFlowerGeo(), flowerMat, FLOWER_MAX);
+  flowerMesh.count = 0; flowerMesh.frustumCulled = false;
+  scene.add(flowerMesh);
+
   const inPoly = (x, z, pts) => {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -193,52 +388,89 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     }
     return inside;
   };
+
   let cx = Infinity, cz = Infinity, look = "summer";
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const cTmp = new THREE.Color(), baseCol = new THREE.Color();
 
   function rebuild(px, pz) {
     cx = px; cz = pz;
     const counts = {};
     for (const kind of Object.keys(PLANTS)) counts[kind] = 0;
+    let flowerCount = 0;
+    const palette = FLOWER_PALETTE[look] || null;
+
     for (const a of areas) {
       const p = PLANTS[a.kind], h = p.h[look];
       if (!h || a.maxX < px - R || a.minX > px + R || a.maxZ < pz - R || a.minZ > pz + R) continue;
       const mesh = meshes[a.kind];
-      // 区画の向きに合わせた格子（畝）の上に置く。格子の間隔は種類ごと
+      const colHex = p.color[look];
+      if (colHex) baseCol.set(colHex);
       const du = p.rows || p.grid, dv = p.along || p.grid;
       const cos = Math.cos(a.ang), sin = Math.sin(a.ang);
+
       for (let u = -R; u <= R; u += du) {
         for (let v = -R; v <= R; v += dv) {
           if (counts[a.kind] >= p.max) break;
-          // 格子は区画の向きに回し、自分の位置にそろえる（歩いても畝がずれないよう、世界の原点を基準に丸める）
           const gu = Math.round((px * cos + pz * sin) / dv) * dv + v;
           const gv = Math.round((-px * sin + pz * cos) / du) * du + u;
           let x = gu * cos - gv * sin, z = gu * sin + gv * cos;
-          // ゆらぎは場所で決まる乱数にする（置き直しても同じ所に同じ形で生える）
           const r1 = hash(gu, gv), r2 = hash(gv, gu), r3 = hash(gu + 7.1, gv - 3.3);
           if (p.grid) { x += (r1 - 0.5) * p.grid; z += (r2 - 0.5) * p.grid; }
           if (x < a.minX || x > a.maxX || z < a.minZ || z > a.maxZ) continue;
-          if ((x - px) ** 2 + (z - pz) ** 2 > R * R || !inPoly(x, z, a.pts) || blocked(x, z)) continue; // 道・建物・林・水の上には置かない
-          const k = 0.8 + r3 * 0.4;
-          m.compose(pos.set(x, heightAt(x, z) - 0.05, z), q.setFromAxisAngle(up, p.rows ? -a.ang + (r1 - 0.5) * 0.6 : r1 * Math.PI), s.set(k, h * (0.85 + r2 * 0.3), k));
-          mesh.setMatrixAt(counts[a.kind]++, m);
+          if ((x - px) ** 2 + (z - pz) ** 2 > R * R || !inPoly(x, z, a.pts) || blocked(x, z)) continue;
+
+          const y = heightAt(x, z) - 0.05;
+          const k = 0.82 + r3 * 0.38;
+          const idx = counts[a.kind]++;
+          m.compose(
+            pos.set(x, y, z),
+            q.setFromAxisAngle(up, p.rows ? -a.ang + (r1 - 0.5) * 0.55 : r1 * Math.PI * 2),
+            s.set(k, h * (0.82 + r2 * 0.36), k),
+          );
+          mesh.setMatrixAt(idx, m);
+          // 株ごとにほんのり明度・色味のゆらぎを付けて絵画的な奥行きを出す
+          if (colHex) {
+            const tint = 0.86 + r2 * 0.26;
+            cTmp.copy(baseCol).multiplyScalar(tint);
+            mesh.setColorAt(idx, cTmp);
+          }
+
+          // 牧草地・雑草群落のところどころに季節の野花を咲かせる
+          if (palette && (a.kind === "pasture" || a.kind === "weeds") && flowerCount < FLOWER_MAX && r3 > 0.86) {
+            const fs = (0.85 + r1 * 0.55) * (a.kind === "weeds" ? 1.2 : 1.0);
+            m.compose(
+              pos.set(x + (r1 - 0.5) * 0.5, y + 0.02, z + (r2 - 0.5) * 0.5),
+              q.setFromAxisAngle(up, r2 * Math.PI * 2),
+              s.set(fs, fs, fs),
+            );
+            flowerMesh.setMatrixAt(flowerCount, m);
+            flowerMesh.setColorAt(flowerCount, cTmp.set(palette[Math.floor(r1 * palette.length)]));
+            flowerCount++;
+          }
         }
       }
     }
+
     for (const [kind, mesh] of Object.entries(meshes)) {
       mesh.count = counts[kind];
       mesh.instanceMatrix.needsUpdate = true;
-      const col = PLANTS[kind].color[look];
-      if (col) mesh.material.color.set(col);
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.visible = mesh.count > 0;
     }
+    flowerMesh.count = flowerCount;
+    flowerMesh.instanceMatrix.needsUpdate = true;
+    if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
+    flowerMesh.visible = flowerCount > 0;
   }
 
   return {
     // 季節（spring / summer / autumn / winter）。冬は雪で何も出さない
-    setSeason(l) { look = l; cx = cz = Infinity; }, // 次の update で置き直す
+    setSeason(l) { look = l; cx = cz = Infinity; },
     update(px, pz) { if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz); },
-    // 上空から見ると置いた範囲の境目（円）が目立つので、そのときは隠す
-    setVisible(v) { for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0; },
+    setVisible(v) {
+      for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0;
+      flowerMesh.visible = v && flowerMesh.count > 0;
+    },
   };
 }
