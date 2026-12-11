@@ -290,7 +290,15 @@ const groundGeo = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, SEG_X, SEG_Z);
 groundGeo.rotateX(-Math.PI / 2);
 groundGeo.translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
 const gp = groundGeo.attributes.position;
-for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(gp.getX(i), gp.getZ(i)));
+const groundUv1 = new Float32Array(gp.count * 2);
+for (let i = 0; i < gp.count; i++) {
+  const gx = gp.getX(i), gz = gp.getZ(i);
+  gp.setY(i, heightAt(gx, gz));
+  // 第2UVチャネル(uv1): 7.5mごとにタイルする地面の細かな質感（草地・土・雪面）用
+  groundUv1[i * 2] = gx / 7.5;
+  groundUv1[i * 2 + 1] = gz / 7.5;
+}
+groundGeo.setAttribute("uv1", new THREE.BufferAttribute(groundUv1, 2));
 groundGeo.computeVertexNormals();
 
 // 地形の傾斜陰影（Hillshade）を一度だけ生成しておき、地面テクスチャに薄く重ねて起伏の立体感を際立たせる
@@ -451,10 +459,241 @@ function drawMapCanvas(size, opts = {}) {
 }
 // 地面の絵は季節で塗り直す（季節が「すべて」のときは夏）
 const landLook = () => (env.settings.season === "all" ? "summer" : env.settings.season);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
 const groundTex = new THREE.CanvasTexture(drawMapCanvas(4096, { season: landLook() }).canvas);
 groundTex.colorSpace = THREE.SRGBColorSpace;
-groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-scene.add(new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ map: groundTex })));
+groundTex.anisotropy = maxAniso;
+
+// 地面の近景ディテール（uv1 に 7.5m 周期でタイルする aoMap / bumpMap。データマップなので NoColorSpace のまま）
+function makeGroundMicro(winter) {
+  const S = 512;
+  const aoC = document.createElement("canvas"); aoC.width = aoC.height = S;
+  const aoG = aoC.getContext("2d");
+  const bpC = document.createElement("canvas"); bpC.width = bpC.height = S;
+  const bpG = bpC.getContext("2d");
+  let s = winter ? 9137 : 4219;
+  const rand = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  // シームレスにタイルできるよう、端をはみ出す図形は上下左右9方向に折り返して描く
+  const tileEllipse = (ctx, x, y, rx, ry, rot, fill) => {
+    ctx.fillStyle = fill;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      if (x + ox + rx < 0 || x + ox - rx > S || y + oy + ry < 0 || y + oy - ry > S) continue;
+      ctx.beginPath(); ctx.ellipse(x + ox, y + oy, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  if (winter) {
+    // 冬: やわらかな風紋（雪のうねり）＋きめ細かいパウダースノー粒
+    aoG.fillStyle = "#f2f2f2"; aoG.fillRect(0, 0, S, S);
+    bpG.fillStyle = "#808080"; bpG.fillRect(0, 0, S, S);
+    for (let i = 0; i < 65; i++) {
+      const x = rand() * S, y = rand() * S, rx = 32 + rand() * 58, ry = 8 + rand() * 16;
+      const rot = 0.22 + (rand() - 0.5) * 0.2;
+      tileEllipse(aoG, x, y, rx, ry, rot, rand() < 0.5 ? "rgba(218,218,218,0.22)" : "rgba(255,255,255,0.25)");
+      tileEllipse(bpG, x, y, rx, ry, rot, rand() < 0.5 ? "rgba(155,155,155,0.28)" : "rgba(105,105,105,0.25)");
+    }
+    for (let i = 0; i < 4200; i++) {
+      const x = rand() * S, y = rand() * S, r = 0.8 + rand() * 1.6;
+      const v = rand() < 0.5 ? 255 : 226;
+      aoG.fillStyle = `rgba(${v},${v},${v},0.35)`; aoG.fillRect(x, y, r, r);
+      const bv = rand() < 0.5 ? 168 : 102;
+      bpG.fillStyle = `rgba(${bv},${bv},${bv},0.32)`; bpG.fillRect(x, y, r, r);
+    }
+  } else {
+    // 春夏秋: 芝・土・落ち葉のやわらかな絵本調粒感と細かな凹凸
+    aoG.fillStyle = "#ebebeb"; aoG.fillRect(0, 0, S, S);
+    bpG.fillStyle = "#808080"; bpG.fillRect(0, 0, S, S);
+    for (let i = 0; i < 140; i++) {
+      const x = rand() * S, y = rand() * S, rx = 14 + rand() * 34, ry = 10 + rand() * 26;
+      const rot = rand() * Math.PI;
+      tileEllipse(aoG, x, y, rx, ry, rot, rand() < 0.55 ? "rgba(202,202,202,0.22)" : "rgba(255,255,255,0.20)");
+      tileEllipse(bpG, x, y, rx, ry, rot, rand() < 0.5 ? "rgba(156,156,156,0.26)" : "rgba(102,102,102,0.24)");
+    }
+    for (let i = 0; i < 6500; i++) {
+      const x = rand() * S, y = rand() * S, w = 1.2 + rand() * 2.2, h = 1.0 + rand() * 3.4;
+      const v = rand() < 0.52 ? 196 : 252;
+      aoG.fillStyle = `rgba(${v},${v},${v},0.30)`; aoG.fillRect(x, y, w, h);
+      const bv = rand() < 0.5 ? 172 : 94;
+      bpG.fillStyle = `rgba(${bv},${bv},${bv},0.30)`; bpG.fillRect(x, y, w, h);
+    }
+  }
+  const setup = (canvas) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.channel = 1; // groundGeo の uv1 を参照
+    tex.anisotropy = maxAniso;
+    return tex;
+  };
+  return { ao: setup(aoC), bump: setup(bpC) };
+}
+const groundMicro = { normal: makeGroundMicro(false), winter: makeGroundMicro(true) };
+const initWinter = landLook() === "winter";
+const groundMat = new THREE.MeshLambertMaterial({
+  map: groundTex,
+  aoMap: (initWinter ? groundMicro.winter : groundMicro.normal).ao,
+  aoMapIntensity: initWinter ? 0.34 : 0.44,
+  bumpMap: (initWinter ? groundMicro.winter : groundMicro.normal).bump,
+  bumpScale: initWinter ? 0.045 : 0.06,
+});
+const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+groundMesh.userData.shadowSet = true;
+groundMesh.castShadow = false;
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+// 高精細・立体道路＆歩道リボン（4096全体マップの1px≒1mのにじみを解消し、足元の道・縁石・雪の路肩をくっきり描く）
+function makeRoadTex(kind, winter) {
+  const S = 512;
+  const c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d");
+  let s = (kind === "paved" ? 3101 : 7309) + (winter ? 500 : 0);
+  const rand = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+
+  if (kind === "paved") {
+    if (winter) {
+      // 冬の車道: 除雪された湿り気のあるアスファルト中央＋両脇にふんわり積もった雪の路肩
+      g.fillStyle = "#8a9299"; g.fillRect(0, 0, S, S);
+      // 轍（わだち）の濃い色味
+      for (const cx of [S * 0.33, S * 0.67]) {
+        const gr = g.createLinearGradient(cx - 56, 0, cx + 56, 0);
+        gr.addColorStop(0, "rgba(72,78,84,0)");
+        gr.addColorStop(0.5, "rgba(66,72,78,0.28)");
+        gr.addColorStop(1, "rgba(72,78,84,0)");
+        g.fillStyle = gr; g.fillRect(cx - 56, 0, 112, S);
+      }
+      // 細かな雪とアスファルトの粒
+      for (let i = 0; i < 6000; i++) {
+        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.2;
+        const v = rand() < 0.45 ? 218 : 112;
+        g.fillStyle = `rgba(${v},${v + 2},${v + 6},0.28)`; g.fillRect(x, y, sz, sz);
+      }
+      // 両端の圧雪路肩
+      for (const side of [0, 1]) {
+        const x0 = side ? S * 0.80 : 0, x1 = side ? S : S * 0.20;
+        const gr = g.createLinearGradient(side ? x0 : x1, 0, side ? x1 : x0, 0);
+        gr.addColorStop(0, "rgba(232,238,244,0)");
+        gr.addColorStop(0.45, "rgba(232,238,244,0.88)");
+        gr.addColorStop(1, "rgba(240,244,248,0.98)");
+        g.fillStyle = gr; g.fillRect(x0, 0, S * 0.20, S);
+      }
+    } else {
+      // 通常期の車道: 落ち着いたスレートグレーのアスファルト粒感＋タイヤ跡＋くっきりした石の縁石
+      g.fillStyle = "#6c7176"; g.fillRect(0, 0, S, S);
+      // 穏やかな走行跡の濃淡
+      for (const cx of [S * 0.32, S * 0.68]) {
+        const gr = g.createLinearGradient(cx - 52, 0, cx + 52, 0);
+        gr.addColorStop(0, "rgba(52,56,60,0)");
+        gr.addColorStop(0.5, "rgba(48,52,56,0.20)");
+        gr.addColorStop(1, "rgba(52,56,60,0)");
+        g.fillStyle = gr; g.fillRect(cx - 52, 0, 104, S);
+      }
+      // アスファルト骨材の細かな粒
+      for (let i = 0; i < 9000; i++) {
+        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.0;
+        const v = rand() < 0.5 ? 142 : 82;
+        g.fillStyle = `rgba(${v},${v},${v - 2},0.26)`; g.fillRect(x, y, sz, sz);
+      }
+      // 左右の縁石（明石＋内側の細い影溝）
+      const curbW = 24;
+      g.fillStyle = "#d5d0c3"; g.fillRect(0, 0, curbW, S); g.fillRect(S - curbW, 0, curbW, S);
+      g.fillStyle = "rgba(46,48,46,0.45)"; g.fillRect(curbW, 0, 7, S); g.fillRect(S - curbW - 7, 0, 7, S);
+      // 縁石のブロック目地
+      g.fillStyle = "rgba(95,90,82,0.35)";
+      for (let y = 0; y < S; y += 64) { g.fillRect(0, y, curbW, 2); g.fillRect(S - curbW, y, curbW, 2); }
+    }
+  } else {
+    // 歩道・園路
+    if (winter) {
+      g.fillStyle = "#d3dce3"; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 4500; i++) {
+        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.2;
+        const v = rand() < 0.5 ? 245 : 190;
+        g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.32)`; g.fillRect(x, y, sz, sz);
+      }
+    } else {
+      g.fillStyle = "#d6cab0"; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 7500; i++) {
+        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.4;
+        const v = rand() < 0.5 ? 236 : 168;
+        g.fillStyle = `rgba(${v},${v - 8},${v - 22},0.28)`; g.fillRect(x, y, sz, sz);
+      }
+      // 園路の左右に柔らかな土の縁
+      g.fillStyle = "rgba(110,95,70,0.28)"; g.fillRect(0, 0, 16, S); g.fillRect(S - 16, 0, 16, S);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function buildRoadRibbons(filterFn, lift) {
+  const positions = [], uvs = [], indices = [];
+  let vBase = 0;
+  for (const r of osm.roads) {
+    const w = ROAD_W[r.kind] || 2.2;
+    if (!filterFn(w)) continue;
+    const raw = r.pts.map(([lon, lat]) => toXZ(lon, lat));
+    if (raw.length < 2) continue;
+    // 地形の起伏に沿わせるため、6m以上の長い線分は細かく分割する
+    const pts = [raw[0]];
+    for (let i = 1; i < raw.length; i++) {
+      const [x0, z0] = raw[i - 1], [x1, z1] = raw[i];
+      const seg = Math.hypot(x1 - x0, z1 - z0);
+      const n = Math.max(1, Math.ceil(seg / 6));
+      for (let k = 1; k <= n; k++) pts.push([x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n]);
+    }
+    const halfW = w * 0.52;
+    let dist = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i];
+      if (i > 0) dist += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+      const pPrev = pts[Math.max(0, i - 1)], pNext = pts[Math.min(pts.length - 1, i + 1)];
+      let tx = pNext[0] - pPrev[0], tz = pNext[1] - pPrev[1];
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const nx = -tz, nz = tx;
+      const lx = x + nx * halfW, lz = z + nz * halfW;
+      const rx = x - nx * halfW, rz = z - nz * halfW;
+      positions.push(lx, heightAt(lx, lz) + lift, lz);
+      positions.push(rx, heightAt(rx, rz) + lift, rz);
+      uvs.push(0, dist / 6, 1, dist / 6);
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = vBase + i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+    vBase += pts.length * 2;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const roadTextures = {
+  paved: { normal: makeRoadTex("paved", false), winter: makeRoadTex("paved", true) },
+  path: { normal: makeRoadTex("path", false), winter: makeRoadTex("path", true) },
+};
+const roadMat = new THREE.MeshLambertMaterial({
+  map: initWinter ? roadTextures.paved.winter : roadTextures.paved.normal,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+});
+const pathMat = new THREE.MeshLambertMaterial({
+  map: initWinter ? roadTextures.path.winter : roadTextures.path.normal,
+  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+});
+const roadMesh = new THREE.Mesh(buildRoadRibbons((w) => w > 3, 0.048), roadMat);
+const pathMesh = new THREE.Mesh(buildRoadRibbons((w) => w <= 3, 0.032), pathMat);
+for (const m of [roadMesh, pathMesh]) {
+  m.userData.shadowSet = true;
+  m.castShadow = false;
+  m.receiveShadow = true;
+  scene.add(m);
+}
 
 // --- 建物 ---
 const buildingFootprints = []; // 当たり判定用
@@ -841,9 +1080,17 @@ const blocked = (() => {
 const veg = createVegetation({ scene, heightAt, blocked, polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })) });
 veg.setSeason(landLook());
 function updateLand() {
-  groundTex.image = drawMapCanvas(4096, { season: landLook() }).canvas;
+  const season = landLook(), winter = season === "winter";
+  groundTex.image = drawMapCanvas(4096, { season }).canvas;
   groundTex.needsUpdate = true;
-  veg.setSeason(landLook());
+  const micro = winter ? groundMicro.winter : groundMicro.normal;
+  groundMat.aoMap = micro.ao;
+  groundMat.aoMapIntensity = winter ? 0.34 : 0.44;
+  groundMat.bumpMap = micro.bump;
+  groundMat.bumpScale = winter ? 0.045 : 0.06;
+  roadMat.map = winter ? roadTextures.paved.winter : roadTextures.paved.normal;
+  pathMat.map = winter ? roadTextures.path.winter : roadTextures.path.normal;
+  veg.setSeason(season);
 }
 
 // ---------------------------------------------------------------
