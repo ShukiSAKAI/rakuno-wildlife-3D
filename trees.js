@@ -3,6 +3,7 @@
 // すべて InstancedMesh＋ジオメトリ結合でスマホでも軽く描画する。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createBirchPlanter } from "./avenue-birch.js";
 import { addLeafSway } from "./look.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -83,22 +84,45 @@ function foliageBlob(radius, detail, sx, sy, sz, cx, cy, cz, rand) {
 }
 
 // 絵画的な広葉樹の葉クラスターテクスチャ（空に透ける繊細な葉の輪郭）
-function makeFoliageClusterTexture(kind = "broad") {
+export function makeFoliageClusterTexture(kind = "broad") {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d");
   const rand = seeded(kind === "birch" ? 707 : 606);
-  const count = kind === "birch" ? 130 : 105;
+  const count = kind === "birch" ? 130 : 235;
+  // 外縁に小枝を伸ばし、枝ごとに葉の向きと密度を変える。
+  const tips = [];
+  if (kind === "broad") {
+    for (let k = 0; k < 15; k++) {
+      const a = k * 2.4, radius = 68 + rand() * 43;
+      const x = 126 + Math.cos(a) * radius, y = 135 + Math.sin(a) * radius * 0.92;
+      g.strokeStyle = "#807765";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(128, 138);
+      g.quadraticCurveTo(128 + Math.cos(a - 0.35) * 53, 130 + Math.sin(a) * 46, x, y);
+      g.stroke();
+      tips.push([x, y, a]);
+    }
+  }
   for (let i = 0; i < count; i++) {
     const r = Math.pow(rand(), 0.62) * 102;
     const a = rand() * Math.PI * 2;
-    const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.94;
-    const size = kind === "birch" ? 9 + rand() * 8 : 13 + rand() * 12;
+    let x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.94;
+    let angle = rand() * Math.PI * 2;
+    if (tips.length) {
+      const [tx, ty, heading] = tips[i % tips.length];
+      const t = 0.08 + rand() ** 0.7 * 0.92;
+      x = 128 + (tx - 128) * t + (rand() - 0.5) * 32;
+      y = 138 + (ty - 138) * t + (rand() - 0.5) * 32;
+      angle = heading + Math.PI / 2 + (rand() - 0.5) * 2.8;
+    }
+    const size = kind === "birch" ? 9 + rand() * 8 : 7 + rand() * 8;
     const v = Math.round(170 + (1 - r / 115) * 45 + rand() * 40);
     const bright = Math.min(255, v);
     g.save();
     g.translate(x, y);
-    g.rotate(rand() * Math.PI * 2);
+    g.rotate(angle);
     g.fillStyle = `rgb(${bright},${bright},${Math.round(bright * 0.94)})`;
     g.beginPath();
     if (kind === "birch") {
@@ -107,8 +131,9 @@ function makeFoliageClusterTexture(kind = "broad") {
       g.quadraticCurveTo(0, size * 0.78, -size * 0.42, size * 0.56);
       g.quadraticCurveTo(-size * 0.72, -size * 0.1, 0, -size);
     } else {
-      // ふっくら丸みのある広葉樹の葉（絵本調のやわらかいシルエット）
-      g.ellipse(0, 0, size * 0.68, size * 0.95, 0, 0, Math.PI * 2);
+      g.moveTo(0, -size);
+      g.bezierCurveTo(size, -size * 0.25, size * 0.6, size * 0.8, 0, size * 0.9);
+      g.bezierCurveTo(-size * 0.65, size * 0.7, -size * 0.9, 0, 0, -size);
     }
     g.fill();
     g.restore();
@@ -120,15 +145,15 @@ function makeFoliageClusterTexture(kind = "broad") {
 
 // 透過葉クラスターカードを球殻状に重ね、球面法線＋上下内外の陰影を付けた樹冠ジオメトリ
 // （スタンフォード大シミュレーター等で使われる「空に透ける繊細な木の輪郭」と「絵画的な丸い光回り」を両立）
-function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
+export function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
   const cards = [];
-  for (const [cx, cy, cz, size] of blobs) {
+  for (const [cx, cy, cz, size, height = size] of blobs) {
     for (let k = 0; k < 3; k++) {
-      const pl = new THREE.PlaneGeometry(size, size * (0.86 + rand() * 0.22));
+      const pl = new THREE.PlaneGeometry(size, height * (0.86 + rand() * 0.22));
       pl.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(
-        new THREE.Euler((rand() - 0.5) * 0.9, (k / 3) * Math.PI + (rand() - 0.5) * 0.45, (rand() - 0.5) * 0.5),
+        new THREE.Euler(k === 2 ? 1.1 + rand() * 0.7 : (rand() - 0.5) * 0.9, (k / 3) * Math.PI + (rand() - 0.5) * 0.45, (rand() - 0.5) * 0.65),
       ));
-      pl.translate(cx + (rand() - 0.5) * 0.35, cy + (rand() - 0.5) * 0.3, cz + (rand() - 0.5) * 0.35);
+      pl.translate(cx + (rand() - 0.5) * size * 0.16, cy + (rand() - 0.5) * height * 0.14, cz + (rand() - 0.5) * size * 0.16);
       const ng = pl.toNonIndexed();
       const pos = ng.getAttribute("position");
       const norm = ng.getAttribute("normal");
@@ -158,10 +183,40 @@ function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
   return merged;
 }
 
-// ===============================================================
+// 5本ごとに1本を針葉樹にする。端数は全体の2割に最も近くなるように丸める。
+export function mixedForest(spots, random) {
+  const conifers = [], broadleaves = [];
+  for (let i = 0; i < spots.length; i += 5) {
+    const n = Math.min(5, spots.length - i);
+    const pick = n >= 3 ? Math.floor(random() * n) : -1;
+    for (let j = 0; j < n; j++) (j === pick ? conifers : broadleaves).push(spots[i + j]);
+  }
+  return [conifers, broadleaves];
+}
+
+// 全域の木を一度に描かず、視野や影の範囲から外れた区画を省けるようにする。
+// 幹・葉・雪には同じ配置を使い、季節の色は区画内の番号で設定する。
+function forestTiles(scene, points, layers, place) {
+  const cells = new Map();
+  for (const point of points) {
+    const key = point.map((v) => Math.floor(v / 480)).join(",");
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(point);
+  }
+  return Array.from(cells.values(), (cell) => {
+    const meshes = layers.map(([geometry, material]) => new THREE.InstancedMesh(geometry, material, cell.length));
+    const tones = cell.map((point, i) => {
+      const [matrix, tone] = place(point);
+      for (const mesh of meshes) mesh.setMatrixAt(i, matrix);
+      return tone;
+    });
+    scene.add(...meshes);
+    return { crowns: meshes[1], snows: meshes[2], tones };
+  });
+}
+
 // 1. 北海道の混交林（トドマツ・広葉樹・シラカンバ）
-// ===============================================================
-export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding }) {
+export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, replaced = () => false }) {
   const spots = [];
   const MAX_TREES = 9000;
   const woods = osm.woods.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat)));
@@ -178,18 +233,16 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     const n = Math.round(areas[k] * density);
     for (let tries = 0, made = 0; made < n && tries < n * 4; tries++) {
       const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
-      if (pointInPoly(x, z, p) && !insideBuilding(x, z)) { spots.push([x, z]); made++; }
+      if (pointInPoly(x, z, p) && !insideBuilding(x, z)) {
+        if (!replaced(x, z)) spots.push([x, z]);
+        made++;
+      }
     }
   });
 
-  // 3樹種に振り分け（トドマツ45%・広葉樹40%・シラカンバ15%）
-  const coniferPts = [], broadPts = [], birchPts = [];
-  for (const pt of spots) {
-    const r = Math.random();
-    if (r < 0.45) coniferPts.push(pt);
-    else if (r < 0.85) broadPts.push(pt);
-    else birchPts.push(pt);
-  }
+  const [coniferPts, deciduous] = mixedForest(spots, Math.random);
+  const broadPts = [], birchPts = [];
+  for (const pt of deciduous) (Math.random() < 0.19 ? birchPts : broadPts).push(pt);
 
   // ---- ① トドマツ・エゾマツ（4段重ねの針葉樹＋冬の雪冠） ----
   const conifer = (() => {
@@ -244,24 +297,15 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     const snowMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     addLeafSway(snowMat, 0.035);
 
-    const trunks = new THREE.InstancedMesh(trunk, trunkMat, coniferPts.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, coniferPts.length);
-    const snows = new THREE.InstancedMesh(snowGeo, snowMat, coniferPts.length);
-    const shades = [];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3();
-    coniferPts.forEach(([x, z], i) => {
+    return forestTiles(scene, coniferPts, [[trunk, trunkMat], [crownGeo, crownMat], [snowGeo, snowMat]], ([x, z]) => {
       const k = rnd(0.72, 1.32);
       pos.set(x, heightAt(x, z) - 0.25, z);
       s.set(k, k * rnd(0.88, 1.24), k);
       q.setFromAxisAngle(UP, rnd(0, Math.PI * 2));
       m.compose(pos, q, s);
-      trunks.setMatrixAt(i, m);
-      crowns.setMatrixAt(i, m);
-      snows.setMatrixAt(i, m);
-      shades.push([rnd(-0.025, 0.025), rnd(0.84, 1.14)]);
+      return [m, [rnd(-0.025, 0.025), rnd(0.84, 1.14)]];
     });
-    scene.add(trunks, crowns, snows);
-    return { crowns, snows, shades };
   })();
 
   // ---- ② ミズナラ・イタヤカエデ（枝分かれする広葉樹＋空に透ける繊細な透過葉クラスター） ----
@@ -299,23 +343,15 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     });
     addLeafSway(crownMat, 0.065);
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, broadPts.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, broadPts.length);
-    const tones = [];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3();
-    broadPts.forEach(([x, z], i) => {
+    return forestTiles(scene, broadPts, [[trunkGeo, trunkMat], [crownGeo, crownMat]], ([x, z]) => {
       const k = rnd(0.76, 1.32);
       pos.set(x, heightAt(x, z) - 0.25, z);
       s.set(k * rnd(0.92, 1.12), k * rnd(0.86, 1.18), k * rnd(0.92, 1.12));
       q.setFromAxisAngle(UP, rnd(0, Math.PI * 2));
       m.compose(pos, q, s);
-      trunks.setMatrixAt(i, m);
-      crowns.setMatrixAt(i, m);
-      // 木ごとの個性（春の花木率・秋の紅葉色相・明度ゆらぎ）
-      tones.push({ r: Math.random(), l: rnd(0.85, 1.12), h: rnd(-0.03, 0.03) });
+      return [m, { r: Math.random(), l: rnd(0.85, 1.12), h: rnd(-0.03, 0.03) }];
     });
-    scene.add(trunks, crowns);
-    return { crowns, tones };
   })();
 
   // ---- ③ 林の中のシラカンバ（白い幹＋繊細な透過葉クラスター） ----
@@ -349,22 +385,15 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     });
     addLeafSway(crownMat, 0.075);
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, birchPts.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, birchPts.length);
-    const shades = [];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3();
-    birchPts.forEach(([x, z], i) => {
+    return forestTiles(scene, birchPts, [[trunkGeo, trunkMat], [crownGeo, crownMat]], ([x, z]) => {
       const k = rnd(0.8, 1.25);
       pos.set(x, heightAt(x, z) - 0.2, z);
       s.set(k, k * rnd(0.9, 1.18), k);
       q.setFromAxisAngle(UP, rnd(0, Math.PI * 2));
       m.compose(pos, q, s);
-      trunks.setMatrixAt(i, m);
-      crowns.setMatrixAt(i, m);
-      shades.push(rnd(0.88, 1.12));
+      return [m, rnd(0.88, 1.12)];
     });
-    scene.add(trunks, crowns);
-    return { crowns, shades };
   })();
 
   const col = new THREE.Color();
@@ -378,16 +407,19 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     const conH = look === "spring" ? 0.35 : look === "winter" ? 0.42 : 0.37;
     const conS = look === "winter" ? 0.32 : 0.42;
     const conL = look === "spring" ? 0.34 : look === "winter" ? 0.27 : 0.30;
-    conifer.shades.forEach(([dh, dl], i) => {
-      conifer.crowns.setColorAt(i, col.setHSL(conH + dh, conS, Math.min(0.65, conL * dl)));
-    });
-    if (conifer.crowns.instanceColor) conifer.crowns.instanceColor.needsUpdate = true;
-    conifer.snows.visible = snowy;
+    for (const { crowns, snows, tones } of conifer) {
+      tones.forEach(([dh, dl], i) => {
+        crowns.setColorAt(i, col.setHSL(conH + dh, conS, Math.min(0.65, conL * dl)));
+      });
+      crowns.instanceColor.needsUpdate = true;
+      snows.visible = snowy;
+    }
 
     // ② 広葉樹（冬・雪は落葉して冬木立、春は若葉＋ところどころ淡いエゾヤマザクラ）
-    broadleaf.crowns.visible = !snowy;
-    if (!snowy) {
-      broadleaf.tones.forEach((t, i) => {
+    for (const { crowns, tones } of broadleaf) {
+      crowns.visible = !snowy;
+      if (snowy) continue;
+      tones.forEach((t, i) => {
         if (look === "spring") {
           if (t.r < 0.09) col.set("#f2c2cf").multiplyScalar(t.l * 0.98); // 北海道の春・エゾヤマザクラ
           else col.setHSL(0.24 + t.h, 0.50, Math.min(0.7, 0.48 * t.l));
@@ -396,23 +428,24 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
         } else {
           col.setHSL(0.28 + t.h, 0.44, Math.min(0.55, 0.35 * t.l));
         }
-        broadleaf.crowns.setColorAt(i, col);
+        crowns.setColorAt(i, col);
       });
-      if (broadleaf.crowns.instanceColor) broadleaf.crowns.instanceColor.needsUpdate = true;
+      crowns.instanceColor.needsUpdate = true;
     }
 
     // ③ 林のシラカンバ（春は淡黄緑、夏は明るい緑、秋は黄金色、冬は落葉）
-    forestBirch.crowns.visible = !snowy;
-    if (!snowy) {
+    for (const { crowns, tones } of forestBirch) {
+      crowns.visible = !snowy;
+      if (snowy) continue;
       const base = look === "spring" ? "#b7dd70" : look === "autumn" ? "#f0c842" : "#67a44b";
-      forestBirch.shades.forEach((v, i) => {
-        forestBirch.crowns.setColorAt(i, col.set(base).multiplyScalar(v));
+      tones.forEach((v, i) => {
+        crowns.setColorAt(i, col.set(base).multiplyScalar(v));
       });
-      if (forestBirch.crowns.instanceColor) forestBirch.crowns.instanceColor.needsUpdate = true;
+      crowns.instanceColor.needsUpdate = true;
     }
   }
 
-  return { update, count: spots.length };
+  return { update, count: spots.length, coniferCount: coniferPts.length };
 }
 
 // ===============================================================
@@ -454,137 +487,9 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     }
   }
 
-  // シラカンバの樹皮テクスチャ（白い樹皮＋横長の皮目＋枝跡＋根元の黒ずみ）
-  const c = document.createElement("canvas");
-  c.width = 128; c.height = 512;
-  const g = c.getContext("2d");
-  g.fillStyle = "#f1eee6"; g.fillRect(0, 0, 128, 512);
-  for (let i = 0; i < 240; i++) {
-    g.fillStyle = `rgba(38,34,30,${rnd(0.35, 0.9)})`;
-    g.fillRect(rnd(-10, 122), rnd(0, 475), rnd(6, 26), rnd(1, 2.6));
-  }
-  for (let i = 0; i < 14; i++) {
-    const x = rnd(0, 108), y = rnd(20, 435);
-    g.fillStyle = "#1b1917"; g.beginPath();
-    g.moveTo(x, y + 9); g.lineTo(x + 10, y); g.lineTo(x + 20, y + 9); g.lineTo(x + 10, y + 4.5); g.closePath(); g.fill();
-  }
-  const base = g.createLinearGradient(0, 512, 0, 420);
-  base.addColorStop(0, "rgba(38,34,30,1)"); base.addColorStop(0.55, "rgba(48,44,38,0.65)"); base.addColorStop(1, "rgba(40,36,32,0)");
-  g.fillStyle = base; g.fillRect(0, 420, 128, 92);
-  const bark = new THREE.CanvasTexture(c);
-  bark.colorSpace = THREE.SRGBColorSpace;
-  bark.wrapS = THREE.RepeatWrapping;
-
-  // シラカンバの葉テクスチャ（三角状の卵形の葉＋葉脈）
-  const lc = document.createElement("canvas");
-  lc.width = lc.height = 256;
-  const lg = lc.getContext("2d");
-  for (let i = 0; i < 165; i++) {
-    const r = Math.sqrt(Math.random()) * 114, a = Math.random() * Math.PI * 2;
-    const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.92, size = rnd(9, 14.5);
-    lg.save(); lg.translate(x, y); lg.rotate(rnd(0, Math.PI * 2));
-    const v = Math.round(rnd(170, 255));
-    lg.fillStyle = `rgb(${v},${v},${Math.round(v * 0.92)})`;
-    lg.beginPath();
-    lg.moveTo(0, -size); lg.quadraticCurveTo(size * 0.75, -size * 0.1, size * 0.45, size * 0.55);
-    lg.quadraticCurveTo(0, size * 0.75, -size * 0.45, size * 0.55); lg.quadraticCurveTo(-size * 0.75, -size * 0.1, 0, -size);
-    lg.fill();
-    lg.strokeStyle = "rgba(0,0,0,.16)"; lg.lineWidth = 1;
-    lg.beginPath(); lg.moveTo(0, -size * 0.9); lg.lineTo(0, size * 0.6); lg.stroke();
-    lg.restore();
-  }
-  const leafTex = new THREE.CanvasTexture(lc);
-  leafTex.colorSpace = THREE.SRGBColorSpace;
-
-  const stick = (from, dir, len, r0, r1, list) => {
-    const geo = new THREE.CylinderGeometry(r1, r0, len, 5, 1, true);
-    geo.translate(0, len / 2, 0);
-    geo.applyMatrix4(new THREE.Matrix4().compose(from, new THREE.Quaternion().setFromUnitVectors(UP, dir), new THREE.Vector3(1, 1, 1)));
-    list.push(geo);
-    return from.clone().addScaledVector(dir, len);
-  };
-
-  function makeBirchShape(idx) {
-    const H = rnd(13.2, 16.0);
-    const bendX = rnd(-0.35, 0.35), bendZ = rnd(-0.35, 0.35);
-    // 根張りと自然なしなりのある幹
-    const trunk = curvedTrunk(H, 0.23, 0.10, 10, 7, bendX, bendZ, true);
-    const trunkCenter = (y) => {
-      const t = Math.max(0, Math.min(1, y / H));
-      return new THREE.Vector3(
-        Math.sin(t * Math.PI * 0.9) * bendX + t * t * bendX * 0.35,
-        y,
-        Math.sin(t * Math.PI * 1.1) * bendZ,
-      );
-    };
-    const branches = [], twigs = [], leafCards = [];
-    const leafAt = (p, size) => {
-      for (let k = 0; k < 2; k++) {
-        const pl = new THREE.PlaneGeometry(size, size * rnd(0.82, 1.12));
-        pl.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd(-0.5, 0.5), rnd(0, Math.PI) + k * Math.PI / 2, rnd(-0.3, 0.3))));
-        pl.translate(p.x + rnd(-0.28, 0.28), p.y + rnd(-0.28, 0.28), p.z + rnd(-0.28, 0.28));
-        // 木漏れ日の立体感: 樹冠の内側・下を暗く、上・外側を明るく頂点カラー付け
-        leafCards.push(prepGeo(pl, (x, y, z, nx, ny, nz, c) => {
-          const hNorm = Math.max(0, Math.min(1, (y - 4.2) / (H - 3.5)));
-          const rad = Math.min(1, Math.hypot(x, z) / 3.4);
-          const lit = 0.68 + 0.24 * hNorm + 0.12 * rad;
-          c.setRGB(lit, lit, lit * 0.97);
-        }, true));
-        pl.dispose();
-      }
-    };
-    const nB = 12 + (idx % 3);
-    for (let i = 0; i < nB; i++) {
-      const f = i / (nB - 1);
-      const h = 4.4 + f * (H - 5.3);
-      const az = i * 2.4 + rnd(-0.35, 0.35);
-      const tilt = 0.95 - f * 0.55 + rnd(-0.1, 0.1);
-      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
-      const len = (3.5 - f * 2.2) * rnd(0.88, 1.14);
-      const start = trunkCenter(h);
-      const tip = stick(start, dir, len, 0.072, 0.025, branches);
-      for (const t of [0.45, 0.75, 1]) {
-        const p = start.clone().lerp(tip, t);
-        for (let k = 0; k < 2; k++) {
-          const tw = dir.clone().add(new THREE.Vector3(rnd(-0.7, 0.7), rnd(-0.55, 0.2), rnd(-0.7, 0.7))).normalize();
-          const end = stick(p, tw, rnd(0.75, 1.35) * (1.2 - f * 0.5), 0.022, 0.008, twigs);
-          leafAt(p.clone().lerp(end, 0.72), rnd(1.35, 1.95) * (1.1 - f * 0.3));
-        }
-      }
-    }
-    leafAt(trunkCenter(H).add(new THREE.Vector3(0, 0.25, 0)), 1.7);
-    const out = {
-      trunk,
-      branches: mergeGeometries(branches),
-      twigs: mergeGeometries(twigs),
-      leaves: mergeGeometries(leafCards),
-    };
-    branches.forEach((g) => g.dispose());
-    twigs.forEach((g) => g.dispose());
-    leafCards.forEach((g) => g.dispose());
-    return out;
-  }
-
-  const shapes = [makeBirchShape(0), makeBirchShape(1), makeBirchShape(2)];
-  const trunkMat = new THREE.MeshLambertMaterial({ map: bark });
-  const branchMat = new THREE.MeshLambertMaterial({ color: "#ddd8cd" });
-  const twigMat = new THREE.MeshLambertMaterial({ color: "#3a2c2a" });
-  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.48, side: THREE.DoubleSide, vertexColors: true });
-  addLeafSway(leafMat, 0.08);
-
-  const groups = shapes.map((sh, v) => {
-    const mine = spots.filter((_, i) => i % 3 === v);
-    const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, mine.length); scene.add(im); return im; };
-    return { mine, trunk: mk(sh.trunk, trunkMat), branches: mk(sh.branches, branchMat), twigs: mk(sh.twigs, twigMat), leaves: mk(sh.leaves, leafMat), shade: mine.map(() => rnd(0.86, 1.1)) };
-  });
+  const plantBirches = createBirchPlanter(seeded);
+  const updateBirchLeaves = plantBirches(scene, spots, heightAt, "avenue");
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
-  for (const gr of groups) {
-    gr.mine.forEach(([x, z], i) => {
-      const k = rnd(0.85, 1.12);
-      m.compose(pos.set(x, heightAt(x, z) - 0.12, z), q.setFromAxisAngle(UP, rnd(0, Math.PI * 2)), sc.set(k, k * rnd(0.92, 1.08), k));
-      for (const part of [gr.trunk, gr.branches, gr.twigs, gr.leaves]) part.setMatrixAt(i, m);
-    });
-  }
 
   // ---- ライラック（株立ちの枝＋葉の茂み＋春に咲く紫〜淡ピンクの花房） ----
   const lilac = (() => {
@@ -642,25 +547,17 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     return { leaves, blooms };
   })();
 
-  const LEAF = { spring: "#b9dd72", summer: "#5e9a45", autumn: "#f0c53c" };
   const LILAC_LEAF = { spring: "#78a852", summer: "#4f7f3e", autumn: "#8c8642" };
-  const col = new THREE.Color();
   function update(season, weather) {
     const look = season === "all" ? "summer" : season;
     const bare = look === "winter" || weather === "snow";
-    for (const gr of groups) {
-      gr.leaves.visible = !bare;
-      if (!bare) {
-        gr.shade.forEach((v, i) => gr.leaves.setColorAt(i, col.set(LEAF[look]).multiplyScalar(v)));
-        gr.leaves.instanceColor.needsUpdate = true;
-      }
-    }
+    updateBirchLeaves(look, bare);
     lilac.leaves.visible = !bare;
     lilac.blooms.visible = look === "spring" && !bare;
     if (!bare) lilac.leaves.material.color.set(LILAC_LEAF[look]);
   }
 
-  return { update, count: spots.length, mid: road[Math.floor(road.length / 2)] };
+  return { update, plantBirches, count: spots.length, mid: road[Math.floor(road.length / 2)] };
 }
 
 // ===============================================================

@@ -4,6 +4,7 @@ import { ICONS } from "./icons.js";
 
 const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
 const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY 4.0");
+const CC0 = link("https://creativecommons.org/publicdomain/zero/1.0/deed.ja", "CC0 1.0");
 
 const ITEMS = [
   ["音楽", `${link("https://bgmer.net/", "BGMer")}（陽気な週末、ひよこの冒険、遠くの景色、何年経っても、母なる海へ、るんるんしたごしらえ、きみだけのぼうけん）`],
@@ -15,8 +16,11 @@ const ITEMS = [
   ["全体図の表示", `${link("https://maplibre.org/", "MapLibre GL JS")}（BSD 3-Clause License）`],
   ["アイヌの衣服・小物の参考資料", `${link("https://archives.nam.go.jp/DB/detail?cls=material&pkey=H30-1-27", "国立アイヌ民族博物館「アットゥㇱ」")}／${link("https://ainu-upopoy.go.jp/ainu-culture-portal/ainu_tk/", "ウポポイ「アイヌ文化学習トランク」")}／${link("https://www.museum-obihiro.jp/riwka/culture/05", "帯広百年記念館「衣服とかざり」")}`],
   ["標高", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の標高タイル`],
+  ["学内の樹木", `Sentinel-2 の衛星画像と ${link("https://doi.org/10.5281/zenodo.7254221", "ESA WorldCover 2021 v200")}（Zanaga ほか、2022年、${CC_BY}）をもとに、林の範囲と季節ごとの緑の残り方を推定しました。木の種類や本数、1本ごとの位置はゲーム用に設定しています。<span>Contains modified Copernicus Sentinel data 2025, 2026. © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.</span>`],
   ["牧草地・畑などの区画", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成`],
   ["アイコン", `${link("https://www.streamlinehq.com/", "Streamline")}（${CC_BY}）。${link("https://iconify.design/", "Iconify")} から取り出し、色と大きさを変えて使っています。`],
+  ["森の樹木モデル", `Forest Trees and Woodland Plants と Silver Fir Mature（${CC0}）。散策路の景色に合わせて、高さ・幅・色と季節ごとの表示を調整しています。`],
+  ["森の樹木モデル", `${link("https://vinish.dev/free-3d-models/broadleaf-trees", "Elm Tree と Magnolia Tree")}、作者 vinish.dev（${CC_BY}）。高さ・幅・色を変え、季節に合わせて葉を切り替えています。`],
   ["動物・生き物の絵", `${link("https://icooon-mono.com/", "ICOOON MONO")}（© TopeconHeroes、${link("https://icooon-mono.com/license/", "利用規約")}）。小さな画像にして、色を変えて使っています（素材の再配布にならないよう、このページから元の素材は取り出せない形にしています）。`],
   ["書体", `BIZ UDPゴシック（株式会社タイプバンク・株式会社モリサワ、${link("https://openfontlicense.org/", "SIL Open Font License 1.1")}）。${link("https://fonts.google.com/specimen/BIZ+UDPGothic", "Google Fonts")} から読み込み`],
   ["3D の表示", `${link("https://threejs.org/", "three.js")}（MIT License）`],

@@ -16,6 +16,7 @@ import { enhanceGround, grassMask } from "./ground.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields, PLANT_KINDS } from "./vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./trees.js";
+import { createWoodland } from "./woodland.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet, nameLabel } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
@@ -1065,9 +1066,6 @@ const insideBuilding3D = (x, y, z) =>
     (f) => y < f.top + 0.3 && x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && pointInPoly(x, z, f.pts)
   );
 
-// --- 木（北海道の混交林: トドマツ・広葉樹・シラカンバ。季節で色・落葉・雪化粧が変わる） ---
-const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding });
-
 // ---------------------------------------------------------------
 // 白樺並木（大学のシンボル）。国道12号側の入口から本館の前へ続く道の両側に植える
 // 道の位置は OSM の way 344951870。並木の木は 2025〜2033年に順に植え替えている（2026年にはライラックも植樹）
@@ -1095,12 +1093,6 @@ const waters = createWaterSurfaces({ scene, osm, toXZ, heightAt });
     scene.add(sp); labelSprites.push(sp);
   }
 }
-const updateBirches = () => {
-  forest.update(env.settings.season, env.weather);
-  birches.update(env.settings.season, env.weather);
-  waters.update(env.settings.season, env.weather);
-};
-updateBirches();
 lamps.update(env.hour);
 
 // 牧草地・畑・デントコーン畑などの作物と草（自分のまわりだけに置く）。地面の色は季節で塗り直す
@@ -1124,6 +1116,21 @@ const makeBlocked = (woods) => {
 const blocked = makeBlocked(true);
 // 芝の短い草は、林の中（キャンパスでは木の多い芝生が林として登録されている）にも置く
 const blockedLawn = makeBlocked(false);
+const canopy = await fetch(withV("data/canopy.json"), { signal: AbortSignal.timeout(8000) })
+  .then((r) => r.ok ? r.json() : null).catch(() => null);
+const woodland = await createWoodland({
+  scene, osm, toXZ, heightAt, pointInPoly, blocked: blockedLawn, touch: TOUCH, inCampus,
+  avenue: AVENUE, plantBirches: birches.plantBirches, canopy, fields: land.polys,
+})
+  .catch((error) => { console.warn("森のモデルを読み込めなかったので、従来の木を表示します。", error); return null; });
+const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, replaced: woodland?.replaces });
+const updateBirches = () => {
+  forest.update(env.settings.season, env.weather);
+  woodland?.update(env.settings.season, env.weather);
+  birches.update(env.settings.season, env.weather);
+  waters.update(env.settings.season, env.weather);
+};
+updateBirches();
 // 芝の草を置くかどうかと色: 地面の絵を縮めて写し、牧草地・畑など（上の草や作物を置く区画）を黒く塗りつぶしておく。
 // 草地（地面のシェーダーと同じ判定。ground.js の grassMask）なら、その色（線形）を返す
 let greenPixels = null, greenSize = 0;
@@ -1166,7 +1173,7 @@ const greenAt = (x, z) => {
   return greenRgb;
 };
 const veg = createVegetation({
-  scene, heightAt: surfaceAt, blocked, blockedLawn, greenAt,
+  scene, heightAt: surfaceAt, blocked, blockedLawn: (x, z) => blockedLawn(x, z) || woodland?.sasaAt(x, z), greenAt,
   polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })),
   // 芝の短い草: スマホは範囲を狭く、間隔を広くして数を減らす
   lawn: TOUCH ? { radius: 18, spacing: 0.42, move: 4 } : { radius: 26, spacing: 0.32, move: 5 },
@@ -4526,6 +4533,7 @@ function tick() {
   updateEdgeArrows();
   updateQuestGlow(elapsed);
   if (gfxLevel < 2) veg.update(player.x, player.z);
+  woodland?.updateView(player.x, player.z, gfxLevel);
   updateLook(elapsed);
   markers.pulse(player.x, player.z, performance.now() / 1000);
   updateTalkRing(performance.now() / 1000);
