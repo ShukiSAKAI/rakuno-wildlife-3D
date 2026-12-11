@@ -1168,8 +1168,11 @@ function buildModelPerson(look, oldPerson) {
   };
 }
 
-export function makePerson(style = "junkan") {
+// decorate を渡すと、新しい体に差し替える前に、今のアバターへ部品を足せる（シオリさんのケープなど）。
+// 目印 overlay を付けた部品は、差し替えのときに骨へ移る
+export function makePerson(style = "junkan", decorate = null) {
   const old = makeBlockPerson(style);
+  decorate?.(old);
   if (!NEW_AVATAR) return old;
   // 試しの新しいアバター: 読み込みが済むまでは今のアバターを出し、済んだら差し替える
   const g = new THREE.Group();
@@ -1279,7 +1282,7 @@ function makeBlockPerson(style = "junkan") {
     const lamp = cyl(0.035, 0.04, 0.05, lambert("#3a3f47"), 0, 1.69, -0.15); lamp.rotation.x = Math.PI / 2; p.add(lamp);
     const lens = cyl(0.028, 0.028, 0.01, lambert("#fff6c8", { emissive: "#fff2a0", emissiveIntensity: 0.9 }), 0, 1.69, -0.176); lens.rotation.x = Math.PI / 2; p.add(lens);
   }
-  if (hairStyle === "tied") { const tail = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), hair); tail.position.set(0, 1.6, 0.17); tail.scale.set(0.8, 1.4, 0.8); p.add(tail); }
+  if (hairStyle === "tied") { const tail = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), hair); tail.position.set(0, 1.6, 0.17); tail.scale.set(0.8, 1.4, 0.8); tail.userData.overlay = true; p.add(tail); } // 新しい体では頭の骨へ移す
   if (hairStyle === "twintails" || hairStyle === "double-bun" || hairStyle === "outward-bob") {
     for (const side of [-1, 1]) {
       if (hairStyle === "twintails" || hairStyle === "double-bun") {
@@ -1794,18 +1797,33 @@ const SHIORI_LOOK = encodeLook("kankyo", {
   outfit: oi(OUTFITS, "tshirt"), hat: 0, acc: 0, hair: oi(HAIRSTYLES, "tied"),
   top: 1, pants: 2, shoes: 2, hairC: 1, skin: 0, boots: 0,
 });
+// 部品は今のアバターの体に合わせて置き、服の飾りと同じ目印を付ける。新しいアバター（?newavatar=1）では胸と腰の骨へ移り、体と一緒に動く
 export function makeShiori() {
-  const p = makePerson(SHIORI_LOOK);
-  const green = lambert("#3c7a4d"), white = lambert("#f6f6f2"), brown = lambert("#6b5a3e");
-  // ケープ: 肩から胸の上までを覆い、裾に白い縁
-  p.add(box(0.66, 0.24, 0.34, green, 0, 1.36, 0));
-  p.add(box(0.67, 0.035, 0.35, white, 0, 1.235, 0));
-  p.add(box(0.2, 0.06, 0.3, green, 0, 1.5, 0));                       // 立てた襟
-  // 野帳かばん: 右肩から左腰へのたすきと、ふたに白い四角
-  const strap = box(0.05, 0.8, 0.27, brown, 0, 1.12, 0); strap.rotation.z = -0.62; p.add(strap);
-  p.add(box(0.2, 0.17, 0.08, brown, -0.24, 0.9, -0.05));
-  p.add(box(0.09, 0.06, 0.01, white, -0.24, 0.94, -0.095));
-  return p;
+  return makePerson(SHIORI_LOOK, (p) => {
+    const from = p.children.length;
+    const green = lambert("#3c7a4d"), white = lambert("#f6f6f2"), brown = lambert("#6b5a3e");
+    if (NEW_AVATAR) {
+      // 新しい体: 首元から肩をすっぽり包み、裾が広がるケープ（上を切った円すいの筒）。面ごとの陰影で体の作風にそろえる
+      const soft = (c) => lambert(c, { flatShading: true, side: THREE.DoubleSide });
+      const ring = (rTop, rBottom, h, sx, sz, y, mat) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, 10, 1, true), mat);
+        m.scale.set(sx, 1, sz); m.position.y = y; m.castShadow = true; p.add(m);
+      };
+      ring(0.5, 1, 0.22, 0.3, 0.19, 1.34, soft("#3c7a4d"));        // ケープ（裾は 1.23m）
+      ring(1, 1, 0.035, 0.305, 0.195, 1.24, soft("#f6f6f2"));      // 裾の白い縁
+      ring(1, 1.1, 0.06, 0.15, 0.1, 1.46, soft("#3c7a4d"));        // 立てた襟
+    } else {
+      // 今の体: 肩から胸の上までを覆う箱と、裾の白い縁、立てた襟
+      p.add(box(0.66, 0.24, 0.34, green, 0, 1.36, 0));
+      p.add(box(0.67, 0.035, 0.35, white, 0, 1.235, 0));
+      p.add(box(0.2, 0.06, 0.3, green, 0, 1.5, 0));
+    }
+    // 野帳かばん: 右肩から左腰へのたすきと、ふたに白い四角
+    const strap = box(0.05, 0.8, 0.27, brown, 0, 1.12, 0); strap.rotation.z = -0.62; p.add(strap);
+    p.add(box(0.2, 0.17, 0.08, brown, -0.24, 0.9, -0.05));
+    p.add(box(0.09, 0.06, 0.01, white, -0.24, 0.94, -0.095));
+    for (const o of p.children.slice(from)) o.userData.overlay = true;
+  });
 }
 
 // ---------------------------------------------------------------
