@@ -62,12 +62,25 @@ export function addGrassSway(material, amount = 0.14) {
           transformed.x += sway;
           transformed.z += sway * 0.55;
           transformed.y -= abs( sway ) * 0.14;
-        }`);
+        }`)
+      // 板を交差させた草は、高い所から見下ろすと「×」の星形に見える。カメラが地面から高いときだけ、
+      // 急に見下ろす向きの草を小さくして消す（遠目には地面の絵の色で草地に見える）。ふだんの高さでは消さない
+      .replace("#include <project_vertex>", `{
+          vec3 swayBase = vec3( 0.0 );
+          #ifdef USE_INSTANCING
+          swayBase = instanceMatrix[3].xyz;
+          #endif
+          vec3 toPlant = swayBase - cameraPosition;
+          float above = -toPlant.y;
+          float steep = above / max( length( toPlant ), 0.001 );
+          transformed *= 1.0 - smoothstep( 0.6, 0.85, steep ) * smoothstep( 6.0, 14.0, above );
+        }
+        #include <project_vertex>`);
     // 草の板は両面を描く。three.js は裏面の法線を逆向きにするが、草の法線は上向きに寄せてあるので、
     // 逆にすると裏から見える板だけ下向きになって暗く沈む。草は両面とも同じ向きの法線で光を当てる
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>",
       THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
   };
-  material.customProgramCacheKey = () => `grassSway_${amount.toFixed(3)}`;
+  material.customProgramCacheKey = () => `grassSway2_${amount.toFixed(3)}`;
 }
 export function updateLook(elapsed) { windTime.value = elapsed; }

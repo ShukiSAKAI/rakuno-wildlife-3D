@@ -136,7 +136,7 @@ export function enhanceGround(material, anisotropy = 4) {
           // 足もとの草の模様: 葉の絵を、大きさと向きを変えて 2 枚重ねる（繰り返しを目立たせない）。
           // 遠くは絵の粗い版（ミップマップ）が平均の明るさになるので、ちらつかない。それでも遠くは弱める
           float dist = length(vGWorld - cameraPosition);
-          float near = 1.0 - smoothstep(12.0, 70.0, dist);
+          float near = 1.0 - smoothstep(30.0, 160.0, dist);
           if (near > 0.0) {
             float d1 = texture2D(uGrassDetail, xz / 1.6).r;
             vec2 r2 = mat2(0.8, -0.6, 0.6, 0.8) * xz;
@@ -146,9 +146,19 @@ export function enhanceGround(material, anisotropy = 4) {
             vec3 lit = shade > 0.0 ? 1.0 + shade * vec3(0.85, 0.75, 0.30) : 1.0 + shade * vec3(1.0, 0.8, 1.05);
             c *= mix(vec3(1.0), lit, near * green);
           }
+          // 少し離れた所や上から見たとき: 葉の模様が消えるので、株のかたまり（約1〜3m）の濃淡を重ねて
+          // のっぺりした一色に見えないようにする。1画素より細かくなる大きさは、ちらつくので弱める
+          float far = 1.0 - near * 0.7;
+          float aa1 = 1.0 - smoothstep(0.25, 0.6, length(fwidth(xz)) / 0.8);
+          float aa2 = 1.0 - smoothstep(0.25, 0.6, length(fwidth(xz)) / 2.6);
+          float clump = (gNoise(xz / 0.8 + 11.0) - 0.5) * aa1 * 0.55 + (gNoise(xz / 2.6 - 7.0) - 0.5) * aa2;
+          c *= 1.0 + clump * 0.3 * far * green * vec3(1.0, 0.92, 1.1);
+          // 遠くでは細かい葉の模様が平均されて消えるので、同じ絵を大きく（6.5m ごと）敷いて草の粒を残す
+          float d3 = texture2D(uGrassDetail, (mat2(0.6, 0.8, -0.8, 0.6) * xz) / 6.5 + 0.21).r;
+          c *= 1.0 + (d3 - 0.47) * 0.9 * far * green;
           diffuseColor.rgb = c;
         }
       }`);
   };
-  material.customProgramCacheKey = () => "groundPatch3";
+  material.customProgramCacheKey = () => "groundPatch5";
 }

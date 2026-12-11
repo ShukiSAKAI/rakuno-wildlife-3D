@@ -196,7 +196,9 @@ renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.05;
 // 影: 自分のまわりだけに落とす（下の updateShadows）。スマホは影の細かさを落として軽くする
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// ふちをぼかす方式（PCF・VSM）は、画面を読み出すと影があるのに、表示される画面では影が消える環境があった
+// （Windows の Chrome・NVIDIA で確認）。どの環境でも影が見えるよう、ふちのくっきりした方式にする
+renderer.shadowMap.type = THREE.BasicShadowMap;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -204,9 +206,9 @@ const SKY = new THREE.Color("#bcd9ec");
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 150, 900);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 5000);
-const hemi = new THREE.HemisphereLight("#eef6ff", "#5b6b45", 1.6);
+const hemi = new THREE.HemisphereLight("#eef6ff", "#5b6b45", 0.75);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight("#fff6e0", 1.6);
+const sun = new THREE.DirectionalLight("#fff6e0", 3.0);
 sun.position.set(-300, 500, 200);
 scene.add(sun, sun.target);
 {
@@ -217,8 +219,9 @@ scene.add(sun, sun.target);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 1400 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
-  sun.shadow.radius = 3;
+  // 大きくずらすと、人の脚のような細い物の影が消える。影の1マス（約7cm）の2倍ほどにする
+  sun.shadow.normalBias = 0.12;
+  // ふちのくっきりした影の方式（上の BasicShadowMap）なので、ぼかしの大きさ（radius）は使わない
 }
 // 影を落とす・受けるものを決める。動物や人はあとから増えるので、ときどき見直す
 function updateShadows() {
@@ -429,7 +432,10 @@ function drawMapCanvas(size, opts = {}) {
   // 道路と歩道: 縁石（影＋明るい縁）→ 舗装本体 の多層描写で起伏に沿う道をくっきり見せる
   const roadW = ROAD_W;
   const minL = opts.minLine || 0.5;
-  if (!opts.buildings) {
+  // 地面の絵では、道は立体の帯（幅 w×1.04）で描くので、影・縁石は描かず、舗装も帯より細く塗って
+  // 帯の外へぼけた灰色がにじまないようにする（地図の窓の絵 opts.buildings では従来どおり描く）
+  const underRibbon = !opts.buildings;
+  if (!underRibbon) {
     // 第1パス: 縁の暗い影・縁石
     osm.roads.forEach((r) => {
       const w = roadW[r.kind] || 2.2;
@@ -441,14 +447,14 @@ function drawMapCanvas(size, opts = {}) {
   // 第2パス: 舗装本体（車道は落ち着いたスレートグレー、歩道は温かみのあるクリーム〜砂利色）
   osm.roads.forEach((r) => {
     const w = roadW[r.kind] || 2.2;
-    const pw = Math.max(minL, w / mpp);
+    const pw = Math.max(minL, (underRibbon ? w * 0.8 : w) / mpp);
     const col = w > 3
       ? (winter ? "#9aa2a8" : "#6b7075")
       : (winter ? "#c9cfd4" : "#d8ccb2");
     line(r.pts, col, pw);
   });
   // 第3パス: 広い車道（国道・主要道）の控えめな中央線
-  if (!opts.buildings && !winter) {
+  if (!underRibbon && !winter) {
     g.save();
     g.setLineDash([Math.max(3, 5 / mpp), Math.max(3, 6 / mpp)]);
     osm.roads.forEach((r) => {
@@ -641,6 +647,11 @@ function makeRoadTex(kind, winter) {
   return tex;
 }
 
+// 帯の三角形の中で地面と高さを比べる点（辺の中点・4分の1の点・重心）
+const RIBBON_SAMPLES = [
+  [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3],
+  [0.75, 0.25, 0], [0.25, 0.75, 0], [0, 0.75, 0.25], [0, 0.25, 0.75], [0.25, 0, 0.75], [0.75, 0, 0.25],
+];
 function buildRoadRibbons(filterFn, lift) {
   const positions = [], uvs = [], indices = [];
   let vBase = 0;
@@ -649,12 +660,12 @@ function buildRoadRibbons(filterFn, lift) {
     if (!filterFn(w)) continue;
     const raw = r.pts.map(([lon, lat]) => toXZ(lon, lat));
     if (raw.length < 2) continue;
-    // 地形の起伏に沿わせるため、6m以上の長い線分は細かく分割する
+    // 地形の起伏に沿わせるため、長い線分は3mごとに分ける
     const pts = [raw[0]];
     for (let i = 1; i < raw.length; i++) {
       const [x0, z0] = raw[i - 1], [x1, z1] = raw[i];
       const seg = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.max(1, Math.ceil(seg / 6));
+      const n = Math.max(1, Math.ceil(seg / 3));
       for (let k = 1; k <= n; k++) pts.push([x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n]);
     }
     const halfW = w * 0.52;
@@ -667,18 +678,38 @@ function buildRoadRibbons(filterFn, lift) {
       const tl = Math.hypot(tx, tz) || 1;
       tx /= tl; tz /= tl;
       const nx = -tz, nz = tx;
-      const lx = x + nx * halfW, lz = z + nz * halfW;
-      const rx = x - nx * halfW, rz = z - nz * halfW;
-      positions.push(lx, heightAt(lx, lz) + lift, lz);
-      positions.push(rx, heightAt(rx, rz) + lift, rz);
-      uvs.push(0, dist / 6, 1, dist / 6);
+      // 画面に描いている地面（surfaceAt）に沿わせ、幅方向も中央に点を置く（高さはあとで lift を足す）
+      for (const k of [1, 0, -1]) {
+        const vx = x + nx * halfW * k, vz = z + nz * halfW * k;
+        positions.push(vx, surfaceAt(vx, vz), vz);
+        uvs.push((1 - k) / 2, dist / 6);
+      }
     }
     for (let i = 0; i < pts.length - 1; i++) {
-      const a = vBase + i * 2, b = a + 1, c = a + 2, d = a + 3;
-      indices.push(a, c, b, b, c, d);
+      for (let s2 = 0; s2 < 2; s2++) {
+        const a = vBase + i * 3 + s2, b = a + 1, c = a + 3, d = a + 4;
+        indices.push(a, c, b, b, c, d);
+      }
     }
-    vBase += pts.length * 2;
+    vBase += pts.length * 3;
   }
+  // 点と点のあいだに地面の折れ目（尾根）があると、帯がそこで地面の下にもぐって草色が透ける。
+  // 三角形ごとに辺の上の点と重心で帯と地面の高さを比べ、もぐっている分だけその三角形の点を持ち上げる
+  const raise = new Float32Array(positions.length / 3);
+  const P = (v, c) => positions[v * 3 + c];
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+    let need = 0;
+    for (const [wa, wb, wc] of RIBBON_SAMPLES) {
+      const sx = P(a, 0) * wa + P(b, 0) * wb + P(c, 0) * wc;
+      const sz = P(a, 2) * wa + P(b, 2) * wb + P(c, 2) * wc;
+      const sy = P(a, 1) * wa + P(b, 1) * wb + P(c, 1) * wc;
+      need = Math.max(need, surfaceAt(sx, sz) - sy);
+    }
+    // 崖のような急な所では大きく浮いてしまうので、持ち上げるのは 0.4m までにする
+    if (need > 0) for (const v of [a, b, c]) raise[v] = Math.min(0.4, Math.max(raise[v], need * 1.2));
+  }
+  for (let v = 0; v < raise.length; v++) positions[v * 3 + 1] += raise[v] + lift;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
@@ -1111,6 +1142,14 @@ function readGreen() {
     g.beginPath();
     f.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
     g.closePath(); g.fill(); g.stroke();
+  }
+  // 道は立体の帯の下にあり、絵では細く塗ってあるので、帯の幅より広く黒く塗って草を置かない
+  g.lineCap = g.lineJoin = "round";
+  for (const r of osm.roads) {
+    g.lineWidth = (((ROAD_W[r.kind] || 2.2) * 1.04 + 0.8) / (gx1 - gx0)) * greenSize;
+    g.beginPath();
+    r.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
+    g.stroke();
   }
   greenPixels = g.getImageData(0, 0, greenSize, greenSize).data;
 }
@@ -4525,8 +4564,10 @@ addEventListener("resize", () => {
 });
 
 let renderSampleStart = 0, renderSampleFrames = 0;
+let slowSamples = 0, fastSamples = 0, justRaised = false, resolutionCeiling = 1;
 const renderPerformance = { frameMs: null, pixelRatio: renderer.getPixelRatio(), calls: 0, triangles: 0 };
-document.addEventListener("visibilitychange", () => { renderSampleStart = renderSampleFrames = 0; });
+// 別のタブから戻ったときは数え直し、細かさの上限も忘れる（一時的な重さで上限が下がったままにならないように）
+document.addEventListener("visibilitychange", () => { renderSampleStart = renderSampleFrames = 0; slowSamples = fastSamples = 0; resolutionCeiling = 1; });
 function updateRenderPerformance() {
   // 裏のタブや開始前のシェーダー準備を計測に混ぜず、連続して重いときだけ解像度を落とす。
   if (document.hidden || startupProgress.value < startupProgress.max) return;
@@ -4543,6 +4584,14 @@ function updateRenderPerformance() {
   Object.assign(renderPerformance, { frameMs, pixelRatio: renderer.getPixelRatio(), calls, triangles });
   renderSampleStart = now;
   renderSampleFrames = 0;
+  // 一度だけの重さ（読み込み直後のシェーダー準備など）では下げず、2回続けて重いときだけ下げる。
+  // 60Hz の画面では1コマが 16.7ms より短くならないので、追いついている（18ms 未満）状態が3回続いたら戻す。
+  // 上げた直後に重くなった細かさは上限として覚え、行ったり来たりしないようにする
+  slowSamples = frameMs > 25 ? slowSamples + 1 : 0;
+  fastSamples = frameMs < 18 ? fastSamples + 1 : 0;
+  if (frameMs > 25 && slowSamples < 2) return;
+  if (frameMs > 25 && justRaised) resolutionCeiling = Math.min(resolutionCeiling, resolutionScale / 1.08 + 1e-6);
+  justRaised = false;
   if (frameMs > 25 && resolutionScale <= 0.5 && uiPrefs.gfx === "auto" && gfxLevel < 2) {
     // 画素を粗くしきっても重いときは、影や草を1段ずつ減らす（120）。ちらつかないよう、自動では戻さない
     setGfxLevel(gfxLevel + 1);
@@ -4550,9 +4599,10 @@ function updateRenderPerformance() {
   } else if (frameMs > 25 && resolutionScale > 0.5) {
     resolutionScale = Math.max(0.5, resolutionScale * 0.82);
     setRenderResolution();
-  } else if (frameMs < 13 && resolutionScale < 1) {
+  } else if (fastSamples >= 3 && resolutionScale < resolutionCeiling) {
     // 余裕がある状態が続いたら、少しずつ細かさを戻す
-    resolutionScale = Math.min(1, resolutionScale * 1.08);
+    resolutionScale = Math.min(resolutionCeiling, resolutionScale * 1.08);
+    fastSamples = 0; justRaised = true;
     setRenderResolution();
   }
 }

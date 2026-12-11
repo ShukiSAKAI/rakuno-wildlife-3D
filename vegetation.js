@@ -409,6 +409,8 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     addGrassSway(mat, p.sway);
     const mesh = new THREE.InstancedMesh(curvedTuft(p.w, 1, p.bend, 3), mat, p.max);
     mesh.count = 0; mesh.frustumCulled = false;
+    // 草は影を受けるだけにする（何千本もの草が影を落とすと重く、草どうしの影で人や木の影が見えにくくなる）
+    mesh.receiveShadow = true; mesh.castShadow = false; mesh.userData.shadowSet = true;
     scene.add(mesh);
     meshes[kind] = mesh;
   }
@@ -419,37 +421,40 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   addGrassSway(flowerMat, 0.14);
   const flowerMesh = new THREE.InstancedMesh(createFlowerGeo(), flowerMat, FLOWER_MAX);
   flowerMesh.count = 0; flowerMesh.frustumCulled = false;
+  flowerMesh.receiveShadow = true; flowerMesh.castShadow = false; flowerMesh.userData.shadowSet = true;
   scene.add(flowerMesh);
 
   // ---- 芝の短い草（芝地・区分のない緑の所。牧草地などは上の草があるので置かない） ----
   const L = lawn && greenAt ? lawn : null;
   let lawnMesh = null, lawnCx = Infinity, lawnCz = Infinity, lawnOn = true;
-  const lawnCenter = { value: new THREE.Vector3(1e9, 0, 1e9) };
   if (L) {
     const max = Math.ceil((Math.PI * L.radius * L.radius) / (L.spacing * L.spacing) * 1.05);
     const mat = new THREE.MeshLambertMaterial({ map: textures.grass, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
     addGrassSway(mat, 0.05);
-    // 自分から遠い草ほど小さくして消す（置いた範囲の端が見えないように）
+    // カメラから遠い草ほど小さくして消す。消える距離は株ごとに ±35% ばらつかせ、くっきりした輪に見えないようにする。
+    // 高い所から見下ろしたときの星形は、addGrassSway の中で消す
     const sway = mat.onBeforeCompile;
-    const fadeFrom = (L.radius * 0.5).toFixed(2), fadeTo = (L.radius * 0.82).toFixed(2);
+    const fadeFrom = (L.radius * 0.38).toFixed(2), fadeTo = (L.radius * 0.7).toFixed(2);
     mat.onBeforeCompile = (shader) => {
       sway(shader);
-      shader.uniforms.uLawnCenter = lawnCenter;
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nuniform vec3 uLawnCenter;")
         // 風の揺れ（begin_vertex のあと）を足し終えてから縮める。先に縮めると揺れの分だけ葉先が残る
         .replace("#include <project_vertex>", `{
             vec3 lawnBase = vec3(0.0);
             #ifdef USE_INSTANCING
             lawnBase = instanceMatrix[3].xyz;
             #endif
-            transformed *= 1.0 - smoothstep(${fadeFrom}, ${fadeTo}, distance(lawnBase.xz, uLawnCenter.xz));
+            vec3 toTuft = lawnBase - cameraPosition;
+            float jitter = 0.65 + 0.7 * fract(sin(dot(lawnBase.xz, vec2(12.9898, 78.233))) * 43758.5453);
+            float keep = 1.0 - smoothstep(${fadeFrom}, ${fadeTo}, length(toTuft) / jitter);
+            transformed *= keep;
           }
           #include <project_vertex>`);
     };
     mat.customProgramCacheKey = () => `lawn_${fadeFrom}_${fadeTo}`;
     lawnMesh = new THREE.InstancedMesh(lawnTuft(), mat, max);
     lawnMesh.count = 0; lawnMesh.frustumCulled = false; lawnMesh.receiveShadow = true;
+    lawnMesh.castShadow = false; lawnMesh.userData.shadowSet = true;
     scene.add(lawnMesh);
   }
   const lawnRgb = [0, 0, 0];
@@ -575,7 +580,6 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     update(px, pz) {
       if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz);
       if (lawnMesh) {
-        lawnCenter.value.set(px, 0, pz);
         // 隠しているあいだ（鳥になって飛ぶときなど）は置き直さず、また見せるときに置き直す
         if (!lawnOn) lawnCx = lawnCz = Infinity;
         else if (Math.hypot(px - lawnCx, pz - lawnCz) > L.move) rebuildLawn(px, pz);
