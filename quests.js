@@ -10,6 +10,7 @@ import { playPing } from "./sounds.js";
 import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.js";
 import { glossaryHtml, term } from "./glossary.js";
 import { levelOf, stepsFor, tierClass, tierLabel } from "./badges.js";
+import { activeTotal, limitActive } from "./quest-limit.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
 const CLICK_TALK_DIST = 14; // 人をクリック・タップして話しかけられる距離 (m)
@@ -2373,11 +2374,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (s.active && !n.cands.includes(s.active)) {
         ui.showToast(`${s.active}は今の条件では記録がないので、クエストを止めておくね。条件を戻すと続けられるよ`, 3800);
         s.paused = s.active; s.active = null; s.found = false;
-      } else if (!s.active && s.paused && n.cands.includes(s.paused) && activeCount() < MAX_ACTIVE) {
+      } else if (!s.active && s.paused && n.cands.includes(s.paused) && activeTotal(save[season]) < MAX_ACTIVE) { // 会える人かどうかに関係なく、受けている数で上限を守る
         s.active = s.paused; delete s.paused; s.at = Date.now();
         ui.showToast(`止めていたクエスト（${s.active}）を、また探せるようになったよ`, 3200);
       }
     }
+    // 上限を超えて受けていたら（前の版の不具合などで）、見つけ済みと新しいものを残し、残りは止めておく
+    const over = limitActive(save[season], MAX_ACTIVE);
+    if (over.length) ui.showToast(`受けられるクエストは ${MAX_ACTIVE} つまでなので、${over.length} 件を止めておくね。報告して空きができたら、次に遊ぶときにまた続けられるよ`, 4200);
     persist();
     if (talking) close();
     renderLog();
