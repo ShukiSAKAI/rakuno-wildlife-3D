@@ -2766,8 +2766,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           m.position.y = n.markY + Math.sin(t * 3) * 0.08;
         }
         n.phase += mv * (n.isDog ? 9 : 2.2);
+        const toPlayer = Math.atan2(-dx, -dz);
+        let relYaw = toPlayer - n.mesh.rotation.y;
+        relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
+        const lookExtra = d < 15 ? { lookYaw: relYaw } : null;
         if (n.isDog) n.mesh.userData.animate(n.phase, mv > 0 ? 0.45 : 0, t);
-        else n.mesh.userData.animate(n.phase, mv > 0 ? 0.13 : 0);
+        else n.mesh.userData.animate(n.phase, mv > 0 ? 0.26 : 0, 0, lookExtra);
         // 連れ（犬・飼い主）: 横に少しずれて、なめらかについて歩く
         if (n.buddy) {
           const b = n.buddy, yaw = n.mesh.rotation.y;
@@ -2785,7 +2789,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           }
           b.position.y = heightAt(b.position.x, b.position.z);
           n.bphase += bm * (n.isDog ? 2.2 : 9);
-          if (n.isDog) b.userData.animate(n.bphase, bm > 0.003 ? 0.13 : 0);
+          if (n.isDog) {
+            let bRel = Math.atan2(-(px - b.position.x), -(pz - b.position.z)) - b.rotation.y;
+            bRel = Math.atan2(Math.sin(bRel), Math.cos(bRel));
+            b.userData.animate(n.bphase, bm > 0.003 ? 0.26 : 0, 0, d < 15 ? { lookYaw: bRel } : null);
+          }
           else b.userData.animate(n.bphase, bm > 0.003 ? 0.45 : 0, t);
         }
         // 記録の近くに来たら、いるかもしれないことだけ知らせる（通り過ぎるだけでは見つけたことにしない）

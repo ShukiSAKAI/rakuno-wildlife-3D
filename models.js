@@ -269,11 +269,13 @@ export function makeCow(seed = 1) {
     // 牛らしく見せるため、歩き（Walking）も走り（Running）も、ゆっくり・小さく使う
     const walk = mixer.clipAction(clip("Walking")), run = mixer.clipAction(clip("Running"));
     for (const a of [walk, run]) { a.play(); a.paused = true; a.setEffectiveWeight(0); }
-    // 立ち姿の骨の向きと位置を覚えておき、止まったら戻す
+    // 立ち姿の骨の向きと位置を覚えておき、止まったらなめらかに戻す
     const rest = [];
     model.traverse((o) => o.isBone && rest.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
     // 背中が上下に弾まないよう、腰まわりの骨の上下動を抑える
-    const calm = rest.filter(([b]) => /^(root|hips)$/.test(b.name));
+    const calm = rest.filter(([b]) => /^(root|hips)$/i.test(b.name));
+    const headBones = rest.filter(([b]) => /head|neck/i.test(b.name));
+    const tailBones = rest.filter(([b]) => /tail/i.test(b.name));
     const baseY = model.position.y;
     cow.remove(simple);
     cow.add(model);
@@ -284,22 +286,45 @@ export function makeCow(seed = 1) {
     const spines = rest.map(([b]) => b).filter((b) => /spine/i.test(b.name));
     const back = spines.length ? spines.reduce((m, b) => (Math.abs(at(b).z) < Math.abs(at(m).z) ? b : m)) : null;
     const backY0 = back ? at(back).y : 0;
+    let smoothAmp = 0, lastT = performance.now() / 1000;
+    const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
     // phase は歩いた量で進む角度。2周で歩きの動きを1回分すすめる（脚をゆっくり大きく運ぶ）
     // amp は歩きで約 0.3、走りで 0.5。その間で歩きから走りへなめらかに移る
-    cow.userData.animate = (phase, amp) => {
+    cow.userData.animate = (phase, amp, t = performance.now() / 1000) => {
+      const now = performance.now() / 1000;
+      const dt = Math.min(0.05, Math.max(0.001, now - lastT));
+      lastT = now;
+      smoothAmp = THREE.MathUtils.damp(smoothAmp, Math.max(0, amp || 0), 8, dt);
       const k = (((phase / (Math.PI * 4)) % 1) + 1) % 1;
-      const moving = amp > 0.02;
-      const r = moving ? THREE.MathUtils.clamp((amp - 0.36) / 0.1, 0, 1) : 0;
+      const moveW = THREE.MathUtils.clamp(smoothAmp / 0.10, 0, 1);
+      const r = THREE.MathUtils.clamp((smoothAmp - 0.34) / 0.12, 0, 1) * moveW;
       walk.time = k * walk.getClip().duration;
       run.time = k * run.getClip().duration;
-      walk.setEffectiveWeight(moving ? 0.7 * (1 - r) : 0); // 振り幅は元の 7 割（残りは立ち姿）
+      walk.setEffectiveWeight(0.7 * moveW * (1 - r)); // 振り幅は元の 7 割（残りは立ち姿）
       run.setEffectiveWeight(0.8 * r); // 走りは 8 割。脚の回転はゆっくりで、どすどす走る
-      model.position.y = baseY + 0.07 * r; // 走りの形は足が少し沈むので、その分持ち上げる
+      model.position.y = baseY + 0.07 * r + (1 - moveW) * Math.sin(t * 1.4 + seed) * 0.008;
       mixer.update(0);
-      if (!moving) for (const [b, p, q, s] of rest) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
-      else for (const [b, p] of calm) b.position.lerp(p, 0.7 - 0.3 * r); // 走るときは体の上下を少し残す
+      if (moveW < 0.99) {
+        for (const [b, p, q, s] of rest) {
+          b.position.lerp(p, 1 - moveW);
+          b.quaternion.slerp(q, 1 - moveW);
+          b.scale.lerp(s, 1 - moveW);
+        }
+        // 立ち止まっている間は首・尾をゆったり揺らして生き物らしさを出す（mixer.updateの後に上書き）
+        const idle = 1 - moveW;
+        for (const [b] of headBones) {
+          tmpE.set(Math.sin(t * 0.55 + seed) * 0.06 * idle, Math.sin(t * 0.35 + seed * 1.7) * 0.09 * idle, 0);
+          b.quaternion.multiply(tmpQ.setFromEuler(tmpE));
+        }
+        for (const [b] of tailBones) {
+          tmpE.set(0, 0, Math.sin(t * 1.8 + seed) * 0.18 * idle);
+          b.quaternion.multiply(tmpQ.setFromEuler(tmpE));
+        }
+      } else {
+        for (const [b, p] of calm) b.position.lerp(p, 0.7 - 0.3 * r); // 走るときは体の上下を少し残す
+      }
       // 背骨の上下だけでは背中の表面の盛り上がりに足りないので、歩き・走りの分を少し足す
-      if (back) cow.userData.saddleY = 1.56 + (at(back).y - backY0) + (moving ? 0.015 + 0.036 * r : 0);
+      if (back) cow.userData.saddleY = 1.56 + (at(back).y - backY0) + (moveW > 0.05 ? (0.015 + 0.036 * r) * moveW : 0);
     };
   };
   if (cowModel) attach(); else cowLoaded.then(attach);
@@ -329,11 +354,13 @@ function makeSimpleCow(seed = 1) {
   head.add(box(0.34, 0.36, 0.5, hide, 0, 0.02, -0.32));          // 頭
   head.add(box(0.32, 0.24, 0.2, pink, 0, -0.08, -0.62));         // 鼻先
   head.add(box(0.36, 0.08, 0.14, white, 0, 0.12, -0.5));         // 額の白い帯
+  const cowEars = [];
   for (const s of [-1, 1]) {
     head.add(box(0.05, 0.06, 0.06, black, s * 0.17, 0.08, -0.42)); // 目
     const ear = box(0.18, 0.05, 0.12, hide, s * 0.26, 0.12, -0.18); // 耳
     ear.rotation.z = s * -0.3;
     head.add(ear);
+    cowEars.push({ m: ear, s, baseZ: s * -0.3 });
     head.add(box(0.03, 0.08, 0.07, tag, s * 0.31, 0.06, -0.16));   // 耳標（黄色の札）
     const h = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 6), horn); // 角
     h.position.set(s * 0.13, 0.25, -0.2); h.rotation.z = s * -0.6;
@@ -368,12 +395,25 @@ function makeSimpleCow(seed = 1) {
   tail.rotation.x = -0.15;
   cow.add(tail);
 
-  // phase: 歩いた量で進む角度、amp: 脚の振り幅（0 で止まる）、t: 経過時間（尾と頭をゆらす）
-  cow.userData.animate = (phase, amp, t) => {
-    legs[0].rotation.x = legs[3].rotation.x = Math.sin(phase) * amp;
-    legs[1].rotation.x = legs[2].rotation.x = -Math.sin(phase) * amp;
-    tail.rotation.z = Math.sin(t * 1.7 + seed) * 0.25;
-    head.rotation.x = amp > 0.05 ? Math.sin(phase * 2) * 0.05 : 0.08 + Math.sin(t * 0.6 + seed) * 0.08;
+  // phase: 歩いた量で進む角度、amp: 脚の振り幅（0 で止まる）、t: 経過時間（尾・耳・頭をゆらす）
+  let sAmp = 0, sLastT = performance.now() / 1000;
+  cow.userData.animate = (phase, amp, t = performance.now() / 1000) => {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, now - sLastT));
+    sLastT = now;
+    sAmp = THREE.MathUtils.damp(sAmp, Math.max(0, amp || 0), 9, dt);
+    const moveW = THREE.MathUtils.clamp(sAmp / 0.12, 0, 1);
+    legs[0].rotation.x = Math.sin(phase) * sAmp;
+    legs[3].rotation.x = Math.sin(phase - 0.35) * sAmp;
+    legs[1].rotation.x = -Math.sin(phase) * sAmp;
+    legs[2].rotation.x = -Math.sin(phase - 0.35) * sAmp;
+    body.position.y = 1.08 + Math.abs(Math.sin(phase)) * sAmp * 0.05 + (1 - moveW) * Math.sin(t * 1.5 + seed) * 0.01;
+    tail.rotation.z = Math.sin(t * (1.7 + moveW * 1.2) + seed) * (0.24 + moveW * 0.14);
+    const graze = Math.max(0, Math.sin(t * 0.35 + seed * 1.9)) ** 3;
+    head.rotation.x = moveW * Math.sin(phase * 2) * 0.06 + (1 - moveW) * (0.08 + graze * 0.32);
+    head.rotation.y = (1 - moveW) * Math.sin(t * 0.45 + seed) * 0.14;
+    const flick = Math.pow(Math.max(0, Math.sin(t * 0.85 + seed * 2.7)), 18);
+    for (const e of cowEars) e.m.rotation.z = e.baseZ + e.s * flick * 0.35;
   };
   cow.userData.saddleY = 1.42; // 背中の高さ（人が座る位置）
   cow.userData.halfWidth = 0.4; // 胴の半分の幅（またがる脚の開き方を決める）
@@ -431,6 +471,7 @@ export function makeQuadruped(o) {
   const snoutZ = -hd * 0.75 - nd / 2 + 0.01;
   head.add(box(nw, nh, nd, lambert(o.snoutColor || o.color), 0, -hh * 0.18, snoutZ));
   head.add(box(nw * 0.55, nh * 0.35, 0.02, dark, 0, -hh * 0.1, snoutZ - nd / 2));
+  const ears = [];
   for (const s of [-1, 1]) {
     head.add(box(hw * 0.12, hw * 0.12, hw * 0.12, dark, s * hw * 0.42, hh * 0.18, -hd * 0.55));
     let ear;
@@ -443,6 +484,7 @@ export function makeQuadruped(o) {
     }
     ear.position.set(s * hw * 0.36, hh * 0.5 + o.earSize * 0.4, -hd * 0.1);
     head.add(ear);
+    ears.push({ m: ear, s, baseZ: ear.rotation.z });
   }
   a.add(head);
 
@@ -468,12 +510,32 @@ export function makeQuadruped(o) {
 
   const seed = Math.random() * 10;
   const baseTail = tail.rotation.x;
-  a.userData.animate = (phase, amp, t) => {
-    legs[0].rotation.x = legs[3].rotation.x = Math.sin(phase) * amp;
-    legs[1].rotation.x = legs[2].rotation.x = -Math.sin(phase) * amp;
-    tail.rotation.z = Math.sin(t * 2.1 + seed) * 0.2;
-    tail.rotation.x = baseTail + (amp > 0.05 ? Math.sin(phase * 2) * 0.1 : 0);
-    head.rotation.x = -(o.headTilt || 0) + (amp > 0.05 ? Math.sin(phase * 2) * 0.05 : Math.sin(t * 0.7 + seed) * 0.05);
+  const baseBodyY = body.position.y;
+  let qAmp = 0, qLastT = performance.now() / 1000;
+  a.userData.animate = (phase, amp, t = performance.now() / 1000) => {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, now - qLastT));
+    qLastT = now;
+    qAmp = THREE.MathUtils.damp(qAmp, Math.max(0, amp || 0), 10, dt);
+    const moveW = THREE.MathUtils.clamp(qAmp / 0.10, 0, 1);
+    // 前脚と後脚をわずかにずらした自然な四足歩行（棒歩きの違和感をなくす）
+    legs[0].rotation.x = Math.sin(phase) * qAmp;
+    legs[3].rotation.x = Math.sin(phase - 0.38) * qAmp;
+    legs[1].rotation.x = -Math.sin(phase) * qAmp;
+    legs[2].rotation.x = -Math.sin(phase - 0.38) * qAmp;
+    // 胴の上下バウンスと待機時のゆるやかな呼吸
+    body.position.y = baseBodyY + Math.abs(Math.sin(phase)) * qAmp * (o.r * 0.18) + (1 - moveW) * Math.sin(t * 1.9 + seed) * (o.r * 0.025);
+    body.rotation.z = Math.sin(phase) * qAmp * 0.05;
+    // 尾の振り（動くほど元気に揺れ、立ち止まってもゆったり揺れる）
+    tail.rotation.z = Math.sin(t * (2.2 + moveW * 3.0) + seed) * (0.20 + moveW * 0.22);
+    tail.rotation.x = baseTail + moveW * Math.sin(phase * 2) * 0.12;
+    // 頭のうなずき（歩き）＋ 立ち止まったときの見回し・草を嗅ぐような下げ動作
+    const sniff = Math.pow(Math.max(0, Math.sin(t * 0.42 + seed * 1.7)), 4);
+    head.rotation.x = -(o.headTilt || 0) + moveW * Math.sin(phase * 2) * 0.08 + (1 - moveW) * (Math.sin(t * 0.7 + seed) * 0.05 - sniff * 0.22);
+    head.rotation.y = (1 - moveW) * Math.sin(t * 0.55 + seed * 1.3) * 0.22;
+    // 耳がときどきピクッと動く生き物らしさ
+    const earFlick = Math.pow(Math.max(0, Math.sin(t * 0.92 + seed * 2.5)), 18);
+    for (const e of ears) e.m.rotation.z = e.baseZ + e.s * (earFlick * 0.28 + Math.sin(phase) * qAmp * 0.08);
   };
   a.userData.saddleY = o.bodyY + o.r * sy;
   a.userData.halfWidth = o.r * sx;
@@ -1037,8 +1099,8 @@ export function makePerson(style = "junkan") {
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(s * 0.105, 0.88, 0);
-    if (outfit === "jinbei") leg.add(rbox(0.18, 0.40, 0.20, pants, 0, -0.17, 0, 0.068), rbox(0.145, 0.28, 0.16, skin, 0, -0.49, 0, 0.058));
-    else leg.add(rbox(0.18, 0.40, 0.20, pants, 0, -0.17, 0, 0.072), rbox(0.175, 0.28, 0.195, pants, 0, -0.49, 0, 0.07)); // ひざで上下に分ける
+    if (outfit === "jinbei") leg.add(rbox(0.18, 0.40, 0.20, pants, 0, -0.17, 0, 0.068), rbox(0.145, 0.40, 0.16, skin, 0, -0.56, 0, 0.056));
+    else leg.add(rbox(0.18, 0.40, 0.20, pants, 0, -0.17, 0, 0.072), rbox(0.175, 0.40, 0.195, pants, 0, -0.56, 0, 0.068)); // ひざで上下に分け、ふつうの靴にもすき間なくつなぐ
     // 長靴は膝のすぐ下まで（丸みのある筒＋丸いつま先＋靴底＋履き口の縁。ウェーダーはいつも長靴）
     if (zori) {
       leg.add(rbox(0.188, 0.051, 0.273, lambert("#bda26e"), 0, -0.849, -0.04, 0.02),
@@ -1079,12 +1141,20 @@ export function makePerson(style = "junkan") {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.066, 14, 10), top);
     shoulder.position.set(-s * 0.010, -0.014, 0);
     arm.add(shoulder);
-    // Tシャツは半袖（腕の下半分は肌）
-    if (outfit === "tshirt") arm.add(rbox(0.132, 0.24, 0.142, top, 0, -0.115, 0, 0.060), rbox(0.114, 0.32, 0.124, skin, 0, -0.39, 0, 0.054));
-    else arm.add(rbox(0.128, 0.54, 0.138, top, 0, -0.27, 0, 0.060));
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 10), skin);
-    hand.position.y = -0.57;
-    arm.add(hand);
+    // 上腕（肩〜ひじ）
+    arm.add(rbox(0.128, 0.275, 0.138, top, 0, -0.135, 0, 0.056));
+    // ひじ関節＋前腕＋手（Tシャツはひじから先が肌。走る・歩くときにひじが自然に曲がる）
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.27, 0);
+    const lowerMat = outfit === "tshirt" ? skin : top;
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 8), lowerMat);
+    elbow.add(elbowJoint);
+    elbow.add(rbox(outfit === "tshirt" ? 0.114 : 0.122, 0.275, outfit === "tshirt" ? 0.124 : 0.132, lowerMat, 0, -0.135, 0, 0.052));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 10), skin);
+    hand.position.y = -0.295;
+    elbow.add(hand);
+    arm.add(elbow);
+    arm.userData.elbow = elbow;
     p.add(arm); arms.push(arm);
   }
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 12), skin);
@@ -1715,11 +1785,24 @@ export function makePerson(style = "junkan") {
       p.add(nose);
     }
   }
+  // 衣装の袖口や手に持つ小物をひじグループへ移し、ひじを曲げたときに手とズレないようにする
+  for (const arm of arms) {
+    const elbow = arm.userData.elbow;
+    if (!elbow) continue;
+    for (const c of [...arm.children]) {
+      if (c !== elbow && c.position.y < -0.34) {
+        arm.remove(c);
+        c.position.y += 0.27;
+        elbow.add(c);
+      }
+    }
+  }
   softenPersonLook(p);
   p.userData.style = encodeLook(base, look);
   p.userData.base = base;
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : [], faceMesh);
+  p.userData.rig = rig;
   rig.head.scale.setScalar(1.28); // 案B: 頭をコロンと少し大きく（帽子や髪・耳・メガネも一緒に首の付け根を中心に拡大）
   // ジェスチャー: { id, t0 }（t0 は performance.now() の秒）。同じ id と t0 なら誰の画面でも同じ動きになる
   p.userData.gesture = null;
@@ -1728,30 +1811,122 @@ export function makePerson(style = "junkan") {
   p.userData.gestureActive = () => !!p.userData.gesture && !gestureDone(p.userData.gesture, performance.now() / 1000);
 
   // 歩きの姿勢（phase・amp は動物と同じ意味）。rideHalfWidth に乗る動物の胴の半分の幅を渡すと、またがる姿勢になる
-  p.userData.animate = (phase, amp, rideHalfWidth = 0) => {
+  // extra: { air, vy, lookYaw, lookPitch }（省略可。ジャンプ・着地・NPCの振り向きに使用）
+  const idleSeed = Math.random() * Math.PI * 2;
+  let lastT = performance.now() / 1000;
+  let smoothAmp = 0, smoothAir = 0, landBounce = 0;
+  let smoothLookY = 0, smoothLookX = 0;
+  let prevAir = false, prevVy = 0;
+
+  p.userData.animate = (phase, amp, rideHalfWidth = 0, extra = null) => {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, now - lastT));
+    lastT = now;
+
     if (drone) {
-      const t = performance.now() / 1000;
-      drone.position.y = 2.1 + Math.sin(t * 1.7) * 0.06;
-      drone.rotation.z = Math.sin(t * 1.3) * 0.05;
-      for (const r of drone.userData.rotors) r.rotation.y = t * 40;
+      drone.position.y = 2.1 + Math.sin(now * 1.7) * 0.06;
+      drone.rotation.z = Math.sin(now * 1.3) * 0.05;
+      for (const r of drone.userData.rotors) r.rotation.y = now * 40;
     }
+
+    // 待機 ↔ 歩き ↔ 走り・ジャンプ・視線の切り替わりをフレームレート非依存でなめらかに補間
+    const targetAmp = rideHalfWidth ? 0 : Math.max(0, amp || 0);
+    smoothAmp = THREE.MathUtils.damp(smoothAmp, targetAmp, targetAmp > smoothAmp ? 12 : 9, dt);
+    const isAir = !!(extra?.air && !rideHalfWidth);
+    const vy = extra?.vy || 0;
+    if (prevAir && !isAir) landBounce = Math.min(1, Math.max(0.35, Math.abs(prevVy) / 9));
+    prevAir = isAir; prevVy = vy;
+    smoothAir = THREE.MathUtils.damp(smoothAir, isAir ? 1 : 0, 14, dt);
+    landBounce = THREE.MathUtils.damp(landBounce, 0, 11, dt);
+
+    const hasLook = extra && typeof extra.lookYaw === "number";
+    const idleYaw = Math.sin(now * 0.52 + idleSeed) * 0.13 * Math.sin(now * 0.21 + idleSeed * 1.7);
+    const idlePitch = Math.sin(now * 0.78 + idleSeed) * 0.032;
+    const targetLookY = hasLook ? THREE.MathUtils.clamp(extra.lookYaw, -0.68, 0.68) : (smoothAmp < 0.05 ? idleYaw : 0);
+    const targetLookX = hasLook ? THREE.MathUtils.clamp(extra.lookPitch || 0, -0.25, 0.25) : (smoothAmp < 0.05 ? idlePitch : 0);
+    smoothLookY = THREE.MathUtils.damp(smoothLookY, targetLookY, hasLook ? 7 : 3.5, dt);
+    smoothLookX = THREE.MathUtils.damp(smoothLookX, targetLookX, 5, dt);
+
+    // 基準姿勢をリセットしてから自然な待機・歩行・走行・ジャンプを組み立てる
+    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0);
+    rig.upper.position.y = 0.86; rig.upper.rotation.set(0, 0, 0); rig.upper.scale.set(1, 1, 1);
+    rig.head.rotation.set(0, 0, 0);
+
+    const breath = Math.sin(now * 2.1 + idleSeed);
     if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
-      // 太もも（0.36m）は胴の縁を越えるまで背中に沿って開き、すねはひざから少しだけ外へ傾けて垂らす
       const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.36));
-      // rotation.x は正で前（-Z）へ振る
       legs.forEach((l, i) => {
         const s = i ? 1 : -1;
         l.rotation.set(0.3, 0, s * spread);
         l.userData.knee?.rotation.set(-0.3, 0, -s * (spread - 0.25));
       });
-      arms.forEach((a, i) => { a.rotation.set(0.85, 0, (i ? -1 : 1) * 0.18); });
+      arms.forEach((a, i) => {
+        a.rotation.set(0.72 + breath * 0.02, 0, (i ? -1 : 1) * 0.16);
+        a.userData.elbow?.rotation.set(0.28, 0, 0);
+      });
+      rig.upper.rotation.x = -0.06 + breath * 0.018;
+      rig.head.rotation.set(smoothLookX * 0.5, smoothLookY * 0.6, 0);
     } else {
-      legs.forEach((l, i) => { l.rotation.set(Math.sin(phase) * amp * (i ? -1 : 1), 0, 0); l.userData.knee?.rotation.set(0, 0, 0); });
-      arms.forEach((a, i) => { a.rotation.set(-Math.sin(phase) * amp * 0.8 * (i ? -1 : 1), 0, 0); });
+      const runFactor = THREE.MathUtils.clamp((smoothAmp - 0.34) / 0.30, 0, 1);
+      const groundWeight = 1 - smoothAir;
+      const idleWeight = THREE.MathUtils.clamp(1 - smoothAmp / 0.12, 0, 1) * groundWeight;
+
+      // 歩行・走行（ひざの自然な屈伸＋控えめな上下バウンス＋ひじを曲げた腕振り）
+      const strideAmp = smoothAmp * groundWeight;
+      legs.forEach((l, i) => {
+        const s = i ? -1 : 1;
+        const swing = Math.sin(phase) * s;
+        const lift = Math.max(0, Math.cos(phase) * s); // 脚を前へ振り出す瞬間にひざを曲げる
+        const walkHip = swing * strideAmp * 1.02;
+        const walkKnee = -(lift * strideAmp * (0.78 + 0.48 * runFactor) + Math.max(0, -swing) * strideAmp * 0.22);
+        const airHip = s * 0.20 * smoothAir + THREE.MathUtils.clamp(vy * 0.025, -0.20, 0.20) * smoothAir;
+        const airKnee = -0.44 * smoothAir;
+        const landKnee = -landBounce * 0.26;
+        l.rotation.set(walkHip + airHip + landBounce * 0.10, 0, 0);
+        l.userData.knee?.rotation.set(walkKnee + airKnee + landKnee, 0, 0);
+      });
+
+      arms.forEach((a, i) => {
+        const s = i ? -1 : 1; // i=0:左(-x), i=1:右(+x)
+        const swing = Math.sin(phase) * s;
+        // 走るときは肩をやや前寄りに振り、ひじをしっかり曲げて手が体にしっかり付いてくるようにする
+        const walkArmX = -swing * strideAmp * (0.72 + 0.25 * runFactor) + 0.16 * runFactor * groundWeight;
+        const idleArmZ = (i ? 1 : -1) * (0.045 + breath * 0.012) * idleWeight;
+        const walkArmZ = (i ? 1 : -1) * (0.05 + 0.06 * runFactor) * Math.min(1, strideAmp * 3);
+        const airArmZ = (i ? 1 : -1) * 0.38 * smoothAir;
+        const airArmX = (0.28 + THREE.MathUtils.clamp(vy * 0.04, -0.30, 0.30)) * smoothAir;
+        a.rotation.set(walkArmX + airArmX, 0, idleArmZ + walkArmZ + airArmZ);
+
+        // ひじの曲がり（正で前上方向へ曲げる）: 待機は軽く、歩きは前振り時に曲がり、走りはしっかりランナー姿勢
+        const moveScale = Math.min(1, strideAmp * 2.5);
+        const walkElbow = (0.18 + Math.max(0, -swing) * 0.34) * moveScale;
+        const runElbow = (0.78 + Math.max(0, -swing) * 0.32) * runFactor * groundWeight;
+        const elbowBend = 0.08 * idleWeight + Math.max(walkElbow, runElbow) + 0.32 * smoothAir;
+        a.userData.elbow?.rotation.set(elbowBend, 0, 0);
+      });
+
+      // 体の上下動（ドタバタさせず、画面酔いしない穏やかな弾みにとどめる）
+      const walkBounce = Math.abs(Math.sin(phase)) * strideAmp * (0.026 + 0.022 * runFactor);
+      rig.body.position.y = walkBounce - landBounce * 0.055;
+      rig.upper.position.y = 0.86 + breath * 0.006 * idleWeight;
+      rig.upper.scale.y = 1 + breath * 0.010 * idleWeight;
+
+      // 上半身の前傾・控えめな腰のひねり・着地の沈み込み
+      const leanForward = -(strideAmp * (0.06 + 0.16 * runFactor) + landBounce * 0.08 + smoothAir * 0.06);
+      const twistY = Math.sin(phase) * strideAmp * (0.08 + 0.05 * runFactor);
+      const swayZ = Math.sin(phase) * strideAmp * 0.020;
+      rig.upper.rotation.set(leanForward, twistY, swayZ);
+
+      // 頭: 歩きのひねりを打ち消して前を安定して見つつ、待機時の見回しやNPC振り向きを反映
+      rig.head.rotation.set(
+        smoothLookX + strideAmp * (0.05 + 0.12 * runFactor) + landBounce * 0.08,
+        smoothLookY - twistY * 0.65,
+        -swayZ * 0.5,
+      );
     }
+
     // ジェスチャーは基本の姿勢の上に重ねる。終わったら消す
-    const now = performance.now() / 1000;
     if (p.userData.gesture && gestureDone(p.userData.gesture, now)) p.userData.gesture = null;
     applyGesture(rig, p.userData.gesture, now, !!rideHalfWidth);
   };
@@ -1767,15 +1942,47 @@ const SHIORI_LOOK = encodeLook("kankyo", {
 });
 export function makeShiori() {
   const p = makePerson(SHIORI_LOOK);
-  const green = lambert("#3c7a4d"), white = lambert("#f6f6f2"), brown = lambert("#6b5a3e");
-  // ケープ: 肩から胸の上までを覆い、裾に白い縁
-  p.add(box(0.66, 0.24, 0.34, green, 0, 1.36, 0));
-  p.add(box(0.67, 0.035, 0.35, white, 0, 1.235, 0));
-  p.add(box(0.2, 0.06, 0.3, green, 0, 1.5, 0));                       // 立てた襟
-  // 野帳かばん: 右肩から左腰へのたすきと、ふたに白い四角
-  const strap = box(0.05, 0.8, 0.27, brown, 0, 1.12, 0); strap.rotation.z = -0.62; p.add(strap);
-  p.add(box(0.2, 0.17, 0.08, brown, -0.24, 0.9, -0.05));
-  p.add(box(0.09, 0.06, 0.01, white, -0.24, 0.94, -0.095));
+  const upper = p.userData.rig?.upper || p;
+  const oy = p.userData.rig ? -0.86 : 0; // upper の基準高さ(HIP=0.86)に合わせる
+  const gear = new THREE.Group();
+  const green = lambert("#3c7a4d", { side: THREE.DoubleSide }), darkGreen = lambert("#2c5c39"), white = lambert("#f6f6f2", { side: THREE.DoubleSide }), brown = lambert("#6b5a3e"), gold = lambert("#d9a94e");
+
+  // 肩の丸みに沿って首元からすとんと垂れる布ケープ（下→上の順で外側法線にし、UFO感・肩貫通を完全に解消）
+  const capeProfile = [
+    [0.340, 1.212], [0.360, 1.215], [0.352, 1.305], [0.342, 1.388],
+    [0.318, 1.442], [0.245, 1.474], [0.145, 1.492], [0.072, 1.498],
+  ].map(([r, y]) => new THREE.Vector2(r, y + oy));
+  const cape = new THREE.Mesh(new THREE.LatheGeometry(capeProfile, 32), green);
+  cape.scale.set(1.0, 1.0, 0.68);
+  // 裾の白い縁取り（ケープと同じ曲線に沿わせる）
+  const trimProfile = [
+    [0.342, 1.210], [0.364, 1.214], [0.358, 1.246],
+  ].map(([r, y]) => new THREE.Vector2(r, y + oy));
+  const trim = new THREE.Mesh(new THREE.LatheGeometry(trimProfile, 32), white);
+  trim.scale.set(1.0, 1.0, 0.68);
+  // 首元のやわらかな襟と留め金（ケープらしさの目印）
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.024, 10, 22), darkGreen);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 1.496 + oy, 0);
+  collar.scale.set(1.05, 0.90, 1.0);
+  const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), gold);
+  clasp.position.set(0, 1.468 + oy, -0.118);
+  clasp.scale.set(1.1, 0.9, 0.6);
+  gear.add(cape, trim, collar, clasp);
+
+  // 野帳かばん: 肩紐はケープの下から腰へだけ通し（ケープ貫通ゼロ）、かばん本体は左腕と干渉しない左後ろ腰へ
+  const frontStrap = rbox(0.036, 0.36, 0.016, brown, -0.06, 1.07 + oy, -0.136, 0.006);
+  frontStrap.rotation.z = -0.64;
+  const backStrap = rbox(0.036, 0.36, 0.016, brown, -0.06, 1.07 + oy, 0.136, 0.006);
+  backStrap.rotation.z = -0.64;
+  gear.add(
+    frontStrap,
+    backStrap,
+    rbox(0.175, 0.155, 0.078, brown, -0.205, 0.92 + oy, 0.085, 0.024),
+    rbox(0.082, 0.052, 0.014, white, -0.205, 0.952 + oy, 0.125, 0.005),
+  );
+  softenPersonLook(gear);
+  upper.add(gear);
   return p;
 }
 
@@ -1838,27 +2045,46 @@ function makeEagle(c) {
   e.add(inner);
 
   e.userData.flying = false;
-  e.userData.animate = (phase, amp, t) => {
-    if (e.userData.flying) {
-      // 羽ばたき（amp が大きいほど大きく）
+  let flyBlend = 0, glideBlend = 0, eLastT = performance.now() / 1000;
+  const eSeed = Math.random() * 10;
+  e.userData.animate = (phase, amp, t = performance.now() / 1000) => {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, now - eLastT));
+    eLastT = now;
+    const isFlying = !!e.userData.flying;
+    flyBlend = THREE.MathUtils.damp(flyBlend, isFlying ? 1 : 0, 7, dt);
+    const wantGlide = isFlying && (amp || 0) < 0.18 ? 1 : 0;
+    glideBlend = THREE.MathUtils.damp(glideBlend, wantGlide, 4.5, dt);
+
+    if (flyBlend > 0.05) {
+      // 飛行中: 羽ばたきと滑空（グライド）をなめらかに切り替え、打ち下ろしで胴が少し弾む
+      const flapAngle = 0.08 + Math.sin(phase) * (0.18 + (amp || 0));
+      const glideAngle = 0.12 + Math.sin(t * 1.4 + eSeed) * 0.035;
+      const wingZ = THREE.MathUtils.lerp(flapAngle, glideAngle, glideBlend);
       for (const { w, s } of wings) {
-        w.position.x = s * 0.14;
-        w.rotation.set(0, 0, s * (0.08 + Math.sin(phase) * (0.15 + amp)), "XYZ");
+        w.position.x = THREE.MathUtils.lerp(s * 0.17, s * 0.14, flyBlend);
+        w.rotation.set(
+          THREE.MathUtils.lerp(Math.PI / 2, 0, flyBlend),
+          THREE.MathUtils.lerp(-s * 1.52, 0, flyBlend),
+          s * wingZ * flyBlend,
+          flyBlend > 0.5 ? "XYZ" : "YZX",
+        );
       }
-      torso.rotation.x = 0;
-      head.rotation.x = 0;
-      for (const l of legs) l.rotation.x = -1.4;
+      torso.position.y = 0.32 - Math.sin(phase) * 0.025 * (1 - glideBlend) * flyBlend;
+      tail.rotation.x = Math.sin(phase) * 0.06 * (1 - glideBlend) * flyBlend;
     } else {
-      // 地上: 翼は縦にして体の両脇に沿わせ、先を後ろへ向けてたたむ（回す順: 翼の軸で90度 → 後ろへ）
+      // 地上: 翼は縦にして体の両脇に沿わせ、先を後ろへ向けてたたむ
       for (const { w, s } of wings) {
         w.position.x = s * 0.17;
         w.rotation.set(Math.PI / 2, -s * 1.52, 0, "YZX");
       }
-      torso.rotation.x = 0.75;  // 体を起こす（止まっているワシの姿勢）
-      head.rotation.x = -0.65;  // 頭は水平に戻して前を見る
-      for (const l of legs) l.rotation.x = 0;
+      torso.position.y = 0.32 + Math.sin(t * 1.9 + eSeed) * 0.008;
+      tail.rotation.x = Math.sin(t * 1.9 + eSeed) * 0.03;
     }
-    head.rotation.y = Math.sin(t * 0.5) * 0.25;
+    torso.rotation.x = THREE.MathUtils.lerp(0.75, 0, flyBlend);
+    head.rotation.x = THREE.MathUtils.lerp(-0.65, 0, flyBlend);
+    for (const l of legs) l.rotation.x = THREE.MathUtils.lerp(0, -1.4, flyBlend);
+    head.rotation.y = Math.sin(t * (isFlying ? 0.35 : 0.65) + eSeed) * (isFlying ? 0.14 : 0.32);
   };
   e.userData.saddleY = 0.61 * S;
   e.userData.halfWidth = 0.17 * S;

@@ -2762,7 +2762,7 @@ function updatePicker() {
 updatePicker();
 
 const keys = {};
-let vy = 0;
+let vy = 0, onGround = true, smoothCamY = null;
 function jump() {
   if (flying()) { climbBoost = 0.8; return; } // 飛行中は上昇
   if (Math.abs(feetY() - groundAt(player.x, player.z, feetY())) < 0.05) vy = riding ? 4 : 5;
@@ -3992,10 +3992,15 @@ function tick() {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       bodyYaw += d * Math.min(1, dt * 10);
     }
-    // 屋上の端から出たら、下の地面まで落ちる
+    // 屋上の端から出たら下の地面まで落ちる。下り坂（高低差 0.75m 以内）では地面に吸い付かせて跳ね・画面酔いを防ぐ
     const ground = groundAt(player.x, player.z, feetY()) + eyeH();
-    vy -= 14 * dt; player.y += vy * dt;
-    if (player.y < ground) { player.y = ground; vy = 0; }
+    if (onGround && vy <= 0 && player.y - ground <= 0.75) {
+      player.y = ground; vy = 0; onGround = true;
+    } else {
+      vy -= 14 * dt; player.y += vy * dt;
+      if (player.y <= ground) { player.y = ground; vy = 0; onGround = true; }
+      else onGround = false;
+    }
   }
   const yaw = yawOf();
 
@@ -4073,7 +4078,7 @@ function tick() {
     c.mesh.userData.animate(c.phase, Math.min(0.6, (m / Math.max(dt, 1e-4)) * 0.15), elapsed);
   }
   wildlife.update(dt, player.x, player.z, elapsed);
-  walkPhase += moved * 2.2;
+  walkPhase += moved * (speedNow > 5.5 ? 1.55 : 1.95);
   avatar.visible = viewMode !== 0;
   if (riding) {
     // 乗っている動物の背中の上に、動物と同じ傾きで座る
@@ -4085,15 +4090,19 @@ function tick() {
     avatar.rotation.set(0, bodyYaw, 0);
     avatar.position.set(player.x, footY, player.z);
     if (speedNow > 0.8 && avatar.userData.gesture) avatar.userData.stopGesture(); // 歩き出したらやめる
-    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12));
+    const groundNow = groundAt(player.x, player.z, footY);
+    const isAir = !onGround && (footY > groundNow + 0.25 || vy > 0.4);
+    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12), 0, { air: isAir, vy });
   }
   if (gestureViewBack !== null && !avatar.userData.gestureActive()) { viewMode = gestureViewBack; gestureViewBack = null; }
 
-  // カメラ
+  // カメラ（傾斜での細かな上下揺れを smoothCamY で吸収し、画面酔いを防ぐ）
   if (drone.active) {
     drone.update(dt, keys, stick, yawOf, elapsed);
   } else if (viewMode === 0) {
-    camera.position.copy(player);
+    if (smoothCamY === null || Math.abs(player.y - smoothCamY) > 6) smoothCamY = player.y;
+    else smoothCamY = THREE.MathUtils.damp(smoothCamY, player.y, 16, dt);
+    camera.position.set(player.x, smoothCamY, player.z);
     camera.quaternion.copy(head.quaternion);
   } else if (isBird()) {
     const f = flatFwd(yaw);
@@ -4102,8 +4111,10 @@ function tick() {
   } else {
     // 3人称・引き: 頭の後ろ上から、顔の向きと同じ方向を見る
     const v = VIEWS[viewMode];
-    camTarget.set(player.x, footY + (riding ? riding.mesh.userData.saddleY + 0.9 : 1.5), player.z);
-    if (autoWalk) camTarget.y = autoWalk.cameraY - EYE + 1.5;
+    const wantCamY = autoWalk ? autoWalk.cameraY - EYE + 1.5 : footY + (riding ? riding.mesh.userData.saddleY + 0.9 : 1.5);
+    if (smoothCamY === null || Math.abs(wantCamY - smoothCamY) > 6) smoothCamY = wantCamY;
+    else smoothCamY = THREE.MathUtils.damp(smoothCamY, wantCamY, 14, dt);
+    camTarget.set(player.x, smoothCamY, player.z);
     camDir.set(0, 0, -1).applyQuaternion(head.quaternion);
     if (flying()) {
       // 飛んでいるときは、機首を上げてもカメラがワシの下に回り込まないよう、いつも少し上から見下ろす。

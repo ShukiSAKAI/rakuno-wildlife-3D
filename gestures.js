@@ -224,8 +224,6 @@ const GESTURE_FACE = {
 // 毎フレーム、歩きや乗るときの基本の姿勢を付けたあとに呼ぶ。g: { id, t0 }、now: 秒、riding: 動物に乗っているか
 export function applyGesture(rig, g, now, riding) {
   const { body, upper, head, legs, arms, fx, setFace, blinkSeed } = rig;
-  body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
-  upper.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
   for (const s of [...fx.notes, ...fx.tears, fx.anger, fx.bubble]) s.visible = false;
   if (!g) {
     // 平常時: 約 4.5 秒おきに一瞬だけ自然なまばたきをする
@@ -237,6 +235,10 @@ export function applyGesture(rig, g, now, riding) {
   }
   const def = GESTURES[g.id];
   if (!def) { if (setFace) setFace("normal"); return; }
+  body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
+  upper.position.y = HIP; upper.rotation.set(0, 0, 0); upper.scale.set(1, 1, 1);
+  head.rotation.set(0, 0, 0);
+  for (const a of arms) a.userData.elbow?.rotation.set(0, 0, 0);
   if (setFace) setFace(GESTURE_FACE[g.id] || "normal");
   const t = now - g.t0;
   // k: 0 → 1 → 0（始めと終わりはなめらかに）
