@@ -183,17 +183,6 @@ export function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
   return merged;
 }
 
-// 5本ごとに1本を針葉樹にする。端数は全体の2割に最も近くなるように丸める。
-export function mixedForest(spots, random) {
-  const conifers = [], broadleaves = [];
-  for (let i = 0; i < spots.length; i += 5) {
-    const n = Math.min(5, spots.length - i);
-    const pick = n >= 3 ? Math.floor(random() * n) : -1;
-    for (let j = 0; j < n; j++) (j === pick ? conifers : broadleaves).push(spots[i + j]);
-  }
-  return [conifers, broadleaves];
-}
-
 // 全域の木を一度に描かず、視野や影の範囲から外れた区画を省けるようにする。
 // 幹・葉・雪には同じ配置を使い、季節の色は区画内の番号で設定する。
 function forestTiles(scene, points, layers, place) {
@@ -210,13 +199,20 @@ function forestTiles(scene, points, layers, place) {
       for (const mesh of meshes) mesh.setMatrixAt(i, matrix);
       return tone;
     });
-    scene.add(...meshes);
-    return { crowns: meshes[1], snows: meshes[2], tones };
+    const bounds = new THREE.Box3();
+    for (const mesh of meshes) {
+      mesh.computeBoundingBox();
+      bounds.union(mesh.boundingBox);
+    }
+    const group = new THREE.Group();
+    group.add(...meshes);
+    scene.add(group);
+    return { group, bounds: bounds.expandByScalar(1), crowns: meshes[1], snows: meshes[2], tones };
   });
 }
 
 // 1. 北海道の混交林（トドマツ・広葉樹・シラカンバ）
-export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, replaced = () => false }) {
+export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, isConifer, replaced = () => false }) {
   const spots = [];
   const MAX_TREES = 9000;
   const woods = osm.woods.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat)));
@@ -240,7 +236,8 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     }
   });
 
-  const [coniferPts, deciduous] = mixedForest(spots, Math.random);
+  const coniferPts = [], deciduous = [];
+  for (const pt of spots) (isConifer(...pt) ? coniferPts : deciduous).push(pt);
   const broadPts = [], birchPts = [];
   for (const pt of deciduous) (Math.random() < 0.19 ? birchPts : broadPts).push(pt);
 
@@ -445,7 +442,14 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     }
   }
 
-  return { update, count: spots.length, coniferCount: coniferPts.length };
+  const tiles = [...conifer, ...broadleaf, ...forestBirch];
+  function cull(frustum, shadowCenter, shadowRadius) {
+    for (const { group, bounds } of tiles) {
+      // 手前の区画はカメラの後ろからも影を落とす。雪や落葉の表示は子に任せる。
+      group.visible = frustum.intersectsBox(bounds) || bounds.distanceToPoint(shadowCenter) < shadowRadius;
+    }
+  }
+  return { update, cull, count: spots.length, coniferCount: coniferPts.length };
 }
 
 // ===============================================================
@@ -602,7 +606,7 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
       acc = Math.max(8, 44 - (len % 44));
     }
   }
-  if (!spots.length) return { update() {} };
+  if (!spots.length) return { update() {}, spots };
 
   // 街灯本体（ダークグリーンの柱＋台座＋笠）
   const baseGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.5, 6); baseGeo.translate(0, 0.25, 0);
@@ -674,7 +678,7 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
     glowMat.opacity = lit * 0.85;
     pools.visible = glows.visible = lit > 0.03;
   }
-  return { update, count: spots.length };
+  return { update, count: spots.length, spots };
 }
 
 // ===============================================================

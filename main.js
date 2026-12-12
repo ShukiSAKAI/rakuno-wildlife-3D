@@ -17,6 +17,12 @@ import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAuto
 import { paintLandcover, createVegetation, classifyFields, PLANT_KINDS } from "./vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./trees.js";
 import { createWoodland } from "./woodland.js";
+import { createViewCulling } from "./view-culling.js";
+import { coniferLookup } from "./campus-trees.js";
+import { grounds, levelGrounds } from "./sports-grounds.js";
+import { createSports, groundColor } from "./sports.js";
+import { parkingLots } from "./parking-lots.js";
+import { createParking } from "./parking.js";
 import { GESTURES, GESTURE_KEYS } from "./gestures.js";
 import { createNet, nameLabel } from "./net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
@@ -164,7 +170,7 @@ function rawHeightAtLonLat(lon, lat) {
 }
 const BASE_ELEV = rawHeightAtLonLat(LON0, LAT0);
 const heightAtLonLat = (lon, lat) => BASE_ELEV + (rawHeightAtLonLat(lon, lat) - BASE_ELEV) * RELIEF_SCALE;
-const heightAt = (x, z) => heightAtLonLat(x / MX + LON0, -z / MY + LAT0);
+const heightAt = levelGrounds(toXZ, (x, z) => heightAtLonLat(x / MX + LON0, -z / MY + LAT0), pointInPoly);
 
 // 道の幅 (m)。国道12号（trunk）は上下線が別の道になっているので、片側2車線ぶん
 const ROAD_W = { trunk: 8, primary: 9, secondary: 8, tertiary: 7, residential: 6, service: 4.5, unclassified: 6 };
@@ -412,6 +418,9 @@ function drawMapCanvas(size, opts = {}) {
     }
   });
 
+  for (const field of grounds) poly(field.pts, winter ? "#edf1f4" : groundColor(field));
+  for (const lot of parkingLots) poly(lot.pts, winter ? "#cbd2d6" : "#777b7e");
+
   // 池と水路（浅瀬の岸辺グラデーション付き）
   osm.water.forEach((f) => {
     const pts = f.pts.map(([lon, lat]) => px(lon, lat));
@@ -559,6 +568,8 @@ groundMesh.userData.shadowSet = true;
 groundMesh.castShadow = false;
 groundMesh.receiveShadow = true;
 scene.add(groundMesh);
+const snowOnFields = createSports({ scene, terrain: groundGeo, toXZ, surfaceAt });
+snowOnFields(initWinter);
 
 // 高精細・立体道路＆歩道リボン（4096全体マップの1px≒1mのにじみを解消し、足元の道・縁石・雪の路肩をくっきり描く）
 function makeRoadTex(kind, winter) {
@@ -1105,7 +1116,7 @@ const makeBlocked = (woods) => {
   const g = c.getContext("2d");
   const path = (pts) => { g.beginPath(); pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"]((x - gx0) / RES, (z - gz0) / RES); }); };
   g.fillStyle = g.strokeStyle = "#000"; g.lineCap = g.lineJoin = "round";
-  for (const f of [...(woods ? osm.woods : []), ...osm.water, ...osm.buildings]) { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); }
+  for (const f of [...(woods ? osm.woods : []), ...osm.water, ...osm.buildings, ...grounds, ...parkingLots]) { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); }
   for (const r of osm.roads) { path(r.pts); g.lineWidth = ((ROAD_W[r.kind] || 2.2) + 2) / RES; g.stroke(); }
   const a = g.getImageData(0, 0, W, H).data;
   return (x, z) => {
@@ -1118,12 +1129,15 @@ const blocked = makeBlocked(true);
 const blockedLawn = makeBlocked(false);
 const canopy = await fetch(withV("data/canopy.json"), { signal: AbortSignal.timeout(8000) })
   .then((r) => r.ok ? r.json() : null).catch(() => null);
+// 衛星データを取得できなかったときだけ、仮の混交林を描く。
+const coverAt = coniferLookup(canopy, toXZ);
+const isConifer = coverAt ?? ((x, z) => Math.sin(x / 23) + Math.cos(z / 31) > 0.6);
 const woodland = await createWoodland({
   scene, osm, toXZ, heightAt, pointInPoly, blocked: blockedLawn, touch: TOUCH, inCampus,
-  avenue: AVENUE, plantBirches: birches.plantBirches, canopy, fields: land.polys,
+  avenue: AVENUE, plantBirches: birches.plantBirches, canopy: coverAt ? canopy : null, fields: land.polys, isConifer,
 })
   .catch((error) => { console.warn("森のモデルを読み込めなかったので、従来の木を表示します。", error); return null; });
-const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, replaced: woodland?.replaces });
+const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, isConifer, replaced: woodland?.replaces });
 const updateBirches = () => {
   forest.update(env.settings.season, env.weather);
   woodland?.update(env.settings.season, env.weather);
@@ -1179,8 +1193,17 @@ const veg = createVegetation({
   lawn: TOUCH ? { radius: 18, spacing: 0.42, move: 4 } : { radius: 26, spacing: 0.32, move: 5 },
 });
 veg.setSeason(landLook());
+const cullSurfaces = createViewCulling([groundMesh, roadMesh, pathMesh]);
+// カメラの行列が確定した後、描画リストを作る前に更新する。撮影時も同じ範囲を使う。
+scene.onBeforeRender = (_renderer, scene, camera) => {
+  const frustum = cullSurfaces(camera, scene.fog?.far ?? camera.far);
+  forest.cull(frustum, sun.target.position, sun.castShadow ? sun.shadow.camera.right * 2 + 40 : 0);
+  veg.cull(frustum, camera.position);
+};
 function updateLand() {
   const season = landLook(), winter = season === "winter";
+  snowOnFields(winter);
+  snowOnParking(winter);
   groundTex.image = drawMapCanvas(4096, { season }).canvas;
   groundTex.needsUpdate = true;
   const micro = winter ? groundMicro.winter : groundMicro.normal;
@@ -1203,6 +1226,11 @@ const markers = createMarkers({
   bounds: [gx0, gz0, gx1, gz1],
 });
 const allObs = markers.all, hiddenCount = markers.hiddenCount, rebuildMarkers = markers.rebuild, updatePhotos = markers.updatePhotos, setPhotoMode = markers.setPhotoMode;
+const snowOnParking = createParking({
+  scene, terrain: groundGeo, toXZ, surfaceAt,
+  keepClear: [...lamps.spots, ...allObs.map(o => [o.x, o.z])],
+});
+snowOnParking(initWinter);
 
 // ---------------------------------------------------------------
 // ミニマップ（minimap.js）

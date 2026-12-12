@@ -17,7 +17,7 @@ const ITEMS = [
   ["アイヌの衣服・小物の参考資料", `${link("https://archives.nam.go.jp/DB/detail?cls=material&pkey=H30-1-27", "国立アイヌ民族博物館「アットゥㇱ」")}／${link("https://ainu-upopoy.go.jp/ainu-culture-portal/ainu_tk/", "ウポポイ「アイヌ文化学習トランク」")}／${link("https://www.museum-obihiro.jp/riwka/culture/05", "帯広百年記念館「衣服とかざり」")}`],
   ["標高", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の標高タイル`],
   ["学内の樹木", `Sentinel-2 の衛星画像と ${link("https://doi.org/10.5281/zenodo.7254221", "ESA WorldCover 2021 v200")}（Zanaga ほか、2022年、${CC_BY}）をもとに、林の範囲と季節ごとの緑の残り方を推定しました。木の種類や本数、1本ごとの位置はゲーム用に設定しています。<span>Contains modified Copernicus Sentinel data 2025, 2026. © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.</span>`],
-  ["牧草地・畑などの区画", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成`],
+  ["牧草地・畑・運動施設・駐車場", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成。柵の高さや出入口の位置、駐車台数はゲーム用に調整しています。`],
   ["アイコン", `${link("https://www.streamlinehq.com/", "Streamline")}（${CC_BY}）。${link("https://iconify.design/", "Iconify")} から取り出し、色と大きさを変えて使っています。`],
   ["森の樹木モデル", `Forest Trees and Woodland Plants と Silver Fir Mature（${CC0}）。散策路の景色に合わせて、高さ・幅・色と季節ごとの表示を調整しています。`],
   ["森の樹木モデル", `${link("https://vinish.dev/free-3d-models/broadleaf-trees", "Elm Tree と Magnolia Tree")}、作者 vinish.dev（${CC_BY}）。高さ・幅・色を変え、季節に合わせて葉を切り替えています。`],

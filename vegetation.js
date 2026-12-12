@@ -260,7 +260,8 @@ function curvedTuft(w, h, bend = 0.16, cards = 3) {
   const parts = [];
   for (let k = 0; k < cards; k++) {
     const a = (k / cards) * Math.PI;
-    const plane = new THREE.PlaneGeometry(w, h, 2, 3);
+    // 弧と色は高さで決まる。横の中央点は不要で、縦の折れ目は隣の面と共有できる。
+    const plane = new THREE.PlaneGeometry(w, h, 1, 3);
     plane.translate(0, h / 2, 0);
     const pos = plane.getAttribute("position");
     const norm = plane.getAttribute("normal");
@@ -284,8 +285,7 @@ function curvedTuft(w, h, bend = 0.16, cards = 3) {
     }
     plane.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     plane.rotateY(a);
-    parts.push(plane.toNonIndexed());
-    plane.dispose();
+    parts.push(plane);
   }
   const merged = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
@@ -347,7 +347,7 @@ function createFlowerGeo() {
   ];
   for (const b of blooms) {
     // 茎
-    const st = new THREE.CylinderGeometry(0.012, 0.016, b.y, 4);
+    const st = new THREE.CylinderGeometry(0.012, 0.016, b.y, 4, 1, true);
     st.translate(b.x, b.y / 2, b.z);
     parts.push(prep(st, 0.38, 0.56, 0.28));
     st.dispose();
@@ -361,6 +361,60 @@ function createFlowerGeo() {
   const merged = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
   return merged;
+}
+
+// 植え直した時だけ、畝の並びに沿って連続する株を束ねる。
+// 元の位置と色を保持し、見える束が変わった時だけ描画用の配列に詰め直す。
+function plantBatches(mesh) {
+  const batches = [];
+  const p = new THREE.Vector3();
+  for (let i = 0; i < mesh.count; i += 24) {
+    const end = Math.min(i + 24, mesh.count);
+    const bounds = new THREE.Box3();
+    for (let j = i; j < end; j++) {
+      bounds.expandByPoint(p.fromArray(mesh.instanceMatrix.array, j * 16 + 12));
+    }
+    batches.push({
+      bounds: bounds.expandByScalar(4), // 最も背の高い作物と風による揺れを含む
+      matrices: mesh.instanceMatrix.array.slice(i * 16, end * 16),
+      colors: mesh.instanceColor?.array.slice(i * 3, end * 3),
+      visible: true,
+    });
+  }
+  return (frustum, camera) => {
+    let changed = false;
+    for (const batch of batches) {
+      const { bounds } = batch;
+      const above = camera.y - bounds.max.y;
+      let visible = frustum.intersectsBox(bounds);
+      if (visible && above > 14) {
+        // look.js の addGrassSway で全株の大きさがゼロになる場合だけ省く。
+        const dx = Math.max(Math.abs(camera.x - bounds.min.x), Math.abs(camera.x - bounds.max.x));
+        const dz = Math.max(Math.abs(camera.z - bounds.min.z), Math.abs(camera.z - bounds.max.z));
+        visible = above * above < 0.85 ** 2 * (above * above + dx * dx + dz * dz);
+      }
+      if (visible !== batch.visible) changed = true;
+      batch.visible = visible;
+    }
+    if (!changed) return;
+    let count = 0;
+    for (const batch of batches) {
+      if (!batch.visible) continue;
+      mesh.instanceMatrix.array.set(batch.matrices, count * 16);
+      if (batch.colors) mesh.instanceColor.array.set(batch.colors, count * 3);
+      count += batch.matrices.length / 16;
+    }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+      if (!attribute) continue;
+      attribute.clearUpdateRanges();
+      if (count) {
+        attribute.addUpdateRange(0, count * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
+    }
+  };
 }
 
 // 種類ごとの立体: 間隔 (m)、幅・高さ（季節ごと、0なら出さない）、色・揺れ幅
@@ -503,6 +557,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const cTmp = new THREE.Color(), baseCol = new THREE.Color();
 
+  let batches = [];
   function rebuild(px, pz) {
     cx = px; cz = pz;
     const counts = {};
@@ -572,9 +627,18 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     flowerMesh.instanceMatrix.needsUpdate = true;
     if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
     flowerMesh.visible = flowerCount > 0;
+    const plants = [...Object.values(meshes), flowerMesh];
+    for (const mesh of plants) {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceColor?.clearUpdateRanges();
+    }
+    batches = plants.filter(mesh => mesh.count).map(plantBatches);
   }
 
   return {
+    cull(frustum, camera) {
+      if (lawnOn) for (const update of batches) update(frustum, camera);
+    },
     // 季節（spring / summer / autumn / winter）。冬は雪で何も出さない
     setSeason(l) { look = l; cx = cz = Infinity; lawnCx = lawnCz = Infinity; },
     update(px, pz) {

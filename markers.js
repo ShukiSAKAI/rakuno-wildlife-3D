@@ -48,9 +48,31 @@ export function createMarkers(ctx) {
   allObs.forEach((o) => { const k = stackKey(o); o.stack = stacks[k] = (stacks[k] ?? -1) + 1; o.y = heightAt(o.x, o.z); });
 
   const enabled = new Set(Object.keys(GROUPS));
-  const ballGeo = new THREE.SphereGeometry(0.45, 14, 10);
+  // 陰影のない目印は常にカメラを向く円で描く。各点の変換は等倍の拡縮と平行移動だけ。
+  const radius = 0.45;
+  const ballGeo = new THREE.CircleGeometry(radius, 20);
+  const ballMat = new THREE.MeshBasicMaterial();
+  ballMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\ntransformed = transformed * mat3(viewMatrix);");
+  };
   const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 4); poleGeo.translate(0, 0.5, 0);
-  const balls = new THREE.InstancedMesh(ballGeo, new THREE.MeshBasicMaterial(), allObs.length);
+  const balls = new THREE.InstancedMesh(ballGeo, ballMat, allObs.length);
+  // 描画用の円には当たり判定を頼らず、元の球の半径と弾む動きを使う。
+  const sphere = new THREE.Sphere(), hit = new THREE.Vector3();
+  balls.raycast = (raycaster, hits) => {
+    const data = balls.instanceMatrix.array;
+    for (let i = 0; i < balls.count; i++) {
+      sphere.center.fromArray(data, 16 * i + 12);
+      sphere.radius = radius * data[16 * i];
+      sphere.applyMatrix4(balls.matrixWorld);
+      if (!raycaster.ray.intersectSphere(sphere, hit)) continue;
+      const distance = raycaster.ray.origin.distanceTo(hit);
+      if (distance >= raycaster.near && distance <= raycaster.far) {
+        hits.push({ distance, point: hit.clone(), object: balls, instanceId: i });
+      }
+    }
+  };
   const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshBasicMaterial({ color: "#ffffff" }), allObs.length);
   scene.add(balls, poles);
   let visibleObs = [];

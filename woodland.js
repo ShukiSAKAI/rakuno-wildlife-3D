@@ -3,7 +3,7 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
 import { leafClusterCrown, makeFoliageClusterTexture } from "./trees.js";
-import { campusTrees, splitBySeason } from "./campus-trees.js";
+import { campusTrees } from "./campus-trees.js";
 import { addLeafSway } from "./look.js";
 
 // 散策路周辺の林。道や芝生は地図データに合わせて、木とササを置かない。
@@ -209,6 +209,18 @@ function needleCrown(boxes, profile) {
   return geo;
 }
 
+// 1枝は根元・中間・先端に各3頂点。遠景は中間の曲がりだけを省き、稜線と積雪は残す。
+function distantNeedles(geometry) {
+  const result = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) result.setAttribute(name, attribute);
+  const indices = [];
+  for (let i = 0; i < geometry.attributes.position.count; i += 9) {
+    for (const k of [i, i + 1]) indices.push(k, k + 1, k + 6, k + 1, k + 7, k + 6);
+  }
+  result.setIndex(indices);
+  return result;
+}
+
 function addBranchSnow(material, snow) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.woodlandSnow = snow;
@@ -326,7 +338,7 @@ function sasaVeins() {
 }
 
 export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, blocked, touch,
-  inCampus, avenue, plantBirches, canopy, fields }) {
+  inCampus, avenue, plantBirches, canopy, fields, isConifer }) {
   const [[west, north], [east, south]] = CORNERS.map(([lon, lat]) => toXZ(lon, lat));
   const inTrail = (x, z) => x >= west && x < east && z >= north && z < south;
   const woods = osm.woods.map(({ pts }) => {
@@ -369,10 +381,8 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
   const extra = campusTrees({ canopy, toXZ, inCampus, blocked, avenue, fields, pointInPoly, trail: spots, noise });
   const replaces = (x, z) => inTrail(x, z) || (extra.length > 0 && inCampus(x, z));
   const count = spots.length + extra.length;
-  const [conifers, broadleaves] = splitBySeason(spots, Math.round(spots.length / 5), noise);
-  const [evergreen, deciduous] = splitBySeason(extra, Math.round(count / 5) - conifers.length, noise);
-  conifers.push(...evergreen);
-  broadleaves.push(...deciduous);
+  const conifers = [], broadleaves = [];
+  for (const p of [...spots, ...extra]) (isConifer(p.x, p.z) ? conifers : broadleaves).push(p);
   const birchSpots = [];
   for (const points of [conifers, broadleaves]) {
     const trailTypes = PROFILES.filter((p) => Boolean(p.evergreen) === (points === conifers));
@@ -441,7 +451,7 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
         if (conifer) addBranchSnow(material, snowOnBranches);
         else addLeafSway(material, 0.025);
       }
-      const distant = rebuild ? geometry : simplifyGeometry(geometry, 0.32, 0.025);
+      const distant = conifer ? distantNeedles(geometry) : rebuild ? geometry : simplifyGeometry(geometry, 0.32, 0.025);
       const meshes = [];
       for (const tile of tiles.values()) {
         const mesh = new THREE.InstancedMesh(geometry, material, tile.entries.length);
