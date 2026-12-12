@@ -84,3 +84,23 @@ export function addGrassSway(material, amount = 0.14) {
   material.customProgramCacheKey = () => `grassSway2_${amount.toFixed(3)}`;
 }
 export function updateLook(elapsed) { windTime.value = elapsed; }
+
+// カメラから主人公までの距離。通常の描画と影の深度を保ち、手前の枝葉だけを間引く。
+export const treeSight = { value: 0 };
+export function softenTrees(mat) {
+  const previous = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + "-tree-sight";
+  mat.onBeforeCompile = shader => {
+    previous.call(mat, shader);
+    shader.uniforms.treeSight = treeSight;
+    shader.vertexShader = "varying float treeDepth;\n" + shader.vertexShader.replace(
+      "#include <project_vertex>", "#include <project_vertex>\ntreeDepth = -mvPosition.z;");
+    shader.fragmentShader = "uniform float treeSight; varying float treeDepth;\n" + shader.fragmentShader.replace(
+      "#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      if (treeSight > 0. && treeDepth < treeSight + .6) {
+        float fade = 1. - smoothstep(treeSight*.7, treeSight+.6, treeDepth);
+        float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
+        if (threshold < fade) discard;
+      }`);
+  };
+}

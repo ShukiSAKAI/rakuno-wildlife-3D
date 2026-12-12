@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createBirchPlanter } from "./avenue-birch.js";
-import { addLeafSway } from "./look.js";
+import { addLeafSway, softenTrees } from "./look.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -186,6 +186,7 @@ export function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
 // 全域の木を一度に描かず、視野や影の範囲から外れた区画を省けるようにする。
 // 幹・葉・雪には同じ配置を使い、季節の色は区画内の番号で設定する。
 function forestTiles(scene, points, layers, place) {
+  for (const [, mat] of layers) softenTrees(mat);
   const cells = new Map();
   for (const point of points) {
     const key = point.map((v) => Math.floor(v / 480)).join(",");

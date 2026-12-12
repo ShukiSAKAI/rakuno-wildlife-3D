@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGrassSway } from "./look.js";
 import { tintPatch, patchAt } from "./ground.js";
 import { fieldFrame, spacing, visitPlot } from "./field-layout.js";
-import { detailPlant, plantDistance } from "./field-plants.js";
+import { detailPlant } from "./field-plants.js";
 
 export const LAND_KINDS = {
   pasture: "牧草地",
@@ -452,8 +452,6 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   const R = 130;           // 自分のまわり何 m まで立体を置くか
   const MOVE = 35;         // これだけ動いたら置き直す
   const textures = {
-    corn: cardTexture("corn"),
-    crop: cardTexture("crop"),
     grass: cardTexture("grass"),
     weeds: cardTexture("weeds"),
     paddy: cardTexture("paddy"),
@@ -467,6 +465,12 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   const nearPlants = {};
   const meshes = {};
   for (const [kind, p] of Object.entries(PLANTS)) {
+    // 遠くから同じ立体の株を置き、足元では株の密度だけを増やす。
+    if (["pasture","corn","field"].includes(kind)) {
+      nearPlants[kind] = detailPlant(scene, kind, reach, 6000);
+      meshes[kind] = detailPlant(scene, kind, 0, p.max);
+      continue;
+    }
     const mat = new THREE.MeshLambertMaterial({
       map: textures[p.tex],
       alphaTest: 0.45,
@@ -474,12 +478,6 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       vertexColors: true,
     });
     addGrassSway(mat, p.sway);
-    if (["pasture","corn","field"].includes(kind)) {
-      nearPlants[kind] = detailPlant(scene, kind, reach, 6000);
-      if (kind === "pasture") mat.color.setRGB(1.62,1.53,1.52);
-      if (kind === "corn") mat.color.setRGB(1.12,1.14,1.38);
-      plantDistance(mat, false, reach);
-    }
     const mesh = new THREE.InstancedMesh(curvedTuft(p.w, 1, p.bend, 3), mat, p.max);
     mesh.count = 0; mesh.frustumCulled = false;
     // 草は影を受けるだけにする（何千本もの草が影を落とすと重く、草どうしの影で人や木の影が見えにくくなる）
@@ -653,7 +651,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
           // 株ごとにほんのり明度・色味のゆらぎを付けて絵画的な奥行きを出す
           if (colHex) {
             const tint = 0.86 + r2 * 0.26;
-            cTmp.copy(baseCol).multiplyScalar(tint);
+            cTmp.copy(baseCol).multiplyScalar(nearPlants[a.kind] ? tint*.84 : tint);
             mesh.setColorAt(idx, cTmp);
           }
 

@@ -1,6 +1,6 @@
 // 白樺並木専用。幹と小枝は冬も残し、葉だけを季節で切り替える。
 import * as THREE from "three";
-import { addLeafSway } from "./look.js";
+import { addLeafSway, softenTrees } from "./look.js";
 
 function texture(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -252,6 +252,7 @@ export function createBirchPlanter(seeded) {
     new THREE.MeshLambertMaterial({ map: birchLeaves(rand), alphaTest: 0.38, side: THREE.DoubleSide, vertexColors: true }),
   ];
   addLeafSway(materials[2], 0.024);
+  materials.forEach(softenTrees);
   const shapes = Array.from({ length: 4 }, (_, i) => [false, true].map((distant) =>
     makeBirch(seeded(923 + i), i, distant)));
   // 並木と散策路で同じ形・樹皮・葉を使い、配置と色のばらつきだけを別々に持つ。

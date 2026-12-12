@@ -2,7 +2,8 @@ import { TOUCH, setInputMode } from "./device.js";
 import { createTitleTour } from "./title-tour.js";
 import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./i18n.js";
 import * as THREE from "three";
-import { installRimLight, addLeafSway, updateLook } from "./look.js";
+import { installRimLight, addLeafSway, updateLook, treeSight } from "./look.js";
+import "./photo-zoom.js";
 installRimLight();
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -3643,7 +3644,7 @@ function showDetail(o) {
   const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px", "medium");
   dPhoto.removeAttribute("srcset");
   for (const [, k, v] of pa.matchAll(/(\w+)="([^"]*)"/g)) dPhoto.setAttribute(k, v);
-  document.getElementById("d-photo").style.display = o.photo ? "" : "none";
+  dPhoto.parentElement.hidden = !o.photo;
   updateDetailLanguage(o);
   document.getElementById("d-link").href = `https://www.inaturalist.org/observations/${o.id}`;
   const taxonLink = document.getElementById("d-taxon");
@@ -4590,6 +4591,7 @@ function tick() {
   veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   updateNameTags(dt);
+  treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
@@ -4708,7 +4710,7 @@ document.addEventListener("pointerdown", (e) => {
   const t = e.target;
   if (!(t instanceof Element) || controls.isLocked) return;
   // 着替え・チュートリアル・誘いの知らせの中は、どの一覧も閉じない
-  if (t.closest("#wardrobe, #tutorial, #invite, #start")) return;
+  if (t.closest("#wardrobe, #tutorial, #invite, #start, #photo-zoom")) return;
   for (const d of DISMISSABLE) {
     const el = d.el();
     if (!el || !d.open() || el.contains(t) || t.closest(d.keep)) continue;

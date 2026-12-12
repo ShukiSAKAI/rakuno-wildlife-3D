@@ -387,9 +387,17 @@
   <button id="t-pause" class="touch-only" data-icon="pause" aria-label="一時停止・メニュー"></button>
   <canvas id="minimap" width="200" height="200"></canvas>
 
+  <dialog id="photo-zoom" aria-label="写真">
+    <div class="zoom-stage"><img alt="" draggable="false" /></div>
+    <button type="button" aria-label="閉じる" autofocus>×</button>
+    <footer><button type="button" aria-label="縮小">−</button><button type="button">100%</button><button type="button" aria-label="拡大">＋</button></footer>
+  </dialog>
   <div id="detail" role="dialog" aria-labelledby="d-name" hidden>
     <button id="close" aria-label="閉じる">×</button>
-    <img id="d-photo" alt="" />
+    <div class="detail-photo">
+      <img id="d-photo" alt="" role="button" tabindex="0" aria-label="拡大" aria-haspopup="dialog" />
+      <span data-icon="fullscreen" aria-hidden="true"></span>
+    </div>
     <p id="d-credit"><span id="d-credit-label"></span><span id="d-credit-source" translate="no"></span></p>
     <div class="d-body">
       <h2 id="d-name"></h2>

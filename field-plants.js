@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { addGrassSway } from "./look.js";
 
-// 近くで見る株。葉を根元から先へ曲げ、中央の葉脈に沿って浅く折る。
+// 全域に置く株と足元に足す株。どちらも葉を根元から先へ曲げる。
 // 形は全株で共有し、株ごとの大きさと向きと色だけを変える。
-function plantGeometry(kind) {
+function plantGeometry(kind, base) {
   const positions = [], colors = [], normals = [], indices = [], veins = [];
   let seed = 721;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
@@ -22,6 +22,10 @@ function plantGeometry(kind) {
     indices.push(start,start+1,start+2,start+2,start+1,start+3);
   }
   function blade(x,z,y,angle,len,h,bend,width,segments,warm) {
+    if (base) {
+      segments = 2;
+      width *= kind === "pasture" ? 2.2 : 1.25;
+    }
     const dx = Math.cos(angle), dz = Math.sin(angle);
     const fold = segments >= 4, cols = fold ? 3 : 2;
     const curl = (rand()-.5)*len*.36, light = .78+rand()*.45;
@@ -43,7 +47,7 @@ function plantGeometry(kind) {
     }
   }
   if (kind === "corn") {
-    const stalk = new THREE.CylinderGeometry(.009,.024,.94,6);
+    const stalk = new THREE.CylinderGeometry(.009,.024,.94,base ? 3 : 6,1,base);
     const p = stalk.attributes.position;
     const start = positions.length/3;
     for (let i=0;i<p.count;i++) vertex(p.getX(i),p.getY(i)+.47,p.getZ(i),.6+p.getY(i)*.55,1.3);
@@ -53,7 +57,7 @@ function plantGeometry(kind) {
       const t=j/9, y=.075+t*.72;
       blade(0,0,y,j*Math.PI + rand()*.85, .73-.39*t, .6-.26*t, .69-.49*t, .095-.028*t, 5,1.08);
     }
-    for (let i=-4;i<=4;i++) stem(0,0,.9,.115-Math.abs(i)*.012,.0045,i*.034,1.36,1.75);
+    for (let i=-4;i<=4;i+=base ? 4 : 1) stem(0,0,.9,.115-Math.abs(i)*.012,.0045,i*.034,1.36,1.75);
   } else if (kind === "field") {
     for (let j=0;j<10;j++) {
       const t=j/10;
@@ -62,7 +66,7 @@ function plantGeometry(kind) {
   } else if (kind === "stubble") {
     for (let j=0;j<8;j++) stem(rand()*.2-.1,rand()*.2-.1,0,.45+rand()*.55,.012,rand()*.14-.07,1.2,1.16);
   } else {
-    for (let j=0;j<28;j++) {
+    for (let j=0;j<(base ? 8 : 28);j++) {
       const a=rand()*6.28, r=Math.sqrt(rand())*.44;
       const x=Math.sin(a)*r,z=Math.cos(a)*r;
       blade(x,z,0,rand()*6.28,.1+rand()*.34,.8+rand()*.55,.25+rand()*.45,.011+rand()*.014,2,.95+rand()*.27);
@@ -82,28 +86,27 @@ function plantGeometry(kind) {
   return geo;
 }
 
-// 同じ範囲で近景と遠景を交代。根元を動かさず、両方が急に切り替わらないようにする。
-export function plantDistance(mat, near, reach) {
+// 基本の株は常に残し、足元に足す株の高さをゆっくり変える。
+function plantDistance(mat, reach) {
   const sway = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey();
   mat.onBeforeCompile = shader => {
     sway(shader);
     shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `
       float fieldDistance = length(instanceMatrix[3].xz - cameraPosition.xz);
-      float fieldFar = smoothstep(${(reach*.56).toFixed(1)},${reach.toFixed(1)},fieldDistance);
-      float growing = ${near ? "1.0 - fieldFar" : "fieldFar"};
-      transformed.xz *= smoothstep(0.,.69,growing);
-      transformed.y *= smoothstep(0.,.48,growing);
+      float jitter = fract(dot(instanceMatrix[3].xz,vec2(.391,.627)));
+      float growing = 1. - smoothstep(1.,${reach.toFixed(1)} * (.72 + .28*jitter),fieldDistance);
+      transformed *= growing;
       #include <project_vertex>`);
   };
-  mat.customProgramCacheKey = () => key+"-plot-"+near+reach;
+  mat.customProgramCacheKey = () => key+"-plot-"+reach;
 }
 
 export function detailPlant(scene, kind, reach, max) {
   const material = new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide });
   addGrassSway(material, kind === "pasture" ? .11 : kind === "corn" ? .13 : .035);
-  plantDistance(material,true,reach);
-  if (kind === "field" || kind === "corn") {
+  if (reach) plantDistance(material,reach);
+  if (reach && (kind === "field" || kind === "corn")) {
     const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
     material.onBeforeCompile = shader => {
       compile(shader);
@@ -121,7 +124,7 @@ export function detailPlant(scene, kind, reach, max) {
     };
     material.customProgramCacheKey = () => key+"-vein-"+kind;
   }
-  const mesh = new THREE.InstancedMesh(plantGeometry(kind),material,max);
+  const mesh = new THREE.InstancedMesh(plantGeometry(kind, !reach),material,max);
   mesh.name = "plot:"+kind;
   mesh.visible=false; mesh.count=0; mesh.frustumCulled=false;
   mesh.receiveShadow=true; mesh.userData.shadowSet=true;

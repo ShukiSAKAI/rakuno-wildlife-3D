@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
 import { leafClusterCrown, makeFoliageClusterTexture } from "./trees.js";
 import { campusTrees } from "./campus-trees.js";
-import { addLeafSway } from "./look.js";
+import { addLeafSway, softenTrees } from "./look.js";
 
 // 散策路周辺の林。道や芝生は地図データに合わせて、木とササを置かない。
 const CORNERS = [[141.51116, 43.07351], [141.51422, 43.07177]];
@@ -451,6 +451,7 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
         if (conifer) addBranchSnow(material, snowOnBranches);
         else addLeafSway(material, 0.025);
       }
+      softenTrees(material);
       const distant = conifer ? distantNeedles(geometry) : rebuild ? geometry : simplifyGeometry(geometry, 0.32, 0.025);
       const meshes = [];
       for (const tile of tiles.values()) {
