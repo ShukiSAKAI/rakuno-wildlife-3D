@@ -79,6 +79,9 @@ export const ICONS = {
 // ICOOON MONO の絵（並び順は scripts/build-icooon.mjs の NAMES と同じ）
 const MONO = ["cow", "horse", "bear", "deer", "eagle", "bug", "spider", "snake", "frog", "snail", "mushroom", "bird", "fox", "sakura", "wheat", "butterfly", "drop", "pine", "hanger"];
 const MONO_CELL = 64;
+// 3Dの札にも、画面のボタンと同じ読み込み済みの絵を使う。
+const masks = new Map();
+export const monoMask = name => masks.get(name);
 
 export function icon(name, cls = "") {
   const c = `ic${cls ? " " + cls : ""}`;
@@ -127,10 +130,11 @@ async function loadMono() {
   }
   sheet.close?.();
   // CSS に登録する前にデコードして、表示直後にマスクが抜けるのを防ぐ。
-  await Promise.all(urls.map((url) => {
+  await Promise.all(urls.map(async (url, i) => {
     const mask = new Image();
     mask.src = url;
-    return mask.decode();
+    await mask.decode();
+    masks.set(MONO[i], mask);
   }));
   const style = document.createElement("style");
   style.textContent = rules.join("");

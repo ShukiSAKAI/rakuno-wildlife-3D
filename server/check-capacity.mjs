@@ -3,18 +3,10 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import WebSocket from "ws";
+import { localRelay } from "./local-relay.mjs";
 
-process.chdir(fileURLToPath(new URL(".", import.meta.url)));
-const relay = new Miniflare(convertV4MiniflareOptions({
-  host: "127.0.0.1", port: 0, cf: false,
-  workers: [{
-    name: "campus", modules: true, scriptPath: "src/index.js", compatibilityDate: "2025-09-01",
-    durableObjects: { ROOM: { className: "Room", useSQLite: true } },
-  }],
-}));
+const relay = localRelay();
 const peers = [];
 const sockets = new Set();
 const hz = 8, seconds = 10;

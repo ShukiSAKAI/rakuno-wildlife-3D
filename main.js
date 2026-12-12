@@ -35,6 +35,7 @@ import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createRace } from "./race.js";
+import { createTag } from "./tag.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createShiori } from "./shiori.js";
@@ -78,6 +79,7 @@ const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.inn
 // 設定
 // ---------------------------------------------------------------
 const EYE = 1.6;              // 目の高さ (m)
+let tag = null, tagSaved = null;
 const WALK = 4.5, RUN = 12;   // 速さ (m/s)
 const SNEAK_SPEED_FACTOR = 0.35;
 const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
@@ -1311,9 +1313,12 @@ playBtn.onclick = () => {
   if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running) tutorial.start();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
-controls.addEventListener("unlock", () => { if (!isBird() && !ctrlFree && !uiFree) pause(); });
+controls.addEventListener("unlock", () => {
+  if (tag?.playing) { tag.leave(); return; }
+  if (!tag?.busy && !isBird() && !ctrlFree && !uiFree) pause();
+});
 // マウスの固定に戻せなかったとき（Esc の直後など）は、一時停止の画面を出してクリックで再開できるようにする
-document.addEventListener("pointerlockerror", () => { if (!TOUCH && !uiFree && !ctrlFree) pause(); });
+document.addEventListener("pointerlockerror", () => { if (!tag?.busy && !TOUCH && !uiFree && !ctrlFree) pause(); });
 const isActive = () => !playBtn.disabled && (controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree);
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
@@ -2152,6 +2157,11 @@ const quests = createQuests({
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
+      if (n.def.game === "tag") {
+        if (race.active || obsPreview || riding || drone.active || autoWalk) showToast("散歩に戻ってから話しかけてね");
+        else tag.open();
+        return;
+      }
       if (n.def.game === "guide") { refreshShioriPosters(); shiori.open(); return; }
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
       raceCtx.npcName = npcDisplayName(n.def); race.open();
@@ -2384,12 +2394,12 @@ const { whereIs, renderOnlineList, toggleOnlineList, allPins, placePin, updateBe
 const net = createNet({
   url: RELAY_URL, scene,
   // 動物に乗っているときは、動物の位置・向き・傾きと種類を送る（相手の画面で動物も出すため）
-  getMe: () => riding
+  getMe: () => tagSaved ? tagSaved.walk : riding
     ? { x: riding.mesh.position.x, y: riding.mesh.position.y, z: riding.mesh.position.z, yaw: riding.mesh.rotation.y, rx: riding.mesh.rotation.x, rz: riding.mesh.rotation.z, sp: lastSpeed, ride: riding.kind, fly: flying() }
     // 歩いているときは自分の足元の位置（アバターは画面の描き直しのたびに動くので、裏のタブでは古いままのことがある）
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
-  onInvite: (id, name) => social.showInvite(id, name),
+  onInvite: (id, name) => { if (!tag?.busy) social.showInvite(id, name); },
   // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
   onInviteFailed: (name, full) => showToast(full ? "グループが満員（8人）なので、入れませんでした" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
@@ -2400,7 +2410,13 @@ const net = createNet({
   devPass: () => { try { return DEV ? localStorage.getItem("devMode") : null; } catch { return null; } },
   onKicked: () => { onlineChk.checked = false; showToast("オンラインから外されました。スタート画面の「みんなと一緒に歩く」で、またつなげます", 4000); },
   onGroupBook: () => quests.refreshGroupBook(),
-  onTeam: (m, from) => { if (m.t === "cs" || m.t === "cf") quests.onCoop(m, from); else if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from); else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from); else race.onTeam(m, from); },
+  onTeam: (m, from) => {
+    if (tag?.busy) return;
+    if (m.t === "cs" || m.t === "cf") quests.onCoop(m, from);
+    else if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from);
+    else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from);
+    else race.onTeam(m, from);
+  },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
   onCount: (n) => social.setCount(n),
@@ -2891,7 +2907,7 @@ function startGps(follow) {
         showToast("現在はキャンパスの外にいるようです（全体図には現在地を表示します）", 3600);
       }
       if (inside) gpsNearbyHint(x, z);
-      if (inside && gpsFollow && !riding && !autoWalk && !insideBuilding(x, z)) {
+      if (inside && gpsFollow && !tag?.busy && !riding && !autoWalk && !insideBuilding(x, z)) {
         player.set(x, heightAt(x, z) + EYE, z);
       }
       bigmap.refresh();
@@ -3140,6 +3156,7 @@ const quick = createQuickWheel({
 document.addEventListener("mousemove", (e) => { if (quick.open) quick.move(e.movementX, e.movementY); });
 addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
+  if (tag?.busy) { tag.key(e); return; }
   if (playBtn.disabled || autoWalk) return;
   if (e.target.closest?.("input, textarea, select")) return;
   // 窓の中では、Enter やスペースを押したときに選んだ項目をそのまま操作する。
@@ -3221,12 +3238,14 @@ addEventListener("keydown", (e) => {
 });
 let lastDigit = { n: -1, t: 0 }; // 相棒を呼ぶ: 最後に押した数字キーと時刻
 addEventListener("keyup", (e) => {
+  if (tag?.busy) { tag.key(e); return; }
   keys[e.code] = false;
   if (e.code === "Space") quick.release();
 });
 // マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
 let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
+  if (tag?.busy) return;
   if (e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp, #start, #drone-hud")) return;
   if (drone.active) {
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
@@ -3296,11 +3315,11 @@ function setSneak(on) {
   if (on) showToast("忍び足", 900);
 }
 addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });
-addEventListener("mousedown", (e) => { if (!TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
+addEventListener("mousedown", (e) => { if (!tag?.busy && !TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
 addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
 // マウスの固定が外れているとき（窓を開いたあとなど）も、右ボタンを押したまま動かせば見回せる（忍び足の向きを変えられる）
 addEventListener("mousemove", (e) => {
-  if (TOUCH || controls.isLocked || !(e.buttons & 2) || !isActive()) return;
+  if (TOUCH || controls.isLocked || !(e.buttons & (tag?.playing ? 3 : 2)) || !(tag?.playing || isActive())) return;
   euler.setFromQuaternion(head.quaternion);
   euler.y -= e.movementX * 0.004;
   euler.x = Math.max(-1.4, Math.min(1.4, euler.x - e.movementY * 0.004));
@@ -3367,6 +3386,7 @@ function pinchDistance() {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 function applyPinch() {
+  if (tag?.busy) return;
   const d = pinchDistance();
   if (d < 10 || !pinch || Boolean(pinch.drone) !== drone.active) return;
   if (pinch.drone) {
@@ -3412,13 +3432,14 @@ if (TOUCH) {
 
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (e) => {
-    if (autoWalk) return;
+    if (autoWalk || (tag?.busy && !tag.playing)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     capture(canvas, e.pointerId);
     // 2本目の指が触れたら、見回すのをやめてピンチにする
     if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom, drone: drone.active }; return; }
     if (look.id !== null || pinch) return;
     look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
+    if (tag?.playing) return;
     // 指をあまり動かさずに押し続けたら、忍び足（指を動かすと、進む向きも変えられる）
     clearTimeout(sneakTimer);
     const id = e.pointerId;
@@ -3447,7 +3468,7 @@ if (TOUCH) {
     look.id = null;
     const tap = performance.now() - look.t < 300 && Math.hypot(e.clientX - look.sx, e.clientY - look.sy) < 10;
     // 軽くタップ: 目印・人・動物があれば選ぶ。何もない所なら、開いている生き物の詳細を閉じる
-    if (tap && e.type === "pointerup" && !pickAt(e.clientX, e.clientY)) detail.hidden = true;
+    if (!tag?.busy && tap && e.type === "pointerup" && !pickAt(e.clientX, e.clientY)) detail.hidden = true;
   };
   canvas.addEventListener("pointerup", endLook);
   canvas.addEventListener("pointercancel", endLook);
@@ -3478,7 +3499,7 @@ let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 addEventListener("keydown", (e) => {
-  if (autoWalk) return;
+  if (autoWalk || tag?.busy) return;
   if ((e.code === "ControlLeft" || e.code === "ControlRight") && controls.isLocked) {
     ctrlFree = true; ctrlHint.hidden = false;
     controls.unlock();
@@ -3486,6 +3507,10 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("mousedown", (e) => {
   if (TOUCH || e.button !== 0) return;
+  if (tag?.busy) {
+    if (tag.playing && e.target === renderer.domElement && !controls.isLocked) controls.lock();
+    return;
+  }
   if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
@@ -4321,6 +4346,66 @@ function checkLegend() {
   setTimeout(() => { legendEl.hidden = true; }, 7000);
   legendEl.onclick = () => { legendEl.hidden = true; };
 }
+// 鬼ごっこ中の移動は試合の部屋だけに伝える。散歩側の仲間には受付前の位置で待つ。
+function clearTagInput() {
+  resetLookInput();
+  for (const code in keys) keys[code] = false;
+  stick.id = null;
+  stick.x = stick.y = 0;
+  document.getElementById("knob").style.transform = "";
+  quick.cancel();
+  setAutoMove(0, false);
+}
+tag = createTag({
+  scene, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
+  records: allObs, avoid: () => avoidGroups, touch: TOUCH, relay: RELAY_URL, myName,
+  panel() {
+    clearTagInput();
+    detail.hidden = true;
+    document.body.classList.add("tag-active");
+    document.body.classList.remove("tag-playing");
+    panelOpened();
+  },
+  close() {
+    document.body.classList.remove("tag-active", "tag-playing");
+    clearTagInput();
+    if (controls.isLocked) uiFree = false;
+    else panelClosed();
+  },
+  enter(spawn) {
+    tagSaved = {
+      position: player.clone(), look: head.quaternion.clone(), zoom, viewMode: gestureViewBack ?? viewMode,
+      vy, onGround, walk: { x: player.x, y: feetY(), z: player.z, yaw: bodyYaw, sp: 0, ride: null },
+      showLabels: photoPrepare({}),
+      hidden: [guideArrow, talkRing, walkBeam, ...glowBeams,
+        ...scene.children.filter(obj => obj.userData.npcIndex != null)].filter(obj => obj.visible),
+    };
+    for (const obj of tagSaved.hidden) obj.visible = false;
+    avatar.userData.stopGesture?.();
+    gestureViewBack = null;
+    player.set(spawn.x, spawn.y + EYE, spawn.z);
+    bodyYaw = spawn.yaw;
+    head.rotation.set(-0.15, bodyYaw, 0, "YXZ");
+    viewMode = 1;
+    zoom = 1.2;
+    smoothCamY = null;
+    vy = 0;
+    onGround = true;
+    document.body.classList.add("tag-playing");
+  },
+  restore() {
+    player.copy(tagSaved.position);
+    head.quaternion.copy(tagSaved.look);
+    bodyYaw = tagSaved.walk.yaw;
+    ({ viewMode, zoom, vy, onGround } = tagSaved);
+    smoothCamY = null;
+    lastHud = 0;
+    tagSaved.showLabels();
+    for (const obj of tagSaved.hidden) obj.visible = true;
+    tagSaved = null;
+  },
+});
+
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!startupEl.hidden && startupAvoid.hidden) {
@@ -4333,7 +4418,15 @@ function tick() {
   let moved = 0;
   const lastX = player.x, lastZ = player.z;
   const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
-  if (drone.active) {
+  if (tag.playing) {
+    const state = tag.step(dt, yawOf(), euler.x);
+    if (state) {
+      moved = Math.hypot(player.x - lastX, player.z - lastZ);
+      onGround = state.grounded;
+      vy = state.vy;
+      if (moved > .001) bodyYaw = Math.atan2(lastX - player.x, lastZ - player.z);
+    }
+  } else if (tag.busy || drone.active) {
     moved = 0;
   } else if (obsPreview) {
     moved = 0;
@@ -4411,12 +4504,14 @@ function tick() {
     riding.x = player.x; riding.y = footY; riding.z = player.z; riding.yaw = bodyYaw;
     riding.phase += flying() ? dt * (flapping ? 9 : 2.5) : moved * 1.6;
   }
-  recordTrail();
-  recordWalkTrail();
+  if (!tag.playing) {
+    recordTrail();
+    recordWalkTrail();
+  }
   for (const c of cows) {
     let amp = c === riding ? (flying() ? (flapping ? 0.45 : 0.05) : Math.min(0.5, speedNow * 0.06)) : 0;
     // 口笛で呼ばれた相棒は、自分のそばまで走ってくる
-    if (c.coming && c !== riding) {
+    if (!tag.playing && c.coming && c !== riding) {
       const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
       if (d < 3) c.coming = false;
       else {
@@ -4538,8 +4633,8 @@ function tick() {
   }
 
   const now = performance.now();
-  placeGuideArrow();
-  if (now - lastHud > 250) {
+  if (!tag.playing) placeGuideArrow();
+  if (!tag.playing && now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
     updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); stamps.check(player.x, player.z); lastHud = now;
     // 季節の早回し: 早回しの日付が変わったら、次の季節へ
@@ -4578,28 +4673,32 @@ function tick() {
       : near ? `${TOUCH ? typeOf(near).icon : "E"} · ${escapeHtml(t("{name}に乗る", { name: t(nameOf(near)) }))}` : "");
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
-  minimap.draw(player.x, player.z, yaw);
+  if (!tag.playing) minimap.draw(player.x, player.z, yaw);
   env.update(dt);
   lamps.update(env.hour);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
   nearGlow.position.set(player.x, heightAt(player.x, player.z) + 2.6, player.z);
   nearGlow.intensity = 2.2 * env.night;
   if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
-  updateLabels();
-  updateBeacons();
-  updateEdgeArrows();
-  updateQuestGlow(elapsed);
+  if (!tag.playing) {
+    updateLabels();
+    updateBeacons();
+    updateEdgeArrows();
+    updateQuestGlow(elapsed);
+  }
   if (gfxLevel < 2) veg.update(player.x, player.z, camera.position);
   woodland?.updateView(player.x, player.z, gfxLevel);
   updateLook(elapsed);
-  markers.pulse(player.x, player.z, performance.now() / 1000, !isBird() && !drone.active);
-  updateTalkRing(performance.now() / 1000);
-  net.update(dt);
-  quests.update(dt, player.x, player.z, performance.now() / 1000);
+  if (!tag.playing) {
+    markers.pulse(player.x, player.z, performance.now() / 1000, !isBird() && !drone.active);
+    updateTalkRing(performance.now() / 1000);
+    quests.update(dt, player.x, player.z, performance.now() / 1000);
+    updateNameTags(dt);
+  }
+  net.update(dt, !tag.playing);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
   veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
-  updateNameTags(dt);
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
   updateRenderPerformance();
@@ -4674,7 +4773,7 @@ function updateRenderPerformance() {
 
 // 動作確認用: URL に ?debug=1 を付けたときだけ、中の値をブラウザのコンソールから触れるようにする
 if (new URLSearchParams(location.search).has("debug"))
-  window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
+  window.__dbg = { showToast, checkTextSizes, quests, quiz, quick, tag, wildlife, warpToObs, allObs, exhibition, exhibitSpot, get viewModeNow() { return viewMode; }, get zoomNow() { return zoom; },
     shioriPlaces, shiori, stamps, allObs, player, head, stick, keys, camera, renderer, scene, sun, net, toXZ, heightAt, groundAt, buildingFootprints, feetY, altitude, yawOf, flying,
     renderPerformance, veg, greenAt, surfaceAt, blocked, land, osm,
     env, setView, toggleRide, setBuddyKind, whistle, callCritters, toggleTour, showDetail,

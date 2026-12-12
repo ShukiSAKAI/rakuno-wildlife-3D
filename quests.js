@@ -61,6 +61,7 @@ const romanizedNpc = {
   ayane: "Ayane Matsuura", souta: "Sota Hatanaka", higashino: "Ibuki Higashino", goro: "Goro Kitahara",
   shion: "Shion Kabasawa", yuzu: "Yuzu Namiki", sagisawa: "Seiji Saginuma", mori: "Genta Mori",
   mizuki: "Aya Mizuki", oki: "Hajime Oki", taikai: "Hayato Serino", quiz_guide: "Kotoha Tono",
+  tag_guide: "Tag · Kakeru",
 };
 export const npcDisplayName = (def) => getLanguage() === "ja" ? def.name : romanizedNpc[def.id] || def.id;
 // 頭の上の「！」（クエストあり）と「？」（報告できる）
@@ -947,6 +948,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul></details>
       ${npcs.filter((n) => n.def.game).map((n) => n.def.game === "guide"
         ? `<p class="j-game">${icon("smile")} 案内役：白樺並木の前の${esc(n.def.name)}に話しかけると、操作の練習をやり直せるよ</p>`
+        : n.def.game === "tag"
+        ? `<p class="j-game">${icon("run")} 白樺並木の入口でカケルさんに話しかけると、生き物の記録を集めながら鬼ごっこができるよ</p>`
         : n.def.game === "quiz"
         ?`<p class="j-game">${icon("quest")} 生き物クイズ：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、写真を見て当てる生き物クイズができるよ</p>`
         : `<p class="j-game">${icon("medal")} グループで遊ぶなら：「${esc(n.where)}」のそばの${esc(n.def.name)}に話しかけると、早探しゲームができるよ</p>`).join("")}
@@ -2774,6 +2777,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         const gkind = n.def.game === "quiz" ? "quiz" : n.def.game === "guide" ? "guide" : n.def.game ? "game" : "";
         const gname = gkind === "quiz" ? `${npcDisplayName(n.def)}（生き物クイズ）`
           : gkind === "guide" ? `${npcDisplayName(n.def)}（案内役）`
+          : n.def.game === "tag" ? `${npcDisplayName(n.def)}（生き物収集鬼ごっこ）`
           : gkind === "game" ? `${npcDisplayName(n.def)}（早探しゲーム）` : npcDisplayName(n.def);
         return [n.mesh.position.x, n.mesh.position.z, n.def.game ? "" : s === "found" ? "?" : s === "none" ? "!" : "", met.has(n.def.id) || n.def.game ? gname : "", gkind];
       });

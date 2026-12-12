@@ -362,6 +362,7 @@
       "none": "今は頼めるものがないのう。季節を変えて、また来ておくれ。" },
     {"id": "taikai", "name": "競野 ハヤト", "role": "早探しゲームの係（グループで遊べる）", "face": "medal", "style": "kankyo", "near": ["中央館"], "game": true, "uniform": true, "color": "rgba(20,120,190,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""},
     {"id": "quiz_guide", "name": "問野 コトハ", "role": "生き物クイズの係", "face": "quest", "style": "rakuno", "near": ["酪農学園本館", "中央館"], "game": "quiz", "uniform": true, "color": "rgba(107,79,163,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""},
-    {"id": "shiori", "name": "シオリさん", "role": "案内役", "face": "smile", "style": "shiori", "anchor": "home", "at": [3, -4], "game": "guide", "uniform": true, "color": "rgba(60,122,77,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""}
+    {"id": "shiori", "name": "シオリさん", "role": "案内役", "face": "smile", "style": "shiori", "anchor": "home", "at": [3, -4], "game": "guide", "uniform": true, "color": "rgba(60,122,77,.95)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""},
+    {"id": "tag_guide", "name": "鬼ごっこ係 カケル", "call": "カケルさん", "role": "生き物収集鬼ごっこの係", "face": "run", "style": "joho", "anchor": "home", "at": [-6, -3.7], "game": "tag", "uniform": true, "color": "rgba(35,57,42,.96)", "groups": [], "hello": "", "ask": "", "found": "", "done": "", "none": ""}
   ]
 }

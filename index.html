@@ -18,7 +18,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612121335" />
+  <link rel="stylesheet" href="style.css?v=202612121435" />
+  <link rel="stylesheet" href="tag.css?v=202612121435" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -36,11 +37,11 @@
       "./snow-trail.js": "./snow-trail.js?v=202612121026",
       "./ground.js": "./ground.js?v=202612121026",
       "./device.js": "./device.js?v=202612121026",
-      "./net.js": "./net.js?v=202612121310",
+      "./net.js": "./net.js?v=202612121435",
       "./chat.js": "./chat.js?v=202612121026",
-      "./quests.js": "./quests.js?v=202612121335",
+      "./quests.js": "./quests.js?v=202612121435",
       "./growth.js": "./growth.js?v=202612121335",
-      "./icons.js": "./icons.js?v=202612121026",
+      "./icons.js": "./icons.js?v=202612121435",
       "./bigmap-gl.js": "./bigmap-gl.js?v=202612121026",
       "./markers.js": "./markers.js?v=202612121026",
       "./marker-photo.js": "./marker-photo.js?v=202612121026",
@@ -54,6 +55,13 @@
       "./gestures.js": "./gestures.js?v=202612121026",
       "./wildlife.js": "./wildlife.js?v=202612121026",
       "./race.js": "./race.js?v=202612121026",
+      "./tag.js": "./tag.js?v=202612121435",
+      "./tag-world.js": "./tag-world.js?v=202612121435",
+      "./tag-motion.js": "./tag-motion.js?v=202612121435",
+      "./tag-practice.js": "./tag-practice.js?v=202612121435",
+      "./tag-rules.js": "./tag-rules.js?v=202612121435",
+      "./tag-ui.js": "./tag-ui.js?v=202612121435",
+      "./tag-session.js": "./tag-session.js?v=202612121435",
       "./photo.js": "./photo.js?v=202612121026",
       "./quiz.js": "./quiz.js?v=202612121026",
       "./campus-spots.js": "./campus-spots.js?v=202612121026",
@@ -471,7 +479,7 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612121335").catch((error) => {
+    import("./main.js?v=202612121435").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

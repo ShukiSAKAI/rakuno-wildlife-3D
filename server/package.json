@@ -1,8 +1,10 @@
 {
   "name": "rakuno-campus-relay",
   "private": true,
+  "type": "module",
   "description": "いきもの散歩のオンライン中継サーバー（Cloudflare Workers + Durable Objects）",
   "scripts": {
+    "check:tag": "node --test tag-rooms.test.mjs && node check-tag.mjs",
     "check:60": "node check-capacity.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"

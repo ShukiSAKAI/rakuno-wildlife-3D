@@ -1,7 +1,8 @@
 // オンラインの中継サーバー（Cloudflare Workers + Durable Objects）。
-// 全員が「キャンパス」という 1 つの部屋（Room）に WebSocket でつながり、届いた位置やジェスチャーを他の全員に配る。
+// 散歩はキャンパス全体で位置を共有する。鬼ごっこは別の部屋で試合ごとに分ける。
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
+import { TagRooms } from "./tag-rooms.js";
 
 // つないでよいページ（Origin）。手元で試すときの localhost も許す
 const ALLOWED_ORIGINS = [/^https:\/\/shukisakai\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
@@ -50,10 +51,11 @@ export default {
       for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
       return new Response(res.body, { status: res.status, headers: h });
     }
-    if (url.pathname !== "/ws") return new Response("not found\n", { status: 404 });
+    if (url.pathname !== "/ws" && url.pathname !== "/tag") return new Response("not found\n", { status: 404 });
     if (req.headers.get("Upgrade") !== "websocket") return new Response("expected websocket\n", { status: 426 });
     const origin = req.headers.get("Origin") || "";
     if (!ALLOWED_ORIGINS.some((re) => re.test(origin))) return new Response("forbidden origin\n", { status: 403 });
+    if (url.pathname === "/tag") return env.ROOM.get(env.ROOM.idFromName("tag")).fetch(req);
     const room = env.ROOM.get(env.ROOM.idFromName("campus"));
     // 開発者に外された人を、つなぎ直しても入れないようにするため、接続元の住所を部屋へ渡す（送られてきた同じ名前の欄は上書きする）
     const fwd = new Request(req); fwd.headers.set("X-Ws-Ip", req.headers.get("CF-Connecting-IP") || "local");
@@ -428,8 +430,18 @@ export class Room extends DurableObject {
   }
 
   async fetch(req) {
-    if (new URL(req.url).pathname === "/exhibits") return this.exhibits(req);
     const url = new URL(req.url);
+    if (url.pathname === "/exhibits") return this.exhibits(req);
+    if (url.pathname === "/tag") {
+      // 募集と試合の間だけ起きている。散歩中の人には位置も参加者一覧も配らない。
+      this.tags ??= new TagRooms({
+        maxPeers: MAX_PEERS, maxBytes: MAX_MSG_BYTES, maxRate: MAX_MSGS_PER_SEC, cleanName, hash: sha256hex,
+      });
+      const [client, server] = Object.values(new WebSocketPair());
+      server.accept();
+      this.tags.connect(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
     // 合言葉があれば、つなぎ直しても同じ番号にする（スマホの画面が消えてつなぎ直したあとも、誘いを受けられるように）
     const key = url.searchParams.get("k");
     const id = key && PEER_KEY.test(key) ? (await sha256hex(`peer:${key}`)).slice(0, 16) : crypto.randomUUID().slice(0, 8);

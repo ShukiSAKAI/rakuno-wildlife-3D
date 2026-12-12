@@ -3188,6 +3188,10 @@ body:has(#start:not(.hidden), #journal:not([hidden]), #fieldbook:not([hidden]), 
   visibility: hidden;
 }
 body:has(#start:not(.hidden), #fieldbook:not([hidden]) .fb-page-cover) #toast { visibility: hidden; }
+/* 試合中は移動スティックを共用し、散歩中の案内と操作を休む。 */
+body.tag-active > :is(#hud, #minimap, #side-buttons, #t-buttons, #pick-toggle, #t-pause, #bottom-hud,
+  #name-tags, #edge-arrows, #tutorial, #crosshair, #toast, #ctrl-hint, #chatlog, #legend-banner) { display: none !important; }
+body.tag-active:not(.tag-playing) #stick { visibility: hidden; }
 #journal, #fieldbook, #bigmap, #exhibit, #spot-panel, #tour-quiz, #keyhelp, #licenses,
 #photo-panel, #summary-card, #race-panel, #invite, #showme, #quest.sheet {
   box-shadow: var(--win-shadow), var(--shade); border-radius: 10px;

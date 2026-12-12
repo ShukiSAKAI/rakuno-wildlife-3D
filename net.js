@@ -237,7 +237,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     sendChat(id) { send({ t: "c", id }); },
     get online() { return ws?.readyState === 1 && !!myId; },
     // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
-    update(dt) {
+    update(dt, showPeers = true) {
       const now = performance.now();
       if (ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
         const me = getMe();
@@ -251,6 +251,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       const k = 1 - Math.exp(-dt * 10);
       for (const p of peers.values()) {
         if (!p.s || !p.cur) continue;
+        p.mesh.visible = showPeers;
+        if (p.mount) p.mount.mesh.visible = showPeers;
+        if (!showPeers) continue;
         const c = p.cur, s = p.s;
         // 遠くへ一気に動いた（ワープ）ときは補間しない
         if (Math.hypot(s.x - c.x, s.z - c.z) > 30) Object.assign(c, s);

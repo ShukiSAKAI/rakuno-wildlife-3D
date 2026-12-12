@@ -1,0 +1,150 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createTagMotion } from "../tag-motion.js";
+
+function building(distance, top, depth = 20, minX = -10, maxX = 10) {
+  const minZ = -distance - depth, maxZ = -distance;
+  return {
+    minX, maxX, minZ, maxZ, top, solid: true,
+    pts: [[minX, maxZ], [maxX, maxZ], [maxX, minZ], [minX, minZ], [minX, maxZ]],
+  };
+}
+
+function arena({ roofs = [], height = () => 0, start = 0, radius = 200, fps = 60 } = {}) {
+  const eye = 1.6;
+  const player = { x: 0, y: start + eye, z: 0 };
+  const inside = (b, x, z) => b.solid && b.minX < x && x < b.maxX && b.minZ < z && z < b.maxZ;
+  const blockedAt = (x, z, y) => roofs.some(b => inside(b, x, z) && b.top > y + 0.6);
+  const model = createTagMotion({
+    player, eye, radius, center: { x: 0, z: 0 }, buildingFootprints: roofs, blockedAt,
+    groundAt(x, z, y) {
+      let floor = height(x, z);
+      for (const b of roofs) if (inside(b, x, z) && b.top <= y + 0.6) floor = Math.max(floor, b.top);
+      return floor;
+    },
+  });
+  function run(frames, input = {}, stats = {}) {
+    let result;
+    for (let i = 0; i < frames; i++) {
+      result = model.step(1 / fps, input, stats);
+      assert.ok(!blockedAt(player.x, player.z, player.y - eye));
+      assert.ok(Math.hypot(player.x, player.z) <= radius + 1e-6);
+      assert.ok(Math.hypot(result.speed, result.vy) <= 58.001);
+    }
+    return result;
+  }
+  return { run, player, feet: () => player.y - eye };
+}
+
+test("加速と速さは別々に伸び、地面の傾斜にならって走る", () => {
+  const normal = arena(), upgraded = arena({ height: (x, z) => 0.1 * z });
+  const forward = { z: -1 };
+  assert.ok(upgraded.run(3, forward, { accel: 1.5 }).speed > normal.run(3, forward).speed);
+  const running = upgraded.run(90, forward, { speed: 1.3 });
+  assert.ok(running.speed > 12.9 && running.grounded);
+  assert.ok(Math.abs(upgraded.feet() - upgraded.player.z * 0.1) < 1e-6);
+  assert.ok(upgraded.run(30, { boost: true }, { speed: 1.3 }).speed > running.speed);
+});
+
+test("加速の持久力が尽きると止まり、回復力によって使えるまでの時間が縮まる", () => {
+  const normal = arena(), fast = arena();
+  for (const model of [normal, fast]) {
+    const tired = model.run(350, { boost: true });
+    assert.equal(tired.energy, 0);
+    assert.equal(tired.boosting, false);
+  }
+  assert.ok(fast.run(60, {}, { recovery: 1.8 }).energy > normal.run(60).energy);
+  const full = fast.run(600, {}, { stamina: 1.5 });
+  assert.equal(full.maxEnergy, 150);
+  assert.equal(full.energy, 150);
+});
+
+test("ジャンプの長押しで着地後に再び跳ばず、能力が伸びた分だけ高く跳べる", () => {
+  function peak(jump) {
+    const a = arena();
+    let height = 0;
+    for (let i = 0; i < 120; i++) {
+      a.run(1, { jump: true }, { jump });
+      height = Math.max(height, a.feet());
+    }
+    assert.equal(a.feet(), 0);
+    assert.ok(a.run(1, { jump: true }).grounded);
+    a.run(1);
+    assert.ok(a.run(1, { jump: true }).vy > 0);
+    return height;
+  }
+  assert.ok(Math.abs(peak(1.6) / peak(1) - 1.6) < 0.02);
+});
+
+test("空中では滑空、自由落下、急降下を選べる。滑空を離せば再び落下する", () => {
+  const glide = arena({ start: 50 }), fall = arena({ start: 50 }), dive = arena({ start: 50 });
+  const g = glide.run(60, { glide: true });
+  const f = fall.run(60);
+  const d = dive.run(60, { glide: true, dive: true });
+  assert.ok(g.gliding && d.diving && !d.gliding);
+  assert.ok(glide.feet() > fall.feet() && fall.feet() > dive.feet());
+  assert.ok(g.vy > f.vy && f.vy > d.vy);
+  assert.ok(glide.run(20).vy < g.vy);
+  assert.ok(dive.run(60, { dive: true }).grounded);
+});
+
+test("空中制御が上がると、同じ距離を落下する間に進路を変えやすくなる", () => {
+  const a = arena({ start: 20 }), b = arena({ start: 20 });
+  for (const runner of [a, b]) runner.run(12, { z: -1 });
+  a.run(8, { x: 1 });
+  b.run(8, { x: 1 }, { air: 1.7 });
+  assert.ok(b.player.x > a.player.x);
+  assert.equal(a.feet(), b.feet());
+});
+
+test("糸は正面の建物に届くときだけ掛かり、持久力は空振りで消費しない", () => {
+  const a = arena({ roofs: [building(90, 15)] });
+  const miss = a.run(1, { web: true });
+  assert.ok(!miss.canHook && !miss.hooked);
+  assert.equal(miss.energy, miss.maxEnergy);
+  a.run(1);
+  assert.ok(a.run(1, { web: true }, { web: 1.8 }).hooked);
+  const b = arena({ roofs: [building(20, 15)] });
+  assert.ok(!b.run(1, { web: true, yaw: Math.PI }).hooked);
+  b.run(1);
+  assert.ok(b.run(1, { web: true, yaw: 0.6 }).hooked);
+});
+
+test("糸を途中で離すと上昇しながら前に飛び、急降下でも糸を外せる", () => {
+  const a = arena({ roofs: [building(40, 24)] });
+  assert.ok(a.run(30, { web: true }).hooked);
+  const z = a.player.z, y = a.feet();
+  const free = a.run(6);
+  assert.ok(!free.hooked && free.speed > 18);
+  assert.ok(a.player.z < z - 1.8 && a.feet() > y);
+  assert.ok(a.run(1, { web: true }).hooked);
+  assert.ok(!a.run(1, { web: true, dive: true }).hooked);
+});
+
+test("糸を最後まで巻き取ると屋上に着地し、手前の高い壁や屋根を突き抜けない", () => {
+  for (const [distance, height] of [[30, 13], [2, 35], [50, 5], [10, 30]]) {
+    const a = arena({ roofs: [building(distance, height), building(distance + 30, 4)], fps: 20 });
+    const s = a.run(75, { web: true });
+    assert.ok(!s.hooked && s.grounded);
+    assert.ok(Math.abs(a.feet() - height) < 1e-6);
+  }
+});
+
+test("屋上から飛び移るときは自分の足元の建物を選ばない", () => {
+  const a = arena({ roofs: [building(-3, 10, 23), building(25, 35)], start: 10 });
+  const s = a.run(180, { web: true });
+  assert.ok(s.grounded);
+  assert.ok(Math.abs(a.feet() - 35) < 1e-6);
+});
+
+test("描画頻度が変わっても壁を抜けず、試合範囲の外へ走ったり糸を掛けたりできない", () => {
+  for (const fps of [20, 30, 60, 120]) {
+    const a = arena({ roofs: [building(7, 20, 1)], fps });
+    a.run(fps, { boost: true }, { speed: 1.8 });
+    assert.ok(a.player.z >= -7 && a.player.z < -6.5);
+    const b = arena({ roofs: [building(30, 16)], radius: 12, fps });
+    assert.ok(!b.run(1, { web: true }).hooked);
+    b.run(fps * 2, { x: 1, boost: true });
+    assert.ok(Math.abs(b.player.x - 12) < 1e-6);
+  }
+});
