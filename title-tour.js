@@ -1,0 +1,110 @@
+// 注視点の経度・緯度・地面からの高さと、そこから見たカメラの位置（東・上・南、m）。
+// 白樺並木では道路の中央を通り、空撮では中央館を目印にする。
+const scenes = [
+  { at: [141.50965, 43.07396, 5], from: [-205, 167, -263], to: [-182, 154, -250] },
+  { at: [141.5083, 43.07512, 2.7], from: [43.2, 1.6, 49.5], to: [42, 1.5, 48.1] },
+  { at: [141.5126, 43.07493, 3], from: [42, 38, -74], to: [35, 35, -72] },
+  { at: [141.50937, 43.07326, 16], from: [-77, 15, -51], to: [-71, 14, -56] },
+];
+const seconds = 9;
+
+export function createTitleTour({ camera, scene, renderer, env, lamps, followSun, heightAt, toXZ, updateLook, hideLabels, button, icon, t }) {
+  const shots = scenes.map(({ at: [lon, lat, h], ...path }) => {
+    const [x, z] = toXZ(lon, lat);
+    return { ...path, x, y: heightAt(x, z) + h, z };
+  });
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let paused = reduced.matches, shot = 0, time = 0, last = 0, restoreLabels;
+  let dirty = true;
+  const refresh = () => { dirty = true; last = 0; };
+  window.addEventListener("resize", refresh);
+  document.addEventListener("visibilitychange", refresh);
+  const original = camera.clone();
+  const still = document.createElement("canvas");
+  still.className = "title-dissolve";
+  const ctx = still.getContext("2d", { alpha: false });
+  let fading;
+  function clearStill() {
+    fading?.cancel();
+    fading = null;
+    still.remove();
+    still.width = still.height = 0;
+  }
+  function syncButton() {
+    button.innerHTML = icon(paused ? "play" : "pause");
+    button.title = t(paused ? "動きを再開" : "動きを止める");
+    button.setAttribute("aria-label", button.title);
+  }
+  function setPaused(value) {
+    paused = value;
+    refresh();
+    clearStill();
+    syncButton();
+  }
+  const onMotionChange = () => setPaused(reduced.matches);
+  button.onclick = () => setPaused(!paused);
+  reduced.addEventListener("change", onMotionChange);
+  document.addEventListener("languagechange", syncButton);
+  syncButton();
+
+  function render(dt, ready) {
+    if (ready && paused && !dirty) return;
+    dirty = false;
+    restoreLabels ??= hideLabels();
+    const now = performance.now();
+    if (ready && !paused && last) time += Math.min((now - last) / 1000, .5);
+    last = ready && !document.hidden ? now : 0;
+    const { x, y, z, from, to } = shots[shot];
+    const progress = .5 - .5 * Math.cos(Math.PI * Math.min(1, time / seconds));
+    const offset = i => from[i] + progress * (to[i] - from[i]);
+    camera.position.set(x + offset(0), y + offset(1), z + offset(2));
+    camera.lookAt(x, y, z);
+    // 見どころを表紙の少し外側へ。表紙は画面中央から動かさない。
+    const w = innerWidth, h = innerHeight;
+    camera.fov = w < h ? 64 : 48;
+    camera.setViewOffset(w, h, w >= h ? -w * .19 : 0, w < h ? h * .205 : 0, w, h);
+    env.update(paused ? 0 : dt);
+    if (shot === 0) {
+      scene.fog.near = Math.max(280, scene.fog.near);
+      scene.fog.far = Math.max(900, scene.fog.far);
+    }
+    lamps.update(env.hour);
+    followSun(x, y, z, shot === 0);
+    updateLook(shot * seconds + time);
+    renderer.render(scene, camera);
+    if (still.isConnected && !fading) {
+      fading = still.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1500, easing: "ease-in-out", fill: "forwards" });
+      fading.onfinish = clearStill;
+    }
+    if (progress < 1) return;
+    // 前の場面を最後の1枚だけ残す。切り替え中も3Dの描画は1回で済む。
+    if (ctx && !reduced.matches) {
+      const source = renderer.domElement;
+      const scale = Math.min(1, 1600 / Math.max(source.width, source.height));
+      still.width = Math.round(source.width * scale);
+      still.height = Math.round(source.height * scale);
+      ctx.drawImage(source, 0, 0, still.width, still.height);
+      document.body.append(still);
+    }
+    time = 0;
+    shot = (shot + 1) % shots.length;
+  }
+
+  function stop() {
+    clearStill();
+    restoreLabels?.();
+    restoreLabels = null;
+    camera.clearViewOffset();
+    camera.fov = original.fov;
+    camera.updateProjectionMatrix();
+    camera.position.copy(original.position);
+    camera.quaternion.copy(original.quaternion);
+    button.hidden = true;
+    button.onclick = null;
+    window.removeEventListener("resize", refresh);
+    document.removeEventListener("visibilitychange", refresh);
+    reduced.removeEventListener("change", onMotionChange);
+    document.removeEventListener("languagechange", syncButton);
+  }
+  return { render, stop };
+}

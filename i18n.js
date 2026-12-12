@@ -3,6 +3,21 @@ import { koEs } from "./i18n-ko-es.js";
 // 左列の日本語を原文とする。韓国語とスペイン語の訳は別の表で管理する。
 // 各行の順序は英語、繁体字中国語、簡体字中国語、マレー語。
 const messages = {
+  "場所をのぞいてみる": ["Visit this spot", "看看這裡", "看看这里", "Lihat tempat ini", "장소 둘러보기", "Visitar el lugar"],
+  "30秒後に戻る": ["Return in 30 seconds", "30 秒後返回", "30 秒后返回", "Kembali selepas 30 saat", "30초 후 돌아오기", "Regreso en 30 segundos"],
+  "散歩の準備": ["Prepare for your walk", "散步準備", "散步准备", "Bersedia untuk berjalan", "산책 준비", "Prepara tu paseo"],
+  "ゲーム設定": ["Game settings", "遊戲設定", "游戏设置", "Tetapan permainan", "게임 설정", "Ajustes del juego"],
+  "順に見る": ["Play slideshow", "依序播放", "依次播放", "Mainkan tayangan", "차례로 보기", "Ver en secuencia"],
+  "動きを止める": ["Pause", "暫停", "暂停", "Jeda", "일시 정지", "Pausar"],
+  "動きを再開": ["Resume", "繼續", "继续", "Sambung", "계속", "Reanudar"],
+  "そのほかの操作": ["More actions", "更多操作", "更多操作", "Tindakan lain", "기타 동작", "Más acciones"],
+  "記録する": ["Record", "記錄", "记录", "Rekod", "기록하기", "Registrar"],
+  "絞りこみ": ["Filters", "篩選", "筛选", "Penapis", "필터", "Filtros"],
+  "分類で絞りこむ": ["Filter by group", "依分類篩選", "按分类筛选", "Tapis mengikut kumpulan", "분류별 필터", "Filtrar por grupo"],
+  "分類の絞りこみを閉じる": ["Hide filters", "收起篩選", "收起筛选", "Tutup penapis", "필터 닫기", "Ocultar filtros"],
+  "種名・学名で検索": ["Search by name or scientific name", "搜尋物種名或學名", "搜索物种名或学名", "Cari nama atau nama saintifik", "이름 또는 학명 검색", "Buscar por nombre común o científico"],
+  "表紙をめくる": ["Open notebook", "翻開筆記本", "打开笔记本", "Buka buku nota", "수첩 열기", "Abrir cuaderno"],
+  "季節と時間・生き物・音と見え方・クエスト": ["Season, time, wildlife, sound, display and quests", "季節、時間、生物、音效、畫面、任務", "季节、时间、生物、声音、画面、任务", "Musim, masa, hidupan, bunyi, paparan dan misi", "계절, 시간, 생물, 소리, 화면, 퀘스트", "Estación, hora, fauna y flora, sonido, pantalla y misiones"],
   "酪農学園大学": ["Rakuno Gakuen University", "酪農學園大學", "酪农学园大学", "Universiti Rakuno Gakuen"],
   "いきもの散歩": ["Wildlife Walk", "生物漫步", "生物漫步", "Jelajah Hidupan Liar"],
   "酪農学園大学 いきもの散歩": ["Rakuno Gakuen University Wildlife Walk", "酪農學園大學 生物漫步", "酪农学园大学 生物漫步", "Jelajah Hidupan Liar Universiti Rakuno Gakuen"],

@@ -939,10 +939,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
             ${starRow(tq.lv || 0)}<ul>${hints(q, !!tq.h, tq.lv || 0)}</ul></div></div>`;
         }).join("")).join("")}`;
       })()}
-      <h3>${esc(t("話しかけるとクエストをくれる人"))} (${waiting.length})</h3>
+      <details class="j-directory"><summary>${icon("person")} ${esc(t("話しかけるとクエストをくれる人"))} (${waiting.length})</summary>
       <ul class="j-npcs">${waiting.filter((n) => met.has(n.def.id) || !secret(n)).map((n) => met.has(n.def.id)
         ? `<li>${(icon(n.def.face) || icon("smile"))} ${esc(n.def.name)} <small>${esc(n.def.role || "")}・「${esc(n.where)}」のそば</small></li>`
-        : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul>
+        : `<li class="j-unknown">${icon("person")} ？？？ <small>まだ話していない人・「${esc(n.where)}」のそば</small></li>`).join("") || "<li>今はいないよ</li>"}</ul></details>
       ${npcs.filter((n) => n.def.game).map((n) => n.def.game === "guide"
         ? `<p class="j-game">${icon("smile")} 案内役：白樺並木の前の${esc(n.def.name)}に話しかけると、操作の練習をやり直せるよ</p>`
         : n.def.game === "quiz"
@@ -1284,17 +1284,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <h3>${esc(title)}の野帳</h3>
       ${ui.bookTitle?.() ? `<p class="fb-cover-rank">称号　${esc(ui.bookTitle())}</p>` : ""}
       ${record?.photo ? `<figure>
-        <figcaption><i lang="la">${esc(record.sci || "")}</i></figcaption>
+        <figcaption>${esc(speciesName(record, record.name))}<i lang="la">${esc(record.sci || "")}</i></figcaption>
         <button type="button" class="fb-cover-photo" aria-label="表紙をめくる">
           <img ${photoAttrs(record.photo, "(max-width: 390px) 82vw, 310px")} style="--photo-anchor:${photoPosition(cover.x)}% ${photoPosition(cover.y)}%; --photo-zoom:${coverZoom() / 100}" alt="${esc(speciesName(record, record.name))}" />
         </button>
       </figure>` : ""}
       ${coverMarksHtml()}
       <div class="fb-cover-actions">
+        <button type="button" class="fb-open-cover">${icon("book")} 表紙をめくる</button>
         <details class="fb-cover-info"><summary aria-label="表紙の情報と操作">${icon("info")}</summary>
           <div class="fb-cover-info-panel">
             ${record?.photo ? `<p>${esc(speciesName(record, record.name))}${record.date ? `<br>${esc(record.date)}` : ""}<br>${esc(record.photoCredit || "")}（iNaturalist）</p>` : ""}
-            <button type="button" class="fb-open-cover">表紙をめくる</button>
             <button type="button" class="fb-settings-open">表紙の設定</button>
           </div>
         </details>
@@ -1397,7 +1397,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     dialog.querySelector(".fb-settings-close").onclick = () => dialog.close();
     dialog.addEventListener("close", () => bookEl.querySelector(".fb-cover-info summary")?.focus({ preventScroll: true }));
     function bindCoverButtons() {
-      const openIndex = () => changeBookSection("zukan", false);
+      const openIndex = () => changeBookSection("zukan");
       bookEl.querySelector(".fb-cover").onclick = (event) => {
         if (!event.target.closest("button, .fb-cover-info")) openIndex();
       };
@@ -1584,17 +1584,26 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const menu = bookEl.querySelector(".fb-menu");
     if (menu) menu.onclick = (e) => { e.stopPropagation(); setToc(!bookEl.classList.contains("toc-open")); };
     bookEl.querySelectorAll(".fb-sec").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); changeBookSection(b.dataset.sec); }));
-    bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); bookTab = b.dataset.tab; renderBook(); }));
+    bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      bookTab = b.dataset.tab;
+      renderBook();
+      bookEl.querySelector(".fb-refine summary")?.focus({ preventScroll: true });
+    }));
   }
   function changeBookSection(next, animate = true) {
     if (next === bookSec && !bookPage) return;
+    // 開ききる前にめくったとき、表紙の幅で計算した回転を新しい紙面に残さない。
+    bookEl.getAnimations().forEach((motion) => motion.cancel());
     const turning = animate && (bookSec === "cover" || next === "cover");
     const previous = turning && bookSec === "cover" ? bookEl.querySelector(".fb-cover")?.cloneNode(true) : null;
     bookSec = next;
     bookPage = null;
     renderBook();
     bookEl.scrollTop = 0;
-    const focus = bookEl.querySelector(next === "cover" ? ".fb-cover-info summary" : `.fb-sec[data-sec="${next}"]`);
+    const tab = bookEl.querySelector(`.fb-sec[data-sec="${next}"]`);
+    const focus = next === "cover" ? bookEl.querySelector(".fb-open-cover")
+      : tab?.getClientRects().length ? tab : bookEl.querySelector(".fb-menu");
     focus?.focus({ preventScroll: true });
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (!turning) {
@@ -1606,7 +1615,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return;
     }
     const page = bookEl.querySelector(".fb-page");
-    const options = { duration: 540, easing: "cubic-bezier(.5,.05,.22,1)" };
+    const options = { duration: 360, easing: "cubic-bezier(.4,.05,.22,1)" };
     const flat = { transform: "perspective(850px) rotateY(0deg)", opacity: 1 };
     const edge = { transform: "perspective(850px) rotateY(-68deg)", opacity: 1, offset: 0.65 };
     const folded = { transform: "perspective(850px) rotateY(-99deg)", opacity: 0 };
@@ -1616,7 +1625,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       previous.inert = true;
       previous.setAttribute("aria-hidden", "true");
       previous.classList.add("fb-cover-turning");
-      page.prepend(previous);
+      bookEl.append(previous);
       const animation = previous.animate([flat, edge, folded], options);
       animation.finished.then(() => previous.remove(), () => previous.remove());
     }
@@ -1625,6 +1634,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   function renderBookResults() {
     const resEl = bookEl.querySelector(".fb-results");
     if (!resEl) return;
+    const refine = bookEl.querySelector(".fb-refine");
+    const active = [...refine.querySelectorAll("button.on")].filter(b =>
+      ![b.dataset.tab, b.dataset.hab, b.dataset.find].includes("all"));
+    refine.querySelector("summary small").textContent = active.map(b => b.firstChild.textContent.trim()).join(" · ");
     const curMonth = new Date().getMonth() + 1;
     const q = toHira(bookQuery.trim());
     let names;
@@ -1735,7 +1748,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         <div class="tp-body">
           <span class="tp-label">${icon("star")} 今日の一枚（${esc(tp.reason)}）</span>
           <b>${esc(speciesName(tp.obs, tp.obs.name))}</b>${tp.obs.sci ? `<i class="sci">${esc(tp.obs.sci)}</i>` : ""}
-          <button type="button" class="tp-warp">${icon("here")} 場所をのぞいてみる（30秒後に戻る）</button>
+          <button type="button" class="tp-warp">${icon("here")}<span>場所をのぞいてみる</span><small>30秒後に戻る</small></button>
         </div>
       </div>` : "";
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-zukan">
@@ -1744,23 +1757,26 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
       </div>
       ${tpHtml}
-      ${bookTabsHtml(groupsShown, foundAll, totalAll)}
-      ${bookTab !== "all" ? `<div class="fb-bar small"><i style="width:${pct(cur.found, cur.total)}%"></i></div>` : ""}
       <div class="fb-controls">
         <div class="fb-search-wrap">
           ${icon("search")}
-          <input type="search" class="fb-search" value="${esc(bookQuery)}" placeholder="種名・学名で検索（例: シジュウカラ、カエデ）" aria-label="生き物の名前や学名で検索" />
+          <input type="search" class="fb-search" value="${esc(bookQuery)}" placeholder="種名・学名で検索" aria-label="生き物の名前や学名で検索" />
           <button type="button" class="fb-search-clear" aria-label="検索を消す" ${bookQuery ? "" : "hidden"}>×</button>
         </div>
         <div class="fb-pills fb-status" role="group" aria-label="見つけたかどうかで絞り込み">
           ${STATUS_FILTERS.map(([id, label]) => `<button type="button" data-filter="${id}" class="${bookFilter === id ? "on" : ""}">${esc(label)}</button>`).join("")}
         </div>
+        <details class="fb-refine">
+        <summary>${icon("settings")} 絞りこみ <small></small></summary>
+        ${bookTabsHtml(groupsShown, foundAll, totalAll)}
         <div class="fb-pills fb-habitats" role="group" aria-label="環境で絞り込み">
           ${HABITATS.map(([id, label]) => `<button type="button" data-hab="${id}" class="${bookHabitat === id ? "on" : ""}">${esc(label)}</button>`).join("")}
         </div>
         <div class="fb-pills fb-finds" role="group" aria-label="見つけやすさで絞り込み">
           ${[["all", "見つけやすさ：すべて"], ["easy", "見つけやすい"], ["mid", "ふつう"], ["rare", "まれ"]].map(([id, label]) => `<button type="button" data-find="${id}" class="${bookFind === id ? "on" : ""}">${esc(label)}</button>`).join("")}
         </div>
+        </details>
+        ${bookTab !== "all" ? `<div class="fb-bar small"><i style="width:${pct(cur.found, cur.total)}%"></i></div>` : ""}
       </div>
       <div class="fb-results"></div>
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
@@ -2282,10 +2298,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       { transform: at("perspective(1400px) rotateY(6deg) scale(1)"), opacity: 1, offset: 0.7, easing: "ease-in-out" },
       { transform: at("perspective(1400px) rotateY(-1.5deg) scale(1)"), opacity: 1, offset: 0.86, easing: "ease-out" },
       { transform: at("perspective(1400px) rotateY(0deg) scale(1)"), opacity: 1, offset: 1 },
-    ], { duration: 600, easing: "linear" });
+    ], { duration: 390, easing: "linear" });
     const shade = Object.assign(document.createElement("div"), { className: "fb-open-shade" });
     bookEl.append(shade);
-    shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: "ease-out", fill: "forwards" })
+    shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "ease-out", fill: "forwards" })
       .finished.then(() => shade.remove(), () => shade.remove());
   }
   function closeBook() {

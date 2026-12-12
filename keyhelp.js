@@ -47,5 +47,9 @@ const KEY_HELP = [
 const keyHelpHtml = KEY_HELP.map(([title, rows]) => `<section class="kh-group"><h3>${title}</h3>${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`).join("");
 document.getElementById("pc-keys").innerHTML = keyHelpHtml;
 const keyHelpEl = document.getElementById("keyhelp");
-keyHelpEl.innerHTML = `<div class="keys">${keyHelpHtml}</div>`;
-export const toggleKeyHelp = () => { keyHelpEl.hidden = !keyHelpEl.hidden; };
+keyHelpEl.innerHTML = `<header><b>操作の一覧</b><button type="button" aria-label="閉じる">×</button></header><div class="keys">${keyHelpHtml}</div>`;
+export const toggleKeyHelp = () => {
+  keyHelpEl.hidden = !keyHelpEl.hidden;
+  if (!keyHelpEl.hidden) keyHelpEl.scrollTop = 0;
+  return !keyHelpEl.hidden;
+};

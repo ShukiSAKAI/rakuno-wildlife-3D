@@ -30,6 +30,10 @@
       "./environment.js": "./environment.js?v=202612121026",
       "./look.js": "./look.js?v=202612121026",
       "./vegetation.js": "./vegetation.js?v=202612121026",
+      "./field-plants.js": "./field-plants.js?v=202612121026",
+      "./field-layout.js": "./field-layout.js?v=202612121026",
+      "./snowprints.js": "./snowprints.js?v=202612121026",
+      "./snow-trail.js": "./snow-trail.js?v=202612121026",
       "./ground.js": "./ground.js?v=202612121026",
       "./device.js": "./device.js?v=202612121026",
       "./net.js": "./net.js?v=202612121026",
@@ -83,8 +87,10 @@
 </head>
 <body>
   <section id="startup" aria-labelledby="startup-title">
+    <button type="button" id="title-motion" hidden></button>
     <div class="startup-content">
-      <h1 id="startup-title">酪農学園大学<br />いきもの散歩</h1>
+      <div class="cover-print" aria-hidden="true"><i data-icon="tree"></i><i data-icon="cow"></i><i data-icon="tree"></i></div>
+      <h1 id="startup-title"><span>酪農学園大学</span><br />いきもの散歩</h1>
       <p class="startup-lead">近くの名札を押して、生き物を見てみよう</p>
       <label id="startup-language">
         <span>言語</span>
@@ -105,7 +111,10 @@
       <button type="button" id="startup-next" hidden>遊ぶ</button>
       <button type="button" class="ver-pill" aria-label="バージョンと更新履歴を見る">v0.10.0 更新履歴</button>
       <form id="startup-avoid" hidden>
-        <h2 id="startup-step-title">散歩の準備</h2>
+        <header class="prep-head">
+          <h2 id="startup-step-title">散歩の準備</h2>
+          <span id="prep-page" translate="no"></span>
+        </header>
         <div data-startup-step="0">
         <fieldset><legend>操作方法</legend>
           <label><input type="radio" name="controls" value="pc"> キーボードとマウス</label>
@@ -120,8 +129,8 @@
         </div>
         <div data-startup-step="1" hidden>
           <p>学類ごとのおすすめを試したり、服・帽子・小物を組み合わせたりできます。</p>
-          <div id="startup-outfits" aria-label="着替えの例"></div>
-          <button type="button" id="startup-outfits-motion" hidden>動きを止める</button>
+          <div id="startup-outfits" class="paused" aria-label="着替えの例"></div>
+          <button type="button" id="startup-outfits-motion" hidden>順に見る</button>
           <button type="button" id="startup-wardrobe">着替える</button>
         </div>
         <div data-startup-step="2" id="startup-settings-slot" hidden></div>
@@ -135,23 +144,26 @@
   <div id="start" inert>
     <div class="card">
       <h1>酪農学園大学 いきもの散歩</h1>
-      <p class="sub">キャンパスを歩いて、iNaturalist に記録された生き物を探そう（デモ版）</p>
-      <div class="ver-row"><button type="button" id="ver-btn" class="ver-pill" aria-label="バージョンと更新履歴を見る">v0.10.0 更新履歴</button></div>
-      <!-- 正式公開時に外す: テスト用の仮文章についての案内 -->
-      <p class="draft-notice">※ 画面や掲示板・看板・せりふ等の文章はテスト用の仮のものです。不自然な表現を含め、正式公開までに見直して修正します。</p>
-      <label id="settings-language"><span>言語</span> <select id="settings-language-choice"></select></label>
+      <p id="resume-line" class="resume-line" hidden></p>
+      <button id="play" disabled>散歩をはじめる</button>
+      <p id="loading"></p>
+      <details class="fold" id="outfit-fold">
+      <summary><i data-icon="hanger"></i>着替え</summary>
       <h2 class="pick-title">アバター（学類のおすすめ）を選ぶ</h2>
       <div id="avatar-picker" aria-label="アバターの見た目を選ぶ"></div>
       <button type="button" id="wardrobe-btn" class="wardrobe-btn"><i data-icon="hanger"></i> 着替える（服・帽子・小物・色）</button>
-      <!-- オンライン: 最初に目立つ場所で選べるようにする -->
+      </details>
+      <details class="fold">
+      <summary><i data-icon="online"></i>みんなと一緒に歩く（オンライン）</summary>
       <div class="online-row online-start">
         <label class="online-switch"><input type="checkbox" id="online-on" role="switch" /><span class="sw" aria-hidden="true"></span>
           <span class="online-label"><b>みんなと一緒に歩く（オンライン）</b><small>ほかの人の姿が見え、あいさつやグループで遊べます</small></span></label>
         <input type="text" id="online-name" maxlength="16" placeholder="表示名（空欄ならゲスト）" autocomplete="off" aria-label="オンラインでの表示名" />
         <span id="online-note"></span>
       </div>
-      <h2 class="pick-title">操作の方法</h2>
-      <div class="env-row" id="input-mode"><button type="button" data-mode="pc">キーボードとマウス</button><button type="button" data-mode="touch">タッチ（指で操作）</button></div>
+      </details>
+      <details class="fold">
+      <summary><i data-icon="walk"></i>散歩コース</summary>
       <div class="env-row">
         <label class="pick-title" for="walk-course">散歩コース</label>
         <select id="walk-course">
@@ -163,14 +175,10 @@
         <label id="walk-auto-label"><input type="checkbox" id="walk-auto" disabled /> 自動で巡る（入口から開始）</label>
       </div>
       <div class="env-row tour-mode-row"><label><input type="checkbox" id="tour-mode-chk" /> 体験会・シンプルモード（ボタンを絞っておすすめ散歩＋3問クイズで遊ぶ）</label></div>
-      <p id="resume-line" class="resume-line" hidden></p>
-      <button id="play" disabled>散歩をはじめる</button>
-      <button type="button" id="return-to-title" class="link-btn">タイトルに戻る</button>
-      <p id="loading"></p>
-      <button type="button" id="tut-again" class="link-btn" disabled>操作の練習をぜんぶ見る（乗る・飛ぶなども）</button>
+      </details>
       <!-- 168: 遊び方の流れを1枚で見せる -->
       <details class="fold">
-        <summary>遊び方の地図</summary>
+        <summary><i data-icon="map"></i>遊び方の地図</summary>
         <ol class="play-map">
           <li><b>歩いて、見る</b>　名札を押すと、写真と名前が出ます。これで「見た」になります。</li>
           <li><b>頼まれて、報告する</b>　頭に「！」の出た人に話しかけ、頼まれた生き物を見て報告すると、野帳に書けます。</li>
@@ -182,7 +190,10 @@
       </details>
       <!-- 操作の一覧と細かい設定は、ふだんは畳んでおく -->
       <details class="fold">
-        <summary>操作の一覧</summary>
+        <summary><i data-icon="view"></i>操作の一覧</summary>
+        <h2 class="pick-title">操作の方法</h2>
+        <div class="env-row" id="input-mode"><button type="button" data-mode="pc">キーボードとマウス</button><button type="button" data-mode="touch">タッチ（指で操作）</button></div>
+        <button type="button" id="tut-again" class="link-btn" disabled>操作の練習をぜんぶ見る（乗る・飛ぶなども）</button>
         <ul class="keys touch-only japanese-controls">
           <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
           <li><b>画面をなぞる</b>：見回す</li>
@@ -217,7 +228,7 @@
         <div class="keys pc-only" id="pc-keys" aria-label="PC の操作"></div>
       </details>
       <details class="fold">
-        <summary>設定（季節と時間・生き物・音と見え方・クエスト）</summary>
+        <summary><i data-icon="settings"></i>設定 <small>季節と時間・生き物・音と見え方・クエスト</small></summary>
         <div class="set-tabs" role="tablist">
           <button type="button" class="on" data-pane="env">季節と時間</button>
           <button type="button" data-pane="life">生き物</button>
@@ -265,6 +276,14 @@
         <div class="env-row"><button type="button" id="quest-reset" class="reset-btn">クエストの進み具合をリセット</button></div>
         </div>
       </details>
+      <label id="settings-language"><span>言語</span> <select id="settings-language-choice"></select></label>
+      <div class="pause-foot">
+        <button type="button" id="return-to-title" class="link-btn">タイトルに戻る</button>
+        <button type="button" id="ver-btn" class="ver-pill" aria-label="バージョンと更新履歴を見る">v0.10.0 更新履歴</button>
+      </div>
+      <p class="sub">キャンパスを歩いて、iNaturalist に記録された生き物を探そう（デモ版）</p>
+      <!-- 正式公開時に外す: テスト用の仮文章についての案内 -->
+      <p class="draft-notice">※ 画面や掲示板・看板・せりふ等の文章はテスト用の仮のものです。不自然な表現を含め、正式公開までに見直して修正します。</p>
     </div>
   </div>
 
@@ -275,6 +294,7 @@
       <span id="walk-guide-distance"></span>
       <button type="button" id="walk-quiz-btn" hidden>クイズ係（問野コトハ）の場所を見る</button>
     </div>
+    <button type="button" id="filters-toggle" aria-expanded="false" aria-controls="filters"><i data-icon="search"></i><span>分類で絞りこむ</span></button>
     <div id="filters"></div>
     <div id="here"></div>
     <div id="clock"></div>
@@ -356,7 +376,7 @@
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
   <!-- PC: 左下に、設定とチャットのボタンを縦に並べる（ほかより少し大きく） -->
   <div id="side-buttons" class="pc-only">
-    <button type="button" id="pc-inat" class="inat-cta" title="iNaturalist で、キャンパスの生き物を本当に記録してみよう"><i data-icon="leaf"></i><span><b>iNaturalist</b>で記録してみよう</span><small>見つけた生き物が、次の日のゲームにも出てくる</small></button>
+    <button type="button" id="pc-inat" title="iNaturalist で、キャンパスの生き物を本当に記録してみよう"><i data-icon="leaf"></i><span>記録する</span></button>
     <button type="button" id="pc-book" title="野帳（K キー）"><i data-icon="book"></i><span>野帳</span><kbd>K</kbd></button>
     <button type="button" id="pc-chat" title="チャット（Enter キー）"><i data-icon="chat"></i><span>チャット</span><kbd>Enter</kbd></button>
     <button type="button" id="pc-home" title="白樺並木の前（はじめの場所）に戻る（L キー）"><i data-icon="here"></i><span>戻る</span><kbd>L</kbd></button>
@@ -367,7 +387,7 @@
   <button id="t-pause" class="touch-only" data-icon="pause" aria-label="一時停止・メニュー"></button>
   <canvas id="minimap" width="200" height="200"></canvas>
 
-  <div id="detail" hidden>
+  <div id="detail" role="dialog" aria-labelledby="d-name" hidden>
     <button id="close" aria-label="閉じる">×</button>
     <img id="d-photo" alt="" />
     <p id="d-credit"><span id="d-credit-label"></span><span id="d-credit-source" translate="no"></span></p>
@@ -381,6 +401,7 @@
         <div><dt>英名</dt><dd id="d-name-en" lang="en" translate="no"></dd></div>
       </dl>
       <p id="d-meta"></p>
+      <p id="d-note" hidden></p>
       <a id="d-link" target="_blank" rel="noopener">iNaturalist で記録を見る</a>
       <a id="d-taxon" target="_blank" rel="noopener" hidden>iNaturalist で種のページを見る</a>
     </div>
@@ -444,6 +465,7 @@
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
+  <script type="module" src="ui-motion.js?v=202612121026"></script>
   <script type="module" src="mobile-ui.js?v=202612121026"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
   <script type="module" src="licenses.js?v=202612121026"></script>

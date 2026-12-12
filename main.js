@@ -1,4 +1,5 @@
 import { TOUCH, setInputMode } from "./device.js";
+import { createTitleTour } from "./title-tour.js";
 import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./i18n.js";
 import * as THREE from "three";
 import { installRimLight, addLeafSway, updateLook } from "./look.js";
@@ -13,6 +14,7 @@ import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirr
 import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
 import { BGM_TITLES, createBgm } from "./bgm.js";
 import { enhanceGround, grassMask } from "./ground.js";
+import { createSnowprints } from "./snowprints.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
 import { paintLandcover, createVegetation, classifyFields, PLANT_KINDS } from "./vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./trees.js";
@@ -351,7 +353,7 @@ function drawMapCanvas(size, opts = {}) {
   g.fillRect(0, 0, size, size);
 
   osm.fields.forEach((f) => poly(f.pts, winter ? "#ecf0f4" : f.kind === "farmland" ? "#b4ab66" : "#95ba64"));
-  paintLandcover(g, land.polys, px, mpp, season);
+  paintLandcover(g, land.polys, px, mpp, season, toXZ, (gz1 - gz0) / size);
 
   // 森の床: 季節ごとの林床色＋やわらかな木漏れ日・落ち葉の濃淡
   const woodFloor = { spring: "#5b8342", summer: "#486e37", autumn: "#6d663a", winter: "#dce4ea" }[season] || "#486e37";
@@ -528,7 +530,7 @@ const groundMat = new THREE.MeshLambertMaterial({
   bumpMap: (initWinter ? groundMicro.winter : groundMicro.normal).bump,
   bumpScale: initWinter ? 0.045 : 0.06,
 });
-enhanceGround(groundMat, maxAniso); // 芝・草地に、場所で変わる色むらと足もとの草の模様を足す（ground.js）
+const groundWinter = enhanceGround(groundMat, maxAniso, initWinter, land.polys, toXZ, terrain);
 const groundMesh = new THREE.Mesh(groundGeo, groundMat);
 groundMesh.userData.shadowSet = true;
 groundMesh.castShadow = false;
@@ -568,9 +570,20 @@ function makeRoadTex(kind, winter) {
         const x0 = side ? S * 0.80 : 0, x1 = side ? S : S * 0.20;
         const gr = g.createLinearGradient(side ? x0 : x1, 0, side ? x1 : x0, 0);
         gr.addColorStop(0, "rgba(232,238,244,0)");
-        gr.addColorStop(0.45, "rgba(232,238,244,0.88)");
+        gr.addColorStop(0.4, "rgba(197,211,224,0.76)");
+        gr.addColorStop(0.7, "rgba(246,249,251,0.97)");
         gr.addColorStop(1, "rgba(240,244,248,0.98)");
         g.fillStyle = gr; g.fillRect(x0, 0, S * 0.20, S);
+        // 除雪の境目を細かな雪の塊で崩す。繰り返しの継ぎ目にも同じ雪を描く。
+        for (let i=0;i<380;i++) {
+          const y=rand()*S, a=2*Math.PI*y/S;
+          const edge=S*(.13+.018*Math.sin(a*3)+.012*Math.sin(a*7))+(rand()-.5)*24;
+          g.fillStyle = i%3 ? "#f4f9ff50" : "#95aabe49";
+          const w=rand()*7+1, h=w*(.7+rand());
+          for (const py of [y-S,y,y+S]) {
+            g.beginPath(); g.ellipse(side ? S-edge : edge,py,w,h,a,0,Math.PI*2); g.fill();
+          }
+        }
       }
     } else {
       // 通常期の車道: 落ち着いたスレートグレーのアスファルト粒感＋タイヤ跡＋くっきりした石の縁石
@@ -1105,6 +1118,7 @@ const veg = createVegetation({
   lawn: TOUCH ? { radius: 18, spacing: 0.42, move: 4 } : { radius: 26, spacing: 0.32, move: 5 },
 });
 veg.setSeason(landLook());
+let prints;
 const cullSurfaces = createViewCulling([groundMesh, roadMesh, pathMesh]);
 // カメラの行列が確定した後、描画リストを作る前に更新する。撮影時も同じ範囲を使う。
 scene.onBeforeRender = (_renderer, scene, camera) => {
@@ -1114,6 +1128,8 @@ scene.onBeforeRender = (_renderer, scene, camera) => {
 };
 function updateLand() {
   const season = landLook(), winter = season === "winter";
+  groundWinter.value = winter;
+  if (!winter) prints?.clear();
   snowOnFields(winter);
   snowOnParking(winter);
   groundTex.image = drawMapCanvas(4096, { season }).canvas;
@@ -1257,10 +1273,10 @@ let gestureViewBack = null; // 1人称のままジェスチャーを始めたと
 const isBird = () => viewMode === 3;
 // 一時停止で開いたときは、戻るボタンを見出しのすぐ下に出す（下まで送らずに押せるように）
 function pause() {
+  document.getElementById("keyhelp").hidden = true;
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
-  const card = startEl.querySelector(".card"), h1 = card?.querySelector("h1");
-  if (h1 && h1.nextElementSibling !== playBtn) { h1.after(playBtn); playBtn.classList.add("is-resume"); }
-  if (card) card.scrollTop = 0;
+  startEl.querySelector(".card").scrollTop = 0;
+  playBtn.focus({ preventScroll: true });
 }
 document.getElementById("return-to-title").onclick = () => {
   location.reload();
@@ -1808,7 +1824,8 @@ const chatLogEl = document.getElementById("chatlog");
 let chatTab = 0, lastChatAt = 0;
 function renderChat() {
   const cat = CHAT_CATEGORIES[chatTab];
-  chatEl.innerHTML = `<div class="tabs">${CHAT_CATEGORIES.map((c, i) => `<button type="button" data-tab="${i}" class="${i === chatTab ? "on" : ""}">${icon(c.icon)} ${c.name}</button>`).join("")}</div>
+  chatEl.innerHTML = `<header><b>${icon("chat")} チャット</b><button type="button" class="chat-close" aria-label="閉じる">×</button></header>
+    <div class="tabs">${CHAT_CATEGORIES.map((c, i) => `<button type="button" data-tab="${i}" aria-pressed="${i === chatTab}" class="${i === chatTab ? "on" : ""}">${icon(c.icon)} ${c.name}</button>`).join("")}</div>
     <div class="phrases">${cat.phrases.map(([id, text], i) => `<button type="button" data-id="${id}"><kbd>${i + 1}</kbd>${text}</button>`).join("")}</div>
     <p class="help"><kbd>1</kbd>〜<kbd>${cat.phrases.length}</kbd> で送る　<kbd>←</kbd><kbd>→</kbd> 種類を切り替え　<kbd>Enter</kbd> / <kbd>Esc</kbd> 閉じる</p>`;
 }
@@ -1816,7 +1833,12 @@ chatEl.addEventListener("click", (e) => {
   e.stopPropagation();
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.tab) { chatTab = Number(b.dataset.tab); renderChat(); }
+  if (b.classList.contains("chat-close")) toggleChat(false);
+  else if (b.dataset.tab) {
+    chatTab = Number(b.dataset.tab);
+    renderChat();
+    chatEl.querySelector(".tabs .on").focus({ preventScroll: true });
+  }
   else if (b.dataset.id) sendChat(Number(b.dataset.id));
 });
 // PC の左下のボタン: 設定（一時停止の画面を開く。Esc と同じ）とチャット（Enter と同じ）
@@ -1895,6 +1917,12 @@ function chatKey(e) {
 }
 
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
+function showKeyHelp() {
+  if (TOUCH) return;
+  if (toggleKeyHelp()) panelOpened();
+  else panelClosed();
+}
+document.querySelector("#keyhelp button").onclick = showKeyHelp;
 
 // ---- クエストの難しさ（設定画面）と、「かんたん」のときに対象の目印に立てる光の柱 ----
 function setupQuestDifficulty() {
@@ -2210,11 +2238,29 @@ setupQuestDifficulty();
 // 設定画面のタブ（季節と時間・生き物・音と見え方・クエスト）
 {
   const tabs = document.querySelectorAll(".set-tabs button"), panes = document.querySelectorAll(".set-pane");
-  tabs.forEach((b) => b.addEventListener("click", (e) => {
-    e.stopPropagation(); e.preventDefault();
-    tabs.forEach((x) => x.classList.toggle("on", x === b));
-    panes.forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.pane; });
-  }));
+  tabs.forEach((b, index) => {
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(b.classList.contains("on")));
+    b.tabIndex = b.classList.contains("on") ? 0 : -1;
+    b.addEventListener("keydown", (event) => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const step = event.key === "ArrowLeft" ? -1 : 1;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + step + tabs.length) % tabs.length;
+      tabs[next].focus();
+      tabs[next].click();
+    });
+    b.addEventListener("click", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      tabs.forEach((x) => {
+        x.classList.toggle("on", x === b);
+        x.setAttribute("aria-selected", String(x === b));
+        x.tabIndex = x === b ? 0 : -1;
+      });
+      panes.forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.pane; });
+    });
+  });
 }
 // 進み具合のリセット。押し間違えないよう、4 秒以内にもう一度押したときだけ消す
 const resetBtn = document.getElementById("quest-reset");
@@ -2479,19 +2525,23 @@ bmCalRange?.addEventListener("input", (e) => {
   bmCalAll?.classList.remove("on");
   bigmap.refresh();
 });
-// 地図の大きさ: 画面に収まる正方形（最大 900px）
+// 凡例や月の操作欄が折り返した分も引く。横向きでは地図だけを横長にする。
 function sizeBigMap() {
   const el = document.getElementById("bigmap-gl");
-  const size = Math.max(220, Math.min(innerWidth - 40, innerHeight - 195, 900));
-  el.style.width = el.style.height = `${size}px`;
+  const width = Math.min(innerWidth - 40, Math.max(480, innerHeight - 180), 900);
+  bigmapEl.style.width = `${width + 24}px`;
+  el.style.width = "100%";
+  el.style.height = "0px";
+  const available = innerHeight - bigmapEl.offsetHeight - 32;
+  el.style.height = `${Math.max(145, Math.min(width, available))}px`;
 }
 function toggleBigMap(open = bigmapEl.hidden) {
   if (open === !bigmapEl.hidden) return;
   bigmapEl.hidden = !open;
   if (open) {
-    sizeBigMap();
     mapObs();
     updateCalLabel();
+    sizeBigMap();
     panelOpened();
     bigmap.open().then((ok) => { if (ok) { if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
   } else {
@@ -3090,6 +3140,14 @@ addEventListener("blur", () => quick.cancel());
 addEventListener("keydown", (e) => {
   if (playBtn.disabled || autoWalk) return;
   if (e.target.closest?.("input, textarea, select")) return;
+  // 窓の中では、Enter やスペースを押したときに選んだ項目をそのまま操作する。
+  if (!startEl.classList.contains("hidden")) return;
+  if ((e.key === "Enter" || e.key === " ") && !controls.isLocked &&
+      e.target.closest?.("button, summary, a[href]")) return;
+  if (!document.getElementById("keyhelp").hidden) {
+    if (!e.repeat && ["KeyH", "Escape", "Enter"].includes(e.code)) showKeyHelp();
+    return;
+  }
   if (summaryCardEl && !summaryCardEl.hidden) {
     if (e.code === "Escape" || e.code === "Enter") { closeSummaryCard(); e.preventDefault(); }
     return;
@@ -3116,7 +3174,7 @@ addEventListener("keydown", (e) => {
     if (open) { open.close(); e.preventDefault(); return; }
   }
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
-  if (e.code === "KeyH" && !e.repeat) toggleKeyHelp();
+  if (e.code === "KeyH" && !e.repeat) { showKeyHelp(); return; }
   if (bigMapKey(e)) return;
   if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
   if (e.code === "KeyO" && !e.repeat) toggleOnlineList();
@@ -3428,6 +3486,7 @@ addEventListener("mousedown", (e) => {
   if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
+    if (!document.getElementById("keyhelp").hidden) { showKeyHelp(); return; }
     if (!chatEl.hidden) toggleChat(false);
     if (!gestureEl.hidden) toggleGestures(false);
     if (quests.open) quests.close();
@@ -3523,10 +3582,12 @@ let detailShown = 0; // 詳細を開いた回数
 // 167: 「見た」（写真と名前を見る）と「野帳に書いた」（頼まれて報告する）を言い分ける。はじめの2回だけ知らせる
 let seenTips = Number(localStorage.getItem("seenTips")) || 0;
 function seenTip(o) {
-  if (seenTips >= 2 || quests.inBook(o.name)) return;
+  const note = document.getElementById("d-note");
+  note.hidden = seenTips >= 2 || quests.inBook(o.name);
+  if (note.hidden) return;
   seenTips++;
   try { localStorage.setItem("seenTips", String(seenTips)); } catch { /* 無視 */ }
-  showToast(t("「{name}」を見ました。人に頼まれた生き物を見て、その人に報告すると、野帳に書けます", { name: speciesName(o) }), 5000);
+  note.textContent = t("「{name}」を見ました。人に頼まれた生き物を見て、その人に報告すると、野帳に書けます", { name: speciesName(o) });
 }
 // 183: 近づかない・さわらない生き物の注意（data/cautions.json）
 let cautions = [];
@@ -3576,7 +3637,7 @@ function showDetail(o) {
   const capEl = document.getElementById("d-captive");
   capEl.hidden = !o.captive;
   if (o.captive) capEl.textContent = t("この記録は、植えたもの・飼っているものです。本物を記録するときも、iNaturalist で「野生ではない」に印を付けます。");
-  setTimeout(() => seenTip(o), 300);
+  seenTip(o);
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
   const pa = photoAttrs(o.photo, "(max-width: 700px) 100vw, 300px", "medium");
@@ -3589,6 +3650,7 @@ function showDetail(o) {
   taxonLink.hidden = !o.taxonId;
   if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
   detail.hidden = false;
+  detail.scrollTop = 0;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
   quests.onDetail(o, player.x, player.z);
   race.onObserve(o, player.x, player.z);
@@ -3630,7 +3692,7 @@ document.body.append(nameTagLayer);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const nameTags = new Map(); // 観察 id → { el, a }
 const tagPos = new THREE.Vector3();
-const tagObstacles = document.querySelectorAll("#t-buttons button, #stick, #picker, #pick-toggle, #side-buttons button, #keyhint, #minimap, #filters, #t-pause");
+const tagObstacles = document.querySelectorAll("#t-buttons button, #stick, #picker, #pick-toggle, #side-buttons button, #keyhint, #minimap, #filters-toggle, #filters, #hud-bar, #t-pause");
 let tagExclusions = [];
 const tagSizes = new ResizeObserver(entries => {
   for (const { target, borderBoxSize } of entries) {
@@ -4257,8 +4319,15 @@ function checkLegend() {
 }
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (!startupEl.hidden && startupAvoid.hidden) {
+    titleTour.render(dt, !startupNext.hidden);
+    checkStartupFrame();
+    requestAnimationFrame(tick);
+    return;
+  }
   elapsed += dt;
   let moved = 0;
+  const lastX = player.x, lastZ = player.z;
   const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
   if (drone.active) {
     moved = 0;
@@ -4326,6 +4395,13 @@ function tick() {
   // アバターと牛の位置・動き
   const footY = player.y - eyeH();
   const speedNow = moved / Math.max(dt, 1e-4);
+  if (groundWinter.value) {
+    const grounded = onGround && !riding && !drone.active && !obsPreview && Math.abs(footY - surfaceAt(player.x, player.z)) < 0.08;
+    if (grounded && moved > 0) prints ??= createSnowprints(scene, surfaceAt, {
+      roads: osm.roads, widths: ROAD_W, excluded: [...osm.water, ...parkingLots], toXZ, inside: pointInPoly,
+    });
+    prints?.update(dt, env.weather === "snow", lastX, lastZ, player.x, player.z, speedNow > WALK + 0.1, grounded);
+  }
   lastSpeed = speedNow;
   if (riding) {
     riding.x = player.x; riding.y = footY; riding.z = player.z; riding.yaw = bodyYaw;
@@ -4503,7 +4579,7 @@ function tick() {
   updateBeacons();
   updateEdgeArrows();
   updateQuestGlow(elapsed);
-  if (gfxLevel < 2) veg.update(player.x, player.z);
+  if (gfxLevel < 2) veg.update(player.x, player.z, camera.position);
   woodland?.updateView(player.x, player.z, gfxLevel);
   updateLook(elapsed);
   markers.pulse(player.x, player.z, performance.now() / 1000, !isBird() && !drone.active);
@@ -4515,7 +4591,6 @@ function tick() {
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   updateNameTags(dt);
   if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
-  checkStartupFrame();
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
@@ -4615,7 +4690,7 @@ const DISMISSABLE = [
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
   { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },
   { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => document.body.classList.remove("pick-open"), keep: "#pick-toggle" },
-  { el: () => $id("t-more-menu"), open: () => $id("t-more-menu") && !$id("t-more-menu").hidden, close: () => { $id("t-more-menu").hidden = true; $id("t-more")?.classList.remove("on"); }, keep: "#t-more" },
+  { el: () => $id("t-more-menu"), open: () => $id("t-more-menu") && !$id("t-more-menu").hidden, close: () => $id("t-more").click(), keep: "#t-more" },
   { el: () => social.listEl, open: () => !social.listEl.hidden, close: () => toggleOnlineList(false), keep: "#online" },
   { el: () => $id("tour-menu"), open: () => !$id("tour-menu").hidden, close: () => toggleTourMenu(false), keep: "#t-tour, #t-more-menu" },
   { el: () => $id("licenses"), open: () => !$id("licenses").hidden, close: () => { $id("licenses").hidden = true; }, keep: "#credits-btn" },
@@ -4913,8 +4988,23 @@ const loadingEl = document.getElementById("loading");
 const startupEl = document.getElementById("startup");
 const startupNext = document.getElementById("startup-next");
 const startupAvoid = document.getElementById("startup-avoid");
+const titleTour = createTitleTour({
+  camera, scene, renderer, env, lamps, followSun, heightAt, toXZ, updateLook,
+  hideLabels: () => photoPrepare({}),
+  button: document.getElementById("title-motion"), icon, t,
+});
 const onlineRow = onlineChk.closest(".online-row");
 const settings = document.querySelector(".set-tabs").closest("details");
+// 準備画面に移す前に、再開ボタンの下に設定の入口を置く。
+document.getElementById("outfit-fold").before(settings);
+for (const fold of startEl.querySelectorAll("details.fold")) {
+  fold.name = "pause-menu";
+  fold.addEventListener("toggle", () => {
+    if (fold.open && startEl.contains(fold) && !startEl.classList.contains("hidden")) {
+      fold.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
 const onlineHome = onlineRow.parentElement;
 const settingsHome = settings.parentElement;
 const onlineAnchor = onlineRow.nextSibling;
@@ -4929,6 +5019,8 @@ function showStartupStep(step) {
   for (const panel of startupAvoid.querySelectorAll("[data-startup-step]")) panel.hidden = Number(panel.dataset.startupStep) !== step;
   const title = document.getElementById("startup-step-title");
   title.textContent = ["散歩の準備", "着替え", "ゲーム設定"][step];
+  document.getElementById("prep-page").textContent = `0${step + 1} / 03`;
+  startupEl.setAttribute("aria-labelledby", title.id);
   title.tabIndex = -1;
   startupBack.hidden = step === 0;
   startupContinue.textContent = step === 2 ? "散歩をはじめる" : "次へ";
@@ -4936,6 +5028,7 @@ function showStartupStep(step) {
   title.focus();
 }
 function openStartupSetup(step = 0) {
+  titleTour.stop();
   for (const child of startupAvoid.parentElement.children) child.hidden = child !== startupAvoid;
   settingsWasOpen = settings.open;
   document.getElementById("startup-settings-slot").append(settings);
@@ -4999,6 +5092,7 @@ function checkStartupFrame() {
     if (resume === (TOUCH ? "touch" : "pc")) { openStartupSetup(1); return; }
   } catch { /* 通常の開始画面を使う */ }
   startupNext.hidden = false;
+  document.getElementById("title-motion").hidden = false;
 }
 
 function updateObservationCount() {
@@ -5025,7 +5119,7 @@ updatePhotos();
 // 外部の観察写真やフォントの応答が遅い場合も、スタート画面で待ち続けない。
 let assetTimeout;
 await Promise.all([
-  iconsReady,
+  iconsReady.then(() => startupEl.classList.add("icons-ready")),
   speciesNamesReady,
   Promise.race([
     Promise.all([markers.initialPhotosReady(), document.fonts?.ready]),

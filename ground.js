@@ -2,6 +2,7 @@
 // 色むら（数十 m と十数 m の 2 段）は、地面のシェーダーと、足もとの草の束（vegetation.js）の両方で同じ式で計算し、
 // 草の束の色が地面から浮かないようにする。そのため、乱数は整数のハッシュ（GPU でも JS でも同じ値になる）で作る。
 import * as THREE from "three";
+import { fieldFrame, spacing } from "./field-layout.js";
 
 // 正の範囲で計算する（負の数を符号なし整数にする変換の違いを避ける）
 const OFFSET = 20000;
@@ -113,21 +114,69 @@ function grassDetailTexture(anisotropy) {
 }
 
 // 地面の材質（MeshLambertMaterial）に、緑の所だけ色むらと足もとの草の模様を足す
-export function enhanceGround(material, anisotropy = 4) {
+// 低解像度の区画番号から実寸の畝を復元。植え付けと同じ起点と向きで溝を描く。
+function rowMap(plots, toXZ, {x0,z0,x1,z1}) {
+  const side = 1024, canvas = document.createElement("canvas");
+  canvas.width = canvas.height = side;
+  const g = canvas.getContext("2d");
+  const rows = [new THREE.Vector3()];
+  for (const f of plots) {
+    if (f.kind !== "field" && f.kind !== "corn") continue;
+    const pts = f.pts.map(p => toXZ(...p));
+    const a = fieldFrame(pts);
+    g.fillStyle = "rgb("+rows.length+",0,0)";
+    g.beginPath();
+    for (const [x,z] of pts) g.lineTo((x-x0)/(x1-x0)*side,(z-z0)/(z1-z0)*side);
+    g.fill();
+    rows.push(new THREE.Vector3(-a.sin,a.cos,a.sin*a.x0-a.cos*a.z0).divideScalar(spacing[f.kind]));
+  }
+  const rgba = g.getImageData(0,0,side,side).data;
+  const ids = new Uint8Array(side*side);
+  for (let i=0;i<ids.length;i++) if (rgba[i*4+3] > 200) ids[i] = Math.min(rows.length-1,rgba[i*4]);
+  const map = new THREE.DataTexture(ids,side,side,THREE.RedFormat);
+  map.needsUpdate = true;
+  return { map, rows };
+}
+
+export function enhanceGround(material, anisotropy, winter, plots, toXZ, terrain) {
   const detail = grassDetailTexture(anisotropy);
+  const snow = { value: winter };
+  const { map, rows } = rowMap(plots, toXZ, terrain);
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uPlotMap = { value: map };
+    shader.uniforms.uRows = { value: rows };
+    shader.uniforms.uSnowCover = snow;
     shader.uniforms.uGrassDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGWorld;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vGWorld;\nuniform sampler2D uGrassDetail;\n${GLSL}`)
+      .replace("#include <common>", `#include <common>
+        varying vec3 vGWorld;
+        uniform sampler2D uGrassDetail;
+        uniform bool uSnowCover;
+        uniform sampler2D uPlotMap;
+        uniform vec3 uRows[${rows.length}];
+        ${GLSL}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
       {
         // 緑の所（芝・草地・牧草地）だけ。道・土・雪・建物の下は変えない
         vec3 c = diffuseColor.rgb;
         float green = gGrassMask(c);
-        if (green > 0.0) {
+        if (uSnowCover) {
+          // 風下へ伸びる吹きだまり。日なたには白を残し、くぼみは淡い青に寄せる。
+          vec2 wind = mat2(0.8, -0.6, 0.6, 0.8) * vGWorld.xz;
+          float hollow = gNoise(wind / vec2(14., 6.));
+          wind.y += hollow * 2.8;
+          float drift = gNoise(wind / vec2(4.5, 0.82));
+          float grain = gNoise(wind / vec2(.22,.085));
+          float ripple = gNoise(wind / vec2(1.32,.21));
+          float width = length(fwidth(wind));
+          float small = (ripple - 0.5) * (1.0 - smoothstep(.06,.42,width))
+                      + (grain - 0.5) * (1.0 - smoothstep(.02,.14,width));
+          float shade = .17 * (hollow - .5) + .12 * (drift - .5) + .092 * small;
+          diffuseColor.rgb = c * (vec3(.94,.97,1.) + shade * vec3(1.16, .94, .64));
+        } else if (green > 0.0) {
           vec2 xz = vGWorld.xz;
           // 色むら（JS の tintPatch と同じ）
           float t = smoothstep(0.25, 0.8, gPatch(xz));
@@ -157,8 +206,22 @@ export function enhanceGround(material, anisotropy = 4) {
           float d3 = texture2D(uGrassDetail, (mat2(0.6, 0.8, -0.8, 0.6) * xz) / 6.5 + 0.21).r;
           c *= 1.0 + (d3 - 0.47) * 0.9 * far * green;
           diffuseColor.rgb = c;
+        } else if (c.r > c.g * 1.22 && c.g > c.b * 1.28) {
+          vec2 p = vGWorld.xz;
+          float grit = gNoise(p * 11.) - .5;
+          float soil = gNoise(p * 1.38) - .5;
+          int plot = int(texture2D(uPlotMap,vec2(vMapUv.x,1.-vMapUv.y)).r*255.+.5);
+          if (plot > 0) {
+            float row = dot(uRows[plot],vec3(p,1.)) + grit*.043 + soil*.067;
+            float phase = 6.2831853 * row;
+            float root = pow(.5+.5*cos(phase), 5.);
+            float ridge = .19*sin(phase) - .08*cos(phase) - .29*root;
+            float fine = 1. - smoothstep(.03,.17,length(fwidth(p)));
+            diffuseColor.rgb *= 1. + soil*.24 + grit*.47*fine + ridge*(1.-smoothstep(.2,.85,length(fwidth(p))));
+          }
         }
       }`);
   };
-  material.customProgramCacheKey = () => "groundPatch5";
+  material.customProgramCacheKey = () => "groundPatch6";
+  return snow;
 }

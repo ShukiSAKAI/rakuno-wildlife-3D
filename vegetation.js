@@ -6,7 +6,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGrassSway } from "./look.js";
-import { tintPatch } from "./ground.js";
+import { tintPatch, patchAt } from "./ground.js";
+import { fieldFrame, spacing, visitPlot } from "./field-layout.js";
+import { detailPlant, plantDistance } from "./field-plants.js";
 
 export const LAND_KINDS = {
   pasture: "牧草地",
@@ -58,9 +60,9 @@ export function classifyFields(osmFields, hints) {
 
 // 季節ごとの地面の色（冬は雪）。stripe: [影色, ハイライト色, 間隔(m)]、mottle: 自然な濃淡斑
 const GROUND = {
-  pasture: { spring: "#89bf56", summer: "#6aa844", autumn: "#98a44c", stripe: ["rgba(38,72,22,.10)", "rgba(235,250,200,.11)", 6.5], mottle: ["#9fd164", "#5c963b"] },
-  field: { spring: "#846446", summer: "#769c46", autumn: "#ab8f56", stripe: ["rgba(48,30,14,.28)", "rgba(225,205,165,.14)", 2.2], mottle: ["#967454", "#6b4f34"] },
-  corn: { spring: "#795b3f", summer: "#537e39", autumn: "#a48d53", stripe: ["rgba(36,24,12,.30)", "rgba(210,195,145,.12)", 1.6], mottle: ["#678e46", "#46682f"] },
+  pasture: { spring: "#7ca753", summer: "#6b9649", autumn: "#a59b58", stripe: ["#35543120", "#e4efb824"], mottle: ["#b7c473", "#527b48"] },
+  field: { spring: "#82604a", summer: "#806045", autumn: "#967044", stripe: ["#39221565", "#e9c59d44"], mottle: ["#967454", "#6b4f34"] },
+  corn: { spring: "#795b3f", summer: "#6a5039", autumn: "#967047", stripe: ["#35201570", "#deb68838"], mottle: ["#987045", "#493622"] },
   weeds: { spring: "#8cb058", summer: "#769644", autumn: "#a39158", stripe: null, mottle: ["#a0bf68", "#67853c"] },
   paddy: { spring: "#7ca5ba", summer: "#68ab48", autumn: "#cba952", stripe: ["rgba(28,55,40,.14)", "rgba(255,255,255,.16)", 1.6], mottle: ["#95bdd0", "#5d9942"] },
   bare: { spring: "#b4a080", summer: "#b6a382", autumn: "#b09e7e", stripe: null, mottle: ["#c4b292", "#9f8c6c"] },
@@ -68,21 +70,10 @@ const GROUND = {
 };
 const SNOW = "#edf1f5";
 
-// 区画のいちばん長い辺の向き（畝の向き）
-function mainAngle(pts) {
-  let best = 0, ang = 0;
-  pts.forEach(([x0, z0], i) => {
-    const [x1, z1] = pts[(i + 1) % pts.length];
-    const L = Math.hypot(x1 - x0, z1 - z0);
-    if (L > best) { best = L; ang = Math.atan2(z1 - z0, x1 - x0); }
-  });
-  return ang;
-}
-
 const hash = (a, b) => { const t = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return t - Math.floor(t); };
 
 // 地図テクスチャに区画を塗る（畝の明暗2本ライン＋自然な色ムラ斑で、のっぺり感をなくす）
-export function paintLandcover(g, polys, px, mpp, look) {
+export function paintLandcover(g, polys, px, mpp, look, toXZ, mppZ) {
   for (let idx = 0; idx < polys.length; idx++) {
     const f = polys[idx];
     const st = GROUND[f.kind];
@@ -95,15 +86,15 @@ export function paintLandcover(g, polys, px, mpp, look) {
     g.fillStyle = look === "winter" ? SNOW : st[look];
     g.fill();
 
-    if (look !== "winter") {
+    const winter = look === "winter";
+    if (!winter || st.stripe) {
       g.clip();
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
       const w = maxX - minX, h = maxY - minY;
 
       // 絵画的なやわらかな色ムラ斑（土や草の自然な濃淡）
-      if (st.mottle && w > 8 && h > 8) {
+      if (!winter && st.mottle && w > 8 && h > 8) {
         const count = Math.min(28, Math.max(5, Math.round((w * h) / 1400)));
         for (let k = 0; k < count; k++) {
           const rx = minX + hash(idx * 31 + k, 1.7) * w;
@@ -119,19 +110,26 @@ export function paintLandcover(g, polys, px, mpp, look) {
       }
 
       // 畝・刈り跡の立体的な明暗ライン（溝の影＋山のハイライト）
-      if (st.stripe) {
-        const ang = mainAngle(pts), [darkC, lightC, gap] = st.stripe, step = Math.max(2.4, gap / mpp);
-        const R = Math.hypot(w, h) * 0.55;
-        g.translate(cx, cy); g.rotate(ang);
-        g.strokeStyle = darkC; g.lineWidth = Math.max(1, step * 0.34);
-        g.beginPath();
-        for (let y = -R; y < R; y += step) { g.moveTo(-R, y); g.lineTo(R, y); }
-        g.stroke();
-        g.strokeStyle = lightC; g.lineWidth = Math.max(0.8, step * 0.22);
-        g.beginPath();
-        const off = step * 0.36;
-        for (let y = -R; y < R; y += step) { g.moveTo(-R, y + off); g.lineTo(R, y + off); }
-        g.stroke();
+      if (st.stripe && spacing[f.kind] > Math.max(mpp,mppZ) * 1.45) {
+        const { angle } = fieldFrame(f.pts.map(p => toXZ(...p)));
+        const pasture = f.kind === "pasture";
+        const gap = spacing[f.kind], R = Math.hypot(w*mpp, h*mppZ) + gap;
+        g.translate(...pts[0]); g.scale(1/mpp, 1/mppZ); g.rotate(angle);
+        const stripe = (offset, width, color, step = gap) => {
+          g.strokeStyle = color; g.lineWidth = width; g.beginPath();
+          for (let i = -Math.ceil(R/step); i*step <= R; i++) {
+            const y = i*step + offset;
+            g.moveTo(-R, y); g.lineTo(R, y);
+          }
+          g.stroke();
+        };
+        if (winter) {
+          stripe(0, gap*.72, pasture ? "#6586ae09" : "#7393b714", gap*3);
+          stripe(gap*.58, gap*.45, "#ffffff46", gap*3);
+        } else {
+          stripe(gap*.5, gap*(pasture ? .48 : .36), st.stripe[0]);
+          stripe(gap*.05, gap*(pasture ? .48 : .31), st.stripe[1]);
+        }
       }
     }
     g.restore();
@@ -347,16 +345,22 @@ function createFlowerGeo() {
   ];
   for (const b of blooms) {
     // 茎
-    const st = new THREE.CylinderGeometry(0.012, 0.016, b.y, 4, 1, true);
+    const st = new THREE.CylinderGeometry(0.005, 0.009, b.y, 4, 1, true);
     st.translate(b.x, b.y / 2, b.z);
     parts.push(prep(st, 0.38, 0.56, 0.28));
     st.dispose();
-    // 花冠（少し平たい多面体でふんわりした花を表現。instanceColor で季節色になるよう白系）
-    const fl = new THREE.DodecahedronGeometry(0.085 * b.s, 0);
-    fl.scale(1.15, 0.55, 1.15);
-    fl.translate(b.x, b.y + 0.02, b.z);
-    parts.push(prep(fl, 1.0, 1.0, 0.98));
+    const fl = new THREE.OctahedronGeometry(.023*b.s);
+    fl.translate(b.x,b.y+.012,b.z);
+    parts.push(prep(fl,1,.65,.19));
     fl.dispose();
+    for (let j=0;j<8;j++) {
+      const petal = new THREE.OctahedronGeometry(.026*b.s);
+      petal.scale(1.23,.4,.68);
+      petal.rotateZ(.3+.21*(j%2)); petal.translate(.033*b.s,0,0);
+      petal.rotateY(j*Math.PI/4); petal.translate(b.x,b.y+.013,b.z);
+      parts.push(prep(petal,1,1,.98));
+      petal.dispose();
+    }
   }
   const merged = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
@@ -365,17 +369,19 @@ function createFlowerGeo() {
 
 // 植え直した時だけ、畝の並びに沿って連続する株を束ねる。
 // 元の位置と色を保持し、見える束が変わった時だけ描画用の配列に詰め直す。
-function plantBatches(mesh) {
+function plantBatches(mesh, reach = 0) {
   const batches = [];
   const p = new THREE.Vector3();
-  for (let i = 0; i < mesh.count; i += 24) {
-    const end = Math.min(i + 24, mesh.count);
+  const size = reach ? 6 : 24;
+  const padding = reach ? new THREE.Vector3(1,3,1) : new THREE.Vector3(4,4,4);
+  for (let i = 0; i < mesh.count; i += size) {
+    const end = Math.min(i + size, mesh.count);
     const bounds = new THREE.Box3();
     for (let j = i; j < end; j++) {
       bounds.expandByPoint(p.fromArray(mesh.instanceMatrix.array, j * 16 + 12));
     }
     batches.push({
-      bounds: bounds.expandByScalar(4), // 最も背の高い作物と風による揺れを含む
+      bounds: bounds.expandByVector(padding),
       matrices: mesh.instanceMatrix.array.slice(i * 16, end * 16),
       colors: mesh.instanceColor?.array.slice(i * 3, end * 3),
       visible: true,
@@ -387,6 +393,11 @@ function plantBatches(mesh) {
       const { bounds } = batch;
       const above = camera.y - bounds.max.y;
       let visible = frustum.intersectsBox(bounds);
+      if (visible && reach) {
+        const x = Math.max(0, bounds.min.x - camera.x, camera.x - bounds.max.x);
+        const z = Math.max(0, bounds.min.z - camera.z, camera.z - bounds.max.z);
+        visible = x*x + z*z < reach*reach;
+      }
       if (visible && above > 14) {
         // look.js の addGrassSway で全株の大きさがゼロになる場合だけ省く。
         const dx = Math.max(Math.abs(camera.x - bounds.min.x), Math.abs(camera.x - bounds.max.x));
@@ -419,9 +430,9 @@ function plantBatches(mesh) {
 
 // 種類ごとの立体: 間隔 (m)、幅・高さ（季節ごと、0なら出さない）、色・揺れ幅
 const PLANTS = {
-  corn: { tex: "corn", rows: 1.5, along: 1.15, w: 1.55, bend: 0.18, sway: 0.16, h: { spring: 0, summer: 2.6, autumn: 2.55 }, color: { summer: "#5e9a3d", autumn: "#c7aa68" }, max: 40000 },
-  field: { tex: "crop", rows: 1.55, along: 1.35, w: 1.25, bend: 0.15, sway: 0.08, h: { spring: 0.28, summer: 0.65, autumn: 0 }, color: { spring: "#88c954", summer: "#6aa446" }, max: 30000 },
-  pasture: { tex: "grass", grid: 1.65, w: 1.2, bend: 0.16, sway: 0.15, h: { spring: 0.34, summer: 0.46, autumn: 0.36 }, color: { spring: "#8bcc52", summer: "#6fae46", autumn: "#a8ac58" }, max: 30000 },
+  corn: { tex: "corn", rows: spacing.corn, along: 1.15, w: 1.42, bend: 0.18, sway: 0.16, h: { spring: 0, summer: 2.38, autumn: 2.42 }, color: { summer: "#558642", autumn: "#b1944f" }, max: 36000 },
+  field: { tex: "crop", rows: spacing.field, along: 1.13, w: 1.16, bend: 0.15, sway: 0.08, h: { spring: 0.27, summer: 0.64, autumn: 0 }, color: { spring: "#729e47", summer: "#548548" }, max: 33000 },
+  pasture: { tex: "grass", grid: 1.32, w: 1.82, bend: 0.16, sway: 0.15, h: { spring: 0.36, summer: 0.53, autumn: 0.38 }, color: { spring: "#80ac50", summer: "#709846", autumn: "#bb9e55" }, max: 33000 },
   weeds: { tex: "weeds", grid: 1.3, w: 1.28, bend: 0.2, sway: 0.18, h: { spring: 0.52, summer: 1.15, autumn: 1.05 }, color: { spring: "#92ba5a", summer: "#7ca04a", autumn: "#b89f64" }, max: 30000 },
   paddy: { tex: "paddy", rows: 0.95, along: 0.95, w: 0.78, bend: 0.14, sway: 0.13, h: { spring: 0.26, summer: 0.82, autumn: 0.96 }, color: { spring: "#88cc56", summer: "#66ab44", autumn: "#deb950" }, max: 30000 },
 };
@@ -449,9 +460,11 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   };
   const areas = polys.filter((f) => PLANTS[f.kind]).map((f) => {
     const xs = f.pts.map((p) => p[0]), zs = f.pts.map((p) => p[1]);
-    return { ...f, ang: mainAngle(f.pts), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+    return { ...f, ...fieldFrame(f.pts), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   });
 
+  const reach = lawn && lawn.radius < 20 ? 12 : 16;
+  const nearPlants = {};
   const meshes = {};
   for (const [kind, p] of Object.entries(PLANTS)) {
     const mat = new THREE.MeshLambertMaterial({
@@ -461,6 +474,12 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       vertexColors: true,
     });
     addGrassSway(mat, p.sway);
+    if (["pasture","corn","field"].includes(kind)) {
+      nearPlants[kind] = detailPlant(scene, kind, reach, 6000);
+      if (kind === "pasture") mat.color.setRGB(1.62,1.53,1.52);
+      if (kind === "corn") mat.color.setRGB(1.12,1.14,1.38);
+      plantDistance(mat, false, reach);
+    }
     const mesh = new THREE.InstancedMesh(curvedTuft(p.w, 1, p.bend, 3), mat, p.max);
     mesh.count = 0; mesh.frustumCulled = false;
     // 草は影を受けるだけにする（何千本もの草が影を落とすと重く、草どうしの影で人や木の影が見えにくくなる）
@@ -469,6 +488,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     meshes[kind] = mesh;
   }
 
+  nearPlants.stubble = detailPlant(scene, "stubble", reach, 3000);
   // 季節の野花（牧草地・雑草群落に点在）
   const FLOWER_MAX = 4500;
   const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -557,7 +577,49 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const cTmp = new THREE.Color(), baseCol = new THREE.Color();
 
-  let batches = [];
+  let batches = [], detailBatches = [];
+  let detailX = Infinity, detailZ = Infinity;
+  const nearby = (a,x,z,r) => !(a.maxX < x-r || a.minX > x+r || a.maxZ < z-r || a.minZ > z+r);
+  function rebuildDetail(px,pz) {
+    detailX=px; detailZ=pz;
+    const radius = reach + 7;
+    for (const mesh of Object.values(nearPlants)) mesh.count=0;
+    for (const a of areas) {
+      if (!nearPlants[a.kind] || !nearby(a,px,pz,radius)) continue;
+      const pasture = a.kind === "pasture", p = PLANTS[a.kind];
+      const snow = look === "winter", cut = snow || (a.kind === "field" && look === "autumn");
+      if (!cut && !p.h[look]) continue;
+      const mesh = cut ? nearPlants.stubble : nearPlants[a.kind];
+      const rowGap = pasture ? (snow ? 1.18 : .62) : p.rows;
+      const step = cut ? .92 : pasture ? .62 : a.kind === "corn" ? .49 : .64;
+      baseCol.set(cut ? (snow ? "#ac9467" : "#bb9655") : p.color[look]);
+      visitPlot(a,px,pz,radius,rowGap,step,(x,z,row,i) => {
+        if (mesh.count >= mesh.instanceMatrix.count) return;
+        const r = cellHash(i,row,36), t = cellHash(i,row,71), k = cellHash(i,row,23);
+        if (snow && r < (pasture ? .96 : .87)) return;
+        const across = (r-.5) * (pasture ? rowGap : .09), along = (t-.5)*step*(pasture ? 1 : .35);
+        x += along*a.cos - across*a.sin;
+        z += along*a.sin + across*a.cos;
+        if (!inPoly(x,z,a.pts) || blocked(x,z)) return;
+        const patch = patchAt(x,z);
+        const height = cut ? (snow ? .11 : .2) : p.h[look];
+        const h = height*(.81+.35*k)*(pasture ? 1.36-.8*patch : 1);
+        const size = (.84+.28*t)*(look === "spring" && !pasture ? .61 : 1);
+        const rot = pasture ? r*6.28 : -a.angle+(t-.5)*1.8;
+        m.compose(pos.set(x,heightAt(x,z)-.018,z),q.setFromAxisAngle(up,rot),s.set(size,h,size));
+        const n = mesh.count++;
+        mesh.setMatrixAt(n,m);
+        cTmp.copy(baseCol).multiplyScalar((pasture && !snow ? .66 : .78)+.36*r);
+        cTmp.r *= .78+.48*patch;
+        mesh.setColorAt(n,cTmp);
+      });
+    }
+    for (const mesh of Object.values(nearPlants)) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
+    detailBatches = Object.values(nearPlants).filter(mesh => mesh.count).map(mesh => plantBatches(mesh, reach));
+  }
   function rebuild(px, pz) {
     cx = px; cz = pz;
     const counts = {};
@@ -572,25 +634,19 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       const colHex = p.color[look];
       if (colHex) baseCol.set(colHex);
       const du = p.rows || p.grid, dv = p.along || p.grid;
-      const cos = Math.cos(a.ang), sin = Math.sin(a.ang);
-
-      for (let u = -R; u <= R; u += du) {
-        for (let v = -R; v <= R; v += dv) {
-          if (counts[a.kind] >= p.max) break;
-          const gu = Math.round((px * cos + pz * sin) / dv) * dv + v;
-          const gv = Math.round((-px * sin + pz * cos) / du) * du + u;
-          let x = gu * cos - gv * sin, z = gu * sin + gv * cos;
-          const r1 = hash(gu, gv), r2 = hash(gv, gu), r3 = hash(gu + 7.1, gv - 3.3);
+      visitPlot(a,px,pz,R,du,dv,(x,z,row,i) => {
+          if (counts[a.kind] >= p.max) return;
+          const r1 = cellHash(i,row,4), r2 = cellHash(i,row,7), r3 = cellHash(i,row,9);
           if (p.grid) { x += (r1 - 0.5) * p.grid; z += (r2 - 0.5) * p.grid; }
-          if (x < a.minX || x > a.maxX || z < a.minZ || z > a.maxZ) continue;
-          if ((x - px) ** 2 + (z - pz) ** 2 > R * R || !inPoly(x, z, a.pts) || blocked(x, z)) continue;
+          if (x < a.minX || x > a.maxX || z < a.minZ || z > a.maxZ) return;
+          if (!inPoly(x, z, a.pts) || blocked(x, z)) return;
 
           const y = heightAt(x, z) - 0.05;
           const k = 0.82 + r3 * 0.38;
           const idx = counts[a.kind]++;
           m.compose(
             pos.set(x, y, z),
-            q.setFromAxisAngle(up, p.rows ? -a.ang + (r1 - 0.5) * 0.55 : r1 * Math.PI * 2),
+            q.setFromAxisAngle(up, p.rows ? -a.angle + (r1 - 0.5) * 0.55 : r1 * Math.PI * 2),
             s.set(k, h * (0.82 + r2 * 0.36), k),
           );
           mesh.setMatrixAt(idx, m);
@@ -602,8 +658,8 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
           }
 
           // 牧草地・雑草群落のところどころに季節の野花を咲かせる
-          if (palette && (a.kind === "pasture" || a.kind === "weeds") && flowerCount < FLOWER_MAX && r3 > 0.86) {
-            const fs = (0.85 + r1 * 0.55) * (a.kind === "weeds" ? 1.2 : 1.0);
+          if (palette && (a.kind === "pasture" || a.kind === "weeds") && flowerCount < FLOWER_MAX && r3 > 0.95 && (x-px)**2+(z-pz)**2 < 75**2) {
+            const fs = (0.72 + r1 * 0.45) * (a.kind === "weeds" ? 1.2 : 1.0);
             m.compose(
               pos.set(x + (r1 - 0.5) * 0.5, y + 0.02, z + (r2 - 0.5) * 0.5),
               q.setFromAxisAngle(up, r2 * Math.PI * 2),
@@ -613,8 +669,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
             flowerMesh.setColorAt(flowerCount, cTmp.set(palette[Math.floor(r1 * palette.length)]));
             flowerCount++;
           }
-        }
-      }
+      });
     }
 
     for (const [kind, mesh] of Object.entries(meshes)) {
@@ -632,17 +687,18 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceColor?.clearUpdateRanges();
     }
-    batches = plants.filter(mesh => mesh.count).map(plantBatches);
+    batches = plants.filter(mesh => mesh.count).map(mesh => plantBatches(mesh));
   }
 
   return {
     cull(frustum, camera) {
       if (lawnOn) for (const update of batches) update(frustum, camera);
+      if (lawnOn) for (const update of detailBatches) update(frustum, camera);
     },
-    // 季節（spring / summer / autumn / winter）。冬は雪で何も出さない
-    setSeason(l) { look = l; cx = cz = Infinity; lawnCx = lawnCz = Infinity; },
-    update(px, pz) {
+    setSeason(l) { look = l; cx = cz = detailX = detailZ = lawnCx = lawnCz = Infinity; },
+    update(px, pz, camera) {
       if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz);
+      if (lawnOn && Math.hypot(camera.x-detailX,camera.z-detailZ) > 5) rebuildDetail(camera.x,camera.z);
       if (lawnMesh) {
         // 隠しているあいだ（鳥になって飛ぶときなど）は置き直さず、また見せるときに置き直す
         if (!lawnOn) lawnCx = lawnCz = Infinity;
@@ -653,6 +709,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       lawnOn = v;
       if (lawnMesh) lawnMesh.visible = v && lawnMesh.count > 0;
       for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0;
+      for (const mesh of Object.values(nearPlants)) mesh.visible = v && mesh.count > 0;
       flowerMesh.visible = v && flowerMesh.count > 0;
     },
   };

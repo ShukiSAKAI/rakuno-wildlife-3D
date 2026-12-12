@@ -920,8 +920,7 @@ body:not(.touch) #picker button { pointer-events: auto; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; font-size: 13px; font-weight: 700;
   color: var(--cover, #23392a); background-color: rgba(246, 247, 243, .82); -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 4px 14px rgba(20, 35, 25, .2); transition: transform .1s, background-color .1s; }
-#side-buttons button:hover { background-color: rgba(255, 255, 255, .95); transform: translateY(-1px); }
-#side-buttons button:active { transform: translateY(1px); }
+#side-buttons button:hover { background-color: rgba(255, 255, 255, .95); }
 #side-buttons button:focus-visible { outline: 3px solid var(--pasture, #2d5a3a); outline-offset: 2px; }
 #side-buttons .ic { width: 28px; height: 28px; }
 #side-buttons kbd { font-size: 10px; padding: 0 4px; font-weight: 400; }
@@ -1229,17 +1228,6 @@ body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; rig
 .fb-goals-list { list-style: none; margin: 8px 0; padding: 0; }
 @media (max-width: 520px) { .fb-sections .fb-sec { font-size: 12px; padding: 8px 3px 6px; } .fb-sections .fb-sec .ic { display: none; } }
 
-/* ---------- 左下の iNaturalist の入口（PC） ---------- */
-#side-buttons .inat-cta { width: 252px; height: auto; min-height: 76px; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px;
-  align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 0; color: #fff;
-  background: linear-gradient(135deg, #2c7fae, #3c9a5a); box-shadow: 0 6px 18px rgba(20, 60, 90, .3); }
-#side-buttons .inat-cta i { grid-row: 1 / 3; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .22); }
-#side-buttons .inat-cta i .ic { width: 24px; height: 24px; }
-#side-buttons .inat-cta span { font-size: 15px; line-height: 1.3; }
-#side-buttons .inat-cta span b { font-size: 17px; margin-right: 2px; }
-#side-buttons .inat-cta small { font-size: 11px; opacity: .9; line-height: 1.35; }
-#side-buttons .inat-cta:hover { background: linear-gradient(135deg, #3290c4, #45ad66); }
-
 /* ---------- NPC との親しさ ---------- */
 .q-friend { display: block; margin-top: 2px; font-size: 12px; color: #b0435a; }
 .q-friend .ic { width: 12px; height: 12px; }
@@ -1332,8 +1320,6 @@ body.touch #nearby { width: max-content; }
 /* ---------- スマホの縦画面: 左上の「情報」を細い縦の列に ---------- */
 @media (orientation: portrait) {
   body.touch #hud { max-width: min(46vw, 210px); }
-  body.touch #filters { flex-direction: column; flex-wrap: nowrap; align-items: stretch; overflow-x: hidden; overflow-y: auto;
-    max-height: 24vh; touch-action: pan-y; -webkit-mask-image: linear-gradient(180deg, #000 85%, transparent); mask-image: linear-gradient(180deg, #000 85%, transparent); }
   body.touch #filters button { justify-content: flex-start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.touch #nearby, body.touch #questlog { width: auto; max-width: 100%; box-sizing: border-box; }
   body.touch #nearby li, body.touch #questlog li { overflow-wrap: anywhere; }
@@ -2598,14 +2584,10 @@ body:not(.touch) #questlog #book-btn { display: none; }
 /* ---------- v0.19.0: 見た目の動き（142・144・145・146・149・151・152） ---------- */
 /* 144 ボタンを押すと少し沈んで戻る */
 body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { transition: transform .08s ease-out; }
-body.touch #t-buttons button:active, body.touch > #pick-toggle:active { transform: scale(.9); }
-#side-buttons button:active { transform: translateY(2px) scale(.95); }
 /* 145 野帳は左から本を開くように、設定（一時停止の画面）は下からせり上がる */
 /* 野帳が開く動きは quests.js の openBook（本の左端を背にして表紙がめくれて開く） */
 .fb-open-shade { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 5;
   background: linear-gradient(to right, rgba(20, 35, 25, .55), rgba(20, 35, 25, .15) 45%, transparent 75%); }
-#start:not(.hidden) .card { animation: start-rise .3s cubic-bezier(.25, .8, .3, 1); }
-@keyframes start-rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 /* 149 バッジが回ってはまり、光が一度走る */
 .badge.pop .bd-emblem { position: relative; overflow: hidden; animation: bd-spin .9s cubic-bezier(.2, 1.4, .4, 1) both, bd-glow 1.6s ease-out .3s 2; }
 @keyframes bd-spin { 0% { transform: scale(.3) rotateY(0); opacity: 0; } 60% { transform: scale(1.15) rotateY(360deg); opacity: 1; } 100% { transform: scale(1) rotateY(360deg); } }
@@ -2867,3 +2849,512 @@ body.touch #hud > .q-warm { position: sticky; top: 0; z-index: 1; transform: non
 body:not(.touch) #hud { max-height: var(--hud-max, calc(100dvh - 304px)); }
 body.touch #hud { max-height: var(--hud-max, calc(100dvh - 188px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
 #hud > * { flex-shrink: 0; } /* 左上の列の中の一覧はつぶさず、列の中を送って見る（PC・スマホとも） */
+
+/* 散歩の野帳。表紙は布の背と細い縫い目、中面は筆記の邪魔にならない薄い方眼。 */
+:root {
+  --faint-line: rgb(35 57 42 / .13);
+  --note-grid: linear-gradient(rgb(91 143 185 / .065) 1px, transparent 1px),
+               linear-gradient(90deg, rgb(91 143 185 / .065) 1px, transparent 1px);
+  --shade: 0 0 0 150vmax rgb(10 25 15 / .68);
+  --settle: cubic-bezier(.3, 1.28, .52, 1);
+}
+:is(button, input, select, summary) { accent-color: var(--pasture); }
+:is(button, summary, [role="button"]) { -webkit-tap-highlight-color: transparent; }
+:is(button, summary, select, input, a):focus-visible { outline: 3px solid var(--pasture); outline-offset: 2px; box-shadow: 0 0 0 3px var(--paper); }
+:is(#startup, #start, #wardrobe, #fieldbook, #journal, #detail, #quest, #bigmap, #chat, #exhibit, .sheet),
+:is(#startup, #start, #wardrobe, #fieldbook, #journal, #exhibit) * {
+  scrollbar-width: thin; scrollbar-color: rgb(35 57 42 / .32) transparent;
+}
+:is(.sheet, #journal, #fieldbook, #detail, #start .card, #keyhelp, #licenses) { overscroll-behavior: contain; }
+
+/* 起動時はゲームで描いた景色を表紙の向こうにそのまま見せる。 */
+body:has(#startup:not([hidden])) > :is(#start, #hud, #minimap, #stick, #pick-toggle, #t-buttons, #t-pause,
+ #side-buttons, #bottom-hud, #crosshair, #edge-arrows, #name-tags, #toast, #tutorial) { visibility: hidden; }
+#startup {
+  inset: 0; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--cover);
+}
+#startup:has(#startup-next:not([hidden])) {
+  background: radial-gradient(ellipse, rgb(10 25 15 / .12) 15%, rgb(10 25 15 / .4));
+}
+body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
+  filter: blur(2px) saturate(.84);
+  transform: scale(1.012);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #startup:has(#startup-next:not([hidden]))::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: var(--cover); animation: title-reveal .85s ease-out forwards;
+  }
+  @keyframes title-reveal { to { opacity: 0; } }
+}
+#title-motion:not([hidden]) {
+  position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+  display: grid; place-items: center; width: 44px; height: 44px; color: var(--paper);
+  border: 1px solid rgb(246 247 243 / .48); border-radius: 50%; background: rgb(10 25 15 / .6);
+}
+#title-motion .ic { width: 22px; height: 22px; }
+#startup:has(#startup-next[hidden]) #title-motion { display: none; }
+.title-dissolve { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 99; }
+#startup:has(#startup-avoid:not([hidden])), #start { background: rgb(10 25 15 / .77); }
+#startup .startup-content > [hidden] { display: none; }
+.startup-content { margin: auto; gap: 0; }
+.startup-content:has(#startup-avoid[hidden]) {
+  position: relative; isolation: isolate; width: min(100%, 400px); padding: clamp(22px, 5vh, 42px) 24px 18px 42px;
+  color: var(--paper); border-radius: 5px 12px 12px 5px; border: 1px solid rgb(246 247 243 / .24);
+  background: linear-gradient(to right, rgb(10 25 15 / .4), transparent 15px, rgb(10 25 15 / .3) 18px, transparent 21px),
+    repeating-linear-gradient(96deg, transparent 0 2px, rgb(246 247 243 / .025) 3px 4px), rgb(19 45 31 / .72);
+  backdrop-filter: blur(8px);
+  text-shadow: 0 1px 3px rgb(10 25 15 / .45);
+  box-shadow: 0 3px 0 var(--paper), 0 5px 0 var(--rule), 0 8px 0 var(--cover), var(--win-shadow);
+}
+.startup-content:has(#startup-avoid[hidden])::before {
+  content: ""; position: absolute; inset: 8px 8px 8px 25px; z-index: -1;
+  border: 1px dashed rgb(246 247 243 / .32); border-radius: 2px 6px 6px 2px;
+}
+.cover-print { display: flex; min-height: 40px; align-items: end; gap: 8px; color: var(--pasture-pale); }
+#startup:not(.icons-ready) .cover-print, .mono-icons-unavailable .cover-print { visibility: hidden; }
+.cover-print .ic { width: 24px; height: 32px; }
+.cover-print i:nth-child(2) .ic { width: 46px; height: 40px; }
+.cover-print i:last-child .ic { width: 18px; height: 24px; }
+#startup-title { width: 100%; padding: 12px 0 16px; margin: 8px 0 12px; line-height: 1.35;
+  font-size: clamp(24px, 7.6vw, 39px); letter-spacing: .06em; border-block: 1px solid rgb(246 247 243 / .42); }
+#startup-title span { display: inline-block; font-size: 16px; letter-spacing: .16em; margin-bottom: 4px; vertical-align: middle; }
+#startup .startup-lead { margin: 0; font-size: 13px; line-height: 1.7; font-weight: 400; text-wrap: balance; }
+#startup-language { font-size: 13px; margin: 22px auto 12px; }
+#startup #language-choice { min-height: 38px; background: var(--paper); color: var(--cover); border: 0; border-radius: 6px; }
+#startup-progress { height: 4px; width: min(230px, 90%); margin-block: 26px; }
+#startup-progress::-webkit-progress-value { transition: none; }
+#startup-next:not([hidden]) ~ .ver-pill { margin-top: 8px; }
+#startup:has(#startup-next:not([hidden])) #startup-progress { display: none; }
+#startup :is(#startup-next, #startup-retry) {
+  width: min(100%, 230px); min-height: 48px; margin: 0; font: inherit; font-size: 18px; font-weight: 700;
+  letter-spacing: .1em; background: var(--paper); color: var(--cover); border-radius: 6px;
+  box-shadow: 0 3px 0 var(--rule), var(--shadow);
+}
+#startup :is(#startup-next, #startup-retry):hover { background: var(--pasture-pale); }
+#startup .ver-pill { min-height: 36px; border: 0; font-size: 11px; font-weight: 400; background: transparent; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 699px) and (min-height: 540px) {
+  .startup-content:has(#startup-avoid[hidden]) { width: min(94%, 358px); padding: 26px 22px 14px 36px; }
+  #startup-title { padding-block: 8px 12px; margin-block: 4px 8px; }
+  #startup-language { margin-block: 14px; }
+}
+@media (max-height: 485px) {
+  #startup .cover-print { display: none; }
+  #startup-title { font-size: 24px; padding-block: 3px; margin: 0 0 6px; }
+  #startup-title span { font-size: 14px; }
+  #startup-language { margin: 6px auto; }
+  #startup .ver-pill { min-height: 28px; }
+}
+
+/* 準備と一時停止 */
+#startup #startup-avoid:not([hidden]) {
+  width: 100%; min-width: 0; height: min(670px, 88dvh); padding: 0;
+  box-shadow: var(--win-shadow); background-image: var(--note-grid); background-size: 20px 20px;
+  overflow: hidden; gap: 0; font-size: 14px; line-height: 1.55;
+}
+.prep-head, #start .card h1 {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 17px 20px; margin: 0; background: var(--cover); color: var(--paper);
+  border-bottom: 1px dashed rgb(246 247 243 / .5); box-shadow: 0 3px 0 var(--cover); z-index: 1;
+}
+.prep-head h2, #start .card h1 { font-size: 18px; letter-spacing: .05em; }
+#prep-page { font-size: 12px; white-space: nowrap; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+#startup [data-startup-step]:not([hidden]) { padding: 18px; overscroll-behavior: contain; scrollbar-gutter: auto; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#startup [data-startup-step="1"]:not([hidden]) { align-content: safe center; }
+#startup #startup-outfits { overflow-x: auto; overscroll-behavior: contain; }
+#startup .startup-outfit-cards { padding-block: 12px; }
+#startup .startup-outfit-cards img { height: clamp(110px, 22dvh, 180px); }
+#startup .startup-outfit-cards figure { width: clamp(112px, 32vw, 148px); }
+#startup-avoid #startup-outfits-motion { min-height: 36px; padding-inline: 10px; }
+#startup .env-items { gap: 4px; }
+:is(#start, #startup-avoid) .set-pane .env-items button { flex: 1 0 auto; }
+:is(#start, #startup) #env-season .env-items:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:is(#start, #startup) #env-season .env-items [data-val^="cycle:"],
+:is(#start, #startup) #env-season .env-items [data-val="random"],
+:is(#start, #startup) #env-season .env-items [data-val="real"] { grid-column: span 2; }
+#startup-avoid fieldset { padding-block: 4px 14px; gap: 8px; }
+#startup-avoid fieldset:first-child { display: flex; flex-wrap: wrap; }
+#startup-avoid fieldset:first-child label { flex: 1 0 125px; padding: 10px 6px; border: 1px solid var(--rule); background: var(--paper); border-radius: 6px; cursor: pointer; }
+#startup-avoid fieldset:first-child label:has(:checked) { border-color: var(--pasture); background: var(--pasture-pale); color: var(--cover); font-weight: 700; }
+#startup-avoid legend { color: var(--cover); font-size: 15px; }
+#startup-name, #settings-language-choice { margin-top: 3px; min-height: 40px; }
+#startup-avoid #startup-avoid-groups button { padding: 7px 9px; font-size: 13px; min-height: 40px; }
+.startup-step-actions { border-top: 1px solid var(--rule); padding: 12px 18px 16px; background: var(--paper); }
+#startup-avoid :is(#startup-continue, #startup-wardrobe), #start .card #play { border-radius: 6px; box-shadow: 0 3px 0 var(--cover); background: var(--pasture); color: var(--paper); border: 0; }
+#startup-avoid #startup-wardrobe { background: var(--paper); color: var(--cover); border: 1px solid var(--pasture); box-shadow: none; font-weight: 700; }
+#startup-avoid #startup-continue:hover, #start .card #play:hover { background: var(--cover); }
+#start .card {
+  --pad: clamp(14px, 3vw, 24px); width: min(560px, calc(100vw - 28px)); max-height: 88dvh;
+  padding: 0 var(--pad) 18px; background-image: var(--note-grid); background-size: 20px 20px;
+  font-size: 14px; line-height: 1.55; scroll-padding-top: 8px;
+}
+#start .card h1 { margin: 0 calc(-1 * var(--pad)) 12px; padding-inline: var(--pad); }
+#start .card #play { min-height: 46px; margin: 6px 0 16px; font-size: 16px; }
+#start .card #loading:empty { display: none; }
+#start .card .fold { margin: 0; padding: 0; border: 0; border-top: 1px solid var(--rule); }
+#start .card .fold > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 9px 4px;
+  font-size: 14px; line-height: 1.4; color: var(--cover);
+}
+#start .card .fold > summary small { flex: 1; text-align: right; font-size: 11px; line-height: 1.5; font-weight: 400; color: var(--ink-soft); }
+#start .card .fold > summary::before { content: none; }
+#start .card .fold > summary::after { content: "＋"; margin-left: auto; padding-inline: 3px; }
+#start .card .fold[open] > summary::after { content: "−"; }
+#start .card .fold > summary .ic { width: 20px; height: 20px; }
+#start .card .fold[open] { padding-bottom: 14px; }
+#start .card .fold[open] > summary, #start .card .fold > summary:hover { background: var(--pasture-pale); }
+#start .card .fold[open] > summary { margin-bottom: 10px; padding-inline: 10px; }
+#start .card #settings-language, .pause-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin: 0; padding: 8px 4px; border-top: 1px solid var(--rule); }
+#start .pause-foot button { min-height: 38px; margin: 0; width: auto; }
+#start .card .sub, #start .card .draft-notice { font-size: 11px; margin-block: 6px; line-height: 1.55; }
+:is(#start, #startup) .set-tabs { display: grid; gap: 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(#start, #startup-avoid) .set-tabs button { border-radius: 6px; min-height: 40px; font-size: 14px; padding: 5px; }
+:is(#start, #startup-avoid) .set-pane .pick-title { margin: 15px 0 8px; font-size: 14px; border-color: var(--rule); }
+:is(#start, #startup-avoid) .set-pane .env-row button { min-height: 36px; padding: 6px 9px; font-size: 13px; }
+@media (min-width: 500px) {
+  :is(#start, #startup) .set-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+body.touch #start { align-items: end; }
+body.touch #start .card { width: min(100%, 560px); border-radius: 12px 12px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+
+/* 歩いている間は場所・時刻・目的を優先し、分類や詳しい操作は必要なときに見る。 */
+body:not(.touch) #hud { gap: 5px; padding: 2px 5px 5px 2px; }
+body:not(.touch) #hud :is(#here, #clock) {
+  font-size: 12px; padding: 6px 9px; color: var(--paper); background: var(--float);
+  border-radius: 6px; line-height: 1.3;
+}
+body:not(.touch) #hud #filters-toggle, body.touch:not(.hud-min) #hud #filters-toggle {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; pointer-events: auto; cursor: pointer;
+  border: 1px solid var(--faint-line); background: var(--paper); color: var(--cover); border-radius: 6px;
+  font: inherit; font-size: 12px; padding: 6px 9px; box-shadow: var(--shadow); font-weight: 700;
+}
+body:not(.touch) #hud #filters-toggle { order: 1; }
+body:not(.touch) #hud #filters { order: 2; }
+body:not(.filters-open) #hud #filters { display: none; }
+#hud #filters-toggle .ic { width: 15px; height: 15px; }
+body.filters-open #hud #filters-toggle[aria-expanded="true"] { background: var(--cover); color: var(--paper); }
+body.filters-open #hud #filters {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 8px; background: var(--paper); mask-image: none;
+  box-shadow: var(--shadow); overflow: visible; touch-action: pan-y;
+}
+body.filters-open #hud #filters button {
+  flex: 1 0 auto; padding: 7px; color: var(--cover); border-radius: 4px; background: var(--pasture-pale);
+  border: 1px solid var(--faint-line); box-shadow: none; font-size: 12px;
+}
+body.filters-open #hud #filters button.off { opacity: 1; background: var(--paper); color: var(--ink-soft); text-decoration: line-through; }
+body.filters-open #hud #filters .mode.on { background: var(--pasture); color: var(--paper); }
+body.touch.filters-open #hud #filters { flex-direction: column; flex-wrap: nowrap; }
+body.touch.filters-open #hud #filters button { min-height: 36px; justify-content: flex-start; white-space: normal; }
+body.touch.filters-open #hud #filters .n { margin-left: auto; }
+body:not(.touch) #minimap { width: clamp(132px, 19vh, 184px); height: auto; aspect-ratio: 1; }
+#minimap { border-radius: 9px; box-shadow: 0 0 0 3px var(--paper), var(--shadow); }
+
+/* ひと続きの道具欄。相棒と移動のキーは画面の下端に寄せる。 */
+#side-buttons { gap: 3px; padding: 4px; background: rgb(246 247 243 / .94); border-radius: 9px; box-shadow: var(--shadow); }
+#side-buttons button, #side-buttons #pc-book {
+  display: grid; grid-template-columns: 23px 1fr auto; justify-items: start; padding: 6px 8px; gap: 6px;
+  width: 144px; height: auto; min-height: 39px; font-size: 12px; text-align: left; border: 0; border-radius: 6px;
+  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+#side-buttons button:not(#pc-book) { background: transparent; color: var(--cover); }
+#side-buttons button:not(#pc-book):hover { background: var(--pasture-pale); }
+#side-buttons #pc-book:hover { background: var(--pasture); }
+#side-buttons button .ic, #side-buttons #pc-book .ic { width: 20px; height: 20px; }
+#side-buttons #pc-inat { color: var(--pasture); }
+#side-buttons #pc-inat span { grid-column: span 2; }
+#side-buttons button kbd { justify-self: end; border-color: var(--faint-line); box-shadow: none; }
+body:not(.touch) #bottom-hud { gap: 5px; inset-inline: min(174px, 20vw); }
+body:not(.touch) #picker { gap: 2px; padding: 3px; border-radius: 8px; background: rgb(246 247 243 / .92); box-shadow: var(--shadow); }
+body:not(.touch) #picker button {
+  height: 44px; min-width: 43px; border: 0; border-radius: 6px; padding: 3px 7px;
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+body:not(.touch) #picker button:not(.on) { background: transparent; }
+body:not(.touch) #picker button:not(.on):hover { background: var(--pasture-pale); }
+body:not(.touch) #picker button .ic { width: 22px; height: 22px; }
+body:not(.touch) #picker button small { font-size: 11px; }
+body:not(.touch) #keyhint { gap: 3px 10px; padding: 4px 9px; background: var(--float); color: var(--paper); border: none; font-size: 11px; }
+#keyhint small, #keyhint span:nth-child(4), #keyhint span:nth-child(8), #keyhint span:nth-child(9) { display: none; }
+#keyhint kbd { color: var(--cover); background: var(--paper); border: none; box-shadow: none; }
+@media (max-width: 1000px) {
+  #keyhint span:nth-child(2), #keyhint span:nth-child(3), #keyhint span:nth-child(7) { display: none; }
+  #side-buttons button, #side-buttons #pc-book { width: 94px; }
+  #side-buttons button kbd { display: none; }
+  body:not(.touch) #bottom-hud { inset-inline: 126px; }
+}
+@media (max-width: 740px), (max-height: 530px) {
+  #side-buttons button, #side-buttons #pc-book { width: 42px; height: 38px; min-height: 0; justify-items: center; grid-template-columns: 1fr; }
+  #side-buttons button span, #side-buttons button kbd { display: none; }
+  body:not(.touch) #bottom-hud { inset-inline: 72px; }
+  body:not(.touch) #keyhint span:not(:nth-last-child(-n + 2)) { display: none; }
+}
+
+/* タッチ操作。左手で歩き、右手の主な操作は野帳・クエストの位置を固定。 */
+body.touch #hud #hud-toggle { min-width: 44px; min-height: 42px; padding: 0 10px; background: var(--paper); color: var(--cover); }
+body.touch #hud-bar { background: var(--cover); max-width: 100%; position: sticky; top: 0; z-index: 2; flex-shrink: 0; }
+body.touch #hud-season { min-height: 42px; }
+body.touch #hud-now { gap: 6px; padding: 0 8px; }
+body.touch #hud #filters-toggle { min-height: 40px; }
+body.touch #t-buttons button, body.touch #pick-toggle, body.touch #t-pause {
+  box-shadow: 0 2px 0 rgb(35 57 42 / .42), var(--shadow); border: 1px solid var(--faint-line);
+}
+body.touch #t-buttons button:not(.on):not(#t-book, #t-quest, #t-inat, #t-stop, #t-ride),
+body.touch #t-pause, body.touch #pick-toggle { background: rgb(246 247 243 / .93); color: var(--cover); }
+body.touch #t-buttons #t-book { border: 2px solid var(--paper); background: var(--cover); }
+body.touch #t-buttons #t-quest { border: 2px solid var(--hay-pale); }
+body.touch #stick { border: 2px solid rgb(246 247 243 / .66); background: rgb(35 57 42 / .19); }
+body.touch #knob { background: var(--paper); box-shadow: var(--shadow); }
+body.touch #t-more-menu {
+  grid-template-columns: repeat(2, minmax(0,1fr)); width: min(292px, calc(100vw - 28px)); padding: 6px 10px;
+  background: var(--paper); border: 0; border-top: 4px solid var(--cover); border-radius: 9px;
+  gap: 0 8px; box-shadow: var(--win-shadow); max-height: min(55dvh, calc(100dvh - 324px));
+}
+#t-more-menu label {
+  display: flex; flex-direction: row; gap: 2px; min-height: 48px; border-bottom: 1px solid var(--faint-line); cursor: pointer;
+}
+#t-more-menu label:nth-last-child(-n+2) { border-bottom: 0; }
+#t-more-menu label button { width: 38px; height: 40px; border-radius: 6px; color: var(--cover); box-shadow: none; background: none; }
+#t-more-menu label:has(.on) { background: var(--pasture-pale); }
+#t-more-menu label button .ic { width: 21px; height: 21px; }
+#t-more-menu label small { white-space: normal; font-size: 13px; font-weight: 700; color: var(--cover); }
+@media (max-width: 365px) {
+  body.touch #hud-now { padding: 0 6px; gap: 4px; font-size: 11px; }
+  body.touch #hud #hud-season { padding-inline: 6px; }
+  body.touch #minimap { width: 92px; height: 92px; }
+  body.touch #hud { max-width: calc(100vw - 116px); }
+  body.touch #t-pause { top: calc(112px + env(safe-area-inset-top)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch #t-more-menu { right: calc(164px + env(safe-area-inset-right)); bottom: calc(42px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 70px); }
+  body.touch #minimap { width: 88px; height: 88px; }
+  body.touch #t-pause { top: calc(8px + env(safe-area-inset-top)); right: calc(110px + env(safe-area-inset-right)); }
+  body.touch #t-buttons { gap: 4px; grid-template-rows: repeat(4, 48px); bottom: calc(31px + env(safe-area-inset-bottom)); }
+  body.touch #t-buttons button, body.touch #t-buttons #t-book, body.touch #t-buttons #t-quest { width: 47px; height: 47px; }
+  body.touch #t-buttons #t-book .ic { width: 20px; height: 20px; }
+}
+
+/* 読む画面は散歩の表示から独立させ、見出しと閉じるボタンを揃える。 */
+body:has(#start:not(.hidden), #journal:not([hidden]), #fieldbook:not([hidden]), #bigmap:not([hidden]), .sheet:not([hidden]), #exhibit:not([hidden]), #tour-quiz:not([hidden]), #keyhelp:not([hidden]))
+ > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #credits, #bottom-hud, #name-tags, #edge-arrows, #tutorial, #crosshair) {
+  visibility: hidden;
+}
+body:has(#start:not(.hidden), #fieldbook:not([hidden]) .fb-page-cover) #toast { visibility: hidden; }
+#journal, #fieldbook, #bigmap, #exhibit, #spot-panel, #tour-quiz, #keyhelp, #licenses,
+#photo-panel, #summary-card, #race-panel, #invite, #showme, #quest.sheet {
+  box-shadow: var(--win-shadow), var(--shade); border-radius: 10px;
+}
+body.touch .sheet, body.touch #quest.sheet { border-radius: 12px 12px 0 0; }
+#fieldbook:has(.fb-page-cover) {
+  width: min(350px, calc(100vw - 28px)); height: auto; max-height: calc(92dvh - env(safe-area-inset-bottom));
+  box-shadow: 0 3px 0 var(--paper), 0 6px 0 var(--cover), var(--win-shadow), var(--shade);
+}
+#fieldbook .fb-cover {
+  min-height: min(450px, 75dvh); padding: 24px 20px 18px 29px; gap: 14px;
+  outline: 1px dashed rgb(246 247 243 / .28); outline-offset: -9px;
+  box-shadow: inset 12px 0 0 rgb(10 25 15 / .24), inset 15px 0 1px rgb(246 247 243 / .12);
+}
+#fieldbook .fb-cover h3 { font-family: inherit; font-size: 18px; line-height: 1.45; border-bottom: 1px solid currentColor; padding-bottom: 10px; }
+#fieldbook .fb-cover figure { display: flex; flex-direction: column-reverse; gap: 12px; }
+#fieldbook .fb-cover figure figcaption { margin: 0; font-size: 15px; font-weight: 700; }
+#fieldbook .fb-cover figcaption i { font-weight: 400; font-size: 17px; line-height: 1.35; margin-top: 3px; }
+#fieldbook .fb-cover-photo { padding: 6px; border-radius: 3px; background: var(--paper); box-shadow: var(--shadow); }
+#fieldbook .fb-cover-photo img { border-radius: 1px; }
+#fieldbook .fb-cover-actions { align-items: center; }
+#fieldbook .fb-cover-actions .fb-open-cover {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid;
+  padding: 8px 14px; min-height: 44px; font-weight: 700; text-decoration: none; border-radius: 6px;
+}
+#fieldbook .fb-cover-info summary { width: 42px; height: 42px; }
+#fieldbook .fb-cover-turning { width: min(350px, 100%); max-width: none; top: 50%; translate: -50% -50%; z-index: 6; }
+#fieldbook .fb-cover-cow .fb-cover-actions { background: var(--ink); padding: 4px; border-radius: 6px; }
+#fieldbook :is(.fb-page:not(.fb-page-cover), .fb-species), #journal, #quest.sheet, #wardrobe, #keyhelp, #licenses {
+  background-color: var(--paper); background-image: var(--note-grid); background-size: 20px 20px;
+}
+#fieldbook .fb-head, #journal .j-head { position: sticky; top: -12px; padding: 6px 0; gap: 8px; z-index: 3; background: var(--paper); border-bottom: 1px solid var(--rule); }
+#fieldbook .fb-head > .fb-close, #journal .j-close, #bigmap #bigmap-close, #wardrobe .wd-close, #quest .q-close {
+  flex: none; width: 40px; height: 40px; padding: 0; border: none; border-radius: 6px;
+  background: var(--pasture-pale); color: var(--cover); font-size: 21px; line-height: 1;
+}
+#fieldbook .fb-page-zukan .fb-search-wrap { min-height: 42px; border-radius: 6px; }
+#fieldbook .fb-page-zukan .fb-controls { gap: 9px; margin: 12px 0; }
+#fieldbook .fb-page-zukan .fb-pills button { min-height: 36px; padding: 6px 9px; font-size: 12px; white-space: normal; }
+#fieldbook .fb-page-zukan .fb-status button { flex: 1 0 auto; }
+#fieldbook .fb-page-zukan .fb-refine, #journal .j-directory {
+  background: var(--paper); border-block: 1px solid var(--rule); font-size: 14px;
+}
+#fieldbook .fb-refine summary, #journal .j-directory summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  min-height: 44px; padding: 6px; color: var(--cover); font-weight: 700;
+}
+:is(.fb-refine, .j-directory) summary::-webkit-details-marker { display: none; }
+:is(.fb-refine, .j-directory) summary::after { content: "＋"; margin-left: auto; }
+:is(.fb-refine, .j-directory)[open] summary::after { content: "−"; }
+#fieldbook .fb-refine summary small { flex: 1; color: var(--pasture); text-align: right; font-size: 12px; }
+#fieldbook .fb-refine :is(.fb-tabs,.fb-pills) { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 10px 0; border-top: 1px dashed var(--rule); }
+#fieldbook .fb-refine .fb-tabs button { min-height: 38px; padding: 6px 9px; }
+#fieldbook .fb-empty, #journal .j-empty { font-size: 13px; line-height: 1.75; color: var(--ink-soft); margin: 10px 0; }
+#fieldbook .fb-card { box-shadow: 0 1px 3px var(--faint-line); }
+#journal { height: auto; top: 8dvh; transform: translateX(-50%); max-height: 84dvh; border-top: 5px solid var(--pencil); }
+#journal h3 { padding-bottom: 6px; margin: 16px 0 10px; border-color: var(--rule); font-size: 15px; }
+#journal .j-directory { margin-block: 12px; }
+#journal .j-npcs { padding: 0; margin: 0; }
+#journal .j-npcs li { line-height: 1.55; padding: 9px 4px; border-top: 1px solid var(--faint-line); break-inside: avoid; }
+#journal .j-npcs li small { font-size: 12px; }
+#journal .j-game, #journal .j-rare { font-size: 13px; line-height: 1.7; margin: 9px 0; }
+body.touch #journal {
+  bottom: 0; top: auto; max-height: 88dvh; width: min(600px, 100%); border-radius: 12px 12px 0 0;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+/* 観察の写真、会話、地図と道具 */
+#detail {
+  padding: 7px; border-radius: 8px; background: var(--paper); box-shadow: var(--win-shadow);
+}
+#detail #d-photo { border-radius: 4px; object-fit: contain; background: var(--pasture-pale); }
+#detail .d-body { padding: 10px 8px 6px; margin: 0; border-top: 1px solid var(--rule); }
+#detail #d-note { font-size: 13px; line-height: 1.6; padding: 8px 10px; color: var(--cover); background: var(--pasture-pale); border-inline-start: 3px solid var(--pasture); }
+#detail #d-name { color: var(--cover); line-height: 1.35; }
+#detail #d-sci { font: italic 16px/1.4 Georgia, serif; color: var(--ink-soft); }
+#detail #d-credit { margin: 4px; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+#detail .d-body a:not([hidden]) { display: block; border-top: 1px solid var(--rule); padding: 10px 0; font-size: 13px; }
+#detail #close { width: 40px; height: 40px; top: 10px; right: 10px; border-radius: 6px; background: var(--cover); color: var(--paper); }
+body:not(.touch) #detail { width: min(340px, 42vw); max-height: calc(100dvh - 100px); bottom: 52px; }
+body.touch #detail { left: 0; right: 0; margin-inline: auto; width: min(100%, 480px); bottom: 0; max-height: 80dvh;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-radius: 12px 12px 0 0; overflow-y: auto; }
+body.touch #detail #d-photo { height: clamp(130px, 28dvh, 270px); }
+body.touch #detail #close { top: 15px; right: 17px; }
+#toast { background: rgb(35 57 42 / .95); line-height: 1.55; border-radius: 8px; }
+body.touch:has(#detail:not([hidden])) #toast {
+  top: calc(16px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 34px); max-height: 16dvh; overflow-y: auto; font-size: 13px;
+}
+body.touch:has(#detail:not([hidden])) :is(#tutorial, #t-buttons, #bottom-hud, #stick, #pick-toggle, #name-tags, #edge-arrows) { visibility: hidden; }
+body:not(.touch):has(#detail:not([hidden])) #toast { top: 10%; max-width: 40vw; }
+body:not(.touch):has(#detail:not([hidden])) :is(#minimap, #picker, #keyhint, #tutorial) { visibility: hidden; }
+body:has(#bigmap:not([hidden])) #toast { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
+body.touch:has(#detail:not([hidden])) :is(#hud, #t-pause, #minimap, #credits) { visibility: hidden; }
+body.touch #detail { box-shadow: var(--win-shadow), var(--shade); }
+#chat, #gestures, #tutorial:not(.folded), #photo-panel, #race-panel, #invite, #showme, #tour-menu {
+  background-color: var(--paper); color: var(--ink); border-top: 4px solid var(--cover); border-radius: 9px;
+}
+#chat .phrases button, #gestures button, #tutorial .tu-buttons button, #wardrobe .wd-tabs button { min-height: 36px; border-radius: 6px; }
+#chat { padding: 0 12px 12px; }
+#chat header { display: flex; justify-content: space-between; align-items: center; min-height: 50px; color: var(--cover); }
+#chat .chat-close, #shiori .sh-close { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 6px; font-size: 21px; background: var(--pasture-pale); color: var(--cover); cursor: pointer; }
+#chat .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; overflow: visible; }
+#chat .tabs button { padding: 5px 1px; white-space: normal; font-size: 12px; min-height: 38px; border-radius: 6px; overflow-wrap: anywhere; }
+#chat .tabs button.on { background: var(--cover); }
+body.touch #chat { bottom: max(0px, env(safe-area-inset-bottom)); z-index: 12; width: min(560px, 100%); max-height: 88dvh; box-shadow: var(--win-shadow), var(--shade); }
+body.touch #chat .tabs .ic { display: block; margin: 0 auto 5px; }
+body.touch #chat .phrases button { min-height: 44px; }
+body.touch:has(#chat:not([hidden])) :is(#stick, #pick-toggle, #t-buttons, #bottom-hud, #tutorial, #credits) { visibility: hidden; }
+#shiori .sh-head { padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+#shiori .sh-head b { font-size: 18px; }
+#wardrobe .wd-head { padding-bottom: 6px; border-bottom: 1px solid var(--rule); font-size: 18px; }
+#wardrobe .wd-preview { border-radius: 6px; }
+#wardrobe .wd-buttons button, #wardrobe .wd-ok, #wardrobe .wd-tabs button { font-size: 13px; padding: 5px 9px; min-height: 36px; }
+#wardrobe::backdrop, .fb-cover-editor::backdrop { background: rgb(10 25 15 / .68); }
+#keyhelp { left: 50%; top: 8dvh; transform: translateX(-50%); width: min(650px, calc(100vw - 32px)); max-height: 84dvh; }
+#keyhelp header, #licenses .li-head {
+  display: flex; align-items: center; justify-content: space-between; position: sticky; top: -12px;
+  padding: 6px 0; background: var(--paper); border-bottom: 1px solid var(--rule); margin-bottom: 12px; font-size: 18px;
+}
+#keyhelp header button, #licenses .li-close, .cl-head .cl-close { width: 40px; height: 40px; font-size: 21px; border: none; border-radius: 6px; background: var(--pasture-pale); color: var(--cover); cursor: pointer; }
+#keyhelp .keys { gap: 16px; font-size: 13px; }
+#keyhelp .kh-group h3 { font-size: 14px; margin-bottom: 8px; }
+.cl-backdrop .cl-card { border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: var(--win-shadow); }
+.cl-head { background: var(--cover); }
+.cl-head h2 { color: var(--paper); font-size: 18px; }
+.cl-body { background-image: var(--note-grid); background-size: 20px 20px; font-size: 14px; }
+@media (max-width: 580px) { #keyhelp .keys { grid-template-columns: 1fr; } }
+#bigmap { max-width: calc(100vw - 12px); max-height: calc(100dvh - 20px); overflow: auto; }
+#bigmap .bm-tools button { border-radius: 6px; box-shadow: var(--shadow); }
+#bigmap :is(#bm-cal, #bm-bases-row) { padding-block: 6px; gap: 6px; }
+#bigmap :is(#bm-cal, #bm-bases-row) button { min-height: 34px; border-radius: 6px; }
+@media (max-height: 460px) {
+  #bigmap { padding-block: 5px; }
+  #bigmap .bm-tools { display: grid; grid-template-columns: repeat(2, 36px); }
+  #bigmap .bm-tools #bm-pin { grid-column: 2; }
+  #bigmap .bm-pin-help { max-width: calc(100% - 100px); }
+  #bigmap :is(#bm-cal, #bm-bases-row) { padding-block: 2px; margin-top: 3px; }
+}
+
+/* 文字の設定で窓を拡大しても、画面の端にある操作を残す。
+   固定位置の窓は、拡大前の vw ではなく親の幅と高さを上限にする。 */
+#fieldbook, #fieldbook:has(.fb-page-cover), #keyhelp, #licenses, #photo-panel, #race-panel, #invite, #tour-quiz {
+  max-width: calc(100% - 16px); max-height: calc(100% - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+body:not(.touch) :is(#keyhelp, #journal, #quest.sheet, #shiori.sheet) { top: 8%; max-height: 84%; max-width: calc(100% - 24px); }
+body.touch :is(#journal, #quest.sheet, #shiori.sheet) { max-height: 88%; }
+body.touch #detail { max-height: 80%; }
+body:not(.touch) #detail { max-height: calc(100% - 82px); }
+body.touch #chat { max-height: 88%; }
+body.touch #fieldbook { padding-inline: 10px; scrollbar-gutter: auto; }
+body.touch #fieldbook:has(.fb-page-cover) { padding: 0; }
+body.touch #fieldbook .fb-page:not(.fb-page-cover) { padding-inline: 6px; }
+body.touch #fieldbook .fb-grid { grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr)); }
+#fieldbook .fb-refine .fb-tabs button, #fieldbook .fb-refine .fb-pills button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#fieldbook .fb-page :is(.fb-card, .fb-empty, .fb-help) { overflow-wrap: anywhere; }
+#fieldbook .fb-rate b { white-space: nowrap; }
+#fieldbook .fb-rate span, #fieldbook .fb-help { line-height: 1.55; }
+body.touch #fieldbook .j-help { display: none; }
+#fieldbook .tp-warp { flex-wrap: wrap; justify-content: center; min-height: 38px; gap: 4px 6px; }
+#fieldbook .tp-warp small { font-size: 11px; font-weight: 400; }
+body.touch #fieldbook .fb-today .tp-warp { min-height: 44px; text-wrap: balance; padding-inline: 7px; }
+body.touch #fieldbook .fb-today .tp-warp .ic { flex-shrink: 0; }
+body.touch #fieldbook .fb-head { margin-inline: -10px; padding-inline: 10px; }
+body.touch #fieldbook .fb-head .fb-menu { margin-left: 0; }
+body.touch #fieldbook .fb-today { grid-template-columns: minmax(52px, 26%) minmax(0, 1fr); }
+body.touch #fieldbook .fb-today img { width: 100%; height: auto; aspect-ratio: 1; }
+body.touch #toast, body.touch:has(#detail:not([hidden])) #toast { max-width: min(360px, calc(100% - 28px)); }
+body.touch #tutorial { max-width: calc(100% - 20px); }
+@media (min-width: 900px) and (min-height: 560px) {
+  body:not(.touch) #tutorial:not(.folded) {
+    inset: calc(clamp(132px, 19vh, 184px) + 28px) 12px auto auto;
+    width: min(346px, calc(50% - 80px)); max-height: 50%; overflow-y: auto; transform: none;
+  }
+}
+body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden])) #tutorial { visibility: hidden; }
+
+/* 開閉の状態は従来どおり hidden で即座に切り替える。描画だけを 150ms 残す。
+   translate で中央揃えや野帳の表紙をめくる transform と干渉しないようにする。 */
+@media (prefers-reduced-motion: no-preference) {
+  :is(#start, #startup, #journal, #bigmap, #keyhelp, #licenses, #detail, #spot-panel, #showme, #invite,
+      #photo-panel, #summary-card, #race-panel, #tour-quiz, #tour-menu, #exhibit, #chat, #gestures, #t-more-menu,
+      #online-list, #tutorial, #toast, #wardrobe, .cl-backdrop, .fb-cover-editor, .wd-preset-dialog):not(.sheet) {
+    opacity: 1; translate: 0 0;
+    transition: translate .25s var(--settle), opacity .2s ease-out;
+  }
+  @starting-style {
+    :is(#journal, #bigmap, #keyhelp, #licenses, #detail, #spot-panel, #showme, #invite, #photo-panel,
+        #summary-card, #race-panel, #tour-quiz, #tour-menu, #exhibit, #chat, #gestures, #t-more-menu,
+        #online-list, #tutorial, #toast, #wardrobe, .cl-backdrop, .fb-cover-editor, .wd-preset-dialog):not(.sheet) {
+      opacity: 0; translate: 0 20px;
+    }
+    #start:not(.sheet) { opacity: 0; }
+  }
+  @supports (transition-behavior: allow-discrete) {
+    :is(#start.hidden, #startup[hidden], #journal[hidden], #bigmap[hidden], #keyhelp[hidden], #licenses[hidden],
+        #detail[hidden], #spot-panel[hidden], #showme[hidden], #invite[hidden], #photo-panel[hidden],
+        #summary-card[hidden], #race-panel[hidden], #tour-quiz[hidden], #tour-menu[hidden], #exhibit[hidden],
+        #chat[hidden], #gestures[hidden], #t-more-menu[hidden], #online-list[hidden], #tutorial[hidden],
+        #toast[hidden], #fieldbook[hidden], #wardrobe:not([open]), .cl-backdrop[hidden],
+        .fb-cover-editor:not([open]), .wd-preset-dialog:not([open])):not(.sheet) {
+      opacity: 0; translate: 0 20px; pointer-events: none;
+      transition: opacity .15s ease-in, translate .15s ease-in, display .15s allow-discrete, overlay .15s allow-discrete;
+    }
+    #start.hidden:not(.sheet), #startup[hidden]:not(.sheet) { translate: 0 0; }
+  }
+  #start:not(.hidden):not([inert]) .card, #startup #startup-avoid:not([hidden]) { animation: page-rise .25s var(--settle); }
+  #start .fold[open] > :not(summary), .set-pane:not([hidden]), #startup [data-startup-step]:not([hidden]),
+  .fb-refine[open] > :not(summary), .j-directory[open] ul, #hud #filters, body.touch.pick-open #picker,
+  #startup-next:not([hidden]) { animation: page-in .2s ease-out; }
+}
+@keyframes page-rise { from { transform: translateY(20px); opacity: 0; } }
+@keyframes page-in { from { translate: 0 6px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

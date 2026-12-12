@@ -455,6 +455,41 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
 // ===============================================================
 // 2. 白樺並木とライラック（大学のシンボル）
 // ===============================================================
+// 幹の際は暗く低く、風下には裾の長い雪の盛り上がりを作る。並木全体を一度に描く。
+function birchDrifts(spots, heightAt) {
+  const positions = [], colors = [], indices = [];
+  const rand = seeded(129);
+  const rings = [[.08,.008,.38],[.29,.035,.55],[.48,.11,.87],[.74,.085,1],[1.17,.025,.96],[1.49,-.04,.9]];
+  const sides = 16;
+  for (const [x,z] of spots) {
+    const base = positions.length / 3;
+    const size = .73 + rand()*.53, phase = rand()*6.28;
+    for (const [j,[radius,rise,shade]] of rings.entries()) {
+      for (let i=0; i<sides; i++) {
+        const t = i * 2 * Math.PI/sides;
+        const wind = Math.cos(t-.45);
+        const r = radius * (1+.18*wind+.09*Math.sin(3*t+phase)) * size;
+        const px = x+r*Math.cos(t), pz = z+r*Math.sin(t);
+        positions.push(px,heightAt(px,pz)+rise*(1+.5*wind+.19*Math.sin(2*t+phase))*size,pz);
+        colors.push(.84*shade,.9*shade,.98*shade);
+        if (!j) continue;
+        const a=base+j*sides+i, b=base+j*sides+(i+1)%sides;
+        indices.push(a-sides,b-sides,a,b-sides,b,a);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const drift = new THREE.Mesh(geo,new THREE.MeshLambertMaterial({ vertexColors:true }));
+  drift.name = "avenue:snow";
+  drift.userData.shadowSet = true;
+  drift.receiveShadow = true;
+  return drift;
+}
+
 export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, heightAt, insideBuilding }) {
   const road = avenue.map(([lon, lat]) => toXZ(lon, lat));
   const SIDE = 5.5, STEP = 6.5;
@@ -493,6 +528,8 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
 
   const plantBirches = createBirchPlanter(seeded);
   const updateBirchLeaves = plantBirches(scene, spots, heightAt, "avenue");
+  const drifts = birchDrifts(spots, heightAt);
+  scene.add(drifts);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
 
   // ---- ライラック（株立ちの枝＋葉の茂み＋春に咲く紫〜淡ピンクの花房） ----
@@ -556,6 +593,7 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     const look = season === "all" ? "summer" : season;
     const bare = look === "winter" || weather === "snow";
     updateBirchLeaves(look, bare);
+    drifts.visible = bare;
     lilac.leaves.visible = !bare;
     lilac.blooms.visible = look === "spring" && !bare;
     if (!bare) lilac.leaves.material.color.set(LILAC_LEAF[look]);

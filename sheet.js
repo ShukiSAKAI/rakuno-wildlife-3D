@@ -46,8 +46,9 @@ export function swipeToClose(el, headSel, close) {
     const dy = drag.dy;
     drag = null;
     el.classList.remove("dragging");
-    if (dy > 60) close(); else el.style.transform = "";
+    if (e.type === "pointerup" && dy > 60) close(); else el.style.transform = "";
   };
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
+  el.addEventListener("lostpointercapture", end);
 }

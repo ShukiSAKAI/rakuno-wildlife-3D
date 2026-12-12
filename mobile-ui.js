@@ -19,6 +19,15 @@ function button(id, label, aria) {
   return b;
 }
 
+// 分類の数が多いので、PCでも必要なときだけ開く。
+const filterToggle = $("filters-toggle");
+filterToggle.onclick = (e) => {
+  e.stopPropagation();
+  const open = document.body.classList.toggle("filters-open");
+  filterToggle.setAttribute("aria-expanded", String(open));
+  filterToggle.querySelector("span").textContent = open ? "分類の絞りこみを閉じる" : "分類で絞りこむ";
+};
+
 if (TOUCH) {
   document.body.classList.add("hud-min");
   // 2本目の指でのタップ: スティックで歩きながら（または見回しながら）でもボタンを押せるようにする。
@@ -120,17 +129,6 @@ if (TOUCH) {
       if (fs2 && bar && !$("hud-top")) { const row = document.createElement("div"); row.id = "hud-top"; bar.after(row); row.append(fs2); }
     }, 0);
   }
-  // ---- 分類の絞りこみ: ふだんは1行にたたみ、押すと開く ----
-  {
-    const filters = $("filters");
-    if (filters) {
-      const b = document.createElement("button");
-      b.type = "button"; b.id = "filters-toggle";
-      const label = () => { b.textContent = document.body.classList.contains("filters-open") ? "分類の絞りこみを閉じる" : "分類で絞りこむ"; };
-      b.onclick = (e) => { e.stopPropagation(); document.body.classList.toggle("filters-open"); label(); };
-      label(); filters.before(b);
-    }
-  }
   // ---- 右下のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
   const tb = $("t-buttons");
   if ($("t-info")) $("t-info").hidden = true;
@@ -153,6 +151,10 @@ if (TOUCH) {
   const menu = document.createElement("div");
   menu.id = "t-more-menu";
   menu.hidden = true;
+  menu.setAttribute("role", "group");
+  menu.setAttribute("aria-label", "そのほかの操作");
+  more.setAttribute("aria-controls", menu.id);
+  more.setAttribute("aria-expanded", "false");
   const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"]];
   for (const [id, label] of items) {
     const b = $(id);
@@ -163,10 +165,15 @@ if (TOUCH) {
   }
   // 相棒のボタンは、メニューに入れず、左下のスティックのすぐ上にいつも出す（すぐ選べて、2回押しで呼べる）
   document.body.append(menu, pickBtn);
-  more.onclick = () => { menu.hidden = !menu.hidden; more.classList.toggle("on", !menu.hidden); };
+  const toggleMore = (open) => {
+    menu.hidden = !open;
+    more.classList.toggle("on", open);
+    more.setAttribute("aria-expanded", String(open));
+  };
+  more.onclick = () => toggleMore(menu.hidden);
   // メニューの中のボタンを押したら、メニューを閉じる（ボタンの働きは main.js がそのまま行う）
   menu.addEventListener("click", (e) => {
-    if (e.target.closest("button")) setTimeout(() => { menu.hidden = true; more.classList.remove("on"); }, 0);
+    if (e.target.closest("button")) toggleMore(false);
   }, true);
 
 }

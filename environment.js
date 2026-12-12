@@ -101,7 +101,19 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   for (let i = 0; i < N_SNOW; i++) snowSeed.set([Math.random() * BOX, Math.random() * H, Math.random() * BOX, Math.random() * 6.28], i * 4);
   const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
-  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 0.14, transparent: true, opacity: 0.9 }));
+  const snowMat = new THREE.PointsMaterial({ color: "#ffffff", size: 0.14, transparent: true, opacity: 0.9, depthWrite: false });
+  // 遠くは細かな粉雪、目の前を横切る粒は縁をぼかして淡くする。
+  snowMat.onBeforeCompile = shader => {
+    shader.vertexShader = "varying float vFlake;\n" + shader.vertexShader.replace("#include <logdepthbuf_vertex>", `
+      float variation = fract(float(gl_VertexID) * 0.618034);
+      gl_PointSize = clamp(gl_PointSize * (.46 + .82 * variation), 1., 18.);
+      vFlake = smoothstep(.45, 3.5, -mvPosition.z) * (.64 + .36 * variation);
+      #include <logdepthbuf_vertex>`);
+    shader.fragmentShader = "varying float vFlake;\n" + shader.fragmentShader.replace("#include <map_particle_fragment>", `
+      diffuseColor.a *= vFlake * (1. - smoothstep(.12, .5, length(gl_PointCoord - .5)));
+      #include <map_particle_fragment>`);
+  };
+  const snow = new THREE.Points(snowGeo, snowMat);
   snow.frustumCulled = false; snow.visible = false;
   // 夜の星（晴れているときだけ）
   const starPos = new Float32Array(900 * 3);
@@ -331,13 +343,13 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     snow.visible = snowAmt > 0.02;
     if (snow.visible) {
       snow.material.opacity = 0.9 * snowAmt;
-      const fall = t * 1.3;
+      const fall = t * 1.16, drift = t*.43 + Math.sin(t*.58)*.66;
       for (let i = 0; i < N_SNOW; i++) {
         const ph = snowSeed[i * 4 + 3];
-        const x = ((snowSeed[i * 4] + Math.sin(t * 0.7 + ph) * 0.8 - cx) % BOX + BOX) % BOX + cx;
+        const x = ((snowSeed[i * 4] + drift + Math.sin(t * 0.7 + ph) * 0.8 - cx) % BOX + BOX) % BOX + cx;
         const y = ((snowSeed[i * 4 + 1] - fall * (0.7 + (ph % 1) * 0.6) - cy) % H + H) % H + cy;
         const z = ((snowSeed[i * 4 + 2] + Math.cos(t * 0.5 + ph) * 0.8 - cz) % BOX + BOX) % BOX + cz;
-        snowPos.set([x, y, z], i * 3);
+        snowPos[i*3] = x; snowPos[i*3+1] = y; snowPos[i*3+2] = z;
       }
       snowGeo.attributes.position.needsUpdate = true;
     }
