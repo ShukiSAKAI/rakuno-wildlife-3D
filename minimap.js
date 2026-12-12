@@ -67,7 +67,7 @@ export function createMinimap(ctx) {
         continue;
       }
       if (kind === "game") {
-        // 早探しゲームの係: 青い大きな点と「遊」
+        // 対戦ゲームの係: 青い大きな点と「遊」
         if (Math.hypot(a - 100, b - 100) > 94) continue;
         mg.fillStyle = "#1f8fd6"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
         mg.beginPath(); mg.arc(a, b, 7, 0, Math.PI * 2); mg.fill(); mg.stroke();

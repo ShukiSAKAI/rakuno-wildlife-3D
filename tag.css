@@ -1,4 +1,4 @@
-/* 生き物収集鬼ごっこの受付と成績表。シートの開閉は共通の動きに合わせる。 */
+/* 生き物収集鬼ごっこと生き物争奪戦の受付と成績表。シートの開閉は共通の動きに合わせる。 */
 #tag-panel {
   display: flex; flex-direction: column; z-index: 25; overflow: hidden;
   color: var(--ink); background: var(--paper); font-size: 14px; line-height: 1.6;
@@ -76,6 +76,7 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 #tag-panel tr > :not(:first-child) { white-space: nowrap; text-align: right; }
 #tag-panel thead { font-size: 12px; color: var(--ink-soft); }
 #tag-panel th small { display: block; color: var(--ink-soft); font-size: 11px; }
+#tag-panel th span { white-space: nowrap; }
 #tag-panel .tag-outcome { margin: 4px 0; font-size: 12px; color: var(--ink-soft); }
 .tag-tally { border-top: 1px solid var(--rule); padding: 8px 0; }
 .tag-tally h3 { margin: 0; display: flex; align-items: baseline; gap: 8px; justify-content: space-between; color: var(--cover); font-size: 14px; }
@@ -88,6 +89,8 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 0 16px; margin: 0 0 10px; }
 .tag-pairs div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--rule); }
 .tag-pairs dd { margin: 0; color: var(--pasture); font-weight: 700; }
+.hunt-pairs { grid-template-columns: 1fr; }
+.hunt-pairs dd { white-space: nowrap; }
 
 /* 試合結果からだけ開く、集めた生き物の写真と学内の観察記録。 */
 #tag-panel:has(.tag-return:not([hidden])) header > .ic { display: none; }
@@ -99,6 +102,8 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 #tag-panel [data-finds] { color: var(--pasture); border-top: 1px solid var(--rule); }
 #tag-panel .tag-find { grid-template-columns: 56px minmax(0,1fr) auto; padding-block: 9px; }
 .tag-find small { display: block; }
+.tag-find > small { text-align: right; }
+.tag-find > small b { display: block; }
 .tag-print {
   position: relative; display: grid; place-items: center; align-content: center;
   height: 56px; overflow: hidden; background: var(--pasture-pale); color: var(--ink-soft);
@@ -116,6 +121,9 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-species figcaption { margin-top: 4px; font-size: 11px; color: var(--ink-soft); }
 .tag-compare { display: flex; align-items: center; justify-content: space-between; }
 .tag-species p { margin: 6px 0; }
+.hunt-lineage { color: var(--ink-soft); font-size: 12px; }
+#tag-panel .tag-species [data-choose] { margin: 4px 0; }
+#tag-panel [data-register]:disabled { background: var(--ink-soft); cursor: default; }
 .tag-look { padding: 7px 10px; border-left: 3px solid var(--pasture); background: var(--pasture-pale); }
 .tag-calendar { margin-top: 12px; }
 .tag-calendar h4 { font-size: 14px; }
@@ -271,6 +279,26 @@ body:not(.touch) .tag-stamina.overhead {
   body:not(.touch) .tag-readout .tag-oni { left: max(var(--score-w) + 12px, 50% - 150px); }
   body:not(.touch) .tag-readout .tag-reveal { width: min(300px, 100% - var(--score-w) - 68px); }
   body:not(.touch) .tag-readout bdi { font-size: 16px; }
+}
+
+/* 争奪戦の3枠。お題は枠が埋まっても残して、次の札を選べるようにする。 */
+.tag-readout .hunt-topics { width: var(--score-w, 246px); padding: 4px 8px; }
+.hunt-topics > div {
+  display: grid; grid-template-columns: 4.1em minmax(0, 1fr) 3.3em;
+  gap: 6px; align-items: center; padding: 2px 0;
+}
+.hunt-topics > div:first-child span { font-size: 11px; font-weight: 400; }
+.hunt-topics > div:first-child span:last-child { text-align: center; }
+.hunt-topics > div + div { border-top: 1px solid rgb(246 247 243 / .26); }
+.hunt-topics .ic { vertical-align: middle; width: 1.25em; height: 1.25em; margin-right: 4px; }
+.hunt-topics strong { line-height: 1.6; text-align: center; border: 1px dashed currentColor; border-radius: 6px; }
+.hunt-topics .filled strong { color: var(--pasture); background: var(--paper); border-color: var(--paper); }
+@media (max-height: 480px) and (orientation: landscape) {
+  body.touch .tag-readout:has(.hunt-topics:not([hidden])) { width: 246px; }
+  body.touch .tag-readout:has(.hunt-topics:not([hidden])) > div { white-space: normal; }
+  body.touch .tag-readout .hunt-topics:not([hidden]) {
+    position: absolute; right: 54px; top: 0; width: min(246px, 100% - 308px); max-width: none;
+  }
 }
 
 /* 変化は自分の操作に応じるものだけ。 */

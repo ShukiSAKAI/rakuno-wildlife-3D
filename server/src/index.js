@@ -1,5 +1,5 @@
 // オンラインの中継サーバー（Cloudflare Workers + Durable Objects）。
-// 散歩はキャンパス全体で位置を共有する。鬼ごっこは別の部屋で試合ごとに分ける。
+// 散歩はキャンパス全体で位置を共有する。鬼ごっこと争奪戦は試合ごとに部屋を分ける。
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
 import { TagRooms } from "./tag-rooms.js";
@@ -103,12 +103,6 @@ const cleanQuests = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map(
 const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const TEAM_MSG = {
   qd: (m) => { const n = cleanText(m.n); return n ? { n } : null; },
-  // お題の一覧は送らない（1通の大きさの上限を超えるため）。並び順を決める種（seed）から、全員が同じ一覧を作る
-  rg: (m) => { const g = cleanText(m.g, 12), need = intIn(m.need, 1, 10), seed = intIn(m.seed, 1, 2147483646); return g && need && seed ? { g, need, seed } : null; },
-  rh: (m) => {
-    const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200);
-    return g && k !== null ? { g, k, x: Number.isFinite(m.x) ? Math.round(num(m.x, 5000) * 10) / 10 : null, z: Number.isFinite(m.z) ? Math.round(num(m.z, 5000) * 10) / 10 : null } : null;
-  },
   // 集合写真: gp（s: open 準備中 / go 3・2・1 / end やめた、ges: しぐさ）、gs（撮ったときのカメラの位置 3つ・向き 4つ・画角）
   gp: (m) => (["open", "go", "end"].includes(m.s) ? { s: m.s, ges: cleanText(m.ges, 12) } : null),
   gs: (m) => {
@@ -117,12 +111,9 @@ const TEAM_MSG = {
     const o = typeof m.o === "string" ? m.o.replace(/[^bmns]/g, "").slice(0, 4) : "bmns"; // 写すもの
     return c && f ? { c, f, o } : null;
   },
-  ry: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
   // 今のをもう一度見せて: sr（見せて）/ sa（どうぞ。o: 記録の番号）。to の人にだけ届ける
   sr: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32); return n && to ? { n, to } : null; },
   sa: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32), o = intIn(m.o, 0, 2147483646); return n && to ? { n, to, o, no: m.no === 1 ? 1 : 0 } : null; }, // no: 1 なら断った
-  rc: (m) => { const g = cleanText(m.g, 12), k = intIn(m.k, 0, 200); return g && k !== null ? { g, k } : null; },
-  rq: (m) => { const g = cleanText(m.g, 12); return g ? { g } : null; },
   // 協力クエスト: cs（始める。k: 番号、ns: 生き物の名前3つ）/ cf（1つ見つけた。n: 名前）
   cs: (m) => {
     const k = intIn(m.k, 1, 2147483646);
@@ -583,24 +574,12 @@ export class Room extends DurableObject {
         if (n && n === m.n) this.recordGroupBook(a, n);
       }
     } else if (Object.hasOwn(TEAM_MSG, m.t)) {
-      // グループの人にだけ届ける知らせ: qd（仲間が報告した生き物 → 野帳へ）と、早探しゲーム（rg 始める / rh 見つけた → サーバーが rr を返す / rc スコアの窓を閉じた / rq やめる）
+      // グループ内だけでクエストや写真の知らせを届ける。
       if (!a.group) return;
       const msg = TEAM_MSG[m.t](m);
       if (!msg) return;
       if (m.t === "qd") this.recordGroupBook(a, msg.n); // 更新前のクライアントからのクエスト報告も受け取る
       msg.t = m.t; msg.id = a.id;
-      if (m.t === "rh") {
-        // 早探しの「見つけた」: そのお題で最初に届いた人に決め、本人も含めたグループ全員に「rr（だれが取ったか）」を送る
-        const won = (this.raceWon ||= new Map());
-        const set = won.get(a.group) || new Set();
-        const key = `${msg.g}:${msg.k}`;
-        if (set.has(key)) return;
-        if (set.size > 300) set.clear();
-        set.add(key); won.set(a.group, set);
-        const rr = { t: "rr", id: a.id, g: msg.g, k: msg.k, w: a.id, x: msg.x, z: msg.z }; // x, z: 見つけた場所（答え合わせのワープ用）
-        for (const o of this.members(a.group)) this.sendTo(o.ws, rr);
-        return;
-      }
       for (const o of this.members(a.group)) if (o.ws !== ws && (!msg.to || o.a.id === msg.to)) this.sendTo(o.ws, msg);
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);

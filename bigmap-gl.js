@@ -65,7 +65,7 @@ function flagImage(color) {
   g.fillStyle = "#1c1d1b"; g.beginPath(); g.arc(0, 0, 2, 0, Math.PI * 2); g.fill();
   return g.getImageData(0, 0, 40, 48);
 }
-// 色覚に配慮: NPC はひし形（◆）、早探し・クイズ係は四角バッジ（■）にして、生き物の記録（●）と形で区別する
+// 色覚に配慮: NPC はひし形（◆）、対戦・クイズ係は四角バッジ（■）にして、生き物の記録（●）と形で区別する
 function diamondImage(fill) {
   const c = document.createElement("canvas"); c.width = c.height = 36;
   const g = c.getContext("2d");
@@ -226,11 +226,11 @@ export function createBigMap(opts) {
       layout: { "text-field": "報告", "text-font": ["Open Sans Bold"], "text-size": 14, "text-offset": [0, 1.9], "text-allow-overlap": true },
       paint: { "text-color": "#1d5e23", "text-halo-color": "#fff", "text-halo-width": 2 },
     });
-    // 早探しゲーム・生き物クイズの係: 四角バッジ（■）。拡大時だけ短い目印を出す（名前はタップ時に表示）
+    // 対戦・クイズの係: 四角バッジ（■）。拡大時だけ短い目印を出す（名前はタップ時に表示）
     map.addLayer({ id: "npc-game", type: "symbol", source: "npcs", filter: ["==", ["get", "kind"], "game"], layout: { "icon-image": "npc-game-badge", "icon-allow-overlap": true } });
     map.addLayer({
       id: "npc-game-label", type: "symbol", source: "npcs", minzoom: LABEL_MIN_ZOOM, filter: ["==", ["get", "kind"], "game"],
-      layout: { "text-field": "早探し", "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.4], "text-allow-overlap": true },
+      layout: { "text-field": ["get", "gameLabel"], "text-font": ["Open Sans Semibold"], "text-size": 11, "text-offset": [0, 1.4], "text-allow-overlap": true },
       paint: { "text-color": "#1a4d78", "text-halo-color": "#fff", "text-halo-width": 1.8 },
     });
     map.addLayer({ id: "npc-quiz", type: "symbol", source: "npcs", filter: ["==", ["get", "kind"], "quiz"], layout: { "icon-image": "npc-quiz-badge", "icon-allow-overlap": true } });
@@ -314,7 +314,7 @@ export function createBigMap(opts) {
       map.getSource("obs").setData(fc((s.obs || []).map((o) => pt(L(o.x, o.z), { c: o.color }))));
     }
     map.getSource("me").setData(fc([pt(L(s.player.x, s.player.z), { rot: (-s.player.yaw * 180) / Math.PI })]));
-    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name, kind]) => pt(L(x, z), { m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "", kind: kind || "" }))));
+    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name, kind, gameLabel]) => pt(L(x, z), { gameLabel: gameLabel || "", m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "", kind: kind || "" }))));
     map.getSource("peers").setData(fc(s.peers.map((p) => pt(L(p.x, p.z), { name: p.name }))));
     map.getSource("pins").setData(fc(s.pins.map((p) => pt(L(p.x, p.z), { img: flagFor(p.color), label: p.label || "" }))));
     map.getSource("targets").setData(fc(s.targets.map((t) => circle(L(t.x, t.z), t.r, opts.mPerDegX, opts.mPerDegY))));

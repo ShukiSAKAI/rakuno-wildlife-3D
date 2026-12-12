@@ -9,7 +9,7 @@ const symbols = { Mammalia:"paw", Insecta:"bug", Plantae:"leaf", Aves:"bird", Ar
   Reptilia:"snake", Amphibia:"frog", Mollusca:"snail", Fungi:"mushroom" };
 
 // 画面のボタンと同じ線画を、野帳から切り取った小さな札に刷る。
-function cardMaterial(id, symbol, special) {
+function cardMaterial(label, symbol, special) {
   const c = document.createElement("canvas");
   c.width = 160; c.height = 192;
   const g = c.getContext("2d");
@@ -19,7 +19,7 @@ function cardMaterial(id, symbol, special) {
   g.fillStyle = "#e0b43a"; g.beginPath(); g.moveTo(59,156); g.lineTo(101,156); g.lineTo(80,185); g.fill();
   g.fillStyle = "#23392a"; g.fillRect(10,107,140,42);
   g.font = "bold 33px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "#f6f7f3";
-  g.fillText(special ? "特別な札" : SKILLS[id],80,140,134);
+  g.fillText(label,80,140,134);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const mask = monoMask(symbol);
   if (mask) g.drawImage(mask,40,16,80,80);
@@ -69,21 +69,7 @@ function oniLabel(name) {
   return sprite;
 }
 
-export function createTagWorld({scene, cards, groundAt, player, blockedAt}) {
-  const root = new THREE.Group();
-  scene.add(root);
-  const mats = new Map(), sprites = [];
-  for (const card of cards) {
-    const id = traits(card.record)[0];
-    const symbol = card.masked ? "book" : symbols[card.record.iconic] || "leaf";
-    const key = symbol + id + (card.special ? "-special" : "");
-    if (!mats.has(key)) mats.set(key,cardMaterial(id,symbol,card.special));
-    const sprite = new THREE.Sprite(mats.get(key));
-    sprite.position.set(card.x,card.y+2.85,card.z);
-    sprite.visible = false;
-    root.add(sprite);
-    sprites.push({card,sprite});
-  }
+function addBoundary(root,groundAt) {
   const edge = [];
   for (let i=0; i<=240; i++) {
     const a = i*Math.PI/120, x = AREA.x+AREA.radius*Math.sin(a), z = AREA.z+AREA.radius*Math.cos(a);
@@ -93,6 +79,27 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt}) {
     new THREE.LineDashedMaterial({color:0xe0b43a, dashSize:2, gapSize:1, transparent:true, opacity:.9}));
   boundary.computeLineDistances();
   root.add(boundary);
+}
+
+export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=false}) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const mats = new Map(), sprites = [];
+  for (const card of cards) {
+    if (card.unavailable) continue;
+    const skill = SKILLS[traits(card.record)[0]];
+    const symbol = card.masked ? "book" : symbols[card.record.iconic] || "leaf";
+    const label = card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
+    const highlight = card.special || card.topic;
+    const key = symbol + label + (highlight ? "-special" : "");
+    if (!mats.has(key)) mats.set(key,cardMaterial(label,symbol,highlight));
+    const sprite = new THREE.Sprite(mats.get(key));
+    sprite.position.set(card.x,card.y+2.85,card.z);
+    sprite.visible = false;
+    root.add(sprite);
+    sprites.push({card,sprite});
+  }
+  if (!hunt) addBoundary(root,groundAt);
 
   const racers = new Map();
   // 体が建物に隠れたとき、屋根や壁の端から札だけがのぞくのを防ぐ。
@@ -137,11 +144,11 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt}) {
   }
   let focus = null, caption = null;
   function showCards(me,run,seconds,special) {
-    const far = 35 * run.stats.insight;
+    const far = (hunt ? 75 : 35) * run.stats.insight;
     let best = 18 * run.stats.insight, next = null;
     const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
     for (const {card,sprite} of sprites) {
-      if (run.taken.has(card.record.id) || (card.special && !special)) {
+      if (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special)) {
         if (sprite.visible) {
           card.picked ??= seconds;
           const t = Math.min(1,(seconds-card.picked)/.22);
@@ -155,7 +162,7 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt}) {
       const d = Math.hypot(me.x-card.x,me.z-card.z);
       sprite.visible = card.special || d < far;
       if (!sprite.visible) continue;
-      const size = card.special ? Math.min(6,2+d*.05) : Math.min(2.2, 1.15 + d * .035) * Math.min(1,(far-d)/9);
+      const size = card.special ? Math.min(6,2+d*.05) : Math.min(hunt ? 3.5 : 2.2, 1.15 + d * .035) * Math.min(1,(far-d)/9);
       sprite.scale.set(size,size*1.2,1);
       if (d < best && !card.masked && (card.x-me.x)*fx+(card.z-me.z)*fz > d*.82) {
         best = d;

@@ -1,4 +1,4 @@
-// 結果から選んだときだけ写真を読む。観察画面を開く処理や、野帳への記入は呼ばない。
+// 結果から選んだときだけ写真を読む。争奪戦での野帳登録は、本人が確認してから呼び出し側に頼む。
 import { icon } from "./icons.js";
 import { observationDay } from "./tag-review.js";
 
@@ -28,7 +28,7 @@ function calendar(months) {
   </section>`;
 }
 
-export function openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, toResult }) {
+export function openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, toResult }) {
   const name = r => escape(r.name);
   const group = r => escape(groupName(r));
   const credit = r => escape(r.photoCredit || r.user || "撮影者不明");
@@ -56,12 +56,21 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
     }
   }
 
+  function status(find) {
+    if (!journal) return "";
+    if (journal.inBook?.(find)) return "登録済み";
+    if (journal.selected()) return "";
+    return journal.eligible(find) ? "登録可" : "対象外";
+  }
   function list(focus = 0, scroll = 0) {
-    showPage("finds", `<p>気になる生き物を選んでみよう。</p>
+    const selected = journal?.selected();
+    const intro = selected ? `${escape(selected)}を野帳に登録しました。` :
+      journal && finds.some(f => journal.eligible(f)) ? "気になる生き物の写真を開いてみよう。野帳に登録できるのは1種だけです。" : "気になる生き物を選んでみよう。";
+    showPage("finds", `<p role="status">${intro}</p>
       <div class="tag-index">${finds.map(({record:r, picks}, i) =>
         `<button type="button" class="tag-row tag-find" data-find="${i}">
           ${photo(r, false)}<span><b>${name(r)}</b><small>${group(r)}　写真 ${credit(r)}</small></span>
-          <small>${picks.length}枚</small></button>`).join("")}</div>`,
+          <small>${picks.length}枚${journal ? `<b>${status(finds[i])}</b>` : ""}</small></button>`).join("")}</div>`,
       `[data-find="${focus}"]`, { title:"集めた生き物", label:"試合結果", back:toResult });
     page.scrollTop = scroll;
     preparePhotos();
@@ -71,24 +80,57 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
   }
 
   function detail(index, scroll, pos = 0, focus = ".tag-return") {
-    const {picks, months} = finds[index], r = picks[pos];
+    const find = finds[index], { picks, months, lineage } = find, r = picks[pos];
+    const canChoose = journal && !journal.selected() && journal.eligible(find);
+    const classification = lineage?.filter(Boolean).map(escape).join("　");
     const day = observationDay(r.date);
     const date = day ? `${day.getUTCFullYear()}年${day.getUTCMonth()+1}月${day.getUTCDate()}日` : "観察日不明";
     const question = lookFor[r.iconic] || "写真の中で、見分ける手がかりになりそうなところはどこかな？";
     showPage("species", `<article class="tag-species">
       <h3>${name(r)} <small>${group(r)}${r.grade === "needs_id" ? "（種類は確認中）" : ""}</small></h3>
       ${r.sci && r.sci !== r.name ? `<i>${escape(r.sci)}</i>` : ""}
+      ${classification ? `<p class="hunt-lineage">分類　${classification}</p>` : ""}
       <figure>${photo(r, true)}<figcaption>写真 ${credit(r)}</figcaption></figure>
       ${picks.length > 1 ? `<div class="tag-compare">
         <button type="button" data-prev>前の札</button>
         <span>${pos+1} / ${picks.length}枚</span>
         <button type="button" data-next>次の札</button></div>` : ""}
       <p>${date}${r.user ? "　観察 " + escape(r.user) : ""}</p>
+      ${canChoose ? '<button type="button" class="tag-join" data-choose>この生き物を選ぶ</button>'
+        : journal ? `<p>${journal.selected() ? escape(journal.selected()) + "を野帳に登録しました。"
+          : journal.inBook?.(find) ? "すでに野帳に登録しています。" : "この記録は野帳に登録できません。"}</p>` : ""}
       <p class="tag-look">${escape(question)}</p>
       ${calendar(months)}
       <a href="${escape(observationLink(r))}" target="_blank" rel="noopener noreferrer">${icon("link")} 元の観察記録を見る</a>
     </article>`, focus, { title:"観察記録", label:"一覧", back:()=>list(index, scroll) });
     preparePhotos(r);
+    if (canChoose) page.querySelector("[data-choose]").onclick = () => {
+      const top = page.scrollTop;
+      const cancel = () => {
+        detail(index, scroll, pos, "[data-choose]");
+        page.scrollTop = top;
+      };
+      showPage("confirm", `<p><b>${name(find.record)}</b>を野帳に登録しますか？</p>
+        <p>この試合で登録できるのは1種だけです。登録すると選び直せません。</p>
+        <p class="tag-error" role="alert" hidden></p>
+        <button type="button" class="tag-join" data-register>野帳に登録する</button>
+        <button type="button" class="tag-row" data-reselect>${icon("back")}<b>別の生き物を選ぶ</b></button>`,
+        ".tag-return", { title:"登録の確認", label:"写真", back:cancel });
+      page.querySelector("[data-reselect]").onclick = () => list(index, scroll);
+      const register = page.querySelector("[data-register]");
+      register.onclick = () => {
+        if (register.disabled || !register.isConnected) return;
+        register.disabled = true;
+        if (journal.selected() || (journal.eligible(find) && journal.register(find))) {
+          toResult();
+          return;
+        }
+        const error = page.querySelector(".tag-error");
+        error.textContent = "登録できませんでした。一覧から選び直してください。";
+        error.hidden = false;
+        page.querySelector("[data-reselect]").focus();
+      };
+    };
     if (picks.length > 1) for (const [selector, step] of [["[data-prev]", -1], ["[data-next]", 1]]) {
       page.querySelector(selector).onclick = () => {
         const top = page.scrollTop;

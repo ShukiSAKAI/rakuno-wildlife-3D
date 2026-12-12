@@ -34,7 +34,6 @@ import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
 import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
-import { createRace } from "./race.js";
 import { createTag } from "./tag.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
@@ -1871,7 +1870,6 @@ function toggleChat(open = chatEl.hidden) {
   if (open) panelOpened(); else panelClosed();
 }
 // スマホ: チャットの記録は、右端の一時停止ボタン（その下にたたんだチュートリアルがあれば、さらにその下）に出す
-// 早探しゲームの表示も右側に置く: PC はミニマップの下（スマホはミニマップのすぐ左）。チャットは一時停止ボタンの下
 function placeChatLog() {
   let bottom = 0;
   for (const id of [TOUCH ? "t-pause" : "minimap", "tutorial"]) {
@@ -1879,11 +1877,6 @@ function placeChatLog() {
     if (!a || a.hidden || !a.getClientRects().length) continue;
     if (id === "tutorial" && !a.classList.contains("folded")) continue;
     bottom = Math.max(bottom, a.getBoundingClientRect().bottom);
-  }
-  const hud = document.getElementById("race-hud");
-  if (hud && !hud.hidden && !TOUCH) { // スマホは、ミニマップのすぐ左（style.css）
-    hud.style.top = `${bottom + 8}px`;
-    bottom = hud.getBoundingClientRect().bottom;
   }
   if (TOUCH) chatLogEl.style.top = bottom ? `${bottom + 8}px` : "";
   // 左上の列（クエスト・オンラインの一覧など）は、左下のボタン（PC は iNaturalist の入口などの列、スマホは相棒のボタン）の上端までに収める
@@ -2005,27 +1998,6 @@ function photoPrepare(o) {
 }
 const photo = createPhoto({ renderer, scene, camera, net: () => net, avatar: () => avatar, prepare: (o) => photoPrepare(o),
   playGesture: (id) => playGesture(id), showToast: (...a) => showToast(...a), withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed() });
-// ---- 早探しゲーム（race.js）。中央館のゲームの係に話しかけると始められる ----
-const raceCtx = { net: () => net, obs: allObs, placeName: (x, z) => whereIs(x, z).near,
-  addToBook: (name) => { quests.recordRace(name); if (!devProgressPreview) net.addGroupBook(name); },
-  // 答え合わせ: 見つけた場所のすぐそばへワープする
-  warp: (x, z) => {
-    if (riding) toggleRide(null, true);
-    setAutoMove(0, false);
-    const wx = x + 2.5, wz = z + 2.5;
-    player.set(wx, heightAt(wx, wz) + EYE, wz);
-    camera.position.copy(player); camera.lookAt(x, player.y - 0.8, z); head.quaternion.copy(camera.quaternion); bodyYaw = yawOf();
-    showToast("見つけた場所にワープしました", 2000);
-  }, showToast: (...a) => showToast(...a), photoAttrs, withSan,
-  panelOpened: () => { resetLookInput(); panelOpened(); },
-  panelClosed: () => {
-    resetLookInput();
-    // 通信や時間切れで閉じたときは、次のクリックでマウスを固定する。
-    if (navigator.userActivation?.isActive !== false) panelClosed();
-  },
-  hideDetail: () => { detail.hidden = true; },
-  roundStarted: resetLookInput, npcName: "" };
-const race = createRace(raceCtx);
 // ---- 今日の一枚（45）: 前日の記録を最優先、なければ現実の月・季節に合わせて日替わりで1件選ぶ ----
 function pickTodayPhoto(list) {
   const jst = new Date(Date.now() + 9 * 3600e3);
@@ -2159,18 +2131,17 @@ const quests = createQuests({
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
   ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
-    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, extraTargets: () => race.targets(), extraPings: () => race.pingTargets(), playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
+    stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     openGame: (n) => {
-      if (n.def.game === "tag") {
-        if (race.active || obsPreview || riding || drone.active || autoWalk) showToast("散歩に戻ってから話しかけてね");
-        else tag.open();
+      if (n.def.game === "tag" || n.def.id === "taikai") {
+        if (tag.busy || obsPreview || riding || drone.active || autoWalk) showToast("散歩に戻ってから話しかけてね");
+        else tag.open(n.def.id === "taikai" ? "hunt" : "tag");
         return;
       }
       if (n.def.game === "guide") { refreshShioriPosters(); shiori.open(); return; }
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
-      raceCtx.npcName = npcDisplayName(n.def); race.open();
     },
     teamReported: (name) => { if (!devProgressPreview) try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
     groupBook: () => {
@@ -2183,7 +2154,6 @@ const quests = createQuests({
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
     stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
     onNewSpecies: (ev) => discovery.celebrate(ev),
-    racing: () => race.active,
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -2409,7 +2379,7 @@ const net = createNet({
   // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
   onInviteFailed: (name, full) => showToast(full ? "グループが満員（8人）なので、入れませんでした" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); race.groupChanged(ids); quests.refreshGroupBook(); },
+  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); quests.refreshGroupBook(); },
   onMeetings: renderOnlineList,
   onGroups: renderOnlineList, // ほかの人のグループが変わった
   // 開発者モードの端末は、中継サーバーに合言葉を送る（サーバーが確かめたら、一覧に「外す」が出る）
@@ -2421,7 +2391,6 @@ const net = createNet({
     if (m.t === "cs" || m.t === "cf") quests.onCoop(m, from);
     else if (m.t === "sr" || m.t === "sa") quests.onShowMe(m, from);
     else if (m.t === "gp" || m.t === "gs") photo.onTeam(m, from);
-    else race.onTeam(m, from);
   },
   onTeamFound: (name, x, z, by) => quests.teamFound(name, x, z, by),
   onChat: (name, id, mesh) => { const t = phraseText(id); if (!t) return; showBubble(mesh, t); addChatLog(name, t); },
@@ -3698,7 +3667,6 @@ function showDetail(o) {
   detail.scrollTop = 0;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
   quests.onDetail(o, player.x, player.z);
-  race.onObserve(o, player.x, player.z);
 }
 
 function observationLink(o) {
@@ -4303,8 +4271,6 @@ const edgeItems = new Map();
 const edgeV = new THREE.Vector3();
 function updateEdgeArrows() {
   const list = [];
-  // 早探しゲームの最中は、矢印を出さない（だれがどこにいるか・お題の場所がわからないように）
-  if (race.active) { for (const [k, e] of edgeItems) { e.remove(); edgeItems.delete(k); } return; }
   if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup && social.arrowOn(id)) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
   for (const c of wildlife.legends()) if (!c.seen) list.push({ key: "w" + c.kind, x: c.x, z: c.z, label: c.t.name, kind: "legend" });
@@ -4390,6 +4356,8 @@ tag = createTag({
     lastLook = elapsed;
   },
   records: allObs, avoid: () => avoidGroups, touch: TOUCH, relay: RELAY_URL, myName,
+  inBook: quests.inBook, canKeepHunt: quests.canKeepHunt,
+  recordHunt: o => quests.recordHunt(o.name, whereIs(o.x, o.z).near),
   groupName: o => GROUPS[o.group]?.[0] || "その他", observationLink,
   panel() {
     clearTagInput();
@@ -4679,7 +4647,6 @@ function tick() {
     }
     if (env.season !== wildSeason) { wildSeason = env.season; wildlife.setSeason(wildSeason); quests.setWear(wildSeason); }
     checkLegend();
-    race.update(player.x, player.z);
     // 牛に乗る・降りる・話しかける・掲示板を読む・ドローンを飛ばすの案内
     const npc = !riding && !drone.active && quests.nearby(player.x, player.z);
     const spot = !riding && !drone.active && !npc && campusSpots.nearby(player.x, player.z);
@@ -4829,7 +4796,6 @@ const $id = (id) => document.getElementById(id);
 const DISMISSABLE = [
   { el: () => $id("exhibit"), open: () => exhibition.isOpen, close: () => exhibition.close(), keep: "#exhibit, #detail" },
   { el: () => $id("photo-panel"), open: () => photo.panelOpen, close: () => photo.close(), keep: "#photo-panel, #t-photo" },
-  { el: () => $id("race-panel"), open: () => race.panelOpen, close: () => race.close(), keep: "#race-panel" },
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
   { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },
   { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => document.body.classList.remove("pick-open"), keep: "#pick-toggle" },
@@ -4963,7 +4929,7 @@ if (DEV) {
     <label for="dev-warp-place">開発者用：すべての場所へワープ</label><div><select id="dev-warp-place">
       <optgroup label="エリア・施設">${devAreas.map((a) => `<option value="area:${a.id}">${escapeHtml(a.label)}</option>`).join("")}</optgroup>
       <optgroup label="掲示板・解説看板">${campusSpots.list().map((s) => `<option value="spot:${escapeHtml(s.id)}">${escapeHtml(s.short)}</option>`).join("")}</optgroup>
-      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:shiori">シオリさん（案内役）</option><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（早探しゲーム）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
+      <optgroup label="NPC（ゲーム係・クエスト）"><option value="npc:shiori">シオリさん（案内役）</option><option value="npc:quiz_guide">問野 コトハ（生き物クイズ）</option><option value="npc:taikai">競野 ハヤト（生き物争奪戦）</option>${quests.devNpcs().map(([id, n]) => `<option value="npc:${escapeHtml(id)}">${escapeHtml(n)}</option>`).join("")}</optgroup>
       <optgroup label="キャンパスの建物">${devBlds.map((b) => `<option value="bld:${b.i}">${escapeHtml(b.label)}</option>`).join("")}</optgroup>
     </select><button type="button" id="dev-warp-go">そこへワープ</button></div>
     <div class="dev-row"><button type="button" id="dev-progress" aria-pressed="false">全達成プレビュー</button>

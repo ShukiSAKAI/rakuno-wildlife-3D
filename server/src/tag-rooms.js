@@ -1,5 +1,6 @@
-// 生き物収集鬼ごっこ。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
+// 鬼ごっこと生き物争奪戦。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
 import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, SPECIAL_AT, canPick } from "../../tag-match.js";
+import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../hunt-match.js";
 
 const LIMIT = 6, MATCH = 8000, WAIT = 300000, IDLE = 20000;
 const SHIELD = 3000;
@@ -9,13 +10,15 @@ const random = () => randomInt() / 0x80000000;
 const oniIds = room => room.members.filter(p => p.it).map(p => p.id);
 
 function movement(m, p, now) {
+  const area = p.room.hunt ? HUNT_AREA : AREA;
   if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite) || Math.abs(m.yaw) > 10000 ||
-      Math.hypot(m.x - AREA.x, m.z - AREA.z) > AREA.radius + 1 || m.y < -50 || m.y > 250 ||
+      Math.hypot(m.x - area.x, m.z - area.z) > area.radius + 1 || m.y < -50 || m.y > 250 ||
       (m.h !== 0 && m.h !== 1)) return null;
   // 速度は毎秒65mを想定する。通信の揺れで数通が一緒に届いても通し、瞬間移動は通さない。
-  if (p.pos) {
-    const d = Math.hypot(m.x - p.pos.x, m.y - p.pos.y, m.z - p.pos.z);
-    const remaining = p.margin + 70 * (now - p.pos.at) / 1000 - d;
+  const last = p.pos ?? p.spawn;
+  if (last) {
+    const d = Math.hypot(m.x - last.x, m.y - last.y, m.z - last.z);
+    const remaining = p.margin + 70 * (now - last.at) / 1000 - d;
     if (remaining < 0) return null;
     p.margin = Math.min(12, remaining);
   }
@@ -115,7 +118,8 @@ export class TagRooms {
       if (p.joining) return;
       if (m?.t !== "join" || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
       if (m.v !== 2) return this.leave(p, "update");
-      if (!["normal", "grow"].includes(m.rule) || ![0, 1, 2].includes(m.count) ||
+      if (!["normal", "grow", "hunt"].includes(m.rule) || ![0, 1, 2].includes(m.count) ||
+          (m.rule === "hunt" && (m.count !== 0 || m.want !== false)) ||
           (!m.pass && m.count !== 0) || typeof m.want !== "boolean") return this.leave(p, "invalid");
       p.joining = true;
       this.join(p, m).catch(() => this.leave(p, "invalid"));
@@ -124,12 +128,19 @@ export class TagRooms {
     const room = p.room;
     if (!room.endAt || m?.t !== "move") return;
     if (now >= room.endAt) return this.finish(room, "time");
+    if (room.hunt && now < room.started + HUNT_TIMES.prep) return;
     if (m.pick !== undefined && (!Number.isInteger(m.pick) || m.pick < 0 || m.pick >= room.cards.length)) return;
     const move = movement(m, p, now);
     if (!move) return;
     p.prev = p.pos;
     p.pos = { x: move.x, y: move.y, z: move.z, at: now };
     broadcast(room, move, p);
+    if (room.hunt) {
+      // 全員が同じ順で取得と補充を再現する。先に誰かが取った札には通知を返さない。
+      if (m.pick !== undefined && canPick(room.cards[m.pick], p.pos) && takeHunt(room.hunt, p.score, m.pick))
+        broadcast(room, { t: "pick", id: p.id, pick: m.pick });
+      return;
+    }
     if (m.pick !== undefined) collect(room, p, m.pick, now);
     if (now < p.nextTag) return;
     // 同時に別の組でタッチできる。猶予中の移動を後からタッチに数えない。
@@ -145,12 +156,12 @@ export class TagRooms {
     if (m.pass !== "" && ([...pass].length < 4 || [...pass].length > 20 || /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u.test(pass))) {
       return this.leave(p, "invalid");
     }
-    const key = pass ? await this.options.hash("tag:" + pass) : "";
+    const key = pass ? await this.options.hash((m.rule === "hunt" ? "hunt:" : "tag:") + pass) : "";
     if (!this.peers.has(p)) return;
     clearTimeout(p.joinTimer);
     p.name = this.options.cleanName(m.name).replace(/[\ud800-\udfff]/gu, "") || "ゲスト";
     p.want = m.want;
-    // 公開はルール別。同じ合言葉なら、最初に入った人の設定で遊ぶ。
+    // 鬼ごっこに限り、同じ合言葉なら最初に入った人の設定で遊ぶ。
     let room = [...this.rooms].find(r => r.key === key && (key || (r.rule === m.rule && !r.endAt && r.members.length < LIMIT)));
     if (room?.endAt) return this.leave(p, "busy");
     if (room?.members.length === LIMIT) return this.leave(p, "full");
@@ -175,26 +186,37 @@ export class TagRooms {
       room.timer = setTimeout(() => this.start(room), Math.max(0, room.startAt - Date.now()));
     }
     roster(room, { t: "lobby", count: room.count, minPlayers: room.minPlayers,
-      oniCount: pickCount(room.rule, room.count, Math.max(room.minPlayers, room.members.length)),
+      oniCount: room.rule === "hunt" ? 0 : pickCount(room.rule, room.count, Math.max(room.minPlayers, room.members.length)),
       wait: room.startAt ? Math.max(0, room.startAt - Date.now()) : null });
   }
 
   start(room) {
     const now = Date.now();
-    room.started = now;
-    room.chaseAt = now + TIMES.prep + TIMES.gather;
-    room.endAt = room.chaseAt + TIMES.chase;
-    const onis = chooseOni(room.members, pickCount(room.rule, room.count, room.members.length), random);
-    for (const p of room.members) {
-      p.initial = p.it = onis.includes(p.id);
-      p.itSince = p.nextTag = room.chaseAt;
-      p.catches = p.itMs = 0;
-      p.taken = new Set();
-      p.species = new Set();
-    }
     const seed = randomInt() || 1;
-    room.cards = arenaSlots(seed);
-    roster(room, { t: "start", seed, onis, ...TIMES });
+    const times = room.rule === "hunt" ? HUNT_TIMES : TIMES;
+    room.started = now;
+    room.chaseAt = now + times.prep + times.gather;
+    room.endAt = room.chaseAt + times.chase;
+    let onis = [];
+    if (room.rule === "hunt") {
+      room.hunt = makeHunt(seed);
+      room.cards = room.hunt.cards;
+      for (const [i, p] of room.members.entries()) {
+        p.score = newHuntScore();
+        p.spawn = { ...room.hunt.spawns[i], at: now + times.prep };
+      }
+    } else {
+      room.cards = arenaSlots(seed);
+      onis = chooseOni(room.members, pickCount(room.rule, room.count, room.members.length), random);
+      for (const p of room.members) {
+        p.initial = p.it = onis.includes(p.id);
+        p.itSince = p.nextTag = room.chaseAt;
+        p.catches = p.itMs = 0;
+        p.taken = new Set();
+        p.species = new Set();
+      }
+    }
+    roster(room, { t: "start", seed, onis, ...times });
     room.timer = setTimeout(() => this.finish(room, "time"), room.endAt - now);
     room.idle = setInterval(() => {
       for (const p of [...room.members]) {
@@ -237,17 +259,25 @@ export class TagRooms {
     broadcast(room, msg);
   }
 
-  finish(room, reason) {
-    if (!this.rooms.delete(room)) return;
-    clearTimeout(room.timer);
-    clearInterval(room.idle);
+  results(room, reason) {
+    if (room.hunt) {
+      const rows = room.members.map(({ id, score: { points, sets, n } }) => ({ id, points, sets, n }));
+      return rankHunt(rows, reason);
+    }
     const end = reason === "time" ? room.endAt : Date.now();
     const elapsed = Math.max(0, end - room.chaseAt);
     const rows = room.members.map(p => scoreRow({
       id: p.id, ms: elapsed - p.itMs - (p.it ? Math.max(0, end - p.itSince) : 0),
       n: p.taken.size, unique: p.species.size, catches: p.catches, initial: p.initial, it: p.it,
     }));
-    broadcast(room, { t: "end", reason, rows: rankRows(rows, room.rule, reason) });
+    return rankRows(rows, room.rule, reason);
+  }
+
+  finish(room, reason) {
+    if (!this.rooms.delete(room)) return;
+    clearTimeout(room.timer);
+    clearInterval(room.idle);
+    broadcast(room, { t: "end", reason, rows: this.results(room, reason) });
     for (const p of room.members) { p.room = null; this.leave(p); }
   }
 
@@ -267,6 +297,6 @@ export class TagRooms {
     }
     broadcast(room, { t: "left", id: p.id });
     if (room.members.length < 2) this.finish(room, "alone");
-    else this.rebalance(room, p);
+    else if (!room.hunt) this.rebalance(room, p);
   }
 }

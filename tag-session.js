@@ -12,6 +12,8 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
 
 export function connectRoom({ relay, pass, name, rule, count, want, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
+  const hunt = rule === "hunt";
+  const bytes = new TextEncoder();
   let closed = false;
   const deadline = setTimeout(() => lost("timeout"), 12000);
   function close() {
@@ -34,21 +36,23 @@ export function connectRoom({ relay, pass, name, rule, count, want, onMessage, f
     fail(errors[reason] || "部屋に接続できませんでした。ひとりで練習することもできます。");
   }
   socket.onopen = () => {
-    socket.send(JSON.stringify({t:"join", v:2, name, pass, rule, count, want}));
+    socket.send(JSON.stringify({t:"join", v:2, name, pass, rule, count:hunt?0:count, want:hunt?false:want}));
     pass = "";
   };
   socket.onclose = () => lost("closed");
   socket.onmessage = ({data}) => {
+    if (typeof data !== "string" || data.length > 1024 || bytes.encode(data).length > 1024) return lost("invalid");
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== "string") return;
     if (m.t === "error") return lost(m.reason);
     if (m.t === "lobby" || m.t === "start") {
       if (m.v !== 2) return lost("update");
-      if (!["normal","grow"].includes(m.rule) || !Array.isArray(m.players) || m.players.length>6 ||
+      if ((hunt ? m.rule!=="hunt" : !["normal","grow"].includes(m.rule)) || !Array.isArray(m.players) || m.players.length>6 ||
           !m.players.every(p=>typeof p?.id==="string" && typeof p.name==="string") ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
-      if (m.t==="start" && (!Array.isArray(m.onis) || !m.onis.length || m.onis.length>=m.players.length ||
+      if (m.t==="start" && (m.players.length<2 || !Array.isArray(m.onis) ||
+          (hunt ? m.onis.length!==0 : !m.onis.length || m.onis.length>=m.players.length) ||
           !m.onis.every(id=>m.players.some(p=>p.id===id)))) return lost("invalid");
       clearTimeout(deadline);
     }

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
 import { localRelay } from "./local-relay.mjs";
 import { arenaSlots } from "../tag-match.js";
+import { makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
 
 const relay = localRelay();
 const sockets = [];
@@ -53,7 +54,9 @@ async function join(name, pass, options = {}) {
 }
 function run(p, x, options) {
   const move = () => {
-    if (p.ws.readyState === WebSocket.OPEN) p.send({ t: "move", x, y: 42, z: 108, yaw: 0, h: 0, ...options });
+    if (p.ws.readyState !== WebSocket.OPEN) return;
+    const pos = typeof options === "function" ? options() : options;
+    p.send({ t: "move", x, y: 42, z: 108, yaw: 0, h: 0, ...pos });
   };
   move();
   loops.push(setInterval(move, 125));
@@ -68,6 +71,7 @@ try {
   const a = await join("公開1", "", { want: true }), b = await join("公開2", "", { want: true });
   const runners = await Promise.all([3,4,5,6].map(n => join("公開"+n, "")));
   const c = await join("仲間1", pass), d = await join("仲間2", pass);
+  const hunters = await Promise.all(Array.from({ length: 6 }, (_, n) => join("争奪戦"+n, pass, { rule: "hunt" })));
   const first = await join("増え鬼1", "", { rule: "grow", want: true });
   const flock = [first, await join("増え鬼2", "", { rule: "grow" }), await join("増え鬼3", "", { rule: "grow" })];
   const other = await join("別室", "もう一つの合言葉");
@@ -88,6 +92,22 @@ try {
   [a, b, ...runners].forEach((p, i) => run(p, -450 + i*10));
   run(c, -435); run(d, -436);
   flock.forEach(p => run(p, -435));
+  const starts = await Promise.all(hunters.map(p => expect(p, "start")));
+  const field = makeHunt(starts[0].seed);
+  const dist = (p, q) => Math.hypot(p.x-q.x, p.y-q.y, p.z-q.z);
+  const target = field.cards.filter(c => c.active && c.index >= 0)
+    .sort((a,b) => dist(a,field.spawns[0]) - dist(b,field.spawns[0]))[0];
+  const depart = performance.now() + starts[0].prep;
+  hunters.forEach((p, i) => {
+    const start = starts[i];
+    assert.deepEqual([start.rule, start.players.length, start.onis, start.seed], ["hunt", 6, [], starts[0].seed]);
+    const spawn = field.spawns[start.players.findIndex(q => q.id === start.self)];
+    run(p, spawn.x, () => {
+      const t = Math.min(1, Math.max(0, performance.now()-depart) * .05 / Math.max(1, dist(spawn,target)));
+      const at = k => spawn[k] + t * (target[k]-spawn[k]);
+      return { x: at("x"), y: at("y"), z: at("z"), pick: t===1 ? target.slot : undefined };
+    });
+  });
   if (full) {
     const slots = arenaSlots((await expect(race[0], "start")).seed);
     const { x, y, z } = slots.at(-1);
@@ -97,6 +117,11 @@ try {
   assert.equal((await expect(late, "error")).reason, "busy");
   console.log("公開・合言葉ごとの募集と、試合中の入室制限を確認しました。");
   const tag = await expect(c, "tag", 22000);
+  const picked = await expect(hunters[0], "pick");
+  assert.equal(picked.pick, target.slot);
+  assert.ok(starts.some(s => s.self === picked.id));
+  for (const p of hunters) assert.deepEqual(await expect(p, "pick"), picked);
+  console.log("同じ合言葉の鬼ごっこと争奪戦が別室になり、6人に同じ取得者が届きました。");
   assert.equal(tag.by, priv.onis[0]);
   assert.notEqual(tag.target, tag.by);
   assert.deepEqual(tag.onis, [tag.target]);
@@ -127,6 +152,19 @@ try {
     assert.equal(pickups.rows.find(r => r.id === win.id).n, 1);
     assert.equal(pickups.rows.find(r => r.id !== win.id).n, 0);
     assert.equal(race[0].messages.filter(m => m.t === "pick").length, 1);
+    const score = newHuntScore();
+    assert.ok(takeHunt(field, score, picked.pick));
+    const hunt = await expect(hunters[0], "end");
+    assert.equal(hunt.reason, "time");
+    assert.deepEqual(hunt.rows[0], { id: picked.id, points: score.points, sets: 0, n: 1, rank: 1, winner: true });
+    assert.equal(hunt.rows.length, 6);
+    assert.ok(hunt.rows.slice(1).every(r => !r.points && !r.n && !r.sets && r.rank === 2 && !r.winner));
+    for (const p of hunters) {
+      assert.equal(p.messages.filter(m => m.t === "pick").length, 1);
+      assert.equal(p.messages.some(m => m.t === "tag"), false);
+      assert.deepEqual(await expect(p, "end"), hunt);
+    }
+    console.log("争奪戦は全員が同じ得点と順位で終了し、同じ札の再取得もタッチもありませんでした。");
     console.log("特別な札を一人だけが取れること、制限時間と全員の得点・順位を確認しました。");
   }
 } finally {

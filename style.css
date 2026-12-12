@@ -1188,43 +1188,6 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 .env-note { margin: -4px 0 10px; font-size: 12px; color: var(--ink-soft, #55635a); }
 .env-note[hidden] { display: none; }
 
-/* ---------- 早探しゲーム ---------- */
-#race-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 17; /* 生き物の窓（16）より上 */ width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto;
-  padding: 14px 16px 12px; border-radius: 6px; border-top: 5px solid #1f8fd6; background: rgba(246, 247, 243, .97); color: var(--ink, #1d2a22);
-  box-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 14px 36px rgba(10, 25, 15, .3); }
-#race-panel[hidden] { display: none; }
-#race-panel .rc-head { display: flex; align-items: center; gap: 8px; color: #0d4f80; }
-#race-panel .rc-head small { color: var(--ink-soft, #55635a); }
-#race-panel .rc-body p { margin: 8px 0; font-size: 14px; line-height: 1.65; }
-#race-panel .rc-note { font-size: 12px; color: var(--ink-soft, #55635a); }
-#race-panel .rc-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-#race-panel .rc-buttons button { border: 1px solid #9fc4de; border-radius: 4px; background: #fff; padding: 7px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
-#race-panel .rc-buttons button:not(:first-child) { background: #1f8fd6; border-color: #1f8fd6; color: #fff; }
-.rc-scores { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
-.rc-scores b { margin-left: 4px; color: #0d4f80; }
-#race-hud { position: fixed; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top)); z-index: 7; display: flex; gap: 10px; align-items: center;
-  padding: 8px 14px; border-radius: 8px; background: rgba(13, 50, 80, .85); color: #fff; max-width: calc(100vw - 260px); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
-#race-hud[hidden] { display: none; }
-#race-hud img { width: 52px; height: 52px; object-fit: cover; border-radius: 4px; }
-#race-hud .rh-title { font-size: 12px; opacity: .85; }
-#race-hud .rh-target { font-size: 18px; font-weight: 700; }
-#race-hud .rc-scores b { color: #9fe0ff; }
-.j-game { margin: 8px 0; padding: 6px 10px; border-left: 4px solid #1f8fd6; background: rgba(31, 143, 214, .08); font-size: 13px; }
-#race-panel .rc-result { font-size: 18px; font-weight: 700; color: #0d4f80; }
-#race-hud .rh-status { font-size: 12px; opacity: .9; }
-/* 早探しゲームの表示: 右側（ミニマップ・一時停止ボタンの下）。位置の上下は main.js の placeChatLog が決める */
-#race-hud { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; top: 230px; flex-direction: row; align-items: flex-start;
-  width: 250px; max-width: 46vw; padding: 8px 10px; }
-#race-hud img { width: 44px; height: 44px; }
-#race-hud .rh-target { font-size: 15px; line-height: 1.3; }
-body.touch #race-hud { right: calc(8px + env(safe-area-inset-right)); width: min(210px, 44vw); padding: 6px 8px; gap: 6px; }
-body.touch #race-hud img { width: 36px; height: 36px; }
-body.touch #race-hud .rh-target { font-size: 13px; }
-body.touch #race-hud .rc-scores { font-size: 11px; gap: 2px 8px; }
-.rc-ready b { font-weight: 700; }
-/* スマホ: 早探しの表示は、ミニマップのすぐ左（右上）。下のボタンの列と重ならないように */
-body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; right: calc(126px + env(safe-area-inset-right)); width: min(220px, 38vw); }
-
 /* ---------- 音と見え方の設定 ---------- */
 .ui-prefs { display: grid; gap: 6px; margin: 0 0 10px; font-size: 13px; }
 .ui-prefs label { display: grid; grid-template-columns: 8em 1fr 3.2em; align-items: center; gap: 8px; }
@@ -1232,7 +1195,7 @@ body.touch #race-hud { top: calc(8px + env(safe-area-inset-top)) !important; rig
 .ui-prefs .pref-row { display: grid; grid-template-columns: 8em 1fr; align-items: center; gap: 8px; }
 .ui-prefs .pref-row .env-row { margin: 0; }
 /* 文字の大きさ: 文章の多い画面を、まとめて拡大・縮小する */
-#quest, #journal, #fieldbook, #detail, #toast, #hint, #tutorial, #chatlog, #race-panel, #race-hud, #questlog, #invite, #keyhelp, #licenses, #legend-banner { zoom: var(--ui-zoom, 1); }
+#quest, #journal, #fieldbook, #detail, #toast, #hint, #tutorial, #chatlog, #questlog, #invite, #keyhelp, #licenses, #legend-banner { zoom: var(--ui-zoom, 1); }
 /* ---------- 野帳: 今週の新着・記録してみよう ---------- */
 .fb-tabs .fb-tab-new, .fb-tabs .fb-tab-join { font-weight: 700; }
 .fb-join { font-size: 14px; line-height: 1.7; }
@@ -1393,9 +1356,9 @@ body.touch #hud #questlog #journal-btn { background: var(--pencil); color: var(-
 
 /* ---------- 窓（開いて読むもの）の決まり: 紙の地・丸み10px・影1種類。中のカードとボタンは丸み6px ---------- */
 :root { --win-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 18px 48px rgba(10, 25, 15, .34); }
-#detail, #quest, #journal, #fieldbook, #keyhelp, #licenses, #photo-panel, #race-panel, #invite, #tutorial { background: var(--paper); border-radius: 10px; box-shadow: var(--win-shadow); }
-#detail button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #quest button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #journal button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #fieldbook button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #keyhelp button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #licenses button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #photo-panel button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #race-panel button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #invite button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #tutorial button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold) { border-radius: 6px; }
-#detail a.ph-save, #quest a.ph-save, #journal a.ph-save, #fieldbook a.ph-save, #keyhelp a.ph-save, #licenses a.ph-save, #photo-panel a.ph-save, #race-panel a.ph-save, #invite a.ph-save, #tutorial a.ph-save, #detail a.fb-link, #quest a.fb-link, #journal a.fb-link, #fieldbook a.fb-link, #keyhelp a.fb-link, #licenses a.fb-link, #photo-panel a.fb-link, #race-panel a.fb-link, #invite a.fb-link, #tutorial a.fb-link { border-radius: 6px; }
+#detail, #quest, #journal, #fieldbook, #keyhelp, #licenses, #photo-panel, #invite, #tutorial { background: var(--paper); border-radius: 10px; box-shadow: var(--win-shadow); }
+#detail button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #quest button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #journal button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #fieldbook button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #keyhelp button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #licenses button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #photo-panel button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #invite button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold), #tutorial button:not(.fb-close):not(.li-close):not(.j-close):not(.tu-fold) { border-radius: 6px; }
+#detail a.ph-save, #quest a.ph-save, #journal a.ph-save, #fieldbook a.ph-save, #keyhelp a.ph-save, #licenses a.ph-save, #photo-panel a.ph-save, #invite a.ph-save, #tutorial a.ph-save, #detail a.fb-link, #quest a.fb-link, #journal a.fb-link, #fieldbook a.fb-link, #keyhelp a.fb-link, #licenses a.fb-link, #photo-panel a.fb-link, #invite a.fb-link, #tutorial a.fb-link { border-radius: 6px; }
 #quest .q-target, #journal .j-card, #journal .j-hint, #fieldbook .fb-card, #fieldbook .fb-main, #fieldbook .fb-rank,
 #quest .q-target img, #journal .j-card img, #fieldbook .fb-card img, #fieldbook .fb-nophoto, #fieldbook .fb-photo img, #photo-panel .ph-img { border-radius: 6px; }
 #fieldbook .fb-head, #photo-panel .ph-head { font-size: 18px; }
@@ -1803,8 +1766,7 @@ body.touch #shiori .sh-buttons button, body.touch #shiori .sh-chips button, body
 
 /* ---------- スマホ: 上部中央・画面中央の被り禁止（右上のメニューボタンの下にコンパクトにまとめる） ---------- */
 body.touch #drone-hud,
-body.touch #preview-return,
-body.touch #race-hud { top: calc(178px + env(safe-area-inset-top)) !important; bottom: auto; left: auto;
+body.touch #preview-return { top: calc(178px + env(safe-area-inset-top)) !important; bottom: auto; left: auto;
   right: calc(8px + env(safe-area-inset-right)); transform: none; }
 body.touch #drone-hud { align-items: flex-end; max-width: 176px; padding: 0; background: none; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -1818,7 +1780,6 @@ body.touch #drone-hud.dh-open .dh-panel { margin-top: 4px; padding: 6px 8px; bor
 body.touch #drone-hud .dh-btns { flex-direction: column; align-items: stretch; width: 100%; }
 body.touch #drone-hud .dh-btns button { justify-content: center; }
 body.touch #preview-return { max-width: 185px; flex-direction: column; align-items: flex-end; text-align: right; gap: 5px; padding: 6px 8px; }
-body.touch #race-hud { width: min(190px, 46vw); max-width: 46vw; }
 
 /* 共有野帳の種一覧と記録者ラベル */
 #fieldbook .fb-sec-group { --c: var(--cover); }
@@ -2881,7 +2842,7 @@ body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1
 }
 
 /* ---------- スマホの重なりの整理（v0.38.0） ---------- */
-/* 縦画面の左上の列のうち、いちばん上の札より下（クエスト・オンラインなど）は、右の帯（ワープ・早探し・ドローン。上から178px、幅185px）とぶつからない幅にする */
+/* 縦画面の左上の列のうち、いちばん上の札より下（クエスト・オンラインなど）は、右の帯（ワープ・ドローン。上から178px、幅185px）とぶつからない幅にする */
 @media (orientation: portrait) {
   body.touch #hud > :not(#hud-bar) { max-width: min(46vw, 210px); box-sizing: border-box; }
   body.touch #questlog { overflow-x: hidden; }
@@ -3192,7 +3153,7 @@ body:has(#start:not(.hidden), #fieldbook:not([hidden]) .fb-page-cover) #toast { 
 body.tag-active > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #bottom-hud,
   #name-tags, #edge-arrows, #tutorial, #crosshair, #toast, #ctrl-hint, #chatlog, #legend-banner) { display: none !important; }
 #journal, #fieldbook, #bigmap, #exhibit, #spot-panel, #tour-quiz, #keyhelp, #licenses,
-#photo-panel, #summary-card, #race-panel, #invite, #showme, #quest.sheet {
+#photo-panel, #summary-card, #invite, #showme, #quest.sheet {
   box-shadow: var(--win-shadow), var(--shade); border-radius: 10px;
 }
 body.touch .sheet, body.touch #quest.sheet { border-radius: 12px 12px 0 0; }
@@ -3297,7 +3258,7 @@ body:not(.touch):has(#detail:not([hidden])) :is(#minimap, #picker, #keyhint, #tu
 body:has(#bigmap:not([hidden])) #toast { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
 body.touch:has(#detail:not([hidden])) :is(#hud, #t-pause, #minimap, #credits) { visibility: hidden; }
 body.touch #detail { box-shadow: var(--win-shadow), var(--shade); }
-#chat, #gestures, #tutorial:not(.folded), #photo-panel, #race-panel, #invite, #showme, #tour-menu {
+#chat, #gestures, #tutorial:not(.folded), #photo-panel, #invite, #showme, #tour-menu {
   background-color: var(--paper); color: var(--ink); border-top: 4px solid var(--cover); border-radius: 9px;
 }
 #chat .phrases button, #gestures button, #tutorial .tu-buttons button, #wardrobe .wd-tabs button { min-height: 36px; border-radius: 6px; }
@@ -3344,7 +3305,7 @@ body.touch:has(#chat:not([hidden])) :is(#stick, #pick-toggle, #t-buttons, #botto
 
 /* 文字の設定で窓を拡大しても、画面の端にある操作を残す。
    固定位置の窓は、拡大前の vw ではなく親の幅と高さを上限にする。 */
-#fieldbook, #fieldbook:has(.fb-page-cover), #keyhelp, #licenses, #photo-panel, #race-panel, #invite, #tour-quiz {
+#fieldbook, #fieldbook:has(.fb-page-cover), #keyhelp, #licenses, #photo-panel, #invite, #tour-quiz {
   max-width: calc(100% - 16px); max-height: calc(100% - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 body:not(.touch) :is(#keyhelp, #journal, #quest.sheet, #shiori.sheet) { top: 8%; max-height: 84%; max-width: calc(100% - 24px); }
@@ -3383,14 +3344,14 @@ body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden]
    translate で中央揃えや野帳の表紙をめくる transform と干渉しないようにする。 */
 @media (prefers-reduced-motion: no-preference) {
   :is(#start, #startup, #journal, #bigmap, #keyhelp, #licenses, #detail, #spot-panel, #showme, #invite,
-      #photo-panel, #summary-card, #race-panel, #tour-quiz, #tour-menu, #exhibit, #chat, #gestures, #t-more-menu,
+      #photo-panel, #summary-card, #tour-quiz, #tour-menu, #exhibit, #chat, #gestures, #t-more-menu,
       #online-list, #tutorial, #toast, #wardrobe, .cl-backdrop, .fb-cover-editor, .wd-preset-dialog):not(.sheet) {
     opacity: 1; translate: 0 0;
     transition: translate .25s var(--settle), opacity .2s ease-out;
   }
   @starting-style {
     :is(#journal, #bigmap, #keyhelp, #licenses, #detail, #spot-panel, #showme, #invite, #photo-panel,
-        #summary-card, #race-panel, #tour-quiz, #tour-menu, #exhibit, #chat, #gestures, #t-more-menu,
+        #summary-card, #tour-quiz, #tour-menu, #exhibit, #chat, #gestures, #t-more-menu,
         #online-list, #tutorial, #toast, #wardrobe, .cl-backdrop, .fb-cover-editor, .wd-preset-dialog):not(.sheet) {
       opacity: 0; translate: 0 20px;
     }
@@ -3399,7 +3360,7 @@ body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden]
   @supports (transition-behavior: allow-discrete) {
     :is(#start.hidden, #startup[hidden], #journal[hidden], #bigmap[hidden], #keyhelp[hidden], #licenses[hidden],
         #detail[hidden], #spot-panel[hidden], #showme[hidden], #invite[hidden], #photo-panel[hidden],
-        #summary-card[hidden], #race-panel[hidden], #tour-quiz[hidden], #tour-menu[hidden], #exhibit[hidden],
+        #summary-card[hidden], #tour-quiz[hidden], #tour-menu[hidden], #exhibit[hidden],
         #chat[hidden], #gestures[hidden], #t-more-menu[hidden], #online-list[hidden], #tutorial[hidden],
         #toast[hidden], #fieldbook[hidden], #wardrobe:not([open]), .cl-backdrop[hidden],
         .fb-cover-editor:not([open]), .wd-preset-dialog:not([open])):not(.sheet) {

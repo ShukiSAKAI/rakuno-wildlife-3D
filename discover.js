@@ -11,7 +11,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // 開いていると演出を待つ窓
 // 生き物の詳細（#detail）は画面の端の小さな窓で、開いたまま歩くことも多いので、待たない
-const BLOCKING = "[role=dialog]:not([hidden]), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
+const BLOCKING = "#tag-hud:not([hidden]), [role=dialog]:not([hidden]), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
 
 export function createDiscovery({ photoOf, bookCount }) {
   const queue = [];
