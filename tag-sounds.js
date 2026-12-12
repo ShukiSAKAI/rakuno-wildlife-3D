@@ -118,6 +118,9 @@ export function createTagSounds(output) {
         if (combo === 4 || combo === 7) bell(12, .143, .055);
         break;
       }
+      case "special":
+        pluck(0, 0, .12); bell(4, .09, .09); bell(7, .19, .09); bell(12, .32, .10);
+        break;
       case "it":
         // 鬼は低い弦と木の音で、足取りのように二度刻む。
         pluck(-5, 0, .18); wood(7, .008, .128); wood(4, .102, .105);

@@ -1,10 +1,12 @@
 import * as THREE from "three";
-import { AREA, TIMES, makeField, newRun, roundClock, touching, direction, playerNames } from "./tag-rules.js";
+import { AREA, TIMES, makeField, roundClock, direction, playerNames } from "./tag-rules.js";
+import { POINTS, SPECIAL_AT, canPick } from "./tag-match.js";
+import { makeRound } from "./tag-round.js";
 import { createTagMotion } from "./tag-motion.js";
 import { createTagInput } from "./tag-input.js";
 import { createTagUI } from "./tag-ui.js";
 import { createTagWorld } from "./tag-world.js";
-import { practiceRunner } from "./tag-practice.js";
+import { createPractice } from "./tag-practice.js";
 import { connectRoom } from "./tag-session.js";
 import { getSfxOutput } from "./sounds.js";
 import { createTagSounds } from "./tag-sounds.js";
@@ -51,7 +53,9 @@ export function createTag(ctx) {
     room?.close(); room=null;
     clear();
     if (!game) return;
-    game.motion.dispose(); game.bot?.dispose(); game.world.dispose();
+    game.motion.dispose();
+    for (const p of game.others.values()) p.bot?.dispose();
+    game.world.dispose();
     game=null;
     ctx.restore();
   }
@@ -67,19 +71,20 @@ export function createTag(ctx) {
     ui.close();
     ctx.close();
   }
-  function join(mode,pass="") {
+  function join(mode,pass,{rule,count,want}) {
     if (screen!=="menu") return;
     // 入室のタップで音を準備し、通信待ちのあとも同じ音量で鳴らす。
     sound.ready();
     if (mode==="solo") {
-      start({...TIMES,players:[{id:"me",name:ctx.myName()},{id:"bot",name:"カケル"}],
-        it:"bot",self:"me",seed:Math.floor(Math.random()*2147483646)+1},true);
+      const players=[{id:"me",name:ctx.myName()},{id:"bot",name:"カケル"}];
+      if (rule==="grow") players.push({id:"bot2",name:"コハル"},{id:"bot3",name:"ハヤテ"});
+      start({...TIMES,rule,players,onis:[want?"me":"bot"],self:"me",seed:Math.floor(Math.random()*2147483646)+1},true);
       return;
     }
     screen="lobby"; privateRoom=mode==="private";
-    ui.lobby({names:[],privateRoom,wait:null});
+    ui.lobby({names:[],privateRoom,wait:null,rule,count});
     try {
-      room=connectRoom({relay:ctx.relay,pass:privateRoom?pass:"",name:ctx.myName(),onMessage,fail:menu});
+      room=connectRoom({relay:ctx.relay,pass:privateRoom?pass:"",name:ctx.myName(),rule,count,want,onMessage,fail:menu});
     } catch { menu("部屋に接続できません。ひとりで練習することもできます。"); }
   }
   function onMessage(m) {
@@ -89,7 +94,8 @@ export function createTag(ctx) {
       if (m.t!=="lobby") return;
       const names=playerNames(m.players).map(p=>p.id===m.self?p.name+"（自分）":p.name);
       const deadline=seconds()+m.wait/1000;
-      const redraw=()=>ui.lobby({names,privateRoom,wait:m.wait===null?null:deadline-seconds()});
+      const redraw=()=>ui.lobby({...m,names,privateRoom,host:m.players[0].id===m.self,
+        wants:m.players.map(p=>p.want),wait:m.wait===null?null:deadline-seconds()});
       redraw();
       if (m.wait!==null) lobbyTimer=setInterval(redraw,500);
       return;
@@ -98,66 +104,96 @@ export function createTag(ctx) {
     const other=game.others.get(m.id);
     if (m.t==="move" && other) {
       other.target=m; other.hidden=!!m.h; other.time=seconds();
-    } else if (m.t==="tag") changeIt(m.it,m.shield);
-    else if (m.t==="left") { game.world.remove(m.id); game.others.delete(m.id); }
-    else if (m.t==="end") finish(m.rows,m.reason);
+    } else if (m.t==="tag") {
+      game.round.change(m);
+      game.nextHud=0;
+    } else if (m.t==="left" && other) {
+      game.world.remove(m.id);
+      game.others.delete(m.id);
+      game.round.members.splice(game.round.members.indexOf(other),1);
+    } else if (m.t==="pick" && game.cards[m.pick]) {
+      // 特別な札だけ全員に取得者が届く。応答が来るまで能力を上げない。
+      const card=game.cards[m.pick];
+      if (m.id===game.me.id) award(game,game.me,card);
+      else if (card.special) {
+        game.claimed=true;
+        say((other?.name || "ほかの人")+"が特別な札を獲得！");
+      }
+    } else if (m.t==="end") finish(m.rows,m.reason);
   }
   function start(m,solo) {
-    const {spawns,cards}=makeField({...ctx,seed:m.seed,avoid:ctx.avoid()});
-    if (!cards.length || spawns.length<m.players.length) return menu("記録やスタート地点が足りません。生き物の表示設定を確認してください。");
-    const players=playerNames(m.players);
-    const selfIndex=players.findIndex(p=>p.id===m.self);
-    const others = new Map();
-    players.forEach((p,i)=>{
-      if (p.id!==m.self) others.set(p.id,{...p,...spawns[i],speed:0,dist:0,n:0});
+    const {spawns,cards,complete}=makeField({...ctx,seed:m.seed,avoid:ctx.avoid()});
+    if (!complete || spawns.length<m.players.length)
+      return menu("試合用の観察記録が足りません。ページを再読み込みしてください。");
+    const round=makeRound(playerNames(m.players),m.onis,m.rule);
+    const me=round.members.find(p=>p.id===m.self);
+    const others=new Map();
+    const bot=solo && createPractice(ctx,cards.slice(0,-1),m.seed);
+    round.members.forEach((p,i)=>{
+      Object.assign(p,spawns[i],{speed:0,dist:0});
+      if (p===me) return;
+      if (solo) p.bot=bot(p,p.run);
+      others.set(p.id,p);
     });
-    ctx.enter(spawns[selfIndex]);
+    ctx.enter(me);
     const motion=createTagMotion({...ctx,THREE,center:AREA,radius:AREA.radius});
     const world=createTagWorld({...ctx,cards});
-    game={self:m.self,it:m.it,players,others,cards,world,motion,run:newRun(),
-      bot:solo?practiceRunner(ctx,others.get("bot"),cards,m.seed):null,
-      times:m,from:performance.now(),phase:"prep",shield:0,lastSend:0,nextHud:0,
-      prevWeb:false,until:0,myTime:0,prevTime:0,roleUntil:0,announcedIt:null};
+    game={me,others,cards,world,motion,run:me.run,round,solo,rule:m.rule,
+      times:m,from:performance.now(),phase:"prep",lastSend:0,nextHud:0,
+      prevWeb:false,until:0,roleUntil:0,announcedIt:null,claimed:false};
     screen="play"; clear(); ui.play();
   }
-  function changeIt(id,ms) {
-    game.it=id;
-    game.shield=seconds()+ms/1000;
-  }
   function finish(rows,reason) {
-    const {self,run,players,cards}=game;
-    const data=rows.map(row=>({...row,me:row.id===self,name:players.find(p=>p.id===row.id)?.name || "参加者"}));
+    const {me,run,round,cards,rule}=game;
+    const data=rows.map(row=>({...row,me:row.id===me.id,name:round.members.find(p=>p.id===row.id)?.name || "参加者"}));
     stop(); screen="result"; ctx.panel();
-    ui.result({rows:data,reason,stats:run.summary(),finds:reviewFinds(cards,run.taken,ctx.records)});
-    sound.play(reason === "alone" ? "alone" : "finish");
+    ui.result({rule,rows:data,reason,stats:run.summary(),finds:reviewFinds(cards,run.taken,ctx.records)});
+    sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");
   }
-  function practice(g,dt,now,elapsed,me) {
-    const bot=g.others.get("bot");
-    const chase=g.phase==="chase", hunting=g.it==="bot";
-    const hidden=me.h && Math.hypot(bot.x-me.x,bot.z-me.z)>4;
-    g.bot.step(dt,now,me,hunting,hidden,!chase);
-    if (!chase) return;
-    const t=Math.min(TIMES.chase,elapsed-TIMES.prep-TIMES.gather);
-    if (hunting) g.myTime+=t-g.prevTime;
-    g.prevTime=t;
-    if (now>=g.shield && touching(bot,me)) changeIt(hunting?g.self:"bot",3000);
-    if (t>=TIMES.chase) {
-      finish([{id:g.self,ms:g.myTime,n:g.run.taken.size},{id:"bot",ms:t-g.myTime,n:bot.n}]
-        .sort((a,b)=>b.ms-a.ms||b.n-a.n),"time");
+  function award(g,p,card) {
+    const bonus=p.run.collect(card.record,card.special);
+    if (!bonus) return;
+    if (card.special) g.claimed=true;
+    if (p===g.me) {
+      say((card.masked ? "記録" : card.record.name)+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
+      sound.play(card.special?"special":"collect");
+    } else if (card.special) say(p.name+"が特別な札を獲得！");
+    g.nextHud=0;
+  }
+  function practice(g,dt,now,at,special,over) {
+    if (over) return finish(g.round.standings(at,"time"),"time");
+    const {members}=g.round;
+    const gather=g.phase==="gather";
+    const runners=members.filter(p=>!p.it), hunters=members.filter(p=>p.it);
+    for (const p of g.others.values()) p.bot.step(dt,now,{runners,hunters,gather,special});
+    // 普通の札は一人ずつ拾える。特別な札に同時に届いたら、近い人を優先する。
+    let first, distance=Infinity;
+    for (const p of members) {
+      for (const card of g.cards) {
+        if (card.special || p.run.taken.has(card.record.id) || !canPick(card,p,p.run.stats.insight)) continue;
+        award(g,p,card);
+      }
+      if (special && canPick(special,p,p.run.stats.insight)) {
+        const d=Math.hypot(p.x-special.x,p.z-special.z);
+        if (d<distance) { first=p; distance=d; }
+      }
+    }
+    if (first) award(g,first,special);
+    if (!gather && g.round.practiceTags(at)) finish(g.round.standings(at,"caught"),"caught");
+  }
+  function transmit(g,now,ready,special) {
+    // 札の上を速く通過しても拾えるよう、接近した瞬間の位置と札番号を一緒に送る。
+    const {x,y,z,yaw,h}=g.me;
+    const near=c=>!g.run.taken.has(c.record.id) && !(c.pending>now) && canPick(c,g.me,g.run.stats.insight);
+    const card=!ready && ((special && near(special)) ? special : g.cards.find(c=>!c.special && near(c)));
+    if (now-g.lastSend < (card ? .052 : .124)) return;
+    if (room.move({x,y,z,yaw,h,pick:card ? card.slot : undefined})) {
+      g.lastSend=now;
+      if (card) card.pending=now+.45;
     }
   }
-  function collect(g,me) {
-    for (const card of g.cards) {
-      if (g.run.taken.has(card.record.id) || Math.abs(me.y-card.y)>4.5 ||
-          Math.hypot(me.x-card.x,me.z-card.z)>3.8*g.run.stats.insight) continue;
-      const bonus=g.run.collect(card.record);
-      if (!bonus) continue;
-      say((card.masked ? "記録" : card.record.name)+"　"+bonus+"アップ");
-      sound.play("collect");
-    }
-  }
-  function nearby(g,me,dt,now,yaw) {
-    const sense=g.run.timers.sense>now, skill=g.run.stats.sense, chasing=g.phase==="chase" && g.it===g.self;
+  function nearby(g,me,dt,now,yaw,at) {
+    const sense=g.run.timers.sense>now, skill=g.run.stats.sense, chase=g.phase==="chase";
     let radar="", best=sense ? 115*skill : 26*skill;
     for (const p of g.others.values()) {
       const dest=p.target;
@@ -172,13 +208,13 @@ export function createTag(ctx) {
       const x=p.x-me.x,z=p.z-me.z;
       p.dist=Math.hypot(x,z);
       const hidden=p.hidden && p.dist>(sense?18*skill:4);
-      const oni=g.phase==="chase" && p.id===g.it;
+      const oni=chase && p.it;
       g.world.place(p,oni,hidden,dt);
-      if (hidden || p.dist>best || (!chasing && !oni && !sense)) continue;
+      if (hidden || p.dist>best || (chase ? me.it===p.it : !sense)) continue;
       best=p.dist;
       radar=(oni?"鬼":"相手")+"　"+direction(x,z,yaw)+" "+Math.round(best)+"m";
     }
-    if (now<g.shield) return "タッチ再開まで "+Math.ceil(g.shield-now)+"秒";
+    if (at<me.shield) return "タッチ再開まで "+Math.ceil((me.shield-at)/1000)+"秒";
     if (Math.hypot(player.x-AREA.x,player.z-AREA.z)>AREA.radius-6) return "外周です　中央へ戻ろう";
     return radar || (sense?"近くに気配なし":"");
   }
@@ -187,7 +223,7 @@ export function createTag(ctx) {
     if (!g) return;
     const elapsed=performance.now()-g.from, now=seconds();
     const clock=roundClock(elapsed,g.times);
-    if (!g.bot && elapsed>g.times.prep+g.times.gather+g.times.chase+8000) return menu("結果を受け取れませんでした。");
+    if (!g.solo && elapsed>g.times.prep+g.times.gather+g.times.chase+8000) return menu("結果を受け取れませんでした。");
     if (clock.phase==="prep" && clock.seconds!==g.tick) {
       g.tick=clock.seconds;
       sound.play("tick");
@@ -205,28 +241,49 @@ export function createTag(ctx) {
     if (input.webTap || g.wasHooked !== state.hooked) g.nextHud=0;
     g.wasHooked=state.hooked;
     g.prevWeb=!!input.web;
-    const me={x:player.x,y:player.y-eye,z:player.z,yaw,h:g.run.timers.hide>now?1:0};
-    if (!ready) collect(g,me);
-    if (g.bot) {
-      if (g.phase!=="prep") practice(g,dt,now,elapsed,me);
-      if (!game) return;
-    } else if (now-g.lastSend>=.124) {
-      room.move({...me,n:g.run.taken.size});
-      g.lastSend=now;
+    const me=g.me;
+    Object.assign(me,{x:player.x,y:player.y-eye,z:player.z,yaw,h:g.run.timers.hide>now?1:0});
+    const at=Math.max(0,Math.min(g.times.chase,elapsed-g.times.prep-g.times.gather));
+    const special=elapsed>=SPECIAL_AT && !g.claimed && !clock.over ? g.cards.at(-1) : null;
+    if (special && !g.appeared) {
+      g.appeared=true;
+      g.nextHud=0;
+      sound.play("special");
     }
-    // 鬼の確定を待ってから、名札、本人の役割、効果音を同じ描画で切り替える。
-    if (g.phase==="chase" && !clock.over && g.announcedIt!==g.it) {
-      g.announcedIt=g.it;
+    if (g.solo) {
+      if (g.phase!=="prep") practice(g,dt,now,at,special,clock.over);
+      if (!game) return;
+    } else transmit(g,now,ready,special);
+    if (me.catches && me.catches!==g.announcedCatches) {
+      g.announcedCatches=me.catches;
+      say("タッチ成功！　+"+POINTS.catch+"点");
+      if (g.rule==="grow") sound.play("collect");
+    }
+    const onis=g.round.members.filter(p=>p.it);
+    const oniId=onis.map(p=>p.id).join(",");
+    // 自分の役が替わったときだけ専用の合図。別の組の交代は名札で知らせる。
+    if (g.phase==="chase" && !clock.over && g.announcedIt!==oniId) {
+      g.announcedIt=oniId;
       g.roleUntil=now+2.2;
       g.nextHud=0;
-      sound.play(g.it===g.self ? "it" : "escape");
+      if (g.wasIt!==me.it) sound.play(me.it ? "it" : "escape");
+      g.wasIt=me.it;
     }
-    g.world.showCards(me,g.run,now);
-    const radar=nearby(g,me,dt,now,yaw);
+    const prize=special && !g.claimed;
+    g.world.showCards(me,g.run,now,prize);
+    const radar=nearby(g,me,dt,now,yaw,at);
     if (now>=g.nextHud) {
       const tm=g.run.timers;
-      ui.update({...state,...clock,it:g.it===g.self,oni:g.others.get(g.it)?.name,
-        oniId:g.it,roleLeft:Math.max(0,g.roleUntil-now),
+      const dx=prize ? special.x-me.x : 0, dz=prize ? special.z-me.z : 0;
+      const distance=Math.round(Math.hypot(dx,dz));
+      const hint=prize && distance<4 && Math.abs(special.y-me.y)>4.5
+        ? (special.y>me.y ? "真上" : "真下") : direction(dx,dz,yaw);
+      const row=g.round.row(me,at);
+      ui.update({...state,...clock,it:me.it,rule:g.rule,oniNames:onis.map(p=>p.name),
+        remaining:g.round.members.length-onis.length,
+        points:row.points - (me.initial && g.phase!=="chase" ? POINTS.initial : 0),
+        special:prize ? hint+" "+distance+"m" : "",
+        oniId,roleLeft:Math.max(0,g.roleUntil-now),
         count:g.run.taken.size,hideLeft:tm.hide-now,senseLeft:tm.sense-now,
         hideCooldown:tm.hideReady-now,senseCooldown:tm.senseReady-now,radar,
         notice:now<g.until?g.notice:""});

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { TagRooms } from "./src/tag-rooms.js";
+import { arenaSlots, SPECIAL_AT } from "../tag-match.js";
 
 // 試合の境界を手元の時計で1ミリ秒ずつ確かめる。実際の接続は check-tag.mjs で別に試す。
 function setup(t) {
@@ -20,13 +21,13 @@ function setup(t) {
     close() { this.dispatchEvent(new Event("close")); }
     raw(data) { this.dispatchEvent(new MessageEvent("message", { data })); }
     say(m) { this.raw(JSON.stringify(m)); }
-    move(x = 0, options = {}) { this.say({ t: "move", x: -435 + x, y: 40, z: 108, yaw: 0, n: 0, h: 0, ...options }); }
+    move(x = 0, options = {}) { this.say({ t: "move", x: -435 + x, y: 40, z: 108, yaw: 0, h: 0, ...options }); }
     last(type) { return this.messages.findLast(m => m.t === type); }
     get id() { return this.last("lobby")?.self; }
   }
-  const join = async (pass = "", name = "参加者") => {
+  const join = async (pass = "", name = "参加者", options = {}) => {
     const p = new Peer();
-    p.say({ t: "join", pass, name });
+    p.say({ t: "join", v: 2, pass, name, rule: "normal", count: 0, want: false, ...options });
     await Promise.resolve();
     return p;
   };
@@ -119,11 +120,12 @@ test("送り主と役割は中継が決める。範囲外・瞬間移動・連�
   const a = await join(), b = await join();
   tick(8000);
   a.say({ t: "tag", it: b.id }); a.say({ t: "end" });
-  a.move(0, { id: b.id, secret: "転送しない" });
+  a.move(0, { id: b.id, n: 500, points: 1000, secret: "転送しない" });
   const msg = b.last("move");
   assert.equal(msg.id, a.id);
-  assert.ok(!("secret" in msg));
-  for (const options of [{ x: null }, { x: 0 }, { z: "108" }, { y: 2000 }, { n: -1 }, { n: 1000 }, { n: 0.1 }, { h: true }]) a.move(0, options);
+  assert.ok(!("secret" in msg || "n" in msg || "points" in msg));
+  for (const options of [{ x: null }, { x: 0 }, { z: "108" }, { y: 2000 }, { pick: -1 }, { pick: 1000 },
+    { pick: 0.1 }, { pick: null }, { pick: [0] }, { pick: "0" }, { h: true }]) a.move(0, options);
   a.move(110);
   assert.equal(b.last("move"), msg);
   assert.ok(!b.last("tag") && !b.last("end"));
@@ -139,7 +141,7 @@ test("収集中・高さが異なる間・交代直後はタッチしない。�
   const { join, tick, games } = setup(t);
   const players = [await join(), await join(), await join()];
   tick(8000);
-  const old = players.find(p => p.last("start").it === p.id);
+  const old = players.find(p => p.last("start").onis.includes(p.id));
   const [next, other] = players.filter(p => p !== old);
   tick(17999);
   old.move(); next.move(); other.move(80);
@@ -149,13 +151,14 @@ test("収集中・高さが異なる間・交代直後はタッチしない。�
   assert.equal(old.last("tag"), undefined);
   tick(100);
   next.move(2); old.move();
-  assert.equal(old.last("tag").it, next.id);
+  assert.deepEqual(old.last("tag").onis, [next.id]);
   tick(2999); old.move(); next.move();
-  assert.equal(old.last("tag").it, next.id);
+  assert.deepEqual(old.last("tag").onis, [next.id]);
   tick(1); next.move(); old.move();
-  assert.equal(old.last("tag").it, old.id);
+  assert.deepEqual(old.last("tag").onis, [old.id]);
   old.close();
-  assert.ok([next.id, other.id].includes(next.last("tag").it));
+  assert.ok([next.id, other.id].includes(next.last("tag").onis[0]));
+  assert.equal(next.last("tag").by, null);
   assert.equal(next.last("left").id, old.id);
   other.close();
   assert.equal(next.last("end").reason, "alone");
@@ -181,20 +184,224 @@ test("等速で追うときは相手の一つ前の位置に着いてもタッ�
   assert.equal(a.last("tag"), undefined);
 });
 
-test("追いかける時間だけ得点にし、同点なら回収数が多い順に並べる", async t => {
+test("収集時間は逃げた時間に含めない。最初の鬼には10点を付け、端末が指定した得点や枚数を使わない", async t => {
   const { join, tick, games } = setup(t);
   const group = [await join(), await join(), await join()];
   tick(8000);
-  const it = group[0].last("start").it;
+  const [it] = group[0].last("start").onis;
   for (let second = 0; second < 123; second++) {
-    group.forEach((p, i) => p.move(10 * i, { n: i }));
+    group.forEach((p, i) => p.move(10 * i, { n: i, points: 1000 }));
     tick(1000);
   }
   const { rows, reason } = group[0].last("end");
   assert.equal(reason, "time");
   assert.deepEqual(rows.map(r => r.ms), [105000, 105000, 0]);
   assert.equal(rows[2].id, it);
-  assert.ok(rows[0].n > rows[1].n);
+  assert.deepEqual(rows.map(r => r.points), [105, 105, 10]);
+  assert.ok(rows.every(r => r.n === 0));
   assert.equal(games.rooms.size, 0);
   assert.equal(games.peers.size, 0);
+});
+
+test("古い接続や不正なルール・人数・鬼希望は部屋に入れない", async t => {
+  const { join, games } = setup(t);
+  assert.equal((await join("", "旧版", { v: undefined })).last("error").reason, "update");
+  for (const options of [{ rule: "other" }, { rule: [] }, { want: 1 }, { want: null }, { count: -1 },
+    { count: 3 }, { count: "2" }, { count: 0.5 }, { count: 2 }]) {
+    assert.equal((await join("", "ゲスト", options)).last("error").reason, "invalid");
+  }
+  assert.equal(games.peers.size, 0);
+  assert.equal(games.rooms.size, 0);
+});
+
+test("公開はルールごとの募集。通常戦の鬼は4人で1人、5人で2人、増え鬼は6人でも1人", async t => {
+  const { join, games, tick } = setup(t);
+  const normal = [], grow = [];
+  for (let i = 0; i < 6; i++) {
+    normal.push(await join("", "あ".repeat(16), { want: i < 2 }));
+    grow.push(await join("", "い".repeat(16), { rule: "grow", want: i === 4 }));
+    assert.equal(normal[0].last("lobby").oniCount, i >= 4 ? 2 : 1);
+    assert.equal(grow[0].last("lobby").oniCount, 1);
+  }
+  assert.equal(games.rooms.size, 2);
+  tick(8000);
+  assert.deepEqual(normal[0].last("start").onis.sort(), [normal[0].id, normal[1].id].sort());
+  assert.deepEqual(grow[0].last("start").onis, [grow[4].id]);
+  assert.equal(grow[0].last("start").players[4].want, true);
+  assert.equal(normal[0].last("start").v, 2);
+  normal[5].close();
+  normal[4].close();
+  assert.equal(normal[0].last("tag").initial.length, 1);
+  assert.deepEqual(normal[0].last("tag").initial, normal[0].last("tag").onis);
+  for (let i = 0; i < 123; i++) {
+    grow.forEach((p, j) => p.move(j * 10));
+    tick(1000);
+  }
+  assert.equal(grow[0].last("end").reason, "time");
+  assert.equal(grow[0].last("end").rows.filter(r => !r.it).length, 5);
+});
+
+test("合言葉の部屋は最初の設定を使う。鬼2人なら3人目を待ち、欠員が出たら待ち直す", async t => {
+  const { join, tick } = setup(t);
+  const pass = "学校の花";
+  const a = await join(pass, "主", { rule: "grow", count: 2 });
+  const b = await join(pass);
+  const room = b.last("lobby");
+  assert.deepEqual([room.rule, room.count, room.minPlayers, room.wait], ["grow", 2, 3, null]);
+  tick(9000);
+  const c = await join(pass);
+  tick(4000);
+  a.close();
+  assert.equal(b.last("lobby").wait, null);
+  tick(8000);
+  assert.equal(c.last("start"), undefined);
+  const d = await join(pass);
+  assert.equal(d.last("lobby").wait, 8000);
+  tick(8000);
+  assert.equal(c.last("start").rule, "grow");
+  assert.equal(c.last("start").onis.length, 2);
+});
+
+test("鬼が2人でも、タッチした組だけが3秒待つ。タッチごとに15点を1回だけ加算", async t => {
+  const { join, tick } = setup(t);
+  const pass = "草原の風";
+  const a = await join(pass, "鬼1", { count: 2, want: true });
+  const b = await join(pass, "鬼2", { want: true });
+  const c = await join(pass), d = await join(pass);
+  tick(8000);
+  tick(18000);
+  a.move(); b.move(30); c.move(8); d.move(38);
+  tick(5600);
+  a.move(); c.move();
+  const msg = a.last("tag");
+  assert.deepEqual([msg.by, msg.target, msg.shield, msg.at], [a.id, c.id, 3000, 5600]);
+  c.move(); a.move();
+  assert.equal(a.last("tag"), msg);
+  b.move(30); d.move(30);
+  assert.deepEqual(a.last("tag").onis.sort(), [c.id, d.id].sort());
+  assert.equal(a.messages.filter(m => m.t === "tag").length, 2);
+  for (let i = 0; i < 100; i++) {
+    tick(1000);
+    a.move(); c.move(10); b.move(30); d.move(40);
+  }
+  const { rows } = a.last("end");
+  assert.equal(rows.length, 4);
+  for (const r of rows) {
+    if ([a.id, b.id].includes(r.id)) assert.deepEqual([r.ms, r.catches, r.points], [99400, 1, 124]);
+    else assert.deepEqual([r.ms, r.catches, r.points], [5600, 0, 5]);
+  }
+});
+
+test("増え鬼は鬼が残り、新しい鬼も次の人を捕まえられる。最後のタッチですぐに終了", async t => {
+  const { join, tick, games } = setup(t);
+  const a = await join("", "鬼", { rule: "grow", want: true });
+  const b = await join("", "二人目", { rule: "grow" });
+  const c = await join("", "三人目", { rule: "grow" });
+  tick(8000); tick(18000);
+  a.move(); b.move(); c.move(8);
+  assert.deepEqual(a.last("tag").onis.sort(), [a.id, b.id].sort());
+  tick(2999);
+  b.move(8); c.move(8);
+  assert.equal(a.last("end"), undefined);
+  tick(1);
+  b.move(8); c.move(8);
+  assert.equal(a.last("tag").by, b.id);
+  assert.equal(c.last("tag").target, c.id);
+  const { reason, rows } = a.last("end");
+  assert.equal(reason, "caught");
+  assert.equal(rows.filter(r => r.initial).length, 1);
+  assert.equal(rows.find(r => r.id === c.id).ms, 3000);
+  assert.ok(rows.every(r => r.it));
+  assert.equal(games.rooms.size, 0);
+  assert.equal(games.peers.size, 0);
+});
+
+test("最後の逃走者が退出したときは増え鬼の勝敗を付けない", async t => {
+  const { join, tick } = setup(t);
+  const a = await join("秋の並木", "鬼", { rule: "grow", want: true });
+  const b = await join("秋の並木"), c = await join("秋の並木");
+  tick(8000); tick(18000);
+  a.move(); b.move();
+  c.close();
+  assert.equal(a.last("end").reason, "disband");
+  assert.equal(a.last("end").rows.length, 2);
+});
+
+test("増え鬼の鬼が退出して交代する場合は、代役に最初の鬼の点を付けない", async t => {
+  const { join, tick } = setup(t);
+  const a = await join("春の牧場", "鬼", { rule: "grow", want: true });
+  const b = await join("春の牧場"), c = await join("春の牧場");
+  tick(8000); tick(18000); tick(600);
+  a.close();
+  const msg = b.last("tag");
+  assert.equal(msg.onis.length, 1);
+  assert.equal(msg.initial, undefined);
+  assert.equal(msg.at, 600);
+  b.move(); c.move();
+  assert.equal(b.last("end").reason, "caught");
+  assert.ok(b.last("end").rows.every(r => !r.initial));
+});
+
+test("位置と収集時刻を確認。同じ札は各自1回、得点の件数と初めての種類を別々に数える", async t => {
+  const { join, tick } = setup(t);
+  const a = await join(), b = await join();
+  tick(8000);
+  const slots = arenaSlots(a.last("start").seed);
+  const deck = slots.slice(0, -1);
+  const repeated = deck.findIndex((slot, i) => deck.some((c, j) => j < i && slot.species === c.species));
+  const first = deck.findIndex(slot => slot.species === deck[repeated].species);
+  const other = deck.findIndex(slot => slot.species !== deck[first].species);
+  const claim = pick => {
+    const { x, y, z } = slots[pick];
+    return { x, y, z, pick };
+  };
+  const opts = claim(first);
+  tick(2999);
+  a.move(0, opts);
+  assert.equal(a.last("pick"), undefined);
+  tick(1);
+  b.move(0, { ...opts, y: opts.y + 20 });
+  assert.equal(b.last("pick"), undefined);
+  a.move(0, opts);
+  assert.deepEqual(a.last("pick"), { t: "pick", pick: first, id: a.id });
+  assert.equal(b.last("pick"), undefined);
+  assert.equal(b.last("move").pick, undefined);
+  a.move(0, opts);
+  assert.equal(a.messages.filter(m => m.t === "pick").length, 1);
+  tick(500);
+  b.move(0, opts);
+  assert.equal(b.last("pick").id, b.id);
+  tick(5000);
+  a.move(0, claim(repeated));
+  tick(5000);
+  a.move(0, claim(other));
+  b.close();
+  const row = a.last("end").rows[0];
+  assert.equal(row.n, 3);
+  assert.equal(row.unique, 2);
+  assert.equal(row.points, 13 + (row.initial ? 10 : 0));
+});
+
+test("残り60秒の特別な札は同時に取っても一人だけ。取った人が退出しても復活しない", async t => {
+  const { join, tick } = setup(t);
+  const a = await join(), b = await join(), c = await join();
+  tick(8000);
+  const slots = arenaSlots(a.last("start").seed);
+  const { x, y, z } = slots.at(-1);
+  const opts = { x, y, z, pick: slots.length - 1 };
+  for (let elapsed = 0; elapsed < SPECIAL_AT - 1; elapsed += 1000) {
+    a.move(0, opts); b.move(0, { x, y, z }); c.move(0, { x, y: y + 30, z });
+    tick(Math.min(1000, SPECIAL_AT - 1 - elapsed));
+  }
+  a.move(0, opts);
+  assert.equal(a.last("pick"), undefined);
+  tick(1);
+  c.move(0, { ...opts, y: y + 30 });
+  assert.equal(c.last("pick"), undefined);
+  a.move(0, opts); b.move(0, opts);
+  for (const p of [a, b, c]) assert.deepEqual(p.last("pick"), { t: "pick", id: a.id, pick: opts.pick });
+  a.close(); b.move(0, opts);
+  assert.equal(b.messages.filter(m => m.t === "pick").length, 1);
+  c.close();
+  assert.equal(b.last("end").rows[0].n, 0);
 });

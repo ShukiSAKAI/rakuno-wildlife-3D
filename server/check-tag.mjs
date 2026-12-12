@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
 import { localRelay } from "./local-relay.mjs";
+import { arenaSlots } from "../tag-match.js";
 
 const relay = localRelay();
 const sockets = [];
@@ -45,14 +46,14 @@ async function expect(p, type, timeout = 5000) {
   return p.messages.find(m => m.t === type);
 }
 
-async function join(name, pass) {
+async function join(name, pass, options = {}) {
   const p = await connect("/tag");
-  p.send({ t: "join", name, pass });
+  p.send({ t: "join", v: 2, name, pass, rule: "normal", count: 0, want: false, ...options });
   return p;
 }
-function run(p, x) {
+function run(p, x, options) {
   const move = () => {
-    if (p.ws.readyState === WebSocket.OPEN) p.send({ t: "move", x, y: 42, z: 108, yaw: 0, n: 1, h: 0 });
+    if (p.ws.readyState === WebSocket.OPEN) p.send({ t: "move", x, y: 42, z: 108, yaw: 0, h: 0, ...options });
   };
   move();
   loops.push(setInterval(move, 125));
@@ -64,38 +65,69 @@ try {
   assert.deepEqual((await expect(walk, "welcome")).peers, []);
   const bad = await join("試験", " ");
   assert.equal((await expect(bad, "error")).reason, "invalid");
-  const a = await join("公開1", ""), b = await join("公開2", "");
+  const a = await join("公開1", "", { want: true }), b = await join("公開2", "", { want: true });
+  const runners = await Promise.all([3,4,5,6].map(n => join("公開"+n, "")));
   const c = await join("仲間1", pass), d = await join("仲間2", pass);
+  const first = await join("増え鬼1", "", { rule: "grow", want: true });
+  const flock = [first, await join("増え鬼2", "", { rule: "grow" }), await join("増え鬼3", "", { rule: "grow" })];
   const other = await join("別室", "もう一つの合言葉");
   assert.equal((await expect(other, "lobby")).wait, null);
+  const race = full ? [await join("収集1", "冬の牧草"), await join("収集2", "冬の牧草")] : [];
   const [pub, priv] = await Promise.all([expect(a, "start", 12000), expect(c, "start", 12000)]);
-  assert.deepEqual(pub.players.map(p => p.name).sort(), ["公開1", "公開2"]);
+  assert.equal(pub.v, 2);
+  assert.equal(pub.rule, "normal");
+  assert.deepEqual(pub.players.map(p => p.name).sort(), ["公開1", "公開2", "公開3", "公開4", "公開5", "公開6"]);
   assert.deepEqual(priv.players.map(p => p.name).sort(), ["仲間1", "仲間2"]);
-  assert.equal((await expect(b, "start")).seed, pub.seed);
-  assert.equal((await expect(d, "start")).it, priv.it);
-  run(a, -450); run(b, -410); run(c, -435); run(d, -436);
+  const second = await expect(b, "start");
+  assert.deepEqual(pub.onis.sort(), [pub.self, second.self].sort());
+  assert.equal(second.seed, pub.seed);
+  assert.deepEqual((await expect(d, "start")).onis, priv.onis);
+  const grow = await expect(first, "start");
+  assert.equal(grow.rule, "grow");
+  assert.deepEqual(grow.onis, [grow.self]);
+  [a, b, ...runners].forEach((p, i) => run(p, -450 + i*10));
+  run(c, -435); run(d, -436);
+  flock.forEach(p => run(p, -435));
+  if (full) {
+    const slots = arenaSlots((await expect(race[0], "start")).seed);
+    const { x, y, z } = slots.at(-1);
+    race.forEach(p => run(p, x, { y, z, pick: slots.length - 1 }));
+  }
   const late = await join("追加", pass);
   assert.equal((await expect(late, "error")).reason, "busy");
   console.log("公開・合言葉ごとの募集と、試合中の入室制限を確認しました。");
   const tag = await expect(c, "tag", 22000);
-  assert.notEqual(tag.it, priv.it);
+  assert.equal(tag.by, priv.onis[0]);
+  assert.notEqual(tag.target, tag.by);
+  assert.deepEqual(tag.onis, [tag.target]);
   assert.equal(tag.shield, 3000);
-  assert.equal((await expect(d, "tag")).it, tag.it);
+  assert.deepEqual(await expect(d, "tag"), tag);
   assert.equal(c.messages.filter(m => m.t === "move").length > 0, true);
   assert.ok(c.messages.every(m => m.t !== "move" || m.id === (priv.players.find(p => p.id !== priv.self).id)));
-  assert.ok(a.messages.every(m => m.t !== "move" || m.x === -410));
+  assert.ok(a.messages.every(m => m.t !== "move" || pub.players.some(p => m.id === p.id && p.id !== pub.self)));
   assert.equal(walk.messages.length, 1);
   assert.equal(other.messages.length, 1);
   c.ws.close();
   assert.equal((await expect(d, "end")).reason, "alone");
-  console.log("鬼の交代、部屋ごとの位置配信、切断による試合終了を確認しました。");
+  const caught = await expect(first, "end", 8000);
+  assert.equal(caught.reason, "caught");
+  assert.deepEqual(caught.rows.filter(r => r.winner).map(r => r.id), [grow.self]);
+  assert.equal(caught.rows.reduce((sum, r) => sum + r.catches, 0), 2);
+  assert.deepEqual(await expect(flock[1], "end"), caught);
+  console.log("鬼の交代、増え鬼の全員捕獲、部屋ごとの位置配信、切断による試合終了を確認しました。");
   if (full) {
-    const result = await expect(a, "end", 110000);
+    const win = await expect(race[0], "pick", 50000);
+    assert.deepEqual(await expect(race[1], "pick"), win);
+    const result = await expect(a, "end", 70000);
     assert.deepEqual(await expect(b, "end"), result);
     assert.equal(result.reason, "time");
-    assert.deepEqual(result.rows.map(r => r.ms), [105000, 0]);
-    assert.equal(result.rows[1].id, pub.it);
-    console.log("制限時間と全員の得点・順位を確認しました。");
+    assert.deepEqual(result.rows.map(r => r.points), [105, 105, 105, 105, 10, 10]);
+    assert.deepEqual(result.rows.map(r => r.rank), [1, 1, 1, 1, 5, 5]);
+    const pickups = await expect(race[0], "end");
+    assert.equal(pickups.rows.find(r => r.id === win.id).n, 1);
+    assert.equal(pickups.rows.find(r => r.id !== win.id).n, 0);
+    assert.equal(race[0].messages.filter(m => m.t === "pick").length, 1);
+    console.log("特別な札を一人だけが取れること、制限時間と全員の得点・順位を確認しました。");
   }
 } finally {
   loops.forEach(clearInterval);

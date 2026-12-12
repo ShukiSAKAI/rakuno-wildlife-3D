@@ -10,7 +10,7 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, name, onMessage, fail }) {
+export function connectRoom({ relay, pass, name, rule, count, want, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   let closed = false;
   const deadline = setTimeout(() => lost("timeout"), 12000);
@@ -28,12 +28,13 @@ export function connectRoom({ relay, pass, name, onMessage, fail }) {
       busy: "この合言葉の部屋は試合中です。",
       timeout: "待ち時間が過ぎました。もう一度部屋に入ってください。",
       invalid: "入室できませんでした。名前と合言葉を確認してください。",
+      update: "対戦のルールが一致しません。少し待ってからページを再読み込みしてください。ひとりで練習することもできます。",
       idle: "通信が途切れたため、部屋を退出しました。",
     };
     fail(errors[reason] || "部屋に接続できませんでした。ひとりで練習することもできます。");
   }
   socket.onopen = () => {
-    socket.send(JSON.stringify({t:"join", name, pass}));
+    socket.send(JSON.stringify({t:"join", v:2, name, pass, rule, count, want}));
     pass = "";
   };
   socket.onclose = () => lost("closed");
@@ -43,7 +44,12 @@ export function connectRoom({ relay, pass, name, onMessage, fail }) {
     if (!m || typeof m.t !== "string") return;
     if (m.t === "error") return lost(m.reason);
     if (m.t === "lobby" || m.t === "start") {
-      if (!Array.isArray(m.players) || m.players.length>6 || !m.players.some(p=>p?.id===m.self)) return lost("invalid");
+      if (m.v !== 2) return lost("update");
+      if (!["normal","grow"].includes(m.rule) || !Array.isArray(m.players) || m.players.length>6 ||
+          !m.players.every(p=>typeof p?.id==="string" && typeof p.name==="string") ||
+          !m.players.some(p=>p.id===m.self)) return lost("invalid");
+      if (m.t==="start" && (!Array.isArray(m.onis) || !m.onis.length || m.onis.length>=m.players.length ||
+          !m.onis.every(id=>m.players.some(p=>p.id===id)))) return lost("invalid");
       clearTimeout(deadline);
     }
     onMessage(m);
@@ -51,7 +57,9 @@ export function connectRoom({ relay, pass, name, onMessage, fail }) {
   return {
     close,
     move(pos) {
-      if (socket.readyState===1 && socket.bufferedAmount < 2048) socket.send(JSON.stringify({t:"move",...pos}));
+      if (socket.readyState!==1 || socket.bufferedAmount >= 2048) return false;
+      socket.send(JSON.stringify({t:"move",...pos}));
+      return true;
     },
   };
 }

@@ -1,0 +1,47 @@
+// 対戦は中継が確定した時刻で役割を切り替える。練習も同じ時刻と配点で扱う。
+import { rankRows, scoreRow } from "./tag-match.js";
+import { newRun, touching } from "./tag-rules.js";
+
+export function makeRound(players, onis, rule) {
+  const members = players.map(p => ({
+    ...p, it:onis.includes(p.id), initial:onis.includes(p.id), run:newRun(),
+    catches:0, escaped:0, since:0, shield:0,
+  }));
+
+  // at と since は追跡開始からのミリ秒。位置送信の間隔や描画速度で点が変わらないようにする。
+  function change({onis, initial, at, by, target, shield}) {
+    for (const p of members) {
+      const next = onis.includes(p.id);
+      if (initial) p.initial = initial.includes(p.id);
+      if (p.it !== next) {
+        if (!p.it) p.escaped += at - p.since;
+        p.it = next;
+        p.since = at;
+      }
+      if (p.id === by) p.catches++;
+      if (p.id === by || p.id === target) p.shield = at + shield;
+    }
+  }
+  function row(p,at) {
+    const {id,run,it,initial,catches} = p;
+    const ms = Math.floor(p.escaped + (it ? 0 : Math.max(0,at-p.since)));
+    return scoreRow({id,ms,n:run.taken.size,unique:run.species.size,catches,initial,it});
+  }
+  function standings(at,reason) {
+    return rankRows(members.map(p=>row(p,at)),rule,reason);
+  }
+  function practiceTags(at) {
+    // 直前のタッチに関わっていない組は、そのまま追いかけられる。
+    for (const by of members) {
+      if (!by.it || at < by.shield) continue;
+      const target = members.find(p=>!p.it && at>=p.shield && touching(by,p));
+      if (!target) continue;
+      const onis = members.filter(p=>p.it && (p!==by || rule==="grow")).map(p=>p.id);
+      onis.push(target.id);
+      change({onis,at,by:by.id,target:target.id,shield:3000});
+      if (onis.length === members.length) return true;
+    }
+    return false;
+  }
+  return {members,change,row,standings,practiceTags};
+}
