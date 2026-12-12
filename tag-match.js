@@ -57,7 +57,8 @@ export function chooseOni(players, number, random = Math.random) {
 
 export function scoreRow(row) {
   const points = Math.floor(row.ms / 1000) * POINTS.second + row.catches * POINTS.catch
-    + row.n * POINTS.card + row.unique * POINTS.species + (row.initial ? POINTS.initial : 0);
+    + row.n * POINTS.card + row.unique * POINTS.species + (row.initial ? POINTS.initial : 0)
+    + (row.prizePoints || 0);
   return { ...row, points };
 }
 

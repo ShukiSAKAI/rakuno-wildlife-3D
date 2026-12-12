@@ -35,6 +35,8 @@ import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createTag } from "./tag.js";
+import { guideBox } from "./tag-guides.js";
+import { photoWidth } from "./hunt-photos.js";
 import { createTreeHooks } from "./tag-motion.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
@@ -4270,13 +4272,39 @@ edgeEl.id = "edge-arrows";
 document.body.append(edgeEl);
 const edgeItems = new Map();
 const edgeV = new THREE.Vector3();
-function updateEdgeArrows() {
+function walkTargets() {
   const list = [];
   if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup && social.arrowOn(id)) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
   for (const c of wildlife.legends()) if (!c.seen) list.push({ key: "w" + c.kind, x: c.x, z: c.z, label: c.t.name, kind: "legend" });
+  return list;
+}
+function updateEdgeArrows(list, match = false) {
+  if (!list.length && !edgeItems.size) return;
   const keep = new Set();
   const W = innerWidth, H = innerHeight;
+  const layer = match ? document.getElementById("tag-hud") : edgeEl;
+  const avoid = [];
+  let bounds;
+  if (match && list.length) {
+    bounds = layer.getBoundingClientRect();
+    // 同じ画面でも飛行、鬼の交代、お題の表示で空いている位置が変わる。
+    for (const el of layer.querySelectorAll(".tag-score,.tag-readout > div,.tag-map,.tag-map span,.tag-exit,.tag-skills button,.tag-stamina.overhead")) {
+      const box = el.getBoundingClientRect();
+      if (box.width) avoid.push(box);
+    }
+    // 近づいて写真と名前を読むときは、その場所も空けておく。
+    const card = list.find(t => t.kind === "prize");
+    if (card) {
+      const d = Math.hypot(card.x - player.x, card.z - player.z);
+      edgeV.set(card.x, card.y + 2.85, card.z).project(camera);
+      if (d < 39 && edgeV.z < 1) {
+        const x = (1 + edgeV.x) * W / 2, y = (1 - edgeV.y) * H / 2;
+        const w = photoWidth(d, W, H);
+        avoid.push({left:x - w / 2, right:x + w / 2, top:y - w * (TOUCH ? .5 : 1) - 20, bottom:y + (TOUCH ? w / 2 : 0), photo:true});
+      }
+    }
+  }
   // 円の中心: 自分のアバター（1人称のときは、画面の中央の少し下）
   let cx = W / 2, cy = H * 0.62;
   if (viewMode !== 0) {
@@ -4288,7 +4316,7 @@ function updateEdgeArrows() {
   const R = Math.min(90, Math.max(64, Math.min(W, H) * 0.16));
   for (const t of list) {
     const dx = t.x - player.x, dz = t.z - player.z, dist = Math.hypot(dx, dz);
-    if (dist < 6) continue; // すぐそば
+    if (!match && dist < 6) continue; // 試合は近距離でも案内を続ける
     const fwd = dx * Math.sin(cyaw) + dz * Math.cos(cyaw);
     const right = dz * Math.sin(cyaw) - dx * Math.cos(cyaw);
     const ang = Math.atan2(-fwd, right); // 画面の上が前
@@ -4297,13 +4325,20 @@ function updateEdgeArrows() {
       e = document.createElement("div");
       e.className = `edge-arrow ${t.kind}`;
       e.innerHTML = '<svg viewBox="0 0 20 20"><path d="M3 4l14 6l-14 6l4-6z"/></svg><span></span>';
-      edgeEl.append(e); edgeItems.set(t.key, e);
+      layer.append(e); edgeItems.set(t.key, e);
     }
     keep.add(t.key);
     const ax = cx + Math.cos(ang) * R, ay = cy + Math.sin(ang) * R;
     e.firstChild.style.transform = `rotate(${ang}rad)`;
     const text = `${t.label} ${dist < 1000 ? Math.round(dist) + "m" : (dist / 1000).toFixed(1) + "km"}`;
     if (e.lastChild.textContent !== text) e.lastChild.textContent = text;
+    if (match) {
+      const box = guideBox(bounds, avoid, cx, cy, ang, e.offsetWidth, e.offsetHeight, e.classList.contains("left"));
+      e.classList.toggle("left", box.reverse);
+      e.style.transform = `translate(${box.left}px, ${box.top}px)`;
+      avoid.push(box);
+      continue;
+    }
     const left = Math.cos(ang) < 0; // 円の左側では、名前を矢印の左に出す
     e.classList.toggle("left", left);
     const w = e.offsetWidth, h2 = e.firstChild.getBoundingClientRect().height / 2 || 13;
@@ -4695,7 +4730,7 @@ function tick() {
   if (!tag.playing) {
     updateLabels();
     updateBeacons();
-    updateEdgeArrows();
+    updateEdgeArrows(walkTargets());
     updateQuestGlow(elapsed);
   }
   if (gfxLevel < 2) veg.update(player.x, player.z, camera.position);
@@ -4714,6 +4749,7 @@ function tick() {
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
   if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
+  if (tag.playing) updateEdgeArrows(tag.guideTargets, true);
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);

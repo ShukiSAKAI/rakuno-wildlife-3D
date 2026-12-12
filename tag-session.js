@@ -14,13 +14,26 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, onMessage, fail }) {
+export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, prizes, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  const v = duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
+  const v = prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const privateRoom = !!pass;
-  let closed = false, partial, self, members, matchArea;
+  let closed = false, partial, self, members, matchArea, cardCount;
+  function validPick({id,pick,effect,extra}) {
+    const slot = n => Number.isInteger(n) && n >= 0 && n < cardCount;
+    if (!members?.has(id) || !slot(pick)) return false;
+    if (effect === undefined) return extra === undefined;
+    return matchArea.id === "campus" && ["magnet","wind","sense"].includes(effect) && Array.isArray(extra) &&
+      (effect === "magnet" ? extra.length >= 1 && extra.length <= 3 : extra.length === 0) &&
+      extra.every(slot) && new Set([pick, ...extra]).size === extra.length+1;
+  }
+  function validBonus(row) {
+    const pts = row.prizePoints;
+    return pts === undefined || (v >= 5 && matchArea.id === "campus" && Number.isSafeInteger(pts) &&
+      pts >= 0 && pts <= row.points && pts % (hunt ? 12 : 30) === 0);
+  }
   function validMove({id,x,y,z,yaw,h,f}) {
     return members?.has(id) && [x,y,z,yaw].every(Number.isFinite) && [0,1].includes(h) &&
       [0,1,2].includes(f) && (!f || canFly(matchArea.id)) &&
@@ -90,7 +103,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
           !m.players.every(p=>typeof p?.id==="string" && typeof p.name==="string") ||
           new Set(m.players.map(p=>p.id)).size !== m.players.length ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
-      if (v === 4) {
+      if (v >= 4) {
         if (!validDuration(m.duration) || (!privateRoom && m.duration!==defaultSeconds(m.areaId))) return lost("invalid");
         const times = matchTimes(m.rule,m.areaId,m.duration);
         if (m.t==="start" && Object.keys(times).some(k=>m[k]!==times[k])) return lost("invalid");
@@ -100,21 +113,26 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
           new Set(m.onis).size !== m.onis.length ||
           !m.onis.every(id=>m.players.some(p=>p.id===id)))) return lost("invalid");
       if (m.t === "start") {
+        if (v >= 5 && (!Number.isInteger(m.cardCount) || m.cardCount < 1 || m.cardCount > 65535 ||
+            !Number.isInteger(m.seed) || m.seed < 1 || m.seed > 0x7fffffff)) return lost("invalid");
         self = m.self;
         matchArea = area;
+        cardCount = m.cardCount;
         members = new Set(m.players.map(p=>p.id));
       }
       clearTimeout(deadline);
-    } else if (m.t === "move" && v === 4) {
+    } else if (m.t === "pick" && v >= 5) {
+      if (!validPick(m)) return lost("invalid");
+    } else if (m.t === "move" && v >= 4) {
       if (!validMove(m)) return lost("invalid");
     } else if (m.t === "moves") {
       if (!members || v < 3 || !Array.isArray(m.moves) || m.moves.length > members.size) return lost("invalid");
       for (const entry of m.moves) {
-        if (!Array.isArray(entry) || entry.length !== (v===4?7:6) || !members.has(entry[0]) ||
+        if (!Array.isArray(entry) || entry.length !== (v>=4?7:6) || !members.has(entry[0]) ||
             !entry.slice(1).every(Number.isSafeInteger) || ![0,1].includes(entry[5])) return lost("invalid");
         const [id,x,y,z,yaw,h,f] = entry;
         const move = {t:"move",id,x:x/100,y:y/100,z:z/100,yaw:yaw/1000,h};
-        if (v === 4) {
+        if (v >= 4) {
           move.f = f;
           if (!validMove(move)) return lost("invalid");
         }
@@ -122,12 +140,12 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
       }
       return;
     } else if (m.t === "separated") {
-      if (v!==4 || m.id===self || !members?.has(m.id)) return lost("invalid");
+      if (v<4 || m.id===self || !members?.has(m.id)) return lost("invalid");
     } else if (m.t === "left") {
       if (!members?.delete(m.id) || m.id === self) return lost("invalid");
     } else if (m.t === "end") {
       if (!members || !Array.isArray(m.rows) || m.rows.length !== members.size ||
-          !m.rows.every(r=>members.has(r?.id) && Number.isInteger(r.points)) ||
+          !m.rows.every(r=>members.has(r?.id) && Number.isSafeInteger(r.points) && validBonus(r)) ||
           new Set(m.rows.map(r=>r.id)).size !== members.size) return lost("invalid");
     }
     onMessage(m);

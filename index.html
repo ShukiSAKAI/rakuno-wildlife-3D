@@ -18,8 +18,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612121724" />
-  <link rel="stylesheet" href="tag.css?v=202612122100" />
+  <link rel="stylesheet" href="style.css?v=202612122145" />
+  <link rel="stylesheet" href="tag.css?v=202612122145" />
   <link rel="stylesheet" href="tag-results.css?v=202612122100" />
   <script type="importmap">
     { "imports": {
@@ -55,31 +55,33 @@
       "./tutorial.js": "./tutorial.js?v=202612121026",
       "./gestures.js": "./gestures.js?v=202612121026",
       "./wildlife.js": "./wildlife.js?v=202612121026",
-      "./hunt-photos.js": "./hunt-photos.js?v=202612121815",
-      "./hunt-match.js": "./hunt-match.js?v=202612122100",
+      "./hunt-photos.js": "./hunt-photos.js?v=202612122145",
+      "./hunt-match.js": "./hunt-match.js?v=202612122145",
       "./hunt-layout.js": "./hunt-layout.js?v=202612122100",
-      "./race.js": "./race.js?v=202612121910",
+      "./race.js": "./race.js?v=202612122145",
       "./tag-areas.js": "./tag-areas.js?v=202612121910",
       "./tag-areas-layout.js": "./tag-areas-layout.js?v=202612121910",
-      "./tag-map.js": "./tag-map.js?v=202612122100",
+      "./tag-guides.js": "./tag-guides.js?v=202612122145",
+      "./tag-prize.js": "./tag-prize.js?v=202612122145",
+      "./tag-map.js": "./tag-map.js?v=202612122145",
       "./tag-flight.js": "./tag-flight.js?v=202612122100",
-      "./tag-results.js": "./tag-results.js?v=202612122100",
+      "./tag-results.js": "./tag-results.js?v=202612122145",
       "./tag-scenes.js": "./tag-scenes.js?v=202612122100",
-      "./tag.js": "./tag.js?v=202612122100",
-      "./tag-world.js": "./tag-world.js?v=202612122100",
+      "./tag.js": "./tag.js?v=202612122145",
+      "./tag-world.js": "./tag-world.js?v=202612122145",
       "./tag-sounds.js": "./tag-sounds.js?v=202612122100",
       "./tag-input.js": "./tag-input.js?v=202612122100",
       "./tag-controls.js": "./tag-controls.js?v=202612121537",
       "./tag-review.js": "./tag-review.js?v=202612121815",
       "./tag-fieldnotes.js": "./tag-fieldnotes.js?v=202612121815",
-      "./tag-motion.js": "./tag-motion.js?v=202612122100",
-      "./tag-practice.js": "./tag-practice.js?v=202612122100",
-      "./tag-match.js": "./tag-match.js?v=202612122100",
-      "./tag-round.js": "./tag-round.js?v=202612122100",
+      "./tag-motion.js": "./tag-motion.js?v=202612122145",
+      "./tag-practice.js": "./tag-practice.js?v=202612122145",
+      "./tag-match.js": "./tag-match.js?v=202612122145",
+      "./tag-round.js": "./tag-round.js?v=202612122145",
       "./tag-layout.js": "./tag-layout.js?v=202612121643",
-      "./tag-rules.js": "./tag-rules.js?v=202612122100",
-      "./tag-ui.js": "./tag-ui.js?v=202612122100",
-      "./tag-session.js": "./tag-session.js?v=202612122100",
+      "./tag-rules.js": "./tag-rules.js?v=202612122145",
+      "./tag-ui.js": "./tag-ui.js?v=202612122145",
+      "./tag-session.js": "./tag-session.js?v=202612122145",
       "./photo.js": "./photo.js?v=202612121026",
       "./quiz.js": "./quiz.js?v=202612121026",
       "./campus-spots.js": "./campus-spots.js?v=202612121724",
@@ -497,7 +499,7 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612122100").catch((error) => {
+    import("./main.js?v=202612122145").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

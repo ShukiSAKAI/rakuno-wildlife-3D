@@ -37,6 +37,17 @@ function arena({ roofs = [], height = () => 0, start = 0, radius = 200, fps = 60
   return { run, player, feet: () => player.y - eye };
 }
 
+test("追い風は一度だけ全快し、終了すると元の走る速さに戻る", () => {
+  const {run}=arena({radius:500});
+  assert.ok(run(340,{boost:true,z:-1}).exhausted);
+  const first=run(1,{windUntil:16,z:-1});
+  assert.equal(first.energy,first.maxEnergy);
+  assert.equal(first.exhausted,false);
+  const boosted=run(60,{windUntil:16,z:-1,boost:true});
+  assert.ok(boosted.energy<90 && boosted.speed>22);
+  assert.ok(run(60,{windUntil:16,z:-1,now:16}).speed<10.1);
+});
+
 test("加速と速さは別々に伸び、地面の傾斜にならって走る", () => {
   const normal = arena(), upgraded = arena({ height: (x, z) => 0.1 * z });
   const forward = { z: -1 };

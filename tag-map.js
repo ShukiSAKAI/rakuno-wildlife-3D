@@ -30,16 +30,16 @@ export function mapOffset(me,p,scale) {
   return { x:c*x-s*z, y:s*x+c*z };
 }
 
-export function mapCards({cards,me,hunt,taken,prize,radius,sense}) {
+export function mapCards({cards,me,hunt,taken,prize,radius,sense,focusPrize}) {
   const pins=[];
   for (const card of cards) {
-    if (card.unavailable || card.masked) continue;
+    if (card.unavailable || card.masked || (card.prize && card!==focusPrize?.card)) continue;
     if (hunt ? !card.active : taken.has(card.record.id) || (card.special && !prize)) continue;
     const d2=(card.x-me.x)**2+(card.z-me.z)**2;
     if (d2>radius*radius) continue;
     const highlight=hunt ? sense && card.index>=0 && card.value>Math.max(2,me.score.slots[card.index])
       : !!card.special;
-    pins.push({card,highlight,d2});
+    pins.push({card,highlight:!!card.prize || highlight,d2});
   }
   return pins;
 }
@@ -53,7 +53,7 @@ export function createTagMap(canvas,terrain,colors) {
   function disk(x,y,r,fill,stroke,line) {
     g.beginPath(); g.arc(x,y,r,0,2*Math.PI); paint(fill,stroke,line);
   }
-  function draw({me,cards,others,run,hunt,phase,area},now,prize) {
+  function draw({me,cards,others,run,hunt,phase,area,focusPrize},now,prize) {
     const sense=run.timers.sense>now, hiding=run.timers.hide>now;
     const range=radarRange(sense,run.stats.sense,me.f);
     const radius=sense ? range*1.12 : me.f ? FLIGHT_SPEED*4 : hunt ? 110 : 68;
@@ -78,12 +78,12 @@ export function createTagMap(canvas,terrain,colors) {
       g.setLineDash([]);
     }
     // 札が密集したら、察知中の加点札と近いものを優先する。
-    const pins=mapCards({me,cards,hunt,taken:run.taken,prize,radius,sense});
+    const pins=mapCards({me,cards,hunt,taken:run.taken,prize,radius,sense,focusPrize});
     const used=[{x:0,y:0,radius:17}];
     const counts=[0,0,0];
     g.textAlign="center"; g.textBaseline="middle";
     g.font='bold 26px "BIZ UDPGothic", sans-serif';
-    pins.sort((a,b)=>Number(b.highlight)-Number(a.highlight) ||
+    pins.sort((a,b)=>(b.card.prize||0)-(a.card.prize||0) || Number(b.highlight)-Number(a.highlight) ||
       (hunt && Number(a.card.index<0)-Number(b.card.index<0)) || a.d2-b.d2);
     for (const {card,highlight} of pins) {
       if (used.length>(hunt ? 7 : sense ? 6 : 12)) break;

@@ -97,7 +97,7 @@ export function takeHunt(field,score,slot) {
   if (!card?.active) return null;
   card.active=false;
   card.taken=true;
-  const next = field.cards.find(c=>!c.active && !c.taken && c.iconic===card.iconic);
+  const next = field.cards.find(c=>!c.active && !c.taken && !c.prize && c.iconic===card.iconic);
   if (next) next.active=true;
   score.n++;
   const i = card.index;
@@ -109,6 +109,11 @@ export function takeHunt(field,score,slot) {
     score.sets++;
     score.slots.fill(0);
     delta+=SET_BONUS;
+  }
+  // 注目の札は同じ枠に高い札があっても加点し、枠の価値は変えない。
+  if (card.prize) {
+    score.prizePoints = (score.prizePoints || 0) + card.prize;
+    delta+=card.prize;
   }
   score.points+=delta;
   return {delta,complete};

@@ -4,6 +4,16 @@ import { AREA, TIMES, direction, makeField, newRun, playerNames, roundClock, tou
 import { tagEndpoint } from "../tag-session.js";
 
 const sample = (id, iconic = "Aves") => ({ id, name: "記録" + id, iconic, photo: "p", x: AREA.x, z: AREA.z });
+
+test("野生の勘は待ち時間を上書きし、12秒後すぐに手動で察知できる", () => {
+  const run=newRun();
+  assert.ok(run.use("sense",1));
+  run.reward("sense",2);
+  assert.equal(run.timers.sense,14);
+  assert.equal(run.use("sense",13),false);
+  assert.equal(run.use("sense",14),true);
+  assert.equal(newRun().timers.sense,0);
+});
 const field = { seed: 21, groundAt: () => 0, blockedAt: () => false,
   records: Array.from({length: 350}, (_, i) => sample(i, i % 2 ? "Insecta" : "Aves")) };
 

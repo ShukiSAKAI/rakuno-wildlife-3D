@@ -165,6 +165,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let boosting = false, gliding = false, diving = false;
   const flyable = canFly(center.id);
   let now = 0, flightEnd = 0, flightReady = 0;
+  let lastWind = 0;
 
   // 自動で壁まで走ったときも体が半分埋まらないよう、進む先に肩幅の半分だけ余白を取る。
   // 離れるときは振り返った先だけ確かめるので、角に立っていても抜け出せる。
@@ -255,6 +256,13 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     // 画面に戻った瞬間に何百mも移動しないよう、補うのは直近の0.2秒までとする。
     const previous = now;
     now = input.now ?? now + dt;
+    const tailwind = input.windUntil > now;
+    if (tailwind && lastWind !== input.windUntil) {
+      lastWind=input.windUntil;
+      energy=maxEnergy;
+      tired=false;
+      rest=0;
+    }
     const flightDt = flightEnd && dt > 0 ? clamp(now-previous,0,.2) : dt;
     if (flightEnd && (input.flightTap || input.dive || now >= flightEnd)) {
       // 降りたい場所を通り過ぎないように減速。着地までは滑空や糸にも移れる。
@@ -333,7 +341,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
           aimWait = 0;
         }
       } else {
-        const pace = 10 * speed * (boosting ? 1.65 : gliding ? 1.2 : 1);
+        const pace = 10 * speed * (boosting ? 1.65 : gliding ? 1.2 : 1) * (tailwind && grounded ? 1.4 : 1);
         const steer = Math.hypot(x, z) > 0.01;
         if (steer || boosting || gliding) {
           // 自動前進で振り返っても屋上の手前に落ちないよう、巻き取り直後だけ向きを緩やかに変える。

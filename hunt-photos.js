@@ -21,7 +21,7 @@ export function printPhoto(img,card) {
   };
   const green="#23392a", paper="#f6f7f3";
   fill(0,0,w,250,12,"rgba(35,57,42,.65)");
-  fill(2,2,w-4,244,10,paper);
+  fill(2,2,w-4,244,10,card.prize ? "#e0b43a" : paper);
   fill(10,10,w-20,184,4,"#e1e4d9");
   g.save();
   g.clip();
@@ -29,11 +29,12 @@ export function printPhoto(img,card) {
   const sw=img.naturalWidth*scale,sh=img.naturalHeight*scale;
   g.drawImage(img,(w-sw)/2,102-sh/2,sw,sh);
   g.restore();
-  const points=card.value+"点";
-  const badge=card.value>=10?65:54;
-  fill(w-10-badge,202,badge,36,7,card.topic?"#e0b43a":green);
+  const points=card.value+(card.prize ? "＋"+card.prize : "")+"点";
+  const badge=card.prize ? 95 : card.value>=10?65:54;
+  const topic=card.topic && !card.prize;
+  fill(w-10-badge,202,badge,36,7,topic?"#e0b43a":green);
   g.font='bold 25px "BIZ UDPGothic",sans-serif';
-  g.fillStyle=card.topic?green:paper;g.textAlign="center";
+  g.fillStyle=topic?green:paper;g.textAlign="center";
   g.fillText(points,w-10-badge/2,221,badge-6);
   // 長い種名は縦横比を崩さず2行に分ける。撮影者と原記録は試合後に見返せる。
   const name=card.record.name, span=w-28-badge;

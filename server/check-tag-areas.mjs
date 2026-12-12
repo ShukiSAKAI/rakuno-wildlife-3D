@@ -6,7 +6,8 @@ import { localRelay } from "./local-relay.mjs";
 import { connectRoom } from "../tag-session.js";
 import { getArea } from "../tag-areas.js";
 import { arenaSlots } from "../tag-match.js";
-import { makeHunt } from "../hunt-match.js";
+import { makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
+import { planPrizes, prizeNow } from "../tag-prize.js";
 
 const relay = localRelay();
 const duration = 60;
@@ -36,11 +37,12 @@ async function play(rule,areaId) {
   const url = "ws://127.0.0.1:"+(await relay.ready).port+"/ws";
   const group = [];
   for (let i=0; i<16; i++) {
-    const p = { moves:new Set(), flights:new Set() };
+    const p = { moves:new Set(), flights:new Set(), picks:[] };
     p.room = connectRoom({relay:url, name:"野".repeat(16), pass:"試合-"+rule, rule, areaId:i?"central":areaId,
-      duration:i?900:duration,
+      duration:i?900:duration, prizes:true,
       count:0, want:false, fail:e=>failures.push(e), onMessage:m=>{
         if (m.t==="move") { p.moves.add(m.id); p.flights.add(m.f); }
+        else if (m.t==="pick") p.picks.push(m);
         else p[m.t]=m;
         if (m.t==="end") p.room.close();
       }});
@@ -55,24 +57,31 @@ async function play(rule,areaId) {
   await waitFor(()=>group.every(p=>p.start));
   const {players,seed,prep} = host.start;
   const {spawns} = getArea(areaId);
-  const target = rule==="hunt" ? makeHunt(seed,areaId).cards.find(c=>c.active && c.index>=0)
-    : {...arenaSlots(seed,areaId)[0],slot:0};
+  const hunt = rule==="hunt" && makeHunt(seed,areaId);
+  const cards = hunt ? hunt.cards : arenaSlots(seed,areaId);
+  const plan = planPrizes({areaId,rule,seed,duration,cards});
+  const target = areaId==="campus" ? prizeNow(plan,5000).card : {...cards[0],slot:0};
   const depart = performance.now()+prep;
   for (const p of group) {
     assert.equal(p.start.areaId,areaId);
     assert.equal(p.start.duration,duration);
+    assert.equal(p.start.cardCount,cards.length);
     assert.deepEqual(p.start.players,players);
     p.pos=spawns[players.findIndex(q=>q.id===p.start.self)];
   }
-  const origin = host.pos;
-  const distance = Math.hypot(origin.x-target.x,origin.y-target.y,origin.z-target.z);
   const interval = setInterval(()=>{
     const elapsed = performance.now()-depart;
-    const t = Math.min(1,Math.max(0,elapsed)*.035/Math.max(1,distance));
-    const at = k=>origin[k]+t*(target[k]-origin[k]);
-    for (const [i,p] of group.entries()) if (!p.end) p.room.move(p===host ?
-      {x:at("x"),y:at("y"),z:at("z"),yaw:0,h:0,f:0,pick:t===1 && !p.pick ? target.slot : undefined} :
-      {...p.pos,h:0,f:elapsed<3000 ? i%2+1 : 0});
+    for (const [i,p] of group.entries()) if (!p.end) {
+      const origin=p.pos;
+      const distance = Math.hypot(origin.x-target.x,origin.y-target.y,origin.z-target.z);
+      const t = Math.min(1,Math.max(0,elapsed)*.035/Math.max(1,distance));
+      const at = k=>origin[k]+t*(target[k]-origin[k]);
+      const f = i && elapsed<3000 ? i%2+1 : 0;
+      // 全域では16人が予告中から同じ札を狙い、解禁後に誰かが取ってもしばらく試し続ける。
+      p.room.move(p===host || target.prize ?
+        {x:at("x"),y:at("y"),z:at("z"),yaw:0,h:0,f,pick:t===1 && elapsed<30000 ? target.slot : undefined} :
+        {...origin,h:0,f});
+    }
   },125);
   try {
     await waitFor(()=>group.every(p=>p.moves.size===15 && p.flights.size===3),10000);
@@ -80,13 +89,28 @@ async function play(rule,areaId) {
     await waitFor(()=>group.every(p=>p.end),duration*1000+10000);
     assert.equal(host.end.reason,"time");
     assert.equal(host.end.rows.length,16);
-    assert.equal(host.end.rows.find(r=>r.id===host.start.self).n,1);
+    assert.equal(host.picks.length,1);
+    const [pick] = host.picks;
+    assert.equal(pick.pick,target.slot);
+    const winner = host.end.rows.find(r=>r.id===pick.id);
+    assert.equal(winner.n,1+(pick.extra?.length ?? 0));
+    if (target.prize) {
+      for (const p of group) assert.deepEqual(p.picks,host.picks);
+      assert.equal(host.end.rows.filter(r=>r.n).length,1);
+      assert.equal(winner.prizePoints,target.prize);
+      if (hunt) {
+        const score = newHuntScore();
+        for (const slot of [pick.pick,...pick.extra]) assert.ok(takeHunt(hunt,score,slot));
+        assert.equal(winner.points,score.points);
+      }
+      console.log(rule, "注目の札の取得者・効果・加点が16人で一致");
+    }
     for (const p of group) assert.deepEqual(p.end,host.end);
     console.log(rule, "全員の順位と取得数が一致");
   } finally { clearInterval(interval); }
 }
 try {
-  await Promise.all([play("normal","north"),play("grow","southwest"),play("hunt","campus")]);
+  await Promise.all([play("normal","campus"),play("grow","southwest"),play("hunt","campus")]);
   assert.deepEqual(failures,[]);
   assert.ok(largest<=1024);
   console.log("最大",largest,"バイト、移動通知は1人あたり毎秒", (updates/48/duration).toFixed(1),"通");

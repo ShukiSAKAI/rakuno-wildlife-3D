@@ -41,7 +41,7 @@ export function selectionFor(ctx, finds, reason) {
 export function nextCard(cards, p, sense, skip) {
   let best=null, distance=Infinity, priority=Infinity;
   for (const c of cards) {
-    if (!c.active || c.unavailable || c.index<0 || c===skip) continue;
+    if (!c.active || c.prize || c.unavailable || c.index<0 || c===skip) continue;
     const current = p.score.slots[c.index];
     const upgrade = c.value > Math.max(2,current);
     // 通常は空き枠を埋める。察知中は高得点の札を先に探す。
@@ -57,7 +57,7 @@ export function nextCard(cards, p, sense, skip) {
 export function faceFirstCard(cards, p, {blockedAt,groundAt}) {
   const d = c => Math.hypot(c.x-p.x,c.z-p.z);
   let open;
-  const first = cards.filter(c=>c.active && !c.unavailable && c.index>=0 && d(c)<75)
+  const first = cards.filter(c=>c.active && !c.prize && !c.unavailable && c.index>=0 && d(c)<75)
     .sort((a,b)=>d(a)-d(b)).find(c=>{
       const n=Math.ceil(d(c));
       for (let i=1;i<n;i++) {

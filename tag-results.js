@@ -25,5 +25,5 @@ export function describeFinish(rows, rule, reason) {
 // 途中の札の入れ替えも含むため、枚数からは計算しない。
 export function huntPoints(row, setBonus) {
   const sets = row.sets * setBonus;
-  return { cards:row.points - sets, sets };
+  return { cards:row.points - sets - (row.prizePoints || 0), sets };
 }

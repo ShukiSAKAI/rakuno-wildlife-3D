@@ -222,7 +222,7 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-readout { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; margin-top: 5px; max-width: min(296px, 100% - 54px); }
 .tag-readout > div { width: fit-content; max-width: 100%; padding: 5px 8px; line-height: 1.4; overflow-wrap: anywhere; }
 .tag-readout .tag-notice { background: var(--paper); color: var(--pasture); }
-.tag-readout .tag-special { color: var(--ink); background: var(--pencil); }
+.tag-readout .tag-special { color: var(--ink); background: var(--pencil); white-space: pre-line; }
 .tag-oni bdi { color: var(--paper); font-size: 14px; }
 .tag-oni bdi span { display: inline-block; max-width: 100%; }
 .tag-oni strong, .tag-stamp { display: none; }

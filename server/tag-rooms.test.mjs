@@ -5,6 +5,7 @@ import { TagRooms } from "./src/tag-rooms.js";
 import { arenaSlots, SPECIAL_AT } from "../tag-match.js";
 import { HUNT_AREA, makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
 import { connectRoom } from "../tag-session.js";
+import { planPrizes, prizeNow } from "../tag-prize.js";
 
 // 試合の境界を手元の時計で1ミリ秒ずつ確かめる。実際の接続は check-tag.mjs で別に試す。
 function setup(t) {
@@ -249,7 +250,7 @@ test("新しい鬼ごっこは最初の移動も出発地点から検査し、�
 });
 
 // 実際の端末側の処理と中継をつなぎ、分割した通知の復元と1通の上限を両方向で確かめる。
-for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
+for (const v of [3,4,5]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
   const { games, Peer, join, tick } = setup(t);
   const original = globalThis.WebSocket;
   globalThis.location = {hostname:"localhost"};
@@ -273,7 +274,7 @@ for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 
   const clients = [], pass = "北の野鳥";
   for (let i=0; i<16; i++) {
     const messages = [];
-    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v===4?(i?60:120):undefined,
+    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v>=4?(i?60:120):undefined, prizes:v===5,
       pass, count:0, want:false, name:"鳥".repeat(16), fail:e=>failures.push(e), onMessage:m=>messages.push(m)});
     socket.onopen();
     await Promise.resolve();
@@ -282,7 +283,7 @@ for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 
   assert.deepEqual(failures, []);
   const {players} = clients[0].last("lobby");
   assert.equal(players.length, 16);
-  assert.equal((await join(pass,"遅刻",{...(v===4 ? timed : north),rule})).last("error").reason, "full");
+  assert.equal((await join(pass,"遅刻",{...(v>=4 ? timed : north),v,rule})).last("error").reason, "full");
   clients[0].connection.start();
   const [room] = games.rooms;
   for (const [i,c] of clients.entries()) {
@@ -290,11 +291,11 @@ for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 
     assert.deepEqual(m.players, players);
     assert.equal(m.self, players[i].id);
     assert.equal(m.areaId, "north");
-    if (v===4) assert.equal(m.duration,120);
+    if (v>=4) assert.equal(m.duration,120);
     assert.equal(m.onis.length, rule==="normal" ? 4 : rule==="grow" ? 1 : 0);
   }
   tick(3000);
-  const move = () => clients.forEach((c,i) => c.connection.move({...room.area.spawns[i],h:0,f:v===4?i%3:undefined}));
+  const move = () => clients.forEach((c,i) => c.connection.move({...room.area.spawns[i],h:0,f:v>=4?i%3:undefined}));
   move();
   move();
   tick(99);
@@ -306,7 +307,7 @@ for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 
     assert.ok(moves.every(m=>m.id!==c.last("start").self));
     for (const m of moves) {
       const index = players.findIndex(p=>p.id===m.id);
-      if (v===4) assert.equal(m.f,index%3);
+      if (v>=4) assert.equal(m.f,index%3);
       const pos = room.area.spawns[index];
       assert.ok(Math.hypot(m.x-pos.x,m.y-pos.y,m.z-pos.z) < .01);
     }
@@ -320,6 +321,138 @@ for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 
   for (const c of clients) assert.deepEqual(c.last("end"),end);
   assert.equal(games.rooms.size, 0);
   assert.equal(games.peers.size, 0);
+});
+
+for (const rule of ["normal","grow","hunt"]) test(rule+" は解禁後に注目の札を1人だけが取り、引き寄せも全員に同時に届く",async t=>{
+  const {join,games,tick}=setup(t);
+  const options={v:5,rule,areaId:"campus",duration:120};
+  const clients=[];
+  for (let i=0;i<6;i++) clients.push(await join("高い木の上","参加者"+i,options));
+  const [a,b,c]=clients;
+  a.say({t:"start"});
+  const [room]=games.rooms;
+  const m=a.last("start");
+  const hunt=rule==="hunt" && makeHunt(m.seed,m.areaId);
+  const cards=hunt ? hunt.cards : arenaSlots(m.seed,m.areaId);
+  const plan=planPrizes({...m,cards});
+  const target=prizeNow(plan,20000).card;
+  const go=(p,card=target,props={})=>{
+    const {x,y,z,slot}=card;
+    p.move(0,{x,y,z,pick:slot,f:0,...props});
+  };
+  // 先取りを試す。途中で速度の制限を超えないよう、全員が一度同じ地点に集まる。
+  tick(m.prep+12000);
+  clients.forEach((p,i)=>i<3 ? go(p) : p.move(0,room.area.spawns[i]));
+  assert.equal(a.last("pick"),undefined);
+  tick(7999);
+  go(b);
+  assert.equal(b.last("pick"),undefined);
+  tick(1);
+  go(a,target,{f:2});
+  go(b,target,{extra:[0],effect:"wind"});
+  go(b,target,{prizePoints:900});
+  go(c,target,{y:target.y+4.51});
+  assert.equal(c.last("pick"),undefined);
+  // その日の観察記録に左右されないよう、試験用に通常札を3枚だけ足元へ寄せる。
+  const nearby=room.cards.filter(k=>!k.prize && !k.special && (!hunt || k.active)).slice(0,3);
+  for(const k of nearby) Object.assign(k,{x:target.x,y:target.y,z:target.z});
+  t.mock.method(crypto,"getRandomValues",arr=>arr.fill(0));
+  go(b);
+  go(c);
+  go(b);
+  const event=b.last("pick");
+  assert.equal(event.id,b.id);
+  assert.equal(event.effect,"magnet");
+  assert.equal(event.extra.length,3);
+  assert.ok(event.extra.every(slot=>!cards[slot].prize && !cards[slot].special));
+  for (const p of clients) assert.deepEqual(p.messages.filter(x=>x.t==="pick"),[event]);
+  const row=games.results(room,"time").find(r=>r.id===b.id);
+  assert.equal(row.prizePoints,hunt ? 12 : 30);
+  assert.equal(row.n,4);
+  if (hunt) {
+    const score=newHuntScore();
+    for (const pick of [event.pick,...event.extra]) assert.ok(takeHunt(hunt,score,pick));
+    assert.equal(score.points,row.points);
+    assert.deepEqual(room.cards.map(k=>k.active),cards.map(k=>k.active));
+  }
+  b.close();
+  go(c);
+  assert.deepEqual(c.messages.filter(m=>m.t==="pick"),[event]);
+});
+
+test("期限切れの注目札、次の予告中の札、全域で廃止した特別な札は取れない",async t=>{
+  const {join,games,tick}=setup(t);
+  const options={v:5,rule:"normal",areaId:"campus",duration:120};
+  const a=await join("観察の森","甲",options), b=await join("観察の森","乙",options);
+  a.say({t:"start"});
+  const [room]=games.rooms;
+  const [first,next]=room.plan;
+  const p=room.members[0];
+  tick(3000);
+  for (let i=0;i<6;i++) {
+    tick(10000);
+    a.move(0,room.area.spawns[0]);
+    b.move(0,room.area.spawns[1]);
+  }
+  for (const card of [first.card,next.card,room.cards.at(-1)]) {
+    // 置いた地点を中継が受理したことも確かめ、距離で拒まれた場合と区別する。
+    p.pos={x:card.x,y:card.y,z:card.z,at:Date.now()};
+    a.move(0,{x:card.x,y:card.y,z:card.z,pick:card.slot,f:0});
+    assert.equal(b.last("move").x,card.x);
+    assert.equal(a.last("pick"),undefined);
+  }
+});
+
+test("全員に注目札の加点がある15分の試合で、6人分ずつ全員の順位が届く",async t=>{
+  const {join,games}=setup(t);
+  const players=[];
+  for(let i=0;i<12;i++) players.push(await join("雪の校庭","甲",{v:5,areaId:"campus",duration:900}));
+  players[0].say({t:"start"});
+  const [room]=games.rooms;
+  for (const p of room.members) {
+    p.catches=295;
+    p.prizePoints=600;
+    p.taken=new Set(room.cards.keys());
+    p.species=new Set(room.cards.map(c=>c.species));
+  }
+  games.finish(room,"time");
+  for(const p of players) {
+    assert.equal(p.last("error"),undefined);
+    assert.equal(p.last("part").of,"end");
+    const rows=p.last("part").items.concat(p.last("end").rows);
+    assert.equal(rows.length,12);
+    assert.ok(rows.every(r=>r.prizePoints===600));
+  }
+});
+
+test("第5版で範囲外・重複・不明な取得通知や不正な加点を拒む",t=>{
+  const previous=globalThis.WebSocket;
+  let socket;
+  globalThis.location={hostname:"localhost"};
+  globalThis.WebSocket=class {
+    constructor() { socket=this; }
+    send() {}
+    close() {}
+  };
+  t.after(()=>{ globalThis.WebSocket=previous; delete globalThis.location; });
+  const players=[{id:"0",name:"甲"},{id:"1",name:"乙"}];
+  const start={v:5,t:"start",areaId:"campus",seed:10,cardCount:20,duration:300,players,rule:"normal",self:"0",onis:["1"],prep:3000,gather:15000,chase:285000};
+  const pick={t:"pick",id:"0",pick:2,effect:"magnet",extra:[1,3]};
+  for (const packet of [
+    {...start,seed:0},{...start,cardCount:1e9},
+    {...pick,pick:-1},{...pick,id:"2"},{...pick,effect:"unknown"},{...pick,effect:undefined},{...pick,effect:"wind"},
+    ...[undefined,[],{},[1,1],[2],[1,3,4,5],[20],[.5]].map(extra=>({...pick,extra})),
+    {t:"end",rows:[{id:"0",points:40,prizePoints:31},{id:"1",points:0}]},
+  ]) {
+    const errors=[], received=[];
+    connectRoom({relay:"ws://localhost/ws",prizes:true,areaId:"campus",duration:300,rule:"normal",pass:"",name:"甲",count:0,want:true,
+      fail:e=>errors.push(e),onMessage:m=>received.push(m)});
+    socket.onopen();
+    if (packet.t!=="start") socket.onmessage({data:JSON.stringify(start)});
+    socket.onmessage({data:JSON.stringify(packet)});
+    assert.equal(errors.length,1);
+    assert.equal(received.length,packet.t==="start"?0:1);
+  }
 });
 
 test("募集は2人から。途中参加で延長せず、1人に戻れば待ち直す", async t => {

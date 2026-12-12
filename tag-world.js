@@ -92,18 +92,49 @@ function photoMaterial(img,card) {
   return {material,aspect:canvas.width/300,dispose(){map.dispose();material.dispose();}};
 }
 
+// 光の芯とにじみを一枚に描き、足元は札に固定したまま常にカメラへ向ける。
+function makeBeacon() {
+  const canvas=document.createElement("canvas");
+  canvas.width=128; canvas.height=256;
+  const g=canvas.getContext("2d");
+  const light=g.createLinearGradient(0,0,128,0);
+  for (const [t,color] of [[0,"#ffd23a00"],[.31,"#ffd23a50"],[.43,"#e0a52aef"],
+    [.47,"#ffe579"],[.5,"#ffffe5"],[.53,"#ffe579"],[.57,"#e0a52aef"],[.69,"#ffd23a50"],[1,"#ffd23a00"]])
+    light.addColorStop(t,color);
+  g.fillStyle=light; g.fillRect(0,0,128,256);
+  const fade=g.createLinearGradient(0,0,0,256);
+  fade.addColorStop(0,"transparent"); fade.addColorStop(.36,"black");
+  g.globalCompositeOperation="destination-in";
+  g.fillStyle=fade; g.fillRect(0,0,128,256);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const beacon=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(0,.5,0),
+    new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false}));
+  beacon.name="注目の札";
+  beacon.renderOrder=-1; // 透明な光の手前に写真を刷り、被写体と文字を明るくしすぎない。
+  beacon.visible=false;
+  return beacon;
+}
+
 export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, hunt=false}) {
   const root = new THREE.Group();
   scene.add(root);
+  const beacon=cards.some(c=>c.prize) ? makeBeacon() : null;
+  if (beacon) root.add(beacon);
   const mats = new Map(), sprites = [];
   for (const card of cards) {
     if (card.unavailable) continue;
     const skill = SKILLS[traits(card.record)[0]];
     const symbol = card.masked ? "book" : symbols[card.record.iconic] || "leaf";
-    const label = card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
-    const highlight = card.special || card.topic;
+    const label = card.prize ? "＋"+card.prize+"点" : card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
+    const highlight = card.special || card.topic || card.prize;
     const key = symbol + label + (highlight ? "-special" : "");
-    if (!mats.has(key)) mats.set(key,cardMaterial(label,symbol,highlight));
+    if (!mats.has(key)) {
+      const mat=cardMaterial(label,symbol,highlight);
+      // 解禁を待つ間にカメラが札を横切っても、札が画面いっぱいに広がらないようにする。
+      if (card.prize) mat.sizeAttenuation=false;
+      mats.set(key,mat);
+    }
     const sprite = new THREE.Sprite(mats.get(key));
     sprite.position.set(card.x,card.y+2.85,card.z);
     sprite.visible = false;
@@ -153,11 +184,11 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     if (bird) bird.visible = false;
   }
   // 体が建物に隠れたとき、屋根や壁の端から札だけがのぞくのを防ぐ。
-  function canSeeHead(p) {
-    const steps = Math.ceil(p.dist);
+  function clearSight(p,d=p.dist,height=1.65) {
+    const steps = Math.ceil(d);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      const y = player.y + (p.y + 1.65 - player.y) * t;
+      const y = player.y + (p.y + height - player.y) * t;
       // blockedAt は足元から 0.6m 上の段差まで通れる判定。
       if (blockedAt(player.x + (p.x-player.x)*t, player.z + (p.z-player.z)*t, y-.6)) return false;
     }
@@ -194,7 +225,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       body.userData.animate(model.phase,Math.min(.7,p.speed*.1),0,{air:airborne,vy:p.vy||0});
     }
     label.visible = !it;
-    oni.visible = it && canSeeHead(p);
+    oni.visible = it && clearSight(p);
     if (oni.visible) {
       // 近くでは約48pxに抑え、離れたら少しずつ小さくする。
       const h = Math.min(.135, 68 / innerHeight, 4.2 / Math.max(1,p.dist));
@@ -207,55 +238,77 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
   }
   let focus = null, caption = null, nextLoad=0;
   const photos=hunt ? createHuntPhotos(photoMaterial) : null;
-  function showCards(me,run,seconds,special) {
+  function showCards(me,run,seconds,special,prize) {
+    const target=prize?.card;
+    if (beacon) {
+      beacon.visible=!!target;
+      if (target) {
+        const {x,y,z}=target;
+        const d=Math.hypot(me.x-x,me.z-z,me.y-y);
+        beacon.position.set(x,y,z);
+        beacon.rotation.y=Math.atan2(camera.position.x-x,camera.position.z-z);
+        beacon.scale.set(3+Math.max(0,d-25)*.049,95+d*.21,1);
+        beacon.material.opacity=(prize.open ? 1 : .86)*THREE.MathUtils.smoothstep(d,5,38);
+      }
+    }
     // スタート前にも読み始める。全域の札を一度に読み込まない。
     if (photos && seconds>=nextLoad) {
       nextLoad=seconds+.15;
       const distance=c=>(me.x-c.x)**2+(me.z-c.z)**2;
-      const nearby=cards.filter(c=>c.active && !c.masked && distance(c)<56**2);
+      const nearby=cards.filter(c=>c.active && !c.masked && !c.prize && distance(c)<56**2);
+      if (target && !target.masked && distance(target)<100**2) nearby.push(target);
       photos.prepare(nearby.sort((a,b)=>distance(a)-distance(b)));
     }
     const far = (hunt ? 75 : 35) * run.stats.insight;
-    let best = 18 * run.stats.insight, next = null;
+    let best = 18 * run.stats.insight, next = null, labelSprite;
+    const pixel=2/(innerHeight*camera.projectionMatrix.elements[5]);
     const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
     for (const {card,sprite,base} of sprites) {
-      if (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special)) {
+      if (card.prize && card!==target && !card.claimed) { sprite.visible=false; continue; }
+      if (card.claimed || (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special))) {
         if (sprite.visible) {
           card.picked ??= seconds;
           const t = Math.min(1,(seconds-card.picked)/.22);
           sprite.position.y = card.y+2.85+t;
-          if (sprite.material!==base) {
-            if (!photos.get(card)) { sprite.visible=false; continue; }
-            card.lastWidth ??= sprite.scale.x;
-            sprite.scale.set(card.lastWidth*(1-t),card.lastWidth*(1-t)*268/sprite.material.map.image.width,1);
-          } else {
-            const size = (card.special ? 2 : 1)*(1-t);
-            sprite.scale.set(size,size*1.2,1);
+          if (card.pulled) {
+            sprite.position.lerpVectors(pullFrom.set(card.x,card.y+2.85+t,card.z),pullTo.set(me.x,me.y+1.4,me.z),t*t);
           }
+          if (sprite.material!==base && !photos.get(card)) { sprite.visible=false; continue; }
+          card.lastSize ??= sprite.scale.clone();
+          sprite.scale.copy(card.lastSize).multiplyScalar(1-t);
           sprite.visible = t < 1;
         }
         continue;
       }
       const d = Math.hypot(me.x-card.x,me.z-card.z);
-      sprite.visible = card.special || d < far;
+      sprite.visible = card.special || d < (card.prize ? 95 : far);
       if (!sprite.visible) continue;
       const print=photos && d<39 && photos.get(card);
+      if (card.prize) {
+        // 目の前の注目札は木の枝に隠さない。建物の向こうや背後の札には適用しない。
+        const front=(card.x-me.x)*fx+(card.z-me.z)*fz;
+        const legible=d<24 && front>1 && clearSight(card,d,2.85);
+        sprite.renderOrder=legible ? 2 : 0;
+        (print?.material || base).depthTest=!legible;
+      }
       if (print) {
         const width=photoWidth(d,innerWidth,innerHeight);
-        const units=width*2/(innerHeight*camera.projectionMatrix.elements[5]);
+        const units=width*pixel;
         sprite.material=print.material;
         // PCでは頭上の持久力表示より上に札の下端を置く。
-        sprite.center.set(.5,touch ? .5 : .20);
+        sprite.center.set(.5,touch ? .5 : card.prize ? 0 : .20);
         sprite.scale.set(units*print.aspect,units*268/300,1);
         continue;
       }
       sprite.material=base;
-      sprite.center.set(.5,.5);
-      const size = card.special ? Math.min(6,2+d*.05) : Math.min(hunt ? 3.5 : 2.2, 1.15 + d * .035) * Math.min(1,(far-d)/9);
+      sprite.center.set(.5,card.prize && !touch ? 0 : .5);
+      const size = card.prize ? Math.min(6/(d+12),pixel*Math.min(110,innerHeight*.14,innerWidth*.27))
+        : card.special ? Math.min(6,2+d*.05) : Math.min(hunt ? 3.5 : 2.2, 1.15 + d * .035) * Math.min(1,(far-d)/9);
       sprite.scale.set(size,size*1.2,1);
       if (d < best && !card.masked && (card.x-me.x)*fx+(card.z-me.z)*fz > d*.82) {
         best = d;
         next = card;
+        labelSprite = sprite;
       }
     }
     // 生き物の名前は、進む先の一枚だけに添える。
@@ -267,18 +320,28 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       }
       focus = next;
       caption = focus && nameLabel(focus.record.name);
-      if (caption) root.add(caption);
+      if (caption) {
+        if (focus.prize) caption.material.sizeAttenuation=false;
+        root.add(caption);
+      }
     }
     if (caption) {
-      const h = (best + 6) * .032;
+      const h = focus.prize ? 20*pixel : (best + 6) * .032;
       caption.scale.set(h * caption.material.map.image.width / 48, h, 1);
-      caption.position.set(focus.x, focus.y + (focus.special ? 4.5 : 3.85) + best * .036, focus.z);
+      if (focus.prize) {
+        caption.position.copy(labelSprite.position);
+        caption.renderOrder=labelSprite.renderOrder;
+        caption.material.depthTest=labelSprite.material.depthTest;
+        caption.center.y=-.2-(1-labelSprite.center.y)*labelSprite.scale.y/h;
+      } else caption.position.set(focus.x, focus.y + (focus.special ? 4.5 : 3.85) + best * .036, focus.z);
     }
   }
+  const pullFrom=new THREE.Vector3(), pullTo=new THREE.Vector3();
   return {
     showCards, place, placeMount, remove: hideRacer,
     dispose() {
       scene.remove(root);
+      beacon?.material.map.dispose();
       if (photos) {
         for (const {sprite,base} of sprites) sprite.material=base;
         photos.dispose();

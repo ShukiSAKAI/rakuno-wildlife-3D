@@ -3379,3 +3379,18 @@ body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden]
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* 試合の道しるべ。報告先と同じ矢印を使い、札と気配は色と文字の両方で区別する。 */
+#tag-hud .edge-arrow { position: fixed; pointer-events: none; }
+#tag-hud .edge-arrow svg { width: 34px; height: 34px; }
+#tag-hud .edge-arrow path { fill: var(--paper); stroke: var(--cover); stroke-width: 1.4; }
+#tag-hud .edge-arrow span {
+  background: var(--float); color: var(--paper); border-radius: 6px; box-shadow: var(--shadow);
+  font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; padding: 3px 6px; white-space: pre;
+}
+#tag-hud .edge-arrow.prize path { fill: var(--pencil); stroke: var(--paper); }
+#tag-hud .edge-arrow.prize span { color: var(--ink); background: var(--pencil); }
+@media (max-width: 359px), (max-height: 480px) {
+  #tag-hud .edge-arrow svg { width: 28px; height: 28px; }
+  #tag-hud .edge-arrow span { font-size: 11px; padding: 2px 4px; }
+}

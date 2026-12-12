@@ -26,7 +26,8 @@ export function makeRound(players, onis, rule) {
   function row(p,at) {
     const {id,run,it,initial,catches} = p;
     const ms = Math.floor(p.escaped + (it ? 0 : Math.max(0,at-p.since)));
-    return scoreRow({id,ms,n:run.taken.size,unique:run.species.size,catches,initial,it});
+    return scoreRow({id,ms,n:run.taken.size,unique:run.species.size,catches,initial,it,
+      ...(p.prizePoints ? {prizePoints:p.prizePoints} : {})});
   }
   function standings(at,reason) {
     return rankRows(members.map(p=>row(p,at)),rule,reason);

@@ -33,7 +33,7 @@ export function newRun() {
   const stats = Object.fromEntries(Object.keys(SKILLS).map(id => [id, 1]));
   const points = Object.fromEntries(Object.keys(SKILLS).map(id => [id, 0]));
   const taken = new Set(), species = new Set();
-  const timers = { hide: 0, sense: 0, hideReady: 0, senseReady: 0 };
+  const timers = { hide: 0, sense: 0, hideReady: 0, senseReady: 0, wind: 0 };
   return {
     stats, taken, timers, species,
     collect(record, special = false) {
@@ -49,6 +49,11 @@ export function newRun() {
         stats[id] = 1 + .8 * value / (value + 6);
       }
       return [...new Set(gains)].map(id => SKILLS[id]).join("・");
+    },
+    reward(effect, now) {
+      if (effect==="wind") timers.wind=now+10;
+      // 発動中に手動で上書きして残り時間を短くしない。終了直後から通常の察知を使える。
+      if (effect==="sense") timers.senseReady=timers.sense=now+12;
     },
     use(key, now) {
       if (key !== "hide" && key !== "sense") return false;

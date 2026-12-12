@@ -4,6 +4,10 @@ import { rankRows, scoreRow } from "../tag-match.js";
 import { rankHunt } from "../hunt-match.js";
 import { describeFinish, huntPoints } from "../tag-results.js";
 
+test("成績の内訳で注目の札の得点を二重に数えない", () => {
+  assert.deepEqual(huntPoints({sets:1, points:54, prizePoints:24},12),{cards:18, sets:12});
+});
+
 test("増え鬼で最後に捕まった人の総得点が高いとき、最初の鬼を優勝者にしない", () => {
   const rows = rankRows([
     scoreRow({me:false,name:"カケル",n:51,unique:47,ms:0,initial:true,it:true,catches:3}),
