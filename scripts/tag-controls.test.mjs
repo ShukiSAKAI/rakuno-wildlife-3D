@@ -20,9 +20,29 @@ function setup() {
   doc.defaultView = new EventTarget();
   const hud = {ownerDocument:doc, hidden:false, querySelectorAll:()=>[boost,web]};
   const input = createTagInput({}, true);
-  const clear = bindTagControls(hud, { touch:true, canvas, hold:input.hold, turn:(x,y)=>turns.push([x,y]) });
+  const clear = bindTagControls(hud, { touch:true, canvas, hold:input.hold, tapScene:(x,y)=>input.aimWeb({x,y}), turn:(x,y)=>turns.push([x,y]) });
   return {hud, doc, canvas, boost, web, turns, clear, read:()=>input.readInput(0,0)};
 }
+
+test("景色の短いタップだけで糸を掛け外しする。なぞる、取り消す、ダッシュ操作では掛けない",()=>{
+  const {boost,canvas,read}=setup();
+  boost.send("pointerdown",1);
+  canvas.send("pointerdown",2,20,30);
+  canvas.send("pointermove",2,45,50);
+  canvas.send("pointerup",2,20,30);
+  canvas.send("pointerdown",3,10,12);
+  canvas.send("pointercancel",3,10,12);
+  assert.equal(read().web,false);
+  for (const on of [true,false]) {
+    canvas.send("pointerdown",4,22,33);
+    canvas.send("pointerup",4,24,33);
+    const state=read();
+    assert.ok(state.boost);
+    assert.equal(state.web,on);
+    if (on) assert.deepEqual(state.webRay,{x:24,y:33});
+    assert.equal(read().webRay,undefined);
+  }
+});
 
 test("押したまま方向転換し、もう一方の指で糸を掛け外しできる", () => {
   const { boost, web, turns, read } = setup();

@@ -237,6 +237,10 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-readout > div { width: fit-content; max-width: 100%; padding: 5px 8px; line-height: 1.4; overflow-wrap: anywhere; }
 .tag-readout .tag-notice { background: var(--paper); color: var(--pasture); }
 .tag-readout .tag-special { color: var(--ink); background: var(--pencil); white-space: pre-line; }
+.tag-readout .tag-abilities, .tag-abilities span { display: flex; align-items: center; gap: 5px; }
+.tag-readout .tag-abilities { flex-wrap: wrap; }
+.tag-abilities .ic { width: 1.2em; height: 1.2em; }
+.tag-abilities span + span { border-left: 1px solid currentColor; padding-left: 6px; color: var(--pencil); }
 .tag-oni bdi { color: var(--paper); font-size: 14px; }
 .tag-oni bdi span { display: inline-block; max-width: 100%; }
 .tag-oni strong, .tag-stamp { display: none; }
@@ -260,23 +264,32 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
   width: 54px; height: 54px; padding: 0; border: 1px solid var(--rule); border-radius: 50%;
   background: var(--paper); color: var(--cover); line-height: 1.2;
 }
+body.touch #tag-hud .tag-skills [data-skill=jump] small { order: 1; }
+body.touch #tag-hud .tag-skills [data-skill=jump] > span:not(.ic) { order: 2; }
+@media (max-width: 359px), (max-height: 480px) {
+  body.touch #tag-hud .tag-skills [data-skill=jump]:has(small:not([hidden])) > span:not(.ic) { font-size: 12px; }
+}
+.tag-skills small { font-size: 11px; line-height: 1.1; white-space: nowrap; }
+body:not(.touch) #tag-hud .tag-skills [data-skill=jump] { width: 70px; gap: 1px; }
+body.touch #tag-hud .tag-skills [data-skill=jump]:has(small:not([hidden])) { gap: 1px; }
+body.touch #tag-hud .tag-skills [data-skill=jump]:has(small:not([hidden])) .ic { width: 24px; height: 24px; }
 .tag-skills .ic { width: 21px; height: 21px; }
 body.touch .tag-skills {
   --primary: clamp(66px, 20vw, 82px); --small: 54px; --gap: 12px;
   inset: auto clamp(4px, 2vw, 24px) clamp(8px, 4vh, 32px);
 }
 body.touch #tag-hud .tag-skills button { position: absolute; width: var(--small); height: var(--small); }
-body.touch #tag-hud .tag-skills :is([data-skill=boost], [data-skill=web]) {
+body.touch #tag-hud .tag-skills :is([data-skill=boost], [data-skill=jump]) {
   bottom: 0; width: var(--primary); height: var(--primary); font-size: 14px; border: 2px solid var(--cover);
 }
 body.touch #tag-hud .tag-skills :is(.tag-ready, .tag-used, .pressed) { border-color: var(--paper); }
-body.touch .tag-skills :is([data-skill=boost], [data-skill=web]) .ic { width: 30px; height: 30px; }
+body.touch .tag-skills :is([data-skill=boost], [data-skill=jump]) .ic { width: 30px; height: 30px; }
 .touch [data-skill=boost] { left: 0; }
-.touch [data-skill=web] { right: 0; }
+.touch [data-skill=jump] { right: 0; }
 .touch [data-skill=hide] { left: 0; bottom: calc(var(--primary) + var(--gap)); }
 .touch [data-skill=dive] { right: 0; bottom: calc(var(--primary) + var(--gap)); }
 .touch [data-skill=sense] { left: calc(var(--primary) + var(--gap)); bottom: 0; }
-.touch [data-skill=jump] { right: calc(var(--primary) + var(--gap)); bottom: 0; }
+.touch [data-skill=swoop] { right: calc(var(--primary) + var(--gap)); bottom: 0; }
 .touch [data-skill=flight] { left: calc(50% - var(--small) / 2); bottom: calc(var(--primary) + var(--gap)); }
 #tag-hud .tag-skills .tag-ready { background: var(--pasture); color: var(--paper); border-color: var(--paper); }
 #tag-hud .tag-skills :is(.tag-idle, :disabled) { background: var(--float); color: var(--paper); }

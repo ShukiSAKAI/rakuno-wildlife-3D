@@ -95,13 +95,13 @@ test("鬼ごっこは追加点を含めて順位を決め、増え鬼の逃げ�
   }
 });
 
-test("引き寄せは近い順に最大3枚。予約済み、取得済み、別の階、遠い札を除き、対象がなければ別の効果",()=>{
-  const cards = [0,1,2,3,4,60.1,60,8,25,6].map((x,slot)=>({x,y:0,z:0,slot}));
+test("引き寄せは近い順に最大5枚。予約済み、取得済み、別の階、遠い札を除き、対象がなければ別の効果",()=>{
+  const cards = [0,1,2,3,4,80.1,80,8,25,6,73].map((x,slot)=>({x,y:0,z:0,slot}));
   cards[0].prize=cards[1].prize=30;
   cards[2].special=true;
   cards[3].y=5;
   const draw = (roll,canDraw=c=>c.slot!==4) => drawReward(cards,cards[0],cards[0],canDraw,()=>roll);
-  assert.deepEqual(draw(0),{effect:"magnet",extra:[9,7,8]});
+  assert.deepEqual(draw(0),{effect:"magnet",extra:[9,7,8,10,6]});
   assert.deepEqual(draw(0,c=>c.slot<7 && c.slot!==4),{effect:"magnet",extra:[6]});
   assert.deepEqual(draw(.5),{effect:"wind",extra:[]});
   assert.deepEqual(draw(.99),{effect:"sense",extra:[]});

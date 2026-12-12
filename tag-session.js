@@ -1,3 +1,4 @@
+import { PRIZE, OLD_PRIZE } from "./tag-prize.js";
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
 import { canFly } from "./tag-flight.js";
@@ -15,11 +16,13 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, prizes, fill, level, onMessage, fail }) {
+export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  const v = fill !== undefined ? 6 : prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
+  // ワシと金札の条件をそろえるため、両方の試合で第7版を使う。
+  const v = fill !== undefined ? (oniPowers ? 7 : 6) :
+    prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const privateRoom = !!pass;
   let closed = false, partial, self, members, matchArea, cardCount;
   function validPick({id,pick,effect,extra}) {
@@ -27,7 +30,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
     if (!members?.has(id) || !slot(pick)) return false;
     if (effect === undefined) return extra === undefined;
     return matchArea.id === "campus" && ["magnet","wind","sense"].includes(effect) && Array.isArray(extra) &&
-      (effect === "magnet" ? extra.length >= 1 && extra.length <= 3 : extra.length === 0) &&
+      (effect === "magnet" ? extra.length >= 1 && extra.length <= (v >= 7 ? PRIZE : OLD_PRIZE).count : extra.length === 0) &&
       extra.every(slot) && new Set([pick, ...extra]).size === extra.length+1;
   }
   function validBonus(row) {

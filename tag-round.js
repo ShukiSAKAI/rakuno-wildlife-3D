@@ -17,9 +17,10 @@ export function makeRound(players, onis, rule) {
         if (!p.it) p.escaped += at - p.since;
         p.it = next;
         p.since = at;
+        p.lastCatch = null;
         p.returnLock = rule === "normal" && p.id === target && by ? returnLock(by,at) : null;
       }
-      if (p.id === by) p.catches++;
+      if (p.id === by) { p.catches++; p.lastCatch = at; }
       if (p.id === by || p.id === target) p.shield = at + shield;
     }
   }

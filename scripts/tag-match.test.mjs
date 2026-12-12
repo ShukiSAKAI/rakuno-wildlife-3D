@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AREA, SPECIAL_AT, arenaSlots, canPick, chooseOni, pickCount, rankRows, scoreRow, TIMES,
+import { AREA, SPECIAL_AT, arenaSlots, canPick, canPursue, pursuitAvailable, chooseOni, pickCount, rankRows, scoreRow, TIMES,
   defaultSeconds, matchTimes, specialAt } from "../tag-match.js";
 import { makeRound } from "../tag-round.js";
 import { makeField, newRun, roundClock, traits } from "../tag-rules.js";
@@ -58,6 +58,40 @@ test("飛行中は両側ともタッチ不可。交代から3秒で別の人に�
   r.practiceTags(3200);
   assert.equal(c.it,true);
   assert.equal(a.it,false);
+});
+
+test("捕獲網は普通の札の水平距離だけを1.6倍にし、洞察力も反映する",()=>{
+  const p={x:0,y:0,z:0};
+  const c={x:6.08,y:0,z:0};
+  assert.ok(!canPick(c,p,1));
+  assert.ok(canPick(c,p,1,true));
+  assert.ok(!canPick({...c,x:6.09},p,1,true));
+  assert.ok(canPick({...c,z:5},p,1.5,true));
+  for (const other of [{special:true},{prize:30},{y:4.51}])
+    assert.ok(!canPick({...c,...other},p,1,true));
+  assert.ok(!canPick(c,{...p,f:1},1,true));
+});
+
+test("増え鬼の追撃は同数まで。通常戦の鬼は人数に関係なく追撃できる",()=>{
+  for (let n=2;n<=16;n++) {
+    for (let k=1;k<n;k++) {
+      assert.equal(pursuitAvailable("grow",k,n),k<=n-k);
+      assert.ok(pursuitAvailable("normal",k,n));
+    }
+  }
+});
+
+test("追撃は30m以内の相手で発動し、隠密や保護が効いている人には反応しない",()=>{
+  const oni={it:true,id:"a",x:0,z:0};
+  const runner={it:false,id:"b",x:18,z:24};
+  const near=(extra={},by={})=>canPursue({...oni,...by},[oni,{...runner,...extra}],10,2500);
+  assert.ok(near());
+  for (const change of [{it:true},{x:18.01},{f:2},{h:1},{inZone:true},{safeUntil:10.01},{shield:2501},{time:9}])
+    assert.ok(!near(change));
+  for (const change of [{it:false},{f:1},{inZone:true},{shield:2501},{returnLock:{id:"b"}}])
+    assert.ok(!near({},change));
+  assert.ok(near({time:9.1,safeUntil:10,shield:2500}));
+  assert.ok(canPursue(oni,[{...runner,h:1},{...runner,id:"c"}],10,2500));
 });
 
 test("初期鬼の人数と希望者の抽選。希望者が足りない分だけほかの人に頼む", () => {

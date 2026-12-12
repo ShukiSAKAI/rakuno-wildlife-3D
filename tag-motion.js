@@ -1,5 +1,6 @@
 // 鬼ごっこの移動。高さは足元で計算し、散歩と共用の player には目の高さを入れる。
-import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT, canFly } from "./tag-flight.js";
+import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "./tag-flight.js";
+import { PURSUIT_BONUS, SWOOP_WAIT, WOLF_DISCOUNT } from "./tag-match.js";
 
 const GRAVITY = 22;
 const MAX_SPEED = 58;
@@ -51,14 +52,14 @@ export function createTreeHooks(...groves) {
 }
 
 // 木は校舎を探す9方向のちょうど間にもあるため、枝へ向かう線で壁を調べる。
-function treeBlocked(buildings, player, tree, d, dy) {
+function treeBlocked(buildings, player, tree, d, dy, ownRoof) {
   const dx = (tree.x - player.x) / d, dz = (tree.z - player.z) / d;
   const from = player.y - .35;
   const minY = Math.min(from, tree.y);
   const minX = Math.min(player.x, tree.x), maxX = Math.max(player.x, tree.x);
   const minZ = Math.min(player.z, tree.z), maxZ = Math.max(player.z, tree.z);
   for (const b of buildings) {
-    if (b.top < minY || b.minX > maxX || b.maxX < minX || b.minZ > maxZ || b.maxZ < minZ) continue;
+    if (b === ownRoof || b.top < minY || b.minX > maxX || b.maxX < minX || b.minZ > maxZ || b.maxZ < minZ) continue;
     const hit = walls(b.pts, player.x, player.z, dx, dz);
     if (!hit || (!hit.inside && hit.d > d)) continue;
     // 見下ろしたときは、奥の縁で糸が屋上よりも下に入らないか確かめる。
@@ -66,6 +67,58 @@ function treeBlocked(buildings, player, tree, d, dy) {
     if (from + dy * at / d <= b.top) return true;
   }
   return false;
+}
+
+// 三人称ではカメラと手元が離れている。指先から見えた物を先に決め、手元から届くかを別に調べる。
+// タップ時だけ建物の外周と枝の位置を使う。葉や窓の三角形は走査しない。
+export function tappedHook({origin:o, direction:v}, buildings, trees, ground, player, range, center, radius) {
+  let front = Infinity, roof, aim;
+  for (const b of buildings) {
+    if (b.minX > player.x + range || b.maxX < player.x - range ||
+        b.minZ > player.z + range || b.maxZ < player.z - range) continue;
+    const hit = walls(b.pts,o.x,o.z,v.x,v.z);
+    if (!hit) continue;
+    let t = hit.inside ? 0 : hit.d;
+    if (o.y + t*v.y > b.top) {
+      if (v.y >= 0) continue;
+      t = (b.top-o.y)/v.y;
+      if (t > hit.last) continue;
+    }
+    if (t <= 0 || t >= front) continue;
+    const x=o.x+t*v.x, z=o.z+t*v.z;
+    if (o.y+t*v.y < ground(x,z)) continue;
+    front=t;
+    roof=b;
+    aim={x,y:b.top,z};
+  }
+  const horizontal = v.x*v.x + v.z*v.z;
+  trees?.(player.x,player.z,range,tree=>{
+    const t=((tree.x-o.x)*v.x+(tree.z-o.z)*v.z)/horizontal;
+    if (!(t>0 && t<front)) return;
+    const y=o.y+t*v.y, base=ground(tree.x,tree.z), height=tree.y-base;
+    if (y<base || y>tree.y+height*.35) return;
+    const width = y<base+height*.48 ? .48 : clamp(height*.26,1,3.4);
+    if (Math.hypot(tree.x-o.x-t*v.x,tree.z-o.z-t*v.z)>width) return;
+    front=t;
+    roof=null;
+    aim={x:tree.x,y:tree.y,z:tree.z,tree:true};
+  });
+  if (!aim || front > range + Math.hypot(o.x-player.x,o.y-player.y,o.z-player.z) + 8) return null;
+  for (let t=2;t<front;t+=2)
+    if (ground(o.x+t*v.x,o.z+t*v.z)>o.y+t*v.y) return null;
+  const x=aim.x-player.x, z=aim.z-player.z, dy=aim.y-player.y+.35;
+  let d=Math.hypot(x,z);
+  if (d<.01) return null;
+  if (roof) {
+    const dx=x/d,dz=z/d;
+    const edge=walls(roof.pts,player.x,player.z,dx,dz);
+    if (!edge || edge.inside) return null;
+    d=edge.d;
+    aim={x:player.x+d*dx,y:roof.top,z:player.z+d*dz,dx,dz};
+  }
+  if (Math.hypot(d,dy)>range || (d<5 && (!roof || dy<0)) || Math.atan2(dy,d)<-.75 ||
+      Math.hypot(aim.x-center.x,aim.z-center.z)>radius || treeBlocked(buildings,player,aim,d,dy,roof)) return null;
+  return aim;
 }
 
 function findHook(buildings, treeHooks, player, yaw, pitch, range, center, radius) {
@@ -159,7 +212,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let vx = 0, vy = 0, vz = 0;
   let grounded = player.y - eye <= groundAt(player.x, player.z, player.y - eye) + 0.05;
   let energy = 100, maxEnergy = 100, rest = 0, tired = false;
-  let jumpHeld = false, jumpBuffer = 0, grace = 0;
+  let jumpHeld = false, jumpBuffer = 0, grace = 0, jumpsUsed = 0, jumps = 1;
+  let swoopLeft = 0, swoopReady = 0, swoopYaw = 0, approach = 0;
   let webHeld = false, hook = null, target = null, pullTime = 0, aimWait = 0;
   let landingY = null;
   let boosting = false, gliding = false, diving = false;
@@ -242,13 +296,18 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     return {
       grounded, energy, maxEnergy, exhausted: tired, hooked: !!hook, canHook: !!target && !tired && energy >= WEB_COST,
       speed: Math.hypot(vx, vz), vy, boosting, gliding: gliding && !grounded, diving: diving && !grounded,
+      jumps, jumpsLeft: grounded ? jumps : Math.max(0, jumps - Math.max(1, jumpsUsed)),
+      swooping: swoopLeft > 0, swoopCooldown: Math.max(0, swoopReady - now),
       flying: !!flightEnd, flightLeft: Math.max(0, flightEnd-now), flightCooldown: Math.max(0, flightReady-now),
     };
   }
 
   function step(dt, input, stats) {
     const { x = 0, z = 0, yaw = 0, pitch = 0 } = input;
-    const speed = gain(stats.speed), air = gain(stats.air), web = gain(stats.web);
+    // 追撃はその場の走力だけに加算する。札で伸びた能力や飛行速度には残さない。
+    const speed = gain((stats.speed || 1) * (input.pursuit ? 1 + PURSUIT_BONUS/100 : 1));
+    jumps = input.jumps ?? 1;
+    const air = gain(stats.air), web = gain(stats.web);
     const nextMax = 100 * gain(stats.stamina);
     energy *= nextMax / maxEnergy;
     maxEnergy = nextMax;
@@ -266,7 +325,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     const flightDt = flightEnd && dt > 0 ? clamp(now-previous,0,.2) : dt;
     if (flightEnd && (input.flightTap || input.dive || now >= flightEnd)) {
       // 降りたい場所を通り過ぎないように減速。着地までは滑空や糸にも移れる。
-      flightReady = Math.min(now, flightEnd) + FLIGHT_WAIT;
+      flightReady = Math.min(now, flightEnd) + (input.legacy ? OLD_FLIGHT_WAIT : FLIGHT_WAIT);
       flightEnd = 0;
       vx *= .12; vz *= .12; vy = -12;
     } else if (flyable && dt > 0 && input.flightTap && !input.dive && now >= flightReady) {
@@ -276,6 +335,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       boosting = gliding = diving = grounded = false;
       thread?.draw(player, yaw, null);
     }
+    if (swoopLeft && (!input.canSwoop || flightEnd || input.dive)) swoopLeft = vx = vz = 0;
     if (flightEnd) {
       jumpHeld = input.jump;
       webHeld = input.web;
@@ -288,7 +348,10 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     aimWait -= dt;
     // NPC は照準を画面に出さないので、糸を使うときだけ掛け先を探す。
     if (!hook && (press || (input.previewHook!==false && aimWait <= 0))) {
-      target = findHook(buildings, treeHooks, player, yaw, pitch, 78 * Math.sqrt(web), center, radius);
+      const range = 78 * Math.sqrt(web);
+      target = input.webRay
+        ? tappedHook(input.webRay,buildings,treeHooks,groundAt,player,range,center,radius)
+        : findHook(buildings, treeHooks, player, yaw, pitch, range, center, radius);
       aimWait = 0.08;
     }
     if (press && !input.dive && !tired && target && energy >= WEB_COST) {
@@ -299,15 +362,25 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       grounded = false;
       grace = jumpBuffer = 0;
     }
-    if (input.jump && !jumpHeld && !hook) jumpBuffer = 0.12;
+    if (input.swoopTap && input.canSwoop && !hook && !input.dive && now >= swoopReady) {
+      approach = clamp(-vx*Math.sin(yaw)-vz*Math.cos(yaw),0,10*speed*(input.boost ? 1.65 : 1));
+      swoopLeft = .16;
+      swoopReady = now + SWOOP_WAIT;
+      swoopYaw = yaw;
+    }
+    if (hook && swoopLeft) swoopLeft = vx = vz = 0;
+    if (input.jump && (!jumpHeld || input.jumpTap) && !hook && !input.dive) jumpBuffer = 0.12;
     jumpHeld = input.jump;
     webHeld = input.web;
 
     // 低いフレームレートでも壁・屋上を飛び越してしまわないように小さな時間幅で進める。
     const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps;
     for (let i = 0; i < steps; i++) {
-      if (grounded) grace = 0.09;
-      if (jumpBuffer > 0 && grace > 0 && !tired && energy >= JUMP_COST) {
+      if (grounded) { grace = 0.09; jumpsUsed = 0; }
+      // 崖や糸から離れた直後も、空中で使えるのは追加分だけ。
+      const spent = grace > 0 ? 0 : Math.max(1, jumpsUsed);
+      if (jumpBuffer > 0 && spent < jumps && !tired && energy >= JUMP_COST && !input.dive) {
+        jumpsUsed = spent + 1;
         vy = Math.sqrt(2 * GRAVITY * 4.4 * gain(stats.jump));
         grounded = false;
         jumpBuffer = grace = 0;
@@ -320,6 +393,22 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       gliding = !grounded && !hook && !diving && !tired && !!input.glide && vy <= 0;
       boosting = !!input.boost && !tired && !hook && !diving;
       if (landingY !== null && (grounded || diving || gliding || hook || player.y - eye < landingY)) landingY = null;
+      if (swoopLeft > 0) {
+        // 方向を固定。最後の小刻みな移動も合わせて7mまで。壁と外周は通常どおり判定する。
+        const v = (7 / .16) * Math.min(1, swoopLeft / h);
+        swoopLeft = Math.max(0, swoopLeft - h);
+        vx = -Math.sin(swoopYaw) * v;
+        vz = -Math.cos(swoopYaw) * v;
+        vy = clamp(vy - GRAVITY * h,-28,32);
+        gliding = boosting = false;
+        move(h);
+        if (!swoopLeft) {
+          // 踏み込みを終えたら元の走りに戻す。壁で止まった成分は復活させない。
+          if (vx) vx = -Math.sin(swoopYaw)*approach;
+          if (vz) vz = -Math.cos(swoopYaw)*approach;
+        }
+        continue;
+      }
       if (hook) {
         pullTime += h;
         const dx = hook.x - player.x, dz = hook.z - player.z;
@@ -342,7 +431,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
           aimWait = 0;
         }
       } else {
-        const pace = 10 * speed * (boosting ? 1.65 : gliding ? 1.2 : 1) * (tailwind && grounded ? 1.4 : 1);
+        const pace = 10 * speed * (1 + (input.bear || 0) / 100) * (boosting ? 1.65 : gliding ? 1.2 : 1) * (tailwind && grounded ? 1.4 : 1);
         const steer = Math.hypot(x, z) > 0.01;
         if (steer || boosting || gliding) {
           // 自動前進で振り返っても屋上の手前に落ちないよう、巻き取り直後だけ向きを緩やかに変える。
@@ -357,7 +446,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
         }
         if (gliding) vy += (-3.5 / air - vy) * damp(6, h);
         else vy = Math.max(diving ? -37 : -28, vy - (diving ? 85 : GRAVITY) * h);
-        if (boosting || gliding) spend(((boosting ? 18 : 0) + (gliding ? 8 : 0)) * h);
+        if (boosting || gliding) spend(((boosting ? 18 * (input.wolf ? 1 - WOLF_DISCOUNT/100 : 1) : 0) + (gliding ? 8 : 0)) * h);
         else recover(h,stats);
       }
       const scale = Math.max(1, Math.hypot(vx, vy, vz) / MAX_SPEED);

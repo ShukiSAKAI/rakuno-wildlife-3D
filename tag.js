@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { makeField, roundClock, direction, playerNames, canSpot, radarRange } from "./tag-rules.js";
 import { getArea } from "./tag-areas.js";
 import { createTagMap } from "./tag-map.js";
-import { POINTS, matchTimes, specialAt, canPick, pickCount } from "./tag-match.js";
+import { POINTS, matchTimes, specialAt, canPick, canPursue, hunterSkills, pursuitAvailable, pickCount } from "./tag-match.js";
 import { botRoster, protectZone } from "./tag-npc.js";
-import { planPrizes, prizeNow, drawReward } from "./tag-prize.js";
+import { PRIZE, planPrizes, prizeNow, drawReward } from "./tag-prize.js";
 import { guideTargets } from "./tag-guides.js";
 import { createScenes } from "./tag-scenes.js";
 import { makeRound } from "./tag-round.js";
@@ -27,7 +27,7 @@ export function createTag(ctx) {
   const sound = createTagSounds(getSfxOutput);
   let screen = "", room, game, lobbyTimer, endTimer, privateRoom, eagle;
   let huntRules, huntMenu=false, loading;
-  const { clear, hold, moveKey, mouse, readInput, afterMotion } = createTagInput(stick, ctx.touch);
+  const { clear, hold, moveKey, mouse, aimWeb, readInput, afterMotion } = createTagInput(stick, ctx.touch);
   function say(text,life = 1.6) {
     game.notice = text;
     game.until = seconds()+life;
@@ -50,7 +50,14 @@ export function createTag(ctx) {
     if (down && !event.repeat && (code==="KeyQ" || code==="KeyR")) action(code==="KeyQ" ? "hide" : "sense");
     moveKey(event);
   }
-  const ui = createTagUI({touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,join,leave,back:()=>menu(),hold,action,
+  function tapScene(x,y) {
+    if (screen!=="play" || game.phase==="prep" || game.me.f) return;
+    const rect = ctx.canvas.getBoundingClientRect();
+    const cast = new THREE.Raycaster();
+    cast.setFromCamera({ x:2*(x-rect.left)/rect.width-1, y:1-2*(y-rect.top)/rect.height },ctx.camera);
+    aimWeb(cast.ray);
+  }
+  const ui = createTagUI({touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
     terrain:ctx.terrain, depart:()=>room?.start(),
     groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
   const scenes = createScenes(ui.hud);
@@ -136,7 +143,7 @@ export function createTag(ctx) {
     if (screen!=="play") return;
     const other=game.others.get(m.id);
     if (m.t==="move" && other) {
-      other.target=m; other.f=m.f; other.hidden=!!m.h; other.time=seconds();
+      other.target=m; other.f=m.f; other.h=m.h; other.time=seconds();
     } else if (m.t==="tag") {
       game.round.change(m);
       game.nextHud=0;
@@ -180,6 +187,7 @@ export function createTag(ctx) {
       Object.assign(p,spawns[i],{speed:0,dist:0});
       if (p===me) return;
       if (solo) p.controller=bot(p,p.run);
+      else p.time=-Infinity;
       others.set(p.id,p);
     });
     if (hunt) faceFirstCard(cards,me,ctx);
@@ -214,12 +222,17 @@ export function createTag(ctx) {
   function award(g,p,card) {
     const gain=g.hunt && huntRules.takeHunt(g.hunt,p.score,card.slot);
     if (g.hunt && !gain) return;
+    const jumps=p.run.jumps;
     const bonus=p.run.collect(card.record,card.special || (!g.hunt && !!card.prize));
     if (!bonus) return;
     if (card.special) g.claimed=true;
     if (p===g.me) {
       if (gain) say(huntNotice(card,gain),gain.complete ? 2 : 1.65);
       else say((card.masked ? "記録" : card.record.name)+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
+      if (p.run.jumps>jumps) {
+        g.jumpNotice = p.run.jumps+"段ジャンプ解放！";
+        g.jumpUntil = seconds()+1.6;
+      }
       if (!card.prize && !card.pulled) sound.play(card.special || gain?.complete ? "special" : "collect");
     } else if (card.special) say(p.name+"が特別な札を獲得！");
     g.nextHud=0;
@@ -238,7 +251,7 @@ export function createTag(ctx) {
     }
     p.run.reward(effect,now);
     const effectName=effect==="magnet" ? "札を"+extra.length+"枚引き寄せた！" :
-      effect==="wind" ? "持久力全快・追い風10秒" : "野生の勘・察知12秒";
+      effect==="wind" ? "持久力全快・追い風"+PRIZE.wind+"秒" : "野生の勘・察知"+PRIZE.sense+"秒";
     const who=mine ? "自分" : p.name;
     g.prizeNews=who+"　注目の札 ＋"+card.prize+"点"+(mine ? "\n"+effectName : "");
     g.newsUntil=now+(mine ? 3.2 : 2.2);
@@ -253,7 +266,7 @@ export function createTag(ctx) {
     }
     return first;
   }
-  function practice(g,dt,now,at,special,over) {
+  function practice(g,dt,now,at,special,over,pursuitEnabled) {
     const {members}=g.round;
     if (over) {
       const rows=g.hunt ? huntRules.rankHunt(members.map(({id,score})=>({id,...score})),"time")
@@ -262,8 +275,9 @@ export function createTag(ctx) {
     }
     const gather=g.phase==="gather";
     const runners=members.filter(p=>!p.it), hunters=members.filter(p=>p.it);
+    const state={runners,hunters,gather,special,focus:g.focusPrize,at,pursuitEnabled};
     for (const p of g.others.values()) {
-      p.controller.step(dt,now,{runners,hunters,gather,special,focus:g.focusPrize});
+      p.controller.step(dt,now,state);
       if (!g.hunt) protectZone(p,p,g.focusPrize,now);
     }
     if (g.focusPrize?.open) {
@@ -285,7 +299,7 @@ export function createTag(ctx) {
     // 普通の札は一人ずつ拾える。特別な札に同時に届いたら、近い人を優先する。
     for (const p of members) {
       for (const card of g.cards) {
-        if (card.special || card.prize || p.run.taken.has(card.record.id) || !canPick(card,p,p.run.stats.insight)) continue;
+        if (card.special || card.prize || !canPick(card,p,p.run.stats.insight,!gather && p.it) || p.run.taken.has(card.record.id)) continue;
         award(g,p,card);
       }
     }
@@ -296,8 +310,9 @@ export function createTag(ctx) {
   function transmit(g,now,ready,special) {
     // 札の上を速く通過しても拾えるよう、接近した瞬間の位置と札番号を一緒に送る。
     const {x,y,z,yaw,h,f}=g.me;
+    const net=g.phase==="chase" && g.me.it;
     const near=c=>(g.hunt ? c.active && !c.unavailable : !g.run.taken.has(c.record.id)) &&
-      !(c.pending>now) && canPick(c,g.me,g.run.stats.insight);
+      !(c.pending>now) && canPick(c,g.me,g.run.stats.insight,net);
     const priority=g.focusPrize?.open ? g.focusPrize.card : special;
     const card=!ready && (priority && near(priority) ? priority : g.cards.find(c=>!c.special && !c.prize && near(c)));
     if (now-g.lastSend < (card || f!==g.sentFlight ? .052 : .124)) return;
@@ -322,7 +337,7 @@ export function createTag(ctx) {
       }
       const x=p.x-me.x,z=p.z-me.z;
       p.dist=Math.hypot(x,z);
-      const hidden=!canSpot(g.solo ? p.h : p.hidden,p.dist,sense,skill);
+      const hidden=!canSpot(p.h,p.dist,sense,skill);
       p.spottable=!hidden && (g.solo || now-p.time<1);
       p.detected=p.spottable && p.dist<=range;
       const oni=chase && p.it;
@@ -365,22 +380,33 @@ export function createTag(ctx) {
       if (g.phase==="gather") sound.play("gather");
     }
     const input=readInput(yaw,pitch), ready=g.phase==="prep" || clock.over;
+    const at=Math.max(0,Math.min(g.times.chase,elapsed-g.times.prep-g.times.gather));
+    const focus=prizeNow(g.plan,elapsed-g.times.prep);
+    g.focusPrize=focus && !focus.card.unavailable && !clock.over ? focus : null;
+    if (!g.hunt && !g.solo) {
+      for (const p of g.others.values()) protectZone(p,p.target,g.focusPrize,now);
+    }
+    const members=g.round.members;
+    const pursuitEnabled=g.phase==="chase" && pursuitAvailable(g.rule,
+      members.reduce((n,p)=>n+Number(p.it),0),members.length);
+    input.pursuit=pursuitEnabled && canPursue(g.me,members,now,at);
+    input.jumps=g.run.jumps;
+    if (ctx.touch) input.previewHook=false;
+    if (!g.hunt && g.me.it && g.phase==="chase" && !ready)
+      Object.assign(input,hunterSkills(g.me,at,pursuitEnabled));
     input.now=now;
     input.windUntil=g.run.timers.wind;
     const state=g.motion.step(ready?0:dt,ready?{yaw,pitch,now}:input,g.run.stats);
     afterMotion(state);
     if (!clock.over) sound.motion(state);
     if (input.web && (!g.prevWeb || input.webTap) && !state.hooked && !state.flying && !ready)
-      say(state.energy < 10 || state.exhausted ? "持久力の回復を待とう" : "建物や木を向いて糸を掛けよう");
-    if (input.webTap || g.wasHooked !== state.hooked) g.nextHud=0;
+      say(state.energy < 10 || state.exhausted ? "持久力の回復を待とう" : input.webRay ? "近くの建物や木をタップしよう" : "建物や木を向いて糸を掛けよう");
+    if (input.swoopTap || input.jumpTap || input.webTap || g.wasHooked !== state.hooked) g.nextHud=0;
     g.wasHooked=state.hooked;
     g.prevWeb=!!input.web;
     const me=g.me;
     Object.assign(me,{x:player.x,y:player.y-eye,z:player.z,yaw,vy:state.vy,f:state.flying?eagle:0,h:g.run.timers.hide>now?1:0});
     g.mount=g.world.placeMount(me,dt);
-    const at=Math.max(0,Math.min(g.times.chase,elapsed-g.times.prep-g.times.gather));
-    const focus=prizeNow(g.plan,elapsed-g.times.prep);
-    g.focusPrize=focus && !focus.card.unavailable && !clock.over ? focus : null;
     if (!g.hunt) protectZone(me,me,g.focusPrize,now);
     const special=!g.hunt && g.area.id!=="campus" && elapsed>=g.specialAt && !g.claimed && !clock.over ? g.cards.at(-1) : null;
     if (special && !g.appeared) {
@@ -389,7 +415,7 @@ export function createTag(ctx) {
       sound.play("special");
     }
     if (g.solo) {
-      if (g.phase!=="prep") practice(g,dt,now,at,special,clock.over);
+      if (g.phase!=="prep") practice(g,dt,now,at,special,clock.over,pursuitEnabled);
       if (screen!=="play") return;
     } else {
       transmit(g,now,ready,special);
@@ -422,7 +448,11 @@ export function createTag(ctx) {
       const hint=prize && distance<4 && Math.abs(special.y-me.y)>4.5
         ? (special.y>me.y ? "真上" : "真下") : direction(dx,dz,yaw);
       const row=me.score || g.round.row(me,at);
-      ui.update({...state,...clock,it:me.it,rule:g.rule,oniNames:onis.map(p=>p.name),
+      // 練習中の鬼の一覧では同じ印を何度も並べず、名札と成績表には残す。
+      const oniNames=onis.map(p=>g.solo ? (p===me ? "自分" : p.name.replace("（NPC）","")) : p.name);
+      ui.update({...state,...clock,bear:input.bear,swoopEnabled:pursuitEnabled,
+        canSwoop:input.canSwoop && !me.inZone && !state.hooked,wingCards:g.run.wingCards,
+        jumpNotice:now<g.jumpUntil ? g.jumpNotice : "",it:me.it,rule:g.rule,oniNames,pursuit:input.pursuit && !me.inZone,
         hunt:g.hunt && {topics:g.hunt.topics,score:me.score},
         remaining:g.round.members.length-onis.length,
         points:row.points - (me.initial && g.phase!=="chase" ? POINTS.initial : 0),

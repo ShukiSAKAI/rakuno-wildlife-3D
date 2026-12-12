@@ -1,5 +1,6 @@
 // 生き物収集鬼ごっこ。個人の野帳とは別に、毎試合まっさらな状態で始める。
-import { AREA, TIMES, arenaSlots, randomSource, shuffle } from "./tag-match.js";
+import { PRIZE } from "./tag-prize.js";
+import { JUMP_CARDS, AREA, TIMES, arenaSlots, randomSource, shuffle } from "./tag-match.js";
 import { getArea } from "./tag-areas.js";
 export { AREA, TIMES, randomSource };
 export const SKILLS = {
@@ -31,14 +32,21 @@ export function traits(record) {
 
 export function newRun() {
   const stats = Object.fromEntries(Object.keys(SKILLS).map(id => [id, 1]));
+  let wingCards = 0;
   const points = Object.fromEntries(Object.keys(SKILLS).map(id => [id, 0]));
   const taken = new Set(), species = new Set();
   const timers = { hide: 0, sense: 0, hideReady: 0, senseReady: 0, wind: 0 };
   return {
     stats, taken, timers, species,
+    get wingCards() { return wingCards; },
+    get jumps() {
+      const i = JUMP_CARDS.findIndex(n => wingCards < n);
+      return 1 + (i < 0 ? JUMP_CARDS.length : i);
+    },
     collect(record, special = false) {
       if (!record || taken.has(record.id)) return null;
       taken.add(record.id);
+      if (record.iconic === "Aves" || record.iconic === "Insecta") wingCards++;
       species.add(speciesOf(record));
       const gains = traits(record);
       // 特別な札は得点と観察数では1枚。得意な能力の伸びだけを4枚分にする。
@@ -50,10 +58,10 @@ export function newRun() {
       }
       return [...new Set(gains)].map(id => SKILLS[id]).join("・");
     },
-    reward(effect, now) {
-      if (effect==="wind") timers.wind=now+10;
+    reward(effect, now, limits=PRIZE) {
+      if (effect==="wind") timers.wind=now+limits.wind;
       // 発動中に手動で上書きして残り時間を短くしない。終了直後から通常の察知を使える。
-      if (effect==="sense") timers.senseReady=timers.sense=now+12;
+      if (effect==="sense") timers.senseReady=timers.sense=now+limits.sense;
     },
     use(key, now) {
       if (key !== "hide" && key !== "sense") return false;

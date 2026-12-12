@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTagMotion } from "../tag-motion.js";
+import { hunterSkills } from "../tag-match.js";
+import { createTagMotion, tappedHook } from "../tag-motion.js";
 import { createTagInput } from "../tag-input.js";
 
 function building(distance, top, depth = 20, minX = -10, maxX = 10) {
@@ -36,6 +37,85 @@ function arena({ roofs = [], height = () => 0, start = 0, radius = 200, fps = 60
   }
   return { run, player, feet: () => player.y - eye };
 }
+
+test("急襲は最初の方向へ7m。壁と15秒の待ち時間を守り、役が替わると止まる",()=>{
+  for (const fps of [10,30,60,120]) {
+    const {run,player}=arena({fps});
+    const go={canSwoop:true,swoopTap:true,yaw:0};
+    run(1,go);
+    const state=run(fps,{canSwoop:true,yaw:Math.PI});
+    assert.ok(Math.abs(player.z+7)<.001);
+    assert.ok(Math.abs(state.swoopCooldown-14)<.001);
+    assert.equal(run(1,go).swooping,false);
+    assert.ok(run(1,{...go,now:16}).swooping);
+    const z=player.z;
+    run(fps);
+    assert.equal(player.z,z);
+    const w=arena({fps,roofs:[building(3,15)]});
+    w.run(fps,go);
+    assert.ok(w.player.z>-3 && w.player.z<-1);
+    const locked=arena({fps});
+    locked.run(fps,{swoopTap:true});
+    assert.equal(locked.player.z,0);
+  }
+});
+
+test("鬼のダッシュは消費3割減。底力は20秒、40秒で強まり、捕獲や保護で止まる",()=>{
+  const p={it:true,since:5000};
+  const power=at=>hunterSkills(p,at,true);
+  assert.deepEqual([24999,25000,44999,45000].map(t=>power(t).bear),[0,6,6,12]);
+  const s=arena().run(60,{...power(45000),boost:true,z:-1});
+  assert.ok(Math.abs(s.energy-87.4)<.001 && s.speed>18);
+  p.lastCatch=45100;
+  assert.equal(power(45101).bear,0);
+  for (const blocked of [{shield:100000},{inZone:true},{f:2}]) {
+    const skill=hunterSkills({...p,...blocked},90000,true);
+    assert.ok(!skill.canSwoop && !skill.bear);
+  }
+  assert.ok(!hunterSkills(p,90000,false).canSwoop);
+});
+
+test("空中では押し直した回数だけ跳べる。上限を守り、着地すると回数が戻る",()=>{
+  for (const jumps of [1,2,3,4]) {
+    const {run}=arena();
+    for (let i=1;i<=jumps;i++) {
+      const s=run(1,{jump:true,jumps});
+      assert.ok(s.vy>13);
+      assert.equal(s.jumpsLeft,jumps-i);
+      assert.equal(run(10,{jump:true,jumps}).jumpsLeft,jumps-i);
+      run(8,{jumps});
+    }
+    assert.ok(run(1,{jump:true,jumps}).vy<10);
+    assert.equal(run(240,{jumps}).jumpsLeft,jumps);
+    assert.ok(run(1,{jump:true,jumps}).vy>13);
+  }
+});
+
+test("指先の延長線上にある木と屋上だけを手元から狙う。空振り、壁越し、射程外では掛からない",()=>{
+  const player={x:0,y:1.6,z:0}, origin={x:1,y:3,z:5};
+  const tree={x:9,y:8,z:-20}, roof=building(32,14,10,-19,22);
+  const tap=(x,y,z,bs=[roof],range=78)=>{
+    const d=Math.hypot(x-1,y-3,z-5);
+    return tappedHook({origin,direction:{x:(x-1)/d,y:(y-3)/d,z:(z-5)/d}},bs,
+      (x,z,r,visit)=>visit(tree),()=>0,player,range,player,100);
+  };
+  assert.ok(tap(9,8,-20).tree && tap(9,1,-20).tree);
+  assert.equal(tap(-6,6,-32).z,-32);
+  assert.equal(tap(9,8,-20,[building(10,12)]).y,12);
+  assert.equal(tap(9,8,-20,[building(10,12,1,4,4.65)]),null);
+  assert.equal(tap(9,8,-20,[],10),null);
+  assert.equal(tap(0,26,-20),null);
+});
+
+test("追撃は走力を15％上げ、解除後は元に戻る。成長の上限を超えない",()=>{
+  const {run}=arena();
+  const stats={speed:1.2};
+  const boosted=run(90,{z:-1,pursuit:true},stats);
+  assert.ok(Math.abs(boosted.speed-13.8)<.01);
+  assert.ok(Math.abs(run(90,{z:-1},stats).speed-12)<.01);
+  assert.equal(stats.speed,1.2);
+  assert.ok(Math.abs(run(90,{z:-1,pursuit:true},{speed:1.7}).speed-18)<.01);
+});
 
 test("追い風は一度だけ全快し、終了すると元の走る速さに戻る", () => {
   const {run}=arena({radius:500});

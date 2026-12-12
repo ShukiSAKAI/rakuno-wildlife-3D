@@ -1,5 +1,5 @@
 // 片方の指で向きを変えながら、もう片方で技を使えるようにする。
-export function bindTagControls(hud, { touch, canvas, turn, hold, action }) {
+export function bindTagControls(hud, { touch, canvas, turn, hold, action, tapScene }) {
   const held = new Map();
   let view = null;
   function press(e, el) {
@@ -8,7 +8,7 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action }) {
     if (!key && view !== null) return;
     e.preventDefault();
     try { el.setPointerCapture(e.pointerId); } catch { /* 指がすでに離れている */ }
-    held.set(e.pointerId, { el, key, x: e.clientX, y: e.clientY, dragging: false });
+    held.set(e.pointerId, { el, key, x: e.clientX, y: e.clientY, start:e.timeStamp, dragging: false });
     if (!key) view = e.pointerId;
     else {
       el.classList.add("pressed");
@@ -20,7 +20,7 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action }) {
     if (!p) return;
     // 景色を触った指を優先。ダッシュ側にも最新位置を残し、指の交代で急に回らないようにする。
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    if (!p.dragging && dx*dx + dy*dy < 16) return;
+    if (!p.dragging && dx*dx + dy*dy < (p.key ? 16 : 49)) return;
     p.dragging = true;
     p.x = e.clientX;
     p.y = e.clientY;
@@ -30,7 +30,11 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action }) {
     const p = held.get(e.pointerId);
     if (!p) return;
     held.delete(e.pointerId);
-    if (e.pointerId === view) view = null;
+    if (e.pointerId === view) {
+      view = null;
+      if (!hud.hidden && !p.dragging && e.type === "pointerup" && e.timeStamp - p.start < 320 &&
+          Math.hypot(e.clientX-p.x,e.clientY-p.y)<7) tapScene?.(e.clientX,e.clientY);
+    }
     if (p.key) {
       p.el.classList.remove("pressed");
       hold(p.key, false, e.type !== "pointerup");

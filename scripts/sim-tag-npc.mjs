@@ -3,7 +3,7 @@
 // 例　node scripts/sim-tag-npc.mjs 8 campus 4,6,8,12,16
 import { npcTerrain } from "../server/src/npc-terrain.js";
 import { getArea } from "../tag-areas.js";
-import { arenaSlots, canPick, chooseOni, matchTimes, randomSource, specialAt } from "../tag-match.js";
+import { arenaSlots, canPick, chooseOni, matchTimes, randomSource, specialAt, pursuitAvailable } from "../tag-match.js";
 import { protectZone } from "../tag-npc.js";
 import { createPractice } from "../tag-practice.js";
 import { drawReward, planPrizes, prizeNow } from "../tag-prize.js";
@@ -44,7 +44,8 @@ function simulate(area,n,number,rule,seed) {
     const hunters=members.filter(p=>p.it), runners=members.filter(p=>!p.it);
     const focus=prizeNow(plan,ms);
     const special=areaId!=="campus" && ms>=unlock && !cards.at(-1).claimed ? cards.at(-1) : null;
-    const state={hunters,runners,gather,focus,special};
+    const pursuitEnabled=pursuitAvailable(rule,hunters.length,n);
+    const state={hunters,runners,gather,focus,special,at,pursuitEnabled};
     for (const bot of bots) bot.step(step/1000,now,state);
     for (const p of members) protectZone(p,p,focus,now);
     if (focus?.open) {
@@ -61,8 +62,7 @@ function simulate(area,n,number,rule,seed) {
     for (const p of members) {
       if (p.f) continue;
       for (const c of ordinary) {
-        if (Math.abs(c.x-p.x)>7 || Math.abs(c.z-p.z)>7 || p.run.taken.has(c.slot)) continue;
-        if (canPick(c,p,p.run.stats.insight)) p.run.collect(c.record);
+        if (canPick(c,p,p.run.stats.insight,p.it && !gather) && !p.run.taken.has(c.slot)) p.run.collect(c.record);
       }
     }
     if (special) {

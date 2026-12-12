@@ -38,12 +38,12 @@ test("中央館ではワシを呼べず、広い会場では向いた方に糸�
   }
 });
 
-test("飛行は8秒で400m以上。次に呼べるのは降りてから18秒後",()=>{
+test("飛行は8秒で400m以上。次に呼べるのは降りてから30秒後",()=>{
   for (const fps of [10,20,60,120]) {
     const {fly,player}=flight({fps});
     fly(FLIGHT_SECONDS*fps,{flightTap:true});
     const down=fly(2);
-    assert.ok(!down.flying && down.flightLeft===0 && down.flightCooldown>17.8);
+    assert.ok(!down.flying && down.flightLeft===0 && down.flightCooldown>29.8);
     assert.ok(player.z<-400);
     assert.ok(fly((FLIGHT_WAIT-1)*fps,{flightTap:true}).grounded);
     assert.equal(fly(1,{flightTap:true}).flying,false);
@@ -70,5 +70,5 @@ test("画面を離れている間も飛行時間が進み、復帰でワシが�
   fly(1,{flightTap:true});
   skip(10);
   const state=fly(1);
-  assert.ok(!state.flying && state.flightCooldown>15 && state.flightCooldown<17);
+  assert.ok(!state.flying && state.flightCooldown>27 && state.flightCooldown<29);
 });

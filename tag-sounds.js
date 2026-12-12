@@ -176,9 +176,9 @@ export function createTagSounds(output) {
     if (!prev) return;
     if (state.flying && !prev.flying) play("flight");
     else if (state.hooked && !prev.hooked) play("web");
-    else if (!state.grounded && prev.grounded && state.vy > 1) play("jump");
+    else if (!state.grounded && (prev.grounded || state.jumpsLeft < prev.jumpsLeft) && state.vy > 1) play("jump");
     else if (state.grounded && prev.vy < -8) play("land");
-    if (state.boosting && !prev.boosting) play("dash");
+    if ((state.swooping && !prev.swooping) || (state.boosting && !prev.boosting)) play("dash");
     if (state.gliding && !prev.gliding) play("glide");
     if (state.diving && !prev.diving) play("dive");
   }

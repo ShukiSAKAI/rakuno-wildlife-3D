@@ -5,13 +5,29 @@ import { tagEndpoint } from "../tag-session.js";
 
 const sample = (id, iconic = "Aves") => ({ id, name: "記録" + id, iconic, photo: "p", x: AREA.x, z: AREA.z });
 
-test("野生の勘は待ち時間を上書きし、12秒後すぐに手動で察知できる", () => {
+test("鳥と昆虫の実際の取得枚数だけを数える。特別な札も1枚、同じ札は二重に数えない", () => {
+  const r=newRun();
+  for (const iconic of ["Mammalia","Plantae","Arachnida"]) r.collect({iconic,id:100+r.taken.size});
+  assert.equal(r.wingCards,0);
+  for(let id=1;id<=11;id++) {
+    const card={iconic:id%2?"Aves":"Insecta",id};
+    r.collect(card,true);
+    r.collect(card);
+    assert.equal(r.wingCards,id);
+    assert.equal(r.jumps,id<2?1:id<5?2:id<9?3:4);
+  }
+  assert.equal(newRun().jumps,1);
+  r.reward("wind",4);
+  assert.equal(r.timers.wind,19);
+});
+
+test("野生の勘は待ち時間を上書きし、18秒後すぐに手動で察知できる", () => {
   const run=newRun();
   assert.ok(run.use("sense",1));
   run.reward("sense",2);
-  assert.equal(run.timers.sense,14);
-  assert.equal(run.use("sense",13),false);
-  assert.equal(run.use("sense",14),true);
+  assert.equal(run.timers.sense,20);
+  assert.equal(run.use("sense",19),false);
+  assert.equal(run.use("sense",20),true);
   assert.equal(newRun().timers.sense,0);
 });
 const field = { seed: 21, groundAt: () => 0, blockedAt: () => false,

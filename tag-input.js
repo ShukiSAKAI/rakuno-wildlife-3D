@@ -1,12 +1,16 @@
 // 鬼ごっこ用。別の操作で同じ技を押している間は、片方を離しても技を続ける。
 const KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
-  "ShiftLeft", "ShiftRight", "Space", "KeyF", "KeyC", "KeyE"]);
+  "ShiftLeft", "ShiftRight", "Space", "KeyF", "KeyC", "KeyE", "KeyV"]);
 
 export function createTagInput(stick, touch = false) {
   const pressed = new Set(), taps = new Set();
   const is = key => pressed.has(key) || taps.has(key);
-  let webOn = false;
-  function clear() { pressed.clear(); taps.clear(); webOn = false; }
+  let webOn = false, ray = null;
+  function clear() { pressed.clear(); taps.clear(); webOn = false; ray = null; }
+  function aimWeb(sight) {
+    webOn = !webOn;
+    ray = webOn ? sight : null;
+  }
   function hold(key, down, cancelled = false) {
     if (cancelled) {
       pressed.delete(key);
@@ -72,11 +76,14 @@ export function createTagInput(stick, touch = false) {
       jump: is("jump") || is("Space"), glide: pressed.has("jump") || pressed.has("Space"),
       dive: is("dive") || is("KeyC"),
     };
+    if (ray) { input.webRay = ray; input.webTap = true; ray = null; }
+    if (taps.has("Space") || taps.has("jump")) input.jumpTap = true;
+    if (taps.has("KeyV") || taps.has("swoop")) input.swoopTap = true;
     if (taps.has("KeyE") || taps.has("flight")) input.flightTap = true;
     if (touch) input.autoRun = true;
     if (webOn && taps.has("web")) input.webTap = true;
     taps.clear();
     return input;
   }
-  return { clear, hold, moveKey, mouse, readInput, afterMotion };
+  return { clear, hold, aimWeb, moveKey, mouse, readInput, afterMotion };
 }

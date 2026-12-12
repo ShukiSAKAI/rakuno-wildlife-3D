@@ -3,6 +3,7 @@ import { AREA, canSpot, randomSource } from "./tag-rules.js";
 import { createTagMotion } from "./tag-motion.js";
 import { canFly } from "./tag-flight.js";
 import { nextCard } from "./race.js";
+import { canPursue, hunterSkills } from "./tag-match.js";
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -184,7 +185,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     }
     return best;
   }
-  function step(dt,time,{runners,hunters,gather,special,focus}) {
+  function step(dt,time,{runners,hunters,gather,special,focus,at=0,pursuitEnabled=true,modern=true}) {
     sensing=run.timers.sense>time;
     // ハヤトは札を拾うと少し見回してから次へ向かう。立ち止まった分も試合時間に含める。
     if (opponent.score && opponent.score.n!==seen) {
@@ -267,9 +268,17 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     const waiting=prize && focus && !focus.open && dist(prize)<3 && !riding;
     const pace=looking || waiting ? 0 : skill.pace;
     const input = {x:x*pace,z:z*pace,yaw,now:time,windUntil:run.timers.wind,previewHook:false};
+    input.pursuit=pursuitEnabled && hunting && canPursue(opponent,runners,time,at);
+    input.legacy = !modern;
+    if (modern) input.jumps = run.jumps;
+    if (modern && hunting) {
+      Object.assign(input,hunterSkills(opponent,at,pursuitEnabled));
+      input.swoopTap = (skill !== levels[0] || (time+phase)%30 < 1) && chase && !riding && !high && !path.length && input.pursuit &&
+        !rival.h && !rival.f && !(at < rival.shield) && range > 4 && range < 9 - skill.reaction*5;
+    }
     if (riding) input.flightTap=takeoff || land;
     else if (!looking && !waiting) Object.assign(input,{pitch:.22,boost,web:high && time-threadStart<1.2,
-      jump:high || (!evade && (!chase || skill===levels[2]) && (time+phase)%4<.25),glide:high});
+      jump:(high && (!modern || input.jumps<=1 || (time-threadStart)%.6<.3)) || (!evade && (!chase || skill===levels[2]) && (time+phase)%4<.25),glide:high});
     const state = motion.step(dt,input,run.stats);
     if (riding && !state.flying) {
       flightReady=time+state.flightCooldown;

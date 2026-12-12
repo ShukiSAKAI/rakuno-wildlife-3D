@@ -3,6 +3,8 @@ import { getArea } from "./tag-areas.js";
 import { defaultSeconds, randomSource, shuffle } from "./tag-match.js";
 import { FLIGHT_SPEED, FLIGHT_SECONDS } from "./tag-flight.js";
 
+export const PRIZE = { count:5, range:80, wind:15, sense:18 };
+export const OLD_PRIZE = { count:3, range:60, wind:10, sense:12 };
 const FIRST = 5000, INTERVAL = 45000, NOTICE = 15000, MIN_OPEN = 10000;
 const RANGE = FLIGHT_SPEED * FLIGHT_SECONDS;
 
@@ -59,13 +61,13 @@ export function prizeNow(plan,ms) {
 }
 
 // 効果だけを抽選し、札の取得処理は通常と共通にする。観察地点は動かさない。
-export function drawReward(cards,card,position,canDraw,random=Math.random) {
+export function drawReward(cards,card,position,canDraw,random=Math.random,limits=PRIZE) {
   const roll = random();
   if (roll<1/3) {
     const d2 = c => (c.x-position.x)**2+(c.z-position.z)**2;
     const extra = cards.filter(c=>c!==card && !c.prize && !c.special &&
-      Math.abs(c.y-position.y)<=4.5 && d2(c)<=60**2 && canDraw(c))
-      .sort((a,b)=>d2(a)-d2(b)).slice(0,3).map(c=>c.slot);
+      Math.abs(c.y-position.y)<=4.5 && d2(c)<=limits.range**2 && canDraw(c))
+      .sort((a,b)=>d2(a)-d2(b)).slice(0,limits.count).map(c=>c.slot);
     if (extra.length) return {effect:"magnet",extra};
     return {effect:random()<.5 ? "wind" : "sense",extra:[]};
   }

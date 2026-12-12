@@ -56,7 +56,7 @@ async function play(rule,areaId) {
   host.room.start();
   await waitFor(()=>group.every(p=>p.start));
   const {players,seed,prep} = host.start;
-  assert.equal(host.start.v,6);
+  assert.equal(host.start.v,7);
   assert.ok(players.every(p=>!p.bot));
   const {spawns} = getArea(areaId);
   const hunt = rule==="hunt" && makeHunt(seed,areaId);

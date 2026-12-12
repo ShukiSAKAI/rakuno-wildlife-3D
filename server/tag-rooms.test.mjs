@@ -41,6 +41,49 @@ const north = { v: 3, areaId: "north" };
 const timed = { v: 4, areaId: "north", duration:180 };
 const mixed = {v:6, areaId:"central", duration:120, fill:4, level:1};
 
+for (const rule of ["normal","grow"]) test(rule+"　捕獲網は第7版の追跡中の鬼だけ。特別な札は対象外",async t=>{
+  const {join,games,tick}=setup(t);
+  const pass="クモの網";
+  const matches=[];
+  for (const v of [6,7]) {
+    const settings={...mixed,rule,v,fill:0};
+    const oni=await join(pass,"鬼",{...settings,want:true});
+    const runner=await join(pass,"逃走者",settings);
+    oni.say({t:"start"});
+    const room=[...games.rooms].find(r=>r.v===v);
+    assert.equal(room.members.length,2);
+    assert.deepEqual(oni.last("start").onis,[oni.id]);
+    matches.push({oni,runner,room,v});
+  }
+  const request=(peer,room,pick,dx)=> {
+    const {x,y,z}=room.cards[pick];
+    peer.move(0,{x:x+dx,y,z,pick,f:0,net:true});
+  };
+  tick(17999);
+  for (const {oni,room} of matches) {
+    request(oni,room,0,8);
+    assert.equal(oni.last("pick"),undefined);
+  }
+  tick(1);
+  for (const {oni,runner,room,v} of matches) {
+    request(runner,room,1,8);
+    assert.equal(runner.last("pick"),undefined);
+    request(oni,room,0,11);
+    assert.equal(oni.last("pick"),undefined);
+    request(oni,room,0,8);
+    assert.equal(oni.last("pick")?.pick,v===7 ? 0 : undefined);
+    room.specialAt=Date.now();
+  }
+  tick(5000);
+  for (const {oni,room} of matches) {
+    const pick=room.cards.length-1;
+    request(oni,room,pick,8);
+    assert.ok(!room.claimed);
+    request(oni,room,pick,2);
+    assert.equal(oni.last("pick")?.pick,pick);
+  }
+});
+
 test("第6版は補充人数と強さを検査し、公開設定の変更や旧版への追加指定を断る", async t=>{
   const {join, games}=setup(t);
   for (const fill of [undefined,null,1,-1,7,3.5,"3",{},[4]])
@@ -400,7 +443,34 @@ test("同じ速さで走る相手との送信がずれても、離れたこと�
   assert.ok(!b.last("separated"));
 });
 
-test("ワシの種類・会場・時間を検査。空中は札もタッチも無効、8秒で降りて18秒待つ",async t=>{
+for (const rule of ["normal","hunt"]) test(rule+" 第7版のワシは着地後30秒まで再使用できない",async t=>{
+  const {join,games,tick}=setup(t);
+  const options={...timed,v:7,fill:0,level:1,rule};
+  const a=await join("朝雲ひかる","甲",options), b=await join("朝雲ひかる","乙",options);
+  a.say({t:"start"});
+  const [room]=games.rooms;
+  tick(18000);
+  const pos=room.area.spawns[0];
+  const ride=f=>{
+    b.move(0,{...room.area.spawns[1],f:0});
+    a.move(0,{...pos,f});
+  };
+  ride(1);
+  assert.equal(b.last("move").f,1);
+  tick(500);
+  ride(0);
+  tick(15000);
+  ride(1);
+  assert.equal(b.last("move").f,0);
+  tick(14999);
+  ride(2);
+  assert.equal(b.last("move").f,0);
+  tick(1);
+  ride(2);
+  assert.equal(b.last("move").f,2);
+});
+
+test("旧版のワシの種類・会場・時間を検査。空中は札もタッチも無効、8秒で降りて18秒待つ",async t=>{
   const {join,games,tick}=setup(t);
   const a=await join("夕焼け雲","甲",timed), b=await join("夕焼け雲","乙",timed);
   a.say({t:"start"});
@@ -513,7 +583,7 @@ test("新しい鬼ごっこは最初の移動も出発地点から検査し、�
 });
 
 // 実際の端末側の処理と中継をつなぎ、分割した通知の復元と1通の上限を両方向で確かめる。
-for (const v of [3,4,5,6]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
+for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
   const { games, Peer, join, tick } = setup(t);
   const original = globalThis.WebSocket;
   globalThis.location = {hostname:"localhost"};
@@ -538,7 +608,7 @@ for (const v of [3,4,5,6]) for (const rule of ["normal","grow","hunt"]) test(rul
   for (let i=0; i<16; i++) {
     const messages = [];
     const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v>=4?(i?60:120):undefined, prizes:v>=5,
-      ...(v===6 ? {fill:6,level:1} : {}),
+      ...(v>=6 ? {fill:6,level:1,oniPowers:v===7} : {}),
       pass, count:0, want:false, name:"鳥".repeat(16), fail:e=>failures.push(e), onMessage:m=>messages.push(m)});
     socket.onopen();
     await Promise.resolve();
@@ -547,16 +617,17 @@ for (const v of [3,4,5,6]) for (const rule of ["normal","grow","hunt"]) test(rul
   assert.deepEqual(failures, []);
   const {players} = clients[0].last("lobby");
   assert.equal(players.length, 16);
-  assert.equal((await join(pass,"遅刻",{...(v===6 ? mixed : v>=4 ? timed : north),v,rule})).last("error").reason, "full");
+  assert.equal((await join(pass,"遅刻",{...(v>=6 ? mixed : v>=4 ? timed : north),v,rule})).last("error").reason, "full");
   clients[0].connection.start();
   const [room] = games.rooms;
   for (const [i,c] of clients.entries()) {
     const m = c.last("start");
+    assert.equal(m.v, v);
     assert.deepEqual(m.players, players);
     assert.equal(m.self, players[i].id);
     assert.equal(m.areaId, "north");
     if (v>=4) assert.equal(m.duration,120);
-    assert.equal(m.onis.length, rule==="hunt" ? 0 : v===6 ? pickCount(rule,0,16) : rule==="normal" ? 4 : 1);
+    assert.equal(m.onis.length, rule==="hunt" ? 0 : v>=6 ? pickCount(rule,0,16) : rule==="normal" ? 4 : 1);
   }
   tick(3000);
   const move = () => clients.forEach((c,i) => c.connection.move({...room.area.spawns[i],h:0,f:v>=4?i%3:undefined}));
@@ -587,9 +658,10 @@ for (const v of [3,4,5,6]) for (const rule of ["normal","grow","hunt"]) test(rul
   assert.equal(games.peers.size, 0);
 });
 
-for (const rule of ["normal","grow","hunt"]) test(rule+" は解禁後に注目の札を1人だけが取り、引き寄せも全員に同時に届く",async t=>{
+for (const v of [5,7]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版は解禁後に注目の札を1人だけが取り、引き寄せも全員に同時に届く",async t=>{
   const {join,games,tick}=setup(t);
-  const options={v:5,rule,areaId:"campus",duration:120};
+  const options={v,rule,areaId:"campus",duration:120,...(v===7 ? {fill:0,level:1} : {})};
+  const limit=v===7 ? 5 : 3;
   const clients=[];
   for (let i=0;i<6;i++) clients.push(await join("高い木の上","参加者"+i,options));
   const [a,b,c]=clients;
@@ -617,8 +689,8 @@ for (const rule of ["normal","grow","hunt"]) test(rule+" は解禁後に注目�
   go(b,target,{prizePoints:900});
   go(c,target,{y:target.y+4.51});
   assert.equal(c.last("pick"),undefined);
-  // その日の観察記録に左右されないよう、試験用に通常札を3枚だけ足元へ寄せる。
-  const nearby=room.cards.filter(k=>!k.prize && !k.special && (!hunt || k.active)).slice(0,3);
+  // その日の観察記録に左右されないよう、上限を超える数の通常札を足元へ寄せる。
+  const nearby=room.cards.filter(k=>!k.prize && !k.special && (!hunt || k.active)).slice(0,6);
   for(const k of nearby) Object.assign(k,{x:target.x,y:target.y,z:target.z});
   t.mock.method(crypto,"getRandomValues",arr=>arr.fill(0));
   go(b);
@@ -627,12 +699,12 @@ for (const rule of ["normal","grow","hunt"]) test(rule+" は解禁後に注目�
   const event=b.last("pick");
   assert.equal(event.id,b.id);
   assert.equal(event.effect,"magnet");
-  assert.equal(event.extra.length,3);
+  assert.equal(event.extra.length,limit);
   assert.ok(event.extra.every(slot=>!cards[slot].prize && !cards[slot].special));
   for (const p of clients) assert.deepEqual(p.messages.filter(x=>x.t==="pick"),[event]);
   const row=games.results(room,"time").find(r=>r.id===b.id);
   assert.equal(row.prizePoints,hunt ? 12 : 30);
-  assert.equal(row.n,4);
+  assert.equal(row.n,limit+1);
   if (hunt) {
     const score=newHuntScore();
     for (const pick of [event.pick,...event.extra]) assert.ok(takeHunt(hunt,score,pick));

@@ -1,5 +1,9 @@
 // 試合に加わる人数は、人がそろってから決める。名前に付ける印は画面側で扱う。
-const names=["カケル","コハル","ハヤテ","ナギ","アオイ"];
+const names=[
+  "カケル","コハル","ハヤテ","ナギ","アオイ",
+  "ミノリ","ソラ","カナタ","ツバキ","リク",
+  "ホノカ","イツキ","スズ","ナツメ","ヒナタ",
+];
 export const publicFill=areaId=>areaId==="central" ? 4 : 6;
 export function botRoster(rule,n) {
   return names.slice(0,n).map((name,i)=>({

@@ -1,10 +1,10 @@
 // 鬼ごっこと生き物争奪戦。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
-import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick,
+import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick, pursuitAvailable,
   matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../tag-match.js";
-import { FLIGHT_SECONDS, FLIGHT_WAIT, canFly } from "../../tag-flight.js";
+import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../tag-flight.js";
 import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../hunt-match.js";
 import { getArea } from "../../tag-areas.js";
-import { planPrizes, prizeNow, drawReward } from "../../tag-prize.js";
+import { planPrizes, prizeNow, drawReward, PRIZE, OLD_PRIZE } from "../../tag-prize.js";
 import { botRoster, protectZone, publicFill } from "../../tag-npc.js";
 import { newRun } from "../../tag-rules.js";
 import { createPractice } from "../../tag-practice.js";
@@ -29,7 +29,7 @@ function flight(p, requested, now) {
   // ワシの種類を変えても飛行は延びない。通信が途切れたときも離陸時刻から数える。
   if (p.f && (!requested || now >= p.landAt)) {
     p.f = 0;
-    p.flightReady = Math.min(now, p.landAt) + FLIGHT_WAIT * 1000;
+    p.flightReady = Math.min(now, p.landAt) + (p.room.v >= 7 ? FLIGHT_WAIT : OLD_FLIGHT_WAIT) * 1000;
   }
   if (requested && !p.f && now >= (p.flightReady ?? 0)) {
     p.f = requested;
@@ -119,7 +119,6 @@ function initBots(room, seed) {
     c.record = room.hunt ? {id:c.id, taxonId:c.taxonId, iconic:c.iconic} :
       {id:slot, taxonId:c.species, iconic:groups[c.species % groups.length]};
   }
-  if (!room.hunt) room.cards.at(-1).special = true;
   const createBot = createPractice(npcTerrain, room.cards, seed, room.area, room.level);
   for (const p of room.bots) {
     Object.assign(p, p.spawn, {f:0, h:0, run:newRun()});
@@ -146,19 +145,21 @@ function collect(room, p, pick, now) {
   const elapsed = now - room.started - TIMES.prep;
   if (elapsed < 0) return;
   const card = room.cards[pick];
-  if (!canPick(card, p.pos, p.run?.stats.insight)) return;
+  const net = room.v >= 7 && p.it && now >= room.chaseAt;
+  if (!canPick(card, p.pos, p.run?.stats.insight, net)) return;
   const msg = { t: "pick", pick, id: p.id };
   if (card.prize) {
     const current = prizeNow(room.plan, elapsed);
     if (!current?.open || current.card !== card) return;
     const available = c => room.hunt ? c.active : !p.taken.has(c.slot);
-    const reward = drawReward(room.cards, card, p.pos, available, random);
+    const limits = room.v >= 7 ? PRIZE : OLD_PRIZE;
+    const reward = drawReward(room.cards, card, p.pos, available, random, limits);
     if (!takeCard(room, p, pick)) return;
     card.claimed = true;
     if (room.zone) closeZone(room, now);
     if (!room.hunt) p.prizePoints = (p.prizePoints || 0) + card.prize;
     for (const slot of reward.extra) takeCard(room, p, slot);
-    p.run?.reward(reward.effect, now / 1000);
+    p.run?.reward(reward.effect, now / 1000, limits);
     return broadcast(room, { ...msg, ...reward });
   }
   const special = !room.hunt && pick === room.cards.length - 1;
@@ -175,6 +176,7 @@ function setRole(p, it, at) {
   p.it = it;
   p.returnLock = null;
   p.itSince = at;
+  p.lastCatch = null;
   p.nextTag = Math.max(p.nextTag, at);
 }
 
@@ -292,7 +294,7 @@ export class TagRooms {
     if (!p.room) {
       if (p.joining) return;
       if (m?.t !== "join" || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
-      if (![2,3,4,5,6].includes(m.v)) return this.leave(p, "update");
+      if (![2,3,4,5,6,7].includes(m.v)) return this.leave(p, "update");
       if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
         return this.leave(p, "invalid");
       if (m.v >= 4 ? !validDuration(m.duration) || (!m.pass && m.duration !== defaultSeconds(m.areaId)) : m.duration !== undefined)
@@ -416,6 +418,7 @@ export class TagRooms {
       }
     } else {
       room.cards = arenaSlots(seed, room.areaId);
+      room.cards.at(-1).special = true;
       onis = chooseOni(room.members, oniCount(room, room.members.length), random);
       for (const [i,p] of room.members.entries()) {
         if (room.v >= 3) p.spawn = { ...room.area.spawns[i], at:now + times.prep };
@@ -450,10 +453,13 @@ export class TagRooms {
     const special = !room.hunt && !room.plan && !room.claimed && now >= room.specialAt && room.cards.at(-1);
     const runners = [], hunters = [];
     for (const p of room.members) {
-      const actor = p.bot ? p : {id:p.id, inZone:p.inZone, safeUntil:p.safeUntil, ...(p.pos || p.spawn)};
+      const actor = p.bot ? p : {id:p.id, inZone:p.inZone, safeUntil:p.safeUntil,
+        time:(p.pos?.at ?? room.started)/1000, ...(p.pos || p.spawn)};
+      actor.shield = p.nextTag;
       (p.it ? hunters : runners).push(actor);
     }
-    const state = {runners, hunters, gather:now < room.chaseAt, special, focus};
+    const pursuitEnabled=room.v>=7 && pursuitAvailable(room.rule,hunters.length,room.members.length);
+    const state = {runners, hunters, gather:now < room.chaseAt, special, focus, at:now, modern:room.v>=7, pursuitEnabled};
     for (const p of room.bots) {
       p.brain.step(dt, now / 1000, state);
       const {id,x,y,z,yaw,h,f} = p;
@@ -462,7 +468,8 @@ export class TagRooms {
     // 全員の位置をそろえてから、端末と同じ優先順で1枚ずつ拾い、最後にタッチを調べる。
     for (const p of room.bots) {
       if (p.f) continue;
-      const near = c => canPick(c, p.pos, p.run.stats.insight);
+      const net = room.v >= 7 && !state.gather && p.it;
+      const near = c => canPick(c, p.pos, p.run.stats.insight, net);
       const priority = focus?.open && !focus.card.claimed ? focus.card : !room.claimed && special;
       const card = priority && near(priority) ? priority : room.cards.find(c =>
         !c.special && !c.prize && (room.hunt ? c.active : !p.taken.has(c.slot)) && near(c));
@@ -476,6 +483,7 @@ export class TagRooms {
 
   tag(room, by, target, now) {
     by.catches++;
+    by.lastCatch = now;
     if (room.rule === "normal") setRole(by, false, now);
     setRole(target, true, now);
     if (room.v >= 4 && room.rule === "normal") target.returnLock = returnLock(by.id,now);

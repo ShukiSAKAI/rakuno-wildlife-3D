@@ -6,6 +6,34 @@ export const TIMES = { prep: 3000, gather: 15000, chase: 105000 };
 export const SPECIAL_AT = specialAt(TIMES);
 export const POINTS = { second: 1, catch: 15, card: 3, species: 2, initial: 10 };
 export const GROW_BONUS = { last: 30, escape: 60, sweep: 60 };
+export const NET_SCALE = 1.6, PURSUIT_RANGE = 30, PURSUIT_BONUS = 15;
+
+export const SWOOP_WAIT = 15, WOLF_DISCOUNT = 30;
+export const JUMP_CARDS = [2, 5, 9];
+
+// 追跡の時計は練習では開始からの経過時間、中継では絶対時刻。いずれもミリ秒。
+export function hunterSkills(p, at, enabled) {
+  const live = p.it && enabled && !p.f && !p.inZone && !(at < p.shield);
+  const elapsed = at - (p.lastCatch ?? p.itSince ?? p.since ?? 0);
+  return {
+    wolf: p.it,
+    bear: live ? elapsed >= 40000 ? 12 : elapsed >= 20000 ? 6 : 0 : 0,
+    canSwoop: live,
+  };
+}
+
+// 増え鬼は、鬼のほうが多くなった時点から数の優位だけで追う。
+export const pursuitAvailable = (rule, hunters, total) => rule !== "grow" || hunters*2 <= total;
+
+// now は保護と通信の時計（秒）、at はタッチの時計（ミリ秒）。
+// 隠密中・保護中の人が近くにいても、加速の有無から位置が分からないようにする。
+export function canPursue(oni, players, now, at) {
+  if (!oni.it || oni.f || oni.inZone || at < oni.shield) return false;
+  return players.some(p => !p.it && !p.f && !p.h && !p.inZone && !(p.safeUntil > now) &&
+    !(at < p.shield) && p.id !== oni.returnLock?.id &&
+    (p.time === undefined || now-p.time < 1) &&
+    Math.hypot(p.x-oni.x,p.z-oni.z) <= PURSUIT_RANGE);
+}
 
 // 受付・入室では秒単位。試合の各段階はミリ秒単位で時計を合わせる。
 export function defaultSeconds(areaId) {
@@ -106,6 +134,9 @@ export function arenaSlots(seed,areaId="central") {
 }
 
 // 最大の洞察力は1.8倍。札に触れたときの足元を使い、別の階の札は拾えない。
-export function canPick(slot, pos, insight = 1.8) {
-  return !pos.f && Math.abs(slot.y-pos.y) <= 4.5 && Math.hypot(slot.x-pos.x,slot.z-pos.z) <= 3.8*insight;
+export function canPick(slot, pos, insight = 1.8, net = false) {
+  // 16人分の札を毎フレーム調べるため、東西だけで範囲外と分かる札は距離を計算しない。
+  const radius=3.8*insight*(net && !slot.special && !slot.prize ? NET_SCALE : 1);
+  const dx=slot.x-pos.x;
+  return Math.abs(dx)<=radius && !pos.f && Math.abs(slot.y-pos.y)<=4.5 && Math.hypot(dx,slot.z-pos.z)<=radius;
 }

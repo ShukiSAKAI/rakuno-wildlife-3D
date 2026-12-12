@@ -2,10 +2,43 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { AREAS } from "../tag-areas.js";
 import { makeRound } from "../tag-round.js";
-import { arenaSlots } from "../tag-match.js";
-import { makeHunt } from "../hunt-match.js";
+import { arenaSlots, pickCount } from "../tag-match.js";
+import { makeHunt, newHuntScore } from "../hunt-match.js";
+import { createPractice } from "../tag-practice.js";
 import { protectZone, botRoster } from "../tag-npc.js";
 import { npcTerrain } from "../server/src/npc-terrain.js";
+
+for (const rule of ["normal","grow","hunt"]) {
+  test(rule+"　ひとりで練習するときは各会場の定員まで別々のNPCが出発する",()=>{
+    for (const area of Object.values(AREAS)) {
+      const n=area.limit;
+      const players=[{id:"me",name:"自分"},...botRoster(rule,n-1)];
+      assert.equal(players.length,n);
+      assert.equal(new Set(players.map(p=>p.id)).size,n);
+      assert.equal(new Set(players.map(p=>p.name)).size,n);
+      assert.equal(players[1].name,rule==="hunt" ? "ハヤト" : "カケル");
+      const hunt=rule==="hunt" && makeHunt(42,area.id);
+      const onis=hunt ? [] : players.slice(1,1+pickCount(rule,0,n)).map(p=>p.id);
+      const {members}=makeRound(players,onis,rule);
+      const cards=hunt ? hunt.cards.map(c=>({...c,record:c})) :
+        arenaSlots(42,area.id).slice(0,-1).map((c,id)=>({...c,record:{id}}));
+      const makeBot=createPractice(npcTerrain,cards,42,area,1);
+      const spawns=hunt ? hunt.spawns : area.spawns;
+      members.forEach((p,i)=>{
+        Object.assign(p,spawns[i]);
+        if (hunt) p.score=newHuntScore();
+      });
+      const state={gather:true,hunters:members.filter(p=>p.it),runners:members.filter(p=>!p.it)};
+      const bots=members.slice(1).map(p=>makeBot(p,p.run));
+      for (let i=0;i<10;i++) for (const bot of bots) bot.step(.05,i*.05,state);
+      for (const bot of bots) bot.dispose();
+      for (let i=1;i<n;i++) {
+        const p=members[i], start=spawns[i];
+        assert.ok(Math.hypot(p.x-start.x,p.z-start.z)>0,area.id+" "+p.name);
+      }
+    }
+  });
+}
 
 for (const rule of ["grow","normal"]) {
   test(rule+"　鬼と逃走者のどちらか片方でも円内ならタッチできない",()=>{
