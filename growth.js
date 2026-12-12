@@ -1,0 +1,63 @@
+// 図鑑に登録した種類から毎回同じ成長を再現する。試合用には空の状態から始められる。
+export const TRAITS = [
+  { id: "run", icon: "run", label: "走る速さ", group: "哺乳類・爬虫類", species: "エゾリス", bonus: 4, max: 16 },
+  { id: "jump", icon: "jump", label: "ジャンプの高さ", group: "昆虫・クモ類・両生類", species: "トノサマバッタ", bonus: 6, max: 24 },
+  { id: "float", icon: "bird", label: "落下のゆるやかさ", group: "鳥類", species: "トビ", bonus: 5, max: 20 },
+  { id: "range", icon: "leaf", label: "名札が見える距離", group: "植物・菌類など", species: "シラカンバ", bonus: 1, max: 4 },
+];
+const categories = new Map([
+  ["Mammalia", "run"], ["Reptilia", "run"], ["Insecta", "jump"],
+  ["Arachnida", "jump"], ["Amphibia", "jump"], ["Aves", "float"],
+]);
+const traitFor = group => categories.get(group) || "range";
+export const XP = 10;
+export const BASE = { speed: 1, jump: 1, gravity: 1, range: 0 };
+
+// 多くの種類を集めた後も、わずかな伸びを残す。丸めるのは表示のときだけ。
+export const boostText = (id, value) => `+${Math.round(value * 10) / 10}${id === "range" ? "m" : "%"}`;
+
+function calculate(names, counts) {
+  // 3種類でレベル2、8種類でレベル3。レベルが上がると獲得済みの能力も伸びる。
+  const level = Math.floor(Math.sqrt(names.size + 1));
+  const stats = {};
+  for (const { id, species, bonus, max } of TRAITS) {
+    const points = counts[id] ? counts[id] + level : 0;
+    const special = names.has(species);
+    const value = max * points / (points + 10) + (special ? bonus : 0);
+    stats[id] = { count: counts[id], special, value };
+  }
+  return {
+    level, xp: names.size * XP, next: ((level + 1) ** 2 - 1) * XP, stats,
+    effects: {
+      speed: 1 + stats.run.value / 100,
+      // 高さは初速の2乗に比例する。落下の補正は上昇中にはかけない。
+      jump: Math.sqrt(1 + stats.jump.value / 100),
+      gravity: 1 - stats.float.value / 100,
+      range: stats.range.value,
+    },
+  };
+}
+
+export function createGrowth(groupOf, registered = []) {
+  const names = new Set(registered);
+  const counts = { run: 0, jump: 0, float: 0, range: 0 };
+  for (const name of names) counts[traitFor(groupOf(name))]++;
+  let state = calculate(names, counts);
+  return {
+    get state() { return state; },
+    register(name) {
+      if (!name || names.has(name)) return null;
+      const id = traitFor(groupOf(name));
+      const trait = TRAITS.find(t => t.id === id);
+      const previous = state;
+      names.add(name);
+      counts[trait.id]++;
+      state = calculate(names, counts);
+      return {
+        trait, level: state.level, levelUp: state.level > previous.level,
+        unlocked: counts[trait.id] === 1, special: name === trait.species,
+        value: state.stats[trait.id].value,
+      };
+    },
+  };
+}

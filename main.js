@@ -2167,6 +2167,7 @@ const quests = createQuests({
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
     stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
     onNewSpecies: (ev) => discovery.celebrate(ev),
+    racing: () => race.active,
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -3104,7 +3105,7 @@ const keys = {};
 let vy = 0, onGround = true, smoothCamY = null;
 function jump() {
   if (flying()) { climbBoost = 0.8; return; } // 飛行中は上昇
-  if (Math.abs(feetY() - groundAt(player.x, player.z, feetY())) < 0.05) vy = riding ? 4 : 5;
+  if (Math.abs(feetY() - groundAt(player.x, player.z, feetY())) < 0.05) vy = riding ? 4 : 5 * quests.walkEffects.jump;
 }
 function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
 const viewBtn = document.getElementById("t-view");
@@ -3454,6 +3455,7 @@ if (TOUCH) {
 
   document.getElementById("t-info").onclick = showNearest;
   document.getElementById("t-jump").onclick = jump; // ワシで飛んでいる間だけ出す（上昇）
+  document.getElementById("t-hop").onclick = jump;
   document.getElementById("t-stop").onclick = () => setAutoMove(0);
   document.getElementById("t-home").onclick = goHome;
   document.getElementById("t-inat").onclick = () => quests.openBookAt("join");
@@ -3706,9 +3708,10 @@ const tagSizes = new ResizeObserver(entries => {
 });
 function updateNameTags(dt) {
   const want = new Map();
+  const far = NAME_TAG.far + quests.walkEffects.range;
   if (!isBird()) for (const { o, d } of nearestObs) {
-    if (want.size >= NAME_TAG.max || d > NAME_TAG.far) break;
-    want.set(o.id, { o, target: Math.min(1, (NAME_TAG.far - d) / (NAME_TAG.far - NAME_TAG.near)) });
+    if (want.size >= NAME_TAG.max || d > far) break;
+    want.set(o.id, { o, target: Math.min(1, (far - d) / (NAME_TAG.far - NAME_TAG.near)) });
   }
   for (const [id, { o, target }] of want) {
     if (!nameTags.has(id)) {
@@ -4344,7 +4347,7 @@ function tick() {
   } else if (isActive() && flying()) moved = flyStep(dt);
   else if (isActive()) {
     const yaw = yawOf();
-    const [walk, run] = riding ? [typeOf(riding).walk, typeOf(riding).run] : [WALK, RUN];
+    const [walk, run] = riding ? [typeOf(riding).walk, typeOf(riding).run] : [WALK, RUN * quests.walkEffects.speed];
     const running = runLock || keys.ShiftLeft || keys.ShiftRight;
     let speed = running ? run : walk;
     fwd.copy(flatFwd(yaw)); right.copy(flatRight(yaw));
@@ -4386,7 +4389,7 @@ function tick() {
     if (onGround && vy <= 0 && player.y - ground <= 0.75) {
       player.y = ground; vy = 0; onGround = true;
     } else {
-      vy -= 14 * dt; player.y += vy * dt;
+      vy -= 14 * dt * (!riding && vy < 0 ? quests.walkEffects.gravity : 1); player.y += vy * dt;
       if (player.y <= ground) { player.y = ground; vy = 0; onGround = true; }
       else onGround = false;
     }
@@ -4556,7 +4559,13 @@ function tick() {
     const dr = !riding && !drone.active && !npc && !spot && drone.nearby(player.x, feetY(), player.z);
     const near = !riding && !drone.active && !npc && !spot && !dr && nearestCow();
     rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc && !spot && !dr);
-    if (TOUCH) { const f = !!flying(); document.getElementById("t-jump").hidden = !f; document.getElementById("t-chat").hidden = f; }
+    if (TOUCH) {
+      const f = !!flying();
+      document.getElementById("t-jump").hidden = !f;
+      document.getElementById("t-chat").hidden = f;
+      const effects = quests.walkEffects;
+      document.getElementById("t-hop").hidden = drone.active || autoWalk || (effects.jump === 1 && effects.gravity === 1);
+    }
     setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : spot ? icon("book") : dr ? icon("tour") : near ? typeOf(near).icon : icon("cow"));
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
       : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`

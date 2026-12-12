@@ -865,6 +865,31 @@ body.touch #questlog #book-btn kbd { display: none; }
 /* 狭い幅でも言葉の途中で割れないように、部品ごとに折り返さず、入らないときは丸ごと次の行へ */
 #fieldbook .fb-rank { flex-wrap: wrap; row-gap: 2px; }
 #fieldbook .fb-rank > span, #fieldbook .fb-rank b, #fieldbook .fb-rank small { white-space: nowrap; }
+/* 図鑑に登録した種類と、散歩で使える能力 */
+.fb-growth { margin-block: 18px 12px; color: var(--cover); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gr-heading { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: baseline; font-size: 16px; }
+.gr-heading strong { color: var(--pasture); font-size: 19px; }
+.gr-heading span { margin-left: auto; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.gr-track { display: block; height: 5px; background: var(--pasture-pale); border-radius: 2px; }
+.gr-track i { display: block; height: 100%; border-radius: inherit; background: var(--pasture); }
+.gr-heading + .gr-track { height: 8px; margin-top: 6px; }
+.fb-growth p { font-size: 13px; line-height: 1.6; color: var(--ink-soft); margin: 6px 0; }
+.fb-growth ul { list-style: none; padding: 0; margin: 10px 0 0; border-top: 1px solid var(--rule); }
+.fb-growth li {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px;
+  align-items: center; padding-block: 9px; border-bottom: 1px solid var(--rule); font-size: 14px;
+}
+.fb-growth li > .ic { grid-row: 1 / 3; width: 21px; height: 21px; color: var(--pasture); }
+.fb-growth li > b { grid-column: 2 / 4; grid-row: 1; padding-right: 64px; }
+.fb-growth li > strong { grid-area: 1 / 3; justify-self: end; color: var(--pasture); }
+.fb-growth li .gr-track { grid-column: 2 / 4; }
+.fb-growth li small { grid-column: 1 / 3; font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
+.fb-growth li small span { white-space: nowrap; }
+.fb-growth li .gr-extra { grid-column: 3; text-align: right; }
+.fb-growth li .earned { color: var(--pasture); font-weight: 700; }
+.gr-extra .ic { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
+.fb-growth label { display: flex; gap: 8px; min-height: 44px; align-items: center; font-size: 14px; font-weight: 700; cursor: pointer; }
+.fb-growth .gr-toggle { flex: none; width: 20px; height: 20px; margin: 0; }
 /* 報告の窓のレベルアップ */
 .q-levelup { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, #fff8e1, #fff); border: 1px solid #e8c45a; }
 .q-levelup ul { margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -2341,7 +2366,9 @@ body.touch #t-buttons {
   right: calc(14px + env(safe-area-inset-right));
   bottom: calc(44px + env(safe-area-inset-bottom));
 }
-body.touch #t-ride, body.touch #t-stop { grid-area: act; }
+body.touch #t-ride, body.touch #t-stop, body.touch #t-hop { grid-area: act; }
+/* 話す・読む・乗り降り・自動移動の停止に使わないときだけジャンプを置く。 */
+body.touch #t-buttons:has(#t-ride:not(.hidden-soft), #t-ride[hidden]) #t-hop { display: none; }
 body.touch #t-inat { grid-area: inat; }
 body.touch #t-view { grid-area: view; }
 body.touch #t-quest { grid-area: quest; }
@@ -2504,6 +2531,18 @@ body.walk-auto-active > #pick-toggle { display: none; }
 .dc-stamp { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 11px; color: var(--pasture, #3d6b35);
   border: 1.5px solid var(--pasture, #3d6b35); border-radius: 6px; transform: rotate(-4deg); opacity: 0; }
 .dc-card.open .dc-stamp { animation: dc-stamp .35s .55s ease-out forwards; }
+.dc-gain {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 8px;
+  margin-top: 10px; border-block: 1px solid var(--rule); padding: 6px 0; color: var(--pasture); font-size: 13px;
+}
+.dc-gain span { width: 100%; display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--cover); }
+.dc-gain span b { white-space: nowrap; }
+.dc-gain .ic { width: 15px; height: 15px; flex: none; color: var(--pasture); }
+.dc-card.open .dc-gain { animation: page-rise .28s .7s var(--settle) backwards; }
+@media (max-height: 650px) {
+  .dc-card { top: 50%; width: min(310px, 86vw); }
+  .dc-inner :is(img, .dc-nophoto) { width: auto; max-height: 32dvh; margin: auto; }
+}
 @keyframes dc-stamp { from { opacity: 0; transform: rotate(-4deg) scale(1.8); } to { opacity: .9; transform: rotate(-4deg) scale(1); } }
 .dc-card.fly { transition: transform .6s cubic-bezier(.5, 0, .8, .4), opacity .6s ease-in;
   transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.12); opacity: .2; }
@@ -2786,7 +2825,7 @@ body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1
 #fieldbook .fb-head .fb-menu .ic { width: 22px; height: 22px; }
 #fieldbook .fb-head .fb-menu:hover, #fieldbook .fb-head .fb-menu[aria-expanded="true"] { background: rgba(35, 57, 42, .08); }
 #fieldbook .fb-head .fb-title-book { display: none; }
-#fieldbook .fb-head .fb-title-sec { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: nowrap; }
+#fieldbook .fb-head .fb-title-sec { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 #fieldbook .fb-head .fb-title-sec .ic { color: var(--c, var(--cover)); }
 #fieldbook .fb-head .fb-title-sec.fb-sec-stamp { --c: var(--hay-ink); }
 /* 見出しの「見つけた生き物 46種類」は1行に収め、入りきらないときは「…」で切る */

@@ -3,6 +3,8 @@
 // 小さくなりながら野帳のボタンへ飛び込み、ボタンがはずんで数字が1つ増える。
 // 窓（クエスト・野帳・説明など）が開いているあいだは待ち、閉じてから順に出す。
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
+import { XP, boostText } from "./growth.js";
 import { DRAFT_NOTE, markRead, triviaOf } from "./trivia.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -44,7 +46,17 @@ export function createDiscovery({ photoOf, bookCount }) {
   window.addEventListener("keydown", (e) => { if (playing) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   // キーを離した合図は止めない（押したまま始まると、歩き続けてしまうため）
 
-  function play({ name, b }) {
+  function reward(gain) {
+    if (!gain) return "";
+    const { trait, level, levelUp, special, value } = gain;
+    const total = boostText(trait.id, value);
+    return `<div class="dc-gain">
+      <b>+${XP} XP</b>
+      ${levelUp ? `<strong>${esc(t("レベルアップ"))} Lv.${level}</strong>` : ""}
+      <span>${icon(trait.icon)} ${esc(t(trait.label))} <b>${gain.unlocked ? total : esc(t("計{total}", { total }))}</b>${special ? icon("star") : ""}</span>
+    </div>`;
+  }
+  function play({ name, b, gain }) {
     playing = true;
     shield.hidden = false;
     // 生き物の詳細が開いていたら閉じて、カードと重ならないようにする（詳細は目印を押せばまた開ける）
@@ -60,6 +72,7 @@ export function createDiscovery({ photoOf, bookCount }) {
         <p class="dc-label">${icon("book")} 野帳に書きこみました</p>
         <b class="dc-name">${esc(o?.label || name)}</b>
         <span class="dc-stamp">${esc(stampText(b))}</span>
+        ${reward(gain)}
         ${tv ? `<p class="dc-trivia">${esc(tv.text)}</p>${tv.status !== "checked" ? `<small class="dc-draft">${esc(DRAFT_NOTE)}</small>` : ""}` : ""}
       </div>`;
     if (tv) markRead(name); // 見つけたときの一言（153）は、しおりにたまる（159）

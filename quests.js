@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
+import { BASE, TRAITS, XP, boostText, createGrowth } from "./growth.js";
 import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
 import { playPing } from "./sounds.js";
 import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.js";
@@ -571,7 +572,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const st = ui.stampNow?.();
     if (st) b.st = st;
     persist();
-    ui.onNewSpecies?.({ name, b, count: speciesCount() });
+    const gain = growth.register(name);
+    ui.onNewSpecies?.({ name, b, count: speciesCount(), gain });
   }
   function showWindow(n, body, buttons) {
     const d = n.def;
@@ -1008,6 +1010,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   const groupOfName = new Map();
   for (const o of obs) if (o.photo && o.name && !exclude.has(o.name) && JP.test(o.name) && !NOT_SPECIES.test(o.name) && !groupOfName.has(o.name)) groupOfName.set(o.name, o.group || "Other");
   const groupOf = (name) => groupOfName.get(name) || sampleOf(name)?.group || "Other";
+  let growth = createGrowth(groupOf, Object.keys(book));
+  let useGrowth = true;
+  try { useGrowth = localStorage.getItem("walkAbilities") !== "off"; } catch { /* 今回だけ */ }
 
   // ---- B・D: 検索・環境・月ごとの集計 ----
   const toHira = (s) => String(s || "").replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase();
@@ -1537,6 +1542,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (id === "new") return weekNew().length;
     if (id === "go") return goList.length || "";
     if (id === "stamp") return ui.stampsCount?.() || "";
+    if (id === "rank") return `Lv.${growth.state.level}`;
     return "";
   }
   function sectionTabsHtml() {
@@ -2008,10 +2014,37 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <p class="cal-sum">この月は ${playedN}日遊んで、${spN}種を野帳に書きました。${streak >= 2 ? `今日まで ${streak}日続けて遊んでいます。` : ""}</p>
       <small class="cal-help">色の付いた日は遊んだ日、数字はその日に野帳に書いた種の数です。</small></section>`;
   }
+  function growthHtml(totalAll) {
+    const { level, xp, next, stats } = growth.state;
+    // 今ある全種を登録しても次のレベルに届かない場合は、図鑑の完成までを示す。
+    const target = Math.min(next, Math.max(xp, totalAll * XP));
+    const hint = target === next
+      ? t("図鑑に新しい種を登録すると経験値が{xp}増えます。あと{left}種類でレベルアップ。", { xp: XP, left: (next - xp) / XP })
+      : t("今の図鑑で到達できる最高レベルです。");
+    const rows = TRAITS.map(({ id, icon: symbol, label, group, species, bonus, max }) => {
+      const { count, special, value } = stats[id];
+      const name = speciesName(sampleOf(species) || {}, species);
+      return `<li>
+        ${icon(symbol)}<b>${esc(t(label))}</b><strong>${boostText(id, value)}</strong>
+        <span class="gr-track"><i style="width:${100 * value / (max + bonus)}%"></i></span>
+        <small>${esc(t(group))} <span>· ${esc(t("{count}種類", { count }))}</span></small>
+        <small class="gr-extra${special ? " earned" : ""}">${special ? icon("star") : ""}${esc(name)} <span>${boostText(id, bonus)}</span></small>
+      </li>`;
+    }).join("");
+    return `<section class="fb-growth">
+      <div class="gr-heading"><b>散歩の能力</b><strong>Lv.${level}</strong><span>${xp} / ${target} XP</span></div>
+      <div class="gr-track"><i style="width:${target ? xp / target * 100 : 0}%"></i></div>
+      <p>${esc(hint)}</p>
+      <ul>${rows}</ul>
+      <p>右の生き物を図鑑に登録すると、星がついて能力がさらに伸びます。</p>
+      <label><input type="checkbox" class="gr-toggle" ${useGrowth ? "checked" : ""}><span>散歩で能力を使う</span></label>
+    </section>`;
+  }
   function renderRank(lv, rank, foundAll, totalAll) {
     const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
     bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-rank">
-      <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(rank.name)}</b><small>バッジ ${rank.sum} / ${rank.max} 段階</small></div>
+      <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(t(rank.name))}</b><small>${esc(t("バッジ {sum} / {max} 段階", { sum: rank.sum, max: rank.max }))}</small></div>
+      ${growthHtml(totalAll)}
       <p class="fb-help">遊んだ日のカレンダーは、白樺並木の前のシオリさんの「散歩のふりかえり」で見られます。</p>
       ${fewTabs ? `<p><button type="button" class="fb-open-bingo">${icon("star")} ビンゴを開く</button></p>` : ""}
       <div class="fb-summary-row">
@@ -2027,6 +2060,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         : `<p class="fb-empty">同じ人に何度も報告すると、親しくなっておみやげをもらえるよ。</p>`}
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
+    bookEl.querySelector(".gr-toggle").onchange = e => {
+      useGrowth = e.target.checked;
+      if (!progressBeforePreview) try { localStorage.setItem("walkAbilities", useGrowth ? "on" : "off"); } catch { /* 今回だけ */ }
+    };
     bookEl.querySelector(".fb-open-bingo")?.addEventListener("click", (e) => { e.stopPropagation(); bookSec = "bingo"; renderBook(); });
     bookEl.querySelector(".fb-summary-btn")?.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2442,10 +2479,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     setDevProgressPreview(enabled) {
       if (!dev || enabled === Boolean(progressBeforePreview)) return;
       if (enabled) {
-        progressBeforePreview = { book, save, met, gifts, bingo };
+        progressBeforePreview = { book, save, met, gifts, bingo, growth, useGrowth };
         const now = Date.now();
         book = { ...structuredClone(book) };
         for (const name of groupOfName.keys()) book[name] ||= { t: now, npc: "", n: 1 };
+        growth = createGrowth(groupOf, Object.keys(book));
         save = structuredClone(save);
         met = new Set(npcs.map((n) => n.def.id));
         gifts = structuredClone(gifts);
@@ -2455,7 +2493,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         bingo = { ...bingo, done: Object.fromEntries(bingo.cells.map((id) =>
           [id, bingo.done[id] || { name: "開発者用プレビュー", t: now }])) };
       } else {
-        ({ book, save, met, gifts, bingo } = progressBeforePreview);
+        ({ book, save, met, gifts, bingo, growth, useGrowth } = progressBeforePreview);
         progressBeforePreview = null;
       }
       rebuild();
@@ -2465,8 +2503,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     setSeason(s) { season = s; rebuild(); },
     refreshGroupBook() { if (!bookEl.hidden && bookSec === "group") renderGroupBook(); },
     setAvoid(groups) { avoid = new Set(groups); rebuild(); },
+    get walkEffects() { return useGrowth && !ui.racing?.() ? growth.state.effects : BASE; },
     // 進み具合（すべての季節の、見つけた生き物・受けているクエスト）を消す
-    reset() { save = {}; book = {}; persist(); for (const n of npcs) n.greeted = false; rebuild(); },
+    reset() { save = {}; book = {}; growth = createGrowth(groupOf); persist(); for (const n of npcs) n.greeted = false; rebuild(); },
     nearby(px, pz) {
       let best = null, bd = TALK_DIST;
       for (const n of npcs) {
