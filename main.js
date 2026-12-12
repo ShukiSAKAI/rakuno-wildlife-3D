@@ -911,8 +911,14 @@ for (const b of osm.buildings) {
   const minH = roofOnly ? Math.max(b.minHeight || 0, h - 0.4) : Math.min(b.minHeight || 0, h - 0.5);
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 3.8), bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
-  let base = Infinity;
-  for (const [x, z] of pts) base = Math.min(base, heightAt(x, z));
+  let base = Infinity, highest = -Infinity;
+  for (const [x, z] of pts) {
+    const ground = heightAt(x, z);
+    base = Math.min(base, ground);
+    highest = Math.max(highest, ground);
+  }
+  // 坂の上側で渡り廊下の底が通路を塞ぐ場合は、そちらを基準に床下の高さを確保する。
+  if (!roofOnly && minH >= PASS_H && base + minH < highest + PASS_H) base = highest;
   geo.translate(0, minH ? base + minH : base - 3.8, 0);
   const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
   const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name, kind: b.kind };
@@ -3316,10 +3322,18 @@ function setSneak(on) {
 }
 addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });
 addEventListener("mousedown", (e) => { if (!tag?.busy && !TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
-addEventListener("mouseup", (e) => { if (e.button === 2) setSneak(false); });
+// 押した後にカーソルがボタンの上に移っても、左右それぞれの解除を受け取る。
+addEventListener("mouseup", (e) => {
+  if (!TOUCH && tag?.playing) tag.mouse(e);
+  else if (e.button === 2) setSneak(false);
+}, true);
+addEventListener("pointercancel", (e) => { if (!TOUCH && tag?.playing) tag.mouse(e); }, true);
 // マウスの固定が外れているとき（窓を開いたあとなど）も、右ボタンを押したまま動かせば見回せる（忍び足の向きを変えられる）
 addEventListener("mousemove", (e) => {
-  if (TOUCH || controls.isLocked || !(e.buttons & (tag?.playing ? 3 : 2)) || !(tag?.playing || isActive())) return;
+  if (TOUCH || controls.isLocked) return;
+  if (tag?.busy) {
+    if (!tag.playing || !tag.mouse(e)) return;
+  } else if (!(e.buttons & 2) || !isActive()) return;
   euler.setFromQuaternion(head.quaternion);
   euler.y -= e.movementX * 0.004;
   euler.x = Math.max(-1.4, Math.min(1.4, euler.x - e.movementY * 0.004));
@@ -3432,14 +3446,14 @@ if (TOUCH) {
 
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (e) => {
-    if (autoWalk || (tag?.busy && !tag.playing)) return;
+    // 鬼ごっこはダッシュ中にも向きを変えられる専用操作に任せる。
+    if (autoWalk || tag?.busy) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     capture(canvas, e.pointerId);
     // 2本目の指が触れたら、見回すのをやめてピンチにする
     if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom, drone: drone.active }; return; }
     if (look.id !== null || pinch) return;
     look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
-    if (tag?.playing) return;
     // 指をあまり動かさずに押し続けたら、忍び足（指を動かすと、進む向きも変えられる）
     clearTimeout(sneakTimer);
     const id = e.pointerId;
@@ -3506,11 +3520,14 @@ addEventListener("keydown", (e) => {
   }
 });
 addEventListener("mousedown", (e) => {
-  if (TOUCH || e.button !== 0) return;
+  if (TOUCH) return;
   if (tag?.busy) {
-    if (tag.playing && e.target === renderer.domElement && !controls.isLocked) controls.lock();
+    // 固定前の最初のクリックから糸・加速を使える。固定後は固定先がクリックを受け取る。
+    if (!tag.playing || !tag.mouse(e, renderer.domElement, document.pointerLockElement)) return;
+    if (!controls.isLocked) controls.lock();
     return;
   }
+  if (e.button !== 0) return;
   if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
@@ -3673,7 +3690,7 @@ function showDetail(o) {
   for (const [, k, v] of pa.matchAll(/(\w+)="([^"]*)"/g)) dPhoto.setAttribute(k, v);
   dPhoto.parentElement.hidden = !o.photo;
   updateDetailLanguage(o);
-  document.getElementById("d-link").href = `https://www.inaturalist.org/observations/${o.id}`;
+  document.getElementById("d-link").href = observationLink(o);
   const taxonLink = document.getElementById("d-taxon");
   taxonLink.hidden = !o.taxonId;
   if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
@@ -3682,6 +3699,10 @@ function showDetail(o) {
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
   quests.onDetail(o, player.x, player.z);
   race.onObserve(o, player.x, player.z);
+}
+
+function observationLink(o) {
+  return `https://www.inaturalist.org/observations/${o.id}`;
 }
 
 function updateDetailLanguage(o) {
@@ -4358,7 +4379,18 @@ function clearTagInput() {
 }
 tag = createTag({
   scene, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
+  canvas: renderer.domElement,
+  turn(dx, dy) {
+    // 短辺の約7割のスワイプで振り返れる。走る向きがぶれにくいよう上下は緩やかに。
+    const k = THREE.MathUtils.clamp(4.5 / Math.min(innerWidth, innerHeight), .007, .013);
+    euler.setFromQuaternion(head.quaternion);
+    euler.y -= dx * k;
+    euler.x = THREE.MathUtils.clamp(euler.x - dy * .0035, -.95, .52);
+    head.quaternion.setFromEuler(euler);
+    lastLook = elapsed;
+  },
   records: allObs, avoid: () => avoidGroups, touch: TOUCH, relay: RELAY_URL, myName,
+  groupName: o => GROUPS[o.group]?.[0] || "その他", observationLink,
   panel() {
     clearTagInput();
     detail.hidden = true;
@@ -4701,6 +4733,7 @@ function tick() {
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
+  if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
   updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);

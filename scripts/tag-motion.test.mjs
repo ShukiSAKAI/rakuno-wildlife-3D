@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTagMotion } from "../tag-motion.js";
+import { createTagInput } from "../tag-input.js";
 
 function building(distance, top, depth = 20, minX = -10, maxX = 10) {
   const minZ = -distance - depth, maxZ = -distance;
@@ -137,6 +138,16 @@ test("屋上から飛び移るときは自分の足元の建物を選ばない",
   assert.ok(Math.abs(a.feet() - 35) < 1e-6);
 });
 
+test("壁まで走っても肩を入れる余白が残り、壁沿いや後ろへ動ける", () => {
+  const a = arena({ roofs: [building(5, 12)] });
+  a.run(100, { z: -1 });
+  assert.ok(a.player.z >= -4.75 && a.player.z < -4.60);
+  a.run(15, { x: .7, z: -.7 });
+  assert.ok(a.player.x > .5 && a.player.z >= -4.75);
+  a.run(15, { z: 1 });
+  assert.ok(a.player.z > -4);
+});
+
 test("描画頻度が変わっても壁を抜けず、試合範囲の外へ走ったり糸を掛けたりできない", () => {
   for (const fps of [20, 30, 60, 120]) {
     const a = arena({ roofs: [building(7, 20, 1)], fps });
@@ -147,4 +158,89 @@ test("描画頻度が変わっても壁を抜けず、試合範囲の外へ走�
     b.run(fps * 2, { x: 1, boost: true });
     assert.ok(Math.abs(b.player.x - 12) < 1e-6);
   }
+});
+
+function touchArena(stats = {}) {
+  const a = arena({ roofs: [building(30, 14, 26), building(64, 21)] });
+  const input = createTagInput({ x: 0, y: 0 }, true);
+  function frame(yaw = 0) {
+    const state = a.run(1, input.readInput(yaw, 0), stats);
+    input.afterMotion(state);
+    return state;
+  }
+  function tap() { input.hold("web", true); input.hold("web", false); }
+  return { frame, tap, hold: input.hold, player: a.player, feet: a.feet };
+}
+
+test("糸は一度のタップで引き続け、再タップですぐ外せる。急降下でも解除する", () => {
+  const { frame, tap, hold } = touchArena();
+  tap();
+  for (let i = 0; i < 24; i++) assert.equal(frame().hooked, true);
+  tap();
+  const released = frame();
+  assert.ok(!released.hooked && released.speed > 18);
+  assert.equal(frame().hooked, false);
+  tap();
+  assert.equal(frame().hooked, true);
+  hold("dive", true);
+  assert.equal(frame().hooked, false);
+  hold("dive", false);
+  assert.equal(frame().hooked, false);
+});
+
+test("糸の空振り後は勝手に掛け直さず、すぐに狙い直して再タップできる", () => {
+  const { frame, tap, hold } = touchArena();
+  hold("web", true);
+  const missed = frame(Math.PI);
+  assert.ok(!missed.hooked && missed.energy === missed.maxEnergy);
+  for (let i = 0; i < 12; i++) assert.equal(frame().hooked, false);
+  hold("web", false);
+  tap();
+  assert.equal(frame(Math.PI).hooked, false);
+  tap();
+  assert.equal(frame().hooked, true);
+});
+
+test("屋上まで糸を長押ししても次の建物には自動で掛からない", () => {
+  const { frame, hold, tap } = touchArena();
+  hold("web", true);
+  let state = frame();
+  assert.ok(state.hooked);
+  for (let i = 0; i < 120 && state.hooked; i++) state = frame();
+  assert.ok(!state.hooked);
+  for (let i = 0; i < 30; i++) {
+    hold("web", true);
+    state = frame();
+    assert.ok(!state.hooked);
+  }
+  assert.ok(state.canHook);
+  hold("web", false);
+  tap();
+  assert.ok(frame().hooked);
+});
+
+test("自動前進中に振り返っても最後まで引けば屋上に着き、着地後は視点の向きへ走る", () => {
+  for (const boost of [false, true]) {
+    const { frame, tap, hold, feet, player } = touchArena({ air: 1.8, speed: 1.8, web: 1.8 });
+    tap();
+    hold("boost", boost);
+    let state = frame();
+    assert.ok(state.hooked);
+    for (let i = 0; i < 150 && !state.grounded; i++) state = frame(Math.PI);
+    assert.ok(state.grounded && Math.abs(feet() - 14) < 1e-6);
+    const z = player.z;
+    for (let i = 0; i < 9; i++) frame(Math.PI);
+    assert.ok(player.z > z);
+  }
+});
+
+test("途中で糸を手放したら着地を待たず空中で向きを変えられる", () => {
+  const { frame, tap, player } = touchArena({ air: 1.8 });
+  tap();
+  for (let i = 0; i < 20; i++) frame();
+  tap();
+  for (let i = 0; i < 20; i++) frame(Math.PI);
+  const z = player.z;
+  const state = frame(Math.PI);
+  assert.ok(!state.grounded && !state.hooked && player.z > z);
 });

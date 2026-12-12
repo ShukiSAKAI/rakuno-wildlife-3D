@@ -28,6 +28,11 @@ export function getAudio() {
   audio();
   return { ctx, out };
 }
+// 鬼ごっこでも散歩と同じ効果音の音量を使う。音を出せない端末でも遊べるようにする。
+export function getSfxOutput() {
+  if (!sfxLevel || document.hidden || !(window.AudioContext || window.webkitAudioContext)) return null;
+  try { audio(); return sfx; } catch { return null; }
+}
 // 録画用: 効果音を MediaStream としても取り出す
 export function captureAudioStream() {
   audio();

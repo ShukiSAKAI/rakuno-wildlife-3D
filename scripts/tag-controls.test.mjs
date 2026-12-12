@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { bindTagControls } from "../tag-controls.js";
+import { createTagInput } from "../tag-input.js";
+
+function setup() {
+  function surface(skill) {
+    const el = new EventTarget(), classes = new Set(), pointers = new Set();
+    el.dataset = { skill };
+    el.classList = { contains: k => classes.has(k), add: k => classes.add(k), remove: k => classes.delete(k) };
+    el.setPointerCapture = id => pointers.add(id);
+    el.hasPointerCapture = id => pointers.has(id);
+    el.releasePointerCapture = id => pointers.delete(id);
+    el.send = (type, pointerId, clientX = 0, clientY = 0) => el.dispatchEvent(Object.assign(
+      new Event(type, {cancelable:true}), {pointerId, clientX, clientY, button:0}));
+    return el;
+  }
+  const canvas = surface(), boost = surface("boost"), web = surface("web"), turns = [];
+  const doc = new EventTarget();
+  doc.defaultView = new EventTarget();
+  const hud = {ownerDocument:doc, hidden:false, querySelectorAll:()=>[boost,web]};
+  const input = createTagInput({}, true);
+  const clear = bindTagControls(hud, { touch:true, canvas, hold:input.hold, turn:(x,y)=>turns.push([x,y]) });
+  return {hud, doc, canvas, boost, web, turns, clear, read:()=>input.readInput(0,0)};
+}
+
+test("押したまま方向転換し、もう一方の指で糸を掛け外しできる", () => {
+  const { boost, web, turns, read } = setup();
+  boost.send("pointerdown", 1, 10, 3);
+  boost.send("pointermove", 1, 12, 3);
+  boost.send("pointermove", 1, 32, 8);
+  for (const hooked of [true,false]) {
+    web.onclick({ isTrusted:false, detail:0 });
+    web.send("pointerdown", 2);
+    web.send("pointerup", 2);
+    web.send("lostpointercapture", 2);
+    const s = read();
+    assert.equal(s.web, hooked);
+    assert.equal(s.boost, true);
+  }
+  assert.deepEqual(turns, [[22,5]]);
+  boost.send("pointerup", 1);
+  assert.equal(read().boost, false);
+});
+
+test("景色をなぞる指が優先され、離したときにダッシュ側の移動量が飛ばない", () => {
+  const { canvas, boost, turns, read } = setup();
+  boost.send("pointerdown", 1);
+  canvas.send("pointerdown", 2, 100, 10);
+  canvas.send("pointerdown", 3);
+  boost.send("pointermove", 1, 48, 21);
+  canvas.send("pointermove", 3, 200, 0);
+  canvas.send("pointermove", 2, 125, 3);
+  canvas.send("pointercancel", 2);
+  boost.send("pointermove", 1, 56, 20);
+  assert.deepEqual(turns, [[25,-7],[8,-1]]);
+  assert.ok(read().boost);
+  boost.send("lostpointercapture", 1);
+  assert.ok(!read().boost);
+});
+
+test("画面切り替えとフォーカス喪失で押下と指の追跡を両方解除する", () => {
+  const { hud, doc, canvas, boost, web, turns, clear, read } = setup();
+  for (const stop of [clear, () => doc.defaultView.dispatchEvent(new Event("blur")), () => {
+    doc.hidden = true;
+    doc.dispatchEvent(new Event("visibilitychange"));
+  }]) {
+    boost.send("pointerdown", 1);
+    web.send("pointerdown", 2);
+    canvas.send("pointerdown", 3);
+    stop();
+    assert.ok(!read().boost && !read().web);
+    assert.ok(!canvas.hasPointerCapture(3));
+    canvas.send("pointermove", 3, 50, 0);
+  }
+  hud.hidden = true;
+  canvas.send("pointerdown", 1);
+  canvas.send("pointermove", 1, 120, 0);
+  assert.deepEqual(turns, []);
+});

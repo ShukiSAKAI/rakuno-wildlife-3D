@@ -102,7 +102,16 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let energy = 100, maxEnergy = 100, rest = 0, tired = false;
   let jumpHeld = false, jumpBuffer = 0, grace = 0;
   let webHeld = false, hook = null, target = null, pullTime = 0, aimWait = 0;
+  let landingY = null;
   let boosting = false, gliding = false, diving = false;
+
+  // 自動で壁まで走ったときも体が半分埋まらないよう、進む先に肩幅の半分だけ余白を取る。
+  // 離れるときは振り返った先だけ確かめるので、角に立っていても抜け出せる。
+  function hitsWall(x, z, high) {
+    if (blockedAt(x, z, high)) return true;
+    return (x !== player.x && blockedAt(x + .25*Math.sign(x - player.x), z, high)) ||
+      (z !== player.z && blockedAt(x, z + .25*Math.sign(z - player.z), high));
+  }
 
   // 足元が通れない壁では、壁に沿う成分だけ残す。着地判定には下がる前の足元も使う。
   function move(dt) {
@@ -116,9 +125,9 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       const out = Math.max(0, nx * vx + nz * vz);
       vx -= nx * out; vz -= nz * out;
     }
-    if (blockedAt(x, z, high)) {
-      if (!blockedAt(x, player.z, high)) { z = player.z; vz = 0; }
-      else if (!blockedAt(player.x, z, high)) { x = player.x; vx = 0; }
+    if (hitsWall(x, z, high)) {
+      if (!hitsWall(x, player.z, high)) { z = player.z; vz = 0; }
+      else if (!hitsWall(player.x, z, high)) { x = player.x; vx = 0; }
       else { x = player.x; z = player.z; vx = vz = 0; }
     }
     if (Math.hypot(x - center.x, z - center.z) <= radius + 1e-6) {
@@ -143,7 +152,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     const nextMax = 100 * gain(stats.stamina);
     energy *= nextMax / maxEnergy;
     maxEnergy = nextMax;
-    const press = input.web && !webHeld;
+    // 空振りや到着の次のフレームで再びタップした場合も、新しい押下として扱う。
+    const press = input.web && (!webHeld || (input.webTap && !hook));
     if (!input.web || input.dive || tired) hook = null;
     aimWait -= dt;
     if (!hook && (press || aimWait <= 0)) {
@@ -178,6 +188,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       diving = !grounded && !!input.dive;
       gliding = !grounded && !hook && !diving && !tired && !!input.glide && vy <= 0;
       boosting = !!input.boost && !tired && !hook && !diving;
+      if (landingY !== null && (grounded || diving || gliding || hook || player.y - eye < landingY)) landingY = null;
       if (hook) {
         pullTime += h;
         const dx = hook.x - player.x, dz = hook.z - player.z;
@@ -194,6 +205,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
           if (dist < 2.2) {
             vx = 8 * hook.dx; vz = 8 * hook.dz;
             vy = clamp(vy, 4, 5.5);
+            if (input.autoRun) landingY = hook.y;
           }
           hook = target = null;
           aimWait = 0;
@@ -202,7 +214,9 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
         const pace = 10 * speed * (boosting ? 1.65 : gliding ? 1.2 : 1);
         const steer = Math.hypot(x, z) > 0.01;
         if (steer || boosting || gliding) {
-          const k = damp(grounded ? 9 * gain(stats.accel) : 3.4 * air, h);
+          // 自動前進で振り返っても屋上の手前に落ちないよう、巻き取り直後だけ向きを緩やかに変える。
+          const airTurn = landingY !== null ? 0.35 : 3.4 * air;
+          const k = damp(grounded ? 9 * gain(stats.accel) : airTurn, h);
           const goal = grounded ? pace : Math.max(pace, Math.hypot(vx, vz) * Math.exp(-0.55 * h));
           vx += ((steer ? x : -Math.sin(yaw)) * goal - vx) * k;
           vz += ((steer ? z : -Math.cos(yaw)) * goal - vz) * k;

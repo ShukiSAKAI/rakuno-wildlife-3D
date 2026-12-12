@@ -34,7 +34,42 @@ function cardMaterial(id, symbol) {
   return new THREE.SpriteMaterial({map:tex, depthWrite:false, transparent:true});
 }
 
-export function createTagWorld({scene, cards, groundAt}) {
+// 鬼の札は参加者ごとに一度だけ描き、交代時は通常の名札と表示を切り替える。
+function oniLabel(name) {
+  const c = document.createElement("canvas"), g = c.getContext("2d");
+  const font = "bold 42px system-ui, sans-serif";
+  g.font = font;
+  const letters = Array.from(name);
+  const tail = letters.splice(-2).join(""); // 同名の参加者に付く番号を残す
+  while (letters.length && g.measureText(name).width > 294) {
+    letters.pop();
+    name = letters.join("") + "…" + tail;
+  }
+  const w = Math.ceil(g.measureText(name).width) + 104;
+  c.width = w; c.height = 104;
+  g.strokeStyle = "#23392a"; g.lineWidth = 7; g.lineJoin = "round";
+  g.fillStyle = "#e0b43a";
+  g.beginPath(); g.roundRect(4,4,w-8,74,16); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(w/2-22,75); g.lineTo(w/2,100); g.lineTo(w/2+22,75);
+  g.stroke(); g.fill();
+  g.fillStyle = "#23392a"; g.beginPath(); g.roundRect(12,12,62,58,10); g.fill();
+  g.font = font; g.textBaseline = "middle"; g.fillText(name,86,43);
+  g.fillStyle = "#f6f7f3"; g.font = "bold 50px system-ui, sans-serif";
+  g.textAlign = "center"; g.fillText("鬼",43,43);
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map, sizeAttenuation:false, depthTest:true, depthWrite:false, toneMapped:false,
+  }));
+  sprite.renderOrder = 6; // 同じ画面位置にある収集札より前に描く。建物には引き続き隠れる。
+  sprite.center.set(.5,0); // 下端の三角を頭上に固定し、顔にかぶせない
+  sprite.position.y = 2.1;
+  sprite.userData.nameTag = true;
+  return sprite;
+}
+
+export function createTagWorld({scene, cards, groundAt, player, blockedAt}) {
   const root = new THREE.Group();
   scene.add(root);
   const mats = new Map(), sprites = [];
@@ -60,12 +95,22 @@ export function createTagWorld({scene, cards, groundAt}) {
   root.add(boundary);
 
   const racers = new Map();
+  // 体が建物に隠れたとき、屋根や壁の端から札だけがのぞくのを防ぐ。
+  function canSeeHead(p) {
+    const steps = Math.ceil(p.dist);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const y = player.y + (p.y + 1.65 - player.y) * t;
+      // blockedAt は足元から 0.6m 上の段差まで通れる判定。
+      if (blockedAt(player.x + (p.x-player.x)*t, player.z + (p.z-player.z)*t, y-.6)) return false;
+    }
+    return true;
+  }
   function place(p, it, hidden, dt) {
     let model = racers.get(p.id);
     if (!model) {
       const body = makePerson(["kankyo","joho","jui","junkan"][racers.size%4]);
-      const label = nameLabel(p.name), oni = nameLabel("鬼　" + p.name);
-      oni.material.color.setHex(0xffda72);
+      const label = nameLabel(p.name), oni = oniLabel(p.name);
       body.add(label,oni);
       root.add(body);
       model = {body,label,oni,phase:0};
@@ -78,11 +123,17 @@ export function createTagWorld({scene, cards, groundAt}) {
     const airborne = p.y-groundAt(p.x,p.z,p.y)>.4;
     model.phase += Math.min(16,p.speed*1.4)*dt;
     body.userData.animate(model.phase,Math.min(.7,p.speed*.1),0,{air:airborne,vy:p.vy||0});
-    label.visible = !it;
-    oni.visible = it;
-    const scale = Math.min(4, Math.max(1,p.dist / 12));
-    label.scale.setScalar(scale*.44); label.scale.x *= label.material.map.image.width/48;
-    oni.scale.setScalar(scale*.52); oni.scale.x *= oni.material.map.image.width/48;
+    label.visible = !hidden && !it;
+    oni.visible = !hidden && it && canSeeHead(p);
+    if (oni.visible) {
+      // 近くでは約48pxに抑え、離れたら少しずつ小さくする。
+      const h = Math.min(.135, 68 / innerHeight, 4.2 / Math.max(1,p.dist));
+      const {width,height} = oni.material.map.image;
+      oni.scale.set(h * width / height,h,1);
+    } else if (label.visible) {
+      const scale = Math.min(4, Math.max(1,p.dist / 12));
+      label.scale.setScalar(scale*.44); label.scale.x *= label.material.map.image.width/48;
+    }
   }
   let focus = null, caption = null;
   function showCards(me,run,seconds) {
