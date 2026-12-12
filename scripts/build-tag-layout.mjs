@@ -18,8 +18,9 @@ function inside(x,z,pts) {
 }
 const {heightAt} = createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W});
 const cx=-435, cz=108;
+const forBots=process.argv.includes("--npc");
 const near=buildings.map(b=>({...b,pts:b.pts.map(([x,y])=>toXZ(x,y))}))
-  .filter(b=>b.pts.some(([x,z])=>Math.hypot(x-cx,z-cz)<240));
+  .filter(b=>b.pts.some(([x,z])=>forBots ? Math.hypot(x+100,z+70)<1550 : Math.hypot(x-cx,z-cz)<240));
 const parts=near.filter(b=>b.part);
 const area=pts=>Math.abs(pts.reduce((a,[x,z],i)=>{const [u,v]=pts[(i+1)%pts.length];return a+x*v-z*u;},0)/2);
 const center=pts=>[0,1].map(k=>pts.reduce((sum,p)=>sum+p[k],0)/pts.length);
@@ -27,6 +28,22 @@ const solid=near.filter(b=>b.kind!=="roof" && !(b.minHeight>=2.2) && (b.part ||
   parts.filter(p=>inside(...center(p.pts),b.pts)).reduce((a,p)=>a+area(p.pts),0)<area(b.pts)*.9))
   .map(b=>({pts:b.pts,top:Math.min(...b.pts.map(([x,z])=>heightAt(x,z)))+
     (b.name==="中央館" ? (b.part ? b.height || 9 : 39)-3.2 : b.height || 9)}));
+// node scripts/build-tag-layout.mjs --npc で中継用の地面と校舎だけを更新する。
+if (forBots) {
+  // 標高を10m間隔で、壁の輪郭を10cm単位で保存する。観察情報は含めない。
+  const rows=[];
+  for (let z=-1570;z<=1430;z+=10) {
+    const row=[];
+    for (let x=-1600;x<=1400;x+=10) row.push(Math.round(heightAt(x,z)*4));
+    rows.push(row);
+  }
+  const structures=solid.map(b=>[Math.round(b.top*10),...b.pts.flat().map(a=>Math.round(a*10))]);
+  const table=a=>"[\n"+a.map(r=>JSON.stringify(r)).join(",\n")+"\n]";
+  writeFileSync(new URL("../server/src/npc-data.js",import.meta.url),
+    "// scripts/build-tag-layout.mjs --npc で生成。標高は四分の一メートル、建物はデシメートル単位。\n"+
+    "export const heights="+table(rows)+";\nexport const walls="+table(structures)+";\n");
+  process.exit(0);
+}
 const topAt=(x,z)=>Math.max(heightAt(x,z), ...solid.filter(b=>inside(x,z,b.pts)).map(b=>b.top));
 const open=(x,z)=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>topAt(x+dx,z+dz)<=heightAt(x,z)+.6);
 

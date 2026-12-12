@@ -40,12 +40,13 @@ export function makeRound(players, onis, rule) {
       else updateReturnLock(p, Math.hypot(p.x-q.x, p.y-q.y, p.z-q.z), at);
     }
   }
-  function practiceTags(at) {
+  function practiceTags(at,now=at/1000) {
     updateLocks(at);
     // 直前のタッチに関わっていない組は、そのまま追いかけられる。
     for (const by of members) {
-      if (!by.it || by.f || at < by.shield) continue;
-      const target = members.find(p=>!p.it && !p.f && p.id!==by.returnLock?.id && at>=p.shield && touching(by,p));
+      if (!by.it || by.inZone || by.f || at < by.shield) continue;
+      const target = members.find(p=>!p.it && !p.inZone && !(p.safeUntil>now) && !p.f &&
+        p.id!==by.returnLock?.id && at>=p.shield && touching(by,p));
       if (!target) continue;
       const onis = members.filter(p=>p.it && (p!==by || rule==="grow")).map(p=>p.id);
       onis.push(target.id);

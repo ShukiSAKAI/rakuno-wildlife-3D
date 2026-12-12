@@ -1,4 +1,4 @@
-// 手元の中継で3試合を同時に開き、端末側の処理で16人の名簿・位置・得点を復元する。
+// 手元の中継で16人の試合とNPCを交えた試合を同時に開き、端末で名簿・位置・得点を復元する。
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
@@ -39,7 +39,7 @@ async function play(rule,areaId) {
   for (let i=0; i<16; i++) {
     const p = { moves:new Set(), flights:new Set(), picks:[] };
     p.room = connectRoom({relay:url, name:"野".repeat(16), pass:"試合-"+rule, rule, areaId:i?"central":areaId,
-      duration:i?900:duration, prizes:true,
+      duration:i?900:duration, prizes:true, fill:6, level:1,
       count:0, want:false, fail:e=>failures.push(e), onMessage:m=>{
         if (m.t==="move") { p.moves.add(m.id); p.flights.add(m.f); }
         else if (m.t==="pick") p.picks.push(m);
@@ -56,6 +56,8 @@ async function play(rule,areaId) {
   host.room.start();
   await waitFor(()=>group.every(p=>p.start));
   const {players,seed,prep} = host.start;
+  assert.equal(host.start.v,6);
+  assert.ok(players.every(p=>!p.bot));
   const {spawns} = getArea(areaId);
   const hunt = rule==="hunt" && makeHunt(seed,areaId);
   const cards = hunt ? hunt.cards : arenaSlots(seed,areaId);
@@ -109,11 +111,52 @@ async function play(rule,areaId) {
     console.log(rule, "全員の順位と取得数が一致");
   } finally { clearInterval(interval); }
 }
+async function withBots(rule,areaId,level) {
+  const url = "ws://127.0.0.1:"+(await relay.ready).port+"/ws";
+  const open=areaId==="central", fill=open?4:6;
+  const p={moves:new Set(),picks:[]};
+  p.room=connectRoom({relay:url,name:"主催者",rule,areaId,level,fill,pass:open?"":"仲間と"+rule,
+    duration:open?120:duration,count:0,want:false,fail:e=>failures.push(e),onMessage:m=>{
+      if (m.t==="move") p.moves.add(m.id);
+      else if (m.t==="pick") p.picks.push(m);
+      else p[m.t]=m;
+      if (m.t==="end") p.room.close();
+    }});
+  clients.push(p);
+  await waitFor(()=>p.lobby);
+  assert.equal(p.lobby.players.length,1);
+  assert.equal(p.lobby.minPlayers,1);
+  if (open) assert.ok(p.lobby.wait>0 && p.lobby.wait<=8000);
+  else p.room.start();
+  await waitFor(()=>p.start);
+  assert.equal(p.start.players.filter(a=>a.bot).length,fill-1);
+  assert.equal(p.start.level,level);
+  const origin=getArea(areaId).spawns[0];
+  const interval=setInterval(()=>{ if (!p.end) p.room.move({...origin,h:0,f:0}); },125);
+  try {
+    await waitFor(()=>p.moves.size===fill-1);
+    if (open) {
+      p.room.close();
+      console.log("公開で1人から待ち、中央館でNPC3人と出発");
+      return;
+    }
+    await waitFor(()=>p.end,duration*1000+10000);
+    assert.ok(["time","caught"].includes(p.end.reason));
+    assert.equal(p.end.rows.length,fill);
+    assert.ok(p.end.rows.some(r=>r.n>0 && p.moves.has(r.id)));
+    if (rule==="hunt") {
+      const n=p.picks.reduce((total,m)=>total+1+(m.extra?.length||0),0);
+      assert.equal(p.end.rows.reduce((total,r)=>total+r.n,0),n);
+    }
+    console.log(rule,"NPC5人の位置、取得、順位を確認");
+  } finally { clearInterval(interval); }
+}
 try {
-  await Promise.all([play("normal","campus"),play("grow","southwest"),play("hunt","campus")]);
+  await Promise.all([play("normal","campus"),play("grow","southwest"),play("hunt","campus"),
+    withBots("normal","central",1),withBots("normal","campus",1),withBots("grow","north",0),withBots("hunt","campus",2)]);
   assert.deepEqual(failures,[]);
   assert.ok(largest<=1024);
-  console.log("最大",largest,"バイト、移動通知は1人あたり毎秒", (updates/48/duration).toFixed(1),"通");
+  console.log("最大",largest,"バイト、移動通知は全試合で",updates,"通");
 } finally {
   for (const p of clients) p.room.close();
   for (const ws of sockets) ws.terminate();

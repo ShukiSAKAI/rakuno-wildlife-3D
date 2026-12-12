@@ -1,4 +1,5 @@
 // 試合中だけ使う札・範囲の目印と参加者。散歩の観察マーカーは変更しない。
+import { SAFE_RADIUS } from "./tag-npc.js";
 import * as THREE from "three";
 import { icon, monoMask } from "./icons.js";
 import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle } from "./models.js";
@@ -116,11 +117,48 @@ function makeBeacon() {
   return beacon;
 }
 
+// 判定と同じ半径を地面に沿って縁取る。予告する札が替わった時だけ頂点を更新。
+function safetyRing() {
+  const segments=180, geo=new THREE.BufferGeometry(), colors=[], indices=[];
+  const pos=new THREE.BufferAttribute(new Float32Array((segments+1)*4*3),3);
+  const ink=new THREE.Color(0x283b30), gold=new THREE.Color(0xffde72);
+  for (let i=0;i<=segments;i++) {
+    for (const color of [ink,gold,gold,ink]) colors.push(color.r,color.g,color.b);
+    if (i<segments) for (let j=i*4;j<i*4+3;j++) indices.push(j,j+1,j+4,j+1,j+5,j+4);
+  }
+  geo.setIndex(indices);
+  geo.setAttribute("position",pos);
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,
+    transparent:true,depthWrite:false,forceSinglePass:true}));
+  mesh.renderOrder=2;
+  mesh.visible=false;
+  let last;
+  function show(card,groundAt) {
+    mesh.visible=!!card;
+    if (!card || card===last) return;
+    last=card;
+    for (let i=0;i<=segments;i++) {
+      const a=i*2*Math.PI/segments;
+      for (let j=0;j<4;j++) {
+        const radius=SAFE_RADIUS+(j-1.5)*.16;
+        const x=card.x+Math.cos(a)*radius, z=card.z+Math.sin(a)*radius;
+        pos.setXYZ(i*4+j,x,groundAt(x,z,-Infinity)+.19,z);
+      }
+    }
+    pos.needsUpdate=true;
+    geo.computeBoundingSphere();
+  }
+  return {mesh,show};
+}
+
 export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, hunt=false}) {
   const root = new THREE.Group();
   scene.add(root);
   const beacon=cards.some(c=>c.prize) ? makeBeacon() : null;
   if (beacon) root.add(beacon);
+  const ring=beacon && !hunt ? safetyRing() : null;
+  if (ring) root.add(ring.mesh);
   const mats = new Map(), sprites = [];
   for (const card of cards) {
     if (card.unavailable) continue;
@@ -241,6 +279,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
   function showCards(me,run,seconds,special,prize) {
     const target=prize?.card;
     if (beacon) {
+      ring?.show(target,groundAt);
       beacon.visible=!!target;
       if (target) {
         const {x,y,z}=target;

@@ -4,7 +4,8 @@ import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
 import { bindTagControls } from "./tag-controls.js";
 import { openFieldnotes, showHuntPhotos } from "./tag-fieldnotes.js";
 import { describeFinish, huntPoints } from "./tag-results.js";
-import { POINTS, GROW_BONUS, scoreRow, defaultSeconds } from "./tag-match.js";
+import { POINTS, GROW_BONUS, scoreRow, defaultSeconds, pickCount } from "./tag-match.js";
+import { SAFE_RADIUS, GRACE_SECONDS, publicFill } from "./tag-npc.js";
 import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
 import { durationLabel } from "./tag-scenes.js";
 import { AREAS, getArea } from "./tag-areas.js";
@@ -26,6 +27,18 @@ const time = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const row = (attr, symbol, title, note) => `<button type="button" class="tag-row" ${attr}>
   ${icon(symbol)}<b>${title}</b><small>${note}</small></button>`;
 const ruleName = rule => rule === "hunt" ? "生き物争奪戦" : rule === "grow" ? "増え鬼" : "通常戦";
+const levels = ["やさしい", "ふつう", "強い"];
+// 参加人数ごとのおすすめをまとめる。実際の試合と同じ計算で、NPCも人数に含める。
+function recommendations(rule, first, limit) {
+  const groups = [];
+  for (let n = first; n <= limit; n++) {
+    const count = pickCount(rule, 0, n);
+    if (groups.at(-1)?.count === count) groups.at(-1).end = n;
+    else groups.push({start:n, end:n, count});
+  }
+  return groups.map(({start, end, count}) =>
+    `${start === end ? start : start+"〜"+end}人で鬼${count}人`).join("、");
+}
 const scenery = {
   central:"校舎の角を曲がり、屋上を渡ろう",
   southwest:"木に糸を掛けて林を抜けよう",
@@ -186,6 +199,10 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
   const radar = hud.querySelector(".tag-radar"), notice = hud.querySelector(".tag-notice");
   const keys = Object.fromEntries([...hud.querySelectorAll("[data-skill]")].map(b => [b.dataset.skill, b]));
   let rule = "normal", chosenCount = 0, want = false;
+  const practice = {
+    normal:{fill:2, level:0, count:0}, grow:{fill:4, level:0, count:0}, hunt:{fill:2, level:0, count:0},
+  };
+  const friendsRoom = {fill:0, level:1};
   // 初回は従来の遊び場から。遊び直すときはゲームごとに直前の会場を覚えておく。
   const lastArea = { tag:"central", hunt:"campus" };
   const durations = new Map();
@@ -203,7 +220,9 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     page.innerHTML = html;
     panel.hidden = false;
     page.scrollTop = 0;
-    panel.querySelector(selector)?.focus({ preventScroll: true });
+    const focus = panel.querySelector(selector);
+    focus?.focus({ preventScroll: true });
+    if (view === "menu") focus?.scrollIntoView({block:"nearest"});
   }
   function chooseArea(hunt, selected) {
     const back = () => menu("", "[data-areas]", hunt);
@@ -255,6 +274,55 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     };
   }
 
+  function opponents(activeRule, area) {
+    const hunt = activeRule === "hunt";
+    const back = () => menu("", "[data-bots]", hunt);
+    const solo = practice[activeRule];
+    const select = (id, label, values, selected) => `<label>${label}<select id="tag-${id}">
+      ${values.map(([n, text]) => `<option value="${n}" ${selected === n ? "selected" : ""}>${text}</option>`).join("")}
+    </select></label>`;
+    const sizes = [2,3,4,5,6].map(n => [n, n+"人"]);
+    const strength = levels.map((text, i) => [i, text]);
+    showPage("bots", `
+      <form class="tag-options tag-bots">
+        <h3>${icon("person")}ひとりで練習　${ruleName(activeRule)}</h3>
+        <p>自分とゲームが動かす相手（NPC）を合わせた人数を選びます。</p>
+        ${select("solo-fill", "合計人数", sizes, solo.fill)}
+        ${select("solo-level", "NPCの強さ", strength, solo.level)}
+        ${hunt ? "" : select("solo-count", "最初の鬼", [[0,"おすすめ"],[1,"1人"],[2,"2人"]], solo.count)}
+        <h3>${icon("lock")}友達と対戦（合言葉）</h3>
+        <p>主催者が選んだ人数に足りないときだけ、NPCが加わります。選んだ人数を超えても、定員の${area.limit}人まで友達と遊べます。</p>
+        ${select("private-fill", "何人まで補う？", [[0,"人だけ"], ...sizes], friendsRoom.fill)}
+        ${select("private-level", "NPCの強さ", strength, friendsRoom.level)}
+        <h3>${icon("online")}みんなと対戦（公開）</h3>
+        <p>${area.label}では${publicFill(area.id)}人に足りないときだけ「ふつう」のNPCが加わります。</p>
+        <button class="tag-join" type="submit">決定</button>
+      </form>`, "#tag-solo-fill", {title:"対戦相手", label:"受付", back});
+    const fill = page.querySelector("#tag-solo-fill");
+    const count = page.querySelector("#tag-solo-count");
+    const target = page.querySelector("#tag-private-fill");
+    const strengthField = page.querySelector("#tag-private-level");
+    function update() {
+      strengthField.disabled = target.value === "0";
+      if (!count) return;
+      const n = Number(fill.value);
+      count.options[0].textContent = `おすすめ（${pickCount(activeRule, 0, n)}人）`;
+      if (n === 2 && count.value === "2") count.value = "0";
+      count.options[2].disabled = n === 2;
+    }
+    fill.onchange = target.onchange = update;
+    update();
+    page.querySelector("form").onsubmit = e => {
+      e.preventDefault();
+      solo.fill = Number(fill.value);
+      solo.level = Number(page.querySelector("#tag-solo-level").value);
+      solo.count = Number(count?.value || 0);
+      friendsRoom.fill = Number(target.value);
+      friendsRoom.level = Number(strengthField.value);
+      back();
+    };
+  }
+
   function menu(error = "", focus, hunt = false) {
     const area=getArea(lastArea[hunt?"hunt":"tag"]);
     const duration=durations.get(area.id) ?? defaultSeconds(area.id);
@@ -274,29 +342,34 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
       ${row("data-guide","book","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}
       ${areaRow(area,"data-areas","会場変更")}
       ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:"")+"　変更")}
+      ${row("data-bots", "online", "対戦相手", hunt ? "人数・強さ　変更" : "人数・強さ・最初の鬼　変更")}
       <div class="tag-index">
-        ${row('data-mode="public"', "online", "みんなと対戦", "公開・2〜"+area.limit+"人・"+durationLabel(defaultSeconds(area.id)))}
-        ${row('data-mode="private"', "lock", "友達と対戦", "合言葉で集合")}
-        ${row('data-mode="solo"', "person", "ひとりで練習", hunt ? "ハヤトさんと1対1" : "")}
+        ${row('data-mode="public"', "online", "みんなと対戦", "公開・最大"+area.limit+"人・"+durationLabel(defaultSeconds(area.id)))}
+        ${row('data-mode="private"', "lock", "友達と対戦", "合言葉・"+(friendsRoom.fill ? friendsRoom.fill+"人まで補充" : "人だけ"))}
+        ${row('data-mode="solo"', "person", "ひとりで練習", "")}
       </div>`, focus || (hunt ? "[data-guide]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
     page.querySelector("[data-settings]").onclick=()=>settings(hunt,area,duration);
-    page.querySelector("[data-guide]").onclick=()=>guide(hunt,fly,area.id==="campus");
+    page.querySelector("[data-bots]").onclick=()=>opponents(hunt ? "hunt" : rule, area);
+    page.querySelector("[data-guide]").onclick=()=>guide(hunt,fly,area);
     drawAreaPreview(page.querySelector("[data-areas] canvas"),terrain,area);
     page.querySelector("[data-areas]").onclick=()=>chooseArea(hunt,area.id);
     function selectRule(value) {
-      rule = value;
-      for (const el of page.querySelectorAll("[data-about]")) el.hidden = el.dataset.about !== rule;
-      put(page.querySelector("[data-mode=solo] small"), rule === "grow" ? "4人戦" : "1対1");
+      if (!hunt) rule = value;
+      for (const el of page.querySelectorAll("[data-about]")) el.hidden = el.dataset.about !== value;
+      const solo = practice[value];
+      put(page.querySelector("[data-mode=solo] small"), `合計${solo.fill}人・${levels[solo.level]}`);
     }
+    selectRule(hunt ? "hunt" : rule);
     if (!hunt) {
-      selectRule(rule);
       for (const b of page.querySelectorAll("[data-rule]")) b.onchange = () => selectRule(b.value);
       page.querySelector("#tag-want").onchange = e => { want = e.target.checked; };
     }
     for (const b of page.querySelectorAll("[data-mode]")) {
       b.onclick = () => {
         const mode=b.dataset.mode;
-        const options = {areaId:area.id, rule:hunt?"hunt":rule, count:0, want:!hunt && want,
+        const activeRule = hunt ? "hunt" : rule;
+        const participants = mode === "solo" ? practice[activeRule] : mode === "private" ? friendsRoom : {fill:publicFill(area.id), level:1};
+        const options = {areaId:area.id, rule:activeRule, count:0, ...participants, want:!hunt && want,
           duration:mode==="public"?defaultSeconds(area.id):duration, bird};
         if (mode === "private") friends(options);
         else join(mode, "", options);
@@ -304,7 +377,8 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     }
   }
 
-  function guide(hunt,fly,campus) {
+  function guide(hunt,fly,area) {
+    const campus = area.id === "campus";
     const back = () => menu("", "[data-guide]", hunt);
     const instruction = (symbol,key,text) => `<div>${icon(symbol)}<dt>${key}</dt><dd>${text}</dd></div>`;
     showPage("guide", `
@@ -323,14 +397,18 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
         </dl>
         <p>地図は進む方が上。自分は矢印、${hunt ? "相手は黒い丸。鳥・虫・植の印が集める札です。" : "鬼は黄色いひし形、逃げる人は黒い丸。白い点はまだ拾っていない札です。"}</p>
         <p>ダッシュや糸を休むと持久力が戻ります。試合をやめるときは${touch?"「退出」":"Escキー"}を押します。</p>
+        <h3>対戦相手の選び方</h3>
+        <p>受付の「対戦相手」で、自分を含めた合計人数と、ゲームが動かす相手（NPC）の強さを選べます。初めてなら「やさしい」で練習してみよう。</p>
+        <p>公開の部屋では人が集まるのを待ち、${publicFill(area.id)}人に足りない分だけ「ふつう」のNPCが加わります。</p>
         <h3>${hunt?"生き物争奪戦":ruleName(rule)}の得点とルール</h3>
         ${campus ? `<p><b>注目の札</b>　黄色い矢印と光の柱が全員に同じ札を知らせます。15秒の予告のあと、ワシを降りて最初に札に近づいた人に<b>＋${hunt?12:30}点</b>。${hunt?"同じ枠が埋まっていても加点します。":""}</p>
+        ${hunt ? "" : `<p><b>安全地帯</b>　予告から札が消えるまで、札の半径${SAFE_RADIUS}m以内は安全地帯です。地面と地図の円の中に鬼か逃げる人のどちらかがいれば、タッチできません。逃げる人は円を出たあとや札が消えたあとも${GRACE_SECONDS}秒間守られます。</p>`}
         <p>近くの札を最大3枚引き寄せる、持久力が全快して10秒間速く走れる、12秒間相手を察知できる。このうちどれかがその場で発動します。</p>` : ""}
         ${hunt ? huntHelp : `
         <p>鬼ごっこが始まってからも札は拾えます。鳥なら空中制御、クモなら糸の力が伸びます。</p>
         <p>最初の鬼は希望者を優先。希望者が多ければその中から、足りなければほかの人から抽選で選びます。ひとりで練習するときは自分で決められます。</p>
-        <p data-about="normal">公開の部屋では4人につき鬼が1人。2〜4人なら1人、5〜8人なら2人、9〜12人なら3人、13〜16人なら4人です。</p>
-        <p data-about="grow">公開の部屋では鬼は1人から。全員が捕まったら最初の鬼に＋${GROW_BONUS.sweep}点、最後に捕まった人に＋${GROW_BONUS.last}点。時間切れなら逃げ切った人にそれぞれ＋${GROW_BONUS.escape}点です。</p>
+        <p>最初の鬼の数を「おすすめ」にすると、NPCを含めて${recommendations(rule, 2, area.limit)}です。公開の部屋は「おすすめ」で、練習と友達の部屋では1人か2人も選べます。鬼が2人なら合計3人以上で出発します。</p>
+        <p data-about="grow">全員が捕まったら最初の鬼に＋${GROW_BONUS.sweep}点、最後に捕まった人に＋${GROW_BONUS.last}点。時間切れなら逃げ切った人にそれぞれ＋${GROW_BONUS.escape}点です。</p>
         <div>
           <p>総得点が同じなら札が多い人が上位。枚数も同じなら同順位です。</p>
           <dl class="tag-pairs">
@@ -362,21 +440,34 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
         <p id="tag-error" class="tag-error" role="alert" hidden></p>
         <p class="tag-room-area">${icon("map")}${area.label}　2〜${area.limit}人　${durationLabel(options.duration)}</p>
         ${hunt ? "" : `<label for="tag-oni-count" class="tag-setting">${ruleName(rule)}の最初の鬼
-          <select id="tag-oni-count" aria-describedby="tag-policy">
-            <option value="0">自動（${rule === "grow" ? "1人" : "4人ごとに1人"}）</option>
+          <select id="tag-oni-count" aria-describedby="tag-recommend tag-policy">
+            <option value="0">おすすめ（参加人数に合わせる）</option>
             <option value="1">1人</option>
             <option value="2">2人（3人以上で開始）</option>
           </select>
-        </label>`}
-        <p id="tag-policy">最初に入った人が主催者です。全員が主催者の会場・制限時間${hunt ? "" : "・ルール・鬼の人数"}で遊びます。友達がそろったら主催者が「出発」を押してください。</p>
+        </label>
+        <p id="tag-recommend">おすすめは${options.fill ? "NPCを含めて" : ""}${recommendations(options.rule, options.fill || 2, area.limit)}です。</p>`}
+        <p id="tag-private-target" role="status"></p>
+        <p id="tag-policy">最初に入った人が主催者です。全員が主催者の設定で遊びます。友達がそろったら主催者が「出発」を押してください。</p>
         <button type="submit" class="tag-join">友達の部屋に入る</button>
       </form>`, "#tag-pass", {title:"友達と対戦", label:"受付", back:backToMenu});
     const field = page.querySelector("#tag-pass"), error = page.querySelector(".tag-error");
     const setting = page.querySelector("#tag-oni-count");
+    function updateTarget() {
+      const adjusted = friendsRoom.fill === 2 && options.count === 2;
+      options.fill = adjusted ? 3 : friendsRoom.fill;
+      put(page.querySelector("#tag-private-target"), !options.fill ? "人だけで遊びます。" :
+        (adjusted ? "鬼が2人なので、" : "")+`「${levels[options.level]}」のNPCで合計${options.fill}人まで補います。`);
+    }
     if (setting) {
       setting.value = String(chosenCount);
-      setting.onchange = () => { chosenCount = Number(setting.value); };
+      options.count = chosenCount;
+      setting.onchange = () => {
+        options.count = chosenCount = Number(setting.value);
+        updateTarget();
+      };
     }
+    updateTarget();
     page.querySelector("form").onsubmit = e => {
       e.preventDefault();
       const pass = field.value.trim().normalize("NFC");
@@ -388,11 +479,11 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
         return;
       }
       field.value = "";
-      join("private", pass, { ...options, count:Number(setting?.value || 0) });
+      join("private", pass, options);
     };
   }
 
-  function lobby({ names, wait, privateRoom, rule:activeRule, areaId, duration, count, oniCount, minPlayers, host, wants = [] }) {
+  function lobby({ names, wait, privateRoom, rule:activeRule, areaId, duration, count, oniCount, minPlayers, host, wants = [], fill = 0, level = 1 }) {
     const area=getArea(areaId);
     const hunt = activeRule === "hunt";
     if (hunt) wants = [];
@@ -402,6 +493,7 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
         <div class="tag-wait">${icon(privateRoom ? "lock" : "online")}
           <span>${privateRoom ? "友達の部屋" : "公開の部屋"}</span><strong></strong></div>
         <div class="tag-room-area">${icon("map")}<b></b></div>
+        <div class="tag-room-bots" aria-live="polite"></div>
         <div class="tag-room-rule"></div>
         <p class="tag-state" role="status"></p>
         <button type="button" class="tag-join" data-depart hidden>出発</button>
@@ -413,12 +505,16 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
       page.querySelector("[data-quit]").onclick = leave;
       page.querySelector("[data-depart]").onclick = depart;
     }
-    put(page.querySelector(".tag-wait strong"), `${names.length} / ${area.limit}人`);
+    put(page.querySelector(".tag-wait strong"), `参加者 ${names.length} / ${area.limit}人`);
     put(page.querySelector(".tag-room-area b"), area.label+"　"+durationLabel(duration)+(canFly(areaId)?"　"+eagles[bird]:""));
+    const bots = Math.max(0, fill - names.length);
+    line(page.querySelector(".tag-room-bots"), !names.length ? "" : bots
+      ? `出発予定　${names.length}人 ＋ NPC${bots}人（${levels[level]}）`
+      : "人だけで遊びます。");
     const start=page.querySelector("[data-depart]");
     start.hidden=!(privateRoom && host);
     start.disabled=names.length<minPlayers;
-    const source = privateRoom && !host ? "（部屋の設定）" : count ? "" : "（自動）";
+    const source = count ? "（主催者が指定）" : "（おすすめ）";
     line(page.querySelector(".tag-room-rule"), hunt ? "鳥・昆虫・植物をそろえよう。お題に合う札はさらに4点！" : names.length
       ? `${ruleName(activeRule)}　最初の鬼は${oniCount}人${source}` : "");
     let state = "接続しています…";

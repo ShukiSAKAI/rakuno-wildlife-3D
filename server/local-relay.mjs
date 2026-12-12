@@ -9,7 +9,9 @@ export function localRelay() {
     workers: [{
       name: "campus", modulesRoot: base,
       modules: ["src/index.js", "src/tag-rooms.js", "../tag-match.js", "../tag-layout.js", "../tag-flight.js",
-        "../tag-areas.js", "../tag-areas-layout.js", "../tag-prize.js", "../hunt-match.js", "../hunt-layout.js"].map(name => ({
+        "../tag-areas.js", "../tag-areas-layout.js", "../tag-prize.js", "../hunt-match.js", "../hunt-layout.js",
+        "src/npc-terrain.js", "src/npc-data.js", "../tag-npc.js", "../tag-rules.js", "../tag-practice.js",
+        "../tag-motion.js", "../race.js", "../tag-review.js"].map(name => ({
         type: "ESModule", path: fileURLToPath(new URL(name, import.meta.url)),
       })),
       compatibilityDate: "2025-09-01",

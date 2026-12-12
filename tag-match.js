@@ -33,7 +33,9 @@ export function updateReturnLock(p, distance, at) {
 }
 
 export function pickCount(rule, count, players) {
-  return Math.min(Math.max(0, players-1), count || (rule === "normal" ? Math.ceil(players/4) : 1));
+  // 少人数の増え鬼は一度捕まると決着が早い。広い会場の7人以上は通常戦と同じ。
+  const recommended=rule==="normal" || (rule==="grow" && players>=7) ? Math.ceil(players/4) : 1;
+  return Math.min(Math.max(0, players-1), count || recommended);
 }
 
 export function randomSource(seed) {

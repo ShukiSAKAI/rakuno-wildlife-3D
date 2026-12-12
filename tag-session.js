@@ -1,6 +1,7 @@
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
 import { canFly } from "./tag-flight.js";
+import { publicFill } from "./tag-npc.js";
 
 // 散歩の通信とは別の接続。合言葉は入室時の一通だけで送る。
 export function tagEndpoint(relay, origin, search = globalThis.location?.search) {
@@ -14,11 +15,11 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, prizes, onMessage, fail }) {
+export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, prizes, fill, level, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  const v = prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
+  const v = fill !== undefined ? 6 : prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const privateRoom = !!pass;
   let closed = false, partial, self, members, matchArea, cardCount;
   function validPick({id,pick,effect,extra}) {
@@ -67,7 +68,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
     return true;
   }
   socket.onopen = () => {
-    send({t:"join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want});
+    send({t:"join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
     pass = "";
   };
   socket.onclose = () => lost("closed");
@@ -103,6 +104,14 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
           !m.players.every(p=>typeof p?.id==="string" && typeof p.name==="string") ||
           new Set(m.players.map(p=>p.id)).size !== m.players.length ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
+      if (v >= 6) {
+        if (![0,2,3,4,5,6].includes(m.fill) || ![0,1,2].includes(m.level) ||
+            (!privateRoom && (m.fill!==publicFill(m.areaId) || m.level!==1)) ||
+            m.players.some(p=>p.bot!==undefined && typeof p.bot!=="boolean")) return lost("invalid");
+        const humans=m.players.filter(p=>!p.bot);
+        if (!humans.some(p=>p.id===m.self) ||
+            m.players.length!==(m.t==="start" ? Math.max(humans.length,m.fill) : humans.length)) return lost("invalid");
+      }
       if (v >= 4) {
         if (!validDuration(m.duration) || (!privateRoom && m.duration!==defaultSeconds(m.areaId))) return lost("invalid");
         const times = matchTimes(m.rule,m.areaId,m.duration);

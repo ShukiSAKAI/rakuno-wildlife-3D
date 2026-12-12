@@ -1,4 +1,5 @@
 // 散歩の地図から道路と建物だけを借りる。試合の札や人は毎回現在の状態から描く。
+import { SAFE_RADIUS } from "./tag-npc.js";
 import { radarRange } from "./tag-rules.js";
 import { FLIGHT_SPEED } from "./tag-flight.js";
 import { AREAS } from "./tag-areas.js";
@@ -76,6 +77,11 @@ export function createTagMap(canvas,terrain,colors) {
       g.setLineDash([8,6]);
       disk(p.x,p.y,area.radius*scale,null,paper,3);
       g.setLineDash([]);
+    }
+    if (!hunt && focusPrize) {
+      const p=mapOffset(me,focusPrize.card,scale);
+      disk(p.x,p.y,SAFE_RADIUS*scale,"rgba(255,225,112,.23)",ink,6);
+      disk(p.x,p.y,SAFE_RADIUS*scale,null,gold,3);
     }
     // 札が密集したら、察知中の加点札と近いものを優先する。
     const pins=mapCards({me,cards,hunt,taken:run.taken,prize,radius,sense,focusPrize});

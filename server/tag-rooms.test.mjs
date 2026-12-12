@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { TagRooms } from "./src/tag-rooms.js";
-import { arenaSlots, SPECIAL_AT } from "../tag-match.js";
+import { arenaSlots, SPECIAL_AT, pickCount } from "../tag-match.js";
 import { HUNT_AREA, makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
 import { connectRoom } from "../tag-session.js";
 import { planPrizes, prizeNow } from "../tag-prize.js";
@@ -39,6 +39,269 @@ function setup(t) {
 
 const north = { v: 3, areaId: "north" };
 const timed = { v: 4, areaId: "north", duration:180 };
+const mixed = {v:6, areaId:"central", duration:120, fill:4, level:1};
+
+test("第6版は補充人数と強さを検査し、公開設定の変更や旧版への追加指定を断る", async t=>{
+  const {join, games}=setup(t);
+  for (const fill of [undefined,null,1,-1,7,3.5,"3",{},[4]])
+    assert.equal((await join("試験の部屋","甲",{...mixed,fill})).last("error")?.reason,"invalid");
+  for (const level of [undefined,null,-1,3,1.1,"1",{},[1]])
+    assert.equal((await join("試験の部屋","甲",{...mixed,level})).last("error")?.reason,"invalid");
+  for (const override of [{fill:0},{fill:6},{level:2},{v:5},{areaId:"north",duration:180}])
+    assert.equal((await join("","甲",{...mixed,...override})).last("error")?.reason,"invalid");
+  assert.equal(games.rooms.size,0);
+  assert.equal(games.peers.size,0);
+});
+
+for (const [areaId,duration,fill,wait] of [["central",120,4,8000],["north",180,6,20000]]) {
+  test(areaId+" の公開は1人から待ち始め、出発直前の人数で補う。旧版とは別室",async t=>{
+    const {join, games, tick}=setup(t);
+    const options={...mixed,areaId,duration,fill};
+    const old=await join("","旧",{v:5,areaId,duration});
+    const a=await join("","甲",options);
+    const lobby=a.last("lobby");
+    assert.equal(old.last("lobby").wait,null);
+    assert.equal(lobby.minPlayers,1);
+    assert.equal(lobby.wait,wait);
+    assert.equal(lobby.fill,fill);
+    assert.equal(lobby.level,1);
+    assert.equal(lobby.oniCount,pickCount("normal",0,fill));
+    tick(wait-1);
+    assert.equal(a.last("start"),undefined);
+    const guest=await join("","乙",options);
+    assert.equal(guest.last("lobby").wait,1);
+    if (areaId==="central") guest.close();
+    tick(1);
+    const start=a.last("start");
+    assert.equal(start.players.length,fill);
+    assert.equal(start.players.filter(p=>p.bot).length,fill-a.last("lobby").players.length);
+    assert.equal(start.onis.length,lobby.oniCount);
+    assert.ok(start.players.filter(p=>p.bot).every(p=>p.want===false && !p.name.includes("NPC")));
+    assert.equal(games.peers.size,areaId==="central"?2:3);
+    old.close();
+    guest.close();
+    a.close();
+    assert.equal(games.rooms.size,0);
+    assert.equal(games.peers.size,0);
+  });
+}
+
+test("合言葉では主催者の補充設定を引き継ぐ。鬼2人は計3人から出発し、人だけなら3人待つ", async t=>{
+  const {join,games}=setup(t);
+  for (const fill of [2,0]) {
+    const pass="木の実の丘";
+    const host=await join(pass,"主",{...mixed,fill,level:0,count:2});
+    const a=await join(pass,"甲",mixed);
+    host.close();
+    const lobby=a.last("lobby");
+    assert.equal(lobby.minPlayers,fill?1:3);
+    assert.equal(lobby.fill,fill?3:0);
+    assert.equal(lobby.level,0);
+    assert.equal(lobby.wait,null);
+    const group=[a];
+    if (!fill) {
+      group.push(await join(pass,"乙",mixed));
+      a.say({t:"start"});
+      assert.equal(a.last("start"),undefined);
+      group.push(await join(pass,"丙",mixed));
+    }
+    a.say({t:"start",level:2,fill:6});
+    const {players,onis,...start}=a.last("start");
+    assert.equal(start.fill,lobby.fill);
+    assert.equal(start.level,0);
+    assert.equal(players.length,3);
+    assert.equal(players.filter(p=>p.bot).length,fill?2:0);
+    assert.equal(onis.length,2);
+    group.forEach(p=>p.close());
+    assert.equal(games.rooms.size,0);
+  }
+});
+
+test("同じ合言葉でも第5版と第6版は別室。増え鬼のおすすめは第6版だけ7人で2人になる",async t=>{
+  const {join,games}=setup(t);
+  const pass="私たちの森";
+  const options={...timed,v:5,rule:"grow"};
+  const v6={...options,v:6,fill:6,level:2};
+  const old=await join(pass,"旧",options);
+  const current=await join(pass,"新",v6);
+  assert.equal(games.rooms.size,2);
+  assert.equal(old.last("lobby").players.length,1);
+  assert.equal(current.last("lobby").players.length,1);
+  assert.equal(current.last("lobby").oniCount,1);
+  for (let i=0;i<6;i++) {
+    await join(pass,"旧"+i,options);
+    await join(pass,"新"+i,v6);
+  }
+  assert.equal(old.last("lobby").oniCount,1);
+  assert.equal(current.last("lobby").oniCount,2);
+  current.say({t:"start"});
+  assert.equal(old.last("start"),undefined);
+  old.say({t:"start"});
+  assert.equal(current.last("start").onis.length,2);
+  assert.equal(old.last("start").onis.length,1);
+});
+
+test("最後の人の通信が途絶えたときもNPCを止め、同じ合言葉をすぐ使える",async t=>{
+  const {join,games,tick}=setup(t);
+  const pass="無人の広場";
+  const a=await join(pass,"甲",mixed);
+  a.say({t:"start"});
+  tick(20000);
+  assert.equal(a.last("error")?.reason,"idle");
+  assert.equal(games.rooms.size,0);
+  assert.equal(games.peers.size,0);
+  const b=await join(pass,"乙",mixed);
+  assert.equal(b.last("lobby").players.length,1);
+  b.close();
+  assert.equal(games.rooms.size,0);
+});
+
+for (const rule of ["normal","grow","hunt"]) for (const level of [0,1,2]) {
+  test(rule+" 強さ"+level+" でNPCが移動・収集・成長する。人が減っても補充せず、最後の人の退出で終了",async t=>{
+    const {join,games,tick}=setup(t);
+    const pass="森の散歩道";
+    const a=await join(pass,"甲",{...mixed,rule,level,fill:6});
+    const b=await join(pass,"乙",{...mixed,rule});
+    t.mock.method(crypto,"getRandomValues",arr=>arr.fill(12345));
+    a.say({t:"start"});
+    const [room]=games.rooms;
+    assert.equal(room.bots.length,4);
+    assert.equal(games.peers.size,2);
+    tick(3000);
+    assert.equal(b.last("moves"),undefined);
+    a.close();
+    assert.equal(room.members.length,5);
+    for (let i=0;i<120;i++) tick(100);
+    assert.equal(b.last("moves").moves.length,4);
+    assert.ok(room.bots.every(p=>Math.hypot(p.pos.x-p.spawn.x,p.pos.z-p.spawn.z)>1));
+    const rows=games.results(room,"time");
+    assert.ok(room.bots.some(p=>p.run.stats.speed>1));
+    for (const p of room.bots) assert.equal(rows.find(r=>r.id===p.id).n,p.run.taken.size);
+    if (rule==="hunt") assert.ok(b.messages.some(m=>m.t==="pick" && m.id===room.bots[0].id));
+    const lastStep=room.lastStep;
+    b.close();
+    tick(500);
+    assert.equal(room.lastStep,lastStep);
+    assert.equal(games.rooms.size,0);
+    assert.equal(games.peers.size,0);
+  });
+}
+
+async function zoneMatch(t,rule="normal") {
+  const {join,games,tick}=setup(t);
+  const options={...mixed,areaId:"campus",rule,fill:0};
+  const by=await join("札のまわり","鬼",{...options,want:true});
+  const runner=await join("札のまわり","走者",options);
+  by.say({t:"start"});
+  const [room]=games.rooms;
+  const {card}=room.plan[0];
+  const move=(p,offset=0,pick)=>p.move(0,{x:card.x+offset,y:card.y,z:card.z,f:0,pick});
+  tick(18000);
+  return {tick,room,by,runner,move,card};
+}
+
+test("予告中は鬼だけが水平距離20mに入っていてもタッチできない。1cm外ならタッチできる",async t=>{
+  const {tick,by,runner,move}=await zoneMatch(t);
+  move(by,20);
+  move(runner,21);
+  assert.equal(by.last("tag"),undefined);
+  tick(100);
+  move(by,20.01);
+  move(runner,21);
+  assert.equal(by.last("tag")?.target,runner.id);
+});
+
+test("2回の位置送信の間に安全地帯を横切ったときも保護する",async t=>{
+  const {tick,by,runner,move,card}=await zoneMatch(t);
+  const cross=offset=>runner.move(0,{x:card.x+19.9,z:card.z+offset,y:card.y,f:0});
+  move(by,21);
+  cross(-4);
+  tick(200);
+  move(by,21);
+  cross(4);
+  assert.equal(by.last("tag"),undefined);
+  tick(200);
+  move(by,21);
+  move(runner,21);
+  assert.equal(by.last("tag"),undefined);
+});
+
+test("安全地帯を出てから3秒間は守られる。解除後も保護中のすれ違いでは捕まらない",async t=>{
+  const {tick,by,runner,move}=await zoneMatch(t);
+  move(by,21);
+  move(runner,20);
+  tick(200);
+  move(runner,22);
+  tick(2999);
+  move(by,21);
+  move(runner,22);
+  assert.equal(by.last("tag"),undefined);
+  tick(2);
+  move(by,21);
+  move(runner,28);
+  assert.equal(by.last("tag"),undefined);
+  tick(100);
+  move(by,28);
+  move(runner,28);
+  assert.equal(by.last("tag")?.target,runner.id);
+});
+
+for (const rule of ["normal","grow"]) for (const oniPicks of [true,false]) {
+  test(rule+" で"+(oniPicks?"鬼":"逃走者")+"が注目の札を取った時刻から3秒守る",async t=>{
+    const {tick,by,runner,move,card}=await zoneMatch(t,rule);
+    move(by);
+    move(runner);
+    tick(5000);
+    move(oniPicks?by:runner,0,card.slot);
+    move(oniPicks?runner:by);
+    assert.equal(by.last("pick")?.id,oniPicks?by.id:runner.id);
+    assert.equal(by.last("tag"),undefined);
+    tick(2999);
+    move(by);
+    move(runner);
+    assert.equal(by.last("tag"),undefined);
+    tick(1);
+    move(by);
+    move(runner);
+    assert.equal(by.last("tag")?.target,runner.id);
+    if (rule==="grow") assert.equal(by.last("end")?.reason,"caught");
+  });
+}
+
+test("鬼の取得と同じ時刻に届いた逃走者の位置も安全地帯に含める",async t=>{
+  const {tick,by,runner,move,card}=await zoneMatch(t);
+  move(by);
+  move(runner,21);
+  tick(5000);
+  move(by,0,card.slot);
+  move(runner);
+  assert.equal(by.last("pick")?.id,by.id);
+  tick(100);
+  move(by);
+  move(runner);
+  assert.equal(by.last("tag"),undefined);
+});
+
+test("札の期限切れ後、移動が遅れて届いても期限から3秒で保護が切れる",async t=>{
+  const {tick,by,runner,move,room}=await zoneMatch(t);
+  move(by);
+  move(runner);
+  for (const duration of [10000,10000,10000,4999]) {
+    tick(duration);
+    move(by);
+    move(runner);
+  }
+  assert.equal(by.last("tag"),undefined);
+  tick(3000);
+  move(by);
+  move(runner);
+  assert.equal(by.last("tag"),undefined);
+  assert.equal(room.members[1].safeUntil,(Date.now()+1)/1000);
+  tick(1);
+  move(by);
+  move(runner);
+  assert.equal(by.last("tag")?.target,runner.id);
+});
 
 test("公開は会場別の時間に固定。旧版や範囲外の時間を混ぜない", async t => {
   const {join,games,tick}=setup(t);
@@ -250,7 +513,7 @@ test("新しい鬼ごっこは最初の移動も出発地点から検査し、�
 });
 
 // 実際の端末側の処理と中継をつなぎ、分割した通知の復元と1通の上限を両方向で確かめる。
-for (const v of [3,4,5]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
+for (const v of [3,4,5,6]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
   const { games, Peer, join, tick } = setup(t);
   const original = globalThis.WebSocket;
   globalThis.location = {hostname:"localhost"};
@@ -274,7 +537,8 @@ for (const v of [3,4,5]) for (const rule of ["normal","grow","hunt"]) test(rule+
   const clients = [], pass = "北の野鳥";
   for (let i=0; i<16; i++) {
     const messages = [];
-    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v>=4?(i?60:120):undefined, prizes:v===5,
+    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v>=4?(i?60:120):undefined, prizes:v>=5,
+      ...(v===6 ? {fill:6,level:1} : {}),
       pass, count:0, want:false, name:"鳥".repeat(16), fail:e=>failures.push(e), onMessage:m=>messages.push(m)});
     socket.onopen();
     await Promise.resolve();
@@ -283,7 +547,7 @@ for (const v of [3,4,5]) for (const rule of ["normal","grow","hunt"]) test(rule+
   assert.deepEqual(failures, []);
   const {players} = clients[0].last("lobby");
   assert.equal(players.length, 16);
-  assert.equal((await join(pass,"遅刻",{...(v>=4 ? timed : north),v,rule})).last("error").reason, "full");
+  assert.equal((await join(pass,"遅刻",{...(v===6 ? mixed : v>=4 ? timed : north),v,rule})).last("error").reason, "full");
   clients[0].connection.start();
   const [room] = games.rooms;
   for (const [i,c] of clients.entries()) {
@@ -292,7 +556,7 @@ for (const v of [3,4,5]) for (const rule of ["normal","grow","hunt"]) test(rule+
     assert.equal(m.self, players[i].id);
     assert.equal(m.areaId, "north");
     if (v>=4) assert.equal(m.duration,120);
-    assert.equal(m.onis.length, rule==="normal" ? 4 : rule==="grow" ? 1 : 0);
+    assert.equal(m.onis.length, rule==="hunt" ? 0 : v===6 ? pickCount(rule,0,16) : rule==="normal" ? 4 : 1);
   }
   tick(3000);
   const move = () => clients.forEach((c,i) => c.connection.move({...room.area.spawns[i],h:0,f:v>=4?i%3:undefined}));

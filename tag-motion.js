@@ -286,7 +286,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     const press = input.web && (!webHeld || (input.webTap && !hook));
     if (!input.web || input.dive || tired) hook = null;
     aimWait -= dt;
-    if (!hook && (press || aimWait <= 0)) {
+    // NPC は照準を画面に出さないので、糸を使うときだけ掛け先を探す。
+    if (!hook && (press || (input.previewHook!==false && aimWait <= 0))) {
       target = findHook(buildings, treeHooks, player, yaw, pitch, 78 * Math.sqrt(web), center, radius);
       aimWait = 0.08;
     }

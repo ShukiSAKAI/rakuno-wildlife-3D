@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createPractice } from "../tag-practice.js";
 import { AREA, newRun } from "../tag-rules.js";
 import { updateReturnLock, returnLock } from "../tag-match.js";
+import { getArea } from "../tag-areas.js";
 
 const person = (id,x=0,z=0) => ({ id, x:AREA.x+x, y:0, z:AREA.z+z });
 const card = (id,x,z) => ({ ...person(id,x,z), record:{ id, iconic:"Aves", name:"トビ" } });
@@ -12,6 +13,125 @@ const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 function advance(bot, state, frames, from = 0) {
   for (let i=0;i<frames;i++) bot.step(1/60,from+i/60,state);
 }
+
+test("同じ相手を追う速さは3段階で、指定を省くと従来の強さになる",()=>{
+  const ranges = [0,1,2,undefined].map(level=>{
+    const me=person("a"), target=person("b",100);
+    const bot=createPractice(field,[],4,AREA,level)(me,newRun());
+    advance(bot,{hunters:[me],runners:[target]},360);
+    bot.dispose();
+    return dist(me,target);
+  });
+  assert.ok(ranges[0]>ranges[1]+7 && ranges[1]>ranges[2]+7);
+  assert.equal(ranges[2],ranges[3]);
+});
+
+test("遠くの相手ほどワシで追い、やさしい相手は地上を長く走る",()=>{
+  for (const [d,expected] of [[135,[false,false,true]],[180,[false,true,true]],[230,[true,true,true]]]) {
+    const flights = [0,1,2].map(level=>{
+      const me=person("a"), target=person("b",d);
+      const bot=createPractice(field,[],7,{...AREA,id:"north",radius:485},level)(me,newRun());
+      advance(bot,{hunters:[me],runners:[target]},15);
+      bot.dispose();
+      return !!me.f;
+    });
+    assert.deepEqual(flights,expected);
+  }
+});
+
+test("逃げ出す距離は強さで変わり、強い相手だけが隠れる",()=>{
+  for (const level of [0,1,2]) {
+    const me=person("a"), hunter=person("b",-12);
+    const bot=createPractice(field,[],4,AREA,level)(me,newRun());
+    const state={hunters:[hunter],runners:[me]};
+    advance(bot,state,20);
+    assert.equal(me.x>AREA.x+1,level!==0);
+    hunter.x=me.x-6; hunter.z=me.z;
+    advance(bot,state,1,1/3);
+    assert.equal(!!me.h,level===2);
+    bot.dispose();
+  }
+});
+
+test("追いかけていた相手が保護されたら次の位置確認を待たずに離れる",()=>{
+  for (const level of [0,1,2]) {
+    const me=person("a"), near=person("b",10), far=person("c",-30);
+    const bot=createPractice(field,[],5,AREA,level)(me,newRun());
+    const state={hunters:[me],runners:[near,far]};
+    advance(bot,state,2);
+    assert.ok(me.x>AREA.x);
+    near.inZone=true;
+    advance(bot,state,1,2/60);
+    assert.ok(me.yaw>0);
+    bot.dispose();
+  }
+});
+
+test("争奪戦で同じ列の札を拾う枚数は強さとともに増える",()=>{
+  const counts=[0,1,2].map(level=>{
+    const me=person("a"), run=newRun();
+    me.score={slots:[0,0,0],n:0};
+    const cards=Array.from({length:12},(_,i)=>({...card(i,(i+1)*10,0),active:true,index:0,value:2}));
+    const bot=createPractice(field,cards,3,AREA,level)(me,run);
+    const state={hunters:[],runners:[me],gather:true};
+    for (let i=0;i<1200;i++) {
+      bot.step(1/60,i/60,state);
+      for (const c of cards) if (c.active && dist(me,c)<3.8) {
+        c.active=false;
+        me.score.n++;
+        run.collect(c.record);
+      }
+    }
+    bot.dispose();
+    return me.score.n;
+  });
+  assert.ok(counts[0]>0 && counts[0]<counts[1] && counts[1]<counts[2],counts.join(","));
+});
+
+test("やさしい相手は最寄りの札、ふつうと強い相手は空き枠の札を優先する",()=>{
+  for (const level of [0,1,2]) {
+    const me=person("a");
+    me.score={slots:[2,0,0],n:0};
+    const cards=[{...card(1,8,0),active:true,index:0,value:2},{...card(2,-14,0),active:true,index:1,value:2}];
+    const bot=createPractice(field,cards,3,AREA,level)(me,newRun());
+    advance(bot,{hunters:[],runners:[me],gather:true},30);
+    assert.equal(me.x>AREA.x,level===0);
+    bot.dispose();
+  }
+});
+
+test("安全地帯と離脱後は別の相手を追い、ほかにいなければ離れてから追い直す",()=>{
+  for (const level of [0,1,2]) {
+    const me=person("a"), near=person("b",2), far=person("c",-30);
+    const bot=createPractice(field,[],7,AREA,level)(me,newRun());
+    near.inZone=true;
+    advance(bot,{hunters:[me],runners:[near,far]},30);
+    assert.ok(me.x<AREA.x-1);
+    near.inZone=false;
+    near.safeUntil=3.5;
+    const state={hunters:[me],runners:[near]};
+    advance(bot,state,180,.5);
+    assert.ok(dist(me,near)>15);
+    advance(bot,state,420,3.5);
+    assert.ok(dist(me,near)<2.8);
+    bot.dispose();
+  }
+});
+
+test("全域で5人が最初の札に直進する間は、周辺全部の道を調べない",()=>{
+  const area=getArea("campus");
+  let checks=0;
+  const ctx={...field,blockedAt:()=>{checks++;return false;}};
+  const runners=area.spawns.slice(0,5).map((p,id)=>({...p,id,y:0}));
+  const cards=runners.map(p=>({...p,record:{id:p.id},x:p.x-9*Math.sin(p.yaw),z:p.z-9*Math.cos(p.yaw)}));
+  const make=createPractice(ctx,cards,4,area,1);
+  for (const p of runners) {
+    const bot=make(p,newRun());
+    bot.step(.05,0,{gather:true,hunters:[],runners});
+    bot.dispose();
+  }
+  assert.ok(checks<500,checks);
+});
 
 test("鬼になった直後は前の鬼と離れ、追えるようになってから戻る",()=>{
   const me=person("a"), previous=person("b",1);

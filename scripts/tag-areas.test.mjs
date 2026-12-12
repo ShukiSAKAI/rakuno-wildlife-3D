@@ -13,7 +13,7 @@ const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const points = new Map(RECORDS.map(([id,x,y,z]) => [id,{x,y,z}]));
 const areas = Object.values(AREAS);
 
-test("中央館は6人、広い3会場は16人。通常戦の鬼は4人ごとに1人、増え鬼は1人から",()=>{
+test("中央館は6人、広い3会場は16人。鬼は4人ごとに1人、6人以下の増え鬼は1人から",()=>{
   assert.deepEqual(Object.keys(AREAS),["central","southwest","north","campus"]);
   for (const area of areas) {
     assert.equal(getArea(area.id),area);
@@ -23,8 +23,11 @@ test("中央館は6人、広い3会場は16人。通常戦の鬼は4人ごとに
   for (const key of ["toString","__proto__","constructor","",undefined,["north"],{},null]) assert.equal(getArea(key),undefined);
   for (let n=2;n<=16;n++) {
     assert.equal(pickCount("normal",0,n),Math.ceil(n/4));
-    assert.equal(pickCount("grow",0,n),1);
-    assert.equal(pickCount("normal",1,n),1);
+    assert.equal(pickCount("grow",0,n),n<=6 ? 1 : Math.ceil(n/4));
+    for (const rule of ["normal","grow"]) {
+      assert.equal(pickCount(rule,1,n),1);
+      assert.equal(pickCount(rule,2,n),Math.min(2,n-1));
+    }
   }
 });
 
