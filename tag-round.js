@@ -1,5 +1,5 @@
 // 対戦は中継が確定した時刻で役割を切り替える。練習も同じ時刻と配点で扱う。
-import { rankRows, scoreRow } from "./tag-match.js";
+import { rankRows, scoreRow, returnLock, updateReturnLock } from "./tag-match.js";
 import { newRun, touching } from "./tag-rules.js";
 
 export function makeRound(players, onis, rule) {
@@ -17,6 +17,7 @@ export function makeRound(players, onis, rule) {
         if (!p.it) p.escaped += at - p.since;
         p.it = next;
         p.since = at;
+        p.returnLock = rule === "normal" && p.id === target && by ? returnLock(by,at) : null;
       }
       if (p.id === by) p.catches++;
       if (p.id === by || p.id === target) p.shield = at + shield;
@@ -30,11 +31,20 @@ export function makeRound(players, onis, rule) {
   function standings(at,reason) {
     return rankRows(members.map(p=>row(p,at)),rule,reason);
   }
+  function updateLocks(at) {
+    for (const p of members) {
+      if (!p.returnLock) continue;
+      const q = members.find(q=>q.id === p.returnLock.id);
+      if (!q) p.returnLock = null;
+      else updateReturnLock(p, Math.hypot(p.x-q.x, p.y-q.y, p.z-q.z), at);
+    }
+  }
   function practiceTags(at) {
+    updateLocks(at);
     // 直前のタッチに関わっていない組は、そのまま追いかけられる。
     for (const by of members) {
-      if (!by.it || at < by.shield) continue;
-      const target = members.find(p=>!p.it && at>=p.shield && touching(by,p));
+      if (!by.it || by.f || at < by.shield) continue;
+      const target = members.find(p=>!p.it && !p.f && p.id!==by.returnLock?.id && at>=p.shield && touching(by,p));
       if (!target) continue;
       const onis = members.filter(p=>p.it && (p!==by || rule==="grow")).map(p=>p.id);
       onis.push(target.id);
@@ -43,5 +53,5 @@ export function makeRound(players, onis, rule) {
     }
     return false;
   }
-  return {members,change,row,standings,practiceTags};
+  return {members,change,row,standings,practiceTags,updateLocks};
 }

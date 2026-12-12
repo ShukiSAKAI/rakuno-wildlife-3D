@@ -1,6 +1,9 @@
 import * as THREE from "three";
-import { AREA, TIMES, makeField, roundClock, direction, playerNames } from "./tag-rules.js";
-import { POINTS, SPECIAL_AT, canPick } from "./tag-match.js";
+import { makeField, roundClock, direction, playerNames, canSpot, radarRange } from "./tag-rules.js";
+import { getArea } from "./tag-areas.js";
+import { createTagMap } from "./tag-map.js";
+import { POINTS, matchTimes, specialAt, canPick } from "./tag-match.js";
+import { createScenes } from "./tag-scenes.js";
 import { makeRound } from "./tag-round.js";
 import { createTagMotion } from "./tag-motion.js";
 import { createTagInput } from "./tag-input.js";
@@ -19,7 +22,7 @@ const seconds = () => performance.now() / 1000;
 export function createTag(ctx) {
   const { player, eye, stick } = ctx;
   const sound = createTagSounds(getSfxOutput);
-  let screen = "", room, game, lobbyTimer, privateRoom;
+  let screen = "", room, game, lobbyTimer, endTimer, privateRoom, eagle;
   let huntRules, huntMenu=false, loading;
   const { clear, hold, moveKey, mouse, readInput, afterMotion } = createTagInput(stick, ctx.touch);
   function say(text,life = 1.6) {
@@ -27,12 +30,14 @@ export function createTag(ctx) {
     game.until = seconds()+life;
   }
   function action(key) {
-    if (!game || game.phase === "prep" || !game.run.use(key,seconds())) return;
+    if (screen !== "play" || game.phase === "prep" || !game.run.use(key,seconds())) return;
     say(key === "hide" ? "隠密中　近くでは見つかります" :
-      game.hunt ? "加点できる札を探しています" : "周囲の気配を探しています");
+      game.hunt ? "察知中　金の輪が加点札" : "察知中　地図で周囲を確認");
+    game.nextHud=0;
     sound.play(key);
   }
   function key(event) {
+    if (screen==="ending") return;
     if (event.code === "Escape") {
       if (event.type === "keydown" && !event.repeat && !ui.goBack()) leave();
       return;
@@ -43,7 +48,10 @@ export function createTag(ctx) {
     moveKey(event);
   }
   const ui = createTagUI({touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,join,leave,back:()=>menu(),hold,action,
-    groupName:ctx.groupName,observationLink:ctx.observationLink});
+    terrain:ctx.terrain, depart:()=>room?.start(),
+    groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
+  const scenes = createScenes(ui.hud);
+  const drawMap=createTagMap(ui.map,ctx.terrain,ctx.mapColors);
   const head = new THREE.Vector3();
   function placeMeter(camera, feet) {
     // 描画したカメラに合わせて頭上の一点を投影する。残量の更新とは分けて毎フレーム追う。
@@ -52,6 +60,8 @@ export function createTag(ctx) {
   }
   function stop() {
     loading=null;
+    clearTimeout(endTimer);
+    scenes.clear();
     sound.stop();
     clearInterval(lobbyTimer);
     room?.close(); room=null;
@@ -69,14 +79,15 @@ export function createTag(ctx) {
     ui.menu(error,undefined,huntMenu);
   }
   function leave() {
-    if (!screen) return;
+    // 終了の合図中にマウスの固定が外れても、完走した人の記録を捨てない。
+    if (!screen || screen==="ending") return;
     stop();
     screen="";
     ui.close();
     ctx.close();
   }
-  async function join(mode,pass,{rule,count,want}) {
-    if (screen!=="menu" || loading || (rule==="hunt")!==huntMenu) return;
+  async function join(mode,pass,{rule,count,want,areaId,duration,bird}) {
+    if (screen!=="menu" || loading || !getArea(areaId) || (rule==="hunt")!==huntMenu) return;
     // 入室のタップで音を準備し、通信待ちのあとも同じ音量で鳴らす。
     sound.ready();
     // 学内全域の札データは争奪戦に参加するときだけ読む。
@@ -90,17 +101,18 @@ export function createTag(ctx) {
       if (loading!==request) return;
       loading=null;
     }
+    eagle=bird;
     if (mode==="solo") {
       const players=[{id:"me",name:ctx.myName()},{id:"bot",name:huntMenu?"ハヤト":"カケル"}];
       if (rule==="grow") players.push({id:"bot2",name:"コハル"},{id:"bot3",name:"ハヤテ"});
-      const times=huntMenu ? huntRules.HUNT_TIMES : TIMES;
-      start({...times,rule,players,onis:huntMenu?[]:[want?"me":"bot"],self:"me",seed:Math.floor(Math.random()*2147483646)+1},true);
+      const times=matchTimes(rule,areaId,duration);
+      start({...times,areaId,rule,players,onis:huntMenu?[]:[want?"me":"bot"],self:"me",seed:Math.floor(Math.random()*2147483646)+1},true);
       return;
     }
     screen="lobby"; privateRoom=mode==="private";
-    ui.lobby({names:[],privateRoom,wait:null,rule,count});
+    ui.lobby({names:[],areaId,duration,privateRoom,wait:null,rule,count});
     try {
-      room=connectRoom({relay:ctx.relay,pass:privateRoom?pass:"",name:ctx.myName(),rule,count,want,onMessage,fail:menu});
+      room=connectRoom({relay:ctx.relay,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
     } catch { menu("部屋に接続できません。ひとりで練習することもできます。"); }
   }
   function onMessage(m) {
@@ -117,14 +129,17 @@ export function createTag(ctx) {
       if (m.wait!==null) lobbyTimer=setInterval(redraw,500);
       return;
     }
-    if (!game) return;
+    if (screen!=="play") return;
     const other=game.others.get(m.id);
     if (m.t==="move" && other) {
-      other.target=m; other.hidden=!!m.h; other.time=seconds();
+      other.target=m; other.f=m.f; other.hidden=!!m.h; other.time=seconds();
     } else if (m.t==="tag") {
       game.round.change(m);
       game.nextHud=0;
+    } else if (m.t==="separated" && game.me.returnLock?.id===m.id) {
+      game.me.returnLock.separated=true;
     } else if (m.t==="left" && other) {
+      if (game.me.returnLock?.id===m.id) game.me.returnLock=null;
       game.world.remove(m.id);
       game.others.delete(m.id);
       game.round.members.splice(game.round.members.indexOf(other),1);
@@ -139,15 +154,16 @@ export function createTag(ctx) {
     } else if (m.t==="end") finish(m.rows,m.reason);
   }
   function start(m,solo) {
-    const hunt = m.rule==="hunt" ? huntRules.makeHunt(m.seed) : null;
+    const area=getArea(m.areaId);
+    if (!area || m.players.length>area.limit) return menu("会場の設定を確認してください。");
+    const hunt = m.rule==="hunt" ? huntRules.makeHunt(m.seed,m.areaId) : null;
     if (hunt) attachRecords(hunt.cards,ctx.records,ctx.avoid());
-    const {spawns,cards,complete}=hunt || makeField({...ctx,seed:m.seed,avoid:ctx.avoid()});
+    const {spawns,cards,complete}=hunt || makeField({...ctx,areaId:m.areaId,seed:m.seed,avoid:ctx.avoid()});
     if ((hunt ? [0,1,2].some(i=>!cards.some(c=>c.index===i && c.active && !c.unavailable)) : !complete) || spawns.length<m.players.length)
       return menu("試合用の観察記録が足りません。ページを再読み込みしてください。");
     const round=makeRound(playerNames(m.players),m.onis,m.rule);
     const me=round.members.find(p=>p.id===m.self);
     const others=new Map();
-    const area=hunt ? huntRules.HUNT_AREA : AREA;
     const bot=solo && createPractice(ctx,hunt ? cards : cards.slice(0,-1),m.seed,area);
     round.members.forEach((p,i)=>{
       if (hunt) p.score=huntRules.newHuntScore();
@@ -159,20 +175,30 @@ export function createTag(ctx) {
     if (hunt) faceFirstCard(cards,me,ctx);
     ctx.enter(me);
     const motion=createTagMotion({...ctx,THREE,center:area,radius:area.radius});
-    const world=createTagWorld({...ctx,cards,hunt:!!hunt});
-    game={me,others,cards,world,motion,run:me.run,round,solo,rule:m.rule,hunt,
-      times:m,from:performance.now(),phase:"prep",lastSend:0,nextHud:0,
+    const world=createTagWorld({...ctx,cards,area,hunt:!!hunt});
+    game={me,others,cards,world,motion,area,run:me.run,round,solo,rule:m.rule,hunt,
+      times:m,specialAt:specialAt(m),from:performance.now(),phase:"prep",lastSend:0,nextHud:0,
       prevWeb:false,until:0,roleUntil:0,announcedIt:null,claimed:false};
-    screen="play"; clear(); ui.play();
+    screen="play"; clear(); ui.play(area.id,eagle);
+    scenes.begin({...m,area});
   }
   function finish(rows,reason) {
-    const {me,run,round,cards,rule,hunt}=game;
+    const {me,run,round,cards,rule,hunt,area}=game;
     const data=rows.map(row=>({...row,me:row.id===me.id,name:round.members.find(p=>p.id===row.id)?.name || "参加者"}));
-    stop(); screen="result"; ctx.panel();
+    // 演出中は試合を止め、成績を開くまでは最後の景色とカメラを保つ。
+    screen="ending";
+    room?.close(); room=null;
+    clear(); sound.stop();
+    ui.hud.hidden=true;
+    scenes.end(reason);
+    const duration=game.times.duration;
     const finds=reviewFinds(cards,run.taken,ctx.records);
     if (hunt) for (const f of finds) f.lineage=cards.find(c=>c.id===f.record.id).lineage;
-    ui.result({rule,rows:data,reason,stats:run.summary(),finds,
-      ...(hunt ? selectionFor(ctx,finds,reason) : {})});
+    endTimer=setTimeout(()=>{
+      stop(); screen="result"; ctx.panel();
+      ui.result({rule,area,duration,rows:data,reason,stats:run.summary(),finds,
+        ...(hunt ? {setBonus:huntRules.SET_BONUS,...selectionFor(ctx,finds,reason)} : {})});
+    },1550);
     sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");
   }
   function award(g,p,card) {
@@ -182,7 +208,7 @@ export function createTag(ctx) {
     if (!bonus) return;
     if (card.special) g.claimed=true;
     if (p===g.me) {
-      if (gain) say(huntNotice(card,gain,bonus),gain.complete ? 2 : 1.35);
+      if (gain) say(huntNotice(card,gain),gain.complete ? 2 : 1.65);
       else say((card.masked ? "記録" : card.record.name)+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
       sound.play(card.special || gain?.complete ? "special" : "collect");
     } else if (card.special) say(p.name+"が特別な札を獲得！");
@@ -227,19 +253,20 @@ export function createTag(ctx) {
   }
   function transmit(g,now,ready,special) {
     // 札の上を速く通過しても拾えるよう、接近した瞬間の位置と札番号を一緒に送る。
-    const {x,y,z,yaw,h}=g.me;
+    const {x,y,z,yaw,h,f}=g.me;
     const near=c=>(g.hunt ? c.active && !c.unavailable : !g.run.taken.has(c.record.id)) &&
       !(c.pending>now) && canPick(c,g.me,g.run.stats.insight);
     const card=!ready && ((special && near(special)) ? special : g.cards.find(c=>!c.special && near(c)));
-    if (now-g.lastSend < (card ? .052 : .124)) return;
-    if (room.move({x,y,z,yaw,h,pick:card ? card.slot : undefined})) {
-      g.lastSend=now;
+    if (now-g.lastSend < (card || f!==g.sentFlight ? .052 : .124)) return;
+    if (room.move({x,y,z,yaw,h,f,pick:card ? card.slot : undefined})) {
+      g.lastSend=now; g.sentFlight=f;
       if (card) card.pending=now+.45;
     }
   }
   function nearby(g,me,dt,now,yaw,at) {
     const sense=g.run.timers.sense>now, skill=g.run.stats.sense, chase=g.phase==="chase";
-    let radar="", best=sense ? 115*skill : 26*skill;
+    const range=radarRange(sense,skill,me.f);
+    let radar="", best=range;
     for (const p of g.others.values()) {
       const dest=p.target;
       if (dest) {
@@ -252,45 +279,58 @@ export function createTag(ctx) {
       }
       const x=p.x-me.x,z=p.z-me.z;
       p.dist=Math.hypot(x,z);
-      const hidden=p.hidden && p.dist>(sense?18*skill:4);
+      const hidden=!canSpot(g.solo ? p.h : p.hidden,p.dist,sense,skill);
+      p.detected=!hidden && p.dist<=range && (g.solo || now-p.time<1);
       const oni=chase && p.it;
       g.world.place(p,oni,hidden,dt);
-      if (hidden || p.dist>best || (chase ? me.it===p.it : !sense)) continue;
+      if (!p.detected || p.dist>best || (chase ? me.it===p.it : !sense)) continue;
       best=p.dist;
       radar=(oni?"鬼":"相手")+"　"+direction(x,z,yaw)+" "+Math.round(best)+"m";
     }
+    const {area}=g;
+    if (Math.hypot(player.x-area.x,player.z-area.z)>area.radius-6)
+      return "外周です　"+direction(area.x-player.x,area.z-player.z,yaw)+"へ戻ろう";
     if (g.hunt) return guideHunt(g.cards,me,sense);
-    if (at<me.shield) return "タッチ再開まで "+Math.ceil((me.shield-at)/1000)+"秒";
-    if (Math.hypot(player.x-AREA.x,player.z-AREA.z)>AREA.radius-6) return "外周です　中央へ戻ろう";
+    if (me.f) return radar || (me.it ? "降りてタッチ！" : "降りて札を取ろう");
+    if (me.returnLock && (at>=me.shield || g.others.size===1)) {
+      const remaining=Math.ceil((me.returnLock.until-at)/1000);
+      return remaining>0 ? "同じ人へのタッチまで "+remaining+"秒"+(me.returnLock.separated?"":"　8m離れよう") : "同じ人にタッチするには一度8m離れよう";
+    }
+    if (at<me.shield) return (me.it?"タッチ再開まで ":"タッチされません　あと ")+Math.ceil((me.shield-at)/1000)+"秒";
     return radar || (sense?"近くに気配なし":"");
   }
   function step(dt,yaw,pitch) {
     const g=game;
-    if (!g) return;
+    if (screen!=="play") return;
     const elapsed=performance.now()-g.from, now=seconds();
     const clock=roundClock(elapsed,g.times);
     if (!g.solo && elapsed>g.times.prep+g.times.gather+g.times.chase+8000) return menu("結果を受け取れませんでした。");
     if (clock.phase==="prep" && clock.seconds!==g.tick) {
       g.tick=clock.seconds;
+      scenes.tick(g.tick);
       sound.play("tick");
     }
     if (clock.phase!==g.phase) {
+      if (g.phase==="prep") scenes.go();
       g.phase=clock.phase;
+      g.nextHud=0;
       if (g.phase==="gather") sound.play("gather");
     }
     const input=readInput(yaw,pitch), ready=g.phase==="prep" || clock.over;
-    const state=g.motion.step(ready?0:dt,ready?{yaw,pitch}:input,g.run.stats);
+    input.now=now;
+    const state=g.motion.step(ready?0:dt,ready?{yaw,pitch,now}:input,g.run.stats);
     afterMotion(state);
     if (!clock.over) sound.motion(state);
-    if (input.web && (!g.prevWeb || input.webTap) && !state.hooked && !ready)
-      say(state.energy < 10 || state.exhausted ? "持久力の回復を待とう" : "建物の方を向いて糸を掛けよう");
+    if (input.web && (!g.prevWeb || input.webTap) && !state.hooked && !state.flying && !ready)
+      say(state.energy < 10 || state.exhausted ? "持久力の回復を待とう" : "建物や木を向いて糸を掛けよう");
     if (input.webTap || g.wasHooked !== state.hooked) g.nextHud=0;
     g.wasHooked=state.hooked;
     g.prevWeb=!!input.web;
     const me=g.me;
-    Object.assign(me,{x:player.x,y:player.y-eye,z:player.z,yaw,h:g.run.timers.hide>now?1:0});
+    Object.assign(me,{x:player.x,y:player.y-eye,z:player.z,yaw,vy:state.vy,f:state.flying?eagle:0,h:g.run.timers.hide>now?1:0});
+    g.mount=g.world.placeMount(me,dt);
     const at=Math.max(0,Math.min(g.times.chase,elapsed-g.times.prep-g.times.gather));
-    const special=!g.hunt && elapsed>=SPECIAL_AT && !g.claimed && !clock.over ? g.cards.at(-1) : null;
+    const special=!g.hunt && elapsed>=g.specialAt && !g.claimed && !clock.over ? g.cards.at(-1) : null;
     if (special && !g.appeared) {
       g.appeared=true;
       g.nextHud=0;
@@ -298,8 +338,12 @@ export function createTag(ctx) {
     }
     if (g.solo) {
       if (g.phase!=="prep") practice(g,dt,now,at,special,clock.over);
-      if (!game) return;
-    } else transmit(g,now,ready,special);
+      if (screen!=="play") return;
+    } else {
+      transmit(g,now,ready,special);
+      // 相手の描画は通信の分だけ遅れる。離れたかどうかは中継からの通知を使う。
+      if (me.returnLock?.separated && at>=me.returnLock.until) me.returnLock=null;
+    }
     if (me.catches && me.catches!==g.announcedCatches) {
       g.announcedCatches=me.catches;
       say("タッチ成功！　+"+POINTS.catch+"点");
@@ -319,6 +363,7 @@ export function createTag(ctx) {
     g.world.showCards(me,g.run,now,prize);
     const radar=nearby(g,me,dt,now,yaw,at);
     if (now>=g.nextHud) {
+      drawMap(g,now,prize);
       const tm=g.run.timers;
       const dx=prize ? special.x-me.x : 0, dz=prize ? special.z-me.z : 0;
       const distance=Math.round(Math.hypot(dx,dz));
@@ -342,5 +387,5 @@ export function createTag(ctx) {
   document.addEventListener("visibilitychange",()=>{if(document.hidden) clear();});
   window.addEventListener("pagehide",()=>{if(screen) leave();});
   return {open(mode) { huntMenu=mode==="hunt"; menu(); }, leave, key, mouse, step, placeMeter,
-    get busy(){return !!screen;}, get playing(){return !!game;}};
+    get mount(){return game?.mount;}, get busy(){return !!screen;}, get playing(){return !!game;}};
 }

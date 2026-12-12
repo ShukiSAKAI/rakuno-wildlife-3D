@@ -1,17 +1,18 @@
 // ひとりで練習する相手。通れる地点を結び、同じ移動と持久力の規則で走る。
-import { AREA, randomSource } from "./tag-rules.js";
+import { AREA, canSpot, randomSource } from "./tag-rules.js";
 import { createTagMotion } from "./tag-motion.js";
+import { canFly } from "./tag-flight.js";
 import { nextCard } from "./race.js";
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
-const visible = (p,d) => !p.h || d<=4;
+const visible = (p,d) => canSpot(p.h,d);
 
-function navigation({ groundAt, blockedAt, eye }, center=AREA) {
+function navigation({ groundAt, blockedAt, eye }, center, area) {
   const step = 5, side = 59;
   const nodes = [];
   for (let i = 0; i < side * side; i++) {
     const x = center.x + (i % side - 29) * step, z = center.z + (Math.floor(i / side)-29)*step;
-    if (Math.hypot(x-center.x,z-center.z)>AREA.radius-2) continue;
+    if (Math.hypot(x-area.x,z-area.z)>area.radius-2) continue;
     // 肩が壁に当たる位置や、曲がり切れない校舎の角を経由地にしない。
     const y = groundAt(x,z);
     if (blockedAt(x,z,y) || blockedAt(x-.8,z,y) || blockedAt(x+.8,z,y) ||
@@ -44,9 +45,9 @@ function navigation({ groundAt, blockedAt, eye }, center=AREA) {
     const steps = Math.ceil(distance(from,to)/1.5);
     // 屋上まで登ったときは、同じ屋上にいる相手を地上に降りて追いかけない。
     const feet = Math.min(from.y-eye,to.y ?? -Infinity);
-    let clear = true;
+    let clear = steps<=100;
     // 壁際で走り出すときは最初の一歩から調べる。
-    for (let i=.25;i<steps;i++) {
+    for (let i=.25;clear && i<steps;i++) {
       const x = from.x+(to.x-from.x)*i/steps, z = from.z+(to.z-from.z)*i/steps;
       if (blockedAt(x,z,Math.max(feet,groundAt(x,z)))) { clear=false; break; }
     }
@@ -72,9 +73,10 @@ function navigation({ groundAt, blockedAt, eye }, center=AREA) {
   return { valid, pathTo, avoid };
 }
 
-function nearest(player, rivals) {
+function nearest(player, rivals, except) {
   let best = null, range = Infinity;
   for (const p of rivals) {
+    if (p.id === except) continue;
     const d = distance(player,p);
     if (d<range && visible(p,d)) {best=p; range=d;}
   }
@@ -97,29 +99,46 @@ function awayFromWall(ctx, player, yaw) {
   return best;
 }
 
-// 通れる道と地上の札は全員で共有する。移動・持久力・拾った札は一人ずつ管理する。
+// 中央館では経路を共有する。広い会場では各自の周囲だけを調べ、遠くの仲間の探索に干渉しない。
 export function createPractice(ctx, cards, seed, area=AREA) {
-  // 全域を一度に調べず、練習相手が走る周辺だけに経路を引く。
-  let center=AREA, nav=navigation(ctx);
-  function route(from, to) {
-    if (area!==AREA && distance(from,center)>90) {
-      center={x:from.x,z:from.z};
-      nav=navigation(ctx,center);
-    }
-    return nav.pathTo(from,to);
-  }
+  const shared=area.radius<=145 && navigation(ctx,area,area);
   const groundCards = cards.filter(c=>!c.special && c.y<=ctx.groundAt(c.x,c.z)+2);
   const seeds = randomSource(seed);
-  return (opponent,run) => runner(ctx,{valid:nav.valid,pathTo:route,avoid:p=>nav.avoid(p)},groundCards,opponent,run,randomSource(seeds()*2**32),area);
+  return (opponent,run) => runner(ctx,shared,groundCards,opponent,run,randomSource(seeds()*2**32),area);
 }
 
-function runner(ctx, nav, cards, opponent, run, rand, area) {
+function runner(ctx, shared, cards, opponent, run, rand, area) {
   const player = {x:opponent.x,y:opponent.y+ctx.eye,z:opponent.z};
+  let center, nav=shared;
   const motion = createTagMotion({...ctx,scene:null,player,center:area,radius:area.radius});
   const phase = rand()*6;
+  const flyable = canFly(area.id), eagle = phase<3 ? 1 : 2;
+  let escapeTo, flightReady=0;
   let path=[],goal=null,refresh=0,threadStart=-Infinity,prevRival,prevHunt,prevEvade,prevSpecial;
   const dist = o => distance(player,o);
   let skip, detour, stopped=0, seen=0, lookingUntil=0;
+  let sprintAt=-Infinity, fleeAt=-Infinity;
+  // 追い詰められて飛び立つときは外周に向かわず、見えている鬼から離れる。
+  function escapeLanding(hunters) {
+    let safest = null, best = -1;
+    for (let i=0;i<12;i++) {
+      const angle = i*Math.PI/6;
+      const p = {x:player.x+145*Math.sin(angle), z:player.z+145*Math.cos(angle)};
+      if (distance(p,area)>area.radius-20) continue;
+      let safe = Infinity;
+      for (const h of hunters) if (visible(h,dist(h))) safe=Math.min(safe,distance(p,h));
+      if (safe>best) { best=safe; safest=p; }
+    }
+    return safest;
+  }
+  // 壁で折り返す行き止まりと、外周で挟まれる進路を避ける。
+  function escapeCost(x,z) {
+    for (let i=1;i<=5;i++) {
+      const a=player.x+(x-player.x)*i/5, b=player.z+(z-player.z)*i/5;
+      if (ctx.blockedAt(a,b,ctx.groundAt(a,b))) return 50;
+    }
+    return Math.max(0,Math.hypot(x-area.x,z-area.z)-area.radius+18);
+  }
   function seekCard(evade,hunters) {
     if (opponent.score) return nextCard(cards,opponent,false,skip);
     let best = null, score = -Infinity;
@@ -133,7 +152,7 @@ function runner(ctx, nav, cards, opponent, run, rand, area) {
         const x = player.x+(c.x-player.x)*k, z = player.z+(c.z-player.z)*k;
         let safe = 60;
         for (const p of hunters) if (visible(p,dist(p))) safe=Math.min(safe,Math.hypot(p.x-x,p.z-z));
-        value += 2*safe;
+        value += 2*safe - escapeCost(x,z);
       }
       if (value>score) {best=c; score=value;}
     }
@@ -145,6 +164,11 @@ function runner(ctx, nav, cards, opponent, run, rand, area) {
     return best;
   }
   function step(dt,time,{runners,hunters,gather,special}) {
+    if (!shared && !opponent.f && (!nav || dist(center)>90)) {
+      center={x:player.x,z:player.z};
+      nav=navigation(ctx,center,area);
+      refresh=0;
+    }
     // ハヤトは札を拾うと少し見回してから次へ向かう。立ち止まった分も試合時間に含める。
     if (opponent.score && opponent.score.n!==seen) {
       seen=opponent.score.n;
@@ -154,7 +178,7 @@ function runner(ctx, nav, cards, opponent, run, rand, area) {
     }
     const looking=time<lookingUntil;
     // 塀などで行き詰まったら、一度ほかの札へ向かう。
-    if (opponent.score && !looking && (goal || detour)) {
+    if (opponent.score && !looking && !opponent.f && (goal || detour)) {
       stopped=opponent.speed<1 ? stopped+dt : 0;
       if (stopped>.6) {
         nav.avoid(player);
@@ -166,32 +190,63 @@ function runner(ctx, nav, cards, opponent, run, rand, area) {
       if (skip && (!skip.active || goal && !goal.active)) skip=null;
     }
     const hunting = !gather && hunters.some(p=>p.id===opponent.id);
-    const rival = gather ? null : nearest(player,hunting?runners:hunters);
+    const lock = hunting && opponent.returnLock;
+    const separate = lock && !lock.separated && runners.find(p=>p.id===lock.id);
+    const rival = gather ? null : nearest(player,hunting?runners:hunters,lock?.id);
     const range = rival ? dist(rival) : Infinity;
-    const evade = !hunting && range < 35;
+    const evade = !!separate || (!hunting && range < 39);
+    if (!hunting && range>4 && range<7) run.use("hide",time);
+    opponent.h = run.timers.hide>time ? 1 : 0;
     // すぐ次のタッチを優先し、余裕があれば両陣営とも特別な札を取りに行く。
-    const prize = !!special && !run.taken.has(special.record.id) && dist(special)<Math.min(75,range*.85);
-    const chase = hunting && !!rival && !prize;
+    const prize = !separate && !!special && !run.taken.has(special.record.id) && dist(special)<Math.min(75,range*.85) && (!evade || range>22);
+    const chase = hunting && !!rival && !prize && !separate;
     if (time>=refresh || prevHunt!==hunting || prevRival!==rival?.id || prevSpecial!==prize || prevEvade!==evade ||
         goal?.active===false || (goal?.record && run.taken.has(goal.record.id))) {
-      refresh = time + (chase || evade ? .65 : 1.8);
+      refresh = time + (evade ? .6 : chase ? .65 : 1.8);
       prevHunt=hunting; prevRival=rival?.id; prevSpecial=prize; prevEvade=evade;
-      goal = prize ? special : chase ? rival : seekCard(evade,hunters);
-      path = goal ? nav.pathTo(player,goal) : [];
+      goal = prize ? special : chase ? rival : seekCard(evade,separate ? [separate] : hunters);
+      path = goal && !opponent.f ? nav.pathTo(player,goal) : [];
     }
     while (path.length && dist(path.at(-1))<1.9) path.pop();
     const aim = chase ? rival : goal;
+    const flee = !hunting && range < (hunters.length>1 ? 26 : 20);
+    if (flee && time-fleeAt>6) fleeAt=time;
+    const ready = flyable && !looking && !opponent.f && time>=flightReady;
+    if (ready && flee && range<12 && time-fleeAt>1.5) escapeTo=escapeLanding(hunters);
+    // 近くの札や相手には地上で向かう。飛行中は道に沿わず、着地の手前でワシを降りる。
+    const takeoff = ready && (!!escapeTo || (!!aim && dist(aim)>115));
+    const destination = escapeTo || aim;
+    const land = !!opponent.f && (!destination || dist(destination)<12);
+    const riding = !!opponent.f || takeoff;
     const high = (chase || prize) && aim.y>player.y+1 && dist(aim)<55;
-    const target = detour || (high ? aim : path.at(-1) || aim) || player;
+    const onFoot = detour || (high ? aim : path.at(-1) || aim);
+    const target = (riding ? destination : onFoot) || player;
     const d = Math.max(.1,dist(target)), x=(target.x-player.x)/d,z=(target.z-player.z)/d;
     const yaw = looking ? opponent.yaw + Math.sin((lookingUntil-time)*4)*dt : Math.atan2(-x,-z);
-    if (high && time-threadStart>1.8) threadStart=time;
-    // 鬼が増えたら挟まれる前に加速する。最初の一人を追う間は初心者にも追いつく余地を残す。
-    const flee = evade && range < (hunters.length>1 ? 26 : 12);
-    const boost = (chase && range>4 || flee || prize) && (time+phase)%6<3;
-    const state = motion.step(dt,looking ? {x:0,z:0,yaw,pitch:0} : {x,z,yaw,pitch:.22,boost,
-      web:high && time-threadStart<1.2,jump:high || (time+phase)%4<.25,glide:high},run.stats);
-    Object.assign(opponent,{x:player.x,y:player.y-ctx.eye,z:player.z,yaw,speed:state.speed,vy:state.vy});
+    if (!riding && high && time-threadStart>1.8) threadStart=time;
+    // ハヤトは近くの相手が同じ札へ走るのが見えたときだけ、短く加速する。
+    let contest=false;
+    if (opponent.score && goal && !looking && dist(goal)<26) {
+      contest=runners.some(p=>{
+        if (p===opponent || !visible(p,dist(p)) || dist(p)>26) return false;
+        const dx=goal.x-p.x, dz=goal.z-p.z;
+        return -dx*Math.sin(p.yaw)-dz*Math.cos(p.yaw)>.9*Math.hypot(dx,dz);
+      });
+      if (contest && time-sprintAt>6) sprintAt=time;
+    }
+    const boost = (flee && time-fleeAt<2.1) || (contest && time-sprintAt<.6) ||
+      ((chase && range>4 || prize) && (time+phase)%6<3);
+    const input = {x:looking ? 0 : x,z:looking ? 0 : z,yaw,now:time};
+    if (riding) input.flightTap=takeoff || land;
+    else if (!looking) Object.assign(input,{pitch:.22,boost,web:high && time-threadStart<1.2,
+      jump:high || (!evade && (time+phase)%4<.25),glide:high});
+    const state = motion.step(dt,input,run.stats);
+    if (riding && !state.flying) {
+      flightReady=time+state.flightCooldown;
+      escapeTo=detour=null;
+      refresh=0;
+    }
+    Object.assign(opponent,{x:player.x,y:player.y-ctx.eye,z:player.z,yaw,speed:state.speed,vy:state.vy,f:state.flying?eagle:0});
   }
   return {step,dispose:motion.dispose};
 }

@@ -214,7 +214,9 @@ function forestTiles(scene, points, layers, place) {
 
 // 1. 北海道の混交林（トドマツ・広葉樹・シラカンバ）
 export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, isConifer, replaced = () => false }) {
-  const spots = [];
+  // 対戦相手の端末でも同じ木に糸を掛けられるよう、配置と高さを固定する。
+  const spots = [], hooks = [];
+  const random = seeded(715), rnd = (a,b) => a + (b-a)*random();
   const MAX_TREES = 9000;
   const woods = osm.woods.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat)));
   const areas = woods.map((p) => {
@@ -229,7 +231,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
     const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
     const n = Math.round(areas[k] * density);
     for (let tries = 0, made = 0; made < n && tries < n * 4; tries++) {
-      const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
+      const x = rnd(ax,bx), z = rnd(az,bz);
       if (pointInPoly(x, z, p) && !insideBuilding(x, z)) {
         if (!replaced(x, z)) spots.push([x, z]);
         made++;
@@ -240,7 +242,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
   const coniferPts = [], deciduous = [];
   for (const pt of spots) (isConifer(...pt) ? coniferPts : deciduous).push(pt);
   const broadPts = [], birchPts = [];
-  for (const pt of deciduous) (Math.random() < 0.19 ? birchPts : broadPts).push(pt);
+  for (const pt of deciduous) (random() < 0.19 ? birchPts : broadPts).push(pt);
 
   // ---- ① トドマツ・エゾマツ（4段重ねの針葉樹＋冬の雪冠） ----
   const conifer = (() => {
@@ -302,6 +304,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
       s.set(k, k * rnd(0.88, 1.24), k);
       q.setFromAxisAngle(UP, rnd(0, Math.PI * 2));
       m.compose(pos, q, s);
+      hooks.push(new THREE.Vector3(0, tiers[2].y, 0).applyMatrix4(m));
       return [m, [rnd(-0.025, 0.025), rnd(0.84, 1.14)]];
     });
   })();
@@ -348,6 +351,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
       s.set(k * rnd(0.92, 1.12), k * rnd(0.86, 1.18), k * rnd(0.92, 1.12));
       q.setFromAxisAngle(UP, rnd(0, Math.PI * 2));
       m.compose(pos, q, s);
+      hooks.push(new THREE.Vector3(-.2, 7.8, .1).applyMatrix4(m));
       return [m, { r: Math.random(), l: rnd(0.85, 1.12), h: rnd(-0.03, 0.03) }];
     });
   })();
@@ -390,6 +394,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
       s.set(k, k * rnd(0.9, 1.18), k);
       q.setFromAxisAngle(UP, rnd(0, Math.PI * 2));
       m.compose(pos, q, s);
+      hooks.push(new THREE.Vector3(.08, 6.2, .04).applyMatrix4(m));
       return [m, rnd(0.88, 1.12)];
     });
   })();
@@ -450,7 +455,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
       group.visible = frustum.intersectsBox(bounds) || bounds.distanceToPoint(shadowCenter) < shadowRadius;
     }
   }
-  return { update, cull, count: spots.length, coniferCount: coniferPts.length };
+  return { update, cull, hooks, count: spots.length, coniferCount: coniferPts.length };
 }
 
 // ===============================================================
@@ -494,7 +499,7 @@ function birchDrifts(spots, heightAt) {
 export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, heightAt, insideBuilding }) {
   const road = avenue.map(([lon, lat]) => toXZ(lon, lat));
   const SIDE = 5.5, STEP = 6.5;
-  const spots = [], lilacs = [];
+  const spots = [], lilacs = [], hooks = [], offset = seeded(716);
   const mainRoads = osm.roads
     .filter((r) => r.kind === "trunk" || r.kind === "primary")
     .map((r) => ({ w: roadWidths[r.kind], pts: r.pts.map(([lon, lat]) => toXZ(lon, lat)) }));
@@ -511,7 +516,7 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len;
     for (let d = carry; d < len; d += STEP) {
       for (const side of [-1, 1]) {
-        const j = (Math.random() - 0.5) * 0.8;
+        const j = (offset() - 0.5) * 0.8;
         const x = x0 + ux * d - uz * (SIDE + j) * side, z = z0 + uz * d + ux * (SIDE + j) * side;
         if (!insideBuilding(x, z) && !nearMainRoad(x, z)) spots.push([x, z]);
       }
@@ -528,7 +533,7 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
   }
 
   const plantBirches = createBirchPlanter(seeded);
-  const updateBirchLeaves = plantBirches(scene, spots, heightAt, "avenue");
+  const updateBirchLeaves = plantBirches(scene, spots, heightAt, "avenue", hooks);
   const drifts = birchDrifts(spots, heightAt);
   scene.add(drifts);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
@@ -600,7 +605,7 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     if (!bare) lilac.leaves.material.color.set(LILAC_LEAF[look]);
   }
 
-  return { update, plantBirches, count: spots.length, mid: road[Math.floor(road.length / 2)] };
+  return { update, plantBirches, hooks, count: spots.length, mid: road[Math.floor(road.length / 2)] };
 }
 
 // ===============================================================

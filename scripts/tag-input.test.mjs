@@ -19,6 +19,23 @@ function controls(touch = false) {
   return { ...input, stick, down, up, key, read, active };
 }
 
+test("ワシは長押し中に乗り降りを繰り返さず、短いタップでも一回だけ反応する", () => {
+  const pc = controls(), phone = controls(true);
+  pc.key("KeyE");
+  assert.ok(pc.read().flightTap);
+  pc.key("KeyE",true,true);
+  assert.ok(!pc.read().flightTap);
+  pc.key("KeyE",false);
+  assert.ok(!pc.read().flightTap);
+  phone.hold("flight",true);
+  phone.hold("flight",false);
+  assert.ok(phone.read().flightTap);
+  assert.ok(!phone.read().flightTap);
+  phone.hold("flight",true);
+  phone.clear();
+  assert.ok(!phone.read().flightTap);
+});
+
 test("最初の押下から糸・加速が使え、固定中も左右同時に押したり片方だけ離したりできる", () => {
   for (const first of [0, 2]) {
     const { down, up, active } = controls();

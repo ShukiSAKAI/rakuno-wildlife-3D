@@ -1,12 +1,64 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AREA, SPECIAL_AT, arenaSlots, canPick, chooseOni, pickCount, rankRows, scoreRow, TIMES } from "../tag-match.js";
+import { AREA, SPECIAL_AT, arenaSlots, canPick, chooseOni, pickCount, rankRows, scoreRow, TIMES,
+  defaultSeconds, matchTimes, specialAt } from "../tag-match.js";
 import { makeRound } from "../tag-round.js";
 import { makeField, newRun, roundClock, traits } from "../tag-rules.js";
 
 const people = (...wants) => wants.map((want,i) => ({id:String(i),want}));
 const row = overrides => scoreRow({id:"0",ms:0,n:0,unique:0,catches:0,initial:false,it:false,...overrides});
+
+test("会場ごとの持ち時間。出発前の3秒は含めず、短い試合の特別な札は折り返しに出す", () => {
+  assert.deepEqual(["central","southwest","north","campus"].map(defaultSeconds),[120,180,180,300]);
+  assert.deepEqual(matchTimes("normal","central"),{...TIMES,duration:120});
+  for (const duration of [60,61,119,120,301,900]) {
+    for (const rule of ["normal","grow","hunt"]) {
+      const times = matchTimes(rule,"north",duration);
+      assert.equal(times.gather, rule==="hunt"?duration*1000:15000);
+      assert.equal(roundClock(2999,times).phase,"prep");
+      assert.equal(roundClock(3000,times).phase,"gather");
+      assert.equal(roundClock(2999+duration*1000,times).over,false);
+      assert.equal(roundClock(3000+duration*1000,times).over,true);
+      if (rule!=="hunt") assert.equal(specialAt(times),3000+Math.max(duration*500,duration*1000-60000));
+    }
+  }
+});
+
+test("練習でその場に居続けても鬼は戻らず、6秒と8mの両方を満たしたら追える", () => {
+  for (const apartAt of [1000,8000]) {
+    const r=makeRound([0,1].map(x=>({id:String(x),x,y:0,z:0})),["0"],"normal");
+    const [a,b]=r.members;
+    r.practiceTags(0);
+    assert.equal(b.it,true);
+    r.practiceTags(apartAt-1);
+    assert.equal(b.catches,0);
+    b.x=7.99; r.practiceTags(apartAt);
+    assert.equal(b.returnLock.separated,false);
+    b.x=8; r.practiceTags(apartAt);
+    b.x=0;
+    if (apartAt<6000) { r.practiceTags(5999); assert.equal(b.catches,0); }
+    r.practiceTags(Math.max(apartAt+1,6000));
+    assert.equal(b.catches,1);
+    assert.equal(a.it,true);
+  }
+});
+
+test("飛行中は両側ともタッチ不可。交代から3秒で別の人にはタッチできる", () => {
+  const r=makeRound([0,1,2].map(x=>({id:String(x),x,y:0,z:0})),["0"],"normal");
+  const [a,b,c]=r.members;
+  a.f=1; r.practiceTags(0);
+  assert.equal(a.catches,0);
+  a.f=0; b.f=c.f=2; r.practiceTags(100);
+  assert.equal(a.catches,0);
+  assert.equal(canPick(a,b),false);
+  b.f=c.f=0; r.practiceTags(200);
+  r.practiceTags(3199);
+  assert.equal(b.catches,0);
+  r.practiceTags(3200);
+  assert.equal(c.it,true);
+  assert.equal(a.it,false);
+});
 
 test("初期鬼の人数と希望者の抽選。希望者が足りない分だけほかの人に頼む", () => {
   for (const n of [2,3,4,5,6]) {
@@ -37,7 +89,19 @@ test("通常戦の配点、同点での枚数優先と同順位。1000ミリ秒�
   assert.equal(mine.points,16);
 });
 
-test("増え鬼の練習では捕まえた鬼も残る。最後の逃走者を捕まえたら点数によらず最初の鬼が優勝", () => {
+test("増え鬼では全員捕獲でも、集めた札と最後まで逃げた点で逆転できる",()=>{
+  const result=rankRows([
+    row({id:"カケル",it:true,initial:true,n:51,unique:47,catches:3}),
+    row({id:"さかい",it:true,ms:86800,n:66,unique:61}),
+    row({id:"ハヤテ",it:true,ms:21500,n:53,unique:48}),
+    row({id:"コハル",it:true,ms:11700,n:60,unique:56}),
+  ],"grow","caught");
+  assert.deepEqual(result.map(r=>r.points),[436,362,303,276]);
+  assert.deepEqual(result.map(r=>r.rank),[1,2,3,4]);
+  assert.deepEqual(result.filter(r=>r.winner).map(r=>r.id),["さかい"]);
+});
+
+test("増え鬼の練習では捕まえた鬼も残る。最後の捕獲と同時に総得点で決着", () => {
   const round = makeRound(people(true,false,false,false),["0"],"grow");
   const [a,b,c,d] = round.members;
   for (const [i,p] of round.members.entries()) Object.assign(p,{x:i*20,y:1,z:1});
@@ -56,20 +120,28 @@ test("増え鬼の練習では捕まえた鬼も残る。最後の逃走者を�
   d.x=c.x;
   assert.equal(round.practiceTags(86000),true);
   const caught=round.standings(86000,"caught");
-  assert.ok(caught[0].winner && caught[0].id===a.id && caught[0].points<caught[1].points);
+  assert.ok(caught[0].winner && caught[0].id===d.id);
+  assert.equal(caught[0].points,116);
+  assert.equal(caught[1].points,85);
   assert.equal(caught.filter(r=>r.winner).length,1);
 });
 
-test("増え鬼の逃げ切り、初期鬼2人の同時優勝、中断、初期鬼退出後の決着", () => {
+test("増え鬼の逃げ切り、初期鬼2人、同時捕獲、中断、初期鬼退出後の決着", () => {
   const host = row({initial:true,it:true});
   const other = row({id:"1",initial:true,it:true});
   const b = row({id:"2",ms:105000,n:2,unique:2});
   const c = row({id:"3",ms:105000});
   const win = (rows,reason)=>rankRows(rows,"grow",reason).filter(r=>r.winner).map(r=>r.id);
-  assert.deepEqual(win([host,other,b,c],"time"),["2","3"]);
-  assert.deepEqual(win([host,other,{...b,it:true}],"caught"),["0","1"]);
-  assert.deepEqual(win([{...b,it:true,ms:67000},{...c,it:true,ms:60000}],"caught"),["2"]);
-  for (const reason of ["alone","disband"]) assert.deepEqual(win([host,other],reason),[]);
+  assert.deepEqual(rankRows([host,other,b,c],"grow","time").map(r=>r.points),[175,165,10,10]);
+  assert.deepEqual(win([host,other,b,c],"time"),["2"]);
+  const tied=[host,other,row({id:"3",it:true}),row({id:"4",it:true})];
+  assert.deepEqual(win(tied,"caught"),["0","1"]);
+  assert.deepEqual(rankRows(tied,"grow","caught").map(r=>r.points),[70,70,30,30]);
+  assert.deepEqual(win([row({...b,it:true,ms:67000}),row({...c,it:true,ms:60000})],"caught"),["2"]);
+  for (const reason of ["alone","disband"]) {
+    assert.deepEqual(win([host,other],reason),[]);
+    assert.deepEqual(rankRows([host,c],"grow",reason).map(r=>r.points),[105,10]);
+  }
 });
 
 test("残り60秒の特別な札は1種1枚。能力を大きく伸ばしても重複して拾えない", () => {
@@ -107,7 +179,8 @@ test("実際の記録で中継と同じ分類の組み合わせを作る。札�
       assert.ok(!canPick(p,{...c,x:c.x+8}));
       assert.equal(ids.has(r.id),false);
       ids.add(r.id);
-      const key = r.taxonId ?? r.sci ?? r.name;
+      // 学名が空欄の別種をひとまとめにしない。
+      const key = r.taxonId ?? JSON.stringify([r.iconic || r.group, r.sci || r.name]);
       if (names.has(p.species)) assert.equal(names.get(p.species),key);
       names.set(p.species,key);
     }

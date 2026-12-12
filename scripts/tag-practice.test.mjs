@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPractice } from "../tag-practice.js";
 import { AREA, newRun } from "../tag-rules.js";
+import { updateReturnLock, returnLock } from "../tag-match.js";
 
 const person = (id,x=0,z=0) => ({ id, x:AREA.x+x, y:0, z:AREA.z+z });
 const card = (id,x,z) => ({ ...person(id,x,z), record:{ id, iconic:"Aves", name:"トビ" } });
@@ -11,6 +12,78 @@ const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 function advance(bot, state, frames, from = 0) {
   for (let i=0;i<frames;i++) bot.step(1/60,from+i/60,state);
 }
+
+test("鬼になった直後は前の鬼と離れ、追えるようになってから戻る",()=>{
+  const me=person("a"), previous=person("b",1);
+  me.returnLock=returnLock(previous.id,0);
+  const bot=createPractice(field,[],1)(me,newRun()), state={hunters:[me],runners:[previous]};
+  for (let i=0;i<=360;i++) {
+    bot.step(1/60,i/60,state);
+    updateReturnLock(me,dist(me,previous),i*1000/60);
+    if (i>=90) assert.ok(dist(me,previous)>8);
+  }
+  assert.equal(me.returnLock,null);
+  advance(bot,state,120,6);
+  assert.ok(dist(me,previous)<2.8);
+  bot.dispose();
+});
+
+test("前の鬼にタッチできない時間もほかの逃走者は追える",()=>{
+  const me=person("a"), previous=person("b",9), runner=person("c",-20);
+  me.returnLock=returnLock(previous.id,0);
+  updateReturnLock(me,dist(me,previous),0);
+  const bot=createPractice(field,[],3)(me,newRun());
+  advance(bot,{hunters:[me],runners:[previous,runner]},120);
+  assert.ok(dist(me,runner)<2.8);
+  bot.dispose();
+});
+
+test("広い会場では遠くの逃走者や札へ飛び、目的地で降りる",()=>{
+  for (const hunt of [true,false]) {
+    const area={...AREA,id:"north",radius:485};
+    const me=person("a"), target=card(1,230,0);
+    if (hunt) {
+      me.score={slots:[0,0,0],n:0};
+      Object.assign(target,{active:true,index:0,value:2});
+    }
+    const bot=createPractice(field,hunt?[target]:[],4,area)(me,newRun());
+    const state=hunt ? {hunters:[],runners:[me],gather:true} : {hunters:[me],runners:[target]};
+    advance(bot,state,120);
+    assert.ok(me.f && me.y>12 && me.x>AREA.x+80);
+    advance(bot,state,290,2);
+    assert.ok(!me.f && me.y<1 && dist(me,target)<3);
+    target.x+=150;
+    advance(bot,state,90,7);
+    assert.ok(!me.f);
+    bot.dispose();
+  }
+});
+
+test("追いつかれそうな逃走者はワシで離れ、危険が去ったら降りる",()=>{
+  const area={...AREA,id:"southwest",radius:340};
+  const me=person("a"), hunter=person("b",-8);
+  const bot=createPractice(field,[],4,area)(me,newRun());
+  const state={hunters:[hunter],runners:[me]};
+  for (let i=0;i<120;i++) {
+    hunter.x=me.x-8; hunter.z=me.z;
+    advance(bot,state,1,i/60);
+  }
+  assert.ok(me.f);
+  advance(bot,state,270,2);
+  assert.ok(!me.f && me.y<1 && dist(me,hunter)>60 && dist(me,area)<area.radius);
+  bot.dispose();
+});
+
+test("広い会場で札がなくても、離れた練習相手がそれぞれ近くの逃げ道を使う",()=>{
+  const area={x:-810,z:550,radius:340};
+  const makeBot=createPractice(field,[],14,area);
+  const runners=[-170,170].map((dx,i)=>({id:"r"+i,x:area.x+dx,y:0,z:area.z}));
+  const hunters=runners.map((p,i)=>({...p,id:"h"+i,z:p.z+10}));
+  const bots=runners.map(p=>makeBot(p,newRun()));
+  for (let i=0;i<90;i++) for (const bot of bots) bot.step(1/60,i/60,{runners,hunters});
+  for (const p of runners) assert.ok(p.z<area.z-4);
+  for (const bot of bots) bot.dispose();
+});
 
 test("道の探索は共用し、収集や成長は各人の試合記録に任せる", () => {
   let checks=0;
@@ -55,6 +128,27 @@ test("左右から鬼が来たら、両方から離れる道に逃げる。捕�
   const before=dist(me,runner);
   advance(bot,{hunters:[left,right,me],runners:[runner]},45,35/60);
   assert.ok(dist(me,runner)<before);
+  bot.dispose();
+});
+
+test("練習の逃走者は1人の鬼にも早めに加速し、隠密の再使用まで待つ", () => {
+  const me=person("a"), oni=person("b",-18), run=newRun();
+  const bot=createPractice(field,[],4)(me,run);
+  const state={hunters:[oni],runners:[me]};
+  // 後ろから同じ距離で追い続ける。鬼が止まると十分に離れて通常走行に戻る。
+  for (let i=0;i<27;i++) {
+    oni.x=me.x-18; oni.z=me.z;
+    advance(bot,state,1,i/60);
+  }
+  assert.ok(me.speed>14);
+  oni.x=me.x-6; oni.z=me.z;
+  advance(bot,state,1,.5);
+  assert.equal(me.h,1);
+  const ready=run.timers.hideReady;
+  oni.x=me.x-6; oni.z=me.z;
+  advance(bot,state,1,5);
+  assert.equal(me.h,0);
+  assert.equal(run.timers.hideReady,ready);
   bot.dispose();
 });
 

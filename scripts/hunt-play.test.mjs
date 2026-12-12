@@ -25,6 +25,19 @@ test("ハヤトは拾った後に少し見回し、先に取られた札から�
 });
 
 const picks = ["アオジ","エゾリス","シロツメクサ"].map(name=>({record:{name}}));
+test("争奪戦で同じ札へ向かうときだけハヤトが競り合う。隠密中は気づかない",()=>{
+  const pace=h=>{
+    const field={eye:1.6,groundAt:()=>0,blockedAt:()=>false,buildingFootprints:[]};
+    const bot={x:-435,y:0,z:108,yaw:0,id:"bot",score:{slots:[0,0,0],n:0}};
+    const rival={...bot,z:113,id:"me",yaw:-Math.PI/2,h};
+    const cards=[{x:-412,y:0,z:108,active:true,index:0,value:2,record:{id:1}}];
+    const ai=createPractice(field,cards,4)(bot,newRun());
+    for(let i=0;i<10;i++) ai.step(1/30,i/30,{hunters:[],runners:[bot,rival],gather:true});
+    ai.dispose();
+    return bot.speed;
+  };
+  assert.ok(pace(0)>pace(1)+2);
+});
 test("完走後、自分の未登録の1種だけを選べる。登録済みや失敗は枠を消費しない",()=>{
   let saved = 0;
   const ctx = { inBook:name=>name==="アオジ",recordHunt:r=>++saved>1 };
@@ -73,4 +86,13 @@ test("スタートで壁に向かって走らない。案内も進行方向と�
   assert.equal(guideHunt(cards,p,false),"植物 前 15m");
   cards[1].active=false;
   assert.match(guideHunt(cards,p,false),/^昆虫/);
+});
+
+test("争奪戦では最初の写真札を向いたときに、背後の壁でカメラが隠れない道を優先する",()=>{
+  const p={x:0,z:0,yaw:0,score:{slots:[0,0,0],n:0}};
+  const cards=[{x:0,z:10,index:1,active:true},{x:15,z:0,index:2,active:true}];
+  faceFirstCard(cards,p,{blockedAt:(x,z)=>z<-4 && x>.1,groundAt:()=>0});
+  assert.equal(p.firstTarget,cards[1]);
+  faceFirstCard(cards.slice(0,1),p,{blockedAt:(x,z)=>z<-4,groundAt:()=>0});
+  assert.equal(p.firstTarget,cards[0]);
 });

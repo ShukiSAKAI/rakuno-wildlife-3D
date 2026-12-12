@@ -36,6 +36,292 @@ function setup(t) {
   return { games, join, Peer, tick: n => t.mock.timers.tick(n) };
 }
 
+const north = { v: 3, areaId: "north" };
+const timed = { v: 4, areaId: "north", duration:180 };
+
+test("公開は会場別の時間に固定。旧版や範囲外の時間を混ぜない", async t => {
+  const {join,games,tick}=setup(t);
+  for (const duration of [undefined,null,"60",59,900.01,901,60.5,{},[180]]) {
+    const p = await join("雪の小道","甲",{...timed,duration});
+    assert.equal(p.last("error")?.reason,"invalid");
+  }
+  assert.equal((await join("","甲",{...timed,duration:60})).last("error")?.reason,"invalid");
+  assert.equal((await join("","甲",{...north,duration:180})).last("error")?.reason,"invalid");
+  const old=await join("","旧",north);
+  const a=await join("","甲",timed), b=await join("","乙",timed);
+  assert.equal(games.rooms.size,2);
+  assert.equal(old.last("lobby").wait,null);
+  assert.equal(a.last("lobby").duration,180);
+  tick(20000);
+  const {prep,gather,chase,duration}=b.last("start");
+  assert.deepEqual([prep,gather,chase,duration],[3000,15000,165000,180]);
+});
+
+for (const [rule,duration] of [["normal",60],["grow",97],["hunt",900]]) {
+  test(rule+" の制限時間を主催者の交代後も引き継ぎ、準備と分けて計る",async t=>{
+    const {join,games,tick}=setup(t);
+    const host=await join("白樺並木","主催者",{...timed,rule,duration});
+    const group=[await join("白樺並木","甲",{...timed,rule,areaId:"central"}),await join("白樺並木","乙",{...timed,rule})];
+    host.close();
+    const [a,b]=group;
+    assert.equal(a.last("lobby").duration,duration);
+    a.say({t:"start",duration:1});
+    const m=b.last("start");
+    assert.equal(m.duration,duration);
+    assert.equal(m.gather,rule==="hunt"?duration*1000:15000);
+    assert.equal(m.gather+m.chase,duration*1000);
+    const room=[...games.rooms][0];
+    const ms=m.prep+duration*1000;
+    for (let at=10000;at<ms;at+=10000) {
+      tick(10000);
+      group.forEach((p,i)=>p.move(0,{...room.area.spawns[i],f:0}));
+    }
+    tick((ms-1)%10000);
+    assert.equal(a.last("end"),undefined);
+    tick(1);
+    assert.equal(a.last("end")?.reason,"time");
+    assert.deepEqual(a.last("end"),b.last("end"));
+  });
+}
+
+test("通常戦で6秒と8mを両方満たすまでタッチを返せない", async t=>{
+  const {join,games,tick}=setup(t);
+  const a=await join("牧場の朝","甲",{...timed,want:true}), b=await join("牧場の朝","乙",timed);
+  a.say({t:"start"});
+  const [room]=games.rooms;
+  const base=room.area.spawns[0];
+  const pair=(delay,d=0)=>{
+    tick(delay);
+    a.move(0,base);
+    b.move(0,{...base,x:base.x+d});
+  };
+  pair(18000);
+  assert.equal(a.last("tag")?.by,a.id);
+  pair(3000);
+  pair(3000);
+  pair(500,7.99);
+  pair(500);
+  assert.equal(a.last("tag").by,a.id);
+  assert.ok(!b.last("separated"));
+  pair(500,8);
+  assert.equal(b.last("separated")?.id,a.id);
+  assert.ok(!a.last("separated"));
+  assert.equal(a.last("tag").by,a.id);
+  pair(500);
+  assert.equal(a.last("tag").by,b.id);
+  pair(500,10);
+  assert.equal(a.last("separated")?.id,b.id);
+  pair(500);
+  pair(4999);
+  assert.equal(a.last("tag").by,b.id);
+  pair(1);
+  assert.equal(a.last("tag").by,a.id);
+});
+
+test("同じ速さで走る相手との送信がずれても、離れたことにはしない",async t=>{
+  const {join,games,tick}=setup(t);
+  const a=await join("夕方の畑","甲",{...timed,want:true}), b=await join("夕方の畑","乙",timed);
+  a.say({t:"start"});
+  const [room]=games.rooms;
+  const base=room.area.spawns[0];
+  tick(18000);
+  a.move(0,base); b.move(0,base);
+  tick(200);
+  a.move(0,{...base,x:base.x+10});
+  b.move(0,{...base,x:base.x+10});
+  tick(6000);
+  a.move(0,base); b.move(0,base);
+  assert.equal(a.last("tag").by,a.id);
+  assert.equal(room.members[1].returnLock.separated,false);
+  assert.ok(!b.last("separated"));
+});
+
+test("ワシの種類・会場・時間を検査。空中は札もタッチも無効、8秒で降りて18秒待つ",async t=>{
+  const {join,games,tick}=setup(t);
+  const a=await join("夕焼け雲","甲",timed), b=await join("夕焼け雲","乙",timed);
+  a.say({t:"start"});
+  const [room]=games.rooms;
+  tick(18000);
+  const pos={...room.cards[0],pick:0};
+  for (const f of [null,true,3,-1,1.2,"1",{}]) a.move(0,{...pos,f});
+  assert.equal(b.last("move"),undefined);
+  a.move(0,{...pos,f:1});
+  b.move(0,{...pos,f:0});
+  assert.equal(b.last("move").f,1);
+  assert.equal(a.last("pick"),undefined);
+  assert.equal(a.last("tag"),undefined);
+  tick(7999);
+  a.move(0,{...pos,f:2});
+  assert.equal(b.last("move").f,1);
+  tick(1);
+  a.move(0,{...pos,f:1});
+  assert.equal(b.last("move").f,0);
+  assert.equal(a.last("pick"),undefined);
+  a.move(0,{...pos,f:0}); b.move(0,{...pos,f:0});
+  assert.equal(a.last("pick").pick,0);
+  assert.ok(a.last("tag"));
+  tick(17999);
+  a.move(0,{...pos,f:2}); b.move(0,{...pos,f:0});
+  assert.equal(b.last("move").f,0);
+  tick(1);
+  a.move(0,{...pos,f:2});
+  assert.equal(b.last("move").f,2);
+  tick(100);
+  a.move(0,{...pos,f:0}); a.move(0,{...pos,f:1});
+  assert.equal(b.last("move").f,0);
+  const central={...timed,areaId:"central",duration:120};
+  const c=await join("","丙",central),d=await join("","丁",central);
+  tick(11000);
+  c.move(0,{...[...games.rooms].find(r=>r.areaId==="central").area.spawns[0],f:1});
+  assert.equal(d.last("move"),undefined);
+});
+
+test("会場別の公開募集。旧版と混ざらず、中央館の定員は6人、ほかは20秒待つ", async t => {
+  const { games, join, tick } = setup(t);
+  for (const areaId of [undefined, null, ["north"], "constructor", "__proto__", {}, 1, "east"]) {
+    assert.equal((await join("", "試験", { v:3, areaId })).last("error")?.reason, "invalid");
+  }
+  assert.equal((await join("", "旧版", { areaId:"north" })).last("error")?.reason, "invalid");
+  const a = await join("", "北1", north), b = await join("", "北2", north);
+  const old = await join(), other = await join("", "南西", { v:3, areaId:"southwest" });
+  const central = [];
+  for (let i=0; i<7; i++) central.push(await join("", "中央", { v:3, areaId:"central" }));
+  assert.equal(games.rooms.size, 5);
+  assert.equal(central[0].last("lobby").players.length, 6);
+  for (const p of [old, other, central[6]]) assert.equal(p.last("lobby").wait, null);
+  assert.equal(a.last("lobby").wait, 20000);
+  a.say({ t:"start" });
+  tick(8000);
+  assert.equal(a.last("start"), undefined);
+  assert.equal(central[0].last("start").areaId, "central");
+  tick(12000);
+  assert.equal(a.last("start").areaId, "north");
+  assert.equal(b.last("start").players.length, 2);
+});
+
+test("合言葉で会場と設定を統一。新しい主催者が人数を確認して出発し、無操作の部屋は解散", async t => {
+  const { games, join, tick } = setup(t);
+  const key = "北の牧場";
+  const a = await join(key, "先頭", { ...north, rule:"grow", count:2 });
+  const b = await join(key, "次", { v:3, areaId:"central" });
+  a.say({t:"start"});
+  assert.equal(a.last("start"), undefined);
+  const c = await join(key, "友人", north);
+  b.say({t:"start"});
+  tick(21000);
+  assert.equal(c.last("start"), undefined);
+  assert.equal(c.last("lobby").wait, null);
+  a.close();
+  b.say({t:"start"});
+  assert.equal(b.last("start"), undefined);
+  const d = await join(key, "友人", north);
+  assert.equal(d.last("lobby").players[0].id, b.id);
+  b.say({t:"start"});
+  const m = c.last("start");
+  assert.deepEqual([m.areaId, m.rule, m.onis.length], ["north","grow",2]);
+  b.say({t:"start"});
+  assert.equal(b.messages.filter(m=>m.t==="start").length, 1);
+  assert.equal((await join(key, "遅刻", north)).last("error").reason, "busy");
+  const idle = await join("無人駅前", "先頭", north);
+  await join("無人駅前","次",north);
+  tick(300000);
+  assert.equal(idle.last("error").reason, "timeout");
+  assert.equal(games.rooms.size, 0);
+});
+
+test("新しい鬼ごっこは最初の移動も出発地点から検査し、会場の外では札を取れない", async t => {
+  const { games, join, tick } = setup(t);
+  const a = await join("", "北1", north), b = await join("", "北2", north);
+  tick(20000);
+  const { area } = [...games.rooms][0], {x,y,z} = area.spawns[0];
+  a.move(0, {x,y,z});
+  assert.equal(b.last("move"), undefined);
+  tick(3000);
+  a.move(0, {x:x+24,y,z,pick:0});
+  assert.equal(b.last("move"), undefined);
+  a.move(0, {x,y,z});
+  const first = b.last("move");
+  assert.equal(first.x, x);
+  tick(16000);
+  a.move(0,{x:area.x+area.radius+3,y,z:area.z,pick:0});
+  assert.equal(b.last("move"), first);
+  assert.equal(a.last("pick"), undefined);
+});
+
+// 実際の端末側の処理と中継をつなぎ、分割した通知の復元と1通の上限を両方向で確かめる。
+for (const v of [3,4]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
+  const { games, Peer, join, tick } = setup(t);
+  const original = globalThis.WebSocket;
+  globalThis.location = {hostname:"localhost"};
+  let socket;
+  const failures = [], sizes = [];
+  globalThis.WebSocket = class {
+    readyState = 1;
+    bufferedAmount = 0;
+    constructor() {
+      socket = this;
+      this.remote = new Peer();
+      this.remote.send = data => {
+        sizes.push(Buffer.byteLength(data));
+        this.onmessage?.({data});
+      };
+    }
+    send(data) { sizes.push(Buffer.byteLength(data)); this.remote.raw(data); }
+    close() { this.remote.close(); }
+  };
+  t.after(() => { globalThis.WebSocket = original; delete globalThis.location; });
+  const clients = [], pass = "北の野鳥";
+  for (let i=0; i<16; i++) {
+    const messages = [];
+    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v===4?(i?60:120):undefined,
+      pass, count:0, want:false, name:"鳥".repeat(16), fail:e=>failures.push(e), onMessage:m=>messages.push(m)});
+    socket.onopen();
+    await Promise.resolve();
+    clients.push({connection, messages, last:type=>messages.findLast(m=>m.t===type)});
+  }
+  assert.deepEqual(failures, []);
+  const {players} = clients[0].last("lobby");
+  assert.equal(players.length, 16);
+  assert.equal((await join(pass,"遅刻",{...(v===4 ? timed : north),rule})).last("error").reason, "full");
+  clients[0].connection.start();
+  const [room] = games.rooms;
+  for (const [i,c] of clients.entries()) {
+    const m = c.last("start");
+    assert.deepEqual(m.players, players);
+    assert.equal(m.self, players[i].id);
+    assert.equal(m.areaId, "north");
+    if (v===4) assert.equal(m.duration,120);
+    assert.equal(m.onis.length, rule==="normal" ? 4 : rule==="grow" ? 1 : 0);
+  }
+  tick(3000);
+  const move = () => clients.forEach((c,i) => c.connection.move({...room.area.spawns[i],h:0,f:v===4?i%3:undefined}));
+  move();
+  move();
+  tick(99);
+  assert.ok(!clients[0].last("move"));
+  tick(1);
+  for (const c of clients) {
+    const moves = c.messages.filter(m=>m.t==="move");
+    assert.equal(moves.length, 15);
+    assert.ok(moves.every(m=>m.id!==c.last("start").self));
+    for (const m of moves) {
+      const index = players.findIndex(p=>p.id===m.id);
+      if (v===4) assert.equal(m.f,index%3);
+      const pos = room.area.spawns[index];
+      assert.ok(Math.hypot(m.x-pos.x,m.y-pos.y,m.z-pos.z) < .01);
+    }
+  }
+  for (let i=0; i<12; i++) { move(); tick(10000); }
+  assert.ok(Math.max(...sizes) <= 1024);
+  assert.deepEqual(failures, []);
+  const end = clients[0].last("end");
+  assert.equal(end.reason, "time");
+  assert.equal(end.rows.length, 16);
+  for (const c of clients) assert.deepEqual(c.last("end"),end);
+  assert.equal(games.rooms.size, 0);
+  assert.equal(games.peers.size, 0);
+});
+
 test("募集は2人から。途中参加で延長せず、1人に戻れば待ち直す", async t => {
   const { join, tick } = setup(t);
   const a = await join(), b = await join();
@@ -319,6 +605,61 @@ test("争奪戦の入室時は鬼の希望を送らない。鬼なしで始め�
   }
 });
 
+test("会場や版が違う名簿、重複や欠落がある分割通知を画面に渡さない", t => {
+  const original = globalThis.WebSocket;
+  let socket;
+  globalThis.location = {hostname:"localhost"};
+  globalThis.WebSocket = class {
+    constructor() { socket=this; }
+    send() {}
+    close() {}
+  };
+  t.after(() => { globalThis.WebSocket=original; delete globalThis.location; });
+  const players = Array.from({length:6},(_,i)=>({id:String(i),name:"北"}));
+  const part = {t:"part", of:"lobby", offset:0, items:players};
+  const lobby = {t:"lobby",...north,rule:"normal",self:"0",players};
+  for (const messages of [
+    [{...lobby,areaId:"campus"}], [{...lobby,v:2}], [{...lobby,offset:6}],
+    [part,part], [part,{...lobby,offset:6}], [part,{...lobby,offset:12}],
+    [part,{...lobby,t:"start",offset:6}], [part,{...part,offset:6},{...part,offset:12}],
+    [{t:"moves",moves:[["1",0,0,0,0,0]]}],
+  ]) {
+    const results = [], errors = [];
+    connectRoom({relay:"ws://localhost/ws", areaId:"north", rule:"normal", pass:"", name:"北", count:0, want:false,
+      fail:e=>errors.push(e), onMessage:m=>results.push(m)});
+    socket.onopen();
+    for (const message of messages) socket.onmessage({data:JSON.stringify(message)});
+    assert.equal(errors.length,1);
+    assert.deepEqual(results,[]);
+  }
+});
+
+test("第4版の端末で長すぎる時計、整合しない出発通知や異常な飛行情報を断る", t => {
+  const previous=globalThis.WebSocket;
+  let socket;
+  globalThis.location={hostname:"localhost"};
+  globalThis.WebSocket=class {
+    constructor() { socket=this; }
+    send() {}
+    close() {}
+  };
+  t.after(()=>{ globalThis.WebSocket=previous; delete globalThis.location; });
+  const players=[{id:"0",name:"甲"},{id:"1",name:"乙"}];
+  const start={...timed,t:"start",players,rule:"normal",self:"0",onis:["1"],prep:3000,gather:15000,chase:165000};
+  const move={t:"move",id:"1",x:0,y:1,z:0,yaw:0,h:0,f:1};
+  for (const packet of [{...start,duration:901},{...start,chase:165001},{...start,duration:60,chase:45000},
+    {...move,f:"1"},{...move,y:500},{...move,x:99999},{t:"moves",moves:[["1",0,0,0,0,0,3]]}]) {
+    const errors=[], received=[];
+    connectRoom({relay:"ws://localhost/ws", ...timed,rule:"normal",pass:"",name:"甲",count:0,want:true,
+      fail:e=>errors.push(e),onMessage:m=>received.push(m)});
+    socket.onopen();
+    if (packet.t!=="start") socket.onmessage({data:JSON.stringify(start)});
+    socket.onmessage({data:JSON.stringify(packet)});
+    assert.equal(errors.length,1);
+    assert.equal(received.length,packet.t==="start"?0:1);
+  }
+});
+
 test("争奪戦は6人で同じ札を取っても先着1人だけ。補充と得点を再現し、120秒で終了する", async t => {
   const { join, games, tick } = setup(t);
   const group = [];
@@ -464,6 +805,7 @@ test("増え鬼は鬼が残り、新しい鬼も次の人を捕まえられる�
   assert.equal(reason, "caught");
   assert.equal(rows.filter(r => r.initial).length, 1);
   assert.equal(rows.find(r => r.id === c.id).ms, 3000);
+  assert.deepEqual(rows.map(r => [r.id,r.points]), [[a.id,85],[c.id,33],[b.id,15]]);
   assert.ok(rows.every(r => r.it));
   assert.equal(games.rooms.size, 0);
   assert.equal(games.peers.size, 0);

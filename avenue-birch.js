@@ -241,6 +241,8 @@ function makeBirch(rand, variant, distant) {
   }
   const branches = geometry(limbs);
   branches.userData.leafyCount = leafyCount;
+  // 幹の曲がりに合わせ、上の方の枝の付け根を記録しておく。
+  branches.userData.hook = stem[6 + Math.floor(count * .6)];
   return [geometry(trunk), branches, geometry(leaves)];
 }
 
@@ -256,11 +258,11 @@ export function createBirchPlanter(seeded) {
   const shapes = Array.from({ length: 4 }, (_, i) => [false, true].map((distant) =>
     makeBirch(seeded(923 + i), i, distant)));
   // 並木と散策路で同じ形・樹皮・葉を使い、配置と色のばらつきだけを別々に持つ。
-  return (scene, spots, heightAt, name) =>
-    plantBirches(scene, spots, heightAt, name, shapes, materials, name === "avenue" ? rand : seeded(910));
+  return (scene, spots, heightAt, name, hooks) =>
+    plantBirches(scene, spots, heightAt, name, shapes, materials, name === "avenue" ? rand : seeded(910), hooks);
 }
 
-function plantBirches(scene, spots, heightAt, name, shapes, materials, rand) {
+function plantBirches(scene, spots, heightAt, name, shapes, materials, rand, hooks) {
   const colors = { spring: "#bada79", summer: "#78a44e", autumn: "#efc339" };
   const parts = ["trunk", "branches", "leaves"];
   const groups = [];
@@ -294,6 +296,7 @@ function plantBirches(scene, spots, heightAt, name, shapes, materials, rand) {
         rotation.setFromAxisAngle(up, rand() * 2 * Math.PI);
         scale.set(k, k * (0.94 + 0.12 * rand()), k * (0.91 + 0.18 * rand()));
         matrix.compose(position, rotation, scale);
+        hooks?.push(shape[0][1].userData.hook.clone().applyMatrix4(matrix));
         for (const level of meshes) for (const mesh of level) mesh.setMatrixAt(i, matrix);
         return { light: 0.88 + 0.24 * rand(), hue: (rand() - 0.5) * 0.036 };
       });

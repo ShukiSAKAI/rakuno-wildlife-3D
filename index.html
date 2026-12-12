@@ -19,7 +19,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
   <link rel="stylesheet" href="style.css?v=202612121724" />
-  <link rel="stylesheet" href="tag.css?v=202612121724" />
+  <link rel="stylesheet" href="tag.css?v=202612122100" />
+  <link rel="stylesheet" href="tag-results.css?v=202612122100" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -39,13 +40,13 @@
       "./device.js": "./device.js?v=202612121026",
       "./net.js": "./net.js?v=202612121724",
       "./chat.js": "./chat.js?v=202612121026",
-      "./quests.js": "./quests.js?v=202612121724",
+      "./quests.js": "./quests.js?v=202612121815",
       "./growth.js": "./growth.js?v=202612121335",
       "./icons.js": "./icons.js?v=202612121435",
       "./bigmap-gl.js": "./bigmap-gl.js?v=202612121724",
       "./markers.js": "./markers.js?v=202612121026",
       "./marker-photo.js": "./marker-photo.js?v=202612121026",
-      "./minimap.js": "./minimap.js?v=202612121724",
+      "./minimap.js": "./minimap.js?v=202612121850",
       "./social.js": "./social.js?v=202612121310",
       "./keyhelp.js": "./keyhelp.js?v=202612121026",
       "./quickwheel.js": "./quickwheel.js?v=202612121026",
@@ -54,24 +55,31 @@
       "./tutorial.js": "./tutorial.js?v=202612121026",
       "./gestures.js": "./gestures.js?v=202612121026",
       "./wildlife.js": "./wildlife.js?v=202612121026",
-      "./hunt-match.js": "./hunt-match.js?v=202612121724",
-      "./hunt-layout.js": "./hunt-layout.js?v=202612121724",
-      "./race.js": "./race.js?v=202612121724",
-      "./tag.js": "./tag.js?v=202612121724",
-      "./tag-world.js": "./tag-world.js?v=202612121724",
-      "./tag-sounds.js": "./tag-sounds.js?v=202612121643",
-      "./tag-input.js": "./tag-input.js?v=202612121537",
+      "./hunt-photos.js": "./hunt-photos.js?v=202612121815",
+      "./hunt-match.js": "./hunt-match.js?v=202612122100",
+      "./hunt-layout.js": "./hunt-layout.js?v=202612122100",
+      "./race.js": "./race.js?v=202612121910",
+      "./tag-areas.js": "./tag-areas.js?v=202612121910",
+      "./tag-areas-layout.js": "./tag-areas-layout.js?v=202612121910",
+      "./tag-map.js": "./tag-map.js?v=202612122100",
+      "./tag-flight.js": "./tag-flight.js?v=202612122100",
+      "./tag-results.js": "./tag-results.js?v=202612122100",
+      "./tag-scenes.js": "./tag-scenes.js?v=202612122100",
+      "./tag.js": "./tag.js?v=202612122100",
+      "./tag-world.js": "./tag-world.js?v=202612122100",
+      "./tag-sounds.js": "./tag-sounds.js?v=202612122100",
+      "./tag-input.js": "./tag-input.js?v=202612122100",
       "./tag-controls.js": "./tag-controls.js?v=202612121537",
-      "./tag-review.js": "./tag-review.js?v=202612121542",
-      "./tag-fieldnotes.js": "./tag-fieldnotes.js?v=202612121724",
-      "./tag-motion.js": "./tag-motion.js?v=202612121537",
-      "./tag-practice.js": "./tag-practice.js?v=202612121724",
-      "./tag-match.js": "./tag-match.js?v=202612121643",
-      "./tag-round.js": "./tag-round.js?v=202612121643",
+      "./tag-review.js": "./tag-review.js?v=202612121815",
+      "./tag-fieldnotes.js": "./tag-fieldnotes.js?v=202612121815",
+      "./tag-motion.js": "./tag-motion.js?v=202612122100",
+      "./tag-practice.js": "./tag-practice.js?v=202612122100",
+      "./tag-match.js": "./tag-match.js?v=202612122100",
+      "./tag-round.js": "./tag-round.js?v=202612122100",
       "./tag-layout.js": "./tag-layout.js?v=202612121643",
-      "./tag-rules.js": "./tag-rules.js?v=202612121643",
-      "./tag-ui.js": "./tag-ui.js?v=202612121724",
-      "./tag-session.js": "./tag-session.js?v=202612121724",
+      "./tag-rules.js": "./tag-rules.js?v=202612122100",
+      "./tag-ui.js": "./tag-ui.js?v=202612122100",
+      "./tag-session.js": "./tag-session.js?v=202612122100",
       "./photo.js": "./photo.js?v=202612121026",
       "./quiz.js": "./quiz.js?v=202612121026",
       "./campus-spots.js": "./campus-spots.js?v=202612121724",
@@ -88,8 +96,8 @@
       "./stamps.js": "./stamps.js?v=202612121026",
       "./quest-limit.js": "./quest-limit.js?v=202612121026",
       "./trivia.js": "./trivia.js?v=202612121026",
-      "./trees.js": "./trees.js?v=202612121026",
-      "./avenue-birch.js": "./avenue-birch.js?v=202612121026",
+      "./trees.js": "./trees.js?v=202612121910",
+      "./avenue-birch.js": "./avenue-birch.js?v=202612121910",
       "./campus-trees.js": "./campus-trees.js?v=202612121026",
       "./parking-lots.js": "./parking-lots.js?v=202612121026",
       "./parking.js": "./parking.js?v=202612121026",
@@ -99,7 +107,7 @@
       "./terrain-paint.js": "./terrain-paint.js?v=202612121026",
       "./terrain.js": "./terrain.js?v=202612121026",
       "./view-culling.js": "./view-culling.js?v=202612121026",
-      "./woodland.js": "./woodland.js?v=202612121026",
+      "./woodland.js": "./woodland.js?v=202612121910",
       "./i18n-ko-es.js": "./i18n-ko-es.js?v=202612121026"
     } }
   </script>
@@ -489,7 +497,7 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612121724").catch((error) => {
+    import("./main.js?v=202612122100").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

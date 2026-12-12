@@ -2211,10 +2211,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // ゲームで知った生き物を、現実のキャンパスで探す手がかりにする。リストはこの端末だけに保存する
   const GO_KEY = "goList", GO_MAX = 50;
   let goList = (() => { try { const v = JSON.parse(localStorage.getItem(GO_KEY) || "[]"); return Array.isArray(v) ? v.filter((n) => typeof n === "string").slice(0, GO_MAX) : []; } catch { return []; } })();
-  const saveGo = () => { try { localStorage.setItem(GO_KEY, JSON.stringify(goList)); } catch { /* 保存できなくても続ける */ } };
+  const saveGo = () => { try { localStorage.setItem(GO_KEY, JSON.stringify(goList)); return true; } catch { return false; } };
   function addGo(name, quiet = false) {
     if (!recsByName.has(name)) return false;
-    if (!goList.includes(name)) { goList.unshift(name); goList = goList.slice(0, GO_MAX); saveGo(); }
+    if (!goList.includes(name)) {
+      const previous = goList;
+      goList = [name, ...goList].slice(0, GO_MAX);
+      if (!saveGo() && quiet) { goList = previous; return false; }
+    }
     if (!quiet) ui.showToast(`${spName(name)}を見に行くリストに入れました（野帳の「見に行く」）`, 2600);
     return true;
   }
@@ -2457,7 +2461,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
 
   return {
     // 見に行くリスト（98・129）: 名札から入れる
-    addToGoList(name) { return addGo(name); },
+    addToGoList(name, quiet = false) { return addGo(name, quiet); },
+    onGoList: name => goList.includes(name),
     // 今のをもう一度見せて: sr（見せて）・sa（どうぞ）を受け取る
     onShowMe(m, fromName) {
       if (m.t === "sr" && typeof m.n === "string") askedToShow(m.n, fromName,

@@ -1,7 +1,12 @@
 // 鬼ごっこの移動。高さは足元で計算し、散歩と共用の player には目の高さを入れる。
+import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT, canFly } from "./tag-flight.js";
+
 const GRAVITY = 22;
+const MAX_SPEED = 58;
 const WEB_COST = 10;
 const JUMP_COST = 13;
+const AIM_ANGLE = .43;
+const AIM_SLOPE = Math.tan(AIM_ANGLE);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const gain = n => clamp(n || 1, 1, 1.8);
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -26,11 +31,49 @@ function walls(pts, x, z, dx, dz) {
   return crossings ? { d: first, last, inside: crossings % 2 === 1 } : null;
 }
 
-function findRoof(buildings, player, yaw, pitch, range, center, radius) {
+// 並木、林、校舎周りの木を起動時に一度だけ区画に分け、練習相手とも共用する。
+export function createTreeHooks(...groves) {
+  const columns = new Map(), cell = x => Math.floor(x / 40);
+  for (const grove of groves) for (const p of grove?.hooks ?? []) {
+    const i = cell(p.x), j = cell(p.z);
+    if (!columns.has(i)) columns.set(i, new Map());
+    const column = columns.get(i);
+    if (!column.has(j)) column.set(j, []);
+    column.get(j).push(p);
+  }
+  return (x, z, range, visit) => {
+    for (let i = cell(x - range); i <= cell(x + range); i++) {
+      const column = columns.get(i);
+      if (!column) continue;
+      for (let j = cell(z - range); j <= cell(z + range); j++) column.get(j)?.forEach(visit);
+    }
+  };
+}
+
+// 木は校舎を探す9方向のちょうど間にもあるため、枝へ向かう線で壁を調べる。
+function treeBlocked(buildings, player, tree, d, dy) {
+  const dx = (tree.x - player.x) / d, dz = (tree.z - player.z) / d;
+  const from = player.y - .35;
+  const minY = Math.min(from, tree.y);
+  const minX = Math.min(player.x, tree.x), maxX = Math.max(player.x, tree.x);
+  const minZ = Math.min(player.z, tree.z), maxZ = Math.max(player.z, tree.z);
+  for (const b of buildings) {
+    if (b.top < minY || b.minX > maxX || b.maxX < minX || b.minZ > maxZ || b.maxZ < minZ) continue;
+    const hit = walls(b.pts, player.x, player.z, dx, dz);
+    if (!hit || (!hit.inside && hit.d > d)) continue;
+    // 見下ろしたときは、奥の縁で糸が屋上よりも下に入らないか確かめる。
+    const at = dy < 0 ? Math.min(d, hit.last) : hit.inside ? 0 : hit.d;
+    if (from + dy * at / d <= b.top) return true;
+  }
+  return false;
+}
+
+function findHook(buildings, treeHooks, player, yaw, pitch, range, center, radius) {
   let best = null, score = Infinity;
   const hits = [];
+  const aimScore = (offset, angle, d) => Math.abs(offset) + .38 * Math.abs(angle - pitch) + .23 * d / range;
   // まず正面を狙い、左右に少しずれた校舎も候補にする。
-  for (const offset of [0, 0.08, -0.08, 0.18, -0.18, 0.31, -0.31, 0.43, -0.43]) {
+  for (const offset of [0, 0.08, -0.08, 0.18, -0.18, 0.31, -0.31, AIM_ANGLE, -AIM_ANGLE]) {
     if (Math.abs(offset) > score) break;
     const dx = -Math.sin(yaw + offset), dz = -Math.cos(yaw + offset);
     hits.length = 0;
@@ -52,10 +95,26 @@ function findRoof(buildings, player, yaw, pitch, range, center, radius) {
       const x = player.x + dx * d, z = player.z + dz * d;
       if (Math.hypot(x - center.x, z - center.z) > radius ||
           Math.hypot(d, dy) > range || (dy < 0 && d < 5) || angle < -0.75) continue;
-      const rank = Math.abs(offset) + 0.38 * Math.abs(angle - pitch) + 0.23 * d / range;
+      const rank = aimScore(offset, angle, d);
       if (rank < score) { score = rank; best = { x, y, z, dx, dz }; }
     }
   }
+  // 校舎と木を同じ基準で比べる。足元の木をつかみ直さず、次の木へ飛び移れる。
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  treeHooks?.(player.x, player.z, range, tree => {
+    const x = tree.x - player.x, z = tree.z - player.z;
+    const ahead = x*fx + z*fz, side = Math.abs(x*fz - z*fx);
+    if (ahead <= 0 || side > ahead * AIM_SLOPE) return;
+    const dy = tree.y - (player.y - .35), d2 = x*x + z*z;
+    if (d2 < 5**2 || d2 + dy*dy > range*range ||
+        (tree.x - center.x)**2 + (tree.z - center.z)**2 > radius*radius) return;
+    const d = Math.sqrt(d2), angle = Math.atan2(dy, d);
+    if (angle < -.75) return;
+    const rank = aimScore(Math.atan2(side, ahead), angle, d);
+    if (rank >= score || treeBlocked(buildings, player, tree, d, dy)) return;
+    score = rank;
+    best = { x: tree.x, y: tree.y, z: tree.z, tree: true };
+  });
   return best;
 }
 
@@ -92,7 +151,7 @@ function createThread(T, scene) {
   };
 }
 
-export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt, buildingFootprints, center, radius }) {
+export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt, buildingFootprints, treeHooks, center, radius }) {
   const thread = scene && createThread(THREE, scene);
   const buildings = buildingFootprints.filter(b => b.solid && Number.isFinite(b.top) &&
     !(b.minX > center.x + radius || b.maxX < center.x - radius ||
@@ -104,6 +163,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let webHeld = false, hook = null, target = null, pullTime = 0, aimWait = 0;
   let landingY = null;
   let boosting = false, gliding = false, diving = false;
+  const flyable = canFly(center.id);
+  let now = 0, flightEnd = 0, flightReady = 0;
 
   // 自動で壁まで走ったときも体が半分埋まらないよう、進む先に肩幅の半分だけ余白を取る。
   // 離れるときは振り返った先だけ確かめるので、角に立っていても抜け出せる。
@@ -146,18 +207,79 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     if (energy === 0) tired = true;
   }
 
+  function recover(h, stats) {
+    if (rest > 0) return;
+    energy = Math.min(maxEnergy, energy + 17 * gain(stats.recovery) * h);
+    if (energy >= 0.22 * maxEnergy) tired = false;
+  }
+
+  // 木の上を飛び、前方の地形や校舎を見て早めに上昇する。急旋回で壁に向いた場合は
+  // 通常の移動と同じ当たり判定で、屋根より高くなるまで進まない。
+  function fly(dt, yaw, stats) {
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    let height = groundAt(player.x, player.z) + 24;
+    for (let d = 0; d <= 64; d += 8) {
+      const top = groundAt(player.x + d*dx, player.z + d*dz, Infinity);
+      height = Math.max(height, top + 5);
+    }
+    const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const climb = clamp(3 * (height - (player.y - eye)), -15, 32);
+      vy += (climb - vy) * damp(9, h);
+      const speed = Math.min(FLIGHT_SPEED, Math.sqrt(MAX_SPEED**2 - vy**2));
+      vx += (dx * speed - vx) * damp(11, h);
+      vz += (dz * speed - vz) * damp(11, h);
+      const scale = Math.max(1, Math.hypot(vx, vz) / speed);
+      vx /= scale; vz /= scale;
+      rest -= h;
+      recover(h, stats);
+      move(h);
+    }
+  }
+
+  function status() {
+    return {
+      grounded, energy, maxEnergy, exhausted: tired, hooked: !!hook, canHook: !!target && !tired && energy >= WEB_COST,
+      speed: Math.hypot(vx, vz), vy, boosting, gliding: gliding && !grounded, diving: diving && !grounded,
+      flying: !!flightEnd, flightLeft: Math.max(0, flightEnd-now), flightCooldown: Math.max(0, flightReady-now),
+    };
+  }
+
   function step(dt, input, stats) {
     const { x = 0, z = 0, yaw = 0, pitch = 0 } = input;
     const speed = gain(stats.speed), air = gain(stats.air), web = gain(stats.web);
     const nextMax = 100 * gain(stats.stamina);
     energy *= nextMax / maxEnergy;
     maxEnergy = nextMax;
+    // 通常の描画時間は0.05秒で頭打ち。飛行中は試合の時計に合わせて進め、
+    // 画面に戻った瞬間に何百mも移動しないよう、補うのは直近の0.2秒までとする。
+    const previous = now;
+    now = input.now ?? now + dt;
+    const flightDt = flightEnd && dt > 0 ? clamp(now-previous,0,.2) : dt;
+    if (flightEnd && (input.flightTap || input.dive || now >= flightEnd)) {
+      // 降りたい場所を通り過ぎないように減速。着地までは滑空や糸にも移れる。
+      flightReady = Math.min(now, flightEnd) + FLIGHT_WAIT;
+      flightEnd = 0;
+      vx *= .12; vz *= .12; vy = -12;
+    } else if (flyable && dt > 0 && input.flightTap && !input.dive && now >= flightReady) {
+      flightEnd = now + FLIGHT_SECONDS;
+      hook = target = landingY = null;
+      grace = jumpBuffer = aimWait = 0;
+      boosting = gliding = diving = grounded = false;
+      thread?.draw(player, yaw, null);
+    }
+    if (flightEnd) {
+      jumpHeld = input.jump;
+      webHeld = input.web;
+      fly(flightDt, yaw, stats);
+      return status();
+    }
     // 空振りや到着の次のフレームで再びタップした場合も、新しい押下として扱う。
     const press = input.web && (!webHeld || (input.webTap && !hook));
     if (!input.web || input.dive || tired) hook = null;
     aimWait -= dt;
     if (!hook && (press || aimWait <= 0)) {
-      target = findRoof(buildings, player, yaw, pitch, 78 * Math.sqrt(web), center, radius);
+      target = findHook(buildings, treeHooks, player, yaw, pitch, 78 * Math.sqrt(web), center, radius);
       aimWait = 0.08;
     }
     if (press && !input.dive && !tired && target && energy >= WEB_COST) {
@@ -201,8 +323,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
         vy += (dy * pull - vy) * k;
         spend(15 * h);
         if (dist < 2.2 || tired || pullTime > 3.5) {
-          // 引き切ったときだけ縁で減速して着地を助ける。途中で離せば勢いはそのまま。
-          if (dist < 2.2) {
+          // 木では着地のために減速せず、枝を越えて次の木へ飛び移る勢いを残す。
+          if (dist < 2.2 && !hook.tree) {
             vx = 8 * hook.dx; vz = 8 * hook.dz;
             vy = clamp(vy, 4, 5.5);
             if (input.autoRun) landingY = hook.y;
@@ -227,20 +349,14 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
         if (gliding) vy += (-3.5 / air - vy) * damp(6, h);
         else vy = Math.max(diving ? -37 : -28, vy - (diving ? 85 : GRAVITY) * h);
         if (boosting || gliding) spend(((boosting ? 18 : 0) + (gliding ? 8 : 0)) * h);
-        else if (rest <= 0) {
-          energy = Math.min(maxEnergy, energy + 17 * gain(stats.recovery) * h);
-          if (energy >= 0.22 * maxEnergy) tired = false;
-        }
+        else recover(h,stats);
       }
-      const scale = Math.max(1, Math.hypot(vx, vy, vz) / 58);
+      const scale = Math.max(1, Math.hypot(vx, vy, vz) / MAX_SPEED);
       vx /= scale; vy /= scale; vz /= scale;
       move(h);
     }
     thread?.draw(player, yaw, hook, pullTime);
-    return {
-      grounded, energy, maxEnergy, exhausted: tired, hooked: !!hook, canHook: !!target && !tired && energy >= WEB_COST,
-      speed: Math.hypot(vx, vz), vy, boosting, gliding: gliding && !grounded, diving: diving && !grounded,
-    };
+    return status();
   }
 
   return { step, dispose: () => thread?.dispose() };

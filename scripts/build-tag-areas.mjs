@@ -1,0 +1,122 @@
+// 地形・校舎や観察地点の更新時、中央館と争奪戦の座標表を作った後に再計算する。
+// node scripts/build-tag-areas.mjs
+import { readFileSync, writeFileSync } from "node:fs";
+import { createTerrain } from "../terrain.js";
+import { ROAD_W } from "../road-surface.js";
+import { SPAWNS } from "../tag-layout.js";
+import { RECORDS } from "../hunt-layout.js";
+
+const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
+const {bbox} = read("observations"), {roads,buildings,water,waterways} = read("osm");
+const lon=(bbox.west+bbox.east)/2, lat=(bbox.south+bbox.north)/2;
+const toXZ=(lng,y)=>[(lng-lon)*111320*Math.cos(lat*Math.PI/180),(lat-y)*111320];
+const project=pts=>pts.map(p=>toXZ(...p));
+const boundary=read("boundary");
+const campus=(boundary.type==="Polygon"?[boundary.coordinates]:boundary.coordinates).map(p=>p.map(project));
+function inside(x,z,pts) {
+  let hit=false;
+  for (let i=0,j=pts.length-1;i<pts.length;j=i++) {
+    const [a,b]=pts[i], [c,d]=pts[j];
+    if ((b>z)!==(d>z) && x<(c-a)*(z-b)/(d-b)+a) hit=!hit;
+  }
+  return hit;
+}
+const {heightAt}=createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W});
+const inCampus=(x,z)=>campus.some(([outer,...holes])=>inside(x,z,outer)&&!holes.some(h=>inside(x,z,h)));
+// 建物と水面は外周からも離す。水路は線なので両岸に余白を取る。
+const obstacles=[...buildings,...water,...waterways].map(f=>{
+  const pts=project(f.pts), xs=pts.map(p=>p[0]), zs=pts.map(p=>p[1]);
+  return {pts,stream:waterways.includes(f),minX:Math.min(...xs)-2,maxX:Math.max(...xs)+2,
+    minZ:Math.min(...zs)-2,maxZ:Math.max(...zs)+2};
+}).filter(b=>b.maxX>-1300 && b.minX<1300 && b.minZ<1000 && b.maxZ>-1000);
+function clear(x,z) {
+  if (!inCampus(x,z)) return false;
+  for (const b of obstacles) {
+    if (x<b.minX || x>b.maxX || z<b.minZ || z>b.maxZ) continue;
+    if (!b.stream && inside(x,z,b.pts)) return false;
+    for (let i=1;i<b.pts.length;i++) {
+      const [ax,az]=b.pts[i-1], dx=b.pts[i][0]-ax, dz=b.pts[i][1]-az;
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));
+      if ((x-ax-t*dx)**2+(z-az-t*dz)**2<4) return false;
+    }
+  }
+  return true;
+}
+
+const round = n=>+n.toFixed(3);
+const point=(x,z)=>[round(x),round(heightAt(x,z)),round(z)];
+let seed=20261212;
+function jitter(step) {
+  seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+  return (seed/4294967296-.5)*step*.58;
+}
+// 中心から離れすぎず、最初の札に走り出せる場所を探す。少人数でも一方に偏らない順にする。
+function layout(x,z,radius,sx,sz,step,startRadius=142) {
+  const spawns=[], places=[];
+  const near=(a,b,rows,min)=>rows.some(([px,,pz])=>(a-px)**2+(b-pz)**2<min*min);
+  const nearby=RECORDS.filter(([,a,,b,group])=>["Aves","Insecta","Plantae"].includes(group)
+    && Math.hypot(a-sx,b-sz)<240);
+  for (const i of [0,8,4,12,2,10,6,14,1,9,5,13,3,11,7,15]) {
+    let best, score=Infinity;
+    for (let k=0;53+k<=startRadius;k++) {
+      const yaw=i*Math.PI/8+.17+.17*Math.sin(k*2.4), r=53+k;
+      const a=sx+Math.sin(yaw)*r, b=sz+Math.cos(yaw)*r;
+      if (near(a,b,spawns,17) || near(a,b,places,13)) continue;
+      const nearest=Math.min(...nearby.map(([,u,,v])=>Math.hypot(u-a,v-b)));
+      const cost=Math.abs(nearest-24)+Math.abs(r-83)*.24;
+      if (cost>=score || nearest<8) continue;
+      const front=point(a-9*Math.sin(yaw),b-9*Math.cos(yaw));
+      if (near(front[0],front[2],spawns,13) || near(front[0],front[2],places,13)) continue;
+      let open=true;
+      for (let d=-4;d<=18;d+=2) {
+        if (!clear(a-d*Math.sin(yaw),b-d*Math.cos(yaw))) {open=false;break;}
+      }
+      if (open) {
+        best={spawn:[...point(a,b),+yaw.toFixed(7)],front};
+        score=cost;
+      }
+    }
+    if (!best) throw Error("出発地点を確保できません "+[x,z,i]);
+    spawns.push(best.spawn);
+    places.push(best.front);
+  }
+  // 集合場所の周囲に厚く、外側は会場の広さに合わせて間隔を広げる。
+  function grid(cx,cz,extent,pitch,inner) {
+    const n=Math.ceil(extent/pitch);
+    for (let i=-n;i<=n;i++) for(let j=-n;j<=n;j++) {
+      const a=cx+pitch*i+jitter(pitch), b=cz+pitch*j+jitter(pitch);
+      if (Math.hypot(a-x,b-z)>radius-6 || (Math.hypot(a-sx,b-sz)<165)!==inner ||
+          !clear(a,b) || near(a,b,spawns,9) || near(a,b,places,inner?12:pitch*.6)) continue;
+      places.push(point(a,b));
+    }
+  }
+  grid(sx,sz,165,19,true);
+  grid(x,z,radius,step,false);
+  if (places.length>800) throw Error("観察記録の数に対して札が多すぎます "+places.length);
+  return {x,z,radius,spawns,places};
+}
+
+const layouts={
+  // 南西では全員が糸を掛けられるよう、林の近くに集める。
+  southwest:layout(-810,550,340,-982,564,29,95),
+  north:layout(-120,-403,485,-209,-317,36),
+  // 南端まで地面が続き、離れた東の圃場も含むように中心を置く。
+  campus:layout(-100,-70,1500,-390,100,60),
+};
+// 練習では南西なら林を挟んで、北なら畑と並木道から向かい合う。正面の札も同じ順にする。
+function firstPair(layout,a,b) {
+  for (const rows of [layout.spawns,layout.places]) {
+    [rows[0],rows[1],rows[a],rows[b]]=[rows[a],rows[b],rows[0],rows[1]];
+  }
+}
+firstPair(layouts.southwest,3,2);
+firstPair(layouts.north,4,5);
+const table=rows=>"[\n"+rows.map(r=>"    "+JSON.stringify(r)).join(",\n")+"\n  ]";
+const heights=SPAWNS.map(([x,z])=>round(heightAt(x,z)));
+let source="// scripts/build-tag-areas.mjs で生成。出発地点は [東, 高さ, 南, 向き]、札は [東, 高さ, 南]。\n"+
+  "export const CENTRAL_Y = "+JSON.stringify(heights)+";\nexport const LAYOUTS = {\n";
+for (const [id,{x,z,radius,spawns,places}] of Object.entries(layouts)) {
+  source+="  "+id+": {x:"+x+",z:"+z+",radius:"+radius+",spawns:"+table(spawns)+",places:"+table(places)+"},\n";
+  console.log(id,spawns.length+"人",places.length+"枚");
+}
+writeFileSync(new URL("../tag-areas-layout.js",import.meta.url),source+"};\n");

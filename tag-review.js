@@ -1,7 +1,7 @@
 // 試合の札を拾った順にまとめる。月別件数にはキャンパスの観察日を使う。
 const idOK = id => Number.isSafeInteger(id) && id > 0;
-const hidden = r => r.obscured || r.private || r.masked || r.photoRestricted ||
-  r.geoprivacy === "private" || r.geoprivacy === "obscured";
+export const hiddenRecord = r => r.obscured || r.private || r.masked || r.photoRestricted ||
+  (r.geoprivacy && r.geoprivacy !== "open");
 
 function speciesKey(r) {
   if (!idOK(r?.id) || typeof r.name !== "string" || !r.name.trim() || r.name.trim() === "不明") return null;
@@ -20,6 +20,11 @@ function hasPhoto(r) {
   } catch { return false; }
 }
 
+export function canShowPhoto(card) {
+  const r=card?.record;
+  return !!r && !card.masked && !card.unavailable && !hiddenRecord(r) && hasPhoto(r);
+}
+
 // 写真の説明と月別集計で同じ日付を使う。存在しない日を翌月に繰り越さない。
 export function observationDay(date) {
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -33,11 +38,11 @@ export function reviewFinds(cards, taken, records) {
   for (const card of cards) {
     const r = card?.record;
     if (!r) continue;
-    if (card.masked || hidden(r)) excluded.add(r.id);
+    if (card.masked || card.unavailable || hiddenRecord(r)) excluded.add(r.id);
     else if (!deck.has(r.id)) deck.set(r.id, r);
   }
   // 同じ観察番号で非公開の記録が重複していても、札から表示しない。
-  for (const r of records) if (r && hidden(r)) excluded.add(r.id);
+  for (const r of records) if (r && hiddenRecord(r)) excluded.add(r.id);
   for (const id of taken) {
     const record = deck.get(id);
     const key = speciesKey(record);

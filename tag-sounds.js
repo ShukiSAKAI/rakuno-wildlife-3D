@@ -141,6 +141,9 @@ export function createTagSounds(output) {
       case "jump":
         wood(0, 0, .132); pluck(4, .012, .107, 8);
         break;
+      case "flight":
+        note("wind", 0, 0, .12, 6); pluck(2, 0, .09); pluck(7, .095, .085); bell(11, .21, .06);
+        break;
       case "glide":
         note("wind", -4, 0, .081); note("paper", -9, .06, .06);
         break;
@@ -171,7 +174,8 @@ export function createTagSounds(output) {
     const prev = previous;
     previous = state;
     if (!prev) return;
-    if (state.hooked && !prev.hooked) play("web");
+    if (state.flying && !prev.flying) play("flight");
+    else if (state.hooked && !prev.hooked) play("web");
     else if (!state.grounded && prev.grounded && state.vy > 1) play("jump");
     else if (state.grounded && prev.vy < -8) play("land");
     if (state.boosting && !prev.boosting) play("dash");

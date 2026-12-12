@@ -35,6 +35,7 @@ import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
 import { createTutorial } from "./tutorial.js";
 import { createWildlife, WILD_TYPES } from "./wildlife.js";
 import { createTag } from "./tag.js";
+import { createTreeHooks } from "./tag-motion.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createShiori } from "./shiori.js";
@@ -78,7 +79,7 @@ const setHTML = (el, html) => { if (el._html !== html) { el._html = html; el.inn
 // 設定
 // ---------------------------------------------------------------
 const EYE = 1.6;              // 目の高さ (m)
-let tag = null, tagSaved = null;
+let tag = null, tagSaved = null, raceFlight = 0;
 const WALK = 4.5, RUN = 12;   // 速さ (m/s)
 const SNEAK_SPEED_FACTOR = 0.35;
 const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
@@ -4344,7 +4345,10 @@ function clearTagInput() {
   setAutoMove(0, false);
 }
 tag = createTag({
-  scene, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
+  scene, camera, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
+  treeHooks: createTreeHooks(forest, birches, woodland),
+  terrain: minimap.terrain,
+  mapColors: [GROUPS.Aves[1], GROUPS.Insecta[1], GROUPS.Plantae[1]],
   canvas: renderer.domElement,
   turn(dx, dy) {
     // 短辺の約7割のスワイプで振り返れる。走る向きがぶれにくいよう上下は緩やかに。
@@ -4357,6 +4361,11 @@ tag = createTag({
   },
   records: allObs, avoid: () => avoidGroups, touch: TOUCH, relay: RELAY_URL, myName,
   inBook: quests.inBook, canKeepHunt: quests.canKeepHunt,
+  huntVisit: {
+    place: o => whereIs(o.x, o.z).near,
+    has: quests.onGoList,
+    add: name => quests.addToGoList(name, true),
+  },
   recordHunt: o => quests.recordHunt(o.name, whereIs(o.x, o.z).near),
   groupName: o => GROUPS[o.group]?.[0] || "その他", observationLink,
   panel() {
@@ -4394,6 +4403,7 @@ tag = createTag({
     document.body.classList.add("tag-playing");
   },
   restore() {
+    raceFlight = 0;
     player.copy(tagSaved.position);
     head.quaternion.copy(tagSaved.look);
     bodyYaw = tagSaved.walk.yaw;
@@ -4574,12 +4584,14 @@ function tick() {
   wildlife.update(dt, player.x, player.z, elapsed);
   walkPhase += moved * (speedNow > 5.5 ? 1.55 : 1.95);
   avatar.visible = viewMode !== 0;
-  if (riding) {
+  const mount = tag.playing ? tag.mount : riding?.mesh;
+  raceFlight = THREE.MathUtils.damp(raceFlight, tag.mount ? 1 : 0, 6, dt);
+  if (mount) {
     // 乗っている動物の背中の上に、動物と同じ傾きで座る
-    riding.mesh.updateMatrixWorld();
-    avatar.position.copy(riding.mesh.localToWorld(seatLocal.set(0, riding.mesh.userData.saddleY - avatar.userData.seatOffset + 0.05, 0)));
-    avatar.rotation.copy(riding.mesh.rotation);
-    avatar.userData.animate(0, 0, riding.mesh.userData.halfWidth);
+    mount.updateMatrixWorld();
+    avatar.position.copy(mount.localToWorld(seatLocal.set(0, mount.userData.saddleY - avatar.userData.seatOffset + 0.05, 0)));
+    avatar.rotation.copy(mount.rotation);
+    avatar.userData.animate(0, 0, mount.userData.halfWidth);
   } else {
     avatar.rotation.set(0, bodyYaw, 0);
     avatar.position.set(player.x, footY, player.z);
@@ -4605,7 +4617,7 @@ function tick() {
   } else {
     // 3人称・引き: 頭の後ろ上から、顔の向きと同じ方向を見る
     const v = VIEWS[viewMode];
-    const wantCamY = autoWalk ? autoWalk.cameraY - EYE + 1.5 : footY + (riding ? riding.mesh.userData.saddleY + 0.9 : 1.5);
+    const wantCamY = autoWalk ? autoWalk.cameraY - EYE + 1.5 : footY + (mount ? mount.userData.saddleY + 0.9 : 1.5);
     if (smoothCamY === null || Math.abs(wantCamY - smoothCamY) > 6) smoothCamY = wantCamY;
     else smoothCamY = THREE.MathUtils.damp(smoothCamY, wantCamY, 14, dt);
     camTarget.set(player.x, smoothCamY, player.z);
@@ -4618,7 +4630,8 @@ function tick() {
       camDir.copy(flyCamDir);
     } else flyCamDir.copy(camDir);
     // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
-    const full = v.dist * zoom, lift = camLift(v, full);
+    // ワシの両翼と着地先が見えるよう、離陸時だけ少し引いて上から追う。
+    const full = v.dist * zoom + 5 * raceFlight, lift = camLift(v, full) + 2.7 * raceFlight;
     const step = full > 40 ? 2 : 0.5;
     let d = 0.5;
     for (; d <= full; d += step) {

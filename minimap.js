@@ -132,5 +132,7 @@ export function createMinimap(ctx) {
     g.restore();
   }
 
-  return { drawBase: drawMinimapBase, draw: drawMinimap, base: miniBase, drawPinMark };
+  // 試合には観察記録やクエストを重ねる前の地図だけを渡す。
+  const terrain = { image:miniSrc.canvas, x:gx0, z:gz0, scale:2048/(gx1-gx0) };
+  return { drawBase: drawMinimapBase, draw: drawMinimap, base: miniBase, drawPinMark, terrain };
 }

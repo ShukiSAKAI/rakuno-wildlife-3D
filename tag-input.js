@@ -1,6 +1,6 @@
 // 鬼ごっこ用。別の操作で同じ技を押している間は、片方を離しても技を続ける。
 const KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
-  "ShiftLeft", "ShiftRight", "Space", "KeyF", "KeyC"]);
+  "ShiftLeft", "ShiftRight", "Space", "KeyF", "KeyC", "KeyE"]);
 
 export function createTagInput(stick, touch = false) {
   const pressed = new Set(), taps = new Set();
@@ -72,6 +72,7 @@ export function createTagInput(stick, touch = false) {
       jump: is("jump") || is("Space"), glide: pressed.has("jump") || pressed.has("Space"),
       dive: is("dive") || is("KeyC"),
     };
+    if (taps.has("KeyE") || taps.has("flight")) input.flightTap = true;
     if (touch) input.autoRun = true;
     if (webOn && taps.has("web")) input.webTap = true;
     taps.clear();

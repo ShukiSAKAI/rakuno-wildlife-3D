@@ -1,15 +1,19 @@
 // 争奪戦では配置と得点を中継とそろえ、写真と野帳だけを端末で扱う。
 import { direction } from "./tag-rules.js";
+import { hiddenRecord } from "./tag-review.js";
 
 const groups = ["鳥","昆虫","植物"];
 
 export function attachRecords(cards, records, avoid) {
-  const byId = new Map(records.map(r=>[r.id,r]));
+  const byId = new Map();
+  for (const r of records) {
+    if (byId.get(r.id)===null) continue;
+    byId.set(r.id, hiddenRecord(r) || r.moved ? null : r);
+  }
   for (const c of cards) {
     const o = byId.get(c.id);
     // 配置データ作成後に非公開や再同定になった記録から、元の場所を表示しない。
-    c.unavailable = !o?.photo || o.obscured || o.private || o.photoRestricted || o.masked ||
-      (o.geoprivacy && o.geoprivacy !== "open") || o.moved || o.iconic !== c.iconic ||
+    c.unavailable = !o?.photo || o.iconic !== c.iconic ||
       o.taxonId !== c.taxonId || !(Math.hypot(o.x-c.x,o.z-c.z)<.1);
     c.masked = c.unavailable || avoid.includes(o.group ?? o.iconic);
     c.record = c.unavailable ? {id:c.id,iconic:c.iconic} : o;
@@ -52,6 +56,7 @@ export function nextCard(cards, p, sense, skip) {
 // 開始時は自動で走り出す向きと案内をそろえる。直線上に壁がある札は後回しにする。
 export function faceFirstCard(cards, p, {blockedAt,groundAt}) {
   const d = c => Math.hypot(c.x-p.x,c.z-p.z);
+  let open;
   const first = cards.filter(c=>c.active && !c.unavailable && c.index>=0 && d(c)<75)
     .sort((a,b)=>d(a)-d(b)).find(c=>{
       const n=Math.ceil(d(c));
@@ -59,8 +64,15 @@ export function faceFirstCard(cards, p, {blockedAt,groundAt}) {
         const x=p.x+(c.x-p.x)*i/n, z=p.z+(c.z-p.z)*i/n;
         if (blockedAt(x,z,groundAt(x,z))) return false;
       }
+      open ??= c;
+      // 振り向いたときに背後の校舎が映り込まないよう、カメラまでの6mと両脇も調べる。
+      const len=d(c), dx=(c.x-p.x)/len, dz=(c.z-p.z)/len;
+      for (let i=1;i<=6;i++) for (const side of [0,-.7,.7]) {
+        const x=p.x-dx*i+dz*side, z=p.z-dz*i-dx*side;
+        if (blockedAt(x,z,groundAt(x,z))) return false;
+      }
       return true;
-    }) || nextCard(cards,p,false);
+    }) || open || nextCard(cards,p,false);
   if (first) {
     p.yaw=Math.atan2(p.x-first.x,p.z-first.z);
     p.firstTarget=first;
@@ -80,8 +92,7 @@ export function guideHunt(cards, p, sense) {
   return [label,bonus,hint,d+"m"].filter(Boolean).join(" ");
 }
 
-export function huntNotice(card, gain, skills) {
+export function huntNotice(card, gain) {
   const name=card.masked ? "記録" : card.record.name;
-  if (!gain.delta) return name+"　"+skills+"アップ";
-  return [name,card.remote?"遠征":"",card.topic?"お題":"",gain.complete?"1組完成！":"", "+"+gain.delta+"点"].filter(Boolean).join(" ");
+  return name+"　+"+gain.delta+"点";
 }

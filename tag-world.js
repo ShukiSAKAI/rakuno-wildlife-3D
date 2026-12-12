@@ -1,9 +1,10 @@
 // 試合中だけ使う札・範囲の目印と参加者。散歩の観察マーカーは変更しない。
 import * as THREE from "three";
 import { icon, monoMask } from "./icons.js";
-import { makePerson } from "./models.js";
+import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle } from "./models.js";
 import { nameLabel } from "./net.js";
-import { AREA, traits, SKILLS } from "./tag-rules.js";
+import { traits, SKILLS } from "./tag-rules.js";
+import { createHuntPhotos, photoWidth, printPhoto } from "./hunt-photos.js";
 
 const symbols = { Mammalia:"paw", Insecta:"bug", Plantae:"leaf", Aves:"bird", Arachnida:"spider",
   Reptilia:"snake", Amphibia:"frog", Mollusca:"snail", Fungi:"mushroom" };
@@ -69,10 +70,10 @@ function oniLabel(name) {
   return sprite;
 }
 
-function addBoundary(root,groundAt) {
-  const edge = [];
-  for (let i=0; i<=240; i++) {
-    const a = i*Math.PI/120, x = AREA.x+AREA.radius*Math.sin(a), z = AREA.z+AREA.radius*Math.cos(a);
+function addBoundary(root,groundAt,area) {
+  const edge = [], steps = Math.ceil(2*Math.PI*area.radius/4);
+  for (let i=0; i<=steps; i++) {
+    const a = i*2*Math.PI/steps, x = area.x+area.radius*Math.sin(a), z = area.z+area.radius*Math.cos(a);
     edge.push(new THREE.Vector3(x,groundAt(x,z,Infinity)+.8,z));
   }
   const boundary = new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),
@@ -81,7 +82,17 @@ function addBoundary(root,groundAt) {
   root.add(boundary);
 }
 
-export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=false}) {
+function photoMaterial(img,card) {
+  const canvas=printPhoto(img,card);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const material=new THREE.SpriteMaterial({
+    map,sizeAttenuation:false,depthWrite:false,transparent:true,toneMapped:false,fog:false,
+  });
+  return {material,aspect:canvas.width/300,dispose(){map.dispose();material.dispose();}};
+}
+
+export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, hunt=false}) {
   const root = new THREE.Group();
   scene.add(root);
   const mats = new Map(), sprites = [];
@@ -97,11 +108,50 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=
     sprite.position.set(card.x,card.y+2.85,card.z);
     sprite.visible = false;
     root.add(sprite);
-    sprites.push({card,sprite});
+    sprites.push({card,sprite,base:sprite.material});
   }
-  if (!hunt) addBoundary(root,groundAt);
+  addBoundary(root,groundAt,area);
 
   const racers = new Map();
+  const mounts = new Map();
+  // 自分と相手で同じワシを描く。初めて飛んだときにだけ用意し、試合が終わるまで再利用する。
+  function placeMount(p, dt) {
+    let pair = mounts.get(p.id);
+    if (!pair) {
+      if (!p.f) return null;
+      pair = {};
+      mounts.set(p.id,pair);
+    }
+    if (pair.current && pair.current !== pair[p.f]) pair.current.visible = false;
+    if (p.f !== 1 && p.f !== 2) return null;
+    if (!pair[p.f]) {
+      const mesh = p.f === 1 ? makeStellersSeaEagle() : makeWhiteTailedEagle();
+      mesh.visible = false;
+      mesh.userData.flying = true;
+      mesh.userData.phase = 0;
+      root.add(mesh);
+      pair[p.f] = mesh;
+    }
+    const bird = pair.current = pair[p.f];
+    const dyaw = bird.visible ? p.yaw - bird.rotation.y : 0;
+    const turn = Math.atan2(Math.sin(dyaw),Math.cos(dyaw)) / Math.max(.001,dt);
+    const climb = p.vy || 0;
+    const tilt = THREE.MathUtils.clamp(climb / 100, -.15,.25);
+    const bank = THREE.MathUtils.clamp(turn * .13, -.4,.4);
+    bird.visible = true;
+    bird.position.set(p.x,p.y,p.z);
+    bird.rotation.set(THREE.MathUtils.damp(bird.rotation.x,tilt,6,dt), p.yaw,
+      THREE.MathUtils.damp(bird.rotation.z,bank,6,dt),"YXZ");
+    const flap = climb > 3;
+    bird.userData.phase += dt * (flap ? 9 : 2.5);
+    bird.userData.animate(bird.userData.phase, flap ? .45 : .05);
+    return bird;
+  }
+  function hideRacer(id) {
+    const m = racers.get(id), bird = mounts.get(id)?.current;
+    if (m) m.body.visible = false;
+    if (bird) bird.visible = false;
+  }
   // 体が建物に隠れたとき、屋根や壁の端から札だけがのぞくのを防ぐ。
   function canSeeHead(p) {
     const steps = Math.ceil(p.dist);
@@ -115,6 +165,11 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=
   }
   function place(p, it, hidden, dt) {
     let model = racers.get(p.id);
+    // 遠くの参加者については姿や名札の更新、建物による遮りの判定を省く。
+    if (hidden || p.dist>215) {
+      hideRacer(p.id);
+      return;
+    }
     if (!model) {
       const body = makePerson(["kankyo","joho","jui","junkan"][racers.size%4]);
       const label = nameLabel(p.name), oni = oniLabel(p.name);
@@ -124,14 +179,22 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=
       racers.set(p.id, model);
     }
     const {body, label, oni} = model;
-    body.visible = !hidden;
-    body.position.set(p.x,p.y,p.z);
-    body.rotation.y = p.yaw;
-    const airborne = p.y-groundAt(p.x,p.z,p.y)>.4;
-    model.phase += Math.min(16,p.speed*1.4)*dt;
-    body.userData.animate(model.phase,Math.min(.7,p.speed*.1),0,{air:airborne,vy:p.vy||0});
-    label.visible = !hidden && !it;
-    oni.visible = !hidden && it && canSeeHead(p);
+    body.visible = true;
+    const bird = placeMount(p,dt);
+    if (bird) {
+      body.position.set(0,bird.userData.saddleY-body.userData.seatOffset+.05,0)
+        .applyQuaternion(bird.quaternion).add(bird.position);
+      body.rotation.copy(bird.rotation);
+      body.userData.animate(0,0,bird.userData.halfWidth);
+    } else {
+      body.position.set(p.x,p.y,p.z);
+      body.rotation.set(0,p.yaw,0);
+      const airborne = p.y-groundAt(p.x,p.z,p.y)>.4;
+      model.phase += Math.min(16,p.speed*1.4)*dt;
+      body.userData.animate(model.phase,Math.min(.7,p.speed*.1),0,{air:airborne,vy:p.vy||0});
+    }
+    label.visible = !it;
+    oni.visible = it && canSeeHead(p);
     if (oni.visible) {
       // 近くでは約48pxに抑え、離れたら少しずつ小さくする。
       const h = Math.min(.135, 68 / innerHeight, 4.2 / Math.max(1,p.dist));
@@ -142,19 +205,33 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=
       label.scale.setScalar(scale*.44); label.scale.x *= label.material.map.image.width/48;
     }
   }
-  let focus = null, caption = null;
+  let focus = null, caption = null, nextLoad=0;
+  const photos=hunt ? createHuntPhotos(photoMaterial) : null;
   function showCards(me,run,seconds,special) {
+    // スタート前にも読み始める。全域の札を一度に読み込まない。
+    if (photos && seconds>=nextLoad) {
+      nextLoad=seconds+.15;
+      const distance=c=>(me.x-c.x)**2+(me.z-c.z)**2;
+      const nearby=cards.filter(c=>c.active && !c.masked && distance(c)<56**2);
+      photos.prepare(nearby.sort((a,b)=>distance(a)-distance(b)));
+    }
     const far = (hunt ? 75 : 35) * run.stats.insight;
     let best = 18 * run.stats.insight, next = null;
     const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
-    for (const {card,sprite} of sprites) {
+    for (const {card,sprite,base} of sprites) {
       if (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special)) {
         if (sprite.visible) {
           card.picked ??= seconds;
           const t = Math.min(1,(seconds-card.picked)/.22);
           sprite.position.y = card.y+2.85+t;
-          const size = (card.special ? 2 : 1)*(1-t);
-          sprite.scale.set(size,size*1.2,1);
+          if (sprite.material!==base) {
+            if (!photos.get(card)) { sprite.visible=false; continue; }
+            card.lastWidth ??= sprite.scale.x;
+            sprite.scale.set(card.lastWidth*(1-t),card.lastWidth*(1-t)*268/sprite.material.map.image.width,1);
+          } else {
+            const size = (card.special ? 2 : 1)*(1-t);
+            sprite.scale.set(size,size*1.2,1);
+          }
           sprite.visible = t < 1;
         }
         continue;
@@ -162,6 +239,18 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=
       const d = Math.hypot(me.x-card.x,me.z-card.z);
       sprite.visible = card.special || d < far;
       if (!sprite.visible) continue;
+      const print=photos && d<39 && photos.get(card);
+      if (print) {
+        const width=photoWidth(d,innerWidth,innerHeight);
+        const units=width*2/(innerHeight*camera.projectionMatrix.elements[5]);
+        sprite.material=print.material;
+        // PCでは頭上の持久力表示より上に札の下端を置く。
+        sprite.center.set(.5,touch ? .5 : .20);
+        sprite.scale.set(units*print.aspect,units*268/300,1);
+        continue;
+      }
+      sprite.material=base;
+      sprite.center.set(.5,.5);
       const size = card.special ? Math.min(6,2+d*.05) : Math.min(hunt ? 3.5 : 2.2, 1.15 + d * .035) * Math.min(1,(far-d)/9);
       sprite.scale.set(size,size*1.2,1);
       if (d < best && !card.masked && (card.x-me.x)*fx+(card.z-me.z)*fz > d*.82) {
@@ -187,10 +276,13 @@ export function createTagWorld({scene, cards, groundAt, player, blockedAt, hunt=
     }
   }
   return {
-    showCards,place,
-    remove(id) { const m = racers.get(id); if (m) m.body.visible = false; },
+    showCards, place, placeMount, remove: hideRacer,
     dispose() {
       scene.remove(root);
+      if (photos) {
+        for (const {sprite,base} of sprites) sprite.material=base;
+        photos.dispose();
+      }
       const resources = new Set();
       root.traverse(o => {
         if (!o.isSprite && o.geometry) resources.add(o.geometry);

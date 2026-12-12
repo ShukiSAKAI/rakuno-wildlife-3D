@@ -1,3 +1,7 @@
+import { getArea } from "./tag-areas.js";
+import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
+import { canFly } from "./tag-flight.js";
+
 // 散歩の通信とは別の接続。合言葉は入室時の一通だけで送る。
 export function tagEndpoint(relay, origin, search = globalThis.location?.search) {
   const u = new URL(relay);
@@ -10,11 +14,19 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, name, rule, count, want, onMessage, fail }) {
+export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  let closed = false;
+  const v = duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
+  const privateRoom = !!pass;
+  let closed = false, partial, self, members, matchArea;
+  function validMove({id,x,y,z,yaw,h,f}) {
+    return members?.has(id) && [x,y,z,yaw].every(Number.isFinite) && [0,1].includes(h) &&
+      [0,1,2].includes(f) && (!f || canFly(matchArea.id)) &&
+      Math.hypot(x-matchArea.x,z-matchArea.z) <= matchArea.radius+1.01 &&
+      y>=-50 && y<=250 && Math.abs(yaw)<=10000;
+  }
   const deadline = setTimeout(() => lost("timeout"), 12000);
   function close() {
     closed = true;
@@ -35,35 +47,99 @@ export function connectRoom({ relay, pass, name, rule, count, want, onMessage, f
     };
     fail(errors[reason] || "部屋に接続できませんでした。ひとりで練習することもできます。");
   }
+  function send(msg) {
+    const raw = JSON.stringify(msg);
+    if (bytes.encode(raw).length > 1024) { lost("invalid"); return false; }
+    socket.send(raw);
+    return true;
+  }
   socket.onopen = () => {
-    socket.send(JSON.stringify({t:"join", v:2, name, pass, rule, count:hunt?0:count, want:hunt?false:want}));
+    send({t:"join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want});
     pass = "";
   };
   socket.onclose = () => lost("closed");
   socket.onmessage = ({data}) => {
     if (typeof data !== "string" || data.length > 1024 || bytes.encode(data).length > 1024) return lost("invalid");
     let m;
-    try { m = JSON.parse(data); } catch { return; }
-    if (!m || typeof m.t !== "string") return;
+    try { m = JSON.parse(data); } catch { return lost("invalid"); }
+    if (!m || typeof m.t !== "string") return lost("invalid");
     if (m.t === "error") return lost(m.reason);
+    // 分割された名簿と順位を順に戻し、全員分がそろうまでは画面を更新しない。
+    if (m.t === "part") {
+      if (v < 3 || !["lobby","start","end"].includes(m.of) || !Array.isArray(m.items) || m.items.length !== 6 ||
+          m.offset !== (partial?.items.length ?? 0) || m.offset + m.items.length >= 16 ||
+          (partial && partial.of !== m.of)) return lost("invalid");
+      partial ??= {of:m.of, items:[]};
+      partial.items.push(...m.items);
+      return;
+    }
+    if (partial || m.offset !== undefined) {
+      const key = m.t === "end" ? "rows" : "players";
+      if (partial?.of !== m.t || m.offset !== partial.items.length || !Array.isArray(m[key]) ||
+          !m[key].length || m[key].length > 6) return lost("invalid");
+      m[key] = partial.items.concat(m[key]);
+      delete m.offset;
+      partial = null;
+    }
     if (m.t === "lobby" || m.t === "start") {
-      if (m.v !== 2) return lost("update");
-      if ((hunt ? m.rule!=="hunt" : !["normal","grow"].includes(m.rule)) || !Array.isArray(m.players) || m.players.length>6 ||
+      if (m.v !== v) return lost("update");
+      const area = v >= 3 && getArea(m.areaId);
+      if (members || (v >= 3 && (!area || (!privateRoom && (areaId !== m.areaId || m.rule !== rule)))) ||
+          (hunt ? m.rule!=="hunt" : !["normal","grow"].includes(m.rule)) ||
+          !Array.isArray(m.players) || m.players.length > (area ? area.limit : 6) ||
           !m.players.every(p=>typeof p?.id==="string" && typeof p.name==="string") ||
+          new Set(m.players.map(p=>p.id)).size !== m.players.length ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
+      if (v === 4) {
+        if (!validDuration(m.duration) || (!privateRoom && m.duration!==defaultSeconds(m.areaId))) return lost("invalid");
+        const times = matchTimes(m.rule,m.areaId,m.duration);
+        if (m.t==="start" && Object.keys(times).some(k=>m[k]!==times[k])) return lost("invalid");
+      }
       if (m.t==="start" && (m.players.length<2 || !Array.isArray(m.onis) ||
           (hunt ? m.onis.length!==0 : !m.onis.length || m.onis.length>=m.players.length) ||
+          new Set(m.onis).size !== m.onis.length ||
           !m.onis.every(id=>m.players.some(p=>p.id===id)))) return lost("invalid");
+      if (m.t === "start") {
+        self = m.self;
+        matchArea = area;
+        members = new Set(m.players.map(p=>p.id));
+      }
       clearTimeout(deadline);
+    } else if (m.t === "move" && v === 4) {
+      if (!validMove(m)) return lost("invalid");
+    } else if (m.t === "moves") {
+      if (!members || v < 3 || !Array.isArray(m.moves) || m.moves.length > members.size) return lost("invalid");
+      for (const entry of m.moves) {
+        if (!Array.isArray(entry) || entry.length !== (v===4?7:6) || !members.has(entry[0]) ||
+            !entry.slice(1).every(Number.isSafeInteger) || ![0,1].includes(entry[5])) return lost("invalid");
+        const [id,x,y,z,yaw,h,f] = entry;
+        const move = {t:"move",id,x:x/100,y:y/100,z:z/100,yaw:yaw/1000,h};
+        if (v === 4) {
+          move.f = f;
+          if (!validMove(move)) return lost("invalid");
+        }
+        if (id !== self) onMessage(move);
+      }
+      return;
+    } else if (m.t === "separated") {
+      if (v!==4 || m.id===self || !members?.has(m.id)) return lost("invalid");
+    } else if (m.t === "left") {
+      if (!members?.delete(m.id) || m.id === self) return lost("invalid");
+    } else if (m.t === "end") {
+      if (!members || !Array.isArray(m.rows) || m.rows.length !== members.size ||
+          !m.rows.every(r=>members.has(r?.id) && Number.isInteger(r.points)) ||
+          new Set(m.rows.map(r=>r.id)).size !== members.size) return lost("invalid");
     }
     onMessage(m);
   };
   return {
     close,
+    start() {
+      return socket.readyState===1 && privateRoom && v>=3 && !members && send({t:"start"});
+    },
     move(pos) {
       if (socket.readyState!==1 || socket.bufferedAmount >= 2048) return false;
-      socket.send(JSON.stringify({t:"move",...pos}));
-      return true;
+      return send({...pos,t:"move"});
     },
   };
 }

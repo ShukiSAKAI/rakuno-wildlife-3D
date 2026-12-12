@@ -1,20 +1,38 @@
 // 鬼ごっこと生き物争奪戦。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
-import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, SPECIAL_AT, canPick } from "../../tag-match.js";
+import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick,
+  matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../tag-match.js";
+import { FLIGHT_SECONDS, FLIGHT_WAIT, canFly } from "../../tag-flight.js";
 import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../hunt-match.js";
+import { getArea } from "../../tag-areas.js";
 
-const LIMIT = 6, MATCH = 8000, WAIT = 300000, IDLE = 20000;
+const SMALL = 6, MATCH = 8000, LARGE_MATCH = 20000, WAIT = 300000, IDLE = 20000;
+const FRAME_BYTES = 1024;
 const SHIELD = 3000;
 const bytes = new TextEncoder();
 const randomInt = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const random = () => randomInt() / 0x80000000;
 const oniIds = room => room.members.filter(p => p.it).map(p => p.id);
 
+function flight(p, requested, now) {
+  // ワシの種類を変えても飛行は延びない。通信が途切れたときも離陸時刻から数える。
+  if (p.f && (!requested || now >= p.landAt)) {
+    p.f = 0;
+    p.flightReady = Math.min(now, p.landAt) + FLIGHT_WAIT * 1000;
+  }
+  if (requested && !p.f && now >= (p.flightReady ?? 0)) {
+    p.f = requested;
+    p.landAt = now + FLIGHT_SECONDS * 1000;
+  }
+  return p.f || 0;
+}
+
 function movement(m, p, now) {
-  const area = p.room.hunt ? HUNT_AREA : AREA;
+  const area = p.room.area;
+  if (m.f !== undefined && (p.room.v !== 4 || ![0,1,2].includes(m.f) || (m.f && !canFly(area.id)))) return null;
   if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite) || Math.abs(m.yaw) > 10000 ||
       Math.hypot(m.x - area.x, m.z - area.z) > area.radius + 1 || m.y < -50 || m.y > 250 ||
       (m.h !== 0 && m.h !== 1)) return null;
-  // 速度は毎秒65mを想定する。通信の揺れで数通が一緒に届いても通し、瞬間移動は通さない。
+  // ワシを含めて合成速度は最大58m/秒。通信の揺れで数通が一緒に届いても通し、瞬間移動は通さない。
   const last = p.pos ?? p.spawn;
   if (last) {
     const d = Math.hypot(m.x - last.x, m.y - last.y, m.z - last.z);
@@ -29,14 +47,15 @@ function movement(m, p, now) {
   }
   if (m.h && now >= (p.hideReady ?? 0)) p.hiddenSince ??= now;
   const h = p.hiddenSince != null ? 1 : 0;
-  return { t: "move", id: p.id, x: m.x, y: m.y, z: m.z, yaw: m.yaw, h };
+  const f = p.room.v === 4 ? flight(p, m.f, now) : undefined;
+  return { t: "move", id: p.id, x: m.x, y: m.y, z: m.z, yaw: m.yaw, h, f };
 }
 
 // 収集数や得点は端末に任せない。特別な札を取ったときだけ、全員の画面から同時に消す。
 function collect(room, p, pick, now) {
   if (now < room.started + TIMES.prep || p.taken.has(pick)) return;
   const special = pick === room.cards.length - 1;
-  if (special && (room.claimed || now < room.started + SPECIAL_AT)) return;
+  if (special && (room.claimed || now < room.specialAt)) return;
   const card = room.cards[pick];
   if (!canPick(card, p.pos)) return;
   p.taken.add(pick);
@@ -52,19 +71,33 @@ function setRole(p, it, at) {
   if (p.it === it) return;
   if (p.it) p.itMs += at - p.itSince;
   p.it = it;
+  p.returnLock = null;
   p.itSince = at;
   p.nextTag = Math.max(p.nextTag, at);
+}
+
+// 2人の送信がずれていても、同じ時刻の位置で距離を測る。
+function at(p, k, t) {
+  if (t === p.pos.at) return p.pos[k];
+  return p.prev[k] + (p.pos[k] - p.prev[k]) * (t - p.prev.at) / (p.pos.at - p.prev.at);
+}
+function separation(a, b) {
+  if (!a.pos || !b.pos) return 0;
+  const t = Math.min(a.pos.at,b.pos.at);
+  for (const p of [a,b]) {
+    if (p.pos.at !== t && (!p.prev || p.prev.at > t || p.pos.at - p.prev.at > 500)) return 0;
+  }
+  return Math.hypot(at(a,"x",t)-at(b,"x",t), at(a,"y",t)-at(b,"y",t), at(a,"z",t)-at(b,"z",t));
 }
 
 // 高速で通り過ぎた場合も、二人の移動を同じ時刻で比べる。猶予中や通信が途切れた間は除く。
 function contact(a, b, since, now) {
   const u = a.pos, v = b.pos;
-  if (!u || !v || now - Math.min(u.at, v.at) > 1000) return false;
+  if (!u || !v || u.f || v.f || now - Math.min(u.at, v.at) > 1000) return false;
   if (u.at === v.at && Math.abs(u.y - v.y) <= 2.5 && Math.hypot(u.x - v.x, u.z - v.z) <= 2.8) return true;
-  if (!a.prev || !b.prev || u.at - a.prev.at > 500 || v.at - b.prev.at > 500) return false;
+  if (!a.prev || !b.prev || a.prev.f || b.prev.f || u.at - a.prev.at > 500 || v.at - b.prev.at > 500) return false;
   const from = Math.max(a.prev.at, b.prev.at, since), to = Math.min(u.at, v.at);
   if (from >= to) return false;
-  const at = (p, k, t) => p.prev[k] + (p.pos[k] - p.prev[k]) * (t - p.prev.at) / (p.pos.at - p.prev.at);
   const relative = (k, t) => at(a, k, t) - at(b, k, t);
   const x = relative("x", from), y = relative("y", from), z = relative("z", from);
   const dx = relative("x", to) - x, dy = relative("y", to) - y, dz = relative("z", to) - z;
@@ -79,15 +112,53 @@ function contact(a, b, since, now) {
   return Math.hypot(x + t * dx, z + t * dz) <= 2.8;
 }
 
+// 同じ接続では送信順が保たれる。長い名簿・順位は先頭から6人ずつ分け、最後の通知で確定する。
+function packets(msg) {
+  const key = msg.t === "end" ? "rows" : "players";
+  const list = msg[key];
+  const parts = [];
+  if (list?.length > SMALL) {
+    let offset = 0;
+    while (offset + SMALL < list.length) {
+      parts.push(JSON.stringify({ t:"part", of:msg.t, offset, items:list.slice(offset, offset + SMALL) }));
+      offset += SMALL;
+    }
+    msg = { ...msg, [key]:list.slice(offset), offset };
+  }
+  parts.push(JSON.stringify(msg));
+  if (parts.some(raw=>bytes.encode(raw).length > FRAME_BYTES)) {
+    return [JSON.stringify({t:"error",reason:"invalid"})];
+  }
+  return parts;
+}
+function sendPackets(p, parts) {
+  try { for (const raw of parts) p.ws.send(raw); } catch { /* 切断の通知で退出する */ }
+}
 function send(p, msg) {
-  try { p.ws.send(JSON.stringify(msg)); } catch { /* 切断の通知で退出する */ }
+  sendPackets(p, packets(msg));
 }
 function broadcast(room, msg, except) {
-  for (const p of room.members) if (p !== except) send(p, msg);
+  const parts = packets(msg);
+  for (const p of room.members) if (p !== except) sendPackets(p, parts);
 }
 function roster(room, msg) {
   const players = room.members.map(({ id, name, want }) => ({ id, name, want }));
-  for (const p of room.members) send(p, { ...msg, v: 2, rule: room.rule, self: p.id, players });
+  for (const p of room.members) send(p, { ...msg, v:room.v, areaId:room.areaId, duration:room.duration, rule:room.rule, self:p.id, players });
+}
+
+// 大人数のときだけ、描画用の最新位置を100ミリ秒ごとに1通にまとめる。
+// 座標はセンチメートル、向きはミリラジアン。タッチと札の判定には元の精度・時刻を使う。
+function flushMoves(room) {
+  const moves = [];
+  for (const p of room.members) {
+    if (!p.pending) continue;
+    const {id,x,y,z,yaw,h,f} = p.pending;
+    const entry = [id, Math.round(x*100), Math.round(y*100), Math.round(z*100), Math.round(yaw*1000), h];
+    if (room.v === 4) entry.push(f);
+    moves.push(entry);
+    p.pending = null;
+  }
+  if (moves.length) broadcast(room, {t:"moves", moves});
 }
 
 export class TagRooms {
@@ -117,7 +188,11 @@ export class TagRooms {
     if (!p.room) {
       if (p.joining) return;
       if (m?.t !== "join" || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
-      if (m.v !== 2) return this.leave(p, "update");
+      if (![2,3,4].includes(m.v)) return this.leave(p, "update");
+      if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
+        return this.leave(p, "invalid");
+      if (m.v === 4 ? !validDuration(m.duration) || (!m.pass && m.duration !== defaultSeconds(m.areaId)) : m.duration !== undefined)
+        return this.leave(p, "invalid");
       if (!["normal", "grow", "hunt"].includes(m.rule) || ![0, 1, 2].includes(m.count) ||
           (m.rule === "hunt" && (m.count !== 0 || m.want !== false)) ||
           (!m.pass && m.count !== 0) || typeof m.want !== "boolean") return this.leave(p, "invalid");
@@ -126,28 +201,44 @@ export class TagRooms {
       return;
     }
     const room = p.room;
-    if (!room.endAt || m?.t !== "move") return;
+    if (!room.endAt) {
+      if (m?.t === "start" && room.manual && room.members[0] === p && room.members.length >= room.minPlayers)
+        this.start(room);
+      return;
+    }
+    if (m?.t !== "move") return;
     if (now >= room.endAt) return this.finish(room, "time");
-    if (room.hunt && now < room.started + HUNT_TIMES.prep) return;
+    if (p.spawn && now < p.spawn.at) return;
     if (m.pick !== undefined && (!Number.isInteger(m.pick) || m.pick < 0 || m.pick >= room.cards.length)) return;
     const move = movement(m, p, now);
     if (!move) return;
     p.prev = p.pos;
-    p.pos = { x: move.x, y: move.y, z: move.z, at: now };
-    broadcast(room, move, p);
+    p.pos = { x: move.x, y: move.y, z: move.z, f: move.f, at: now };
+    if (room.batch) p.pending = move;
+    else broadcast(room, move, p);
+    // 飛行の期限を過ぎて中継側で降ろしたときも、端末が降下を伝えるまで札を与えない。
+    const collecting = m.pick !== undefined && !m.f;
     if (room.hunt) {
       // 全員が同じ順で取得と補充を再現する。先に誰かが取った札には通知を返さない。
-      if (m.pick !== undefined && canPick(room.cards[m.pick], p.pos) && takeHunt(room.hunt, p.score, m.pick))
+      if (collecting && canPick(room.cards[m.pick], p.pos) && takeHunt(room.hunt, p.score, m.pick))
         broadcast(room, { t: "pick", id: p.id, pick: m.pick });
       return;
     }
-    if (m.pick !== undefined) collect(room, p, m.pick, now);
-    if (now < p.nextTag) return;
-    // 同時に別の組でタッチできる。猶予中の移動を後からタッチに数えない。
+    if (collecting) collect(room, p, m.pick, now);
+    // 3秒の猶予中に離れた場合も覚えておく。タッチ判定は解除後の移動だけを使う。
     for (const q of room.members) {
-      if (p.it === q.it || now < q.nextTag) continue;
-      if (contact(p, q, Math.max(p.nextTag, q.nextTag), now))
-        return this.tag(room, p.it ? p : q, p.it ? q : p, now);
+      if (p.it === q.it) continue;
+      const by = p.it ? p : q, target = p.it ? q : p;
+      let since = Math.max(p.nextTag, q.nextTag);
+      if (by.returnLock?.id === target.id) {
+        const lock = by.returnLock;
+        const wasApart = lock.separated;
+        since = Math.max(since, wasApart ? lock.until : now);
+        updateReturnLock(by, separation(by, target), Math.min(by.pos.at, target.pos.at));
+        if (!wasApart && lock.separated) send(by,{t:"separated",id:target.id});
+        if (by.returnLock) continue;
+      }
+      if (now >= since && contact(p, q, since, now)) return this.tag(room, by, target, now);
     }
   }
 
@@ -161,12 +252,15 @@ export class TagRooms {
     clearTimeout(p.joinTimer);
     p.name = this.options.cleanName(m.name).replace(/[\ud800-\udfff]/gu, "") || "ゲスト";
     p.want = m.want;
-    // 鬼ごっこに限り、同じ合言葉なら最初に入った人の設定で遊ぶ。
-    let room = [...this.rooms].find(r => r.key === key && (key || (r.rule === m.rule && !r.endAt && r.members.length < LIMIT)));
+    // 合言葉の部屋では主催者の設定に合わせる。会場を選べない旧版は別室にする。
+    let room = [...this.rooms].find(r => r.v === m.v && r.key === key && (key ||
+      (r.rule === m.rule && r.areaId === m.areaId && !r.endAt && r.members.length < r.limit)));
     if (room?.endAt) return this.leave(p, "busy");
-    if (room?.members.length === LIMIT) return this.leave(p, "full");
+    if (room && room.members.length >= room.limit) return this.leave(p, "full");
     if (!room) {
-      room = { key, rule: m.rule, count: m.count, minPlayers: m.count === 2 ? 3 : 2, members: [], startAt: null };
+      const area = m.v >= 3 ? getArea(m.areaId) : m.rule === "hunt" ? HUNT_AREA : AREA;
+      room = { key, v:m.v, areaId:m.areaId, area, duration:m.duration, limit:m.v >= 3 ? area.limit : SMALL, manual:m.v >= 3 && !!key,
+        rule:m.rule, count:m.count, minPlayers:m.count === 2 ? 3 : 2, members:[], startAt:null };
       this.rooms.add(room);
     }
     p.room = room;
@@ -176,13 +270,13 @@ export class TagRooms {
 
   lobby(room) {
     clearTimeout(room.timer);
-    if (room.members.length < room.minPlayers) {
+    if (room.manual || room.members.length < room.minPlayers) {
       room.startAt = null;
       room.timer = setTimeout(() => {
         for (const p of [...room.members]) this.leave(p, "timeout");
       }, WAIT);
     } else {
-      room.startAt ??= Date.now() + MATCH;
+      room.startAt ??= Date.now() + (room.limit > SMALL ? LARGE_MATCH : MATCH);
       room.timer = setTimeout(() => this.start(room), Math.max(0, room.startAt - Date.now()));
     }
     roster(room, { t: "lobby", count: room.count, minPlayers: room.minPlayers,
@@ -191,24 +285,28 @@ export class TagRooms {
   }
 
   start(room) {
+    clearTimeout(room.timer);
     const now = Date.now();
     const seed = randomInt() || 1;
-    const times = room.rule === "hunt" ? HUNT_TIMES : TIMES;
+    const times = room.v === 4 ? matchTimes(room.rule, room.areaId, room.duration)
+      : room.rule === "hunt" ? HUNT_TIMES : TIMES;
+    room.specialAt = now + specialAt(times);
     room.started = now;
     room.chaseAt = now + times.prep + times.gather;
     room.endAt = room.chaseAt + times.chase;
     let onis = [];
     if (room.rule === "hunt") {
-      room.hunt = makeHunt(seed);
+      room.hunt = makeHunt(seed, room.areaId);
       room.cards = room.hunt.cards;
       for (const [i, p] of room.members.entries()) {
         p.score = newHuntScore();
         p.spawn = { ...room.hunt.spawns[i], at: now + times.prep };
       }
     } else {
-      room.cards = arenaSlots(seed);
+      room.cards = arenaSlots(seed, room.areaId);
       onis = chooseOni(room.members, pickCount(room.rule, room.count, room.members.length), random);
-      for (const p of room.members) {
+      for (const [i,p] of room.members.entries()) {
+        if (room.v >= 3) p.spawn = { ...room.area.spawns[i], at:now + times.prep };
         p.initial = p.it = onis.includes(p.id);
         p.itSince = p.nextTag = room.chaseAt;
         p.catches = p.itMs = 0;
@@ -217,6 +315,7 @@ export class TagRooms {
       }
     }
     roster(room, { t: "start", seed, onis, ...times });
+    if (room.members.length > SMALL) room.batch = setInterval(() => flushMoves(room), 100);
     room.timer = setTimeout(() => this.finish(room, "time"), room.endAt - now);
     room.idle = setInterval(() => {
       for (const p of [...room.members]) {
@@ -229,6 +328,7 @@ export class TagRooms {
     by.catches++;
     if (room.rule === "normal") setRole(by, false, now);
     setRole(target, true, now);
+    if (room.v === 4 && room.rule === "normal") target.returnLock = returnLock(by.id,now);
     by.nextTag = target.nextTag = now + SHIELD;
     const onis = oniIds(room);
     broadcast(room, { t: "tag", onis, by: by.id, target: target.id, shield: SHIELD, at: now - room.chaseAt });
@@ -277,6 +377,7 @@ export class TagRooms {
     if (!this.rooms.delete(room)) return;
     clearTimeout(room.timer);
     clearInterval(room.idle);
+    clearInterval(room.batch);
     broadcast(room, { t: "end", reason, rows: this.results(room, reason) });
     for (const p of room.members) { p.room = null; this.leave(p); }
   }

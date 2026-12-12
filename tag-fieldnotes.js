@@ -1,4 +1,4 @@
-// 結果から選んだときだけ写真を読む。争奪戦での野帳登録は、本人が確認してから呼び出し側に頼む。
+// 争奪戦の結果には最初の3種を表示する。野帳への登録は本人が確認してから呼び出し側に頼む。
 import { icon } from "./icons.js";
 import { observationDay } from "./tag-review.js";
 
@@ -28,33 +28,64 @@ function calendar(months) {
   </section>`;
 }
 
-export function openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, toResult }) {
+function photo(r, escape, large = false) {
+  const url = large ? r.photo.replace(/\/small\./i, "/medium.") : r.photo;
+  return `<span class="tag-print">${icon("photo")}<img src="${escape(url)}" alt="${large ? escape(r.name) : ""}"
+    ${large ? "" : 'loading="lazy"'} decoding="async"></span>`;
+}
+
+function preparePhotos(page, record) {
+  for (const img of page.querySelectorAll(".tag-print img")) {
+    // 読みかけの写真と下のアイコンが重なるのを防ぐ。
+    img.onload = () => img.classList.add("loaded");
+    img.onerror = () => {
+      if (record && img.getAttribute("src") !== record.photo) {
+        img.src = record.photo;
+        return;
+      }
+      img.hidden = true;
+      if (record) {
+        img.parentElement.append("写真を読み込めませんでした");
+        img.closest("article").querySelector(".tag-look").hidden = true;
+      }
+    };
+    if (img.complete && img.naturalWidth) img.onload();
+  }
+}
+
+export function showHuntPhotos(container, finds, escape, open) {
+  container.innerHTML = finds.slice(0, 3).map(({record:r}, i) =>
+    `<button type="button" data-preview="${i}">${photo(r, escape)}<b>${escape(r.name)}</b></button>`
+  ).join("");
+  preparePhotos(container);
+  for (const button of container.querySelectorAll("[data-preview]")) {
+    button.onclick = () => open(Number(button.dataset.preview));
+  }
+}
+
+function bindVisit(page, huntVisit, name) {
+  const button = page.querySelector("[data-visit]");
+  if (!button) return;
+  const error = page.querySelector(".tag-error");
+  const mark = () => {
+    error.hidden = true;
+    button.setAttribute("aria-disabled", "true");
+    button.querySelector("span").textContent = "追加済み";
+  };
+  if (huntVisit.has(name)) mark();
+  button.onclick = () => {
+    if (button.hasAttribute("aria-disabled") || !button.isConnected) return;
+    try {
+      if (huntVisit.add(name)) return mark();
+    } catch { /* 保存できなかったときは、写真を開いたまま再試行できるようにする。 */ }
+    error.hidden = false;
+  };
+}
+
+export function openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, huntVisit, initialIndex, toResult }) {
   const name = r => escape(r.name);
   const group = r => escape(groupName(r));
   const credit = r => escape(r.photoCredit || r.user || "撮影者不明");
-  const photo = (r, large) => {
-    const url = large ? r.photo.replace(/\/small\./i, "/medium.") : r.photo;
-    return `<span class="tag-print">${icon("photo")}<img src="${escape(url)}" alt="${large ? name(r) : ""}"
-      ${large ? "" : 'loading="lazy"'} decoding="async"></span>`;
-  };
-  function preparePhotos(record) {
-    for (const img of page.querySelectorAll("img")) {
-      // 読みかけの写真と下のアイコンが重なるのを防ぐ。
-      img.onload = () => img.classList.add("loaded");
-      img.onerror = () => {
-        if (record && img.getAttribute("src") !== record.photo) {
-          img.src = record.photo;
-          return;
-        }
-        img.hidden = true;
-        if (record) {
-          img.parentElement.append("写真を読み込めませんでした");
-          img.closest("article").querySelector(".tag-look").hidden = true;
-        }
-      };
-      if (img.complete && img.naturalWidth) img.onload();
-    }
-  }
 
   function status(find) {
     if (!journal) return "";
@@ -69,11 +100,11 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
     showPage("finds", `<p role="status">${intro}</p>
       <div class="tag-index">${finds.map(({record:r, picks}, i) =>
         `<button type="button" class="tag-row tag-find" data-find="${i}">
-          ${photo(r, false)}<span><b>${name(r)}</b><small>${group(r)}　写真 ${credit(r)}</small></span>
+          ${photo(r, escape)}<span><b>${name(r)}</b><small>${group(r)}　写真 ${credit(r)}</small></span>
           <small>${picks.length}枚${journal ? `<b>${status(finds[i])}</b>` : ""}</small></button>`).join("")}</div>`,
       `[data-find="${focus}"]`, { title:"集めた生き物", label:"試合結果", back:toResult });
     page.scrollTop = scroll;
-    preparePhotos();
+    preparePhotos(page);
     for (const button of page.querySelectorAll("[data-find]")) {
       button.onclick = () => detail(Number(button.dataset.find), page.scrollTop);
     }
@@ -81,6 +112,9 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
 
   function detail(index, scroll, pos = 0, focus = ".tag-return") {
     const find = finds[index], { picks, months, lineage } = find, r = picks[pos];
+    // 一覧を経由しなかったときは、試合結果の同じ写真に戻す。
+    const direct = scroll == null;
+    const place = huntVisit?.place?.(r);
     const canChoose = journal && !journal.selected() && journal.eligible(find);
     const classification = lineage?.filter(Boolean).map(escape).join("　");
     const day = observationDay(r.date);
@@ -90,20 +124,24 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
       <h3>${name(r)} <small>${group(r)}${r.grade === "needs_id" ? "（種類は確認中）" : ""}</small></h3>
       ${r.sci && r.sci !== r.name ? `<i>${escape(r.sci)}</i>` : ""}
       ${classification ? `<p class="hunt-lineage">分類　${classification}</p>` : ""}
-      <figure>${photo(r, true)}<figcaption>写真 ${credit(r)}</figcaption></figure>
+      <figure>${photo(r, escape, true)}<figcaption>写真 ${credit(r)}${huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</figcaption></figure>
       ${picks.length > 1 ? `<div class="tag-compare">
         <button type="button" data-prev>前の札</button>
         <span>${pos+1} / ${picks.length}枚</span>
         <button type="button" data-next>次の札</button></div>` : ""}
-      <p>${date}${r.user ? "　観察 " + escape(r.user) : ""}</p>
-      ${canChoose ? '<button type="button" class="tag-join" data-choose>この生き物を選ぶ</button>'
-        : journal ? `<p>${journal.selected() ? escape(journal.selected()) + "を野帳に登録しました。"
-          : journal.inBook?.(find) ? "すでに野帳に登録しています。" : "この記録は野帳に登録できません。"}</p>` : ""}
+      <p>${date}${place ? `　<b>${escape(place)}</b>` : ""}${!huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</p>
+      ${huntVisit?.has && huntVisit.add ? `<button type="button" class="tag-row" data-visit>
+        ${icon("walk")}<b>見に行くリスト</b><span aria-live="polite">追加する</span></button>
+        <p class="tag-error" role="alert" hidden>リストに保存できませんでした。もう一度お試しください。</p>` : ""}
+      ${canChoose ? '<button type="button" class="tag-join" data-choose>この生き物を野帳に登録</button>'
+        : journal ? `<p>${journal.inBook?.(find) ? "すでに野帳に登録しています。"
+          : journal.selected() ? "この試合では" + escape(journal.selected()) + "を野帳に登録しました。" : "この記録は野帳に登録できません。"}</p>` : ""}
       <p class="tag-look">${escape(question)}</p>
       ${calendar(months)}
       <a href="${escape(observationLink(r))}" target="_blank" rel="noopener noreferrer">${icon("link")} 元の観察記録を見る</a>
-    </article>`, focus, { title:"観察記録", label:"一覧", back:()=>list(index, scroll) });
-    preparePhotos(r);
+    </article>`, focus, { title:"観察記録", label:direct ? "試合結果" : "一覧", back:direct ? toResult : ()=>list(index, scroll) });
+    preparePhotos(page, r);
+    bindVisit(page, huntVisit, r.name);
     if (canChoose) page.querySelector("[data-choose]").onclick = () => {
       const top = page.scrollTop;
       const cancel = () => {
@@ -116,7 +154,7 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
         <button type="button" class="tag-join" data-register>野帳に登録する</button>
         <button type="button" class="tag-row" data-reselect>${icon("back")}<b>別の生き物を選ぶ</b></button>`,
         ".tag-return", { title:"登録の確認", label:"写真", back:cancel });
-      page.querySelector("[data-reselect]").onclick = () => list(index, scroll);
+      page.querySelector("[data-reselect]").onclick = () => list(index, scroll ?? 0);
       const register = page.querySelector("[data-register]");
       register.onclick = () => {
         if (register.disabled || !register.isConnected) return;
@@ -139,5 +177,6 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
       };
     }
   }
-  list();
+  if (initialIndex == null) list();
+  else detail(initialIndex, null);
 }

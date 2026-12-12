@@ -1,0 +1,23 @@
+// 練習、対戦と中継で同じ座標を使う。中央館は従来の屋上の札を残す。
+import { PLACES, SPAWNS } from "./tag-layout.js";
+import { CENTRAL_Y, LAYOUTS } from "./tag-areas-layout.js";
+
+function venue(id,label,layout) {
+  const {x,z,radius,spawns,places}=layout;
+  return {id,label,x,z,radius,limit:spawns.length,places,
+    spawns:spawns.map(([x,y,z,yaw])=>({x,y,z,yaw}))};
+}
+
+export const AREAS = {
+  central:venue("central","中央館周辺",{
+    x:-435,z:108,radius:145,places:PLACES,
+    spawns:SPAWNS.map(([x,z,yaw],i)=>[x,CENTRAL_Y[i],z,yaw]),
+  }),
+  southwest:venue("southwest","南西エリア",LAYOUTS.southwest),
+  north:venue("north","北の圃場",LAYOUTS.north),
+  campus:venue("campus","学内全域",LAYOUTS.campus),
+};
+
+export function getArea(id) {
+  return typeof id==="string" && Object.hasOwn(AREAS,id) ? AREAS[id] : undefined;
+}

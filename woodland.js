@@ -337,6 +337,20 @@ function sasaVeins() {
   return map;
 }
 
+// 冬も残る幹や枝の上で、樹高の約3分の2に最も近い一点を樹形ごとに探す。
+function branchHook(geometry, transform, targetY) {
+  const pos = geometry.getAttribute("position");
+  const v = new THREE.Vector3(), best = new THREE.Vector3();
+  let distance = Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    if (transform) v.applyMatrix4(transform);
+    const d = v.x*v.x + (v.y-targetY)**2 + v.z*v.z;
+    if (d < distance) { best.copy(v); distance = d; }
+  }
+  return best;
+}
+
 export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, blocked, touch,
   inCampus, avenue, plantBirches, canopy, fields, isConifer }) {
   const [[west, north], [east, south]] = CORNERS.map(([lon, lat]) => toXZ(lon, lat));
@@ -402,7 +416,8 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
     }
   }
   birchSpots.sort((a, b) => a[1] - b[1]);
-  const updateBirches = plantBirches(parent, birchSpots, heightAt, "woodland:birch");
+  const hooks = [];
+  const updateBirches = plantBirches(parent, birchSpots, heightAt, "woodland:birch", hooks);
 
   const broadMap = makeFoliageClusterTexture(), needles = needleTexture(), bark = barkTexture();
   const placement = new THREE.Matrix4();
@@ -421,6 +436,7 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       tiles.get(key).entries.push(point);
     }
     const { asset, base, height } = assets.get(profile.model);
+    let hasHook = false;
     asset.traverse((part) => {
       if (!part.isMesh) return;
       const source = part.material;
@@ -441,6 +457,9 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
         mapBark(geometry, joinForks ? null : part.matrixWorld);
         material.map = bark;
       }
+      const hook = !hasHook && name.includes("bark") &&
+        branchHook(geometry, joinForks ? null : part.matrixWorld, base + height * .67);
+      if (hook) hasHook = true;
       if (rebuild) {
         const boxes = connectedParts(part).map((group) => new THREE.Box3().setFromPoints(group.map((v) => v.point)));
         geometry = conifer ? needleCrown(boxes, profile) : deciduousCrown(boxes);
@@ -466,6 +485,8 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
           scale.set(w, h, w * (0.87 + 0.25 * noise(i, j, 6)));
           yaw.setFromAxisAngle(up, noise(i, j, 7) * Math.PI * 2);
           placement.compose(center, yaw, scale);
+          // 背の低い幼木や低木は除き、同じ木の幹と葉を二重に数えない。
+          if (hook && height * h >= 5) hooks.push(hook.clone().applyMatrix4(placement));
           if (!rebuild && !joinForks) placement.multiply(part.matrixWorld);
           mesh.setMatrixAt(index, placement);
           const tone = 0.85 + 0.18 * noise(i, j, 8);
@@ -561,6 +582,6 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       tile.mesh.castShadow = tile.castsShadow && level < 2 && distance < shadowRange;
     }
   }
-  return { replaces, sasaAt, update, updateView, count, coniferCount: conifers.length,
+  return { replaces, sasaAt, update, updateView, hooks, count, coniferCount: conifers.length,
     birchCount: birchSpots.length, trailCount: spots.length, extraCount: extra.length };
 }

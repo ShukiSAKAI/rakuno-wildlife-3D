@@ -1,6 +1,6 @@
 // 生き物収集鬼ごっこ。個人の野帳とは別に、毎試合まっさらな状態で始める。
 import { AREA, TIMES, arenaSlots, randomSource, shuffle } from "./tag-match.js";
-import { SPAWNS } from "./tag-layout.js";
+import { getArea } from "./tag-areas.js";
 export { AREA, TIMES, randomSource };
 export const SKILLS = {
   speed: "走力", jump: "大ジャンプ", accel: "加速", stamina: "持久力",
@@ -70,13 +70,14 @@ function speciesOf(record) {
 
 // 日々入れ替わる観察記録を、同じ分類の札が同じ場所にくるように割り当てる。
 // 写真を見比べられるよう、複数の記録がある分類から先に2枚ずつ確保する。
-export function makeField({ seed, records, groundAt, avoid = [] }) {
-  const spawns = SPAWNS.map(([x,z,yaw]) => ({x,z,y:groundAt(x,z),yaw}));
-  const slots = arenaSlots(seed);
+export function makeField({ seed, records, groundAt, avoid = [], areaId }) {
+  const area = areaId===undefined ? AREA : getArea(areaId);
+  const spawns = area.spawns.map(p=>areaId===undefined ? {...p,y:groundAt(p.x,p.z)} : {...p});
+  const slots = arenaSlots(seed,areaId);
   const rand = randomSource(seed ^ 0x39ae1);
   const pool = records.filter(o => o.photo && o.name && o.name !== "不明" && Number.isInteger(o.id)
     && !o.obscured && !o.private && !o.photoRestricted && !o.masked).sort((a,b)=>a.id-b.id);
-  const near = o => Math.hypot(o.x - AREA.x, o.z - AREA.z) <= AREA.radius;
+  const near = o => Math.hypot(o.x - area.x, o.z - area.z) <= area.radius;
   const groups = new Map(), seen = new Set();
   for (const r of shuffle(pool.filter(near),rand).concat(shuffle(pool.filter(o=>!near(o)),rand))) {
     if (seen.has(r.id)) continue;
@@ -113,6 +114,10 @@ export function direction(dx, dz, yaw) {
   const i = Math.round((Math.atan2(-dx, -dz) - yaw) * 4 / Math.PI);
   return ["前", "左前", "左", "左後ろ", "後ろ", "右後ろ", "右", "右前"][(i % 8 + 8) % 8];
 }
+
+// 近くの相手は隠密でも見える。姿、地図、方角表示、練習相手の判断をそろえる。
+export const canSpot = (hidden,d,sense=false,skill=1) => !hidden || d <= (sense ? 18*skill : 4);
+export const radarRange = (sense,skill,flying=false) => (sense ? (flying ? 280 : 115) : 26)*skill;
 
 // 表示名を設定していない友達同士でも、誰が鬼か分かるようにする。
 export function playerNames(players) {

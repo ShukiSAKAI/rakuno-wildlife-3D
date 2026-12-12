@@ -2,8 +2,13 @@
 import { icon } from "./icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
 import { bindTagControls } from "./tag-controls.js";
-import { openFieldnotes } from "./tag-fieldnotes.js";
-import { POINTS } from "./tag-match.js";
+import { openFieldnotes, showHuntPhotos } from "./tag-fieldnotes.js";
+import { describeFinish, huntPoints } from "./tag-results.js";
+import { POINTS, GROW_BONUS, scoreRow, defaultSeconds } from "./tag-match.js";
+import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
+import { durationLabel } from "./tag-scenes.js";
+import { AREAS, getArea } from "./tag-areas.js";
+import { drawAreaPreview } from "./tag-map.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -11,7 +16,8 @@ const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 const skills = [
   ["hide", "leaf", "隠密", "Q", "姿を隠す"],
   ["sense", "search", "察知", "R", "相手の気配を探る"],
-  ["web", "spider", "糸", "F", "建物に糸を掛ける", "左クリック"],
+  ["flight", "eagle", "ワシ", "E", "ワシを呼ぶ。もう一度押すと降りる"],
+  ["web", "spider", "糸", "F", "建物や木に糸を掛ける", "左クリック"],
   ["jump", "jump", "跳ぶ", "Space", "大ジャンプ。空中では押し続けて滑空"],
   ["dive", "land", "急降下", "C", "空中から急降下する"],
   ["boost", "run", "ダッシュ", "Shift", "押し続けてダッシュする", "右クリック"],
@@ -20,8 +26,21 @@ const time = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const row = (attr, symbol, title, note) => `<button type="button" class="tag-row" ${attr}>
   ${icon(symbol)}<b>${title}</b><small>${note}</small></button>`;
 const ruleName = rule => rule === "hunt" ? "生き物争奪戦" : rule === "grow" ? "増え鬼" : "通常戦";
-const huntIntro = `<p>学内で生き物が見つかった場所を巡って、<b>鳥・昆虫・植物の札を1枚ずつ</b>集めよう。2分間でいちばん得点の高い人が優勝です。</p>
-  <p>試合後は集めた生き物から1種だけ選んで野帳に登録できます。</p>`;
+const scenery = {
+  central:"校舎の角を曲がり、屋上を渡ろう",
+  southwest:"木に糸を掛けて林を抜けよう",
+  north:"畑の間の一本道を駆け抜けよう",
+  campus:"校舎から森や圃場まで自由に走ろう",
+};
+function areaRow(area,attr,action) {
+  return `<button type="button" class="tag-row tag-area" ${attr}>
+    <canvas width="176" height="176" aria-hidden="true"></canvas>
+    <span><b>${area.label}</b><small>${scenery[area.id]}</small></span>
+    <strong>${action}</strong></button>`;
+}
+const huntIntro = `<p>学内で生き物が見つかった場所を巡り、<b>鳥・昆虫・植物</b>の写真札をそろえて得点を競おう。</p>
+  <p>最後まで遊ぶと、集めた生き物から1種を野帳に登録できます。</p>`;
+const eagles = ["", "オオワシ", "オジロワシ"];
 const huntHelp = `<p>札は早い者勝ち。近づくと自動で拾います。鳥・昆虫・植物がそろったら1組完成。すぐに次の組を集めよう。</p>
   <dl class="tag-pairs hunt-pairs">
     <div><dt>空いている枠に札が入る</dt><dd>2点</dd></div>
@@ -31,7 +50,7 @@ const huntHelp = `<p>札は早い者勝ち。近づくと自動で拾います�
   </dl>
   <p>鳥の枠にはどの鳥でも入ります。たとえばお題が「スズメ目」なら、スズメ目の鳥を拾うとさらに4点。枠が埋まっていても、もっと点の高い札を拾うと点数の差だけ得点できます。</p>
   <p>同点なら組数の多い人が上位です。組数も同じなら同じ順位です。</p>
-  <p>枠に入らない札でも試合中の能力が伸びます。試合が終わると能力は元に戻ります。</p>`;
+  <p>0点の札を拾っても試合中の能力が伸びます。試合が終わると能力は元に戻ります。</p>`;
 
 // 鬼が5人になっても操作の場所まで名簿が伸びないようにする。同名の人を区別する末尾の番号は残す。
 function nameParts(names, full) {
@@ -45,6 +64,12 @@ function nameParts(names, full) {
   });
 }
 
+// 中継の確定した合計と基本点の差を表示し、通信の項目は増やさない。
+function bonusLine(r) {
+  const extra = r.points - scoreRow(r).points;
+  if (!(extra > 0)) return "";
+  return (r.initial ? "全員捕獲" : r.it ? "最後の逃走者" : "逃げ切り") + " <span>＋" + extra + "点</span>";
+}
 function breakdown(r) {
   const seconds = Math.floor(r.ms / 1000);
   const item = (label, count, pts) =>
@@ -58,10 +83,11 @@ function breakdown(r) {
       ${item("種類", r.unique+"種類", r.unique*POINTS.species)}
       ${item("最初の鬼", r.initial ? "あり" : "なし", r.initial ? POINTS.initial : 0)}
     </dl>
+    ${bonusLine(r) ? `<strong class="tag-bonus">${bonusLine(r)}</strong>` : ""}
   </section>`;
 }
 
-export function createTagUI({ touch, canvas, turn, join, leave, back, hold, action, groupName, observationLink }) {
+export function createTagUI({ touch, canvas, turn, join, leave, back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
   const panel = document.createElement("section");
   panel.id = "tag-panel";
   panel.className = "sheet";
@@ -125,6 +151,10 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
       <div class="tag-notice" role="status" hidden></div>
     </div>
     <button type="button" aria-label="試合を退出" class="tag-exit">${icon("close")}退出</button>
+    <div class="tag-map">
+      <canvas width="256" height="256" role="img" aria-label="進行方向が上のミニマップ"></canvas>
+      <span hidden></span>
+    </div>
     <div class="tag-skills">${skills.map(([key, symbol, text, shortcut, label, mouse]) => {
       const hint = mouse ? `${mouse}長押し / ${shortcut}` : shortcut;
       const title = touch ? (key === "web" ? "タップして糸を掛ける" : label) : `${label}（${hint}）`;
@@ -139,6 +169,7 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
   document.body.append(panel, shield, hud);
   const clearControls = bindTagControls(hud, { touch, canvas, turn, hold, action });
   const role = hud.querySelector(".tag-role"), clock = hud.querySelector(".tag-clock");
+  const map = hud.querySelector(".tag-map canvas"), mapStatus = map.nextElementSibling;
   const goal = hud.querySelector(".tag-goal"), special = hud.querySelector(".tag-special");
   const count = hud.querySelector(".tag-count"), meter = hud.querySelector('[role="meter"]');
   const stamina = hud.querySelector(".tag-stamina"), speed = hud.querySelector(".tag-speed");
@@ -151,6 +182,10 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
   const radar = hud.querySelector(".tag-radar"), notice = hud.querySelector(".tag-notice");
   const keys = Object.fromEntries([...hud.querySelectorAll("[data-skill]")].map(b => [b.dataset.skill, b]));
   let rule = "normal", chosenCount = 0, want = false;
+  // 初回は従来の遊び場から。遊び直すときはゲームごとに直前の会場を覚えておく。
+  const lastArea = { tag:"central", hunt:"campus" };
+  const durations = new Map();
+  let bird = 1;
 
   function showPage(view, html, selector, nav) {
     clearControls();
@@ -166,7 +201,60 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     page.scrollTop = 0;
     panel.querySelector(selector)?.focus({ preventScroll: true });
   }
+  function chooseArea(hunt, selected) {
+    const back = () => menu("", "[data-areas]", hunt);
+    showPage("areas", Object.values(AREAS).map(a=>areaRow(a,
+      `data-area="${a.id}" aria-pressed="${selected===a.id}"`, `2〜${a.limit}人`)).join(""),
+      '[aria-pressed="true"]', {title:"会場を選ぶ",label:"受付",back});
+    for (const button of page.querySelectorAll("[data-area]")) {
+      const area=getArea(button.dataset.area);
+      drawAreaPreview(button.querySelector("canvas"),terrain,area);
+      button.onclick=()=>{
+        lastArea[hunt?"hunt":"tag"]=area.id;
+        back();
+      };
+    }
+  }
+  function settings(hunt,area,duration) {
+    const back = () => menu("", "[data-settings]", hunt);
+    const options = (first,last,selected) => Array.from({length:last-first+1},(_,i)=>
+      `<option value="${i+first}" ${selected===i+first?"selected":""}>${i+first}</option>`).join("");
+    const fly = canFly(area.id);
+    showPage("settings", `
+      <form class="tag-options">
+        <h3>${icon("clock")}制限時間　${area.label}</h3>
+        <p>練習では1分から15分まで、1秒ずつ設定できます。友達の部屋では主催者が決めます。</p>
+        <div class="tag-duration">
+          <label><select name="minutes">${options(1,15,Math.floor(duration/60))}</select>分</label>
+          <label><select name="seconds">${options(0,59,duration%60)}</select>秒</label>
+        </div>
+        <p class="tag-fixed">公開対戦は${durationLabel(defaultSeconds(area.id))}で固定です。</p>
+        ${fly ? `<h3>${icon("eagle")}呼ぶワシ</h3>
+          ${[1,2].map(n=>`<label class="tag-eagle"><input type="radio" name="eagle" value="${n}" ${bird===n?"checked":""}>
+            ${eagles[n]}<small>${n===1?"白い肩と大きなくちばし":"淡い頭と白い尾"}</small></label>`).join("")}
+          <p>どちらも${FLIGHT_SECONDS}秒間、向いた方に飛びます。途中で降りても、次に呼べるのは${FLIGHT_WAIT}秒後です。</p>` : ""}
+        <button class="tag-join" type="submit">決定</button>
+      </form>`, "select", {title:fly?"時間とワシ":"制限時間",label:"受付",back});
+    const form=page.querySelector("form");
+    const {minutes,seconds}=form.elements;
+    function limit() {
+      seconds.disabled=minutes.value==="15";
+      if (seconds.disabled) seconds.value="0";
+    }
+    minutes.onchange=limit;
+    limit();
+    form.onsubmit=e=>{
+      e.preventDefault();
+      durations.set(area.id,Number(minutes.value)*60+Number(seconds.value));
+      if (fly) bird=Number(form.elements.eagle.value);
+      back();
+    };
+  }
+
   function menu(error = "", focus, hunt = false) {
+    const area=getArea(lastArea[hunt?"hunt":"tag"]);
+    const duration=durations.get(area.id) ?? defaultSeconds(area.id);
+    const fly=canFly(area.id);
     showPage("menu", `
       ${error ? `<p class="tag-error" role="alert">${escape(error)}</p>` : ""}
       ${hunt ? huntIntro : `
@@ -176,41 +264,21 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
       </div>
       <div class="tag-intro" aria-live="polite">
         <p data-about="normal">タッチで鬼を交代。逃げても、捕まえても、札を集めても得点に。<b>最高得点の人</b>が優勝！</p>
-        <p data-about="grow">捕まった人も鬼に。<b>逃げ切った人</b>が優勝！　全員が捕まったら最初の鬼が優勝です。</p>
+        <p data-about="grow">捕まった人も鬼に。札と逃走、タッチにボーナスを加えた<b>総得点</b>で勝負！</p>
       </div>
       <label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
+      ${row("data-guide","book","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}
+      ${areaRow(area,"data-areas","会場変更")}
+      ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:"")+"　変更")}
       <div class="tag-index">
-        ${row('data-mode="public"', "online", "みんなと対戦", "公開・2〜6人")}
+        ${row('data-mode="public"', "online", "みんなと対戦", "公開・2〜"+area.limit+"人・"+durationLabel(defaultSeconds(area.id)))}
         ${row('data-mode="private"', "lock", "友達と対戦", "合言葉で集合")}
         ${row('data-mode="solo"', "person", "ひとりで練習", hunt ? "ハヤトさんと1対1" : "")}
-      </div>
-      <details class="tag-help">
-        <summary>遊び方と操作</summary>
-        ${hunt ? huntHelp : `
-        <p>試合は2分。最初の15秒はみんなで生き物の札を集めよう。鬼ごっこが始まってからも札は拾えます。鳥なら空中制御、クモなら糸の力が伸びます。</p>
-        <p>最初の鬼は希望者を優先。希望者が多ければその中から、足りなければほかの人から抽選で選びます。ひとりで練習するときは自分で決められます。</p>
-        <div data-about="normal">
-          <p>公開の部屋では、参加者が2〜4人なら鬼は1人、5〜6人なら2人です。同点なら札を多く集めた人が上位で、枚数も同じなら同順位です。</p>
-          <dl class="tag-pairs">
-            <div><dt>逃げた時間</dt><dd>1秒${POINTS.second}点</dd></div>
-            <div><dt>捕まえる</dt><dd>1回${POINTS.catch}点</dd></div>
-            <div><dt>札を集める</dt><dd>1枚${POINTS.card}点</dd></div>
-            <div><dt>初めての種類</dt><dd>さらに${POINTS.species}点</dd></div>
-            <div><dt>最初の鬼</dt><dd>${POINTS.initial}点</dd></div>
-          </dl>
-        </div>
-        <p data-about="grow">公開の部屋では鬼は1人から。捕まったら、ほかの鬼と協力して残りの人を追いかけよう。逃げ切った人が複数いれば同時優勝です。</p>
-        <p>タッチした人とされた人は3秒間、次のタッチをお休み。残り60秒で特別な札が1枚現れ、最初に拾った人の能力が大きく伸びます。</p>
-        <p>札の位置は試合用です。集めた記録は試合後に見返せますが、野帳には残りません。</p>`}
-        ${touch ? `<p>向いた方に自動で走ります。画面をなぞって方向を変えよう。「ダッシュ」を押したまま指を動かしても曲がれます。</p>
-          <p>建物を向いて「糸」が緑になったら、タップして屋上へ。途中で「離す」をタップすると、その勢いで飛べます。</p>`
-          : `<p>建物を向き、「糸」が緑になったら押し続けてみよう。屋上の縁に引き寄せられ、離すとその勢いで飛べます。</p>`}
-        <p>「跳ぶ」を押し続けると、空中で滑空します。すぐに地面へ戻りたいときは「急降下」。ダッシュや糸を休むと持久力が戻ります。</p>
-        <p>姿を隠すなら「隠密」、${hunt ? "追加点を狙える札" : "相手の気配"}を探るなら「察知」。洞察力が伸びると遠くの札も見えます。</p>
-        ${touch ? "" : `<p>移動は WASD、退出は Esc です。画面をクリックするとマウスが画面内に固定され、動かすと視点が変わります。</p>
-          <p>マウスの左ボタンを長押しで糸、右ボタンを長押しでダッシュ。最初のクリックから使えます。</p>
-          <dl class="tag-pairs">${skills.map(([, , name, key]) => `<div><dt>${name}</dt><dd>${key}</dd></div>`).join("")}</dl>`}
-      </details>`, focus || (hunt ? "[data-mode=public]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
+      </div>`, focus || (hunt ? "[data-guide]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
+    page.querySelector("[data-settings]").onclick=()=>settings(hunt,area,duration);
+    page.querySelector("[data-guide]").onclick=()=>guide(hunt,fly);
+    drawAreaPreview(page.querySelector("[data-areas] canvas"),terrain,area);
+    page.querySelector("[data-areas]").onclick=()=>chooseArea(hunt,area.id);
     function selectRule(value) {
       rule = value;
       for (const el of page.querySelectorAll("[data-about]")) el.hidden = el.dataset.about !== rule;
@@ -223,15 +291,62 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     }
     for (const b of page.querySelectorAll("[data-mode]")) {
       b.onclick = () => {
-        const options = hunt ? { rule:"hunt", count:0, want:false } : { rule, count:0, want };
-        if (b.dataset.mode === "private") friends(options);
-        else join(b.dataset.mode, "", options);
+        const mode=b.dataset.mode;
+        const options = {areaId:area.id, rule:hunt?"hunt":rule, count:0, want:!hunt && want,
+          duration:mode==="public"?defaultSeconds(area.id):duration, bird};
+        if (mode === "private") friends(options);
+        else join(mode, "", options);
       };
     }
   }
 
+  function guide(hunt,fly) {
+    const back = () => menu("", "[data-guide]", hunt);
+    const instruction = (symbol,key,text) => `<div>${icon(symbol)}<dt>${key}</dt><dd>${text}</dd></div>`;
+    showPage("guide", `
+      <div class="tag-guide">
+        <h3>${touch?"スマホ":"パソコン"}で走ってみよう</h3>
+        <p>${hunt?"鳥・昆虫・植物の写真札を1枚ずつ集めてひと組。":"最初の15秒はみんなで札集め。そのあと鬼ごっこが始まります。"}<b>札は近づくだけで取れます。</b></p>
+        <dl>
+          ${instruction("person",touch?"なぞる":"W A S D",touch?"向いた方に自動で走ります。景色をなぞって方向転換。":"キーで移動。景色をクリックし、マウスで方向転換。")}
+          ${instruction("run",touch?"ダッシュ":"右クリック<br>または Shift",touch?"長押しで加速。指を動かすと曲がれます。":"押している間は加速。離すと持久力が戻ります。")}
+          ${instruction("spider",touch?"糸":"左クリック<br>または F","建物や木に向き、糸が緑になったら"+(touch?"タップ。もう一度で離します。":"長押し。離すと勢いで飛びます。"))}
+          ${fly?instruction("eagle",touch?"ワシ":"E",`最大${FLIGHT_SECONDS}秒飛行。もう一度押すと降ります。飛行中は地図が広がります。${hunt?"札を取るときは降りましょう。":"札を取るときやタッチするときは降りましょう。"}再使用は${FLIGHT_WAIT}秒後です。`):""}
+          ${instruction("jump",touch?"跳ぶ":"Space","押すとジャンプ。押し続けると滑空します。")}
+          ${instruction("land",touch?"急降下":"C","上空から一気に降ります。")}
+          ${instruction("leaf",touch?"隠密":"Q","相手の視界と地図から隠れます。4m以内では見つかります。")}
+          ${instruction("search",touch?"察知":"R","地図が広がり、隠れた相手も近くで見つけられます。"+(hunt?"金の輪は加点札です。":""))}
+        </dl>
+        <p>地図は進む方が上。自分は矢印、${hunt ? "相手は黒い丸。鳥・虫・植の印が集める札です。" : "鬼は黄色いひし形、逃げる人は黒い丸。白い点はまだ拾っていない札です。"}</p>
+        <p>ダッシュや糸を休むと持久力が戻ります。試合をやめるときは${touch?"「退出」":"Escキー"}を押します。</p>
+        <h3>${hunt?"生き物争奪戦":ruleName(rule)}の得点とルール</h3>
+        ${hunt ? huntHelp : `
+        <p>鬼ごっこが始まってからも札は拾えます。鳥なら空中制御、クモなら糸の力が伸びます。</p>
+        <p>最初の鬼は希望者を優先。希望者が多ければその中から、足りなければほかの人から抽選で選びます。ひとりで練習するときは自分で決められます。</p>
+        <p data-about="normal">公開の部屋では4人につき鬼が1人。2〜4人なら1人、5〜8人なら2人、9〜12人なら3人、13〜16人なら4人です。</p>
+        <p data-about="grow">公開の部屋では鬼は1人から。全員が捕まったら最初の鬼に＋${GROW_BONUS.sweep}点、最後に捕まった人に＋${GROW_BONUS.last}点。時間切れなら逃げ切った人にそれぞれ＋${GROW_BONUS.escape}点です。</p>
+        <div>
+          <p>総得点が同じなら札が多い人が上位。枚数も同じなら同順位です。</p>
+          <dl class="tag-pairs">
+            <div><dt>逃げた時間</dt><dd>1秒${POINTS.second}点</dd></div>
+            <div><dt>捕まえる</dt><dd>1回${POINTS.catch}点</dd></div>
+            <div><dt>札を集める</dt><dd>1枚${POINTS.card}点</dd></div>
+            <div><dt>初めての種類</dt><dd>さらに${POINTS.species}点</dd></div>
+            <div><dt>最初の鬼</dt><dd>${POINTS.initial}点</dd></div>
+          </dl>
+        </div>
+        <p>タッチした人とされた人は3秒間、次のタッチをお休み。${rule==="normal"?"直前に自分を捕まえた人には、6秒たち、一度8m以上離れてからタッチできます。":""}</p>
+        <p>試合の後半に特別な札が1枚現れ、最初に拾った人の能力が大きく伸びます。</p>
+        <p>札の位置は試合用です。集めた記録は試合後に見返せますが、野帳には残りません。</p>`}
+      </div>
+      ${row("data-menu","back","受付に戻る","")}`, ".tag-return", {title:"初めての操作",label:"受付",back});
+    for (const el of page.querySelectorAll("[data-about]")) el.hidden=el.dataset.about!==rule;
+    page.querySelector("[data-menu]").onclick=back;
+  }
+
   function friends(options) {
     const hunt = options.rule === "hunt";
+    const area = getArea(options.areaId);
     const backToMenu = () => menu("", "[data-mode=private]", hunt);
     showPage("friends", `
       <form>
@@ -239,14 +354,15 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
         <p id="tag-help">同じ合言葉で集まろう。4〜20文字で、ほかで使うパスワードは避けてください。</p>
         <input id="tag-pass" type="password" autocomplete="off" maxlength="128" aria-describedby="tag-help tag-error" required>
         <p id="tag-error" class="tag-error" role="alert" hidden></p>
+        <p class="tag-room-area">${icon("map")}${area.label}　2〜${area.limit}人　${durationLabel(options.duration)}</p>
         ${hunt ? "" : `<label for="tag-oni-count" class="tag-setting">${ruleName(rule)}の最初の鬼
           <select id="tag-oni-count" aria-describedby="tag-policy">
-            <option value="0">自動（${rule === "grow" ? "1人" : "5人以上で2人"}）</option>
+            <option value="0">自動（${rule === "grow" ? "1人" : "4人ごとに1人"}）</option>
             <option value="1">1人</option>
             <option value="2">2人（3人以上で開始）</option>
           </select>
-        </label>
-        <p id="tag-policy">ルールと鬼の人数は、最初に入った人の設定にそろいます。</p>`}
+        </label>`}
+        <p id="tag-policy">最初に入った人が主催者です。全員が主催者の会場・制限時間${hunt ? "" : "・ルール・鬼の人数"}で遊びます。友達がそろったら主催者が「出発」を押してください。</p>
         <button type="submit" class="tag-join">友達の部屋に入る</button>
       </form>`, "#tag-pass", {title:"友達と対戦", label:"受付", back:backToMenu});
     const field = page.querySelector("#tag-pass"), error = page.querySelector(".tag-error");
@@ -270,39 +386,58 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     };
   }
 
-  function lobby({ names, wait, privateRoom, rule:activeRule, count, oniCount, minPlayers, host, wants = [] }) {
+  function lobby({ names, wait, privateRoom, rule:activeRule, areaId, duration, count, oniCount, minPlayers, host, wants = [] }) {
+    const area=getArea(areaId);
     const hunt = activeRule === "hunt";
     if (hunt) wants = [];
+    if (names.length) lastArea[hunt?"hunt":"tag"]=areaId;
     if (panel.dataset.view !== "lobby" || panel.hidden || panel.classList.contains("closing")) {
       showPage("lobby", `
         <div class="tag-wait">${icon(privateRoom ? "lock" : "online")}
           <span>${privateRoom ? "友達の部屋" : "公開の部屋"}</span><strong></strong></div>
+        <div class="tag-room-area">${icon("map")}<b></b></div>
         <div class="tag-room-rule"></div>
         <p class="tag-state" role="status"></p>
+        <button type="button" class="tag-join" data-depart hidden>出発</button>
         <ul class="tag-members"></ul>
         <p>${hunt ? "札に近づいて鳥・昆虫・植物をそろえよう。" : "最初の15秒で生き物の記録を集めよう。"}${touch
           ? "画面をなぞって進む方向を変えます。糸はタップで掛け、もう一度タップすると離せます。ダッシュは長押しです。"
-          : "建物の方を向いて「糸」を押し続けると屋上に引き寄せられます。"}</p>
+          : "建物や木を向いて「糸」を押し続けると屋上や枝に引き寄せられます。"}</p>
         ${row("data-quit", "back", "部屋を出る", "散歩へ戻る")}`, "[data-quit]", hunt ? {title:ruleName(activeRule)} : null);
       page.querySelector("[data-quit]").onclick = leave;
+      page.querySelector("[data-depart]").onclick = depart;
     }
-    put(page.querySelector(".tag-wait strong"), `${names.length} / 6人`);
+    put(page.querySelector(".tag-wait strong"), `${names.length} / ${area.limit}人`);
+    put(page.querySelector(".tag-room-area b"), area.label+"　"+durationLabel(duration)+(canFly(areaId)?"　"+eagles[bird]:""));
+    const start=page.querySelector("[data-depart]");
+    start.hidden=!(privateRoom && host);
+    start.disabled=names.length<minPlayers;
     const source = privateRoom && !host ? "（部屋の設定）" : count ? "" : "（自動）";
-    line(page.querySelector(".tag-room-rule"), hunt ? "2分間で集めよう。お題に合う札はさらに4点！" : names.length
+    line(page.querySelector(".tag-room-rule"), hunt ? "鳥・昆虫・植物をそろえよう。お題に合う札はさらに4点！" : names.length
       ? `${ruleName(activeRule)}　最初の鬼は${oniCount}人${source}` : "");
-    put(page.querySelector(".tag-state"), !names.length ? "接続しています…"
-      : wait == null ? `あと${minPlayers - names.length}人で始まります` : `あと${Math.max(0, Math.ceil(wait))}秒で出発`);
+    let state = "接続しています…";
+    if (names.length) {
+      if (names.length<minPlayers) state=`あと${minPlayers - names.length}人で出発できます`;
+      else if (privateRoom) state=host ? "みんながそろったら出発しよう" : "主催者の出発を待っています";
+      else state=`あと${Math.max(0, Math.ceil(wait))}秒で出発`;
+    }
+    put(page.querySelector(".tag-state"),state);
     const members = page.querySelector(".tag-members");
     if (members.children.length !== names.length || names.some((name, i) => {
       const li = members.children[i];
       return name !== li.querySelector("bdi").textContent || !!wants[i] !== li.classList.contains("wants");
     })) {
-      members.innerHTML = names.map((name, i) =>
-        `<li class="${wants[i] ? "wants" : ""}">${icon("person")}<bdi>${escape(name)}</bdi>${wants[i] ? "<small>鬼希望</small>" : ""}</li>`).join("");
+      members.innerHTML = names.map((name, i) => {
+        const roles=[privateRoom && i===0 && "主催者",wants[i] && "鬼希望"].filter(Boolean).join("・");
+        return `<li class="${wants[i] ? "wants" : ""}">${icon("person")}<bdi>${escape(name)}</bdi>${
+          roles ? `<small>${roles}</small>` : ""}</li>`;
+      }).join("");
     }
   }
 
-  function play() {
+  function play(areaId,eagle) {
+    keys.flight.hidden=!canFly(areaId);
+    keys.flight.title=eagles[eagle]+"に乗る・降りる"+(touch?"":"（E）");
     closeSheet(panel);
     lastOni = null;
     lastSize = 0;
@@ -344,8 +479,8 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     put(headline, chase ? label + "！" : "");
     let message = s.phase === "gather" ? "記録に近づいて集めよう"
       : touch ? "自動で走ります。なぞって方向転換" : "画面をクリックして視点を操作";
-    const list = chase && (!s.it || names.length > 1);
-    if (chase) message = list ? "鬼は " : "相手を追ってタッチ！";
+    const list = chase && names.length<=5 && (s.rule==="grow" || !s.it || names.length > 1);
+    if (chase) message = s.rule==="grow" ? `逃走${s.remaining}人　`+(list ? "鬼は " : `鬼${names.length}人`) : list ? "鬼は " : "相手を追ってタッチ！";
     put(tip, message);
     const full = list ? names.join("、") : "";
     if (oniName.title !== full) {
@@ -380,9 +515,7 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     if (hunt) showHunt(s);
     else {
       showRole(s);
-      const growing = s.rule === "grow";
-      put(goal, s.phase === "prep" || (growing && s.phase === "gather")
-        ? ruleName(s.rule) : growing ? `逃走${s.remaining}人` : `${s.points}点`);
+      put(goal, s.phase === "prep" ? ruleName(s.rule) : `${s.points}点`);
       put(count, String(s.count));
     }
     put(clock, time(Math.max(0, Math.ceil(s.seconds))));
@@ -393,10 +526,21 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     put(stamina.firstElementChild, s.exhausted ? "回復中" : "持久力");
     put(speed, `${Math.round(s.speed)} m/s`);
     line(radar, s.radar);
+    line(mapStatus, [s.hideLeft>0 ? "隠密 "+Math.ceil(s.hideLeft)+"秒" : "",
+      s.flying ? "飛行 "+Math.ceil(s.flightLeft)+"秒" : "",
+      s.senseLeft>0 ? "察知 "+Math.ceil(s.senseLeft)+"秒" : ""].filter(Boolean).join("\n"));
     line(special, s.special ? "特別な札　" + s.special : "");
     line(notice, hunt && s.phase==="prep"
-      ? (touch ? "自動で走ります。なぞって方向転換" : "Wで前進。画面をクリックして視点を操作")
+      ? (touch ? "自動で前進\nなぞって曲がる" : "Wで前進。画面をクリックして視点を操作")
       : s.notice);
+    if (!keys.flight.hidden) {
+      const wait=Math.ceil(s.flightCooldown);
+      keys.flight.disabled=wait>0 && !s.flying;
+      keys.flight.classList.toggle("tag-used",s.flying);
+      keys.flight.setAttribute("aria-pressed",String(s.flying));
+      keys.flight.setAttribute("aria-label",s.flying?"ワシから降りる":keys.flight.title);
+      put(keys.flight.lastElementChild,s.flying?"降りる":wait>0?wait+"秒":"ワシ");
+    }
     keys.web.classList.toggle("tag-ready", s.canHook || s.hooked);
     keys.web.classList.toggle("tag-used", s.hooked);
     keys.boost.classList.toggle("tag-used", !!s.boosting);
@@ -413,6 +557,7 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     }
     put(keys.jump.lastElementChild, s.grounded ? "跳ぶ" : "滑空");
     keys.dive.classList.toggle("tag-idle", s.grounded);
+    for (const id of ["web","jump","boost"]) keys[id].classList.toggle("tag-idle", !!s.flying);
     for (const [id, label] of [["hide", "隠密"], ["sense", "察知"]]) {
       const left = s[id + "Left"], cooldown = s[id + "Cooldown"];
       keys[id].disabled = left > 0 || cooldown > 0;
@@ -425,41 +570,74 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     const { rows, reason, rule:played, stats = [], finds = [] } = data;
     const hunt = played === "hunt";
     const journal = hunt && reason === "time" ? data : null;
-    const grow = played === "grow", stopped = reason === "alone" || reason === "disband";
-    const winners = rows.filter(r => r.winner).map(r => r.name);
-    const headline = stopped ? "参加者の退出で終了。勝敗なし" :
-      `${escape(winners.join("、"))}　${winners.length > 1 ? "同時優勝" : "優勝！"}`;
-    const noCards = rows.some(r => r.me && r.n === 0);
+    const grow = played === "grow";
+    const {me, stopped, heading, verdict} = describeFinish(rows, played, reason);
+    const bonus = grow && bonusLine(me);
+    const escaped = r => (Math.floor(r.ms / 100) / 10).toFixed(1)+"秒";
+    const huntTally = r => {
+      const {cards, sets} = huntPoints(r, data.setBonus);
+      return `<section class="tag-tally">
+        <h3><bdi>${escape(r.name)}${r.me ? "（自分）" : ""}</bdi><span>${escape(r.points)}点</span></h3>
+        <dl><div><dt>札と追加点</dt><dd>${cards}点</dd></div>
+          <div><dt>${escape(r.sets)}組完成</dt><dd>${sets}点</dd></div></dl>
+      </section>`;
+    };
+    const note = journal ? (journal.selected() ? escape(journal.selected())+"を野帳に登録しました。"
+      : finds.some(f => journal.eligible(f)) ? "写真を開いて、野帳に登録する1種を選べます。" : "今回は野帳に新しく登録できる生き物がいません。")
+      : "写真を開くと、学内で見つかった時期が分かります。";
     showPage("result", `
-      <div class="tag-wait" tabindex="-1">${icon("medal")}<b>${headline}</b></div>
-      ${grow && !stopped ? `<p class="tag-outcome">${reason === "caught" ? "全員が鬼になりました。" : "逃げ切った人が優勝です。"}得点は個人の活躍を表します。</p>` : ""}
-      <table>
-        <thead><tr><th>${hunt ? "順位・名前" : ruleName(played)}</th><th>${hunt ? "完成" : "逃げた時間"}</th><th>札</th><th>得点</th></tr></thead>
+      <section class="tag-finish" tabindex="-1" aria-labelledby="tag-standing">
+        <div class="tag-fixture">
+          <span>${hunt ? "" : ruleName(played)+"　"}${escape(data.area?.label)}　${rows.length}人</span>
+          ${data.duration ? `<span>制限時間 ${durationLabel(data.duration)}</span>` : ""}
+        </div>
+        <h3 id="tag-standing">${icon(me.winner ? "medal" : "person")}${escape(heading)}<b>${escape(me.points)}点</b></h3>
+        <div class="tag-personal">
+          <span>札 <b>${escape(me.n)}枚</b></span>
+          ${hunt ? `<span>完成 <b>${escape(me.sets)}組</b></span>`
+            : `<span>逃走 <b>${escaped(me)}</b></span><span>タッチ <b>${escape(me.catches)}回</b></span>`}
+        </div>
+        ${bonus ? `<strong class="tag-earned">${bonus}</strong>` : ""}
+        <p>${escape(verdict)}</p>
+      </section>
+      ${finds.length ? `<p class="tag-revisit" role="status">${note}</p>
+        <div class="hunt-photos" role="group" aria-label="集めた生き物の観察記録"></div>
+        ${row("data-finds", "book", "集めた生き物を見る", finds.length+"種類")}`
+        : !me.n ? "<p>次は生き物の札に近づいて、能力を伸ばしてみよう。</p>" : ""}
+      <details class="tag-help tag-standings" ${rows.length <= 4 ? "open" : ""}>
+        <summary>みんなの成績</summary>
+        ${grow && !stopped ? `<p class="tag-outcome">${reason === "caught" ? "全員捕獲" : "時間切れ"}。ボーナスを含む総得点順です。</p>` : ""}
+        <table aria-label="みんなの成績">
+        <thead><tr><th>${stopped ? "名前" : "順位・名前"}</th><th>${hunt ? "完成" : "逃げた時間"}</th><th>札</th><th>得点</th></tr></thead>
         <tbody>${rows.map(r => `<tr class="${r.me ? "tag-me" : ""}">
-          <th scope="row">${grow || stopped ? "" : escape(r.rank)+"位　"}<bdi>${escape(r.name)}</bdi>${r.me ? "<span>（自分）</span>" : ""}
-            ${r.initial ? "<small>最初の鬼</small>" : grow ? `<small>${r.it ? "鬼" : "逃走"}</small>` : ""}</th>
-          <td>${hunt ? escape(r.sets)+"組" : (Math.floor(r.ms / 100) / 10).toFixed(1)+"秒"}</td><td>${escape(r.n)}枚</td><td><b>${escape(r.points)}点</b></td></tr>`).join("")}</tbody>
-      </table>
-      ${hunt ? "" : `<details class="tag-help"><summary>得点の内訳</summary>
-        ${rows.map(breakdown).join("")}
-      </details>`}
-      ${noCards ? "<p>次は生き物の札に近づいて、能力を伸ばしてみよう。</p>"
-        : stats.length ? `<details class="tag-help"><summary>今回伸びた能力</summary>
+          <th scope="row">${stopped ? "" : escape(r.rank)+"位　"}<bdi>${escape(r.name)}</bdi>${r.me ? "<span>（自分）</span>" : ""}
+            ${grow && bonusLine(r) ? `<small class="tag-bonus">${r.initial ? "最初の鬼・" : ""}${bonusLine(r)}</small>`
+              : r.initial ? "<small>最初の鬼</small>" : grow ? `<small>${r.it ? "鬼" : "逃走"}</small>` : ""}</th>
+          <td>${hunt ? escape(r.sets)+"組" : escaped(r)}</td><td>${escape(r.n)}枚</td><td><b>${escape(r.points)}点</b></td></tr>`).join("")}</tbody>
+        </table>
+      </details>
+      <details class="tag-help${hunt ? " hunt-tally" : ""}"><summary>得点の内訳</summary>
+        ${rows.map(hunt ? huntTally : breakdown).join("")}
+      </details>
+      ${me.n && stats.length ? `<details class="tag-help"><summary>今回伸びた能力</summary>
         <dl class="tag-pairs">${stats.map(s => `<div><dt>${escape(s.label)}</dt><dd>${escape(s.value)}</dd></div>`).join("")}</dl></details>` : ""}
-      ${journal && finds.length ? `<p role="status">${journal.selected() ? escape(journal.selected())+"を野帳に登録しました。"
-        : finds.some(f => journal.eligible(f)) ? "写真を見比べて、野帳に登録する1種を選べます。" : "今回は野帳に新しく登録できる生き物がいません。"}</p>` : ""}
-      ${finds.length ? row("data-finds", "book", "集めた生き物を見る", finds.length+"種類") : ""}
       ${row("data-back", "shuffle", "もう一度遊ぶ", "部屋を選ぶ")}
-      ${row("data-quit", "walk", "散歩に戻る", "")}`, returning ? "[data-finds]" : ".tag-wait", hunt ? {title:ruleName(played)} : null);
-    if (finds.length) page.querySelector("[data-finds]").onclick = () => {
+      ${row("data-quit", "walk", "散歩に戻る", "")}`, returning ? "[data-finds]" : ".tag-finish", hunt ? {title:ruleName(played)} : null);
+    function review(initialIndex) {
       const top = page.scrollTop;
       const expanded = [...page.querySelectorAll("details")].map(el => el.open);
-      openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, toResult: () => {
+      openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, initialIndex,
+        huntVisit:hunt ? huntVisit : null, toResult: () => {
         result(data, true);
         page.querySelectorAll("details").forEach((el,i) => { el.open = expanded[i]; });
+        if (initialIndex != null) page.querySelector(`[data-preview="${initialIndex}"]`)?.focus({preventScroll:true});
         page.scrollTop = top;
       }});
-    };
+    }
+    if (finds.length) {
+      page.querySelector("[data-finds]").onclick = () => review();
+      showHuntPhotos(page.querySelector(".hunt-photos"), finds, escape, review);
+    }
     page.querySelector("[data-back]").onclick = back;
     page.querySelector("[data-quit]").onclick = leave;
   }
@@ -472,5 +650,5 @@ export function createTagUI({ touch, canvas, turn, join, leave, back, hold, acti
     if (field) field.value = "";
     closeSheet(panel, () => page.replaceChildren());
   }
-  return { menu, lobby, play, update, placeMeter, result, goBack, close };
+  return { menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
 }

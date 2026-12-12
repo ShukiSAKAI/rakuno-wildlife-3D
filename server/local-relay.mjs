@@ -8,8 +8,8 @@ export function localRelay() {
     host: "127.0.0.1", port: 0, cf: false,
     workers: [{
       name: "campus", modulesRoot: base,
-      modules: ["src/index.js", "src/tag-rooms.js", "../tag-match.js", "../tag-layout.js",
-        "../hunt-match.js", "../hunt-layout.js"].map(name => ({
+      modules: ["src/index.js", "src/tag-rooms.js", "../tag-match.js", "../tag-layout.js", "../tag-flight.js",
+        "../tag-areas.js", "../tag-areas-layout.js", "../hunt-match.js", "../hunt-layout.js"].map(name => ({
         type: "ESModule", path: fileURLToPath(new URL(name, import.meta.url)),
       })),
       compatibilityDate: "2025-09-01",
