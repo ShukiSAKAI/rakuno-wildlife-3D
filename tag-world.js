@@ -1,4 +1,5 @@
 // 試合中だけ使う札・範囲の目印と参加者。散歩の観察マーカーは変更しない。
+import { createTagWind } from "./tag-wind.js";
 import { SAFE_RADIUS } from "./tag-npc.js";
 import * as THREE from "three";
 import { icon, monoMask } from "./icons.js";
@@ -11,25 +12,33 @@ const symbols = { Mammalia:"paw", Insecta:"bug", Plantae:"leaf", Aves:"bird", Ar
   Reptilia:"snake", Amphibia:"frog", Mollusca:"snail", Fungi:"mushroom" };
 
 // 画面のボタンと同じ線画を、野帳から切り取った小さな札に刷る。
-function cardMaterial(label, symbol, special) {
+function cardMaterial(label, symbol, special, color) {
   const c = document.createElement("canvas");
   c.width = 160; c.height = 192;
   const g = c.getContext("2d");
-  g.beginPath(); g.roundRect(7, 5, 146, 154, 14);
-  g.fillStyle = special ? "#e0b43a" : "#f6f7f3"; g.fill();
-  g.strokeStyle = "#23392a"; g.lineWidth = 6; g.stroke();
-  g.fillStyle = "#e0b43a"; g.beginPath(); g.moveTo(59,156); g.lineTo(101,156); g.lineTo(80,185); g.fill();
-  g.fillStyle = "#23392a"; g.fillRect(10,107,140,42);
-  g.font = "bold 33px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "#f6f7f3";
-  g.fillText(label,80,140,134);
+  const ink="#23392a", paper="#f6f7f3", accent=special ? "#e0b43a" : color;
+  // 分類色の表紙に生成りの丸い台紙。影と下の見出しは雪の上でも読める濃さを保つ。
+  g.beginPath(); g.roundRect(6,4,148,156,16);
+  g.fillStyle=ink; g.fill();
+  g.beginPath(); g.roundRect(11,9,138,146,12);
+  g.fillStyle=paper; g.fill();
+  g.globalAlpha=special ? 1 : .62;
+  g.fillStyle=accent; g.fill(); g.globalAlpha=1;
+  g.beginPath(); g.arc(80,58,43,0,Math.PI*2);
+  g.fillStyle=paper; g.fill();
+  g.fillStyle=ink; g.fillRect(7,108,146,44);
+  g.font='bold 32px "BIZ UDPGothic",sans-serif'; g.textAlign="center"; g.fillStyle=paper;
+  g.fillText(label,80,141,134);
+  g.beginPath(); g.moveTo(59,157); g.lineTo(101,157); g.lineTo(80,185); g.closePath();
+  g.fillStyle=accent; g.fill(); g.strokeStyle=ink; g.lineWidth=4; g.stroke();
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const mask = monoMask(symbol);
-  if (mask) g.drawImage(mask,40,16,80,80);
+  if (mask) g.drawImage(mask,47,25,66,66);
   else {
     const img = new Image();
     const markup = icon(symbol);
     const svg = (markup.startsWith("<svg") ? markup : icon("book")).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" ').replaceAll("currentColor", "#3d6b35");
-    img.onload = () => { g.drawImage(img,40,16,80,80); tex.needsUpdate = true; };
+    img.onload = () => { g.drawImage(img,47,25,66,66); tex.needsUpdate = true; };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     tex.addEventListener("dispose", () => { img.onload = null; });
   }
@@ -83,8 +92,8 @@ function addBoundary(root,groundAt,area) {
   root.add(boundary);
 }
 
-function photoMaterial(img,card) {
-  const canvas=printPhoto(img,card);
+function photoMaterial(img,card,color) {
+  const canvas=printPhoto(img,card,color);
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   const material=new THREE.SpriteMaterial({
@@ -152,7 +161,8 @@ function safetyRing() {
   return {mesh,show};
 }
 
-export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, hunt=false}) {
+export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, cardColor, hunt=false}) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const root = new THREE.Group();
   scene.add(root);
   const beacon=cards.some(c=>c.prize) ? makeBeacon() : null;
@@ -166,9 +176,10 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     const symbol = card.masked ? "book" : symbols[card.record.iconic] || "leaf";
     const label = card.prize ? "＋"+card.prize+"点" : card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
     const highlight = card.special || card.topic || card.prize;
-    const key = symbol + label + (highlight ? "-special" : "");
+    const color = card.masked ? "#c6deae" : cardColor(card.record);
+    const key = symbol + label + (highlight ? "-special" : color);
     if (!mats.has(key)) {
-      const mat=cardMaterial(label,symbol,highlight);
+      const mat=cardMaterial(label,symbol,highlight,color);
       // 解禁を待つ間にカメラが札を横切っても、札が画面いっぱいに広がらないようにする。
       if (card.prize) mat.sizeAttenuation=false;
       mats.set(key,mat);
@@ -275,7 +286,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     }
   }
   let focus = null, caption = null, nextLoad=0;
-  const photos=hunt ? createHuntPhotos(photoMaterial) : null;
+  const photos=hunt ? createHuntPhotos((img,card)=>photoMaterial(img,card,cardColor(card.record))) : null;
   function showCards(me,run,seconds,special,prize) {
     const target=prize?.card;
     if (beacon) {
@@ -307,14 +318,14 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       if (card.claimed || (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special))) {
         if (sprite.visible) {
           card.picked ??= seconds;
-          const t = Math.min(1,(seconds-card.picked)/.22);
-          sprite.position.y = card.y+2.85+t;
+          const t = reduced.matches ? 1 : Math.min(1,(seconds-card.picked)/.28);
+          sprite.position.y = card.y+2.85+1.1*t*(2-t);
           if (card.pulled) {
             sprite.position.lerpVectors(pullFrom.set(card.x,card.y+2.85+t,card.z),pullTo.set(me.x,me.y+1.4,me.z),t*t);
           }
           if (sprite.material!==base && !photos.get(card)) { sprite.visible=false; continue; }
           card.lastSize ??= sprite.scale.clone();
-          sprite.scale.copy(card.lastSize).multiplyScalar(1-t);
+          sprite.scale.copy(card.lastSize).multiplyScalar((1-t*t)*(1+.15*Math.sin(Math.PI*t)));
           sprite.visible = t < 1;
         }
         continue;
@@ -377,7 +388,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
   }
   const pullFrom=new THREE.Vector3(), pullTo=new THREE.Vector3();
   return {
-    showCards, place, placeMount, remove: hideRacer,
+    wind:createTagWind(root,reduced), showCards, place, placeMount, remove: hideRacer,
     dispose() {
       scene.remove(root);
       beacon?.material.map.dispose();

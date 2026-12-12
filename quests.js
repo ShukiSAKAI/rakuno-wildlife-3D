@@ -1286,12 +1286,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const record = favoriteRecord?.photo ? favoriteRecord : ui.todayPick?.()?.obs;
     const title = ui.bookOwner?.() || "わたし";
     return `<div class="fb-cover fb-cover-${cover.color}">
-      <button type="button" class="fb-close" aria-label="閉じる">×</button>
+      <button type="button" class="fb-close" aria-label="閉じる">${icon("close")}</button>
       <h3>${esc(title)}の野帳</h3>
       ${ui.bookTitle?.() ? `<p class="fb-cover-rank">称号　${esc(ui.bookTitle())}</p>` : ""}
       ${record?.photo ? `<figure>
         <figcaption>${esc(speciesName(record, record.name))}<i lang="la">${esc(record.sci || "")}</i></figcaption>
         <button type="button" class="fb-cover-photo" aria-label="表紙をめくる">
+          <span class="fb-photo-wait" aria-hidden="true">${icon("leaf")}</span>
           <img ${photoAttrs(record.photo, "(max-width: 390px) 82vw, 310px")} style="--photo-anchor:${photoPosition(cover.x)}% ${photoPosition(cover.y)}%; --photo-zoom:${coverZoom() / 100}" alt="${esc(speciesName(record, record.name))}" />
         </button>
       </figure>` : ""}
@@ -1409,7 +1410,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       };
       bookEl.querySelector(".fb-open-cover").onclick = openIndex;
       const photoButton = bookEl.querySelector(".fb-cover-photo");
-      if (photoButton) photoButton.onclick = openIndex;
+      if (photoButton) {
+        photoButton.onclick = openIndex;
+        const image = photoButton.querySelector("img");
+        const reveal = () => photoButton.classList.toggle("printed", image.naturalWidth > 0);
+        image.addEventListener("load", reveal);
+        image.addEventListener("error", reveal);
+        if (image.complete) reveal();
+      }
       bookEl.querySelector(".fb-settings-open").onclick = () => dialog.showModal();
       const preview = dialog.querySelector(".fb-framing-preview");
       const image = photoButton?.querySelector("img")?.cloneNode();

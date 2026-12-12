@@ -8,7 +8,7 @@ export function photoWidth(distance,width,height) {
 }
 
 // 観察写真の端にも生き物が写っていることがあるので、縦長でも全体を収める。
-export function printPhoto(img,card) {
+export function printPhoto(img,card,color) {
   const canvas=document.createElement("canvas");
   const ratio=img.naturalWidth/img.naturalHeight;
   const w=canvas.width=Math.round(Math.max(210,Math.min(300,190*ratio+20)));
@@ -22,6 +22,8 @@ export function printPhoto(img,card) {
   const green="#23392a", paper="#f6f7f3";
   fill(0,0,w,250,12,"rgba(35,57,42,.65)");
   fill(2,2,w-4,244,10,card.prize ? "#e0b43a" : paper);
+  const accent=card.prize || card.topic ? "#e0b43a" : color;
+  fill(7,4,w-14,10,5,accent);
   fill(10,10,w-20,184,4,"#e1e4d9");
   g.save();
   g.clip();
@@ -50,7 +52,7 @@ export function printPhoto(img,card) {
     g.fillText(letters.slice(0,at).join(""),12,210,span);
     g.fillText(letters.slice(at).join(""),12,231,span);
   }
-  g.fillStyle="#e0b43a";
+  g.fillStyle=accent;
   g.beginPath();g.moveTo(w/2-14,247);g.lineTo(w/2+14,247);g.lineTo(w/2,267);g.fill();
   return canvas;
 }

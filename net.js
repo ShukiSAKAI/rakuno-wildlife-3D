@@ -118,7 +118,23 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     p.mesh.visible = true;
   }
 
+  // 散歩の中継の自動応答を計測。応答のない接続やタブを離れた間の値は表示しない。
+  let pingAt = null, lastPing = -Infinity, roundTrip = null;
+  function ping() {
+    const now = performance.now();
+    if (now - lastPing < 9000 || ws?.readyState !== 1) return;
+    pingAt = lastPing = now;
+    ws.send("ping");
+  }
   function onMessage(ev) {
+    if (ev.data === "pong") {
+      if (pingAt !== null) {
+        const ms = performance.now() - pingAt;
+        roundTrip = !document.hidden && ms < 9000 ? Math.max(1, Math.round(ms)) : null;
+        pingAt = null;
+      }
+      return;
+    }
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m.t === "welcome") {
@@ -198,11 +214,14 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     ws.onerror = () => { /* onclose で扱う */ };
     ws.onopen = () => {
       lastSent = "";
+      pingAt = roundTrip = null;
+      lastPing = -Infinity;
+      ping();
       clearInterval(pingTimer);
       // つながりを保つ。位置をしばらく送っていなければ（裏のタブで画面が止まっているときなど）、ping の代わりに位置を送る
       pingTimer = setInterval(() => {
         if (ws?.readyState !== 1) return;
-        if (myId && performance.now() - lastSend > 20000) sendState(); else ws.send("ping");
+        if (myId && performance.now() - lastSend > 20000) sendState(); else ping();
       }, 25000);
     };
   }
@@ -234,6 +253,13 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     },
     sendGesture(id) { send({ t: "g", id }); },
     sendChat(id) { send({ t: "c", id }); },
+    samplePing() {
+      if (!this.online || document.hidden) return null;
+      const now = performance.now();
+      if (now - lastPing > 15000 || (pingAt !== null && now - pingAt > 3000)) roundTrip = null;
+      ping();
+      return roundTrip;
+    },
     get online() { return ws?.readyState === 1 && !!myId; },
     // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
     update(dt, showPeers = true) {

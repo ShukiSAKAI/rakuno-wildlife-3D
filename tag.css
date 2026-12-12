@@ -236,6 +236,25 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-readout { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; margin-top: 5px; max-width: min(296px, 100% - 54px); }
 .tag-readout > div { width: fit-content; max-width: 100%; padding: 5px 8px; line-height: 1.4; overflow-wrap: anywhere; }
 .tag-readout .tag-notice { background: var(--paper); color: var(--pasture); }
+.tag-notice i, .tag-notice i .ic:last-child { display: none; }
+.tag-readout .tag-notice.earned {
+  display: flex; align-items: center; gap: 7px; padding-left: 6px;
+  border-left: 4px solid var(--tag-color); color: var(--cover);
+}
+.tag-notice.earned i {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px;
+  border: 1.5px solid; border-radius: 50%; transform: rotate(-9deg);
+  color: var(--pasture); background: color-mix(in srgb, var(--tag-color) 14%, var(--paper));
+}
+.tag-notice.earned span { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.tag-notice.earned b { display: inline-block; white-space: nowrap; color: var(--pasture); }
+.tag-notice i .ic { width: 14px; height: 14px; }
+.tag-notice.unlocked i { color: var(--ink); background: var(--pencil); }
+.tag-notice.unlocked i .ic:first-child { display: none; }
+.tag-notice.unlocked i .ic:last-child { display: block; }
+#tag-hud .tag-skills [data-skill=jump].tag-unlock {
+  box-shadow: 0 0 0 3px var(--pencil), var(--shadow);
+}
 .tag-readout .tag-special { color: var(--ink); background: var(--pencil); white-space: pre-line; }
 .tag-readout .tag-abilities, .tag-abilities span { display: flex; align-items: center; gap: 5px; }
 .tag-readout .tag-abilities { flex-wrap: wrap; }
@@ -290,7 +309,8 @@ body.touch .tag-skills :is([data-skill=boost], [data-skill=jump]) .ic { width: 3
 .touch [data-skill=dive] { right: 0; bottom: calc(var(--primary) + var(--gap)); }
 .touch [data-skill=sense] { left: calc(var(--primary) + var(--gap)); bottom: 0; }
 .touch [data-skill=swoop] { right: calc(var(--primary) + var(--gap)); bottom: 0; }
-.touch [data-skill=flight] { left: calc(50% - var(--small) / 2); bottom: calc(var(--primary) + var(--gap)); }
+.touch [data-skill=flight] { left: calc(var(--primary) + var(--gap)); bottom: calc(var(--primary) + var(--gap)); }
+.touch [data-skill=web] { right: calc(var(--primary) + var(--gap)); bottom: calc(var(--primary) + var(--gap)); }
 #tag-hud .tag-skills .tag-ready { background: var(--pasture); color: var(--paper); border-color: var(--paper); }
 #tag-hud .tag-skills :is(.tag-idle, :disabled) { background: var(--float); color: var(--paper); }
 #tag-hud .tag-skills .tag-used, #tag-hud .tag-skills :is(.pressed, :active) {
@@ -374,6 +394,12 @@ body:not(.touch) .tag-stamina.overhead {
 @media (orientation: portrait) {
   body.touch #tag-hud[data-rule=hunt] :is(.tag-notice,.tag-radar) {
     max-width: clamp(96px, 26vw, 140px); text-wrap: balance; padding-inline: 5px; white-space: pre-line;
+  }
+  body.touch #tag-hud[data-rule=hunt] .tag-notice.earned {
+    max-width: clamp(132px, 36vw, 164px); gap: 4px; text-wrap: wrap;
+  }
+  body.touch #tag-hud[data-rule=hunt] .tag-notice.unlocked {
+    max-width: clamp(146px, 40vw, 176px);
   }
 }
 @media (orientation: portrait) and (max-height: 805px) {
@@ -521,4 +547,31 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
   0% { opacity: 0; transform: translateY(-7vh) scale(.8); }
   22%, 58% { opacity: 1; transform: translateY(-15vh) scale(1); }
   100% { opacity: 0; transform: translateY(-21vh) scale(1.08); }
+}
+
+/* 受付と成績表には同じ表紙の帯。戻る場所はページが替わっても固定する。 */
+#tag-panel header {
+  background: var(--cloth); color: var(--paper); border-bottom: 1px dashed rgb(246 247 243 / .48);
+  box-shadow: 0 3px 0 var(--cover); z-index: 1;
+}
+#tag-panel header > .ic { color: var(--hay-pale); }
+#tag-panel header :is(.tag-close,.tag-return) {
+  min-height: 44px; color: var(--paper); background: rgb(246 247 243 / .12);
+}
+#tag-panel header button .ic { color: inherit; }
+#tag-panel header button:focus-visible { outline-color: var(--paper); }
+#tag-panel .tag-rules { margin-top: 6px; }
+#tag-panel .tag-row small { text-align: right; line-height: 1.45; }
+#tag-panel .tag-area small, #tag-panel .tag-find b small { text-align: left; }
+#tag-panel .tag-index .tag-row { padding-inline: 8px; }
+#tag-panel .tag-index .tag-row:first-child:not(:hover) {
+  background: linear-gradient(105deg,var(--pasture-pale),var(--paper));
+  border-left: 3px solid var(--pasture);
+  padding-left: 5px;
+}
+#tag-panel .tag-join:not(:disabled):not(:hover) { background: var(--meadow); box-shadow: 0 2px 0 var(--cover); }
+@media (max-width: 370px) {
+  #tag-panel .tag-index .tag-row { grid-template-columns: 24px minmax(0,1fr); row-gap: 1px; }
+  #tag-panel .tag-index .tag-row > .ic { grid-row: span 2; }
+  #tag-panel .tag-index .tag-row small { grid-column: 2; text-align: left; }
 }

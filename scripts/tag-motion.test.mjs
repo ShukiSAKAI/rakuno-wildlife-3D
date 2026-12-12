@@ -38,13 +38,15 @@ function arena({ roofs = [], height = () => 0, start = 0, radius = 200, fps = 60
   return { run, player, feet: () => player.y - eye };
 }
 
-test("急襲は最初の方向へ7m。壁と15秒の待ち時間を守り、役が替わると止まる",()=>{
+test("急襲は最初の方向へ20m。壁と15秒の待ち時間を守り、役が替わると止まる",()=>{
   for (const fps of [10,30,60,120]) {
     const {run,player}=arena({fps});
     const go={canSwoop:true,swoopTap:true,yaw:0};
-    run(1,go);
+    const start=run(1,go);
+    assert.ok(start.swooping && start.swoopProgress>0 && start.swoopProgress<1);
     const state=run(fps,{canSwoop:true,yaw:Math.PI});
-    assert.ok(Math.abs(player.z+7)<.001);
+    assert.equal(state.swoopProgress,1);
+    assert.ok(Math.abs(player.z+20)<.001);
     assert.ok(Math.abs(state.swoopCooldown-14)<.001);
     assert.equal(run(1,go).swooping,false);
     assert.ok(run(1,{...go,now:16}).swooping);
@@ -54,6 +56,9 @@ test("急襲は最初の方向へ7m。壁と15秒の待ち時間を守り、役�
     const w=arena({fps,roofs:[building(3,15)]});
     w.run(fps,go);
     assert.ok(w.player.z>-3 && w.player.z<-1);
+    const edge=arena({fps,radius:12});
+    edge.run(fps,go);
+    assert.ok(edge.player.z<=-11 && edge.player.z>=-12);
     const locked=arena({fps});
     locked.run(fps,{swoopTap:true});
     assert.equal(locked.player.z,0);
@@ -82,6 +87,7 @@ test("空中では押し直した回数だけ跳べる。上限を守り、着�
       const s=run(1,{jump:true,jumps});
       assert.ok(s.vy>13);
       assert.equal(s.jumpsLeft,jumps-i);
+      assert.equal(s.airJump,i===1 ? 0 : i);
       assert.equal(run(10,{jump:true,jumps}).jumpsLeft,jumps-i);
       run(8,{jumps});
     }

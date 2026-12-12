@@ -1,6 +1,6 @@
 // 鬼ごっこの移動。高さは足元で計算し、散歩と共用の player には目の高さを入れる。
 import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "./tag-flight.js";
-import { PURSUIT_BONUS, SWOOP_WAIT, WOLF_DISCOUNT } from "./tag-match.js";
+import { PURSUIT_BONUS, SWOOP_DISTANCE, SWOOP_SECONDS, SWOOP_WAIT, WOLF_DISCOUNT } from "./tag-match.js";
 
 const GRAVITY = 22;
 const MAX_SPEED = 58;
@@ -215,7 +215,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let jumpHeld = false, jumpBuffer = 0, grace = 0, jumpsUsed = 0, jumps = 1;
   let swoopLeft = 0, swoopReady = 0, swoopYaw = 0, approach = 0;
   let webHeld = false, hook = null, target = null, pullTime = 0, aimWait = 0;
-  let landingY = null;
+  let landingY = null, airJump = 0;
   let boosting = false, gliding = false, diving = false;
   const flyable = canFly(center.id);
   let now = 0, flightEnd = 0, flightReady = 0;
@@ -297,12 +297,14 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       grounded, energy, maxEnergy, exhausted: tired, hooked: !!hook, canHook: !!target && !tired && energy >= WEB_COST,
       speed: Math.hypot(vx, vz), vy, boosting, gliding: gliding && !grounded, diving: diving && !grounded,
       jumps, jumpsLeft: grounded ? jumps : Math.max(0, jumps - Math.max(1, jumpsUsed)),
+      swoopYaw, swoopProgress: 1 - swoopLeft / SWOOP_SECONDS, airJump,
       swooping: swoopLeft > 0, swoopCooldown: Math.max(0, swoopReady - now),
       flying: !!flightEnd, flightLeft: Math.max(0, flightEnd-now), flightCooldown: Math.max(0, flightReady-now),
     };
   }
 
   function step(dt, input, stats) {
+    airJump = 0;
     const { x = 0, z = 0, yaw = 0, pitch = 0 } = input;
     // 追撃はその場の走力だけに加算する。札で伸びた能力や飛行速度には残さない。
     const speed = gain((stats.speed || 1) * (input.pursuit ? 1 + PURSUIT_BONUS/100 : 1));
@@ -364,7 +366,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     }
     if (input.swoopTap && input.canSwoop && !hook && !input.dive && now >= swoopReady) {
       approach = clamp(-vx*Math.sin(yaw)-vz*Math.cos(yaw),0,10*speed*(input.boost ? 1.65 : 1));
-      swoopLeft = .16;
+      swoopLeft = SWOOP_SECONDS;
       swoopReady = now + SWOOP_WAIT;
       swoopYaw = yaw;
     }
@@ -381,6 +383,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       const spent = grace > 0 ? 0 : Math.max(1, jumpsUsed);
       if (jumpBuffer > 0 && spent < jumps && !tired && energy >= JUMP_COST && !input.dive) {
         jumpsUsed = spent + 1;
+        if (spent) airJump = jumpsUsed;
         vy = Math.sqrt(2 * GRAVITY * 4.4 * gain(stats.jump));
         grounded = false;
         jumpBuffer = grace = 0;
@@ -394,8 +397,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       boosting = !!input.boost && !tired && !hook && !diving;
       if (landingY !== null && (grounded || diving || gliding || hook || player.y - eye < landingY)) landingY = null;
       if (swoopLeft > 0) {
-        // 方向を固定。最後の小刻みな移動も合わせて7mまで。壁と外周は通常どおり判定する。
-        const v = (7 / .16) * Math.min(1, swoopLeft / h);
+        // 方向を固定。最後の小刻みな移動も含めて距離をそろえる。壁と外周は通常どおり判定する。
+        const v = (SWOOP_DISTANCE / SWOOP_SECONDS) * Math.min(1, swoopLeft / h);
         swoopLeft = Math.max(0, swoopLeft - h);
         vx = -Math.sin(swoopYaw) * v;
         vz = -Math.cos(swoopYaw) * v;

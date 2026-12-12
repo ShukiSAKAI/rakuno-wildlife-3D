@@ -1833,6 +1833,7 @@ export function makePerson(style = "junkan") {
     const targetAmp = rideHalfWidth ? 0 : Math.max(0, amp || 0);
     smoothAmp = THREE.MathUtils.damp(smoothAmp, targetAmp, targetAmp > smoothAmp ? 12 : 9, dt);
     const isAir = !!(extra?.air && !rideHalfWidth);
+    const swoop = extra?.swoopPose || 0;
     const vy = extra?.vy || 0;
     if (prevAir && !isAir) landBounce = Math.min(1, Math.max(0.35, Math.abs(prevVy) / 9));
     prevAir = isAir; prevVy = vy;
@@ -1896,14 +1897,15 @@ export function makePerson(style = "junkan") {
         const walkArmZ = (i ? 1 : -1) * (0.05 + 0.06 * runFactor) * Math.min(1, strideAmp * 3);
         const airArmZ = (i ? 1 : -1) * 0.38 * smoothAir;
         const airArmX = (0.28 + THREE.MathUtils.clamp(vy * 0.04, -0.30, 0.30)) * smoothAir;
-        a.rotation.set(walkArmX + airArmX, 0, idleArmZ + walkArmZ + airArmZ);
+        a.rotation.set(THREE.MathUtils.lerp(walkArmX + airArmX, -.78, swoop), 0,
+          THREE.MathUtils.lerp(idleArmZ + walkArmZ + airArmZ, (i ? 1 : -1)*.65, swoop));
 
         // ひじの曲がり（正で前上方向へ曲げる）: 待機は軽く、歩きは前振り時に曲がり、走りはしっかりランナー姿勢
         const moveScale = Math.min(1, strideAmp * 2.5);
         const walkElbow = (0.18 + Math.max(0, -swing) * 0.34) * moveScale;
         const runElbow = (0.78 + Math.max(0, -swing) * 0.32) * runFactor * groundWeight;
         const elbowBend = 0.08 * idleWeight + Math.max(walkElbow, runElbow) + 0.32 * smoothAir;
-        a.userData.elbow?.rotation.set(elbowBend, 0, 0);
+        a.userData.elbow?.rotation.set(THREE.MathUtils.lerp(elbowBend,.18,swoop), 0, 0);
       });
 
       // 体の上下動（ドタバタさせず、画面酔いしない穏やかな弾みにとどめる）
@@ -1916,7 +1918,7 @@ export function makePerson(style = "junkan") {
       const leanForward = -(strideAmp * (0.06 + 0.16 * runFactor) + landBounce * 0.08 + smoothAir * 0.06);
       const twistY = Math.sin(phase) * strideAmp * (0.08 + 0.05 * runFactor);
       const swayZ = Math.sin(phase) * strideAmp * 0.020;
-      rig.upper.rotation.set(leanForward, twistY, swayZ);
+      rig.upper.rotation.set(leanForward - .32*swoop, twistY*(1-swoop), swayZ);
 
       // 頭: 歩きのひねりを打ち消して前を安定して見つつ、待機時の見回しやNPC振り向きを反映
       rig.head.rotation.set(

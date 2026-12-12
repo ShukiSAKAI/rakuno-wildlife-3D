@@ -29,6 +29,7 @@ export function createTag(ctx) {
   let huntRules, huntMenu=false, loading;
   const { clear, hold, moveKey, mouse, aimWeb, readInput, afterMotion } = createTagInput(stick, ctx.touch);
   function say(text,life = 1.6) {
+    game.findColor = null;
     game.notice = text;
     game.until = seconds()+life;
   }
@@ -227,13 +228,16 @@ export function createTag(ctx) {
     if (!bonus) return;
     if (card.special) g.claimed=true;
     if (p===g.me) {
+      const name=card.masked ? "記録" : card.record.name;
       if (gain) say(huntNotice(card,gain),gain.complete ? 2 : 1.65);
-      else say((card.masked ? "記録" : card.record.name)+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
+      else say(name+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
+      g.findColor = card.masked ? "#c6deae" : ctx.cardColor(card.record);
       if (p.run.jumps>jumps) {
-        g.jumpNotice = p.run.jumps+"段ジャンプ解放！";
+        g.jumpNotice = (gain ? g.notice : name)+"\n"+p.run.jumps+"段ジャンプ解放！";
+        g.jumpColor = g.findColor;
         g.jumpUntil = seconds()+1.6;
       }
-      if (!card.prize && !card.pulled) sound.play(card.special || gain?.complete ? "special" : "collect");
+      if (!card.prize && !card.pulled) sound.play(p.run.jumps>jumps ? "unlock" : card.special || gain?.complete ? "special" : "collect");
     } else if (card.special) say(p.name+"が特別な札を獲得！");
     g.nextHud=0;
   }
@@ -391,7 +395,6 @@ export function createTag(ctx) {
       members.reduce((n,p)=>n+Number(p.it),0),members.length);
     input.pursuit=pursuitEnabled && canPursue(g.me,members,now,at);
     input.jumps=g.run.jumps;
-    if (ctx.touch) input.previewHook=false;
     if (!g.hunt && g.me.it && g.phase==="chase" && !ready)
       Object.assign(input,hunterSkills(g.me,at,pursuitEnabled));
     input.now=now;
@@ -406,6 +409,7 @@ export function createTag(ctx) {
     g.prevWeb=!!input.web;
     const me=g.me;
     Object.assign(me,{x:player.x,y:player.y-eye,z:player.z,yaw,vy:state.vy,f:state.flying?eagle:0,h:g.run.timers.hide>now?1:0});
+    state.swoopPose=g.world.wind(me,state,dt);
     g.mount=g.world.placeMount(me,dt);
     if (!g.hunt) protectZone(me,me,g.focusPrize,now);
     const special=!g.hunt && g.area.id!=="campus" && elapsed>=g.specialAt && !g.claimed && !clock.over ? g.cards.at(-1) : null;
@@ -452,6 +456,7 @@ export function createTag(ctx) {
       const oniNames=onis.map(p=>g.solo ? (p===me ? "自分" : p.name.replace("（NPC）","")) : p.name);
       ui.update({...state,...clock,bear:input.bear,swoopEnabled:pursuitEnabled,
         canSwoop:input.canSwoop && !me.inZone && !state.hooked,wingCards:g.run.wingCards,
+        findColor:now<g.jumpUntil ? g.jumpColor : g.findColor,
         jumpNotice:now<g.jumpUntil ? g.jumpNotice : "",it:me.it,rule:g.rule,oniNames,pursuit:input.pursuit && !me.inZone,
         hunt:g.hunt && {topics:g.hunt.topics,score:me.score},
         remaining:g.round.members.length-onis.length,

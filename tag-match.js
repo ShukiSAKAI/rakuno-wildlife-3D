@@ -8,7 +8,8 @@ export const POINTS = { second: 1, catch: 15, card: 3, species: 2, initial: 10 }
 export const GROW_BONUS = { last: 30, escape: 60, sweep: 60 };
 export const NET_SCALE = 1.6, PURSUIT_RANGE = 30, PURSUIT_BONUS = 15;
 
-export const SWOOP_WAIT = 15, WOLF_DISCOUNT = 30;
+export const SWOOP_DISTANCE = 20, SWOOP_SECONDS = .45, SWOOP_WAIT = 15;
+export const WOLF_DISCOUNT = 30;
 export const JUMP_CARDS = [2, 5, 9];
 
 // 追跡の時計は練習では開始からの経過時間、中継では絶対時刻。いずれもミリ秒。

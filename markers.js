@@ -116,6 +116,7 @@ export function createMarkers(ctx) {
     balls.computeBoundingSphere(); poles.computeBoundingSphere();
     onRebuild();
     previous.clear();
+    photoX = photoZ = undefined;
     updatePhotos();
   }
 
@@ -155,10 +156,14 @@ export function createMarkers(ctx) {
     return entry;
   }
 
+  // 位置が同じなら、絞り込みや表示方法が変わるまで写真の選び直しは不要。
+  let photoX, photoZ;
   function updatePhotos() {
+    const { x, z } = player();
+    if (x === photoX && z === photoZ) return;
+    photoX = x; photoZ = z;
     const want = [];
     if (photoMode) {
-      const { x, z } = player();
       visibleObs.forEach((o, i) => {
         if (!o.photo || o.photoRestricted) return;
         const d2 = (o.x - x) ** 2 + (o.z - z) ** 2;
@@ -235,7 +240,7 @@ export function createMarkers(ctx) {
   filtersEl.prepend(photoBtn);
 
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  const previous = new Set();
+  const previous = new Set(), changed = new Set();
   let bounceObs = null, bounceAt = -9, lastPulseT = 0;
   const pm = new THREE.Matrix4(), forward = new THREE.Vector3(), relative = new THREE.Vector3();
   let lifting = null, liftAt = 0;
@@ -265,7 +270,7 @@ export function createMarkers(ctx) {
     const elapsed = t - bounceAt;
     if (elapsed >= 0.6 || reduce.matches) bounceObs = null;
     const bump = bounceObs ? 0.18 * Math.sin(elapsed * 15) * Math.exp(-elapsed * 6) : 0;
-    const changed = new Set();
+    changed.clear();
     camera.getWorldDirection(forward);
     choosePhoto(px, pz, t, groundView && !reduce.matches);
     for (const sp of activePhotos.values()) {
@@ -294,7 +299,8 @@ export function createMarkers(ctx) {
     }
     // 写真が開くとピンを引っ込める。範囲外になった印は元どおりにする。
     let dirty = false;
-    for (const i of new Set([...previous, ...changed])) {
+    for (const i of changed) previous.add(i);
+    for (const i of previous) {
       const o = visibleObs[i], sp = activePhotos.get(o.id);
       const open = sp?.visible ? sp.material.opacity : 0;
       const scale = ballScale() * (1 - open) * (o === bounceObs ? 1 + bump : 1);

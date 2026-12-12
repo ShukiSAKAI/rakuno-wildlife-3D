@@ -134,6 +134,13 @@ export function createTagSounds(output) {
       case "web":
         pluck(-5, 0, .17, 14); note("wind", 6, .01, .11, 6); wood(12, .135, .079);
         break;
+      case "unlock":
+        pluck(0, 0, .11); pluck(7, .072, .097); bell(12, .148, .085);
+        break;
+      case "swoop":
+        note("wind", -6, 0, .16, 12); pluck(-5, .018, .09, 12);
+        note("wind", 4, .14, .12, -9); bell(7, .29, .046);
+        break;
       case "dash":
         note("paper", -3, 0, .088); note("wind", 4, 0, .123, 7); wood(-5, .012, .108);
         pluck(0, .058, .054, 7);
@@ -178,7 +185,8 @@ export function createTagSounds(output) {
     else if (state.hooked && !prev.hooked) play("web");
     else if (!state.grounded && (prev.grounded || state.jumpsLeft < prev.jumpsLeft) && state.vy > 1) play("jump");
     else if (state.grounded && prev.vy < -8) play("land");
-    if ((state.swooping && !prev.swooping) || (state.boosting && !prev.boosting)) play("dash");
+    if (state.swooping && !prev.swooping) play("swoop");
+    else if (state.boosting && !prev.boosting) play("dash");
     if (state.gliding && !prev.gliding) play("glide");
     if (state.diving && !prev.diving) play("dive");
   }

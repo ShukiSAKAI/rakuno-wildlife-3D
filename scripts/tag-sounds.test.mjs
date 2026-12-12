@@ -83,6 +83,22 @@ test("長押しの間は音を連打しない。糸が掛かった瞬間にだ�
   assert.ok(voices.every(v=>v.stopAt>2 && v.stopAt<2.05));
 });
 
+test("急襲中の風音は一度だけ。ジャンプ解放では別の旋律が鳴る", () => {
+  const {ctx,sound,voices}=setup();
+  sound.motion({grounded:true});
+  sound.motion({grounded:true,swooping:true});
+  const wind=voices.map(v=>v.pitch);
+  assert.ok(wind.length>1);
+  ctx.currentTime=.3;
+  sound.motion({grounded:true,swooping:true});
+  assert.equal(voices.length,wind.length);
+  ctx.currentTime=1;
+  sound.play("unlock");
+  const unlock=voices.slice(wind.length).map(v=>v.pitch);
+  assert.ok(unlock.length>1);
+  assert.notDeepEqual(unlock,wind);
+});
+
 test("消音中は楽器を作らず無音で遊べる", () => {
   const sound=createTagSounds(()=>null);
   assert.equal(sound.ready(),null);

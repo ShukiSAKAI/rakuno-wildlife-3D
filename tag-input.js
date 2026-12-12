@@ -15,13 +15,13 @@ export function createTagInput(stick, touch = false) {
     if (cancelled) {
       pressed.delete(key);
       taps.delete(key);
-      if (key === "web") webOn = false;
+      if (key === "web") { webOn = false; ray = null; }
       return;
     }
     // スマホの糸だけは指を離しても残し、次の押下で外す。
     if (touch && key === "web" && down) {
       if (pressed.has(key)) return;
-      webOn = !webOn;
+      aimWeb(null);
     }
     // 短いクリックも次の描画で一度だけ反映する。
     if (down) { pressed.add(key); taps.add(key); }

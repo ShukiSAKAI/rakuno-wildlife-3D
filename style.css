@@ -3252,12 +3252,9 @@ body.touch:has(#detail:not([hidden])) #toast {
   top: calc(16px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: calc(100vw - 34px); max-height: 16dvh; overflow-y: auto; font-size: 13px;
 }
-body.touch:has(#detail:not([hidden])) :is(#tutorial, #t-buttons, #bottom-hud, #stick, #pick-toggle, #name-tags, #edge-arrows) { visibility: hidden; }
 body:not(.touch):has(#detail:not([hidden])) #toast { top: 10%; max-width: 40vw; }
-body:not(.touch):has(#detail:not([hidden])) :is(#minimap, #picker, #keyhint, #tutorial) { visibility: hidden; }
 body:has(#bigmap:not([hidden])) #toast { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
-body.touch:has(#detail:not([hidden])) :is(#hud, #t-pause, #minimap, #credits) { visibility: hidden; }
-body.touch #detail { box-shadow: var(--win-shadow), var(--shade); }
+body.touch #detail:not(.walk-detail) { box-shadow: var(--win-shadow), var(--shade); }
 #chat, #gestures, #tutorial:not(.folded), #photo-panel, #invite, #showme, #tour-menu {
   background-color: var(--paper); color: var(--ink); border-top: 4px solid var(--cover); border-radius: 9px;
 }
@@ -3393,4 +3390,249 @@ body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden]
 @media (max-width: 359px), (max-height: 480px) {
   #tag-hud .edge-arrow svg { width: 28px; height: 28px; }
   #tag-hud .edge-arrow span { font-size: 11px; padding: 2px 4px; }
+}
+
+/* 散歩の操作。白樺の紙、布張りの表紙、クエストの黄色いしおり。 */
+:root {
+  --cloth: linear-gradient(125deg, #365640, var(--cover) 72%);
+  --meadow: linear-gradient(145deg, #497c43, #335f31);
+  --paper-rim: inset 0 1px 0 rgb(255 255 255 / .72), 0 2px 0 rgb(35 57 42 / .44), var(--shadow);
+}
+body.touch #t-buttons button, body.touch #t-pause, body.touch #pick-toggle {
+  box-shadow: var(--paper-rim);
+  background-image: linear-gradient(160deg, rgb(255 255 255 / .2), transparent 70%);
+}
+body.touch #t-buttons #t-book {
+  background: var(--cloth); gap: 3px;
+  box-shadow: inset 0 0 0 3px var(--cover), inset 0 0 0 4px rgb(246 247 243 / .26), 0 2px 0 var(--cover), var(--shadow);
+}
+body.touch #t-buttons #t-quest {
+  background: linear-gradient(145deg, #f6d776, var(--pencil)); color: var(--ink);
+}
+body.touch #t-buttons #t-quest .t-badge { top: -5px; right: -6px; font-size: 11px; }
+body.touch #t-buttons button:has(.t-lab) { gap: 3px; }
+body.touch #t-buttons .t-lab { font-size: 11px; }
+body.touch #t-buttons #t-more .ic { width: 23px; height: 17px; }
+body.touch #t-buttons #t-more.on, body.touch #t-buttons #t-auto.on { background: var(--meadow); color: white; }
+body.touch #t-pause .ic { width: 18px; height: 18px; }
+body.touch #hud #hud-toggle, body.touch #hud-season { min-height: 44px; }
+body.touch #hud-bar { background: var(--cloth); }
+body.touch #knob { background: radial-gradient(circle at 40% 30%, white, var(--paper) 60%, #d4dfcf); }
+body.touch #t-more-menu label { gap: 5px; padding-block: 3px; min-height: 52px; }
+body.touch #t-more-menu label button { width: 44px; height: 44px; border: none; background: var(--pasture-pale); color: var(--pasture); }
+body.touch #t-more-menu label button.on { background: var(--pasture); color: var(--paper); }
+body.touch #t-more-menu label:has(.on) { background: none; }
+#tutorial .tu-buttons button { min-height: 44px; min-width: 70px; }
+#tutorial .tu-count { color: var(--pasture); font-weight: 700; font-variant-numeric: tabular-nums; }
+#tutorial .tu-head .tu-fold { min-width: 44px; min-height: 32px; }
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch #t-buttons .t-lab { font-size: 10px; }
+  body.touch #t-buttons button:has(.t-lab) { gap: 1px; }
+}
+
+/* 休憩中の目次。開いた項目の見出しを葉色でつなぎ、戻る操作は上端に残す。 */
+#start .card h1, .prep-head { background: var(--cloth); }
+#start .card h1 { justify-content: start; font-size: clamp(15px, 4.4vw, 18px); gap: 10px; }
+#start .card h1 i { display: grid; place-items: center; flex: none; }
+#start .card h1 .ic { width: 25px; height: 25px; color: var(--hay-pale); }
+#start .card #play, #startup-avoid #startup-continue {
+  background: var(--meadow); letter-spacing: .05em; box-shadow: inset 0 1px 0 #ffffff38, 0 3px 0 var(--cover);
+}
+#start .card { scroll-padding-top: 68px; }
+#start .card #play {
+  min-height: 48px; margin-bottom: 10px; position: sticky; top: 6px; z-index: 4;
+  box-shadow: 0 3px 0 var(--cover), 0 2px 0 9px var(--paper);
+}
+#start .card #play:focus-visible { outline-offset: 2px; }
+#start .card #play:focus:not(:focus-visible) { outline: none; }
+#start .card #play:active { box-shadow: 0 1px 0 var(--cover), 0 0 0 7px var(--paper); }
+#start .card #loading { text-wrap: pretty; margin: 8px 0 12px; line-height: 1.6; }
+#start .card .fold > summary { min-height: 54px; padding: 8px 4px; gap: 11px; font-weight: 700; }
+#start .card .fold > summary .ic { width: 34px; height: 34px; padding: 7px; background: var(--pasture-pale); color: var(--pasture); border-radius: 6px; box-sizing: border-box; flex: none; }
+#start .card .fold[open] > summary .ic { color: var(--paper); background: var(--pasture); }
+#start .card .fold[open] > summary { padding-inline: 4px; }
+#start .card .fold > summary::after { font-size: 17px; font-weight: 400; color: var(--pasture); }
+#start .card .fold > summary small { text-wrap: balance; }
+#start .card #fs-start, #start .card select, :is(#start,#startup-avoid) .set-tabs button,
+:is(#start,#startup-avoid) .set-pane .env-row button { min-height: 44px; }
+@media (max-width: 370px) {
+  #start .card .fold > summary small { display:none; }
+}
+
+/* 写真の読み込み中やオフラインでも、表紙には紙の葉を残す。 */
+#fieldbook .fb-cover:not(.fb-cover-cow) {
+  background-image: linear-gradient(115deg, rgb(255 255 255 / .06), transparent 54%, rgb(0 0 0 / .09)),
+    repeating-linear-gradient(96deg, transparent 0 3px, rgb(255 255 255 / .023) 3px 4px);
+}
+#fieldbook .fb-cover .fb-close { min-width: 44px; min-height: 44px; top: 12px; right: 11px; }
+#fieldbook .fb-cover .fb-close .ic { width: 16px; height: 16px; }
+#fieldbook .fb-cover h3 { padding-right: 38px; }
+#fieldbook .fb-cover-photo { position: relative; box-shadow: 0 3px 0 rgb(0 0 0 / .18), var(--shadow); }
+#fieldbook .fb-photo-wait {
+  position: absolute; inset: 6px; display: grid; place-items: center; background: var(--pasture-pale); color: var(--pasture);
+}
+#fieldbook .fb-photo-wait .ic { width: 38px; height: 38px; opacity: .62; }
+#fieldbook .fb-cover-photo img { position: relative; opacity: 0; }
+#fieldbook .fb-cover-photo.printed img { opacity: 1; }
+#fieldbook .fb-cover-actions { gap: 12px; }
+#fieldbook .fb-cover-actions .fb-open-cover { flex: 1; color: var(--cover); background: var(--paper); border-color: var(--paper); font-size: 14px; }
+#fieldbook .fb-cover-paper .fb-open-cover { background: var(--cover); color: var(--paper); }
+#fieldbook .fb-cover-info summary { width: 44px; height: 44px; }
+body.touch #fieldbook .fb-head .fb-menu { margin-right: 4px; background: var(--pasture-pale); }
+body.touch #fieldbook .fb-head .fb-title-sec .ic { display:none; }
+#fieldbook .fb-rate span { text-wrap: balance; }
+#fieldbook .fb-page-zukan .fb-search-wrap { min-height: 46px; }
+#fieldbook .fb-page-zukan .fb-search { font-size: 16px; }
+#fieldbook .fb-page-zukan .fb-pills button, #fieldbook .fb-refine .fb-tabs button { min-height: 44px; }
+#fieldbook .fb-page-zukan .fb-status button { padding-inline: 7px; }
+#fieldbook .fb-page-zukan .fb-status button.on { background: var(--meadow); color: white; }
+#fieldbook .fb-today { padding: 11px; background: linear-gradient(120deg, var(--paper), var(--pasture-pale)); border-color: var(--faint-line); }
+#fieldbook .fb-today .tp-body { min-width: 0; }
+#fieldbook .fb-today .tp-body b { font-size: 15px; line-height: 1.45; }
+#fieldbook .fb-today .tp-warp { min-height: 44px; flex-wrap: wrap; gap: 4px; line-height: 1.4; }
+@media (prefers-reduced-motion: no-preference) {
+  #fieldbook .fb-cover-photo img { transition: opacity .22s ease-out; }
+  #start .fold[open] > summary .ic { animation: ink-settle .23s var(--settle); }
+}
+@keyframes ink-settle { from { transform: rotate(-10deg) scale(.87); opacity: .65; } }
+
+body.touch:has(#t-more-menu:not([hidden])) #hint { visibility: hidden; }
+body.touch:has(#tutorial:not([hidden]):not(.folded)) #toast { bottom: calc(241px + env(safe-area-inset-bottom)); }
+body.touch #t-buttons #t-stop .ic { width: 17px; height: 17px; }
+body.touch #t-buttons #t-stop { color: white; }
+body.touch #t-buttons .t-lab { max-width: 100%; }
+body.touch:lang(ms) #t-buttons #t-chat .t-lab { font-size: 9px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch #fieldbook .fb-cover { gap: 7px; padding-block: 16px; }
+  body.touch #fieldbook .fb-cover h3 { margin: 0; padding-bottom: 6px; font-size: 16px; }
+  body.touch #fieldbook .fb-cover .fb-close { top: 4px; padding: 0; display: grid; place-items: center; }
+  body.touch #fieldbook .fb-cover figure { gap: 5px; }
+  body.touch #fieldbook .fb-cover .fb-cover-photo { width: auto; max-width: 100%; align-self: center; }
+  body.touch #fieldbook .fb-cover .fb-cover-photo img {
+    width: auto; height: clamp(74px, calc(100dvh - 226px), 168px); aspect-ratio: 16 / 10;
+  }
+  body.touch #fieldbook .fb-cover figcaption i { font-size: 15px; margin-top: 0; }
+  body.touch #tutorial:not(.folded) { top: calc(65px + env(safe-area-inset-top)); max-height: calc(100dvh - 108px - env(safe-area-inset-bottom)); overflow-y: auto; }
+}
+
+/* 小さい画面で最初の説明が移動操作を覆わないよう、地図とボタンの間に収める。 */
+@media (orientation: portrait) and (max-height: 665px) {
+  body.touch #t-pause { top: calc(56px + env(safe-area-inset-top)); right: calc(127px + env(safe-area-inset-right)); }
+  body.touch #tutorial:not(.folded) {
+    --guide-top: calc(128px + env(safe-area-inset-top));
+    top: var(--guide-top); max-height: calc(100dvh - var(--guide-top) - 310px - env(safe-area-inset-bottom));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  body.touch #tutorial .tu-head .tu-fold { min-height: 24px; }
+  body.touch #tutorial .tu-text { margin-block: 2px 4px; line-height: 1.42; }
+  body.touch #tutorial .tu-buttons button { min-height: 40px; }
+}
+@media (orientation: portrait) and (max-height: 590px) {
+  body.touch #minimap { width: 90px; height: 90px; }
+  body.touch #t-pause { right: calc(106px + env(safe-area-inset-right)); }
+  body.touch #tutorial:not(.folded) { --guide-top: calc(108px + env(safe-area-inset-top)); }
+}
+
+@media (orientation: landscape) and (max-height: 400px) {
+  body.touch #tutorial:not(.folded) {
+    width: min(340px, calc(100vw - 318px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100dvh - 145px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  body.touch #tutorial .tu-text { line-height: 1.4; margin-block: 2px 4px; }
+  body.touch #tutorial .tu-head .tu-fold { min-height: 26px; }
+  body.touch #hint:not(:empty) {
+    left: 50%; max-width: min(420px, calc(100vw - 318px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    bottom: calc(36px + env(safe-area-inset-bottom));
+  }
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  body.touch #minimap { width: 68px; height: 68px; }
+  body.touch #t-pause { right: calc(86px + env(safe-area-inset-right)); }
+}
+
+/* 散歩の札は景色の上で読む。野帳・展示から開いた写真は従来の大きさ。 */
+#perf-readout {
+  width: fit-content; color: var(--paper); background: var(--float); padding: 3px 7px; border-radius: 5px;
+  font: 600 11px/1.35 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap;
+  pointer-events: none; align-self: flex-start; letter-spacing: 0;
+}
+body.touch #hud > #perf-readout { order: 7; }
+#tag-hud #perf-readout { margin-top: 4px; }
+@media (max-width: 375px) { #perf-readout { font-size: 10px; padding-inline: 4px; } }
+
+body #detail.walk-detail {
+  box-sizing: border-box; border-radius: 10px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; box-shadow: var(--win-shadow); border-top: 3px solid var(--cover);
+}
+body:not(.touch) #detail.walk-detail {
+  right: 12px; left: auto; bottom: 116px;
+  max-height: calc(100dvh - clamp(132px, 19vh, 184px) - 148px);
+}
+body:not(.touch):has(#detail.walk-detail:not([hidden])) #tutorial:not(.folded) {
+  top: 12px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%);
+  width: min(346px, 39vw); max-height: 38dvh; overflow-y: auto;
+}
+body.touch #detail.walk-detail {
+  width: min(440px, 100vw - 24px); bottom: calc(306px + env(safe-area-inset-bottom));
+  max-height: clamp(128px, 100dvh - 492px - env(safe-area-inset-bottom) - env(safe-area-inset-top), 310px);
+}
+body.touch:has(#tutorial:not([hidden]):not(.folded)) #detail.walk-detail {
+  max-height: clamp(96px, 100dvh - 666px - env(safe-area-inset-bottom) - env(safe-area-inset-top), 240px);
+}
+body.touch #detail.walk-detail:not([hidden]) { display: grid; grid-template-columns: 43% minmax(0,1fr); gap: 5px 10px; align-content: start; }
+body.touch #detail.walk-detail .detail-photo { grid-area: 1 / 1 / 4 / 2; }
+body.touch #detail.walk-detail #d-photo { height: clamp(84px, 15dvh, 170px); }
+body.touch #detail.walk-detail #d-credit { grid-area: 4 / 1 / 5 / -1; padding: 0; margin: 0; }
+body.touch #detail.walk-detail .d-body { display: contents; }
+body.touch #detail.walk-detail .d-body > * { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+body.touch #detail.walk-detail :is(#d-name, #d-sci, #d-common-names) { grid-column: 2; }
+body.touch #detail.walk-detail #d-sci { grid-row: 2; }
+body.touch #detail.walk-detail #d-common-names { grid-row: 3; }
+body.touch #detail.walk-detail #d-meta { border-top: 1px solid var(--rule); padding-top: 5px; }
+body.touch #detail.walk-detail:has(.detail-photo[hidden]) .d-body > * { grid-column: 1 / -1; }
+body.touch #detail.walk-detail #d-name { grid-row: 1; font-size: 16px; min-height: 36px; padding-right: 42px; }
+body.touch #detail.walk-detail #close { top: 5px; right: 5px; }
+body.touch #detail.walk-detail #d-sci { font-size: 14px; }
+@media (orientation: portrait) and (max-height: 790px) {
+  body.touch:has(#detail.walk-detail:not([hidden])) #tutorial:not([hidden]) {
+    top: calc(119px + env(safe-area-inset-top)) !important;
+    max-height: max(42px, 100dvh - 536px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: min(330px, 100vw - 92px); left: 10px !important; transform: none; overflow-y: auto;
+  }
+  body.touch:has(#detail.walk-detail:not([hidden])) .tu-head { gap: 4px; white-space: nowrap; }
+  body.touch:has(#detail.walk-detail:not([hidden])) .tu-title { overflow: hidden; text-overflow: ellipsis; }
+  body.touch:has(#tutorial.folded:not([hidden])) #detail.walk-detail {
+    max-height: max(96px, 100dvh - 487px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch #detail.walk-detail, body.touch:has(#tutorial:not([hidden]):not(.folded)) #detail.walk-detail {
+    bottom: calc(80px + env(safe-area-inset-bottom)); width: min(440px, 100vw - 312px);
+    max-height: calc(100dvh - 192px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  body.touch:has(#detail.walk-detail:not([hidden])) #tutorial:not([hidden]) {
+    top: calc(60px + env(safe-area-inset-top)) !important; max-height: 42px; overflow-y: auto;
+    left: 50% !important; transform: translateX(-50%); right: auto !important;
+  }
+  body.touch #hud > #perf-readout {
+    position: fixed; left: calc(228px + env(safe-area-inset-left)); top: calc(16px + env(safe-area-inset-top)); font-size: 10px;
+  }
+}
+
+/* 観察地点を下見している間も、写真の閉じるボタンと帰り道を両方残す。 */
+body.touch.previewing:has(#detail.walk-detail:not([hidden])) #preview-return {
+  top: calc(119px + env(safe-area-inset-top)) !important; left: calc(10px + env(safe-area-inset-left)); right: auto;
+  max-width: min(242px, 100vw - 150px); text-align: left; align-items: flex-start;
+}
+body.touch.previewing:has(#detail.walk-detail:not([hidden])) .pr-info { display: none; }
+body:not(.touch).previewing:has(#detail.walk-detail:not([hidden])) #tutorial:not(.folded) { top: 96px; }
+@media (max-height: 720px) {
+  body.touch.previewing:has(#detail.walk-detail:not([hidden])) #preview-return > span:first-child { display: none; }
+  body.touch.previewing:has(#detail.walk-detail:not([hidden])) #preview-return { padding: 0; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch.previewing:has(#detail.walk-detail:not([hidden])) #preview-return {
+    top: auto !important; bottom: calc(40px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  }
 }

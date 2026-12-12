@@ -44,6 +44,27 @@ test("景色の短いタップだけで糸を掛け外しする。なぞる、�
   }
 });
 
+test("直接狙った糸はボタンで外せる。正面へ掛け直すときは以前のタップ位置を使わない", () => {
+  const {canvas, web, read}=setup();
+  function tap(el) {
+    el.send("pointerdown",1,22,33);
+    el.send("pointerup",1,22,33);
+  }
+  tap(canvas);
+  assert.deepEqual(read().webRay,{x:22,y:33});
+  tap(web);
+  assert.equal(read().web,false);
+  // 同じ描画の間に掛け外しした場合にも座標を残さない。
+  tap(canvas);
+  tap(web);
+  tap(web);
+  const state=read();
+  assert.ok(state.web && state.webTap);
+  assert.equal(state.webRay,undefined);
+  tap(canvas);
+  assert.equal(read().web,false);
+});
+
 test("押したまま方向転換し、もう一方の指で糸を掛け外しできる", () => {
   const { boost, web, turns, read } = setup();
   boost.send("pointerdown", 1, 10, 3);

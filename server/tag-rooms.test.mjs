@@ -41,6 +41,22 @@ const north = { v: 3, areaId: "north" };
 const timed = { v: 4, areaId: "north", duration:180 };
 const mixed = {v:6, areaId:"central", duration:120, fill:4, level:1};
 
+for (const rule of ["normal","grow"]) test(rule+"　鬼15人は16人が集まってから出発する",async t=>{
+  const {join}=setup(t);
+  const settings={...timed,v:7,rule,level:1,fill:0};
+  for (const invalid of [{count:16},{count:6,areaId:"central"},{count:6,fill:2},{count:2.5}]) {
+    assert.equal((await join("広い会場","主",{...settings,...invalid})).last("error").reason,"invalid");
+  }
+  const host=await join("広い会場","主",{...settings,count:15});
+  assert.equal(host.last("lobby").minPlayers,16);
+  for(let i=1;i<15;i++) await join("広い会場","参加"+i,settings);
+  host.say({t:"start"});
+  assert.equal(host.last("start"),undefined);
+  await join("広い会場","最後",settings);
+  host.say({t:"start"});
+  assert.equal(new Set(host.last("start").onis).size,15);
+});
+
 for (const rule of ["normal","grow"]) test(rule+"　捕獲網は第7版の追跡中の鬼だけ。特別な札は対象外",async t=>{
   const {join,games,tick}=setup(t);
   const pass="クモの網";

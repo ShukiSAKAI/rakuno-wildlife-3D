@@ -302,7 +302,9 @@ export class TagRooms {
       if (m.v >= 6 ? ![0,2,3,4,5,6].includes(m.fill) || ![0,1,2].includes(m.level) ||
           (!m.pass && (m.fill !== publicFill(m.areaId) || m.level !== 1)) :
           m.fill !== undefined || m.level !== undefined) return this.leave(p, "invalid");
-      if (!["normal", "grow", "hunt"].includes(m.rule) || ![0, 1, 2].includes(m.count) ||
+      if (!["normal", "grow", "hunt"].includes(m.rule) || !Number.isInteger(m.count) ||
+          m.count < 0 || m.count >= (m.v >= 7 ? getArea(m.areaId).limit : 3) ||
+          (m.fill && m.count >= 6) ||
           (m.rule === "hunt" && (m.count !== 0 || m.want !== false)) ||
           (!m.pass && m.count !== 0) || typeof m.want !== "boolean") return this.leave(p, "invalid");
       p.joining = true;
@@ -366,7 +368,7 @@ export class TagRooms {
     if (room && room.members.length >= room.limit) return this.leave(p, "full");
     if (!room) {
       const area = m.v >= 3 ? getArea(m.areaId) : m.rule === "hunt" ? HUNT_AREA : AREA;
-      const minimum = m.count === 2 ? 3 : 2;
+      const minimum = Math.max(2, m.count + 1);
       const fill = m.fill ? Math.max(minimum, m.fill) : m.fill;
       room = { key, v:m.v, areaId:m.areaId, area, duration:m.duration, limit:m.v >= 3 ? area.limit : SMALL, manual:m.v >= 3 && !!key,
         rule:m.rule, count:m.count, fill, level:m.level, minPlayers:fill ? 1 : minimum, members:[], startAt:null };

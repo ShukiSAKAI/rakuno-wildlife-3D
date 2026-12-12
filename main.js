@@ -1285,6 +1285,7 @@ const isBird = () => viewMode === 3;
 // 一時停止で開いたときは、戻るボタンを見出しのすぐ下に出す（下まで送らずに押せるように）
 function pause() {
   document.getElementById("keyhelp").hidden = true;
+  closeWalkDetail();
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
   startEl.querySelector(".card").scrollTop = 0;
   playBtn.focus({ preventScroll: true });
@@ -1822,6 +1823,7 @@ GESTURE_KEYS.forEach((id, i) => {
 // マウスの固定を外すが、一時停止にはしない。閉じたら固定に戻す
 let uiFree = false;
 function panelOpened() {
+  closeWalkDetail();
   if (TOUCH || !controls.isLocked) return;
   uiFree = true;
   controls.unlock();
@@ -2055,7 +2057,7 @@ function warpToObs(o, backLabel = "元の場所") {
   if (!o) return;
   if (obsPreview) returnFromPreview();
   if (riding) toggleRide(null, true);
-  setAutoMove(0, false);
+  setAutoMove(0);
   stopAutoWalk();
   const saved = { x: player.x, y: player.y, z: player.z, quat: head.quaternion.clone(), yaw: bodyYaw, backLabel, left: 30, timer: 0, lastWarn: 0 };
   const offsets = [[2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [-2.5, -2.5], [0, 3.5], [3.5, 0]];
@@ -3315,18 +3317,17 @@ addEventListener("blur", resetLookInput);
 let autoMove = 0;
 const AUTO_LABELS = ["play", "walk", "run"];
 // 自動で進んでいる間は、「止まる」ボタンを出す
-function setAutoMove(n, toast = true) {
+function setAutoMove(n) {
   autoMove = n;
   const b = document.getElementById("t-auto"), stop = document.getElementById("t-stop");
   if (b) {
-    setHTML(b, icon(AUTO_LABELS[autoMove]));
+    setHTML(b, icon(AUTO_LABELS[autoMove]) + '<small class="t-lab" aria-hidden="true">' + ["自動","歩行中","走行中"][autoMove] + '</small>');
     b.classList.toggle("on", autoMove > 0);
     b.setAttribute("aria-label", ["自動で歩く", "自動で走る", "自動移動を止める"][autoMove]);
   }
   if (stop) stop.hidden = autoMove === 0;
   const ride = document.getElementById("t-ride");
   if (ride) ride.hidden = autoMove > 0; // 自動で進んでいる間は、乗るの場所に「止まる」を出す（乗り降りは緑の案内をタップ）
-  if (toast) showToast(["止まりました", "向いている方向へ歩き続けます（画面をなぞると曲がります。止まるときは「止まる」）", "向いている方向へ走り続けます"][autoMove], 2200);
 }
 // 押すたびに 歩く → 走る → 止まる
 const cycleAutoMove = () => setAutoMove((autoMove + 1) % 3);
@@ -3335,7 +3336,7 @@ function goHome() {
   if (autoWalk) return;
   if (tour) toggleTour();
   if (riding) toggleRide(null, true);
-  setAutoMove(0, false);
+  setAutoMove(0);
   if (runLock) toggleRunLock();
   vy = 0;
   player.set(HOME.x, heightAt(HOME.x, HOME.z) + EYE, HOME.z);
@@ -3407,7 +3408,12 @@ if (TOUCH) {
   };
   // 指が部品の外に出ても追い続ける（使えない環境では無視して続ける）
   const capture = (el, id) => { try { el.setPointerCapture(id); } catch {} };
-  stickEl.addEventListener("pointerdown", (e) => { stick.id = e.pointerId; capture(stickEl, e.pointerId); moveStick(e); });
+  stickEl.addEventListener("pointerdown", (e) => {
+    if (stick.id !== null || e.button !== 0) return;
+    stick.id = e.pointerId;
+    capture(stickEl, e.pointerId);
+    moveStick(e);
+  });
   stickEl.addEventListener("pointermove", (e) => e.pointerId === stick.id && moveStick(e));
   const releaseStick = (e) => {
     if (e.pointerId !== stick.id) return;
@@ -3415,6 +3421,12 @@ if (TOUCH) {
   };
   stickEl.addEventListener("pointerup", releaseStick);
   stickEl.addEventListener("pointercancel", releaseStick);
+  stickEl.addEventListener("lostpointercapture", releaseStick);
+  const stopStick = () => {
+    if (stick.id !== null) releaseStick({pointerId:stick.id});
+  };
+  window.addEventListener("blur", stopStick);
+  document.addEventListener("visibilitychange", stopStick);
 
   const canvas = renderer.domElement;
   canvas.addEventListener("pointerdown", (e) => {
@@ -3475,7 +3487,7 @@ if (TOUCH) {
   document.getElementById("t-tour").onclick = toggleTour;
   gestureBtn.onclick = () => toggleGestures();
   document.getElementById("t-chat").onclick = () => toggleChat();
-  document.getElementById("t-pause").onclick = () => { touchPlaying = false; pause(); };
+  document.getElementById("t-pause").onclick = () => { stopStick(); resetLookInput(); touchPlaying = false; pause(); };
 }
 
 // 画面中央の目印をクリックで詳細
@@ -3593,6 +3605,9 @@ function pickAt(px, py) {
 
 // 詳細パネル
 const detail = document.getElementById("detail");
+function closeWalkDetail() {
+  if (detail.classList.contains("walk-detail")) detail.hidden = true;
+}
 let detailObservation;
 document.getElementById("close").onclick = () => { detail.hidden = true; };
 let detailShown = 0; // 詳細を開いた回数
@@ -3666,6 +3681,7 @@ function showDetail(o) {
   const taxonLink = document.getElementById("d-taxon");
   taxonLink.hidden = !o.taxonId;
   if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
+  detail.classList.toggle("walk-detail", !quests.open && !tag.busy && bigmapEl.hidden && !exhibition.isOpen);
   detail.hidden = false;
   detail.scrollTop = 0;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
@@ -3700,7 +3716,36 @@ function updateDetailLanguage(o) {
 // ---------------------------------------------------------------
 const hereEl = document.getElementById("here");
 let nearestObs = [];
-let lastHud = 0;
+const perfReadout = document.getElementById("perf-readout");
+const walkReadoutAnchor = document.getElementById("online-list");
+let readoutStart = 0, readoutFrames = 0, readoutInMatch = false;
+function updateReadout(now, covered) {
+  if (readoutInMatch !== tag.playing) {
+    readoutInMatch = tag.playing;
+    const anchor = readoutInMatch ? document.querySelector("#tag-hud .tag-score") : walkReadoutAnchor;
+    anchor.after(perfReadout);
+    readoutStart = 0;
+  }
+  if (covered || !startupEl.hidden || document.hidden) { readoutStart = 0; return; }
+  if (!readoutStart) {
+    readoutStart = now;
+    readoutFrames = 0;
+    return;
+  }
+  readoutFrames++;
+  const elapsed = now - readoutStart;
+  if (elapsed < 1000) return;
+  const ms = elapsed / readoutFrames;
+  const ping = net.samplePing();
+  const text = `${Math.round(1000 / ms)} FPS · ${ms.toFixed(1)} ms · Ping ${ping === null ? "—" : ping + " ms"}`;
+  if (perfReadout.textContent !== text) perfReadout.textContent = text;
+  readoutStart = now;
+  readoutFrames = 0;
+}
+document.addEventListener("visibilitychange", () => { readoutStart = 0; });
+
+let lastHud = 0, lastBackdrop = -Infinity, lastMap = -Infinity;
+let mapX, mapZ, mapYaw;
 const clock = new THREE.Clock();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 
@@ -3816,18 +3861,27 @@ function updateHud() {
     const rect = el.getBoundingClientRect();
     if (rect.width && rect.height && getComputedStyle(el).visibility === "visible") tagExclusions.push(rect);
   }
-  nearestObs = markers.visible
-    .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
-    .filter((e) => e.d < NEAR_RADIUS)
-    .sort((a, b) => a.d - b.d)
-    .slice(0, 5);
+  // 近くの5件だけを距離順に残す。遠い観察記録には一時オブジェクトを作らない。
+  nearestObs.length = 0;
+  for (const o of markers.visible) {
+    const dx = o.x-player.x, dz = o.z-player.z, d2 = dx*dx+dz*dz;
+    if (!(d2 < NEAR_RADIUS*NEAR_RADIUS)) continue;
+    const d = Math.sqrt(d2);
+    let index = nearestObs.length;
+    while (index && nearestObs[index-1].d > d) index--;
+    if (index === 5) continue;
+    nearestObs.splice(index,0,{o,d});
+    if (nearestObs.length > 5) nearestObs.pop();
+  }
   // 近くの生き物の名前は、一覧ではなく目印の上の名札で見せる（updateNameTags）
   discovery.syncCount(false); // 野帳のボタンの数字（139）
-  const b = buildingFootprints
-    .filter((f) => f.name && f.campus)
-    .map((f) => ({ f, d: Math.hypot(f.cx - player.x, f.cz - player.z) }))
-    .sort((a, c) => a.d - c.d)[0];
-  setHTML(hereEl, b && b.d < 60 ? `${icon("here")} ${escapeHtml(t("{name}付近", { name: placeName(b.f.name) }))}` : "");
+  let closest, best = 60*60;
+  for (const f of buildingFootprints) {
+    if (!f.name || !f.campus) continue;
+    const d2 = (f.cx-player.x)**2 + (f.cz-player.z)**2;
+    if (d2 < best) { best = d2; closest = f; }
+  }
+  setHTML(hereEl, closest ? `${icon("here")} ${escapeHtml(t("{name}付近", { name: placeName(closest.name) }))}` : "");
 }
 
 // 白樺並木の道の中心を使い、国道に出る手前を終点にする。
@@ -4029,7 +4083,7 @@ function autoWalkStep(dt) {
   const course = currentWalkCourse();
   if (!autoWalk) {
     if (riding) toggleRide(null, true);
-    setAutoMove(0, false);
+    setAutoMove(0);
     setSneak(false);
     const [start, next] = course.path;
     player.set(start.x, heightAt(start.x, start.z) + EYE, start.z);
@@ -4289,7 +4343,7 @@ function updateEdgeArrows(list, match = false) {
   if (match && list.length) {
     bounds = layer.getBoundingClientRect();
     // 同じ画面でも飛行、鬼の交代、お題の表示で空いている位置が変わる。
-    for (const el of layer.querySelectorAll(".tag-score,.tag-readout > div,.tag-map,.tag-map span,.tag-exit,.tag-skills button,.tag-stamina.overhead")) {
+    for (const el of layer.querySelectorAll(".tag-score,#perf-readout,.tag-readout > div,.tag-map,.tag-map span,.tag-exit,.tag-skills button,.tag-stamina.overhead")) {
       const box = el.getBoundingClientRect();
       if (box.width) avoid.push(box);
     }
@@ -4377,12 +4431,13 @@ function clearTagInput() {
   stick.x = stick.y = 0;
   document.getElementById("knob").style.transform = "";
   quick.cancel();
-  setAutoMove(0, false);
+  setAutoMove(0);
 }
 tag = createTag({
   scene, camera, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
   treeHooks: createTreeHooks(forest, birches, woodland),
   terrain: minimap.terrain,
+  cardColor: record => GROUPS[groupOf(record.iconic)][1],
   mapColors: [GROUPS.Aves[1], GROUPS.Insecta[1], GROUPS.Plantae[1]],
   canvas: renderer.domElement,
   turn(dx, dy) {
@@ -4460,13 +4515,14 @@ function tick() {
     return;
   }
   elapsed += dt;
-  let moved = 0;
+  let moved = 0, swoopPose = 0;
   const lastX = player.x, lastZ = player.z;
   const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
   if (tag.playing) {
     const state = tag.step(dt, yawOf(), euler.x);
     if (state) {
       moved = Math.hypot(player.x - lastX, player.z - lastZ);
+      swoopPose = state.swoopPose;
       onGround = state.grounded;
       vy = state.vy;
       if (moved > .001) bodyYaw = Math.atan2(lastX - player.x, lastZ - player.z);
@@ -4633,7 +4689,7 @@ function tick() {
     if (speedNow > 0.8 && avatar.userData.gesture) avatar.userData.stopGesture(); // 歩き出したらやめる
     const groundNow = groundAt(player.x, player.z, footY);
     const isAir = !onGround && (footY > groundNow + 0.25 || vy > 0.4);
-    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12), 0, { air: isAir, vy });
+    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12), 0, { air: isAir, vy, swoopPose });
   }
   if (gestureViewBack !== null && !avatar.userData.gestureActive()) { viewMode = gestureViewBack; gestureViewBack = null; }
 
@@ -4720,24 +4776,38 @@ function tick() {
       : near ? `${TOUCH ? typeOf(near).icon : "E"} · ${escapeHtml(t("{name}に乗る", { name: t(nameOf(near)) }))}` : "");
   }
   // コンパス: 顔の左右の向き（yaw）だけで決める。上や下を向いても、上空視点でもずれない
-  if (!tag.playing) minimap.draw(player.x, player.z, yaw);
+  // 窓の裏でも時計・通信・移動は続ける。画面を閉じた最初のフレームは必ず描く。
+  const covered = startupEl.hidden && !tag.playing &&
+    (!startEl.classList.contains("hidden") || quests.open || !bigmapEl.hidden ||
+      tag.busy || quiz?.isOpen || campusSpots?.isOpen);
+  const drawScene = !covered || now-lastBackdrop >= 120;
+  if (!tag.playing && !covered) {
+    // 静止中も仲間や目印を更新。移動中は方位の変化に追従する。
+    const moving = mapX !== player.x || mapZ !== player.z || mapYaw !== yaw;
+    if (now-lastMap >= (moving ? 1000/30 - 1 : 200)) {
+      minimap.draw(player.x, player.z, yaw);
+      lastMap=now; mapX=player.x; mapZ=player.z; mapYaw=yaw;
+    }
+  } else lastMap = -Infinity;
   env.update(dt);
   lamps.update(env.hour);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
   nearGlow.position.set(player.x, heightAt(player.x, player.z) + 2.6, player.z);
   nearGlow.intensity = 2.2 * env.night;
   if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
-  if (!tag.playing) {
+  if (drawScene && !tag.playing) {
     updateLabels();
     updateBeacons();
     updateEdgeArrows(walkTargets());
     updateQuestGlow(elapsed);
   }
-  if (gfxLevel < 2) veg.update(player.x, player.z, camera.position);
-  woodland?.updateView(player.x, player.z, gfxLevel);
+  if (drawScene) {
+    if (gfxLevel < 2) veg.update(player.x, player.z, camera.position);
+    woodland?.updateView(player.x, player.z, gfxLevel);
+  }
   updateLook(elapsed);
   if (!tag.playing) {
-    markers.pulse(player.x, player.z, performance.now() / 1000, !isBird() && !drone.active);
+    if (drawScene) markers.pulse(player.x, player.z, now / 1000, !isBird() && !drone.active);
     updateTalkRing(performance.now() / 1000);
     quests.update(dt, player.x, player.z, performance.now() / 1000);
     updateNameTags(dt);
@@ -4747,10 +4817,16 @@ function tick() {
   veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
-  if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
+  if (drawScene) {
+    if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
+    lastBackdrop=now;
+  }
   if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
   if (tag.playing) updateEdgeArrows(tag.guideTargets, true);
-  updateRenderPerformance();
+  // 意図的に描画を減らした時間を、解像度の自動調整に混ぜない。
+  updateReadout(now, covered);
+  if (covered) renderSampleStart = renderSampleFrames = 0;
+  else updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
 }
@@ -4996,7 +5072,7 @@ if (DEV) {
   // 開発者用: 指定した座標（または NPC・看板・建物）の手前へ移動（?at=npc:ID も開発者モード時だけ有効）
   const warpToPoint = (x, z, dist = 3, label = "") => {
     if (riding) toggleRide(null, true);
-    setAutoMove(0, false);
+    setAutoMove(0);
     stopAutoWalk();
     let tx = x, tz = z + dist;
     for (const [dx, dz] of [[0, dist], [0, -dist], [dist, 0], [-dist, 0], [dist, dist], [-dist, dist]]) {
@@ -5059,7 +5135,7 @@ if (DEV) {
     const rp = drone.roofPos();
     if (!rp) return;
     if (riding) toggleRide(null, true);
-    setAutoMove(0, false);
+    setAutoMove(0);
     stopAutoWalk();
     player.set(rp.x, rp.y + EYE, rp.z + 3);
     camera.position.copy(player);

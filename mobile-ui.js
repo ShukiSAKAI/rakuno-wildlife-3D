@@ -144,7 +144,7 @@ if (TOUCH) {
   };
   new MutationObserver(syncQuestBadge).observe(hud, { childList: true, subtree: true, characterData: true });
   syncQuestBadge();
-  const more = button("t-more", icon("more"), "そのほかの操作");
+  const more = button("t-more", icon("more")+'<small class="t-lab" aria-hidden="true">ほか</small>', "そのほかの操作");
   for (const el of [$("t-ride"), $("t-stop"), $("t-jump"), $("t-inat"), $("t-view"), $("t-chat"), questBtn, bookBtn, $("t-auto"), more]) {
     if (el) tb.append(el);
   }
@@ -167,6 +167,11 @@ if (TOUCH) {
   document.body.append(menu, pickBtn);
   const toggleMore = (open) => {
     menu.hidden = !open;
+    if (open && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      [...menu.children].forEach((row,i)=>row.animate(
+        [{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"translateY(0)"}],
+        {duration:165,delay:20*Math.floor(i/2),fill:"backwards",easing:"ease-out"}));
+    }
     more.classList.toggle("on", open);
     more.setAttribute("aria-expanded", String(open));
   };

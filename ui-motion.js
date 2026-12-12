@@ -1,5 +1,20 @@
 // 画面を開き直したり、押す途中で項目が差し替わったりしても、操作そのものは待たせない。
 // 位置決めに使っている transform とは別に、拡大率と沈み込みだけを動かす。
+import { playUi } from "./sounds.js";
+
+// 実際の操作にだけ音を付ける。内部の click() やドラッグ、試合中の技では鳴らさない。
+document.addEventListener("click", event => {
+  if (!event.isTrusted) return;
+  const el = event.target.closest?.("button,summary");
+  if (!el || el.disabled || el.getAttribute("aria-disabled")==="true") return;
+  if (el.matches(".fb-close,.j-close,.q-close,.tag-close,.tag-return,#play,#bigmap-close") ||
+      el.matches("summary") && el.parentElement.open ||
+      el.matches("#t-more[aria-expanded=true],#hud-toggle[aria-expanded=true]")) playUi("back");
+  else if (el.matches("#t-book,#pc-book,#t-quest,#journal-btn,.fb-open-cover,.fb-cover-photo,.fb-sec,.fb-menu,#tag-panel .tag-row")) playUi("page");
+  else if (el.matches("#startup-next,#startup-continue,#t-more,#t-pause,#hud-toggle,#pc-settings,#t-view,#t-auto,#t-stop,#pick-toggle,#start .fold > summary")) playUi("open");
+  else if (el.matches(".fb-pills button,.fb-tabs button,.set-tabs button,.tu-fold,.tu-next,.tu-skip")) playUi("tap");
+}, true);
+
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const held = new Map();
 const motions = new WeakMap();

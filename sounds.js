@@ -49,6 +49,43 @@ function envelope(g, t0, attack, hold, release, peak) {
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + hold + release);
 }
 
+// 綴じた紙をなでる音と、短い木の響き。紙の音の波形は最初の一度だけ作る。
+let paper, lastUi = -Infinity;
+export function playUi(kind) {
+  const sink = getSfxOutput();
+  if (!sink) return;
+  const at = ctx.currentTime;
+  if (at - lastUi < .085) return;
+  lastUi = at;
+  const back = kind === "back";
+  if (kind === "page" || back) {
+    if (!paper) {
+      paper = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*.16), ctx.sampleRate);
+      const data = paper.getChannelData(0);
+      for (let i=0; i<data.length; i++) data[i] = Math.random()*2-1;
+    }
+    const page = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    page.buffer = paper;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(back ? 2600 : 900, at);
+    filter.frequency.exponentialRampToValueAtTime(back ? 850 : 3200, at+.13);
+    envelope(gain, at, .036, .012, .106, .059);
+    page.connect(filter).connect(gain).connect(sink);
+    page.start(at);
+  }
+  const note = (pitch, delay, level) => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.setValueAtTime(pitch, at+delay);
+    osc.frequency.exponentialRampToValueAtTime(pitch*.96, at+delay+.075);
+    envelope(gain, at+delay, .004, .005, .115, level);
+    osc.connect(gain).connect(sink);
+    osc.start(at+delay);
+    osc.stop(at+delay+.13);
+  };
+  note(back ? 392 : 523.25, 0, .042);
+  if (kind === "open") note(783.99, .055, .028);
+}
+
 // 指笛「ピューイ」: 高い音が上がって、少し下がる
 export function playWhistle() {
   const a = audio(), t = a.currentTime + 0.02;
