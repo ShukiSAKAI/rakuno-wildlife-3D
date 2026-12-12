@@ -2,9 +2,10 @@
 // main.js から分けたもの。main.js の中の名前は ctx で受け取る（player は、あとで作られるので関数で受け取る）
 import * as THREE from "three";
 import { icon } from "./icons.js";
+import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit } from "./marker-photo.js";
 
 export function createMarkers(ctx) {
-  const { scene, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, showToast, player, onRebuild } = ctx;
+  const { scene, camera, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, showToast, player, onRebuild } = ctx;
   const [ex0, ez0, ex1, ez1] = ctx.bounds;
   // 建物の中にある記録は、目印をタップできないので、いちばん近い外壁の外（2m）へずらす。
   // そこもほかの建物の中なら、まわりを少しずつ広げて空いている所を探す（地図の点・クエストの距離もこの位置で測る）
@@ -48,15 +49,24 @@ export function createMarkers(ctx) {
   allObs.forEach((o) => { const k = stackKey(o); o.stack = stacks[k] = (stacks[k] ?? -1) + 1; o.y = heightAt(o.x, o.z); });
 
   const enabled = new Set(Object.keys(GROUPS));
-  // 陰影のない目印は常にカメラを向く円で描く。各点の変換は等倍の拡縮と平行移動だけ。
+  // 分類色の丸いピン。遠くでは白い縁を細くし、数ピクセルでも色を残す。
   const radius = 0.45;
   const ballGeo = new THREE.CircleGeometry(radius, 20);
   const ballMat = new THREE.MeshBasicMaterial();
   ballMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>",
-      "#include <begin_vertex>\ntransformed = transformed * mat3(viewMatrix);");
+    shader.vertexShader = "varying vec2 vPin;\n" + shader.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\nvPin = uv * 2.0 - 1.0; transformed = transformed * mat3(viewMatrix);");
+    shader.fragmentShader = "varying vec2 vPin;\n" + shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+      float r = length(vPin);
+      float aa = clamp(fwidth(r), 0.015, 0.3);
+      vec3 enamel = diffuseColor.rgb * (0.93 + 0.23 * vPin.y);
+      float edge = smoothstep(0.72, 0.72 + aa, r);
+      vec3 rim = mix(vec3(0.96,0.93,0.84), vec3(0.08,0.105,0.07), smoothstep(0.92, 0.98, r));
+      diffuseColor.rgb = mix(enamel, rim, edge * (1.0 - smoothstep(0.13, 0.30, aa)));
+    `);
   };
-  const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 4); poleGeo.translate(0, 0.5, 0);
+  const poleGeo = new THREE.CylinderGeometry(0.022, 0.032, 1, 5);
+  poleGeo.translate(0, 0.5, 0);
   const balls = new THREE.InstancedMesh(ballGeo, ballMat, allObs.length);
   // 描画用の円には当たり判定を頼らず、元の球の半径と弾む動きを使う。
   const sphere = new THREE.Sphere(), hit = new THREE.Vector3();
@@ -73,13 +83,20 @@ export function createMarkers(ctx) {
       }
     }
   };
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshBasicMaterial({ color: "#ffffff" }), allObs.length);
+  const stem = new THREE.MeshBasicMaterial({ color: "#88785a" });
+  stem.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      float d = length(instanceMatrix[3].xyz - cameraPosition);
+      transformed.xz *= 1.0 - smoothstep(20.0, 36.0, d);
+    `);
+  };
+  const poles = new THREE.InstancedMesh(poleGeo, stem, allObs.length);
   scene.add(balls, poles);
   let visibleObs = [];
   // 写真モード: 近くの目印の上に写真を浮かべる。写真のある目印は玉を小さくし、重なる記録の間隔を広げる
-  const PHOTO = { size: 1.7, range: 120, max: 48 }; // 写真の大きさ (m)、表示する距離 (m)、同時に出す枚数
   let photoMode = (() => { try { return localStorage.getItem("markerMode") !== "ball"; } catch { return true; } })();
-  const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.5 : 1.0);
+  const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.35 : 1);
+  const ballScale = () => photoMode ? 0.38 : 1;
   // 季節の絞り込み: 観察日の月で決める（日付のない記録は「すべて」のときだけ出す）
   // 出す記録の季節は ctx.recordSeason()（"all" ならすべて）。季節の設定とは別に選べる
   const inSeason = (o) => { const s = ctx.recordSeason ? ctx.recordSeason() : env.settings.season; return s === "all" || SEASONS[s].months.includes(Number(o.date?.slice(5, 7))); };
@@ -88,7 +105,7 @@ export function createMarkers(ctx) {
     updateFilterCounts();
     const m = new THREE.Matrix4(), c = new THREE.Color();
     visibleObs.forEach((o, i) => {
-      const top = markerTop(o), sc = photoMode && o.photo ? 0.4 : 1;
+      const top = markerTop(o), sc = ballScale();
       m.makeScale(sc, sc, sc).setPosition(o.x, o.y + top, o.z); balls.setMatrixAt(i, m);
       balls.setColorAt(i, c.set(GROUPS[o.group][1]));
       m.makeScale(1, top, 1).setPosition(o.x, o.y, o.z); poles.setMatrixAt(i, m);
@@ -98,88 +115,84 @@ export function createMarkers(ctx) {
     if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
     balls.computeBoundingSphere(); poles.computeBoundingSphere();
     onRebuild();
-    for (const sp of activePhotos.values()) placePhoto(sp, sp.userData.obs);
+    previous.clear();
     updatePhotos();
   }
 
-  // 写真のテクスチャ。分類の色の枠をつけた正方形にする。読み込むまでは枠の色だけを出す
-  const photoTex = new Map(); // 観察 id → テクスチャ（新しく使ったものほど後ろ）
-  const placeholderTex = {};
-  function frameCanvas(color) {
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 256;
-    const g = cv.getContext("2d");
-    g.fillStyle = color; g.fillRect(0, 0, 256, 256);
-    return [cv, g];
-  }
-  function placeholderFor(group) {
-    if (!placeholderTex[group]) {
-      const [cv, g] = frameCanvas(GROUPS[group][1]);
-      g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(14, 14, 228, 228);
-      placeholderTex[group] = new THREE.CanvasTexture(cv);
-      placeholderTex[group].colorSpace = THREE.SRGBColorSpace;
+  // 読み込めるまでは分類色の点だけを残す。通信中に別の写真へ再利用した札は触らない。
+  const cache = new Map();
+  const activePhotos = new Map();
+  const photoPool = [];
+  function photoFor(o) {
+    if (cache.has(o.id)) {
+      const entry = cache.get(o.id);
+      cache.delete(o.id);
+      cache.set(o.id, entry);
+      return entry;
     }
-    return placeholderTex[group];
-  }
-  function photoTextureFor(o) {
-    const cached = photoTex.get(o.id);
-    if (cached) { photoTex.delete(o.id); photoTex.set(o.id, cached); return cached; }
-    const [cv, g] = frameCanvas(GROUPS[o.group][1]);
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.userData.loaded = false;
     const img = new Image();
     img.crossOrigin = "anonymous";
-    tex.userData.ready = new Promise((resolve) => {
-      img.onload = () => resolve(true);
-      img.onerror = () => resolve(false);
-    }).then((ok) => {
-      if (!ok) return;
-      const s = Math.min(img.width, img.height); // 中央を正方形に切り抜く
-      g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 14, 14, 228, 228);
-      tex.needsUpdate = true; tex.userData.loaded = true;
-      for (const sp of activePhotos.values()) if (sp.userData.obs.id === o.id) sp.material.map = tex;
+    const entry = { texture: null };
+    entry.ready = new Promise(resolve => {
+      img.onload = () => {
+        if (cache.get(o.id) === entry) {
+          const tex = new THREE.CanvasTexture(mountPhoto(img, GROUPS[o.group][1]));
+          tex.colorSpace = THREE.SRGBColorSpace;
+          entry.texture = tex;
+        }
+        resolve();
+      };
+      img.onerror = () => resolve();
     });
+    cache.set(o.id, entry);
     img.src = o.photo;
-    photoTex.set(o.id, tex);
-    // 古いものから捨てる（いま浮かべている写真は残す）
-    for (const [id, t] of photoTex) {
-      if (photoTex.size <= 200) break;
+    for (const [id, old] of cache) {
+      if (cache.size <= PHOTO.cache) break;
       if (activePhotos.has(id)) continue;
-      t.dispose(); photoTex.delete(id);
+      old.texture?.dispose();
+      cache.delete(id);
     }
-    return tex;
+    return entry;
   }
 
-  const activePhotos = new Map(); // 観察 id → スプライト
-  const photoPool = [];
-  function placePhoto(sp, o) {
-    sp.position.set(o.x, o.y + markerTop(o) + 0.25 + PHOTO.size / 2, o.z);
-  }
   function updatePhotos() {
-    const want = new Map();
+    const want = [];
     if (photoMode) {
-      visibleObs
-        .filter((o) => o.photo)
-        .map((o) => ({ o, d: Math.hypot(o.x - player().x, o.z - player().z) }))
-        .filter((e) => e.d < PHOTO.range)
-        .sort((a, b) => a.d - b.d)
-        .slice(0, PHOTO.max)
-        .forEach((e) => want.set(e.o.id, e.o));
+      const { x, z } = player();
+      visibleObs.forEach((o, i) => {
+        if (!o.photo || o.photoRestricted) return;
+        const d2 = (o.x - x) ** 2 + (o.z - z) ** 2;
+        if (d2 < PHOTO.range ** 2) want.push({ o, i, d2 });
+      });
+      want.sort((a, b) => a.d2 - b.d2);
+      if (want.length > PHOTO.max) want.length = PHOTO.max;
     }
+    const ids = new Set(want.map(({ o }) => o.id));
     for (const [id, sp] of activePhotos) {
-      if (want.has(id)) continue;
-      sp.visible = false; photoPool.push(sp); activePhotos.delete(id);
+      if (ids.has(id)) continue;
+      sp.visible = false;
+      sp.material.map = null;
+      sp.userData = {};
+      photoPool.push(sp);
+      activePhotos.delete(id);
     }
-    for (const [id, o] of want) {
-      if (activePhotos.has(id)) continue;
+    for (const { o, i } of want) {
+      const existing = activePhotos.get(o.id);
+      if (existing) { existing.userData.index = i; continue; }
       let sp = photoPool.pop();
-      if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial()); sp.scale.set(PHOTO.size, PHOTO.size, 1); scene.add(sp); }
-      const tex = photoTextureFor(o);
-      sp.material.map = tex.userData.loaded ? tex : placeholderFor(o.group);
-      sp.userData.obs = o; sp.visible = true;
-      placePhoto(sp, o);
-      activePhotos.set(id, sp);
+      if (!sp) {
+        sp = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, transparent: true }));
+        sp.center.set(0.5, 0.04);
+        scene.add(sp);
+      }
+      sp.userData = { obs: o, index: i, entry: photoFor(o), size: 0.28, armed: true };
+      sp.center.set(0.5, 0.04);
+      sp.material.rotation = 0;
+      sp.position.set(o.x, o.y + markerTop(o), o.z);
+      sp.scale.set(0.28, 0.28, 1);
+      sp.material.opacity = 0;
+      sp.visible = false;
+      activePhotos.set(o.id, sp);
     }
   }
   function setPhotoMode(on) {
@@ -221,55 +234,77 @@ export function createMarkers(ctx) {
   photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
   filtersEl.prepend(photoBtn);
 
-  // 手ごたえ: 近くの印はゆっくり脈打ち、タップした印はぽよんと弾む
-  const NEAR = 14; // 脈打たせる距離 (m)
-  const pulsing = new Set(); // いま大きさを変えている visibleObs の番号
-  let bounceObs = null, bounceAt = -9;
-  const pm = new THREE.Matrix4();
-  function ballScale(o) { return photoMode && o.photo ? 0.4 : 1; }
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const previous = new Set();
+  let bounceObs = null, bounceAt = -9, lastPulseT = 0;
+  const pm = new THREE.Matrix4(), forward = new THREE.Vector3(), relative = new THREE.Vector3();
+  let lifting = null, liftAt = 0;
+  // 正面で近づいている写真を一枚だけ選ぶ。密集地でも順番待ちの演出を残さない。
+  function choosePhoto(px, pz, t, allowLift) {
+    if (!allowLift || t - liftAt >= LIFT.duration || !activePhotos.has(lifting?.id)) lifting = null;
+    let best = null, score = Infinity;
+    for (const sp of activePhotos.values()) {
+      const state = sp.userData, o = state.obs;
+      const distance = Math.hypot(o.x - px, o.z - pz);
+      const approaching = distance < state.distance - 0.0001;
+      state.distance = distance;
+      if (distance >= LIFT.reset) state.armed = true;
+      if (!state.armed || distance > LIFT.near || !approaching || !state.entry.texture) continue;
+      relative.copy(sp.position).project(camera);
+      if (Math.abs(relative.x) > 0.86 || Math.abs(relative.y) > 0.82 || Math.abs(relative.z) >= 1) continue;
+      state.armed = false;
+      const rank = Math.abs(relative.x) + distance / LIFT.near * 0.4;
+      if (rank < score) { score = rank; best = o; }
+    }
+    if (allowLift && !lifting && best) { lifting = best; liftAt = t; }
+  }
   function bounce(o) { bounceObs = o; bounceAt = performance.now() / 1000; }
-  // 137: いちばん近い目印（9m 以内）の写真の札を、ふわっと少し大きくする
-  const grow = new Map(); // 観察 id → 今の大きさの倍率
-  let lastPulseT = 0;
-  function pulse(px, pz, t) {
-    const dt = Math.min(0.1, Math.max(0, t - lastPulseT)); lastPulseT = t;
-    let closest = null, closestD = 9;
-    for (const [id] of activePhotos) {
-      const o = activePhotos.get(id).userData.obs;
-      const d = Math.hypot(o.x - px, o.z - pz);
-      if (d < closestD) { closestD = d; closest = id; }
+  function pulse(px, pz, t, groundView = true) {
+    const blend = photoBlend(t - lastPulseT, reduce.matches);
+    lastPulseT = t;
+    const elapsed = t - bounceAt;
+    if (elapsed >= 0.6 || reduce.matches) bounceObs = null;
+    const bump = bounceObs ? 0.18 * Math.sin(elapsed * 15) * Math.exp(-elapsed * 6) : 0;
+    const changed = new Set();
+    camera.getWorldDirection(forward);
+    choosePhoto(px, pz, t, groundView && !reduce.matches);
+    for (const sp of activePhotos.values()) {
+      const state = sp.userData, o = state.obs;
+      if (!state.entry.texture) continue;
+      sp.material.map = state.entry.texture;
+      const target = photoAppearance(state.distance);
+      state.size += (target.size - state.size) * blend;
+      sp.material.opacity += (target.opacity - sp.material.opacity) * blend;
+      const depth = relative.subVectors(sp.position, camera.position).dot(forward);
+      const pose = o === lifting ? photoLift(t - liftAt, o.id) : null;
+      const angle = pose?.angle ?? 0;
+      sp.material.rotation = angle;
+      sp.center.y = 0.04 - (pose?.lift ?? 0);
+      // 回転した四隅まで含めて画面内の占有率を抑える。タップ判定も同じ姿勢を使う。
+      const span = pose ? Math.cos(angle) + Math.abs(Math.sin(angle)) : 1;
+      const limit = photoLimit(depth, camera.projectionMatrix.elements) / span;
+      const size = Math.min(limit, state.size * (pose?.scale ?? 1) * (o === bounceObs ? 1 + bump : 1));
+      sp.scale.set(size, size, 1);
+      sp.visible = size > 0.01 && sp.material.opacity > 0.02;
+      if (sp.visible) changed.add(state.index);
     }
-    if (closest !== null && !grow.has(closest)) grow.set(closest, 1);
-    for (const [id, g] of grow) {
-      const target = id === closest ? 1.18 : 1;
-      const ng = g + (target - g) * Math.min(1, dt * 6);
-      if (Math.abs(ng - 1) < 0.005 && target === 1) { grow.delete(id); const sp = activePhotos.get(id); if (sp) sp.scale.set(PHOTO.size, PHOTO.size, 1); continue; }
-      grow.set(id, ng);
+    if (bounceObs) {
+      const i = visibleObs.indexOf(bounceObs);
+      if (i !== -1) changed.add(i);
     }
-    const now = new Set();
-    visibleObs.forEach((o, i) => {
-      const d = Math.abs(o.x - px) + Math.abs(o.z - pz);
-      if (d < NEAR || o === bounceObs) now.add(i);
-    });
-    for (const i of new Set([...pulsing, ...now])) {
-      const o = visibleObs[i];
-      if (!o) continue;
-      let f = 1;
-      if (now.has(i)) {
-        const near = 1 - Math.min(1, Math.hypot(o.x - px, o.z - pz) / NEAR);
-        f += near * 0.18 * (0.5 + 0.5 * Math.sin(t * 3 + i));
-        const b = t - bounceAt;
-        if (o === bounceObs && b < 0.7) f += Math.sin(b * 14) * Math.exp(-b * 6) * 0.6;
-      }
-      const sc = ballScale(o) * f, top = markerTop(o);
-      pm.makeScale(sc, sc, sc).setPosition(o.x, o.y + top + (f - 1) * 0.3, o.z);
-      balls.setMatrixAt(i, pm);
-      const sp = activePhotos.get(o.id);
-      if (sp) { const g = grow.get(o.id) || 1; sp.scale.set(PHOTO.size * f * g, PHOTO.size * f * g, 1); }
+    // 写真が開くとピンを引っ込める。範囲外になった印は元どおりにする。
+    let dirty = false;
+    for (const i of new Set([...previous, ...changed])) {
+      const o = visibleObs[i], sp = activePhotos.get(o.id);
+      const open = sp?.visible ? sp.material.opacity : 0;
+      const scale = ballScale() * (1 - open) * (o === bounceObs ? 1 + bump : 1);
+      if (Math.abs(balls.instanceMatrix.array[i * 16] - scale) < 0.0001) continue;
+      balls.setMatrixAt(i, pm.makeScale(scale, scale, scale).setPosition(o.x, o.y + markerTop(o), o.z));
+      dirty = true;
     }
-    for (const [id, g] of grow) { const sp = activePhotos.get(id); const o = sp?.userData.obs; if (sp && !now.has(visibleObs.indexOf(o))) sp.scale.set(PHOTO.size * g, PHOTO.size * g, 1); }
-    if (pulsing.size || now.size) balls.instanceMatrix.needsUpdate = true;
-    pulsing.clear(); now.forEach((i) => pulsing.add(i));
+    if (dirty) balls.instanceMatrix.needsUpdate = true;
+    previous.clear();
+    for (const i of changed) previous.add(i);
   }
 
   return {
@@ -278,6 +313,6 @@ export function createMarkers(ctx) {
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
-    initialPhotosReady: () => Promise.all([...activePhotos.keys()].map((id) => photoTex.get(id).userData.ready)),
+    initialPhotosReady: () => Promise.all([...activePhotos.values()].map(sp => sp.userData.entry.ready)),
   };
 }

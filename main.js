@@ -1133,7 +1133,7 @@ function updateLand() {
 // 生き物の目印（markers.js）
 // ---------------------------------------------------------------
 const markers = createMarkers({
-  scene, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, recordSeason: () => recordSeason(),
+  scene, camera, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, recordSeason: () => recordSeason(),
   showToast: (...a) => showToast(...a), player: () => player, onRebuild: () => minimap.drawBase(),
   bounds: [gx0, gz0, gx1, gz1],
 });
@@ -3498,7 +3498,8 @@ function pickAt(px, py) {
       return true;
     }
   }
-  const hit = ray.intersectObjects([markers.balls, ...markers.activePhotos.values()], false)[0];
+  const cards = [...markers.activePhotos.values()].filter(sp => sp.visible && sp.material.opacity > 0.2);
+  const hit = ray.intersectObjects([markers.balls, ...cards], false)[0];
   if (hit) { const o = hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]; markers.bounce(o); showDetail(o); return true; }
   // 球に当たらなくても、画面上で 28px 以内のいちばん近い目印を選ぶ（目印は小さいので）
   let best = null, bd = 28;
@@ -3629,6 +3630,17 @@ document.body.append(nameTagLayer);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const nameTags = new Map(); // 観察 id → { el, a }
 const tagPos = new THREE.Vector3();
+const tagObstacles = document.querySelectorAll("#t-buttons button, #stick, #picker, #pick-toggle, #side-buttons button, #keyhint, #minimap, #filters, #t-pause");
+let tagExclusions = [];
+const tagSizes = new ResizeObserver(entries => {
+  for (const { target, borderBoxSize } of entries) {
+    const tag = nameTags.get(target.obsId);
+    if (!tag) continue;
+    const box = borderBoxSize?.[0];
+    tag.w = box?.inlineSize ?? target.offsetWidth;
+    tag.h = box?.blockSize ?? target.offsetHeight;
+  }
+});
 function updateNameTags(dt) {
   const want = new Map();
   if (!isBird()) for (const { o, d } of nearestObs) {
@@ -3652,21 +3664,35 @@ function updateNameTags(dt) {
         if (quests.addToGoList(o.name)) { el.classList.remove("added"); void el.offsetWidth; el.classList.add("added"); }
       });
       nameTagLayer.append(el);
-      nameTags.set(id, { el, a: 0, o });
+      nameTags.set(id, { el, a: 0, o, w: 0, h: 0 });
+      el.obsId = id;
+      tagSizes.observe(el);
     }
     nameTags.get(id).target = target;
   }
   const k = reduceMotion.matches ? 1 : Math.min(1, dt * 3); // 1/3 秒ほどで目当ての濃さに近づく（「動きを減らす」ではすぐ）
-  for (const [id, tag] of nameTags) {
+  // 近い記録から置く。離れたときに消えかけている名札は最後に回す。
+  const occupied = tagExclusions.slice();
+  for (const id of new Set([...want.keys(), ...nameTags.keys()])) {
+    const tag = nameTags.get(id);
     if (!want.has(id)) tag.target = 0;
     tag.a += (tag.target - tag.a) * k;
-    if (tag.a < 0.02 && tag.target === 0) { tag.el.remove(); nameTags.delete(id); continue; }
-    // 写真の下の端（写真と丸の間）に置く。写真の上だと、近づいたときに画面の外へ出てしまう
-    const o = tag.o, photo = markers.activePhotos.has(o.id);
-    tagPos.set(o.x, o.y + markers.markerTop(o) + (photo ? 0.25 : 0.5), o.z).project(camera);
-    const show = tagPos.z < 1 && Math.abs(tagPos.x) < 1.1 && Math.abs(tagPos.y) < 1.1;
+    if (tag.a < 0.02 && tag.target === 0) { tagSizes.unobserve(tag.el); tag.el.remove(); nameTags.delete(id); continue; }
+    // 写真の下端は大きさによらず同じ地点。タブと名札の間に余白を残す。
+    const o = tag.o, photo = markers.activePhotos.get(o.id)?.visible;
+    tagPos.set(o.x, o.y + markers.markerTop(o) + (photo ? 0 : 0.5), o.z).project(camera);
+    const x = (tagPos.x + 1) / 2 * innerWidth;
+    const y = (1 - tagPos.y) / 2 * innerHeight + (photo ? 6 : -tag.h / 2);
+    const left = x - tag.w / 2, right = left + tag.w, bottom = y + tag.h;
+    const show = tag.w > 0 && Math.abs(tagPos.z) < 1 && left >= 4 && right <= innerWidth - 4
+      && y >= 4 && bottom <= innerHeight - 4
+      && !occupied.some(r => left < r.right + 4 && right > r.left - 4 && y < r.bottom + 4 && bottom > r.top - 4);
     tag.el.style.opacity = show ? tag.a.toFixed(2) : "0";
-    if (show) tag.el.style.transform = `translate(${((tagPos.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - tagPos.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -50%)`;
+    tag.el.style.pointerEvents = show && tag.a > 0.2 ? "auto" : "none";
+    if (show) {
+      tag.el.style.transform = `translate(${left.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      occupied.push({ left, right, top: y, bottom });
+    }
   }
 }
 
@@ -3702,6 +3728,11 @@ function placeGuideArrow() {
 
 function updateHud() {
   pickGuideTarget();
+  tagExclusions = [];
+  for (const el of tagObstacles) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width && rect.height && getComputedStyle(el).visibility === "visible") tagExclusions.push(rect);
+  }
   nearestObs = markers.visible
     .map((o) => ({ o, d: Math.hypot(o.x - player.x, o.z - player.z) }))
     .filter((e) => e.d < NEAR_RADIUS)
@@ -4475,7 +4506,7 @@ function tick() {
   if (gfxLevel < 2) veg.update(player.x, player.z);
   woodland?.updateView(player.x, player.z, gfxLevel);
   updateLook(elapsed);
-  markers.pulse(player.x, player.z, performance.now() / 1000);
+  markers.pulse(player.x, player.z, performance.now() / 1000, !isBird() && !drone.active);
   updateTalkRing(performance.now() / 1000);
   net.update(dt);
   quests.update(dt, player.x, player.z, performance.now() / 1000);
