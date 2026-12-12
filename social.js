@@ -27,6 +27,7 @@ export function createSocial(ctx) {
     const wait = !onlineCount && (onlineStatus === "connecting" || onlineStatus === "retrying");
     onlineEl.classList.toggle("wait", wait);
     onlineEl.innerHTML = onlineCount ? `${icon("online")} オンライン ${onlineCount}人${net()?.groupSize ? `（グループ ${net().groupSize + 1}人）` : ""} ▾`
+      : onlineStatus === "retrying" ? `${icon("person")} ひとりで散歩中`
       : wait ? `${icon("online")} オンライン（接続中）` : "";
   }
   // オンラインの人の一覧
@@ -49,6 +50,12 @@ export function createSocial(ctx) {
   }
   function renderOnlineList() {
     if (onlineListEl.hidden) return;
+    if (!net().online) {
+      onlineListEl.innerHTML = net().enabled
+        ? "<p>接続を待たずに散歩できます。オンラインには自動でつなぎ直します。</p>"
+        : "<p>オンラインにつながっていません（スタート画面の「みんなと一緒に歩く」をオンにしてください）</p>";
+      return;
+    }
     const me = whereIs(player().x, player().z);
     const rows = [`<li class="me">${icon("me")} ${escapeHtml(myName())}（あなた）<small>${escapeHtml(me.near)}</small></li>`];
     // ほかの人のグループには A・B…の札を付け、同じグループの人を並べる（自分のグループの人が先）
@@ -69,7 +76,7 @@ export function createSocial(ctx) {
     }
     const leave = net().groupSize ? `<button type="button" class="ol-leave" data-leave="1">グループを抜ける</button>` : "";
     const help = net().groupSize ? "" : `<p class="ol-help">「誘う」で、一緒に歩くグループを作れます。グループの人とは、全体図の目印（右クリック・長押し）を見せ合えます。</p>`;
-    onlineListEl.innerHTML = net().online ? `<ul>${rows.join("")}</ul>${meetingList()}${leave}${help}` : "<p>オンラインにつながっていません（スタート画面の「みんなと一緒に歩く」をオンにしてください）</p>";
+    onlineListEl.innerHTML = `<ul>${rows.join("")}</ul>${meetingList()}${leave}${help}`;
   }
   function toggleOnlineList(open = onlineListEl.hidden) {
     onlineListEl.hidden = !open;

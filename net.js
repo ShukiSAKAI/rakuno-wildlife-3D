@@ -110,6 +110,14 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     }
   }
 
+  function movePeer(m) {
+    const p = peers.get(m.id);
+    if (!p) return;
+    p.s = m;
+    if (!p.cur) p.cur = { ...m };
+    p.mesh.visible = true;
+  }
+
   function onMessage(ev) {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
@@ -125,12 +133,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       sendState(); // つないだらすぐ自分の位置を知らせる（画面が止まっている裏のタブでも見えるように）
     } else if (m.t === "join") addPeer(m);
     else if (m.t === "leave") removePeer(m.id);
-    else if (m.t === "s") {
-      const p = peers.get(m.id);
-      if (!p) return;
-      p.s = m;
-      if (!p.cur) p.cur = { ...m };
-      p.mesh.visible = true;
+    else if (m.t === "s") movePeer(m);
+    else if (m.t === "moves" && Array.isArray(m.list) && m.list.length <= 6) {
+      for (const move of m.list) if (move?.t === "s") movePeer(move);
     } else if (m.t === "g") peers.get(m.id)?.mesh.userData.playGesture(m.g);
     else if (m.t === "c") { const p = peers.get(m.id); if (p) onChat?.(p.name, m.c, p.mesh); }
     else if (m.t === "inv") { if (peers.has(m.from)) onInvite?.(m.from, peers.get(m.from).name); }
@@ -178,8 +183,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
 
   function connect() {
     if (!want || !url) return;
-    status("connecting");
-    const q = new URLSearchParams({ name: profile.name, style: profile.style });
+    // 再試行のたびに散歩中の表示を「接続中」に戻さない。
+    if (!retry) status("connecting");
+    const q = new URLSearchParams({ name: profile.name, style: profile.style, batch: "1" });
     if (key) q.set("k", key);
     try { ws = new WebSocket(`${url}?${q}`); } catch { scheduleRetry(); return; }
     ws.onmessage = onMessage;
@@ -221,7 +227,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       clearTimeout(retryTimer);
       if (want && !ws) connect();
       if (!want && ws) ws.close();
-      if (!want) status(url ? "off" : "unavailable");
+      if (!want) { retry = 0; status(url ? "off" : "unavailable"); }
     },
     setProfile(name, style) {
       profile = { name, style };

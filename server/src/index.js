@@ -331,6 +331,41 @@ export class Room extends DurableObject {
     }
   }
 
+  // 混雑時だけ、位置の通知を最大20ms・6件までまとめる。参加者の入れ替わりをまたがない。
+  moves = [];
+  queueMove(ws, move) {
+    if (this.ctx.getWebSockets().length < 12) {
+      this.broadcast(move, ws);
+      return;
+    }
+    if (!this.moves.length) this.moveTimer = setTimeout(() => this.flushMoves(), 20);
+    this.moves.push(move);
+    if (this.moves.length >= 6) this.flushMoves();
+  }
+
+  flushMoves() {
+    if (!this.moves.length) return;
+    clearTimeout(this.moveTimer);
+    const moves = this.moves;
+    this.moves = [];
+    const singles = moves.map(m => JSON.stringify(m));
+    const packed = JSON.stringify({ t: "moves", list: moves });
+    const senders = new Set(moves.map(m => m.id));
+    for (const { ws, a } of this.peers()) {
+      try {
+        if (a.batch && moves.length > 1) {
+          if (!senders.has(a.id)) ws.send(packed);
+          else {
+            const list = moves.filter(m => m.id !== a.id);
+            if (list.length) ws.send(JSON.stringify({ t: "moves", list }));
+          }
+        } else {
+          for (let i = 0; i < moves.length; i++) if (moves[i].id !== a.id) ws.send(singles[i]);
+        }
+      } catch { /* 切断中 */ }
+    }
+  }
+
   byId(id) { return this.peers().find((p) => p.a.id === id); }
   // from が to を 60 秒以内に誘っていれば、その誘いを使い終わりにして true を返す
   takeInvite(from, to, now) {
@@ -406,6 +441,7 @@ export class Room extends DurableObject {
     if (this.ctx.storage.sql.exec("SELECT 1 FROM kicks WHERE who IN (?, ?)", id, ban).toArray().length) return new Response("kicked\n", { status: 403 });
     // 満員かどうかは、置きかわる自分の古いつながりを数えずに決める
     if (this.peers().filter((p) => p.a.id !== id).length >= MAX_PEERS) return new Response("room is full\n", { status: 503 });
+    this.flushMoves();
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
@@ -421,6 +457,7 @@ export class Room extends DurableObject {
     const a = {
       id,
       name: cleanName(url.searchParams.get("name")),
+      batch: url.searchParams.get("batch") === "1",
       style: cleanStyle(url.searchParams.get("style")),
       s: carry.s || null,      // 最後に届いた位置と姿勢
       chatAt: 0,               // 最後にチャットを送った時刻
@@ -454,7 +491,7 @@ export class Room extends DurableObject {
     if (!m || typeof m.t !== "string") return;
     if (m.t === "s") {
       a.s = cleanState(m);
-      this.broadcast({ t: "s", id: a.id, ...a.s }, ws);
+      this.queueMove(ws, { t: "s", id: a.id, ...a.s });
     } else if (m.t === "g" && GESTURES.includes(m.id)) {
       this.broadcast({ t: "g", id: a.id, g: m.id }, ws);
     } else if (m.t === "c" && Number.isInteger(m.id) && m.id >= 0 && m.id < CHAT_IDS) {
@@ -492,6 +529,7 @@ export class Room extends DurableObject {
       // 開発者だけ: 放置している人などを、部屋から外す
       const o = a.dev && this.byId(m.id);
       if (o && o.ws !== ws) {
+        this.flushMoves();
         const g = o.a.group, until = now + KICK_MS;
         for (const who of [o.a.id, o.a.ban]) if (who) this.ctx.storage.sql.exec("INSERT OR REPLACE INTO kicks (who, until) VALUES (?, ?)", who, until);
         o.ws.serializeAttachment({ ...o.a, replaced: true, group: null }); // もういない扱い（閉じたときに二重に知らせない）
@@ -560,6 +598,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketClose(ws) {
+    this.flushMoves();
     const a = ws.deserializeAttachment();
     try { ws.close(1000, "bye"); } catch { /* すでに閉じている */ }
     if (a && !a.replaced) {

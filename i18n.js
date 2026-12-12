@@ -398,6 +398,8 @@ const messages = {
   "（準備中）": ["(Preparing)", "（準備中）", "（准备中）", "(Sedang disediakan)"],
   "つないでいます…": ["Connecting…", "連線中…", "连接中…", "Menyambung…"],
   "つなぎ直しています…": ["Reconnecting…", "重新連線中…", "重新连接中…", "Menyambung semula…"],
+  "ひとりで散歩中": ["Walking solo", "單人散步中", "单人散步中", "Berjalan sendiri", "혼자 산책 중", "Paseo en solitario"],
+  "接続を待たずに散歩できます。オンラインには自動でつなぎ直します。": ["You can keep walking. We’ll reconnect automatically.", "可以繼續散步，系統會自動重新連線。", "可以继续散步，系统会自动重新连接。", "Teruskan berjalan. Sambungan akan dipulihkan secara automatik.", "계속 산책할 수 있어요. 자동으로 다시 연결됩니다.", "Puedes seguir paseando. Volveremos a conectarte automáticamente."],
   "つながりました": ["Connected", "已連線", "已连接", "Disambungkan"],
   "服": ["Clothes", "服裝", "服装", "Pakaian"],
   "帽子": ["Hats", "帽子", "帽子", "Topi"],

@@ -3,10 +3,13 @@
   "private": true,
   "description": "いきもの散歩のオンライン中継サーバー（Cloudflare Workers + Durable Objects）",
   "scripts": {
+    "check:60": "node check-capacity.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "wrangler": "^4.169.1"
+    "miniflare": "5.20261129.0-beta",
+    "wrangler": "^4.169.1",
+    "ws": "8.21.0"
   }
 }
