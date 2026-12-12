@@ -21,11 +21,19 @@ function button(id, label, aria) {
 
 // 分類の数が多いので、PCでも必要なときだけ開く。
 const filterToggle = $("filters-toggle");
-filterToggle.onclick = (e) => {
-  e.stopPropagation();
-  const open = document.body.classList.toggle("filters-open");
+function setFiltersOpen(open) {
+  document.body.classList.toggle("filters-open", open);
   filterToggle.setAttribute("aria-expanded", String(open));
   filterToggle.querySelector("span").textContent = open ? "分類の絞りこみを閉じる" : "分類で絞りこむ";
+  if (open) {
+    const list = $("filters");
+    list.scrollTop = 0;
+    list.scrollIntoView({block: "nearest"});
+  }
+}
+filterToggle.onclick = (e) => {
+  e.stopPropagation();
+  setFiltersOpen(!document.body.classList.contains("filters-open"));
 };
 
 if (TOUCH) {
@@ -80,7 +88,7 @@ if (TOUCH) {
   };
   hud.prepend(hudBar);
   hudBtn.onclick = () => {
-    document.body.classList.toggle("hud-min");
+    if (document.body.classList.toggle("hud-min")) setFiltersOpen(false);
     syncHudBtn();
   };
   if (clockEl) new MutationObserver(syncHudBtn).observe(clockEl, { attributes: true, attributeFilter: ["data-season", "data-season-key", "data-short"] });

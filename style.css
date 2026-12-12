@@ -392,7 +392,7 @@ body.touch.pick-open #picker { display: flex; }
 /* 横向きなど高さの低い画面: 「…」のメニューは右下のボタンの左に出す */
 @media (max-height: 500px) {
   #t-more-menu { bottom: calc(44px + env(safe-area-inset-bottom)); right: calc(190px + env(safe-area-inset-right)); }
-  /* ミニマップを小さくし、一時停止ボタンをその下へ（右下のボタンと重ならないように） */
+  /* ミニマップを小さくし、設定ボタンをその下へ（右下のボタンと重ならないように） */
   body.touch #minimap { width: 110px; height: 110px; right: calc(8px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
   body.touch #t-pause { top: calc(126px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
 }
@@ -1143,7 +1143,7 @@ body.touch #tutorial .tu-buttons button { padding: 6px 12px; font-size: 13px; }
 #tutorial.folded { width: auto !important; max-width: 220px; transform: none; bottom: auto; }
 #tutorial.folded .tu-title { font-size: 13px; }
 
-/* ---------- チャットの記録: 長い文は折り返す。スマホは右端（一時停止ボタンの下） ---------- */
+/* ---------- チャットの記録: 長い文は折り返す。スマホは右端（設定ボタンの下） ---------- */
 #chatlog div { white-space: normal; max-width: min(420px, calc(100vw - 32px)); line-height: 1.45; border-radius: 10px; overflow-wrap: anywhere; }
 body.touch #chatlog { left: auto; right: calc(8px + env(safe-area-inset-right)); transform: none; top: calc(178px + env(safe-area-inset-top));
   display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -3045,7 +3045,17 @@ body:not(.filters-open) #hud #filters { display: none; }
 body.filters-open #hud #filters-toggle[aria-expanded="true"] { background: var(--cover); color: var(--paper); }
 body.filters-open #hud #filters {
   display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 8px; background: var(--paper); mask-image: none;
-  box-shadow: var(--shadow); overflow: visible; touch-action: pan-y;
+  box-shadow: var(--shadow); overflow: hidden auto; touch-action: pan-y;
+  max-height: clamp(120px, var(--hud-max, 65dvh) - 200px, 48dvh);
+  overscroll-behavior-y: contain; scrollbar-width: thin;
+}
+body.filters-open #hud { pointer-events: auto; }
+body.touch.filters-open #hud #filters::-webkit-scrollbar { display: block; width: 5px; }
+body.touch.filters-open #hud #filters::-webkit-scrollbar-thumb { background: var(--pasture); border-radius: 3px; }
+body.touch.filters-open #tutorial { visibility: hidden; }
+/* 小さな画面では一覧を開くボタンの位置にも案内が重なる。 */
+@media (max-height: 665px) {
+  body.touch:not(.hud-min) #tutorial { visibility: hidden; }
 }
 body.filters-open #hud #filters button {
   flex: 1 0 auto; padding: 7px; color: var(--cover); border-radius: 4px; background: var(--pasture-pale);
@@ -3054,7 +3064,7 @@ body.filters-open #hud #filters button {
 body.filters-open #hud #filters button.off { opacity: 1; background: var(--paper); color: var(--ink-soft); text-decoration: line-through; }
 body.filters-open #hud #filters .mode.on { background: var(--pasture); color: var(--paper); }
 body.touch.filters-open #hud #filters { flex-direction: column; flex-wrap: nowrap; }
-body.touch.filters-open #hud #filters button { min-height: 36px; justify-content: flex-start; white-space: normal; }
+body.touch.filters-open #hud #filters button { flex: none; touch-action: pan-y; min-height: 40px; justify-content: flex-start; white-space: normal; }
 body.touch.filters-open #hud #filters .n { margin-left: auto; }
 body:not(.touch) #minimap { width: clamp(132px, 19vh, 184px); height: auto; aspect-ratio: 1; }
 #minimap { border-radius: 9px; box-shadow: 0 0 0 3px var(--paper), var(--shadow); }
@@ -3135,6 +3145,16 @@ body.touch #t-more-menu {
   body.touch #t-pause { top: calc(112px + env(safe-area-inset-top)); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  body.touch:not(.hud-min) #hud { max-height: max(78px, var(--hud-max, 120px) - 42px); }
+  /* 横向きでは左上の列が相棒のボタンまで届く。分類は両手の操作の間に置く。 */
+  body.touch:not(.hud-min) #hud #filters-toggle, body.touch.filters-open #hud #filters {
+    position: fixed; left: 50%; transform: translateX(-50%); width: min(210px, 100vw - 314px);
+    top: calc(58px + env(safe-area-inset-top)); justify-content: center;
+  }
+  body.touch.filters-open #hud #filters {
+    top: calc(104px + env(safe-area-inset-top)); justify-content: flex-start;
+    max-height: calc(100dvh - 184px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
   body.touch #t-more-menu { right: calc(164px + env(safe-area-inset-right)); bottom: calc(42px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 70px); }
   body.touch #minimap { width: 88px; height: 88px; }
   body.touch #t-pause { top: calc(8px + env(safe-area-inset-top)); right: calc(110px + env(safe-area-inset-right)); }
@@ -3414,7 +3434,7 @@ body.touch #t-buttons button:has(.t-lab) { gap: 3px; }
 body.touch #t-buttons .t-lab { font-size: 11px; }
 body.touch #t-buttons #t-more .ic { width: 23px; height: 17px; }
 body.touch #t-buttons #t-more.on, body.touch #t-buttons #t-auto.on { background: var(--meadow); color: white; }
-body.touch #t-pause .ic { width: 18px; height: 18px; }
+body.touch #t-pause .ic { width: 23px; height: 23px; }
 body.touch #hud #hud-toggle, body.touch #hud-season { min-height: 44px; }
 body.touch #hud-bar { background: var(--cloth); }
 body.touch #knob { background: radial-gradient(circle at 40% 30%, white, var(--paper) 60%, #d4dfcf); }
