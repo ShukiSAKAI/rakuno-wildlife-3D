@@ -95,23 +95,12 @@ export function createParking({ scene, terrain, toXZ, surfaceAt, keepClear }) {
           const tall = rand() < 0.35;
           const tint = paintColors[Math.floor(rand() * paintColors.length)];
           const sign = rand() > 0.5 ? 1 : -1;
-          // 左右・前後のタイヤ位置から路面の傾きを求める。
-          const axis = new THREE.Vector3(c, 0, s).multiplyScalar(sign);
-          const front = new THREE.Vector3(-s, 0, c).multiplyScalar(sign);
-          const y = (dx, dz) => surfaceAt(cx + axis.x * dx + front.x * dz, cz + axis.z * dx + front.z * dz);
-          const left = y(-0.8, -1.28), right = y(0.8, -1.28);
-          const leftF = y(-0.8, 1.28), rightF = y(0.8, 1.28);
-          // 四輪の高さと平均面との差が2cmを超える車室は空ける。
-          const error = Math.abs(left + rightF - right - leftF) / 4;
-          if (error > 0.02) continue;
+          // 区画全体が水平なので向きと中心の高さだけで接地する。
           const key = tint + tall;
           if (!models.has(key)) models.set(key, carModel(tall, tint));
           const geo = models.get(key).clone();
-          axis.y = (right + rightF - left - leftF) / 3.2;
-          front.y = (leftF + rightF - left - right) / 5.12;
-          const up = new THREE.Vector3().crossVectors(front, axis).normalize();
-          const matrix = new THREE.Matrix4().makeBasis(axis.normalize(), up, front.normalize());
-          geo.applyMatrix4(matrix.setPosition(cx, (left + leftF + right + rightF) / 4 - error, cz));
+          geo.rotateY(-yaw + (sign < 0 ? Math.PI : 0));
+          geo.translate(cx, surfaceAt(cx, cz), cz);
           cars.push(geo);
           g.fillStyle = "#161b2030"; g.fillRect(offset - 1.06, -2.22, 2.12, 4.44);
           g.fillStyle = "#14171aa0"; g.fillRect(offset - 0.91, -2.05, 1.82, 4.1);

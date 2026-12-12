@@ -19,7 +19,9 @@ import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces
 import { createWoodland } from "./woodland.js";
 import { createViewCulling } from "./view-culling.js";
 import { coniferLookup } from "./campus-trees.js";
-import { grounds, levelGrounds } from "./sports-grounds.js";
+import { grounds } from "./sports-grounds.js";
+import { createTerrain, sampleTerrain } from "./terrain.js";
+import { roadSurface, ROAD_W } from "./road-surface.js";
 import { createSports, groundColor } from "./sports.js";
 import { parkingLots } from "./parking-lots.js";
 import { createParking } from "./parking.js";
@@ -152,30 +154,6 @@ const MY = 111320, MX = 111320 * Math.cos((LAT0 * Math.PI) / 180);
 const toXZ = (lon, lat) => [(lon - LON0) * MX, -(lat - LAT0) * MY];
 
 // ---------------------------------------------------------------
-// 地形（標高）。野幌丘陵の起伏がしっかり感じられるよう、基準標高まわりに少し強調する
-// ---------------------------------------------------------------
-const RELIEF_SCALE = 2.0;
-const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
-const demN = mercY(dem.north), demS = mercY(dem.south);
-function rawHeightAtLonLat(lon, lat) {
-  const fx = ((lon - dem.west) / (dem.east - dem.west)) * (dem.w - 1);
-  const fy = ((demN - mercY(lat)) / (demN - demS)) * (dem.h - 1);
-  const x = Math.max(0, Math.min(dem.w - 1.001, fx)), y = Math.max(0, Math.min(dem.h - 1.001, fy));
-  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
-  const d = dem.data, w = dem.w;
-  return (
-    d[j * w + i] * (1 - u) * (1 - v) + d[j * w + i + 1] * u * (1 - v) +
-    d[(j + 1) * w + i] * (1 - u) * v + d[(j + 1) * w + i + 1] * u * v
-  );
-}
-const BASE_ELEV = rawHeightAtLonLat(LON0, LAT0);
-const heightAtLonLat = (lon, lat) => BASE_ELEV + (rawHeightAtLonLat(lon, lat) - BASE_ELEV) * RELIEF_SCALE;
-const heightAt = levelGrounds(toXZ, (x, z) => heightAtLonLat(x / MX + LON0, -z / MY + LAT0), pointInPoly);
-
-// 道の幅 (m)。国道12号（trunk）は上下線が別の道になっているので、片側2車線ぶん
-const ROAD_W = { trunk: 8, primary: 9, secondary: 8, tertiary: 7, residential: 6, service: 4.5, unclassified: 6 };
-
-// ---------------------------------------------------------------
 // シーン
 // ---------------------------------------------------------------
 let renderer;
@@ -294,9 +272,9 @@ function keepSnowInWinter() {
 keepSnowInWinter();
 
 // --- 地面: 地形メッシュ + OSM と傾斜陰影（Hillshade）を描いたテクスチャ ---
-const [gx0, gz0] = toXZ(dem.west, dem.north);
-const [gx1, gz1] = toXZ(dem.east, dem.south);
-const SEG_X = Math.min(dem.w - 1, 400), SEG_Z = Math.min(dem.h - 1, 400);
+const terrain = createTerrain({ dem, toXZ, inside: pointInPoly, roads: osm.roads, widths: ROAD_W });
+const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, nx: SEG_X, nz: SEG_Z, heightAt } = terrain;
+const surfaceAt = heightAt;
 const groundGeo = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, SEG_X, SEG_Z);
 groundGeo.rotateX(-Math.PI / 2);
 groundGeo.translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
@@ -304,28 +282,16 @@ const gp = groundGeo.attributes.position;
 const groundUv1 = new Float32Array(gp.count * 2);
 for (let i = 0; i < gp.count; i++) {
   const gx = gp.getX(i), gz = gp.getZ(i);
-  gp.setY(i, heightAt(gx, gz));
+  gp.setY(i, terrain.heights[i]);
   // 第2UVチャネル(uv1): 7.5mごとにタイルする地面の細かな質感（草地・土・雪面）用
   groundUv1[i * 2] = gx / 7.5;
   groundUv1[i * 2 + 1] = gz / 7.5;
 }
 groundGeo.setAttribute("uv1", new THREE.BufferAttribute(groundUv1, 2));
 groundGeo.computeVertexNormals();
-// 画面に描いている地面（約9m角の三角形の網）の高さ。heightAt は標高データを細かくなめらかに読むので、
-// くぼみでは網の面のほうが数十cm高くなり、背の低い草が埋もれる。草はこの高さに立てる
-function surfaceAt(x, z) {
-  const u = Math.max(0, Math.min(SEG_X - 1e-6, ((x - gx0) / (gx1 - gx0)) * SEG_X));
-  const v = Math.max(0, Math.min(SEG_Z - 1e-6, ((z - gz0) / (gz1 - gz0)) * SEG_Z));
-  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, row = SEG_X + 1;
-  const ha = gp.getY(i + row * j), hb = gp.getY(i + row * (j + 1));
-  const hc = gp.getY(i + 1 + row * (j + 1)), hd = gp.getY(i + 1 + row * j);
-  // PlaneGeometry の四角は (a, b, d) と (b, c, d) の2枚の三角形
-  return fu + fv <= 1 ? ha + (hd - ha) * fu + (hb - ha) * fv : hc + (hb - hc) * (1 - fu) + (hd - hc) * (1 - fv);
-}
-
 // 地形の傾斜陰影（Hillshade）を一度だけ生成しておき、地面テクスチャに薄く重ねて起伏の立体感を際立たせる
 const hillshadeCanvas = (() => {
-  const w = dem.w, h = dem.h, d = dem.data;
+  const w = SEG_X + 1, h = SEG_Z + 1, d = terrain.heights;
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
@@ -337,8 +303,8 @@ const hillshadeCanvas = (() => {
     const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
     for (let x = 0; x < w; x++) {
       const x0 = Math.max(0, x - 1), x1 = Math.min(w - 1, x + 1);
-      const dzdx = ((d[y * w + x1] - d[y * w + x0]) * RELIEF_SCALE * 1.4) / ((x1 - x0) * dxM || 1);
-      const dzdz = ((d[y1 * w + x] - d[y0 * w + x]) * RELIEF_SCALE * 1.4) / ((y1 - y0) * dzM || 1);
+      const dzdx = ((d[y * w + x1] - d[y * w + x0]) * 1.4) / ((x1 - x0) * dxM || 1);
+      const dzdz = ((d[y1 * w + x] - d[y0 * w + x]) * 1.4) / ((y1 - y0) * dzM || 1);
       let nx = -dzdx, ny = 1, nz = -dzdz;
       const nl = Math.hypot(nx, ny, nz) || 1;
       nx /= nl; ny /= nl; nz /= nl;
@@ -659,74 +625,20 @@ function makeRoadTex(kind, winter) {
   return tex;
 }
 
-// 帯の三角形の中で地面と高さを比べる点（辺の中点・4分の1の点・重心）
-const RIBBON_SAMPLES = [
-  [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3],
-  [0.75, 0.25, 0], [0.25, 0.75, 0], [0, 0.75, 0.25], [0, 0.25, 0.75], [0.25, 0, 0.75], [0.75, 0, 0.25],
-];
-function buildRoadRibbons(filterFn, lift) {
-  const positions = [], uvs = [], indices = [];
-  let vBase = 0;
-  for (const r of osm.roads) {
-    const w = ROAD_W[r.kind] || 2.2;
-    if (!filterFn(w)) continue;
-    const raw = r.pts.map(([lon, lat]) => toXZ(lon, lat));
-    if (raw.length < 2) continue;
-    // 地形の起伏に沿わせるため、長い線分は3mごとに分ける
-    const pts = [raw[0]];
-    for (let i = 1; i < raw.length; i++) {
-      const [x0, z0] = raw[i - 1], [x1, z1] = raw[i];
-      const seg = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.max(1, Math.ceil(seg / 3));
-      for (let k = 1; k <= n; k++) pts.push([x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n]);
+function buildRoadRibbons(paved) {
+  const { positions, uvs, indices } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved);
+  // 分割線を挟んでも明るさが連続するよう、地面と同じ向きの法線を使う。
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      normals[i + k] = sampleTerrain(terrain, positions[i], positions[i + 2], groundGeo.attributes.normal.array, 3, k);
     }
-    const halfW = w * 0.52;
-    let dist = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x, z] = pts[i];
-      if (i > 0) dist += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
-      const pPrev = pts[Math.max(0, i - 1)], pNext = pts[Math.min(pts.length - 1, i + 1)];
-      let tx = pNext[0] - pPrev[0], tz = pNext[1] - pPrev[1];
-      const tl = Math.hypot(tx, tz) || 1;
-      tx /= tl; tz /= tl;
-      const nx = -tz, nz = tx;
-      // 画面に描いている地面（surfaceAt）に沿わせ、幅方向も中央に点を置く（高さはあとで lift を足す）
-      for (const k of [1, 0, -1]) {
-        const vx = x + nx * halfW * k, vz = z + nz * halfW * k;
-        positions.push(vx, surfaceAt(vx, vz), vz);
-        uvs.push((1 - k) / 2, dist / 6);
-      }
-    }
-    for (let i = 0; i < pts.length - 1; i++) {
-      for (let s2 = 0; s2 < 2; s2++) {
-        const a = vBase + i * 3 + s2, b = a + 1, c = a + 3, d = a + 4;
-        indices.push(a, c, b, b, c, d);
-      }
-    }
-    vBase += pts.length * 3;
   }
-  // 点と点のあいだに地面の折れ目（尾根）があると、帯がそこで地面の下にもぐって草色が透ける。
-  // 三角形ごとに辺の上の点と重心で帯と地面の高さを比べ、もぐっている分だけその三角形の点を持ち上げる
-  const raise = new Float32Array(positions.length / 3);
-  const P = (v, c) => positions[v * 3 + c];
-  for (let t = 0; t < indices.length; t += 3) {
-    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
-    let need = 0;
-    for (const [wa, wb, wc] of RIBBON_SAMPLES) {
-      const sx = P(a, 0) * wa + P(b, 0) * wb + P(c, 0) * wc;
-      const sz = P(a, 2) * wa + P(b, 2) * wb + P(c, 2) * wc;
-      const sy = P(a, 1) * wa + P(b, 1) * wb + P(c, 1) * wc;
-      need = Math.max(need, surfaceAt(sx, sz) - sy);
-    }
-    // 崖のような急な所では大きく浮いてしまうので、持ち上げるのは 0.4m までにする
-    if (need > 0) for (const v of [a, b, c]) raise[v] = Math.min(0.4, Math.max(raise[v], need * 1.2));
-  }
-  for (let v = 0; v < raise.length; v++) positions[v * 3 + 1] += raise[v] + lift;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geo.setIndex(indices);
-  geo.computeVertexNormals();
   return geo;
 }
 
@@ -742,8 +654,8 @@ const pathMat = new THREE.MeshLambertMaterial({
   map: initWinter ? roadTextures.path.winter : roadTextures.path.normal,
   polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
 });
-const roadMesh = new THREE.Mesh(buildRoadRibbons((w) => w > 3, 0.048), roadMat);
-const pathMesh = new THREE.Mesh(buildRoadRibbons((w) => w <= 3, 0.032), pathMat);
+const roadMesh = new THREE.Mesh(buildRoadRibbons(true), roadMat);
+const pathMesh = new THREE.Mesh(buildRoadRibbons(false), pathMat);
 for (const m of [roadMesh, pathMesh]) {
   m.userData.shadowSet = true;
   m.castShadow = false;
