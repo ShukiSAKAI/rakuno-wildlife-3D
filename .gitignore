@@ -14,6 +14,12 @@ docs/ROADMAP.md
 docs/HANDOFF.md
 docs/IDEAS.md
 
+# シオリさんの原稿は、共有を許可されたファイルだけを個別に追加する
+/.shiori-drafts/
+/docs/SHIORI-NOTES.md
+/docs/superpowers/specs/2026-12-13-shiori-field-guide-design.md
+/.superpowers/
+
 # ICOOON MONO の元の素材（再配布が禁止されているので、GitHub には送らない。scripts/build-icooon.mjs で使う）
 icon-src/
 

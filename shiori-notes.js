@@ -41,6 +41,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
       <img loading="lazy" ${api.photoAttrs(esc(o.photo), "126px", "medium")} alt="${esc(o.name)}">
       <figcaption><b>${esc(o.name)}</b><span>${esc(when(o))} · ${esc(place(o))}</span>
         <small>${esc([o.user, o.photoCredit].filter(Boolean).join(" · "))}</small>
+        ${api.fieldGuide?.entry(o, false) || ""}
         <a href="${esc(api.observationLink(o))}" target="_blank" rel="noopener">観察記録を見る ${icon("link")}</a>
       </figcaption></figure>`;
   }

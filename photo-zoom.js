@@ -26,16 +26,18 @@ function zoom(factor, cx = 0, cy = 0) {
   scale = next;
   draw();
 }
-source.onclick = () => {
+export function openPhotoZoom(photo, name) {
+  if (dialog.open || !photo?.src) return;
   scale = 1; x = y = 0;
-  image.alt = document.querySelector("#d-name").textContent;
-  const fallback = source.currentSrc || source.src;
+  image.alt = name;
+  const fallback = photo.currentSrc || photo.src;
   image.onerror = () => { image.onerror = null; image.src = fallback; };
   image.onload = fit;
   image.src = fallback.replace(/\/(medium|small)\./i, "/large.");
   dialog.showModal();
   fit();
-};
+}
+source.onclick = () => openPhotoZoom(source, document.querySelector("#d-name").textContent);
 source.onkeydown = e => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); source.click(); }
 };

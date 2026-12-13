@@ -1,0 +1,143 @@
+/* 写真と依頼の入口。地図のヒントと見間違えないように、顔と名前を並べる。 */
+.sg-portrait {
+  display: inline-block; flex: none; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--pasture-pale) url("assets/shiori-guide.png") center / cover no-repeat;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--rule);
+}
+:is(#detail, #quest, #journal, #shiori) .sg-ask {
+  box-sizing: border-box; display: flex; width: 100%; min-width: 0; min-height: 46px;
+  align-items: center; gap: 10px; margin: 6px 0; padding: 7px 8px;
+  background: var(--pasture-pale); color: var(--cover); border: 0; border-radius: 5px;
+  font: inherit; font-size: 14px; font-weight: 700; line-height: 1.4;
+  cursor: pointer; text-align: left; overflow-wrap: anywhere; touch-action: manipulation;
+}
+.sg-ask .sg-portrait { width: 32px; height: 32px; box-shadow: 0 0 0 1px #fff; }
+.sg-ask .ic { margin-left: auto; color: var(--pasture); }
+:is(#quest .q-target, #journal .j-card):has(.sg-ask) > div { min-width: 0; flex: 1; }
+body.touch #detail.walk-detail #d-guide { grid-row: 5; }
+#d-guide[hidden] { display: none; }
+#startup .sg-preview {
+  min-height: 44px; margin-top: 10px; padding: 4px 10px; border: 1px solid #ffffff80;
+  border-radius: 6px; background: var(--cover); color: var(--paper); font: inherit; font-size: 13px;
+}
+#startup-next[hidden] + .sg-preview { display: none; }
+@media (max-width: 365px) {
+  :is(#quest,#journal,#shiori) .sg-ask { gap: 7px; font-size: 13px; }
+  :is(#quest,#journal,#shiori) .sg-ask .ic { display: none; }
+}
+/* 背の低い画面では、スクロールせずに写真の横から聞けるようにする。 */
+@media (max-height: 740px) {
+  body.touch #detail.walk-detail:has(#d-guide:not([hidden])) .detail-photo { grid-row-end: 3; }
+  body.touch #detail.walk-detail:has(#d-guide:not([hidden])) #d-credit { grid-row: 3; }
+  body.touch #detail.walk-detail:has(#d-guide:not([hidden])) :is(#d-sci, #d-common-names) { grid-column: 1 / -1; grid-row: auto; }
+  body.touch #detail.walk-detail #d-guide { grid-area: 2 / 2 / 3 / -1; }
+  body.touch #detail.walk-detail #d-guide .sg-ask { margin: 0; gap: 5px; padding: 4px; font-size: 13px; }
+  #d-guide .sg-portrait { width: 24px; height: 24px; }
+  #d-guide .sg-ask .ic { display: none; }
+}
+
+/* 元の窓を作り直さず、閉じたときに同じ行へ戻す。 */
+body:has(#shiori-guide[open]) :is(#detail, #journal, #quest, #shiori) { visibility: hidden; }
+#shiori-guide.sheet {
+  box-sizing: border-box; max-width: none; border: 0; margin-block: 0;
+  padding: 0 max(14px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  color: var(--cover); background-color: var(--paper); font: inherit; font-size: 14px;
+  background-image: linear-gradient(90deg, #497c6610 1px, transparent 1px), linear-gradient(#497c6610 1px, transparent 1px);
+  background-size: 20px 20px; box-shadow: var(--win-shadow); overflow: hidden;
+  overscroll-behavior: contain; overflow-wrap: anywhere; text-align: left;
+}
+#shiori-guide[open]:not([hidden]) { display: flex; flex-direction: column; }
+#shiori-guide::backdrop { background: rgba(10,25,15,.72); }
+body.touch #shiori-guide { width: 100%; max-height: calc(88dvh / var(--ui-zoom, 1)); }
+body:not(.touch) #shiori-guide { width: min(490px, 100% - 24px); max-height: calc(84dvh / var(--ui-zoom, 1)); }
+#shiori-guide :is(.sheet-grip, .sg-head, .sg-topics) { flex: none; }
+#shiori-guide .sheet-grip { touch-action: none; }
+#shiori-guide button {
+  border: none; border-radius: 6px; cursor: pointer; min-height: 44px; padding: 0 9px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-weight: 700; color: var(--pasture); background: var(--pasture-pale);
+  overflow-wrap: anywhere; touch-action: manipulation; line-height: 1.4;
+}
+#shiori-guide :is(button, .sg-body):focus-visible, .sg-ask:focus-visible { outline: 2px solid var(--pasture); outline-offset: -2px; }
+.sg-head, .sg-topics { display: flex; align-items: center; border-bottom: 1px solid var(--rule); }
+.sg-head { justify-content: space-between; gap: 6px; padding-bottom: 6px; touch-action: none; }
+.sg-head h2 { margin: 0; display: flex; gap: 7px; align-items: center; font-size: 16px; line-height: 1.4; }
+#shiori-guide .sg-back { font-size: 12px; min-width: 42px; max-width: 47%; }
+#shiori-guide .sg-topics button { flex: 1; align-self: stretch; background: transparent; border-radius: 0; font-size: 13px; padding: 4px 2px; color: var(--ink-soft); }
+#shiori-guide .sg-topics [aria-pressed=true] { color: var(--pasture); box-shadow: inset 0 -3px var(--pasture); }
+#shiori-guide .sg-topics:has(button:nth-child(4)) .ic { display: none; }
+.sg-body { min-height: 0; display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: max-content;
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.sg-panel { grid-area: 1 / 1; min-width: 0; }
+.sg-panel[inert] { visibility: hidden; pointer-events: none; }
+.sg-photos { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; margin: 14px 1px 0; }
+.sg-photos.sg-pair { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sg-photos figure { margin: 0; min-width: 0; }
+#shiori-guide .sg-photo {
+  padding: 0; box-sizing: border-box; position: relative; display: block; overflow: hidden; overflow: clip;
+  width: 100%; height: clamp(146px,30dvh,282px); border: 4px solid #fff; border-radius: 4px;
+  outline: 1px solid #aebba880; box-shadow: 0 2px 5px #2739251c;
+}
+#shiori-guide .sg-photo:focus-visible { outline: 3px solid var(--pasture); }
+#shiori-guide .sg-photo:disabled {
+  cursor: default; color: var(--ink-soft); font-weight: 400; text-wrap: balance; padding-inline: 10px;
+}
+.sg-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#shiori-guide .sg-photo:disabled :is(img,span) { display: none; }
+.sg-pair .sg-photo img { object-fit: cover; }
+.sg-photo span { position: absolute; bottom: 6px; right: 6px; padding: 6px; font-size: 12px; color: white; background: #173122ce; border-radius: 4px; display: flex; }
+.sg-photos figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; justify-content: space-between; margin: 7px 1px 0; font-size: 15px; }
+.sg-photos :is(time,small) { color: var(--ink-soft); font-size: 12px; }
+.sg-photos .sg-pager {
+  display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; text-align: center;
+}
+.sg-pager > span { display: grid; gap: 4px; line-height: 1.35; }
+.sg-pager small { font-variant-numeric: tabular-nums; }
+.sg-pager time { margin-right: 8px; padding-right: 8px; border-right: 1px solid var(--rule); }
+.sg-pager .ic { width: 18px; height: 18px; transform: rotate(-90deg); }
+.sg-pager button:last-child .ic { transform: rotate(90deg); }
+.sg-pair figcaption { flex-direction: column; align-items: center; text-align: center; font-size: 13px; }
+.sg-line { display: flex; align-items: flex-start; gap: 12px; margin: 16px 2px 10px; }
+.sg-speaker { display: grid; justify-items: center; max-width: 60px; gap: 5px; padding-top: 3px; font-size: 12px; font-weight: 700; }
+.sg-bubble { flex: 1; min-width: 0; position: relative; padding: 11px 14px; background: #fffcf0;
+  border-radius: 5px 14px 14px; box-shadow: 0 2px 0 #d6d3bb, 0 0 0 1px #e7e3cf; }
+.sg-bubble::before { content: ""; position: absolute; left: -8px; top: 14px; width: 10px; height: 14px;
+  background: inherit; clip-path: polygon(0 15%,100% 0,100% 100%); }
+.sg-bubble strong { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--pasture); margin-bottom: 5px; }
+.sg-bubble .sg-draft { color: #6a4d16; }
+.sg-months {
+  display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); align-items: center;
+  gap: 2px; margin: 7px 0 10px; font-size: 12px; text-align: center; line-height: 24px;
+  font-variant-numeric: tabular-nums; color: var(--ink-soft);
+}
+.sg-months b { background: var(--pasture); color: var(--paper); border-radius: 4px; }
+.sg-months b[aria-current] { text-decoration: underline 2px; text-underline-offset: 3px; }
+.sg-bubble p { font-size: 14px; line-height: 1.75; margin: 0; white-space: pre-line; line-break: strict;
+  word-break: auto-phrase; text-wrap: balance; }
+.sg-credits { font-size: 11px; line-height: 1.6; text-align: center; text-wrap: balance; color: var(--ink-soft); }
+/* 撮影者名が折り返しても、写真を送る指の位置を保つ。 */
+.sg-panel:has(.sg-pager) .sg-credits { min-height: 3.2em; }
+@media (max-width: 365px) {
+  #shiori-guide.sheet { padding-inline: 10px; }
+  .sg-head h2 { font-size: 14px; }
+  .sg-head h2 .ic, .sg-topics .ic { display: none; }
+  #shiori-guide .sg-back, #shiori-guide .sg-topics button { font-size: 12px; padding-inline: 5px; }
+  #shiori-guide .sg-photo { height: clamp(125px,26dvh,202px); }
+  .sg-line { gap: 9px; margin-top: 11px; }
+  .sg-bubble { padding: 9px 10px; }
+  .sg-months { gap: 1px; font-size: 11px; }
+  .sg-bubble p { line-height: 1.65; }
+}
+@media (max-height: 445px) {
+  #shiori-guide.sheet { overflow-y: auto; }
+  .sg-body { overflow: visible; flex: none; }
+}
+@media (hover: hover) {
+  #shiori-guide button:not(:disabled):hover, :is(#detail,#journal,#quest,#shiori) .sg-ask:hover { color: var(--cover); background-color: #dce9d7; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-ask, #shiori-guide button { transition: transform .14s ease, opacity .15s ease; }
+  .sg-ask:active, #shiori-guide button:active { transform: translateY(2px) scale(.98); }
+  .sg-panel:not([inert]) .sg-line { animation: sg-reply .18s ease-out; }
+  @keyframes sg-reply { from { transform: translateY(5px); opacity: 0; } }
+}

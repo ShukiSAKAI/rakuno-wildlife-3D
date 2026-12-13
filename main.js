@@ -3,7 +3,7 @@ import { createTitleTour } from "./title-tour.js";
 import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./i18n.js";
 import * as THREE from "three";
 import { installRimLight, addLeafSway, updateLook, treeSight } from "./look.js";
-import "./photo-zoom.js";
+import { createShioriGuide, loadGuideEntries } from "./shiori-guide-ui.js";
 installRimLight();
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -123,6 +123,7 @@ const groupOf = (iconic) => (GROUPS[iconic] ? iconic : "Other");
 // データも版番号つきで読む（index.html で main.js に付けた ?v= を使う）
 const V = new URL(import.meta.url).searchParams.get("v") || "";
 const withV = (p) => (V ? `${p}?v=${V}` : p);
+const guideEntries = loadGuideEntries(withV("data/shiori-guide.json"));
 const speciesNamesReady = fetch(withV("data/species-names.json"), { signal: AbortSignal.timeout(5000) })
   .then((response) => response.ok ? response.json() : {})
   .then(setTaxonNames).catch(() => { /* 名前が取得できないときも学名で表示する。 */ });
@@ -2150,6 +2151,13 @@ const discovery = createDiscovery({
   },
   bookCount: () => { try { return quests.bookCount(); } catch { return 0; } }, // クエストの準備ができる前は 0
 });
+let avoidGroups = [];
+try {
+  const saved = JSON.parse(localStorage.getItem("avoidGroups"));
+  if (Array.isArray(saved)) avoidGroups = saved;
+} catch { /* 保存済みの設定が読めない場合は選択なしで始める */ }
+const recommendObservation = (o) => !avoidGroups.includes(o.group);
+const fieldGuide = createShioriGuide(allObs, await guideEntries, recommendObservation);
 const quests = createQuests({
   scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
@@ -2169,7 +2177,7 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { walk: firstWalk, hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
+  ui: { walk: firstWalk, askShiori: fieldGuide.entry, hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
     stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
@@ -2202,7 +2210,7 @@ const quests = createQuests({
     onNewSpecies: ev => ev.b.npc === "shiori" ? discovery.syncCount(true) : discovery.celebrate(ev),
     todayPick: () => todayPick,
     bookOwner: () => myName(),
-    recommendObservation: (o) => !avoidGroups.includes(o.group),
+    recommendObservation,
     warpToObs: (o) => warpToObs(o),
     sendTeam: (m) => { try { net.sendTeam(m); } catch { /* net がまだないときは何もしない */ } },
     seasonBulletin: () => SEASON_BULLETINS[env.season] || SEASON_BULLETINS.spring,
@@ -2224,14 +2232,9 @@ const toastPrio = (ms) => (ms >= 4000 ? 2 : 1);
 
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
 const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
-let avoidGroups = [];
-try {
-  const saved = JSON.parse(localStorage.getItem("avoidGroups"));
-  if (Array.isArray(saved)) avoidGroups = saved;
-} catch { /* 保存済みの設定が読めない場合は選択なしで始める */ }
 const avoidButtons = [];
 function applyAvoidGroups() {
-  todayPick = pickTodayPhoto(allObs.filter((o) => !avoidGroups.includes(o.group)));
+  todayPick = pickTodayPhoto(allObs.filter(recommendObservation));
   for (const button of avoidButtons) {
     const selected = avoidGroups.includes(button.dataset.group);
     button.classList.toggle("on", selected);
@@ -2352,7 +2355,7 @@ const exhibition = createExhibition({
 });
 const campusSpots = createCampusSpots({
   exhibitSpot, openExhibition: () => exhibition.open(),
-  recommendObservation: (o) => !avoidGroups.includes(o.group),
+  recommendObservation,
   progressPreview: () => devProgressPreview,
   scene,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
@@ -3038,7 +3041,7 @@ function walkCandidate(key, rows = markers.visible) {
   return nearest;
 }
 const shiori = createShiori({
-  walk: firstWalk, photoAttrs, observationLink, month: gameMonth,
+  walk: firstWalk, photoAttrs, observationLink, month: gameMonth, fieldGuide,
   place: o => whereIs(o.x, o.z).near,
   record: o => quests.recordWithShiori(o, whereIs(o.x, o.z).near),
   addGo: name => quests.addToGoList(name, true),
@@ -3783,11 +3786,14 @@ fetch(withV("data/cautions.json")).then((r) => r.json()).then((d) => { cautions 
 function cautionOf(name) {
   return cautions.find((c) => (c.exact ? name === c.match : name?.includes(c.match)));
 }
+function isWalkPhoto() {
+  return !tag.busy && !obsPreview && !quests.open && !exhibition.isOpen && bigmapEl.hidden && !shiori.isOpen;
+}
 function showDetail(o) {
   walkMotion.release();
   detailObservation = o;
   detailShown++;
-  if (!tag.busy && !obsPreview && !quests.open && !exhibition.isOpen && bigmapEl.hidden && !shiori.isOpen) {
+  if (isWalkPhoto()) {
     const places = o.moved || o.obscured ? [] : shioriPlaces(o);
     const distance = Math.hypot(o.x - player.x, o.z - player.z);
     firstWalk.observe(o, places, distance, quests.canKeepHunt(o.name));
@@ -3831,6 +3837,9 @@ function observationLink(o) {
 
 function updateDetailLanguage(o) {
   const { primary, isScientific, japanese, english, scientific } = observationNames(o);
+  const ask = document.getElementById("d-guide");
+  ask.innerHTML = isWalkPhoto() ? fieldGuide.entry(o, false) : "";
+  ask.hidden = !ask.firstElementChild;
   const heading = document.getElementById("d-name");
   heading.textContent = primary;
   heading.classList.toggle("scientific-name", isScientific);
@@ -5141,7 +5150,7 @@ document.addEventListener("pointerdown", (e) => {
   const t = e.target;
   if (!(t instanceof Element) || controls.isLocked) return;
   // 着替え・チュートリアル・誘いの知らせの中は、どの一覧も閉じない
-  if (t.closest("#wardrobe, #tutorial, #invite, #start, #photo-zoom")) return;
+  if (t.closest("#wardrobe, #tutorial, #invite, #start, #photo-zoom, #shiori-guide")) return;
   for (const d of DISMISSABLE) {
     const el = d.el();
     if (!el || !d.open() || el.contains(t) || t.closest(d.keep)) continue;

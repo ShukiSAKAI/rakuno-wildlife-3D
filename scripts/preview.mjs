@@ -15,11 +15,13 @@ import { createHash } from "node:crypto";
 // ふだんはこの PC からしか開けない（127.0.0.1）。大学などの共用の Wi-Fi で、ほかの人に作業中のページを見られないように。
 // 同じ Wi-Fi のスマホで試すときだけ、--lan を付けて起動する（preview-lan.cmd）。自宅など信頼できる Wi-Fi でだけ使う
 const LAN = process.argv.includes("--lan");
+// 原稿の試し読みは専用の起動時だけ。LAN 公開とは併用しない。
+const guidePreview = !LAN && process.argv.includes("--shiori");
 const FIRST_PORT = 8001; // 使われていたら、8002、8003… と空いている番号を探す
 const MARK = "rakuno-preview"; // 確認用サーバーの目印（もう動いているかを見分ける）
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // どのフォルダのサーバーかの目印。main とアバター用など、別のフォルダのプレビューは別の番号で同時に動かす
-const FOLDER = createHash("sha1").update(ROOT).digest("hex").slice(0, 8);
+const FOLDER = createHash("sha1").update(guidePreview ? ROOT + ":shiori" : ROOT).digest("hex").slice(0, 8);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png",
   ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".dat": "application/octet-stream", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
@@ -29,12 +31,20 @@ const HIDDEN = new Set(["icon-src", "server", "node_modules", "promo", "scripts"
 const tokenFile = join(ROOT, ".dev-token");
 const token = existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "";
 const dev = token ? `?dev=${encodeURIComponent(token)}` : "";
-const openBrowser = (port) => { if (process.platform === "win32") exec(`start "" "http://localhost:${port}/${dev}"`); };
+const openBrowser = (port) => { if (process.platform === "win32" && !process.argv.includes("--no-open")) exec(`start "" "http://localhost:${port}/${dev}"`); };
 
 const server = createServer(async (req, res) => {
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405).end(); return; }
   try {
     const url = new URL(req.url, "http://localhost");
+    if (guidePreview && url.pathname === "/shiori-local" &&
+        /^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host || "") &&
+        req.headers["x-shiori-preview"] === "1") {
+      const raw = await readFile(join(ROOT, ".shiori-drafts", "guide.json"));
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+        .end(req.method === "HEAD" ? undefined : raw);
+      return;
+    }
     let p = normalize(decodeURIComponent(url.pathname)).replace(/^([\\/])+/, "");
     if (!p || p.endsWith("/") || p.endsWith("\\")) p = join(p, "index.html");
     const parts = p.split(/[\\/]/);
@@ -42,6 +52,7 @@ const server = createServer(async (req, res) => {
     const file = join(ROOT, p);
     if (!file.startsWith(ROOT.endsWith(sep) ? ROOT : ROOT + sep)) { res.writeHead(403).end(); return; }
     const body = await readFile(file);
+    if (guidePreview) res.setHeader("X-Shiori-Preview", "1");
     res.writeHead(200, { "Content-Type": TYPES[extname(file)] || "application/octet-stream", "Cache-Control": "no-store", "X-Preview": MARK, "X-Preview-Folder": FOLDER }).end(req.method === "HEAD" ? undefined : body);
   } catch {
     res.writeHead(404).end("not found");

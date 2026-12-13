@@ -3579,7 +3579,9 @@ body.touch #detail.walk-detail {
 body.touch:has(#tutorial:not([hidden]):not(.folded)) #detail.walk-detail {
   max-height: clamp(96px, 100dvh - 666px - env(safe-area-inset-bottom) - env(safe-area-inset-top), 240px);
 }
-body.touch #detail.walk-detail:not([hidden]) { display: grid; grid-template-columns: 43% minmax(0,1fr); gap: 5px 10px; align-content: start; }
+/* 閉じる途中も写真と名前の列幅を保つ。 */
+body.touch #detail.walk-detail { grid-template-columns: 43% minmax(0,1fr); gap: 5px 10px; align-content: start; }
+body.touch #detail.walk-detail:not([hidden]) { display: grid; }
 body.touch #detail.walk-detail .detail-photo { grid-area: 1 / 1 / 4 / 2; }
 body.touch #detail.walk-detail #d-photo { height: clamp(84px, 15dvh, 170px); }
 body.touch #detail.walk-detail #d-credit { grid-area: 4 / 1 / 5 / -1; padding: 0; margin: 0; }

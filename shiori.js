@@ -34,6 +34,7 @@ export function createShiori(api) {
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "シオリさん");
   document.body.append(el);
+  api.fieldGuide?.bind(el);
   for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 
   // 前に会ったときの様子（話しかけた時点で今日の分に更新する。ふりかえりと新着は、前の分と比べる）
