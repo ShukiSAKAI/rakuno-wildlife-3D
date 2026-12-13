@@ -1,4 +1,5 @@
 // 写真だけを動かす。ページの倍率や散歩中のカメラには触れない。
+import { showWalkPhoto } from "./walk-photos.js";
 const dialog = document.querySelector("#photo-zoom");
 const source = document.querySelector("#d-photo");
 const stage = dialog.querySelector(".zoom-stage"), image = stage.querySelector("img");
@@ -31,9 +32,8 @@ export function openPhotoZoom(photo, name) {
   scale = 1; x = y = 0;
   image.alt = name;
   const fallback = photo.currentSrc || photo.src;
-  image.onerror = () => { image.onerror = null; image.src = fallback; };
   image.onload = fit;
-  image.src = fallback.replace(/\/(medium|small)\./i, "/large.");
+  showWalkPhoto(image, fallback, "large", fallback);
   dialog.showModal();
   fit();
 }

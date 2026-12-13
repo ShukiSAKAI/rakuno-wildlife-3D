@@ -2,6 +2,7 @@
 // 新しい種が野帳に入ると、記念カード（写真・名前・日付・場所・時間帯）がめくれて出て、
 // 小さくなりながら野帳のボタンへ飛び込み、ボタンがはずんで数字が1つ増える。
 // 窓（クエスト・野帳・説明など）が開いているあいだは待ち、閉じてから順に出す。
+import { showWalkPhoto } from "./walk-photos.js";
 import { icon } from "./icons.js";
 import { t } from "./i18n.js";
 import { XP, boostText } from "./growth.js";
@@ -63,13 +64,13 @@ export function createDiscovery({ photoOf, bookCount }) {
     // 生き物の詳細が開いていたら閉じて、カードと重ならないようにする（詳細は目印を押せばまた開ける）
     const detail = document.getElementById("detail");
     if (detail && !detail.hidden) detail.hidden = true;
-    const o = photoOf(name);
+    const o = photoOf(name,b?.o);
     const tv = triviaOf(name);
     const card = document.createElement("div");
     card.className = "dc-card";
     card.setAttribute("role", "status");
     card.innerHTML = `<div class="dc-inner">
-        ${o?.photo ? `<img src="${esc(o.photo.replace(/\/small\./i, "/medium."))}" alt="" />` : `<span class="dc-nophoto">${icon("photo")}</span>`}
+        ${o?.photo ? `<img alt="" />` : `<span class="dc-nophoto">${icon("photo")}</span>`}
         <p class="dc-label">${icon("book")} 野帳に書きこみました</p>
         <b class="dc-name">${esc(o?.label || name)}</b>
         <span class="dc-stamp">${esc(stampText(b))}</span>
@@ -77,6 +78,7 @@ export function createDiscovery({ photoOf, bookCount }) {
         ${tv ? `<p class="dc-trivia">${esc(tv.text)}</p>${tv.status !== "checked" ? `<small class="dc-draft">${esc(DRAFT_NOTE)}</small>` : ""}` : ""}
       </div>`;
     if (tv) markRead(name); // 見つけたときの一言（153）は、しおりにたまる（159）
+    if (o?.photo) showWalkPhoto(card.querySelector("img"),o.photo);
     document.body.append(card);
     const finish = () => { card.remove(); shield.hidden = true; playing = false; syncCount(true); bounce(); next(); };
     if (reduceMotion.matches) { setTimeout(() => { card.classList.add("fade"); setTimeout(finish, 300); }, tv ? 3600 : 1600); return; }
@@ -109,6 +111,7 @@ export function createDiscovery({ photoOf, bookCount }) {
   return {
     // 報告の窓は、知らせのすぐあとに開く。窓が開いてから待ち始めるよう、少し遅らせる
     celebrate(ev) { queue.push(ev); setTimeout(next, 120); },
+    get pending() { return playing || queue.length>0; },
     syncCount,
   };
 }

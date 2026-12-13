@@ -91,6 +91,10 @@ body.touch.walk-auto-active #t-buttons { visibility: hidden; }
 #online-note { font-size: 11px; color: #777; }
 
 #crosshair { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.3); z-index: 4; pointer-events: none; }
+#crosshair.choosing {
+  top:0; left:0; z-index:100; background:var(--paper);
+  box-shadow:0 0 0 2px var(--cover),0 0 0 8px #23392a55,0 0 0 10px var(--paper),0 0 0 11px var(--cover);
+}
 #minimap { position: fixed; right: 12px; top: 12px; z-index: 5; border-radius: 10px; background: rgba(255,255,255,.85); }
 
 #detail { position: fixed; right: 12px; bottom: 40px; width: 300px; background: #fbfaf5; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.3); z-index: 10; }
@@ -3225,6 +3229,7 @@ body.touch #journal {
 #detail .detail-photo { position: relative; }
 #detail .detail-photo > span { position: absolute; bottom: 6px; right: 6px; pointer-events: none; background: var(--float); color: var(--paper); padding: 7px; border-radius: 6px; line-height: 1; }
 #detail .detail-photo > span .ic { width: 17px; height: 17px; display: block; }
+#detail img.d-preview { position:absolute; inset:0; width:100%; height:100%; border-radius:4px; object-fit:contain; background:var(--pasture-pale); pointer-events:none; }
 #detail #d-photo { cursor: zoom-in; border-radius: 4px; object-fit: contain; background: var(--pasture-pale); }
 #photo-zoom { padding: 0; border: none; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #101711; overflow: hidden; }
 #photo-zoom::backdrop { background: #101711; }
@@ -3741,3 +3746,84 @@ body.touch #t-buttons #t-web.on { color: var(--paper); background: var(--pasture
 .dev-badges dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 6px 18px; margin: 0 0 14px; padding: 10px; background: var(--pasture-pale); border-radius: 6px; }
 .dev-badges dl div { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .dev-badges dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 発見の知らせで報告文や野帳を隠さない。 */
+body:not(.touch):has(:is(#quest,#journal,#fieldbook):not([hidden])) #toast { top:auto; bottom:6px; max-width:min(760px,96vw); font-size:13px; }
+body.touch:has(:is(#quest,#journal,#fieldbook):not([hidden])) #toast { top:calc(5px + env(safe-area-inset-top)); bottom:auto; }
+/* シオリさんの練習。目次は紙の窓、歩く間は今やることだけを表示する。 */
+#start #tut-again {
+  display:flex; align-items:center; gap:8px; margin:8px 0; padding:7px 10px; width:100%; min-height:48px;
+  color:var(--cover); background:var(--pasture-pale); border:1px solid var(--rule); border-radius:6px;
+  font-size:14px; text-align:left; cursor:pointer;
+}
+#start #tut-again .sg-portrait { width:32px; height:32px; flex:none; }
+#start #tut-again small { margin-left:auto; color:var(--pasture); font-size:12px; }
+body.tour-mode #start #tut-again { display:none; }
+#walk-index {
+  border: 0; background: var(--paper); color: var(--ink); box-sizing: border-box;
+  padding: 0 16px calc(12px + env(safe-area-inset-bottom)); width: min(480px,100vw);
+  margin-block: auto 0; display: flex; flex-direction: column; overflow: hidden;
+}
+#walk-index:not([open]), #walk-coach[hidden], #walk-coach [hidden], #walk-coach.wc-small :is(p,.wc-actions) { display:none; }
+#walk-index::backdrop { background: transparent; }
+#walk-index header, #walk-coach .wc-title { display:flex; align-items:center; gap:8px; color:var(--cover); }
+#walk-index header { padding: 6px 0; border-bottom:1px solid var(--rule); }
+#walk-index h2 { font-size:18px; margin:0; }
+#walk-index .sg-portrait, #walk-coach .sg-portrait { flex:none; width:34px; height:34px; }
+#walk-index button, #walk-coach button {
+  font:inherit; border:0; background:transparent; color:var(--pasture); min-height:44px; min-width:44px;
+  border-radius:6px; font-weight:bold; padding:7px; cursor:pointer; touch-action:manipulation;
+}
+#walk-index button:focus-visible, #walk-coach button:focus-visible { outline:2px solid var(--pasture); outline-offset:-3px; }
+#walk-index .wi-close { margin-left:auto; background:var(--pasture-pale); }
+#walk-index .wi-body { overflow-y:auto; min-height:0; overscroll-behavior:contain; touch-action:pan-y; }
+#walk-index .wi-body p { margin:10px 6px; font-size:14px; line-height:1.6; }
+#walk-index .wi-body h3 { margin:10px 0 0; padding:6px; background:var(--pasture-pale); color:var(--pasture); font-size:13px; }
+#walk-index .wi-body button {
+  display:grid; width:100%; grid-template-columns:24px minmax(0,1fr) fit-content(42%); gap:6px;
+  border-radius:0; border-top:1px solid var(--rule); text-align:left; font-size:14px;
+  padding:11px 6px; align-items:center; color:var(--cover); min-height:50px;
+}
+#walk-index .wi-body small { font-size:12px; color:var(--pasture); text-align:right; }
+#walk-index .wi-body button:disabled { color:var(--ink-soft); cursor:default; font-weight:400; }
+#walk-index .wi-body button:disabled small { color:inherit; font-weight:400; }
+#walk-index .wi-body button:enabled:is(:hover,:focus-visible), #walk-coach button:hover { background:var(--pasture-pale); }
+body:not(.touch) #walk-index { top:6dvh; bottom:auto; margin-block:0; border-radius:10px; max-height:86dvh; }
+#walk-coach {
+  position:fixed; z-index:9; top:calc(12px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  box-sizing:border-box; width:min(360px,100vw - 24px); background:var(--paper); color:var(--ink);
+  padding:2px 12px 8px; border-radius:10px; box-shadow:var(--shadow); border-top:3px solid var(--pasture);
+  line-height:1.45; font-size:14px; pointer-events:auto;
+}
+#walk-coach .wc-title b { flex:1; }
+#walk-coach small, #walk-coach .wc-fold { font-size:12px; padding-inline:2px; }
+#walk-coach p { margin:0 0 6px; }
+#walk-coach .wc-actions { display:flex; gap:6px; align-items:center; }
+#walk-coach .wc-index { margin-right:auto; }
+#walk-coach .wc-stop, #walk-coach .wc-next { font-size:13px; }
+#walk-coach .wc-next { background:var(--pasture-pale); }
+#walk-coach.wc-offer .wc-next { background:var(--pasture); color:white; }
+#walk-coach.wc-small { padding-bottom:2px; width:auto; max-width:calc(100vw - 18px); }
+body.touch #walk-coach { top:calc(env(safe-area-inset-top) + 175px); right:calc(env(safe-area-inset-right) + 9px); left:auto; transform:none; width:min(310px,100vw - 18px); }
+body.touch #walk-coach.wc-small { width:max-content; }
+body.touch:has(#t-more-menu:not([hidden]),#chat:not([hidden]),#gestures:not([hidden])) #walk-coach,
+body.touch.pick-open #walk-coach, body.touch.filters-open #walk-coach { visibility:hidden; }
+body .wc-focus { outline:3px solid var(--pasture) !important; outline-offset:-3px; box-shadow:0 0 0 2px var(--paper) !important; }
+body .wc-focus:is(#t-auto,#t-stop,#pick-toggle,#t-ride,#t-book,#t-view,#stick,#t-quest,#t-more,#t-jump,#t-hop,#t-web) {
+  outline-offset:2px; box-shadow:0 0 0 6px var(--paper) !important;
+}
+:is(#fieldbook,#journal,#quest,#tag-panel,#photo-panel,#tour-menu,#bigmap,#detail) .wc-inline {
+  box-sizing:border-box; width:100%; margin:4px 0 9px; padding:8px 10px; color:var(--cover); background:var(--pasture-pale);
+  border-left:3px solid var(--pasture); font-size:14px; line-height:1.5; text-align:left; border-radius:0 6px 6px 0;
+}
+body.touch #detail.walk-detail .wc-inline { margin:0; padding:5px 7px; font-size:13px; }
+#bigmap .bm-wrap > .wc-inline { position:absolute; z-index:3; top:5px; left:6px; width:min(340px,100% - 70px); pointer-events:none; }
+#bigmap .bm-wrap:has(.wc-inline) .bm-pin-help { display:none; }
+#fieldbook .fb-cover .wc-inline { width:calc(100% - 48px); align-self:flex-start; margin:0; font-size:12px; }
+@media (orientation:portrait) and (max-height:665px) {
+  body.touch #walk-coach { top:calc(env(safe-area-inset-top) + 130px); max-height:calc(100dvh - 395px); overflow-y:auto; font-size:13px; }
+}
+@media (orientation:landscape) {
+  body.touch #walk-coach { left:50%; right:auto; transform:translateX(-50%); top:calc(5px + env(safe-area-inset-top)); width:min(300px,45vw); max-height:46dvh; overflow-y:auto; }
+}
+@media (prefers-reduced-motion:reduce) { #walk-index, #walk-index button, #walk-coach button { transition:none; animation:none; } }

@@ -86,6 +86,38 @@ export function playUi(kind) {
   if (kind === "open") note(783.99, .055, .028);
 }
 
+// 先輩の野帳を開く音、受け取る合図、散歩の練習。曲と共通のレ・ミ・ファ♯を使う。
+export function playShiori(cue) {
+  if (cue === "page" || cue === "back") return playUi(cue);
+  const sink = getSfxOutput();
+  if (!sink) return;
+  const at = ctx.currentTime;
+  const notes = {
+    hello: [587.33, 739.99],
+    gift: [440, 587.33, 659.25, 739.99],
+    step: [493.88, 587.33],
+    found: [587.33, 739.99, 880],
+    leave: [739.99, 880, 1174.66],
+    reply: [587.33],
+  }[cue];
+  notes.forEach((hz, i) => {
+    const start = at + i * (cue === "gift" ? .115 : .085);
+    const long = cue !== "reply" && i === notes.length - 1;
+    const length = long ? .65 : .23;
+    const gain = ctx.createGain();
+    envelope(gain, start, .012, .023, length, cue === "reply" ? .029 : .058);
+    gain.connect(sink);
+    for (const multiple of [1, 2.006]) {
+      const osc = ctx.createOscillator(), partial = ctx.createGain();
+      partial.gain.value = multiple === 1 ? 1 : .16;
+      osc.frequency.value = hz * multiple;
+      osc.connect(partial).connect(gain);
+      osc.start(start);
+      osc.stop(start + length + .04);
+    }
+  });
+}
+
 // 指笛「ピューイ」: 高い音が上がって、少し下がる
 export function playWhistle() {
   const a = audio(), t = a.currentTime + 0.02;

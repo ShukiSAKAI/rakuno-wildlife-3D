@@ -18,6 +18,15 @@ export function photoLimit(depth, projection) {
   return Math.max(0, depth) * Math.min(1.04 / projection[0], 0.60 / projection[5]);
 }
 
+// 写真の支点からのずれを画面のピクセル単位で受け取る。上を正とし、台紙の回転を戻す。
+export function photoEdgeDistance(dx, dy, side, centerY, angle) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const x = dx * c + dy * s;
+  const y = dy * c - dx * s;
+  return Math.hypot(Math.max(0, Math.abs(x) - side / 2),
+    Math.max(0, -centerY * side - y, y - (1 - centerY) * side));
+}
+
 // フレームの間隔に合わせて追従させる。復帰直後の長い空白は一気に進めない。
 export function photoBlend(dt, reducedMotion) {
   return reducedMotion ? 1 : 1 - Math.exp(-10 * Math.min(0.1, Math.max(0, dt)));

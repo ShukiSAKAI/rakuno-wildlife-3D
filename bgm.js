@@ -1,4 +1,5 @@
 import { getAudio } from "./sounds.js";
+import { openingScore } from "./shiori-music.js";
 
 export const BGM_TITLES = {
   weekend: "陽気な週末",
@@ -59,6 +60,27 @@ export function createBgm() {
   const unavailable = new Set();
   let ctx, volume, current, requested, ducked = false, level = 1;
   let retryAt = 0, playback, unconfigured = false;
+  let opening;
+  function setOpening(on) {
+    if (on === !!opening) return;
+    const t = ctx.currentTime;
+    if (!on) {
+      const { gain, source } = opening;
+      gain.gain.setTargetAtTime(0, t, .18);
+      source.stop(t + 1);
+      opening = null;
+      return;
+    }
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = openingScore(ctx);
+    source.loop = true;
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, ctx.currentTime, .10);
+    source.connect(gain).connect(volume);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start();
+    opening = { source, gain };
+  }
 
   async function loadPlayback() {
     const configUrl = location.origin === PUBLISHED_ORIGIN
@@ -160,7 +182,8 @@ export function createBgm() {
     // BGM の音量（0〜1。設定で変える）
     setLevel(v) { level = v; if (volume) volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.1); },
     start() {
-      if (!globalThis.crypto?.subtle || new URLSearchParams(location.search).get("bgm") === "off") return;
+      if (new URLSearchParams(location.search).get("bgm") === "off") return;
+      if (!(window.AudioContext || window.webkitAudioContext)) return;
       const audio = getAudio();
       if (ctx) return;
       ctx = audio.ctx;
@@ -168,10 +191,12 @@ export function createBgm() {
       volume.gain.value = 0.18 * level;
       volume.connect(audio.out);
     },
-    update(season, weather, hour, talking, choice) {
-      if (!ctx || unconfigured) return;
-      // BGM をオフにした: 鳴っている曲を止める。オンに戻すと、また選び直して鳴らす
-      if (choice === "off") {
+    update(season, weather, hour, talking, choice, firstMeeting = false) {
+      if (!ctx) return;
+      const intro = firstMeeting && choice === "auto";
+      setOpening(intro);
+      if (intro || choice === "off") {
+        // 導入曲や消音に切り替えるときは、通常の曲と読み込み中の予約を止める。
         if (current) {
           const now = ctx.currentTime;
           current.gain.gain.cancelScheduledValues(now);
@@ -183,6 +208,7 @@ export function createBgm() {
         requested = null;
         return;
       }
+      if (unconfigured || !globalThis.crypto?.subtle) return;
       if (ducked !== talking) {
         ducked = talking;
         volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.14);

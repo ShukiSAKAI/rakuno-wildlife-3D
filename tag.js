@@ -203,7 +203,7 @@ export function createTag(ctx) {
     const world=createTagWorld({...ctx,cards,area,hunt:!!hunt});
     game={me,others,cards,world,motion,area,run:me.run,round,solo,rule:m.rule,hunt,plan,
       times:m,specialAt:specialAt(m),from:performance.now(),phase:"prep",lastSend:0,nextHud:0,
-      prevWeb:false,until:0,roleUntil:0,announcedIt:null,claimed:false};
+      prevWeb:false,until:0,jumpUntil:0,newsUntil:0,roleUntil:0,announcedIt:null,claimed:false};
     screen="play"; clear(); ui.play(area.id,eagle);
     scenes.begin({...m,area});
   }
@@ -218,6 +218,7 @@ export function createTag(ctx) {
     scenes.end(reason);
     const duration=game.times.duration;
     const finds=reviewFinds(cards,run.taken,ctx.records);
+    ctx.prepareFinds?.(finds);
     if (hunt) for (const f of finds) f.lineage=cards.find(c=>c.id===f.record.id).lineage;
     endTimer=setTimeout(()=>{
       stop(); screen="result"; ctx.panel();
@@ -460,9 +461,19 @@ export function createTag(ctx) {
       const row=me.score || g.round.row(me,at);
       // 練習中の鬼の一覧では同じ印を何度も並べず、名札と成績表には残す。
       const oniNames=onis.map(p=>g.solo ? (p===me ? "自分" : p.name.replace("（NPC）","")) : p.name);
+      // 目次から始めたひとり練習だけ、札の獲得通知が途切れた合間に短く案内する。
+      const secondsIn = (elapsed - g.times.prep) / 1000;
+      let hintText = "";
+      if (g.solo && secondsIn > 1 && secondsIn < 25 && ctx.training?.(g.hunt ? "hunt" : "tag")) {
+        if (!g.run.taken.size) hintText = "写真のそばまで走ると札が取れるよ";
+        else if (g.hunt) hintText = "鳥・昆虫・植物をそろえて1組";
+        else if (g.phase==="gather") hintText = "鳥や虫の札でジャンプが育つよ";
+        else hintText = me.it ? "逃げる人に近づいてタッチ" : "鬼から離れながら札を集めよう";
+      }
+      const showTip = hintText && now>=g.until && now>=g.newsUntil && now>=g.jumpUntil && secondsIn%8 < 4;
       ui.update({...state,...clock,bear:input.bear,swoopEnabled:pursuitEnabled,
         canSwoop:input.canSwoop && !me.inZone && !state.hooked,wingCards:g.run.wingCards,
-        findColor:now<g.jumpUntil ? g.jumpColor : g.findColor,
+        findColor:showTip ? null : now<g.jumpUntil ? g.jumpColor : g.findColor,
         jumpNotice:now<g.jumpUntil ? g.jumpNotice : "",it:me.it,rule:g.rule,oniNames,pursuit:input.pursuit && !me.inZone,
         hunt:g.hunt && {topics:g.hunt.topics,score:me.score},
         remaining:g.round.members.length-onis.length,
@@ -472,7 +483,7 @@ export function createTag(ctx) {
         oniId,roleLeft:Math.max(0,g.roleUntil-now),
         count:g.run.taken.size,hideLeft:tm.hide-now,senseLeft:tm.sense-now,
         hideCooldown:tm.hideReady-now,senseCooldown:tm.senseReady-now,radar,
-        notice:now<g.until && !(now<g.newsUntil)?g.notice:""});
+        notice:showTip ? hintText : now<g.until && !(now<g.newsUntil)?g.notice:""});
       g.nextHud=now+.085;
     }
     return state;
@@ -482,5 +493,9 @@ export function createTag(ctx) {
   window.addEventListener("pagehide",()=>{if(screen) leave();});
   return {open(mode) { huntMenu=mode==="hunt"; menu(); }, leave, key, mouse, step, placeMeter,
     get guideTargets(){return screen==="play" ? guideTargets(game,seconds()) : [];},
+    get practiceStatus() {
+      return {desk:screen ? (huntMenu ? "hunt" : "tag") : "", playing:!!game,
+        solo:!!game?.solo, picked:!!game?.run.taken.size, result:screen==="result"};
+    },
     get mount(){return game?.mount;}, get busy(){return !!screen;}, get playing(){return !!game;}};
 }

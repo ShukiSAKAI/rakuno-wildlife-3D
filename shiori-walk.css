@@ -1,5 +1,5 @@
 /* 会話中も並木の奥と白い幹が見える。通常の案内は共通のシートを使う。 */
-body.shiori-speaking > :not(#scene, #shiori-intro) { visibility: hidden !important; pointer-events: none !important; }
+body.shiori-speaking > :not(#scene, #shiori-intro, #si-preferences, #wardrobe, .wd-preset-dialog) { visibility: hidden !important; pointer-events: none !important; }
 #shiori-intro {
   position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
   box-sizing:border-box; background:transparent; margin:0; border:0;
@@ -8,10 +8,30 @@ body.shiori-speaking > :not(#scene, #shiori-intro) { visibility: hidden !importa
 }
 #shiori-intro::backdrop { background:linear-gradient(#142d181a,transparent 42%,transparent 80%,#132c1726); }
 #shiori-intro [hidden] { display:none; }
+#shiori-intro.si-travelling > :not(.si-arrival) { visibility:hidden; }
+.si-arrival, .si-arrival canvas, .si-arrival::after {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+}
+.si-arrival canvas { opacity:0; }
+.si-arrival::after {
+  content:""; background:linear-gradient(transparent 52%,rgba(17,35,27,.25) 69%,rgba(17,35,27,.79));
+}
+.si-caption {
+  position:absolute; z-index:1; left:6%; right:6%; bottom:calc(12% + env(safe-area-inset-bottom));
+  color:var(--paper); text-shadow:0 2px 7px #142716; text-align:center; text-wrap:balance;
+  font-size:clamp(18px,4.9vw,30px); line-height:1.65; letter-spacing:.045em;
+}
+.si-arrival[data-shot="0"] strong { font-size:1.13em; }
+.si-caption small { display:block; font-size:.65em; letter-spacing:.22em; margin-bottom:8px; }
+#shiori-intro .si-fast {
+  position:absolute; top:calc(14px + env(safe-area-inset-top)); right:calc(16px + env(safe-area-inset-right));
+  padding:8px 18px; background:rgba(22,43,28,.74); color:var(--paper); font-size:14px; pointer-events:auto;
+  border:1px solid #fffcf099;
+}
 .si-talk {
-  position:absolute; width:min(calc(100% - 28px),calc(352px * var(--ui-zoom,1))); box-sizing:border-box;
-  background:#fffcf0; border-radius:26px 29px 25px 30px; padding:22px 22px 6px;
-  box-shadow:0 4px #d8cdaf,0 9px 18px #152e2230; cursor:pointer;
+  position:absolute; width:min(calc(100% - 28px),calc(374px * var(--ui-zoom,1))); box-sizing:border-box;
+  background:#fffcf0; border-radius:26px 29px 25px 30px; padding:22px 20px 17px;
+  box-shadow:0 4px #d8cdaf,0 9px 18px #152e2230; cursor:default;
   transition:opacity .22s,transform .3s var(--settle,ease-out);
 }
 .si-talk::after { content:""; position:absolute; left:calc(var(--tail) - 12px); bottom:-13px;
@@ -23,26 +43,93 @@ body.shiori-speaking > :not(#scene, #shiori-intro) { visibility: hidden !importa
   font-weight:bold; border-radius:9px 9px 9px 3px; letter-spacing:.08em; }
 .si-name .ic { color:var(--pasture-pale); }
 .si-talk p { margin:0; white-space:pre-line; line-height:1.6; font-weight:700; font-size:calc(clamp(16px,4.7vw,20px) * var(--ui-zoom,1)); }
-.si-foot { display:flex; align-items:center; gap:8px; margin-top:3px; }
-.si-dots { display:flex; gap:4px; margin-right:auto; }
-.si-dots i { background:#cfd4bc; border-radius:50%; width:6px; height:6px; }
-.si-dots i.on { background:var(--pasture); }
-#shiori-intro button { cursor:pointer; padding:6px 11px; background:transparent; border:0; min-height:44px; color:var(--pasture);
-  font:inherit; font-size:calc(14px * var(--ui-zoom,1)); font-weight:bold; border-radius:8px; touch-action:manipulation; }
-#shiori-intro button:focus-visible { outline:2px solid var(--hay); outline-offset:1px; }
-#shiori-intro .si-start { color:var(--paper); background:var(--pasture); }
-#shiori-intro .si-next .ic { width:13px; height:13px; vertical-align:middle; }
-#shiori-intro .si-skip { position:absolute; bottom:calc(16px + env(safe-area-inset-bottom)); right:calc(14px + env(safe-area-inset-right)); background:rgb(35 57 42 / .84); color:white; }
-@media (max-height:520px) {
-  .si-talk { padding:13px 18px 0; border-radius:19px; }
+.si-talk p { outline:none; overflow-wrap:anywhere; }
+.si-actions, .si-foot, #si-preferences header { display:flex; gap:10px; align-items:center; }
+.si-actions:not(:empty) { margin-top:12px; }
+.si-actions button { flex:auto; }
+.si-foot {
+  position:absolute; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom));
+  width:min(440px,calc(100% - 24px)); box-sizing:border-box; justify-content:space-between;
+  padding:9px; border-radius:13px; background:var(--paper); box-shadow:0 4px #c6c8b8,0 9px 18px #152e2230;
+}
+.si-count { font-size:13px; color:var(--ink-soft); white-space:nowrap; font-variant-numeric:tabular-nums; }
+#shiori-intro button, #si-preferences header button {
+  font:inherit; font-size:calc(15px * var(--ui-zoom,1)); font-weight:700; cursor:pointer;
+  min-height:44px; min-width:44px; color:var(--cover); background:var(--pasture-pale);
+  padding:8px 10px; border:0; border-radius:8px; line-height:1.42;
+}
+#shiori-intro .si-skip { color:var(--ink-soft); background:transparent; font-size:13px; margin-left:auto; }
+#shiori-intro .si-foot:has(.si-next[hidden]) { width:max-content; gap:15px; padding:5px 10px; }
+#shiori-intro .si-foot button { white-space:nowrap; }
+#shiori-intro .si-foot:has(.si-skip[hidden]):has(.si-next[hidden]) { padding-inline:12px; }
+#shiori-intro .si-next { flex:auto; }
+#shiori-intro .si-primary, #si-preferences header button {
+  color:var(--paper); background:var(--pasture); box-shadow:inset 0 -3px #0002;
+}
+#shiori-intro :is(button,input):focus-visible { outline:3px solid #b7812c; outline-offset:2px; }
+.si-page, .si-cover {
+  position:absolute; bottom:calc(112px + env(safe-area-inset-bottom)); left:50%; translate:-50% 0;
+  box-sizing:border-box; width:min(340px,calc(100% - 46px)); font-size:16px;
+  box-shadow:0 3px #ded5b9,0 5px #faf5e7,0 9px #365035,0 12px 24px #172b2040; border-radius:4px 14px 14px 4px;
+}
+.si-page { transform:rotate(-2deg); border-left:10px solid #44623e; padding:16px 12px 20px 20px;
+  background:repeating-linear-gradient(0deg,#77895935 0 1px,transparent 1px 27px),#fff9e5; }
+.si-page::after,.si-cover::after { content:""; background:#ce972e; position:absolute; top:-6px; right:20px;
+  width:17px; height:36px; clip-path:polygon(0 0,100% 0,100% 100%,50% 79%,0 100%); }
+.si-page small,.si-page span { display:block; line-height:27px; color:#43563b; }
+.si-page strong { display:block; font:700 clamp(15px,4.6vw,18px)/54px "Yu Mincho",serif; }
+.si-page span::after { content:""; display:inline-block; width:47%; border-bottom:1px solid #6c795a; margin-left:14px; }
+.si-cover { padding:20px 22px 23px 32px; color:#fffdf2; background:linear-gradient(90deg,#203922 0,#365b37 14px,#1b3422 16px,transparent 19px),
+  repeating-linear-gradient(116deg,#ffffff05 0 1px,#00000003 1px 3px),#315436; outline:1px dashed #ebddab6b; outline-offset:-9px; }
+.si-cover b { display:block; font:600 21px/1.5 "Yu Mincho",serif; text-align:center; letter-spacing:.2em; color:#fae9bf; margin-bottom:12px; }
+.si-cover label { display:flex; gap:10px; align-items:center; font-weight:bold; }
+.si-cover input { flex:1; min-width:0; min-height:44px; box-sizing:border-box; border:none; border-radius:6px;
+  font:inherit; background:#fffdf2; color:var(--cover); padding:6px 9px; user-select:text; }
+#si-preferences { box-sizing:border-box; width:min(100%,540px); max-width:100%; border:0;
+  background:var(--paper); color:var(--cover); margin-block:0; overflow-y:auto; overscroll-behavior:contain;
+  padding:0 16px calc(14px + env(safe-area-inset-bottom)); }
+#si-preferences:not([open]) { display:none; }
+#si-preferences::backdrop { background:#0a190f99; }
+#si-preferences header { position:sticky; top:0; z-index:2; padding:8px 0; background:var(--paper);
+  font-size:18px; font-weight:700; border-bottom:1px solid var(--rule); }
+#si-preferences header button { margin-left:auto; padding-inline:18px; }
+#si-preferences fieldset { border:0; padding:4px 0; margin:15px 0 0; min-width:0; }
+#si-preferences legend { font-weight:700; }
+#si-preferences fieldset p { margin:2px 0 10px; font-size:14px; }
+#si-preferences details > summary { display:none; }
+#si-preferences .pick-title:has(+ #avoid-groups), #si-preferences #avoid-groups { display:none; }
+#si-preferences :is(button,select) { min-height:40px; max-width:100%; }
+#si-preferences .set-tabs { display:flex; gap:4px; }
+#si-preferences .set-tabs button { min-width:0; flex:auto; font-size:14px; padding:6px 2px; white-space:normal; }
+#si-preferences .online-start input[type=text] { margin:6px 0 0; width:100%; box-sizing:border-box; font-size:16px; }
+#si-preferences .pick-title { font-size:15px; }
+#shiori-intro.si-wide .si-talk { width:min(40%,390px); }
+#shiori-intro.si-wide .si-talk::after { left:auto; right:-10px; bottom:30%; transform:rotate(-55deg); }
+#shiori-intro.si-wide :is(.si-page,.si-cover) { width:38%; left:21%; bottom:84px; }
+#shiori-intro.si-wide .si-foot { left:auto; right:14px; transform:none; max-width:55%; }
+@media(min-width:700px) { #si-preferences { top:6dvh; bottom:auto; border-radius:16px; } }
+@media(max-height:740px),(max-width:359px) {
+  .si-talk { padding:16px 14px 12px; border-radius:19px; }
   .si-talk p { font-size:calc(15px * var(--ui-zoom,1)); line-height:1.38; }
   .si-name { font-size:13px; padding:3px 10px; }
-  .si-foot { margin-top:0; }
-  #shiori-intro .si-skip { bottom:calc(6px + env(safe-area-inset-bottom)); }
+  .si-actions:not(:empty) { margin-top:8px; }
+  #shiori-intro button { padding:5px 7px; font-size:14px; }
+  .si-foot { bottom:calc(9px + env(safe-area-inset-bottom)); gap:6px; padding:6px; }
+  .si-page,.si-cover { bottom:calc(85px + env(safe-area-inset-bottom)); padding:10px 16px 12px 22px; }
+  .si-page strong { line-height:32px; }
+  .si-cover b { margin-bottom:4px; font-size:17px; }
 }
-@media (prefers-reduced-motion:reduce) { .si-talk { transition:none; } }
-@media (prefers-reduced-motion:no-preference) { #shiori-intro button:active { transform:translateY(2px); } }
-@media (max-width:359px) { .si-talk { padding-inline:14px; } .si-dots { gap:2px; } }
+@media(max-height:550px) and (orientation:landscape) {
+  #shiori-intro { padding-top:23px; }
+  #shiori-intro.si-wide :is(.si-page,.si-cover) { bottom:20px; }
+  .si-page strong { font-size:15px; }
+}
+@media(prefers-reduced-motion:reduce) { .si-talk { transition:none; } }
+@media(prefers-reduced-motion:no-preference) {
+  #shiori-intro button:active { transform:translateY(2px); }
+  .si-page:not([hidden]), .si-cover:not([hidden]) { animation:si-offer .34s var(--settle,ease-out); }
+  @keyframes si-offer { from { transform:translateY(22px) rotate(-5deg) scale(.94); opacity:0; } }
+}
 
 #shiori .sn-open { color:var(--cover); background:var(--pasture-pale); }
 #shiori .sn-row span, #shiori .sn-open span { flex:1; overflow-wrap:anywhere; }
@@ -74,3 +161,61 @@ body:has(#shiori:not([hidden])) #toast { visibility:hidden; pointer-events:none;
 body.shiori-no-buddy :is(#picker,#pick-toggle,.t-tour,#t-tour),
 body.shiori-first :is(#minimap,#t-book,#t-quest,#t-inat,#questlog) { visibility:hidden !important; pointer-events:none !important; }
 body.shiori-first :is(#side-buttons #pc-book,#side-buttons #pc-inat,#keyhint .walk-after-photo) { display:none !important; }
+
+/* 歩きながら聞く説明は、必要な一言とその場で使う操作に絞る。 */
+#tutorial [hidden] { display:none; }
+#tutorial.tu-paired .tu-head { align-items:center; gap:7px; }
+#tutorial.tu-paired .sg-portrait { width:30px; height:30px; }
+#tutorial.tu-paired .tu-title { font-size:15px; }
+#tutorial.tu-paired .tu-count { font-size:12px; }
+#tutorial.tu-paired .tu-buttons { gap:5px; align-items:center; flex-wrap:wrap; }
+#tutorial.tu-paired .tu-buttons button { padding:6px 9px; font-size:13px; }
+#tutorial.tu-paired .tu-help { margin-right:auto; color:var(--pasture); background:var(--pasture-pale); }
+#tutorial.tu-paired .tu-tip { padding:7px 0; color:var(--ink-soft); font-size:13px; line-height:1.55;
+  margin:0 0 7px; border-block:1px dashed var(--rule); }
+#tutorial.tu-paired.folded :is(.tu-tip,.sg-portrait) { display:none; }
+#tutorial.tu-paired.cleared .tu-text { color:var(--pasture); font-weight:700; }
+#tutorial.tu-paired .tu-text { line-height:1.5; margin:6px 0 9px; }
+@media (orientation:portrait) {
+  /* 地図が開くまではその空間を使い、並木の写真を隠さない。 */
+  body.touch.shiori-first:has(#tutorial.tu-paired:not([hidden])) #t-pause {
+    top:calc(8px + env(safe-area-inset-top)); right:calc(10px + env(safe-area-inset-right));
+  }
+  body.touch.shiori-first #tutorial.tu-paired:not(.folded) {
+    top:calc(94px + env(safe-area-inset-top));
+  }
+}
+/* 写真と先輩の説明を並べる。横に収まらない画面では上下に分ける。 */
+@media (min-width:840px) {
+  body:not(.touch):has(#detail.walk-detail:not([hidden])) #tutorial.tu-paired:not(.folded) {
+    left:auto; right:max(364px, calc(50% - 173px)); transform:none;
+    width:min(346px, calc(100vw - 568px));
+  }
+}
+@media (max-width:839px) {
+  body:not(.touch):has(#tutorial.tu-paired:not(.folded):not([hidden])) #detail.walk-detail {
+    max-height:calc(62dvh - 140px);
+  }
+}
+@media(min-width:900px) and (min-height:560px) {
+  body:not(.touch):not(:has(#detail:not([hidden]))) #tutorial.tu-paired:not(.folded) {
+    inset:16px auto auto 50%; transform:translateX(-50%);
+    width:min(402px, calc(100vw - 530px)); max-height:40vh;
+  }
+  body:not(.touch):has(#tutorial.tu-paired:not([hidden]):not(.folded)) #toast {
+    top:auto; bottom:29%; max-width:min(380px, calc(100vw - 750px));
+  }
+}
+@media(max-width:360px) {
+  #shiori-intro .si-foot:has(.si-next:not([hidden])) .si-count { display:none; }
+  #shiori-intro .si-foot { gap:4px; padding:6px; }
+  #shiori-intro .si-foot button { padding-inline:5px; font-size:13px; }
+  #si-preferences .set-tabs { flex-wrap:wrap; }
+  #si-preferences .set-tabs button { flex:1 1 45%; }
+  #tutorial.tu-paired .tu-buttons button { padding-inline:5px; font-size:12px; }
+  #tutorial.tu-paired .tu-title { font-size:14px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #tutorial.tu-paired.cleared .tu-text { animation:tu-reply .25s ease-out; }
+  @keyframes tu-reply { from { transform:translateY(4px); opacity:.3; } }
+}

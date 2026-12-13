@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPhotoShelf, warmPhoto, showWalkPhoto, photoSize, showDetailPhoto } from "../walk-photos.js";
+
+function images() {
+  const requests=[];
+  const make=()=>{
+    const el={
+      getAttribute(k) { return this[k]; },
+      removeAttribute(k) { delete this[k]; },
+      done() { this.naturalWidth=500; this.onload?.(); },
+      decode: async()=>{}
+    };
+    requests.push(el);
+    return el;
+  };
+  return {requests,make};
+}
+
+test("同じ写真の読み込みを共用し、表示するときだけ優先度を上げる",async()=>{
+  const {requests,make}=images(), shelf=createPhotoShelf(make);
+  const pending=shelf.prepare("a");
+  assert.equal(pending,shelf.prepare("a",true));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].fetchPriority,"high");
+  requests[0].done();
+  assert.equal(shelf.ready("a"),undefined);
+  assert.equal(await pending,requests[0]);
+  assert.equal(shelf.ready("a"),requests[0]);
+});
+test("先読みは3件まで。表示中の写真を優先し、失敗したら再試行できる",async()=>{
+  const {requests,make}=images(), shelf=createPhotoShelf(make);
+  const pending=["a","b","c"].map(k=>shelf.prepare(k));
+  assert.equal(await shelf.prepare("d"),null);
+  const urgent=shelf.prepare("d",true);
+  requests[3].onerror();
+  assert.ok(!await urgent);
+  const retry=shelf.prepare("d",true);
+  for(const img of requests) img.done();
+  await Promise.all(pending);
+  assert.equal(await retry,requests[4]);
+  for(let k=0;k<14;k++){
+    const p=shelf.prepare(String(k));
+    requests.at(-1).done();
+    await p;
+  }
+  assert.ok(!shelf.ready("a"));
+  assert.ok(shelf.ready("13"));
+});
+test("写真の大きさを切り替えても拡張子や引数は維持する",()=>{
+  assert.equal(photoSize("/a/small.jpeg?q=1","medium"),"/a/medium.jpeg?q=1");
+  assert.equal(photoSize("/b/medium.png","large"),"/b/large.png");
+  assert.equal(photoSize("/no-photo.webp","large"),"/no-photo.webp");
+  assert.equal(photoSize(null,"large"),"");
+});
+test("遅れて届いた写真は、次の生き物にも閉じた拡大画面にも出さない",async t=>{
+  const {requests,make}=images();
+  const original=globalThis.Image;
+  globalThis.Image=function(){return make();};
+  t.after(()=>{if(original) globalThis.Image=original;else delete globalThis.Image;});
+  const slot=make(), a="/1/small.jpg", b="/2/small.jpg";
+  showWalkPhoto(slot,a);
+  showWalkPhoto(slot,b);
+  assert.equal(slot.src,b);
+  requests[1].done();
+  await warmPhoto(a);
+  assert.equal(slot.src,b);
+  requests[2].done();
+  await warmPhoto(b);
+  assert.equal(slot.src,"/2/medium.jpg");
+  showWalkPhoto(slot,b,"large");
+  slot.removeAttribute("src");
+  requests[3].done();
+  await warmPhoto(b,"large");
+  assert.ok(!slot.src);
+});
+test("印から開くときは元の写真をすぐ見せ、大きい写真の表示後に外す",()=>{
+  const {make}=images(), el=make(), preview=make();
+  let layer;
+  el.parentElement={querySelector:()=>layer};
+  el.after=img=>{layer=img;};
+  preview.remove=()=>{layer=null;};
+  preview.src="/3/small.jpg";
+  preview.done();
+  showDetailPhoto(el,preview.src,preview);
+  assert.equal(layer,preview);
+  assert.equal(el.src,"/3/medium.jpg");
+  el.done();
+  assert.equal(layer,null);
+  showDetailPhoto(el,null);
+  assert.ok(!el.src);
+});

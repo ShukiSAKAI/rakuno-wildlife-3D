@@ -1942,7 +1942,7 @@ const SHIORI_LOOK = encodeLook("kankyo", {
   outfit: oi(OUTFITS, "tshirt"), hat: 0, acc: 0, hair: oi(HAIRSTYLES, "tied"),
   top: 1, pants: 2, shoes: 2, hairC: 1, skin: 0, boots: 0,
 });
-export function makeShiori() {
+export function makeShiori({ bagInFront = false } = {}) {
   const p = makePerson(SHIORI_LOOK);
   const upper = p.userData.rig?.upper || p;
   const oy = p.userData.rig ? -0.86 : 0; // upper の基準高さ(HIP=0.86)に合わせる
@@ -1977,11 +1977,13 @@ export function makeShiori() {
   frontStrap.rotation.z = -0.64;
   const backStrap = rbox(0.036, 0.36, 0.016, brown, -0.06, 1.07 + oy, 0.136, 0.006);
   backStrap.rotation.z = -0.64;
+  // 並木で野帳を取り出すときだけ、かばんを体の前へ回す。
+  const bagX = bagInFront ? -0.153 : -0.205, bagZ = bagInFront ? -0.184 : 0.085;
   gear.add(
     frontStrap,
     backStrap,
-    rbox(0.175, 0.155, 0.078, brown, -0.205, 0.92 + oy, 0.085, 0.024),
-    rbox(0.082, 0.052, 0.014, white, -0.205, 0.952 + oy, 0.125, 0.005),
+    rbox(bagInFront ? 0.213 : 0.175, bagInFront ? 0.18 : 0.155, 0.078, brown, bagX, 0.92 + oy, bagZ, 0.024),
+    rbox(0.082, 0.052, 0.014, white, bagX, 0.952 + oy, bagZ + (bagInFront ? -0.042 : 0.04), 0.005),
   );
   softenPersonLook(gear);
   upper.add(gear);

@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHOTO, LIFT, photoAppearance, photoBlend, photoLift, photoLimit } from "../marker-photo.js";
+import { PHOTO, LIFT, photoAppearance, photoBlend, photoLift, photoLimit, photoEdgeDistance } from "../marker-photo.js";
+
+test("写真の下端から離れた上辺や角も、見えている縁までの距離で選ぶ", () => {
+  assert.equal(photoEdgeDistance(0, 90, 100, .04, 0), 0);
+  assert.equal(photoEdgeDistance(0, 103, 100, .04, 0), 7);
+  assert.equal(photoEdgeDistance(53, 100, 100, .04, 0), 5);
+  assert.equal(photoEdgeDistance(0, -34, 100, .04, 0), 30);
+  for (const a of [-.2, .2]) {
+    const d = photoEdgeDistance(-120 * Math.sin(a), 120 * Math.cos(a), 100, -.1, a);
+    assert.ok(Math.abs(d - 10) < 1e-6);
+  }
+});
 
 test("写真の片隅が先に上がり、反対に少し傾いてから正面に戻る", () => {
   assert.ok(LIFT.reset > LIFT.near);

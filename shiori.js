@@ -42,7 +42,7 @@ export function createShiori(api) {
   let markAt = -1e9, markVal = null;
   let calShift = 0;
 
-  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>案内役</small>
+  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>生き物好きの先輩</small>
     <button type="button" class="sh-close" aria-label="閉じる">×</button></div>`;
   // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
   const paint = (inner) => { el.innerHTML = `${head}<div class="sh-body">${inner}</div>`; };
@@ -117,10 +117,11 @@ export function createShiori(api) {
     };
     const pending = walk.pending().length;
     const caption = walk.event ? "体験会で遊ぶ" : "シオリさんと歩く";
-    const note = pending ? `${pending}種類を報告` : walk.reported ? "6つのお願い" : "木と目が合った";
+    const note = pending ? `${pending}種類を報告` : walk.reported ? "6つのお願い" : "野帳の一枚目";
     paint(`${greeting().map(P).join("")}
       <div class="sh-rows">
         <button type="button" class="sh-row sn-open" data-notes>${icon("leaf")}<span>${caption}</span><small>${esc(note)}</small></button>
+        ${!walk.event ? `<button type="button" class="sh-row sh-tutorial">${icon("book")}<span>操作の練習</span><small>目次から選ぶ</small></button>` : ""}
         ${ROLES.filter(r => MAIN.includes(r[0]) && (r[0] !== "request" || walk.reported || walk.legacy) && !walk.event).map(row).join("")}
         <button type="button" class="sh-row sh-more-btn" aria-expanded="${moreOpen}">${icon("more")}<span class="sh-row-name">ほかにも聞く</span></button>
         <div class="sh-more"${moreOpen ? "" : " hidden"}>
@@ -278,7 +279,7 @@ export function createShiori(api) {
     on("[data-replay]", () => { close(true); api.replay(); });
     on(".sh-back", () => { calShift = 0; renderMenu(); });
     on("[data-role]", (b) => renderRole(b.dataset.role));
-    on(".sh-tutorial", () => { close(); api.startTutorial(true); });
+    on(".sh-tutorial", () => { close(true); api.startTutorial(); });
     on(".sh-open", (b) => { close(); api.openBook?.(b.dataset.book); });
     on(".sh-board", () => { close(); api.openBoard?.(); });
     on("[data-ans]", (b) => answer(b.dataset.ans));

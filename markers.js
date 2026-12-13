@@ -140,6 +140,8 @@ export function createMarkers(ctx) {
           const tex = new THREE.CanvasTexture(mountPhoto(img, GROUPS[o.group][1]));
           tex.colorSpace = THREE.SRGBColorSpace;
           entry.texture = tex;
+          // 画面に出ている印の写真は、詳細を開いた直後にもそのまま使う。
+          if (activePhotos.has(o.id)) entry.preview = img;
         }
         resolve();
       };
@@ -177,6 +179,7 @@ export function createMarkers(ctx) {
       if (ids.has(id)) continue;
       sp.visible = false;
       sp.material.map = null;
+      sp.userData.entry.preview = null;
       sp.userData = {};
       photoPool.push(sp);
       activePhotos.delete(id);
@@ -319,6 +322,7 @@ export function createMarkers(ctx) {
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
+    preview: id => activePhotos.get(id)?.userData.entry.preview,
     initialPhotosReady: () => Promise.all([...activePhotos.values()].map(sp => sp.userData.entry.ready)),
   };
 }

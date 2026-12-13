@@ -318,6 +318,7 @@ export function createCampusSpots(ctx) {
 
   function open(spot) {
     if (spot.id === "board-exhibit") { ctx.openExhibition?.(); return; }
+    panel.dataset.spot = spot.id;
     renderSpotContent(spot);
     panel.hidden = false;
     ctx.panelOpened?.();
@@ -376,6 +377,7 @@ export function createCampusSpots(ctx) {
     },
     startRiddleWalk,
     get isOpen() { return !panel.hidden; },
+    get reading() { return panel.hidden ? "" : panel.dataset.spot; },
     list: () => spots.map(({ id, short, title, x, z }) => ({ id, short, title, x, z })),
   };
 }

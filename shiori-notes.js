@@ -5,7 +5,7 @@ import { XP, boostText } from "./growth.js";
 import { WALK_GOALS } from "./shiori-walk.js";
 
 const topics = [
-  ["first", "tree", "木と目が合った"],
+  ["first", "tree", "野帳の一枚目"],
   ["month", "clock", "その写真、いつのだろう"],
   ["central", "bird", "中央館で見上げたら"],
   ["pond", "leaf", "池から十歩"],
@@ -14,7 +14,7 @@ const topics = [
 ];
 const reply = {
   face: "この前の木、今日はどんな顔に見えた？",
-  line: "今度は、横じまがいちばん長い木を探してみようか。",
+  line: "横じまかあ。わたしも帰りに、隣の木と見比べてみようかな。",
   shape: "次に見たときも、形が手がかりになりそうだね。",
   place: "写真の背景を覚えておくと、探す場所の見当がつくね。",
   unsure: "今はわからなくてもいいよ。わたしも一緒に探すからね。",
@@ -51,7 +51,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     const next = api.nextPerson();
     if (!next) return "";
     return line(`今度は${next.call}の頼みを一つ聞いてみて。終わったら相棒とも歩けるよ。`) +
-      row("friend", next.call + "のところへ", "矢印を出す", "here");
+      row("friend", next.name || next.call, "矢印を出す", "here");
   }
   function reportSummary(written) {
     if (!written.length) return "";
@@ -92,7 +92,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     }).join("") + "</div>";
     return html;
   }
-  function page(id, message = "", written = []) {
+  function page(id, message = "", written = [], firstReport = false) {
     const first = walk.photo("first") || walk.recent()[0];
     const answers = (...options) => '<div class="sh-rows">' +
       [...options,["unsure","まだわからない"]].map(([k,v]) =>
@@ -114,13 +114,15 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         deskRow("tag") + deskRow("hunt");
     } else if (id === "list") {
       if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "野帳を開く", "camera");
+      if (firstReport) html += row("practice","野帳を一緒に開こう","次の練習","book");
       html += reportSummary(written) + list();
     } else if (!first) {
       html += line("白い幹の黒い模様、見つけられそう？　ほかに気になるものがあったら、その写真を見せてね。") +
         guide("first", "一緒に探す");
     } else if (id === "first") {
       const tree = first.name === "シラカンバ";
-      html += card(first) + line(tree ? "並木の白い幹にある黒い模様、きみには何に見えた？" : "そっちに気づいたんだね。どこが気になった？") +
+      if (!walk.reported) html += line(`おかえり！　最初の一枚は「${first.name}」なんだね。ちょっと見せて。`);
+      html += card(first) + line(tree ? "あの白い幹、近くで見ると黒い模様があるね。きみには何に見えた？" : "この一枚の、どこが気になった？") +
         (tree ? answers(["face","顔みたい"],["line","横じまみたい"]) : answers(["shape","生き物の形"],["place","写っている場所"]));
     } else if (id === "month") {
       html += card(first) + line(`今、散歩しているのは${api.month()}月。写真の中と、並木から見える景色。草や木は同じ色かな？`) +
@@ -170,16 +172,21 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
       if (act === "say" || act === "report") {
         if (act === "say") walk.answer(id, arg);
         const before = api.bookCount();
+        const firstPage = id === "first" && !walk.reported;
         const added = id === "first" || act === "report" ? report() : [];
         const n = added.length;
-        const thanks = n ? `野帳に${n}種類、書き込んだよ。` : "";
+        const thanks = firstPage && n === 1 ? "きみの野帳の一枚目だね。「野帳」の「図鑑」から、いつでも見返せるよ。" :
+          n ? `野帳に${n}種類、書き込んだよ。` : "";
         const response = arg === "face" ? "わたしも顔に見えたよ。今度は、どんな顔に会えるかな？" :
           reply[arg] || "一緒に見てくれてありがとう。";
         const after = api.bookCount();
         const unlocked = walk.legacy ? "" :
           before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！" :
           before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
-        page("list", response + thanks + unlocked, added);
+        if (firstPage && walk.reported) api.firstReport();
+        page("list", response + thanks + unlocked, added, firstPage && walk.reported);
+      } else if (act === "practice") {
+        close(); api.practiceBook();
       } else if (act === "wish" && arg) {
         const o = walk.find(Number(arg));
         if (!o || !api.addGo(o.name)) return page(id, "保存できなかったよ。あとでもう一度試してね。");
