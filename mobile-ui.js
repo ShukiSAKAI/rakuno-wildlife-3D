@@ -139,7 +139,6 @@ if (TOUCH) {
   }
   // ---- 右下のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
   const tb = $("t-buttons");
-  if ($("t-info")) $("t-info").hidden = true;
   if ($("t-run")) $("t-run").hidden = true;
   const questBtn = button("t-quest", `${icon("quest")}<small class="t-lab" aria-hidden="true">クエスト</small><span class="t-badge">0/5</span>`, "クエストを開く");
   questBtn.onclick = () => $("journal-btn")?.click();

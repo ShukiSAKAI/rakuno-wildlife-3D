@@ -13,6 +13,31 @@ const traitFor = group => categories.get(group) || "range";
 export const XP = 10;
 export const BASE = { speed: 1, jump: 1, gravity: 1, range: 0 };
 
+// 散歩の技は、試合中に集めた札やレベルではなく野帳の種類数で決まる。
+const SKILLS = [
+  { count: 30, label: "二段ジャンプ", jumps: 2 },
+  { count: 75, label: "三段ジャンプ", jumps: 3 },
+  { count: 100, label: "糸", web: true },
+  { count: 150, label: "四段ジャンプ", jumps: 4 },
+];
+function mobilityFor(count) {
+  let jumps = 1, jumpLabel = "ジャンプ", web = false;
+  for (const skill of SKILLS) {
+    if (count < skill.count) return { jumps, jumpLabel, web, next: skill };
+    if (skill.jumps) { jumps = skill.jumps; jumpLabel = skill.label; }
+    if (skill.web) web = true;
+  }
+  return { jumps, jumpLabel, web, next: null };
+}
+const BASE_MOBILITY = mobilityFor(0);
+const ALL_MOBILITY = mobilityFor(Infinity);
+
+// 開発者の移動だけを切り替える。経験値や登録時の通知は実際の野帳に従う。
+export function walkMobility(state, enabled, dev) {
+  if (dev) return ALL_MOBILITY;
+  return enabled ? state.mobility : BASE_MOBILITY;
+}
+
 // 多くの種類を集めた後も、わずかな伸びを残す。丸めるのは表示のときだけ。
 export const boostText = (id, value) => `+${Math.round(value * 10) / 10}${id === "range" ? "m" : "%"}`;
 
@@ -28,6 +53,7 @@ function calculate(names, counts) {
   }
   return {
     level, xp: names.size * XP, next: ((level + 1) ** 2 - 1) * XP, stats,
+    mobility: mobilityFor(names.size),
     effects: {
       speed: 1 + stats.run.value / 100,
       // 高さは初速の2乗に比例する。落下の補正は上昇中にはかけない。
@@ -55,6 +81,7 @@ export function createGrowth(groupOf, registered = []) {
       state = calculate(names, counts);
       return {
         trait, level: state.level, levelUp: state.level > previous.level,
+        skill: previous.mobility.next?.count === names.size ? previous.mobility.next.label : null,
         unlocked: counts[trait.id] === 1, special: name === trait.species,
         value: state.stats[trait.id].value,
       };

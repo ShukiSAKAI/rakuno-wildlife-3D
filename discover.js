@@ -53,6 +53,7 @@ export function createDiscovery({ photoOf, bookCount }) {
     return `<div class="dc-gain">
       <b>+${XP} XP</b>
       ${levelUp ? `<strong>${esc(t("レベルアップ"))} Lv.${level}</strong>` : ""}
+      ${gain.skill ? `<strong>${esc(t("「{skill}」を覚えた！", { skill: t(gain.skill) }))}</strong>` : ""}
       <span>${icon(trait.icon)} ${esc(t(trait.label))} <b>${gain.unlocked ? total : esc(t("計{total}", { total }))}</b>${special ? icon("star") : ""}</span>
     </div>`;
   }

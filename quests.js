@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { getLanguage, placeName, speciesName, t } from "./i18n.js";
 import { icon } from "./icons.js";
-import { BASE, TRAITS, XP, boostText, createGrowth } from "./growth.js";
+import { BASE, TRAITS, XP, boostText, createGrowth, walkMobility } from "./growth.js";
 import { closeSheet, resetSheet, swipeToClose } from "./sheet.js";
 import { playPing } from "./sounds.js";
 import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.js";
@@ -551,7 +551,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     `${icon("here")} ${esc(lv >= 6 ? t("どこで見たかは、もう教えないよ。自分で探してみて") : q.where ? t("「{place}」のあたりで記録されているよ", { place: placeName(q.where) }) : t("キャンパスのどこかで記録されているよ"))}`,
     (lv < 4 || relaxMonth) && q.months.length ? `${icon("clock")} ${esc(t("記録の多い月"))}: ${esc(monthNames(q.months))}${relaxMonth && lv >= 4 ? esc(t("（10分たったので教えるね）")) : ""}` : "",
     map ? `${icon("map")} ${esc(t("ミニマップの黄色い円のあたりを探してみて"))}` : "",
-    `${icon("search")} ${esc(t("目印の {distance} m 以内で観察しよう（PC は F、スマホは目印をタップ）", { distance: obsDist(lv, d) }))}`,
+    `${icon("search")} ${esc(t("目印から {distance} m 以内で、写真をクリックかタップして観察しよう", { distance: obsDist(lv, d) }))}`,
   ].filter(Boolean).map((t) => `<li>${t}</li>`).join(""); };
   // ヒントの段階の印（場所・月・地図・光）。出ているものだけ塗る
   const hintPips = (q, n) => {
@@ -2034,6 +2034,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function growthHtml(totalAll) {
     const { level, xp, next, stats } = growth.state;
+    // 一時的に能力を切っていても、ここには覚えた技を並べる。
+    const mobility = walkMobility(growth.state, true, dev);
+    const goal = mobility.next;
+    const nextMove = dev ? "開発者モードで常に使用可"
+      : goal && t("あと{count}種類で{skill}", { count: goal.count - xp / XP, skill: t(goal.label) });
     // 今ある全種を登録しても次のレベルに届かない場合は、図鑑の完成までを示す。
     const target = Math.min(next, Math.max(xp, totalAll * XP));
     const hint = target === next
@@ -2053,9 +2058,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <div class="gr-heading"><b>散歩の能力</b><strong>Lv.${level}</strong><span>${xp} / ${target} XP</span></div>
       <div class="gr-track"><i style="width:${target ? xp / target * 100 : 0}%"></i></div>
       <p>${esc(hint)}</p>
+      <div class="gr-moves">
+        <b>${icon("jump")} ${esc(t(mobility.jumpLabel))}</b>
+        ${mobility.web ? `<b>${icon("spider")} ${esc(t("糸"))}</b>` : ""}
+        ${nextMove ? `<span>${esc(nextMove)}</span>` : ""}
+      </div>
       <ul>${rows}</ul>
       <p>右の生き物を図鑑に登録すると、星がついて能力がさらに伸びます。</p>
-      <label><input type="checkbox" class="gr-toggle" ${useGrowth ? "checked" : ""}><span>散歩で能力を使う</span></label>
+      <label><input type="checkbox" class="gr-toggle" ${useGrowth ? "checked" : ""}><span>${dev ? "散歩で上の4つの能力を使う" : "散歩で能力を使う"}</span></label>
     </section>`;
   }
   function renderRank(lv, rank, foundAll, totalAll) {
@@ -2529,6 +2539,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     refreshGroupBook() { if (!bookEl.hidden && bookSec === "group") renderGroupBook(); },
     setAvoid(groups) { avoid = new Set(groups); rebuild(); },
     get walkEffects() { return useGrowth ? growth.state.effects : BASE; },
+    get walkMobility() { return walkMobility(growth.state, useGrowth, dev); },
     // 進み具合（すべての季節の、見つけた生き物・受けているクエスト）を消す
     reset() { save = {}; book = {}; growth = createGrowth(groupOf); persist(); for (const n of npcs) n.greeted = false; rebuild(); },
     nearby(px, pz) {
@@ -2720,12 +2731,16 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 開発者用: すべてのバッジの段階と、届くのに必要な数（マスターは 3 まで）
     devBadgeTable: () => {
       const t = tally(), lv = badgeLevels();
-      return `<table class="dev-badges"><tbody>${TRACKS.map((tr) => {
+      return TRACKS.map((tr, index) => {
         const total = tr.total(t), st = stepsFor(tr.steps, total), m = Math.max(1, Math.ceil(total * 0.05));
         const cells = st.map((n, i) => [tierLabel(i + 1, st), n]);
         if (st.length && st.at(-1) < total) for (let k = 1; k <= 3; k++) { const n = Math.min(total, st.at(-1) + k * m); cells.push([`マスター ${k}`, n]); if (n >= total) break; }
-        return `<tr><th>${esc(tr.name)}<small>今 ${lv[tr.id].count}／大学 ${total}（${esc(lv[tr.id].label)}）</small></th><td>${cells.map(([l, n]) => `${esc(l)} ${n}`).join("、")}</td></tr>`;
-      }).join("")}</tbody></table>`;
+        const current = lv[tr.id];
+        return `<details class="dev-badges"${index === 0 ? " open" : ""}>
+          <summary>${esc(tr.name)}<small>${esc(current.label)} · ${current.count} / ${total}</small></summary>
+          <dl>${cells.map(([label, n]) => `<div><dt>${esc(label)}</dt><dd>${n}</dd></div>`).join("")}</dl>
+        </details>`;
+      }).join("");
     },
     badgeName: (track, level) => `${TRACKS.find((t) => t.id === track)?.name || track}の${["ブロンズ", "シルバー", "ゴールド", "プラチナ 3", "ダイヤ 3"][level - 1] || ""}`,
     bookNames: () => Object.keys(book),

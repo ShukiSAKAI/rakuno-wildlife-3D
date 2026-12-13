@@ -1,13 +1,49 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createGrowth, BASE, TRAITS, XP, boostText } from "../growth.js";
+import { createGrowth, BASE, TRAITS, XP, boostText, walkMobility } from "../growth.js";
 
 const groups = new Map([
   ["エゾリス", "Mammalia"], ["トノサマバッタ", "Insecta"],
   ["トビ", "Aves"], ["シラカンバ", "Plantae"],
 ]);
 const groupOf = name => groups.get(name) || "Other";
+
+test("開発者の散歩は登録なしでも全技を使え、能力の設定や本来の進み具合を変えない", () => {
+  for (const n of [0, 30, 75, 100, 150]) {
+    const g = createGrowth(groupOf, Array.from({ length: n }, (_, i) => "草" + i));
+    const before = structuredClone(g.state);
+    for (const enabled of [true, false]) {
+      assert.deepEqual(walkMobility(g.state, enabled, true), {
+        jumps: 4, jumpLabel: "四段ジャンプ", web: true, next: null,
+      });
+    }
+    assert.deepEqual(g.state, before);
+    assert.deepEqual(walkMobility(g.state, true, false), before.mobility);
+    assert.deepEqual(walkMobility(g.state, false, false), createGrowth(groupOf).state.mobility);
+  }
+});
+
+test("散歩の技は野帳の種類数から復元し、新しく覚えたときにだけ知らせる", () => {
+  for (const [count, before, jumps, web, label] of [
+    [30, 1, 2, false, "二段ジャンプ"], [75, 2, 3, false, "三段ジャンプ"],
+    [100, 3, 3, true, "糸"], [150, 3, 4, true, "四段ジャンプ"],
+  ]) {
+    const names = Array.from({ length: count - 1 }, (_, i) => "草" + i);
+    const g = createGrowth(groupOf, [...names, names[0]]);
+    assert.equal(g.state.mobility.jumps, before);
+    assert.equal(g.state.mobility.web, count > 100);
+    assert.equal(g.state.mobility.next.label, label);
+    assert.equal(g.state.mobility.next.count, count);
+    assert.equal(g.register(names[0]), null);
+    assert.equal(g.register("トビ").skill, label);
+    assert.equal(g.state.mobility.jumps, jumps);
+    assert.equal(g.state.mobility.web, web);
+    assert.deepEqual(createGrowth(groupOf, [...names, "トビ"]).state.mobility, g.state.mobility);
+    assert.equal(g.register("エゾリス").skill, null);
+    if (count === 150) assert.equal(g.state.mobility.next, null);
+  }
+});
 
 test("空の図鑑では補正がなく、初登録だけで経験値が増える", () => {
   const g = createGrowth(groupOf);

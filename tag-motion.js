@@ -121,7 +121,7 @@ export function tappedHook({origin:o, direction:v}, buildings, trees, ground, pl
   return aim;
 }
 
-function findHook(buildings, treeHooks, player, yaw, pitch, range, center, radius) {
+export function findHook(buildings, treeHooks, player, yaw, pitch, range, center, radius) {
   let best = null, score = Infinity;
   const hits = [];
   const aimScore = (offset, angle, d) => Math.abs(offset) + .38 * Math.abs(angle - pitch) + .23 * d / range;
@@ -172,7 +172,7 @@ function findHook(buildings, treeHooks, player, yaw, pitch, range, center, radiu
 }
 
 // 屋根と空のどちらを背景にしても糸が読めるように、細い緑の縁を付ける。
-function createThread(T, scene) {
+export function createThread(T, scene) {
   const shape = new T.CylinderGeometry(1, 1, 1, 7, 1, true);
   const thread = new T.Mesh(shape, new T.MeshBasicMaterial({ color: 0xf6f7f3 }));
   const edge = new T.Mesh(shape, new T.MeshBasicMaterial({ color: 0x23392a, side: T.BackSide }));

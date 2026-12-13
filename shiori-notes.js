@@ -1,5 +1,6 @@
 // シオリさんと見つけた写真を囲んで話す。既存の15件とは別に、好きな順で選べる。
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
 import { XP, boostText } from "./growth.js";
 import { WALK_GOALS } from "./shiori-walk.js";
 
@@ -56,7 +57,8 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     const gains = written.map(r => r.gain).filter(Boolean);
     const level = gains.filter(g => g.levelUp).at(-1);
     const caption = gains.length ? `　+${XP * gains.length} XP${level ? "　Lv."+level.level : ""}` : "";
-    return `<details class="sn-report"><summary>野帳に残した${written.length}種類${caption}</summary>
+    const skills = gains.filter(g => g.skill).map(g => `<p><b>${esc(t("「{skill}」を覚えた！", { skill: t(g.skill) }))}</b></p>`).join("");
+    return `${skills}<details class="sn-report"><summary>野帳に残した${written.length}種類${caption}</summary>
       ${written.map(({photo,gain}) => card(photo) + (gain ?
         `<p>${icon(gain.trait.icon)} ${esc(gain.trait.label)}　計${boostText(gain.trait.id,gain.value)}</p>` : "")).join("")}
     </details>`;

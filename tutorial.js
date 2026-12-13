@@ -63,10 +63,9 @@ export function createTutorial(api) {
       core: true,
       photo: true, title: "生き物を見てみよう",
       // 166: いちばん近い生き物の名前と距離を出して、最初の1種へ迷わず行けるようにする
-      text: T ? "色の付いた玉と名札が、生き物の記録です。名札か、右下の ⓘ を押すと、写真と名前が出ます。これで「見た」になります。"
-        : "色の付いた玉と名札が、生き物の記録です。F キーか Ctrl+クリックで、写真と名前が出ます。これで「見た」になります。",
+      text: T ? "生き物の写真や色の付いた目印をタップしてみよう。写真と名前が出たら「見た」になります。"
+        : "生き物の目印を画面の中央に合わせてクリックしてみよう。写真と名前が出たら「見た」になります。Esc で閉じられます。",
       textMore: () => { const n = api.nearest?.(); return n ? `いちばん近いのは「${n.name}」（約${n.d} m）です。` : "近くに名札がなければ、少し歩いてみましょう。"; },
-      target: "#t-info",
       done: () => api.detailOpen(),
     },
     // PC だけ: Ctrl でマウスのカーソルを出し、目印をクリックして選ぶ
@@ -220,7 +219,7 @@ export function createTutorial(api) {
       list = steps.filter(s => (full || s.core) && (!s.buddy || api.canRide?.() !== false) && !(afterIntro && s.intro));
       if (afterIntro) list = list.map(s => s.photo ? {
         ...s, title: "木と目が合った", done: () => api.sawPhoto(),
-        text: T ? "矢印をたどり、近くの写真をタップしてみてね。" : "矢印をたどり、写真の近くで F キーを押してね。",
+        text: T ? "矢印をたどり、近くの写真をタップしてみてね。" : "矢印をたどって、写真を画面の中央に合わせてクリックしてね。Ctrl を押しながら直接クリックしてもいいよ。",
         textMore: () => api.photoHint(),
       } : s.last ? { ...s, title: "シオリさんのところへ", text: api.returnHint() } : s);
       if (afterIntro && api.sawPhoto()) list = list.filter(s => s.last);
