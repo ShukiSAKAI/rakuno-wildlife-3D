@@ -58,7 +58,8 @@ export function createTag(ctx) {
     cast.setFromCamera({ x:2*(x-rect.left)/rect.width-1, y:1-2*(y-rect.top)/rect.height },ctx.camera);
     aimWeb(cast.ray);
   }
-  const ui = createTagUI({touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
+  const entry = () => ctx.entry?.(huntMenu ? "hunt" : "tag") ?? {access:"full"};
+  const ui = createTagUI({entry,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
     terrain:ctx.terrain, depart:()=>room?.start(),
     groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
   const scenes = createScenes(ui.hud);
@@ -92,13 +93,18 @@ export function createTag(ctx) {
   function leave() {
     // 終了の合図中にマウスの固定が外れても、完走した人の記録を捨てない。
     if (!screen || screen==="ending") return;
+    const exitEvent = screen === "result" && entry().access === "event";
     stop();
     screen="";
     ui.close();
-    ctx.close();
+    if (exitEvent) ctx.finishEvent();
+    else ctx.close();
   }
   async function join(mode,pass,{rule,count,want,areaId,duration,bird,fill,level}) {
     if (screen!=="menu" || loading || !getArea(areaId) || (rule==="hunt")!==huntMenu) return;
+    const {access} = entry();
+    const invited = access === "invite";
+    if (access === "locked" || (invited && (mode !== "private" || !pass?.trim()))) return menu();
     // 入室のタップで音を準備し、通信待ちのあとも同じ音量で鳴らす。
     sound.ready();
     // 学内全域の札データは争奪戦に参加するときだけ読む。
@@ -124,8 +130,8 @@ export function createTag(ctx) {
     screen="lobby"; privateRoom=mode==="private";
     ui.lobby({names:[],areaId,duration,privateRoom,wait:null,rule,count,fill,level});
     try {
-      room=connectRoom({relay:ctx.relay,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
-    } catch { menu("部屋に接続できません。ひとりで練習することもできます。"); }
+      room=connectRoom({relay:ctx.relay,invited,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
+    } catch { menu(invited ? "友達の部屋に接続できませんでした。" : "部屋に接続できません。ひとりで練習することもできます。"); }
   }
   function onMessage(m) {
     if (screen==="lobby") {
@@ -216,7 +222,7 @@ export function createTag(ctx) {
     endTimer=setTimeout(()=>{
       stop(); screen="result"; ctx.panel();
       ui.result({rule,area,duration,rows:data,reason,stats:run.summary(),finds,
-        ...(hunt ? {setBonus:huntRules.SET_BONUS,...selectionFor(ctx,finds,reason)} : {})});
+        ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})});
     },1550);
     sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");
   }

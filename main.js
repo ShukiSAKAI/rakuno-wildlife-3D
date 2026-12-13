@@ -41,6 +41,8 @@ import { createTreeHooks } from "./tag-motion.js";
 import { createPhoto, setupImageSave } from "./photo.js";
 import { createQuiz } from "./quiz.js";
 import { createShiori } from "./shiori.js";
+import { createShioriIntro } from "./shiori-intro.js";
+import { createShioriWalk, guidePhoto, NEAR_RADIUS, WALK_GOALS } from "./shiori-walk.js";
 import { createStamps } from "./stamps.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
 import { createExhibition } from "./exhibition.js";
@@ -84,7 +86,6 @@ const EYE = 1.6;              // 目の高さ (m)
 let tag = null, tagSaved = null, raceFlight = 0;
 const WALK = 4.5, RUN = 12;   // 速さ (m/s)
 const SNEAK_SPEED_FACTOR = 0.35;
-const NEAR_RADIUS = 30;       // 「近くの生き物」に出す範囲 (m)
 const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
 const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
 const PASS_H = 2.2;           // 建物の下がこの高さ以上あいていれば通れる (m)
@@ -1195,6 +1196,11 @@ for (const b of document.querySelectorAll("#input-mode button")) {
 }
 
 // 「顔の向き」はカメラと別に持つ（head）。カメラは視点に合わせて、毎フレーム head から位置と向きを決める
+const firstWalk = createShioriWalk({
+  event: new URLSearchParams(location.search).get("event") === "campus",
+  obs: allObs, count: () => quests.bookCount(), known: name => quests.inBook(name), helped: () => quests.doneTotal() > 0,
+  preview: () => devProgressPreview,
+});
 const head = new THREE.Object3D();
 const controls = new PointerLockControls(head, document.body);
 // 真上・真下ちょうどを向くと左右の向き（コンパス）が決まらなくなるので、少し手前で止める
@@ -1314,12 +1320,17 @@ setTimeout(updateResumeLine, 0);
 let exhibitNewsChecked = false;
 playBtn.onclick = () => {
   bgm.start();
+  if (!walkAutoChoice.checked && firstWalk.first && !tutorial.running) {
+    startEl.classList.add("hidden");
+    intro.start();
+    return;
+  }
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
   else controls.lock();
   // 自分の企画展への反応が増えていたら知らせる（遊び始めて少ししてから、1回だけ）
   if (!exhibitNewsChecked) { exhibitNewsChecked = true; setTimeout(() => exhibition.checkNews().catch(() => {}), 4000); }
   // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
-  if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running) tutorial.start();
+  if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running && !firstWalk.event && firstWalk.legacy) tutorial.start();
 };
 controls.addEventListener("lock", () => startEl.classList.add("hidden"));
 controls.addEventListener("unlock", () => {
@@ -1462,6 +1473,11 @@ const flying = () => riding && typeOf(riding).fly;
 const feetY = () => player.y - eyeH();
 const altitude = () => feetY() - groundAt(player.x, player.z, feetY());
 // target: 乗る動物（タップしたとき）。force: 空中でもすぐ降りる（はじめの場所に戻るとき）
+function buddyReady() {
+  if (firstWalk.buddy) return true;
+  showToast("相棒はシオリさんに紹介された人の頼みを一つかなえると呼べるよ");
+  return false;
+}
 function toggleRide(target = null, force = false) {
   if (autoWalk && !force) return;
   // 空中で降りようとしたら、まず着陸する。着陸の途中でもう一度押したら、着陸をやめる（押しまちがえたときに戻せるように）
@@ -1490,6 +1506,7 @@ function toggleRide(target = null, force = false) {
   } else {
     const c = target || nearestCow();
     if (!c) return;
+    if (c === buddy && !buddyReady()) return;
     riding = c; c.coming = false;
     player.set(c.x, c.y + eyeH(), c.z);
     bodyYaw = c.yaw;
@@ -1507,6 +1524,7 @@ function toggleRide(target = null, force = false) {
 // 相棒の種類を変える（乗っているときはその場で乗り換える）
 // quiet: 「相棒: 〇〇」を出さない（続けて呼ぶので、呼んだ知らせだけにする）
 function setBuddyKind(kind, quiet = false) {
+  if (!buddyReady()) return;
   if (buddy.kind === kind) return;
   // 飛んでいる最中は、地上の動物に変えられない
   if (riding === buddy && flying() && !MOUNT_TYPES[kind].fly) { showToast("着陸してから変えてください"); return; }
@@ -1528,6 +1546,7 @@ function setBuddyKind(kind, quiet = false) {
 // 口笛「ピューイ」: 降りている相棒が走ってくる。遠すぎるときは近くまで来てから走る
 let buddyCalls = 0; // 相棒を呼んだ回数（チュートリアルで使う）
 function whistle() {
+  if (!riding && !buddyReady()) return;
   buddyCalls++;
   playWhistle();
   if (riding && typeOf(riding).bike) { playBell(); showToast("チリンチリン！"); return; } // 自転車ではベル
@@ -2135,7 +2154,7 @@ const quests = createQuests({
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
-  ui: { hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
+  ui: { walk: firstWalk, hour: () => env.hour, guideMark: () => { try { return shiori.guideMark(); } catch { return null; } },
     stampsOwned: () => { try { return DEV || shiori.rewards().stamps; } catch { return DEV; } }, stampsHtml: () => stamps.html(), stampsCount: () => stamps.count(), bookTitle: () => { try { return shiori.rewards().titles.at(-1) || ""; } catch { return ""; } }, playerXZ: () => ({ x: player.x, z: player.z }), get touch() { return TOUCH; },
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
@@ -2145,7 +2164,13 @@ const quests = createQuests({
         else tag.open(n.def.id === "taikai" ? "hunt" : "tag");
         return;
       }
-      if (n.def.game === "guide") { refreshShioriPosters(); shiori.open(); return; }
+      if (n.def.game === "guide") {
+        if (firstWalk.seen) tutorial.stop();
+        walkGoal = null;
+        refreshShioriPosters();
+        shiori.open();
+        return;
+      }
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
     },
     teamReported: (name) => { if (!devProgressPreview) try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
@@ -2158,7 +2183,8 @@ const quests = createQuests({
     makeShareCard: (o, name) => openShareCard(o, name),
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
     stampNow: () => ({ p: nearPlaceName(), tod: timeOfDayName() }),
-    onNewSpecies: (ev) => discovery.celebrate(ev),
+    // シオリさんにはまとめて報告するため、成長と写真をその会話の中で見せる。
+    onNewSpecies: ev => ev.b.npc === "shiori" ? discovery.syncCount(true) : discovery.celebrate(ev),
     todayPick: () => todayPick,
     bookOwner: () => myName(),
     recommendObservation: (o) => !avoidGroups.includes(o.group),
@@ -2534,6 +2560,7 @@ function sizeBigMap() {
   el.style.height = `${Math.max(145, Math.min(width, available))}px`;
 }
 function toggleBigMap(open = bigmapEl.hidden) {
+  if (open && !firstWalk.map) { showToast("近くの写真を一枚開くと、野帳と地図が使えるよ"); return; }
   if (open === !bigmapEl.hidden) return;
   bigmapEl.hidden = !open;
   if (open) {
@@ -2960,7 +2987,59 @@ function shioriRecall() {
   const choices = [...all3.slice(r), ...all3.slice(0, r)]; // 正解の位置を日によって変える
   return { name, answer, choices };
 }
+function finishCampusEvent() {
+  const url = new URL(location.href);
+  url.searchParams.delete("event");
+  location.replace(url.href);
+}
+const pondSign = mapSigns.find(s => s.id === "sign-pond");
+const centralHall = buildingFootprints.find(f => f.name === "中央館" && f.campus);
+const SHIORI_NEAR = { pond: 60, shore: 120, central: 100, forest: 25, swf: 120 };
+function matchesWalkSite(o, key) {
+  if (key === "central") return centralHall && Math.hypot(o.x - centralHall.cx, o.z - centralHall.cz) < SHIORI_NEAR.central;
+  if (!pondSign) return false;
+  const d = Math.hypot(o.x - pondSign.x, o.z - pondSign.z);
+  return key === "pond" ? d < SHIORI_NEAR.pond :
+    key === "shore" && d >= SHIORI_NEAR.pond && d < SHIORI_NEAR.shore;
+}
+let walkGoal = null;
+function walkCandidate(key, rows = markers.visible) {
+  if (key === "first") return guidePhoto(rows, player, o => quests.canKeepHunt(o.name) && !avoidGroups.includes(o.group));
+  let nearest, distance = Infinity;
+  for (const o of rows) {
+    if (!o.photo || !o.name || o.moved || o.obscured || avoidGroups.includes(o.group)) continue;
+    if ((key === "central" && o.group !== "Aves") || !matchesWalkSite(o, key)) continue;
+    const d = (o.x-player.x)**2 + (o.z-player.z)**2;
+    if (d < distance) { nearest = o; distance = d; }
+  }
+  return nearest;
+}
 const shiori = createShiori({
+  walk: firstWalk, photoAttrs, observationLink, month: gameMonth,
+  place: o => whereIs(o.x, o.z).near,
+  record: o => quests.recordWithShiori(o, whereIs(o.x, o.z).near),
+  addGo: name => quests.addToGoList(name, true),
+  nextPerson: () => quests.nearestNpc(true),
+  candidate: walkCandidate, alternate: key => walkCandidate(key, allObs),
+  guide(target, key) {
+    walkGoal = key ? { key, target } : { npc: target.id, label: target.call };
+    if (key === "first" && !firstWalk.seen) tutorial.start(false, true);
+    showToast(`矢印の先へ。 ${key ? target.name : target.call}`);
+  },
+  filters() {
+    document.body.classList.remove("hud-min");
+    const button = document.getElementById("filters-toggle");
+    if (!document.body.classList.contains("filters-open")) button.click();
+    button.focus();
+  },
+  replay() { tutorial.stop(); intro.start(true); },
+  desk(mode) {
+    const id = mode === "tag" ? "tag_guide" : "taikai";
+    const npc = quests.friendOf(id);
+    return npc && { id, call:withSan(npc.call) };
+  },
+  game(mode) { tag.open(mode); },
+  exit: finishCampusEvent,
   touch: TOUCH,
   hour: () => env.hour,
   startTutorial: (full) => tutorial.start(full),
@@ -2975,7 +3054,7 @@ const shiori = createShiori({
   bookCount: () => quests.bookCount(),
   calendarHtml: (shift) => quests.calendarHtml(shift),
   recall: shioriRecall,
-  veteran: () => { try { return localStorage.getItem("tutorialDone") === "1" || quests.bookCount() > 0; } catch { return false; } },
+  veteran: () => { if (!firstWalk.legacy) return false; try { return localStorage.getItem("tutorialDone") === "1" || quests.bookCount() > 0; } catch { return false; } },
   tutorialDone: () => { try { return localStorage.getItem("tutorialDone") === "1"; } catch { return true; } },
   reqCtx: () => ({
     bookCount: quests.bookCount(), doneTotal: quests.doneTotal(), stampsAll: stamps.all, badges: quests.badgeLevels(), posters: shioriPosters,
@@ -2990,7 +3069,7 @@ const stampSpots = (() => {
     if (list) return list;
     const bld = (name) => buildingFootprints.find((f) => f.name === name && f.campus);
     const at = (name, ic, f, r) => (f ? { id: name, name, icon: ic, pts: [[f.cx, f.cz]], r } : null);
-    const pond = campusSpots.list().find((s) => s.id === "sign-pond");
+    const pond = pondSign;
     list = [
       { id: "白樺並木", name: "白樺並木", icon: "tree", pts: [[HOME.x, HOME.z]], r: 18 },
       at("中央館", "here", bld("中央館"), 30),
@@ -3016,16 +3095,12 @@ setTimeout(refreshShioriPosters, 4000);
 // シオリさんのお願いの場所: 成池・中央館・森の散策路・南西の圃場
 function shioriPlaces(o) {
   const out = [];
-  const pond = campusSpots.list().find((s) => s.id === "sign-pond");
-  if (pond && Math.hypot(o.x - pond.x, o.z - pond.z) < SHIORI_NEAR.pond) out.push("pond");
-  const c = buildingFootprints.find((f) => f.name === "中央館" && f.campus);
-  if (c && Math.hypot(o.x - c.cx, o.z - c.cz) < SHIORI_NEAR.central) out.push("central");
+  for (const key of ["pond", "shore", "central"]) if (matchesWalkSite(o, key)) out.push(key);
   if (walkCourses.forest?.path.some((p) => Math.hypot(o.x - p.x, o.z - p.z) < SHIORI_NEAR.forest)) out.push("forest");
   const [sx, sz] = toXZ(141.5062, 43.0684);
   if (Math.hypot(o.x - sx, o.z - sz) < SHIORI_NEAR.swf) out.push("swf");
   return out;
 }
-const SHIORI_NEAR = { pond: 60, central: 100, forest: 25, swf: 120 };
 // 背景地図の切り替え
 const bmBases = document.getElementById("bm-bases");
 function syncMapLanguage() {
@@ -3103,7 +3178,12 @@ function jump() {
   if (flying()) { climbBoost = 0.8; return; } // 飛行中は上昇
   if (Math.abs(feetY() - groundAt(player.x, player.z, feetY())) < 0.05) vy = riding ? 4 : 5 * quests.walkEffects.jump;
 }
-function showNearest() { nearestObs[0] && showDetail(nearestObs[0].o); }
+function showNearest() {
+  // 案内が出ている間、キーでも矢印と同じ写真を開く。
+  const target = guideTarget;
+  if (guideLabel && target?.photo && Math.hypot(target.x-player.x, target.z-player.z) <= NEAR_RADIUS) showDetail(target);
+  else if (nearestObs[0]) showDetail(nearestObs[0].o);
+}
 const viewBtn = document.getElementById("t-view");
 function setView(m) {
   if (autoWalk) return;
@@ -3615,7 +3695,13 @@ let detailShown = 0; // 詳細を開いた回数
 let seenTips = Number(localStorage.getItem("seenTips")) || 0;
 function seenTip(o) {
   const note = document.getElementById("d-note");
-  note.hidden = seenTips >= 2 || quests.inBook(o.name);
+  if (firstWalk.active && !firstWalk.reported && firstWalk.photo("first")?.id === o.id) {
+    note.hidden = false;
+    note.textContent = firstWalk.event ? "一枚見つけたね。並木のシオリさんのところで、体験するゲームを選ぼう。" :
+      "並木にいるシオリさんに、この写真で気づいたことを話してみよう。";
+    return;
+  }
+  note.hidden = firstWalk.event || seenTips >= 2 || quests.inBook(o.name);
   if (note.hidden) return;
   seenTips++;
   try { localStorage.setItem("seenTips", String(seenTips)); } catch { /* 無視 */ }
@@ -3630,7 +3716,13 @@ function cautionOf(name) {
 function showDetail(o) {
   detailObservation = o;
   detailShown++;
-  try { shiori.noteSeen({ t: Date.now(), places: shioriPlaces(o), group: o.group || "" }); } catch { /* シオリさんの準備ができる前は覚えない */ }
+  if (!tag.busy && !obsPreview && !quests.open && !exhibition.isOpen && bigmapEl.hidden && !shiori.isOpen) {
+    const places = o.moved || o.obscured ? [] : shioriPlaces(o);
+    const distance = Math.hypot(o.x - player.x, o.z - player.z);
+    firstWalk.observe(o, places, distance, quests.canKeepHunt(o.name));
+    if (distance <= NEAR_RADIUS && walkGoal?.key && firstWalk.photo(walkGoal.key)) walkGoal = { npc: "shiori" };
+    if (!firstWalk.event && (firstWalk.legacy || firstWalk.reported)) shiori.noteSeen({ t: Date.now(), places, group: o.group || "" });
+  }
   const cEl = document.getElementById("d-caution"), c = cautionOf(o.name);
   cEl.hidden = !c;
   if (c) cEl.innerHTML = `${icon("info")} <b>${t("注意")}</b> ${escapeHtml(c.text)}${c.status === "draft" ? `<small>${t("この文は仮のものです。あとで確かめて直します")}</small>` : ""}`;
@@ -3654,7 +3746,7 @@ function showDetail(o) {
   detail.hidden = false;
   detail.scrollTop = 0;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
-  quests.onDetail(o, player.x, player.z);
+  if (!firstWalk.event) quests.onDetail(o, player.x, player.z);
 }
 
 function observationLink(o) {
@@ -3801,13 +3893,31 @@ const guideArrow = (() => {
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
   m.visible = false; m.renderOrder = 2; scene.add(m); return m;
 })();
-let guideTarget = null;
+let guideTarget = null, guideLabel = "";
 const GUIDE_FORCE = new URLSearchParams(location.search).has("guide"); // 開発者用：?guide=1 でいつも出す
+function firstPhoto() {
+  return walkCandidate("first");
+}
 function pickGuideTarget() {
   guideTarget = null;
+  guideLabel = "";
   if (isBird()) return;
+  if (walkGoal?.target && !markers.visible.includes(walkGoal.target)) walkGoal = null;
+  if (walkGoal) {
+    const p = walkGoal.npc ? quests.npcPosById(walkGoal.npc) : walkGoal.target;
+    if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p;
+    else if (walkGoal.npc) walkGoal = null;
+    if (guideTarget) guideLabel = walkGoal.label || (walkGoal.npc ? "シオリさん" : speciesName(p));
+    return;
+  }
   // チュートリアルの最後の段では、シオリさんの方へ矢印を出す
-  try { if (tutorial.step === "shiori") { const p = quests.npcPosById("shiori"); if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p; return; } } catch { /* まだ作っていない */ }
+  if (tutorial.step === "shiori" || (firstWalk.active && !firstWalk.reported)) {
+    const returning = firstWalk.seen || tutorial.step === "shiori";
+    const p = returning ? quests.npcPosById("shiori") : firstPhoto();
+    if (p) guideLabel = returning ? "シオリさん" : speciesName(p);
+    if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p;
+    return;
+  }
   if (!GUIDE_FORCE && (guideRuns >= 3 || (() => { try { return quests.bookCount() >= 3; } catch { return false; } })())) return;
   let best = null, bd = Infinity;
   for (const o of markers.visible) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
@@ -3815,8 +3925,8 @@ function pickGuideTarget() {
   if (best && bd > 5 && bd < 150) guideTarget = best;
 }
 function placeGuideArrow() {
-  guideArrow.visible = !!guideTarget;
-  if (!guideTarget) return;
+  guideArrow.visible = !!guideTarget && !guideLabel;
+  if (!guideArrow.visible) return;
   const dx = guideTarget.x - player.x, dz = guideTarget.z - player.z, d = Math.hypot(dx, dz) || 1;
   const ax = player.x + (dx / d) * 1.6, az = player.z + (dz / d) * 1.6;
   guideArrow.position.set(ax, groundAt(ax, az, player.y) + 0.12, az);
@@ -3824,6 +3934,8 @@ function placeGuideArrow() {
 }
 
 function updateHud() {
+  document.body.classList.toggle("shiori-first", !firstWalk.map);
+  document.body.classList.toggle("shiori-no-buddy", !firstWalk.buddy);
   pickGuideTarget();
   tagExclusions = [];
   for (const el of tagObstacles) {
@@ -3834,7 +3946,7 @@ function updateHud() {
   nearestObs.length = 0;
   for (const o of markers.visible) {
     const dx = o.x-player.x, dz = o.z-player.z, d2 = dx*dx+dz*dz;
-    if (!(d2 < NEAR_RADIUS*NEAR_RADIUS)) continue;
+    if (!(d2 <= NEAR_RADIUS*NEAR_RADIUS)) continue;
     const d = Math.sqrt(d2);
     let index = nearestObs.length;
     while (index && nearestObs[index-1].d > d) index--;
@@ -4132,6 +4244,7 @@ let lastLook = -10;  // 最後に自分で見回した時刻（しばらく見�
 controls.addEventListener("change", () => (lastLook = elapsed));
 // 遊覧飛行のボタン（T キー）: 飛んでいれば手動に戻す。飛んでいなければ、行き先を選ぶ一覧を出す
 function toggleTour() {
+  if (!buddyReady()) return;
   if (autoWalk) return;
   if (tour) { tour = null; showToast("手動の飛行に戻ります"); return; }
   toggleTourMenu();
@@ -4165,6 +4278,7 @@ function toggleTourMenu(open = tourMenu.hidden) {
 for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) tourMenu.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
 // 遊覧飛行を始める。dest: 行き先（null なら大学をぐるっと巡る）
 function startTour(dest) {
+  if (!buddyReady()) return;
   if (!riding || !typeOf(riding).fly) {
     if (riding) toggleRide(null, true);
     // 相棒をワシにして（ワシでなければオジロワシに）、すぐそばに呼んで乗る
@@ -4297,6 +4411,9 @@ const edgeItems = new Map();
 const edgeV = new THREE.Vector3();
 function walkTargets() {
   const list = [];
+  if (guideLabel && guideTarget && !shiori.isOpen && detail.hidden) {
+    list.push({ key:"shiori", x:guideTarget.x, z:guideTarget.z, label:guideLabel, kind:"shiori" });
+  }
   if (net.groupSize) for (const [x, z, name, , id, inGroup] of net.positions()) if (inGroup && social.arrowOn(id)) list.push({ key: "p" + id, x, z, label: name, kind: "team" });
   for (const g of quests.reportTargets()) list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
   for (const c of wildlife.legends()) if (!c.seen) list.push({ key: "w" + c.kind, x: c.x, z: c.z, label: c.t.name, kind: "legend" });
@@ -4339,7 +4456,7 @@ function updateEdgeArrows(list, match = false) {
   const R = Math.min(90, Math.max(64, Math.min(W, H) * 0.16));
   for (const t of list) {
     const dx = t.x - player.x, dz = t.z - player.z, dist = Math.hypot(dx, dz);
-    if (!match && dist < 6) continue; // 試合は近距離でも案内を続ける
+    if (!match && dist < (t.kind === "shiori" ? 3 : 6)) continue; // 試合は近距離でも案内を続ける
     const fwd = dx * Math.sin(cyaw) + dz * Math.cos(cyaw);
     const right = dz * Math.sin(cyaw) - dx * Math.cos(cyaw);
     const ang = Math.atan2(-fwd, right); // 画面の上が前
@@ -4419,6 +4536,8 @@ tag = createTag({
     lastLook = elapsed;
   },
   records: allObs, avoid: () => avoidGroups, touch: TOUCH, relay: RELAY_URL, myName,
+  entry: mode => ({ access: firstWalk.access(mode), remaining: WALK_GOALS[mode] - quests.bookCount() }),
+  finishEvent: finishCampusEvent,
   inBook: quests.inBook, canKeepHunt: quests.canKeepHunt,
   huntVisit: {
     place: o => whereIs(o.x, o.z).near,
@@ -4480,6 +4599,12 @@ function tick() {
   if (!startupEl.hidden && startupAvoid.hidden) {
     titleTour.render(dt, !startupNext.hidden);
     checkStartupFrame();
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (intro.open) {
+    treeSight.value = 0;
+    intro.render();
     requestAnimationFrame(tick);
     return;
   }
@@ -4709,7 +4834,9 @@ function tick() {
   if (!tag.playing) placeGuideArrow();
   if (!tag.playing && now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);
-    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z); stamps.check(player.x, player.z); lastHud = now;
+    updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z);
+    if (!firstWalk.event) stamps.check(player.x, player.z);
+    lastHud = now;
     // 季節の早回し: 早回しの日付が変わったら、次の季節へ
     if (seasonPref === "cycle" && cycleSeason() !== env.settings.season) {
       env.apply({ season: cycleSeason() });
@@ -5183,10 +5310,41 @@ const tutorial = createTutorial({
   calls: () => buddyCalls,
   riding: () => !!riding,
   shioriTalks: () => shiori.talks,
+  savePractice: () => !firstWalk.event,
+  canRide: () => firstWalk.buddy,
+  sawPhoto: () => firstWalk.seen,
+  photoHint() {
+    const o = firstPhoto();
+    return o ? `「${speciesName(o)}」まで約${Math.ceil(Math.hypot(o.x-player.x,o.z-player.z))}m。` :
+      "近くに写真がないときは、シオリさんに別の季節の写真を見せてもらおう。";
+  },
+  returnHint: () => firstWalk.event ? "シオリさんに話しかけて、遊びたいゲームを選んでね。" :
+    "緑のケープのシオリさんに、どんな写真を見つけたか教えよう。" + (TOUCH ? " 近くでタップしてね。" : " 近くで E キーを押してね。"),
   nearest: () => nearestObs[0] ? { name: speciesName(nearestObs[0].o), d: Math.max(1, Math.round(nearestObs[0].d)) } : null,
 });
+const intro = createShioriIntro({
+  scene, renderer, home: HOME, avenue: avDir, heightAt, light: nearGlow,
+  clearInput() { clearTagInput(); runLock = false; },
+  prepare() {
+    const restore = photoPrepare({});
+    const hidden = [];
+    scene.traverseVisible(obj => {
+      if (obj.isSprite || obj.userData.rig || obj === guideArrow || obj === talkRing) {
+        hidden.push(obj);
+        obj.visible = false;
+      }
+    });
+    return () => { for (const o of hidden) o.visible = true; restore(); };
+  },
+  finish(accept, replay) {
+    if (!replay) firstWalk.begin(accept);
+    if (TOUCH) touchPlaying = true;
+    else { uiFree = false; controls.lock(); }
+    if (!replay && accept) tutorial.start(false, true);
+  },
+});
 const tutorialAgain = document.getElementById("tut-again");
-tutorialAgain.onclick = () => { playBtn.click(); tutorial.start(true); };
+tutorialAgain.onclick = () => { tutorial.start(true); playBtn.click(); };
 const loadingEl = document.getElementById("loading");
 const startupEl = document.getElementById("startup");
 const startupNext = document.getElementById("startup-next");

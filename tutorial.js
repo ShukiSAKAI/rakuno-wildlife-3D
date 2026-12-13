@@ -35,7 +35,7 @@ export function createTutorial(api) {
       },
     },
     {
-      title: "相棒を呼ぼう",
+      buddy: true, title: "相棒を呼ぼう",
       text: T ? "左下の相棒のボタンを、すばやく2回押す（ダブルタップ）と、相棒の動物が走ってきます。一覧を開いて、ほかの動物を押すと、その動物を相棒にして呼べます。"
         : "Q キーで、相棒の動物を呼べます。画面下の動物の一覧をクリックすると、その動物を相棒にして呼べます（1〜6 キーで選ぶこともできます）。",
       target: "#pick-toggle",
@@ -43,13 +43,13 @@ export function createTutorial(api) {
       done: (s) => api.calls() > s.n,
     },
     {
-      title: "相棒に乗ろう",
+      buddy: true, title: "相棒に乗ろう",
       text: T ? "相棒が来たら、動物をタップするか、下に出る緑の案内（「〇〇に乗る」）をタップすると乗れます。" : "相棒のそばで E キーを押すか、Ctrl を押しながら動物をクリックすると乗れます。",
       target: "#hint, #t-ride",
       done: () => api.riding(),
     },
     {
-      title: "降りよう",
+      buddy: true, title: "降りよう",
       text: T ? "乗っている間は、右下のボタンで降ります。ワシに乗ると空を飛べます。" : "もう一度 E キーを押すと降ります。ワシに乗ると空を飛べます（Space で上昇、C で下降）。",
       target: T ? "#t-ride" : "#hint, #t-ride",
       done: () => !api.riding(),
@@ -61,7 +61,7 @@ export function createTutorial(api) {
     },
     {
       core: true,
-      title: "生き物を見てみよう",
+      photo: true, title: "生き物を見てみよう",
       // 166: いちばん近い生き物の名前と距離を出して、最初の1種へ迷わず行けるようにする
       text: T ? "色の付いた玉と名札が、生き物の記録です。名札か、右下の ⓘ を押すと、写真と名前が出ます。これで「見た」になります。"
         : "色の付いた玉と名札が、生き物の記録です。F キーか Ctrl+クリックで、写真と名前が出ます。これで「見た」になります。",
@@ -138,7 +138,7 @@ export function createTutorial(api) {
     $(".tu-count").textContent = `${i + 1} / ${list.length}`;
     $(".tu-title").textContent = s.title;
     $(".tu-text").textContent = s.text + (s.textMore ? ` ${s.textMore()}` : "");
-    if (s.last && list !== steps) $(".tu-text").textContent += " 乗る・飛ぶなどの操作は、スタート画面の「操作の練習をぜんぶ見る」で練習できます。";
+    if (s.last && list !== steps && api.canRide?.() !== false) $(".tu-text").textContent += " 乗る・飛ぶなどの操作は、スタート画面の「操作の練習をぜんぶ見る」で練習できます。";
     $(".tu-next").textContent = s.intro ? "はじめる" : s.last ? "あとで話す" : s.done ? "とばして次へ" : "OK";
     $(".tu-skip").hidden = !!s.last;
     $(".tu-done").hidden = true;
@@ -167,7 +167,7 @@ export function createTutorial(api) {
     clearInterval(timer); timer = 0;
     for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
     el.hidden = true; i = -1;
-    if (!api.progressPreview?.()) try { localStorage.setItem(DONE_KEY, "1"); } catch {}
+    if (api.savePractice?.() !== false && !api.progressPreview?.()) try { localStorage.setItem(DONE_KEY, "1"); } catch {}
   }
   function next() {
     if (i < 0) return;
@@ -214,9 +214,16 @@ export function createTutorial(api) {
   return {
     get seen() { try { return api.progressPreview?.() || localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } },
     get running() { return i >= 0; },
+    stop() { if (i >= 0) finish(); },
     get step() { return i >= 0 ? list[i]?.id || "" : ""; },
-    start(full = false) {
-      list = full ? steps : steps.filter((s) => s.core);
+    start(full = false, afterIntro = false) {
+      list = steps.filter(s => (full || s.core) && (!s.buddy || api.canRide?.() !== false) && !(afterIntro && s.intro));
+      if (afterIntro) list = list.map(s => s.photo ? {
+        ...s, title: "木と目が合った", done: () => api.sawPhoto(),
+        text: T ? "矢印をたどり、近くの写真をタップしてみてね。" : "矢印をたどり、写真の近くで F キーを押してね。",
+        textMore: () => api.photoHint(),
+      } : s.last ? { ...s, title: "シオリさんのところへ", text: api.returnHint() } : s);
+      if (afterIntro && api.sawPhoto()) list = list.filter(s => s.last);
       el.hidden = false;
       show(0);
       clearInterval(timer);

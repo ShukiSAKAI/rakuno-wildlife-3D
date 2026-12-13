@@ -293,7 +293,10 @@ export class TagRooms {
     try { m = JSON.parse(raw); } catch { return this.leave(p, "invalid"); }
     if (!p.room) {
       if (p.joining) return;
-      if (m?.t !== "join" || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
+      // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
+      const invited = m?.t === "visit";
+      if (invited && (m.v !== 7 || !m.pass)) return this.leave(p, "invalid");
+      if ((!invited && m?.t !== "join") || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
       if (![2,3,4,5,6,7].includes(m.v)) return this.leave(p, "update");
       if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
         return this.leave(p, "invalid");
@@ -361,9 +364,11 @@ export class TagRooms {
     clearTimeout(p.joinTimer);
     p.name = this.options.cleanName(m.name).replace(/[\ud800-\udfff]/gu, "") || "ゲスト";
     p.want = m.want;
+    p.invited = m.t === "visit";
     // 合言葉の部屋では主催者の設定に合わせる。会場を選べない旧版は別室にする。
     let room = [...this.rooms].find(r => r.v === m.v && r.key === key && (key ||
       (r.rule === m.rule && r.areaId === m.areaId && !r.endAt && r.members.length < r.limit)));
+    if (!room && p.invited) return this.leave(p, "missing");
     if (room?.endAt) return this.leave(p, "busy");
     if (room && room.members.length >= room.limit) return this.leave(p, "full");
     if (!room) {
@@ -555,6 +560,18 @@ export class TagRooms {
     if (!room) return;
     room.members.splice(room.members.indexOf(p), 1);
     if (!room.endAt) {
+      if (room.members[0]?.invited) {
+        const next = room.members.findIndex(q => !q.invited);
+        if (next === -1) {
+          // 招待だけの参加者を待合室に取り残さない。
+          for (const q of room.members.splice(0)) {
+            q.room = null;
+            this.leave(q, "missing");
+          }
+        } else {
+          room.members.unshift(...room.members.splice(next, 1));
+        }
+      }
       if (room.members.length) this.lobby(room);
       else { clearTimeout(room.timer); this.rooms.delete(room); }
       return;

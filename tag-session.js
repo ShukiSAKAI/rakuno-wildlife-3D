@@ -16,7 +16,7 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, onMessage, fail }) {
+export function connectRoom({ relay, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
@@ -55,6 +55,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
     if (closed) return;
     close();
     const errors = {
+      missing: "友達の部屋が見つかりません。部屋が開いているか、合言葉が合っているか確かめてください。",
       full: "部屋が満員です。少し待ってから入り直してください。",
       busy: "この合言葉の部屋は試合中です。",
       timeout: "待ち時間が過ぎました。もう一度部屋に入ってください。",
@@ -62,7 +63,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
       update: "対戦のルールが一致しません。少し待ってからページを再読み込みしてください。ひとりで練習することもできます。",
       idle: "通信が途切れたため、部屋を退出しました。",
     };
-    fail(errors[reason] || "部屋に接続できませんでした。ひとりで練習することもできます。");
+    fail(errors[reason] || "部屋に接続できませんでした。もう一度お試しください。");
   }
   function send(msg) {
     const raw = JSON.stringify(msg);
@@ -71,7 +72,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
     return true;
   }
   socket.onopen = () => {
-    send({t:"join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
+    send({t:invited ? "visit" : "join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
     pass = "";
   };
   socket.onclose = () => lost("closed");
@@ -101,6 +102,7 @@ export function connectRoom({ relay, pass, name, rule, count, want, areaId, dura
     if (m.t === "lobby" || m.t === "start") {
       if (m.v !== v) return lost("update");
       const area = v >= 3 && getArea(m.areaId);
+      if (invited && m.t === "lobby" && m.players?.[0]?.id === m.self) return lost("missing");
       if (members || (v >= 3 && (!area || (!privateRoom && (areaId !== m.areaId || m.rule !== rule)))) ||
           (hunt ? m.rule!=="hunt" : !["normal","grow"].includes(m.rule)) ||
           !Array.isArray(m.players) || m.players.length > (area ? area.limit : 6) ||

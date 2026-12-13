@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createShioriWalk, guidePhoto, walkAccess } from "../shiori-walk.js";
+
+function memory(data = {}) {
+  return { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
+}
+const birch = { id: 24, name: "シラカンバ", group: "Plantae", date: "2026-12-10", photo: "x", x: 26, z: 0 };
+const bird = { ...birch, id: 28, name: "ヤマガラ", group: "Aves", x: 5 };
+const obs = [bird, birch];
+const make = (storage, options = {}) => createShioriWalk({ storage, obs, ...options });
+
+test("並木の写真は近い候補の中で優先し、遠い写真や場所が不確かなものへ誘導しない", () => {
+  const pick = rows => guidePhoto(rows, {x:0,z:0});
+  assert.equal(pick(obs),birch);
+  assert.equal(pick([{...birch,x:110},bird]),bird);
+  assert.equal(pick([{...birch,moved:true},{...bird,obscured:true},{...bird,x:210}]),null);
+  assert.equal(pick([{...birch,photo:""},bird]),bird);
+});
+test("飛ばして再開しても初回のまま。近くで一枚見て、報告は一度だけ", () => {
+  const storage = memory();
+  let w = make(storage);
+  assert.ok(w.first);
+  w.begin(false);
+  storage.setItem("tutorialDone","1");
+  w = make(storage);
+  assert.ok(!w.first && !w.legacy && !w.active);
+  w.begin(true);
+  w.observe(birch, [], 31);
+  assert.ok(!w.seen);
+  w.observe(birch, [], 26);
+  w.observe(birch, [], 12);
+  assert.ok(w.seen && !w.reported);
+  w = make(storage);
+  const names=[];
+  w.report(o=>names.push(o.name));
+  w.report(o=>names.push(o.name));
+  assert.deepEqual(names,["シラカンバ"]);
+  assert.ok(make(storage).reported);
+});
+test("観察場所と別の記録を覚える。分類が違う場合と同じ池の写真は重ねない", () => {
+  const storage = memory(), w=make(storage);
+  w.begin(true);
+  w.observe(birch,["pond","central"],8);
+  w.observe(birch,["pond"],8);
+  assert.ok(!w.photo("central") && !w.photo("shore"));
+  w.observe(bird,["central","shore"],8);
+  assert.equal(w.photo("central"),bird);
+  assert.equal(w.photo("shore"),bird);
+  w.answer("wish",bird.id);
+  assert.equal(make(storage).answers.wish,bird.id);
+});
+test("古い散歩の進捗と体験会を分離する。端末が保存を拒んでも続けられる", () => {
+  for(const old of [{tutorialDone:"1"},{shiori:'{"reqN":3}'},{fieldbook1:'{"鳥":{}}'}]) assert.ok(make(memory(old)).legacy);
+  const storage=memory({tutorialDone:"1"});
+  const w=make(storage,{event:true});
+  w.begin(true);
+  w.observe(bird,[],2);
+  assert.equal(w.access("hunt"),"event");
+  assert.ok(!make(storage).seen && make(storage).legacy);
+  assert.ok(make(storage,{event:true}).first);
+  const a=make({getItem(){throw Error()},setItem(){throw Error()}});
+  a.begin(true);
+  a.observe(bird,[],2);
+  assert.ok(a.seen);
+});
+test("最初の一枚で招待、5種類で鬼ごっこ、10種類で争奪戦。以前の人を制限しない",()=>{
+  assert.equal(walkAccess("tag",{}),"locked");
+  for(const [mode,n] of [["tag",5],["hunt",10]]){
+    assert.equal(walkAccess(mode,{seen:true,count:n-1}),"invite");
+    assert.equal(walkAccess(mode,{seen:true,count:n}),"full");
+    assert.equal(walkAccess(mode,{legacy:true}),"full");
+    assert.equal(walkAccess(mode,{event:true,count:50}),"locked");
+  }
+});
+test("一緒に探すのは十種類まで。同種の別の写真や、他の人に報告した記録を二重に数えない",()=>{
+  const saved=memory(), other={...bird,id:42}, known=new Set();
+  const w=make(saved,{obs:[...obs,other],known:name=>known.has(name), count:()=>8+known.size});
+  w.observe(bird,["central"],8);
+  w.observe(other,["central"],6);
+  assert.deepEqual(w.pending(),[bird]);
+  known.add(bird.name);
+  assert.deepEqual(w.pending(),[]);
+  w.observe(birch,[],11);
+  assert.equal(w.report(o=>known.add(o.name)),1);
+  assert.equal(w.access("hunt"),"full");
+});
+test("更新で一枚目や中央館の写真が消えても、今ある写真で続きができる",()=>{
+  const saved=memory(), before=make(saved);
+  before.begin(true);
+  before.observe(bird,["central"],8);
+  before.answer("first","shape");
+  const next={...bird,id:29};
+  const after=make(saved,{obs:[next]});
+  assert.ok(!after.seen && !after.answers.first);
+  after.observe(next,["central"],9);
+  assert.deepEqual(after.pending(),[next]);
+  assert.equal(after.photo("central"),next);
+  assert.equal(after.photo("first"),next);
+});
+test("体験会では前の持ち主の保存を読み替えず、写真の閲覧や終了でも書き戻さない",()=>{
+  const saved=memory(), before=make(saved);
+  before.begin(false);
+  const value=saved.getItem("shioriWalk1");
+  const event=make(saved,{event:true});
+  event.begin(true);
+  assert.equal(event.access("tag"),"locked");
+  event.observe(bird,["central"],1);
+  assert.equal(event.access("hunt"),"event");
+  assert.equal(event.report(()=>assert.fail()),0);
+  assert.equal(value,saved.getItem("shioriWalk1"));
+  assert.equal(make(saved).access("hunt"),"locked");
+});

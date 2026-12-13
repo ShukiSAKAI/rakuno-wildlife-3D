@@ -41,6 +41,26 @@ const north = { v: 3, areaId: "north" };
 const timed = { v: 4, areaId: "north", duration:180 };
 const mixed = {v:6, areaId:"central", duration:120, fill:4, level:1};
 
+for (const rule of ["normal","hunt"]) test(rule+"　招待は開いている部屋への参加だけ。主催を引き継がない",async t=>{
+  const {games,join}=setup(t);
+  const settings={...mixed,v:7,rule,fill:0};
+  const visitor={...settings,t:"visit"};
+  for (const pass of ["","    ",null]) {
+    assert.equal((await join(pass,"招待",visitor)).last("error").reason,"invalid");
+  }
+  assert.equal((await join("並木と池","招待",visitor)).last("error").reason,"missing");
+  assert.equal(games.rooms.size,0);
+  const host=await join("並木と池","主催",settings);
+  const guest=await join("並木と池","招待",visitor);
+  const next=await join("並木と池","次の主催",settings);
+  assert.equal(guest.last("lobby").players[0].id,host.id);
+  host.close();
+  assert.equal(guest.last("lobby").players[0].id,next.id);
+  next.close();
+  assert.equal(guest.last("error").reason,"missing");
+  assert.equal(games.rooms.size,0);
+});
+
 for (const rule of ["normal","grow"]) test(rule+"　鬼15人は16人が集まってから出発する",async t=>{
   const {join}=setup(t);
   const settings={...timed,v:7,rule,level:1,fill:0};

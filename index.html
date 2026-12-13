@@ -19,6 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
   <link rel="stylesheet" href="style.css?v=202612131101" />
+  <link rel="stylesheet" href="shiori-walk.css?v=202612131300" />
   <link rel="stylesheet" href="tag.css?v=202612130220" />
   <link rel="stylesheet" href="tag-results.css?v=202612122100" />
   <script type="importmap">
@@ -40,7 +41,7 @@
       "./device.js": "./device.js?v=202612121026",
       "./net.js": "./net.js?v=202612130930",
       "./chat.js": "./chat.js?v=202612121026",
-      "./quests.js": "./quests.js?v=202612130220",
+      "./quests.js": "./quests.js?v=202612131300",
       "./growth.js": "./growth.js?v=202612121335",
       "./icons.js": "./icons.js?v=202612130220",
       "./bigmap-gl.js": "./bigmap-gl.js?v=202612121724",
@@ -52,7 +53,7 @@
       "./quickwheel.js": "./quickwheel.js?v=202612121026",
       "./avatar-editor.js": "./avatar-editor.js?v=202612121026",
       "./devmode.js": "./devmode.js?v=202612121026",
-      "./tutorial.js": "./tutorial.js?v=202612121026",
+      "./tutorial.js": "./tutorial.js?v=202612131300",
       "./gestures.js": "./gestures.js?v=202612121026",
       "./wildlife.js": "./wildlife.js?v=202612121026",
       "./hunt-photos.js": "./hunt-photos.js?v=202612130101",
@@ -68,7 +69,7 @@
       "./tag-flight.js": "./tag-flight.js?v=202612122355",
       "./tag-results.js": "./tag-results.js?v=202612122145",
       "./tag-scenes.js": "./tag-scenes.js?v=202612122100",
-      "./tag.js": "./tag.js?v=202612130101",
+      "./tag.js": "./tag.js?v=202612131300",
       "./tag-wind.js": "./tag-wind.js?v=202612130101",
       "./tag-world.js": "./tag-world.js?v=202612130101",
       "./tag-sounds.js": "./tag-sounds.js?v=202612130220",
@@ -82,8 +83,8 @@
       "./tag-round.js": "./tag-round.js?v=202612122355",
       "./tag-layout.js": "./tag-layout.js?v=202612121643",
       "./tag-rules.js": "./tag-rules.js?v=202612122355",
-      "./tag-ui.js": "./tag-ui.js?v=202612130220",
-      "./tag-session.js": "./tag-session.js?v=202612122355",
+      "./tag-ui.js": "./tag-ui.js?v=202612131300",
+      "./tag-session.js": "./tag-session.js?v=202612131300",
       "./photo.js": "./photo.js?v=202612121026",
       "./quiz.js": "./quiz.js?v=202612121026",
       "./campus-spots.js": "./campus-spots.js?v=202612121724",
@@ -96,7 +97,10 @@
       "./learnboard.js": "./learnboard.js?v=202612121026",
       "./sheet.js": "./sheet.js?v=202612121026",
       "./shiori-requests.js": "./shiori-requests.js?v=202612130220",
-      "./shiori.js": "./shiori.js?v=202612121026",
+      "./shiori-intro.js": "./shiori-intro.js?v=202612131300",
+      "./shiori-walk.js": "./shiori-walk.js?v=202612131300",
+      "./shiori-notes.js": "./shiori-notes.js?v=202612131300",
+      "./shiori.js": "./shiori.js?v=202612131300",
       "./stamps.js": "./stamps.js?v=202612121026",
       "./quest-limit.js": "./quest-limit.js?v=202612121026",
       "./trivia.js": "./trivia.js?v=202612121026",
@@ -366,7 +370,7 @@
     <div id="keyhint" class="pc-only" aria-label="よく使うキー">
       <span><kbd>WASD</kbd>歩く</span><span><kbd>Shift</kbd>走る</span><span><kbd>Space</kbd>ジャンプ<small>（長押しでクイック）</small></span>
       <span><kbd>ホイール</kbd>視点</span><span><kbd>E</kbd>話す・乗る</span><span><kbd>F</kbd>近くの生き物</span>
-      <span><kbd>N</kbd>地図</span><span><kbd>J</kbd>クエスト</span><span><kbd>K</kbd>野帳</span><span><kbd>Ctrl</kbd>マウスで選ぶ</span><span><kbd>H</kbd>すべての操作</span>
+      <span class="walk-after-photo"><kbd>N</kbd>地図</span><span class="walk-after-photo"><kbd>J</kbd>クエスト</span><span class="walk-after-photo"><kbd>K</kbd>野帳</span><span><kbd>Ctrl</kbd>マウスで選ぶ</span><span><kbd>H</kbd>すべての操作</span>
     </div>
   </div>
   <div id="gestures" hidden aria-label="ジェスチャーを選ぶ"></div>
@@ -502,7 +506,7 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612131101").catch((error) => {
+    import("./main.js?v=202612131300").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

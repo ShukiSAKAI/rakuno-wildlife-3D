@@ -1,0 +1,76 @@
+/* 会話中も並木の奥と白い幹が見える。通常の案内は共通のシートを使う。 */
+body.shiori-speaking > :not(#scene, #shiori-intro) { visibility: hidden !important; pointer-events: none !important; }
+#shiori-intro {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  box-sizing:border-box; background:transparent; margin:0; border:0;
+  padding:calc(30px + env(safe-area-inset-top)) 0 0; color:var(--cover);
+  overflow:hidden; user-select:none; touch-action:manipulation;
+}
+#shiori-intro::backdrop { background:linear-gradient(#142d181a,transparent 42%,transparent 80%,#132c1726); }
+#shiori-intro [hidden] { display:none; }
+.si-talk {
+  position:absolute; width:min(calc(100% - 28px),calc(352px * var(--ui-zoom,1))); box-sizing:border-box;
+  background:#fffcf0; border-radius:26px 29px 25px 30px; padding:22px 22px 6px;
+  box-shadow:0 4px #d8cdaf,0 9px 18px #152e2230; cursor:pointer;
+  transition:opacity .22s,transform .3s var(--settle,ease-out);
+}
+.si-talk::after { content:""; position:absolute; left:calc(var(--tail) - 12px); bottom:-13px;
+  background:inherit; height:16px; width:22px; border-radius:0 0 6px 18px;
+  transform:skew(21deg) rotate(8deg); box-shadow:1px 4px #d8cdaf; }
+.si-turning { opacity:0; transform:translateY(8px) scale(.97); }
+.si-name { position:absolute; top:-15px; left:8%; transform:rotate(-2.5deg); padding:4px 14px;
+  display:flex; align-items:center; gap:6px; background:var(--cover); color:var(--paper); font-size:15px;
+  font-weight:bold; border-radius:9px 9px 9px 3px; letter-spacing:.08em; }
+.si-name .ic { color:var(--pasture-pale); }
+.si-talk p { margin:0; white-space:pre-line; line-height:1.6; font-weight:700; font-size:calc(clamp(16px,4.7vw,20px) * var(--ui-zoom,1)); }
+.si-foot { display:flex; align-items:center; gap:8px; margin-top:3px; }
+.si-dots { display:flex; gap:4px; margin-right:auto; }
+.si-dots i { background:#cfd4bc; border-radius:50%; width:6px; height:6px; }
+.si-dots i.on { background:var(--pasture); }
+#shiori-intro button { cursor:pointer; padding:6px 11px; background:transparent; border:0; min-height:44px; color:var(--pasture);
+  font:inherit; font-size:calc(14px * var(--ui-zoom,1)); font-weight:bold; border-radius:8px; touch-action:manipulation; }
+#shiori-intro button:focus-visible { outline:2px solid var(--hay); outline-offset:1px; }
+#shiori-intro .si-start { color:var(--paper); background:var(--pasture); }
+#shiori-intro .si-next .ic { width:13px; height:13px; vertical-align:middle; }
+#shiori-intro .si-skip { position:absolute; bottom:calc(16px + env(safe-area-inset-bottom)); right:calc(14px + env(safe-area-inset-right)); background:rgb(35 57 42 / .84); color:white; }
+@media (max-height:520px) {
+  .si-talk { padding:13px 18px 0; border-radius:19px; }
+  .si-talk p { font-size:calc(15px * var(--ui-zoom,1)); line-height:1.38; }
+  .si-name { font-size:13px; padding:3px 10px; }
+  .si-foot { margin-top:0; }
+  #shiori-intro .si-skip { bottom:calc(6px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion:reduce) { .si-talk { transition:none; } }
+@media (prefers-reduced-motion:no-preference) { #shiori-intro button:active { transform:translateY(2px); } }
+@media (max-width:359px) { .si-talk { padding-inline:14px; } .si-dots { gap:2px; } }
+
+#shiori .sn-open { color:var(--cover); background:var(--pasture-pale); }
+#shiori .sn-row span, #shiori .sn-open span { flex:1; overflow-wrap:anywhere; }
+#shiori .sn-row small, #shiori .sn-open small {
+  max-width:45%; text-align:right; color:var(--pasture); font-size:13px; overflow-wrap:anywhere;
+}
+#shiori .sn-card {
+  margin:10px 0 12px; display:grid; grid-template-columns:minmax(78px,32%) 1fr;
+  align-items:center; gap:12px; padding:8px; background:var(--paper); border:1px solid var(--rule);
+  box-shadow:0 2px var(--rule); border-radius:6px;
+}
+.sn-card img { width:100%; aspect-ratio:1; object-fit:contain; background:var(--pasture-pale); border-radius:3px; }
+.sn-card figcaption { min-width:0; display:grid; gap:3px; line-height:1.4; font-size:13px; overflow-wrap:anywhere; }
+.sn-card b { font-size:16px; color:var(--cover); }
+.sn-card small { font-size:12px; color:var(--ink-soft); }
+.sn-card a { color:var(--pasture); font-weight:bold; padding:7px 0; }
+.sn-card a .ic { width:13px; height:13px; vertical-align:middle; }
+#shiori .sh-title:focus { outline:none; }
+.sn-report { border-block:1px solid var(--rule); color:var(--pasture); font-size:14px; }
+.sn-report summary { cursor:pointer; padding:12px 0; line-height:1.5; font-weight:700; }
+.sn-report p { margin:-3px 0 14px; }
+.sn-report .ic { vertical-align:middle; }
+@media (prefers-reduced-motion:no-preference) { .sn-report summary:active { transform:translateY(1px); } }
+/* スタンプの通知が、会話の選択肢を覆わないようにする。 */
+body:has(#shiori:not([hidden])) #toast { visibility:hidden; pointer-events:none; }
+.edge-arrow.shiori svg { width:31px; height:31px; }
+.edge-arrow.shiori path { fill:var(--hay); stroke:var(--paper); stroke-width:1.5; }
+.edge-arrow.shiori span { color:var(--paper); background:var(--cover); font-size:12px; padding:3px 6px; }
+body.shiori-no-buddy :is(#picker,#pick-toggle,.t-tour,#t-tour),
+body.shiori-first :is(#minimap,#t-book,#t-quest,#t-inat,#questlog) { visibility:hidden !important; pointer-events:none !important; }
+body.shiori-first :is(#side-buttons #pc-book,#side-buttons #pc-inat,#keyhint .walk-after-photo) { display:none !important; }
