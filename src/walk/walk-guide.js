@@ -11,10 +11,12 @@ export function createWalkGuide(api) {
   const headings = {basics:"散歩の基本", buddy:"相棒と出かける", places:"構内を歩いて探す",
     tag:"みんなで遊ぶ", field:"散歩をもっと楽しむ", jump:"野帳のごほうび"};
   const storeKey = "walkPractice1-" + (T ? "touch" : "pc");
-  const ledger = { done:{}, at:{}, offered:{} };
+  const ledger = { done:{}, at:{}, offered:{}, bookVersion:2 };
   try {
     const saved = JSON.parse(localStorage.getItem(storeKey));
-    for (const k of Object.keys(ledger)) if (saved?.[k] && typeof saved[k] === "object") ledger[k] = saved[k];
+    for (const k of ["done","at","offered"]) if (saved?.[k] && typeof saved[k] === "object") ledger[k] = saved[k];
+    // 旧版の「見に行く」以降の続きは、増えた2項目の分だけ先へ送る。
+    if (!saved?.bookVersion && Number.isInteger(ledger.at.book) && ledger.at.book>=4) ledger.at.book+=2;
   } catch {}
   function save() {
     if (!api.persist()) return;
@@ -231,14 +233,17 @@ export function createWalkGuide(api) {
     }
     if (s.book && (id==="book" || id==="field")) {
       const book=$("#fieldbook");
-      const tab=focus?.startsWith(".fb-sec-");
       if (s.book==="cover" && !s.species) {
         text="表紙の写真か「表紙をめくる」を押してみて。";
         focus=".fb-open-cover";
-      } else if (s.species && (id!=="book" || i!==3)) {
-        text="「野帳にもどる」で一覧に戻ろう。";
+      } else if (s.species && focus!==".fb-back") {
+        text="「戻る」で一覧に戻ろう。";
         focus=".fb-back";
-      } else if (tab) {
+      } else if (id==="book" && (i===2 || i===3) && s.book!=="diary" && !s.species) {
+        text="「散歩日記」に戻ってみよう。";
+        focus=".fb-sec-diary";
+      }
+      if (focus?.startsWith(".fb-sec-")) {
         const menuButton=book.querySelector(".fb-menu");
         if (menuButton?.getClientRects().length && !book.classList.contains("toc-open")) {
           text="左上の三本線を押すと目次が開くよ。"+text;

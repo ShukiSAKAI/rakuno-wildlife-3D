@@ -31,7 +31,7 @@ export function createDevChecks({ quests, exhibition, escapeHtml }) {
     const sizes = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]], rows = [];
     for (const [label, v] of sizes) {
       document.documentElement.style.setProperty("--ui-zoom", String(v));
-      for (const sec of ["cover", "zukan", "bingo", "new", "go", "rank", "stamp", "join"]) {
+      for (const sec of ["cover", "diary", "zukan", "season", "go", "bingo", "new", "rank", "stamp", "join", "group"]) {
         quests.openBookAt(sec); await wait(250);
         const book = document.getElementById("fieldbook");
         const f = overflowsIn(book);

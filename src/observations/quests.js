@@ -12,6 +12,9 @@ import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.j
 import { glossaryHtml, term } from "./glossary.js";
 import { levelOf, stepsFor, tierClass, tierLabel } from "./badges.js";
 import { warmPhoto, showWalkPhoto } from "../walk/walk-photos.js";
+import { campusCalendar, currentMonth, fieldbookRecord, journalLength, registrationDay } from "./fieldbook.js";
+import { createFieldbookPages, dayLabel, monthLabel } from "./fieldbook-pages.js";
+import { openPhotoZoom } from "./photo-zoom.js";
 import { activeTotal, limitActive } from "./quest-limit.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
@@ -1015,9 +1018,23 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }, true);
   bookEl.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && bookEl.classList.contains("toc-open")) { e.stopPropagation(); e.preventDefault(); setToc(false); }
+    if (!e.target.matches(".fb-sec[data-sec]")) return;
+    const tabs = [...bookEl.querySelectorAll(".fb-sec[data-sec]")];
+    const i = tabs.indexOf(e.target);
+    const next = { ArrowUp:i-1, ArrowDown:i+1, Home:0, End:tabs.length-1 }[e.key];
+    if (!Number.isInteger(next)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    tabs[(next+tabs.length)%tabs.length].focus();
   });
   // 名前 → 写真のある記録（季節に関係なく探す）
-  const sampleOf = (name) => { const list = obs.filter((o) => o.name === name && o.photo); return list.find((o) => o.grade === "research") || list[0]; };
+  const calendar = campusCalendar(obs);
+  const publicRecords = name => calendar.get(name)?.records || [];
+  const located = o => Number.isFinite(o.x) && Number.isFinite(o.z);
+  const sampleOf = name => {
+    const list = publicRecords(name);
+    return list.find(o => o.grade === "research" && o.photo) || list.find(o => o.photo);
+  };
   const PROJECT_ID = 265479; // iNaturalist の「酪農学園大学の生き物マップ」
   const npcName = (id) => npcs.find((n) => n.def.id === id)?.def.name || "";
   let bookPage = null; // 種のページを開いているときは、その名前
@@ -1087,22 +1104,19 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   const FIND_NAMES = { easy: "見つけやすい", mid: "ふつう", rare: "まれ" };
   const findTag = (name) => { const k = findability.get(name); return k ? `<span class="q-find q-find-${k}" title="北海道全体と大学の記録の多さから決めています">${esc(t(FIND_NAMES[k]))}</span>` : ""; };
   const habitatsOfName = new Map();
-  const monthsOfName = new Map();
   const searchTextOfName = new Map();
   for (const [name, list] of recsByName) {
-    const counts = {}, set = new Set(), ms = new Set();
-    for (const o of list) {
+    const counts = {}, set = new Set();
+    for (const o of publicRecords(name)) {
+      if (!located(o)) continue;
       const h = habitatOfPoint(o.x, o.z);
       counts[h] = (counts[h] || 0) + 1;
       if (h !== "other") set.add(h);
-      const m = Number(o.date?.slice(5, 7));
-      if (m) ms.add(m);
     }
     const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
     const primary = sorted[0]?.[0] || "other";
     if (!set.size) set.add("other");
     habitatsOfName.set(name, { primary, counts, set, sorted });
-    monthsOfName.set(name, ms);
     const o = sampleOf(name) || list[0];
     searchTextOfName.set(name, toHira([name, speciesName(o, name), o?.nameEn, o?.sci].filter(Boolean).join(" ")));
   }
@@ -1265,8 +1279,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   let bookFilter = "found"; // 状態絞り込み: found | all | unfound | month
   let bookFind = "all"; // 173: 見つけやすさで絞り込み: all | easy | mid | rare
   let bookHabitat = "all"; // 環境絞り込み: all | forest | pasture | water | building
-  // 野帳の区切り（いちばん上に並べる色分けしたタブ）: 図鑑・ビンゴ・新着・ランク・記録
-  let bookSec = "zukan";
+  let bookSec = "diary";
+  let journalIndex = 0, selectedMonth = currentMonth();
+  let returnTo = null;
+  const visibleName = name => !avoid.has(groupOf(name));
+  const pages = createFieldbookPages({
+    esc, photoAttrs, record: bookRecord, visible: visibleName, calendar, saved: name => goList.includes(name),
+  });
   const coverKey = "rakuno-fieldbook-cover";
   const skipCoverKey = "rakuno-fieldbook-open-index";
   let skipCover = false;
@@ -1286,7 +1305,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   // 野帳が埋まっていく絵（152）: 見つけた種の数だけ、分類に合わせた小さな印を表紙に並べる（多いときは 60 個まで）
   const MARK_ICON = { Plantae: "leaf", Aves: "star", Insecta: "flower", Fungi: "tree", Mammalia: "paw" };
   function coverMarksHtml() {
-    const names = Object.keys(book).sort((a, b) => (book[a].t || 0) - (book[b].t || 0));
+    const names = Object.keys(book).filter(visibleName).sort((a, b) => (book[a].t || 0) - (book[b].t || 0));
     if (!names.length) return "";
     const shown = names.slice(-60);
     return `<div class="fb-cover-marks" aria-label="見つけた生き物 ${names.length}種類">${shown.map((n) => {
@@ -1296,15 +1315,17 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function coverRecord() {
     const favorite = cover.species || "";
-    const favoriteRecord = (recsByName.get(favorite) || []).find((o) => o.photo === cover.photo) || sampleOf(favorite);
-    return favoriteRecord?.photo ? favoriteRecord : ui.todayPick?.()?.obs;
+    const favoriteRecord = visibleName(favorite) && (publicRecords(favorite).find(o => o.photo && o.photo === cover.photo) || sampleOf(favorite));
+    if (favoriteRecord) return favoriteRecord;
+    const today = ui.todayPick?.()?.obs;
+    return today && visibleName(today.name) ? publicRecords(today.name).find(o => o.id === today.id) : null;
   }
   function bookCoverHtml() {
     const record = coverRecord();
     const title = ui.bookOwner?.() || "わたし";
     return `<div class="fb-cover fb-cover-${cover.color}">
       <button type="button" class="fb-close" aria-label="閉じる">${icon("close")}</button>
-      <h3>${esc(title)}の野帳</h3>
+      <h3>${esc(t("{owner}の野帳", {owner:title}))}</h3>
       ${ui.bookTitle?.() ? `<p class="fb-cover-rank">称号　${esc(ui.bookTitle())}</p>` : ""}
       ${record?.photo ? `<figure>
         <figcaption>${esc(speciesName(record, record.name))}<i lang="la">${esc(record.sci || "")}</i></figcaption>
@@ -1332,7 +1353,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         `<option value="${key}" ${cover.color === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <div class="fb-cover-groups" role="group" aria-label="分類群"></div>
       <label>種名を検索 <input type="search" name="query"></label>
-      <label>生き物 <select name="species"><option value="">今日の一枚</option>${[...recsByName.keys()].filter((name) => recsByName.get(name).some((o) => o.photo)).sort((a, b) => a.localeCompare(b, "ja")).map((name) =>
+      <label>生き物 <select name="species"><option value="">今日の一枚</option>${[...calendar.keys()].filter(name => visibleName(name) && sampleOf(name)).sort((a, b) => a.localeCompare(b, "ja")).map((name) =>
         `<option value="${esc(name)}" ${cover.species === name ? "selected" : ""}>${esc(speciesName(sampleOf(name), name))}</option>`).join("")}</select></label>
       <label>写真 <select name="photo"></select></label>
       <label>写真の左右 <input type="range" name="x" min="0" max="100" value="${photoPosition(cover.x)}"></label>
@@ -1355,7 +1376,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       Reptilia: "snake", Amphibia: "frog", Mollusca: "snail", Fungi: "mushroom" };
     let group = "";
     function listPhotos() {
-      const records = (recsByName.get(species.value) || []).filter((o) => o.photo);
+      const records = publicRecords(species.value).filter(o => o.photo);
       fields.photo.replaceChildren(...records.map((o, i) => new Option(
         [i + 1, o.date, o.user].filter(Boolean).join(" · "), o.photo)));
       fields.photo.disabled = !records.length;
@@ -1421,7 +1442,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     dialog.querySelector(".fb-settings-close").onclick = () => dialog.close();
     dialog.addEventListener("close", () => bookEl.querySelector(".fb-cover-info summary")?.focus({ preventScroll: true }));
     function bindCoverButtons() {
-      const openIndex = () => changeBookSection("zukan");
+      const openIndex = () => changeBookSection("diary");
       bookEl.querySelector(".fb-cover").onclick = (event) => {
         if (!event.target.closest("button, .fb-cover-info")) openIndex();
       };
@@ -1553,7 +1574,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       saveFraming();
     };
   }
-  const SECTIONS = [["cover", "book", "表紙"], ["zukan", "book", "図鑑"], ["bingo", "star", "ビンゴ"], ["new", "clock", "新着"], ["go", "target", "見に行く"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"], ["group", "online", "グループ"]];
+  const SECTIONS = [
+    ["cover", "book", "表紙"], ["diary", "book", "散歩日記"], ["zukan", "photo", "写真図鑑"],
+    ["season", "leaf", "季節の野帳"], ["go", "walk", "見に行く"], ["bingo", "star", "ビンゴ"],
+    ["new", "clock", "新着"], ["rank", "medal", "ランク"], ["join", "leaf", "記録"], ["group", "online", "グループ"],
+  ];
   // 210: 開発者モードで、タブを減らした野帳を試す（ビンゴはランクのタブの中から開く）
   let fewTabs = (() => { try { return localStorage.getItem("fewTabs") === "1"; } catch { return false; } })();
   // スタンプ帳（シオリさんのお願いのお礼）は、もらった人だけ「ランク」の後ろに出す
@@ -1565,26 +1590,30 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   };
   // 目次（PC はページの左に縦に並べていつも見せる。スマホは見出しの三本線で開く）。行の右に数を出す
   function sectionCount(id) {
-    if (id === "zukan") return Object.keys(book).length;
+    if (id === "diary") return journalLength(book, visibleName) + (getLanguage() === "ja" ? "頁" : "");
+    if (id === "zukan") return Object.keys(book).filter(visibleName).length + (getLanguage() === "ja" ? "種" : "");
+    if (id === "season") return monthLabel(selectedMonth);
     if (id === "new") return weekNew().length;
-    if (id === "go") return goList.length || "";
+    if (id === "go") return goList.filter(visibleName).length;
     if (id === "stamp") return ui.stampsCount?.() || "";
     if (id === "rank") return `Lv.${growth.state.level}`;
     return "";
   }
   function sectionTabsHtml() {
-    return `<nav class="fb-sections" role="tablist" aria-orientation="vertical" aria-label="野帳の目次">${shownSections().map(([id, ic, name]) => {
+    return `<nav class="fb-sections" role="tablist" aria-orientation="vertical" aria-label="野帳の目次" data-title="${t("目次")}">${shownSections().map(([id, ic, name]) => {
       const n = sectionCount(id);
       return `<button type="button" role="tab" aria-selected="${bookSec === id}" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${icon(ic)}<span class="fb-sec-name">${name}</span>${n !== "" ? `<small>${n}</small>` : ""}</button>`;
     }).join("")}</nav>`;
   }
-  const bookHead = (foundAll) => {
-    const cur = shownSections().find(([id]) => id === bookSec) || SECTIONS[1];
-    return `<div class="fb-head"><button type="button" class="fb-menu" aria-label="目次を開く" aria-expanded="false">${icon("menu")}</button>`
-      + `<b class="fb-title-book">${icon("book")} 野帳</b><b class="fb-title-sec fb-sec-${cur[0]}">${icon(cur[1])} ${cur[2]}</b>`
-      // 見つけた数: PC は「見つけた生き物 46種類」、スマホはページの名前と並ぶので「46種類」だけ
-      + `<span>${bookSec === "group" ? "" : `<span class="fb-count-long">${esc(t("見つけた生き物 {count}種類", { count: foundAll }))}</span><span class="fb-count-short">${esc(t("{count}種類", { count: foundAll }))}</span>`}</span>`
-      + `<button type="button" class="fb-close" aria-label="閉じる">×</button></div>${sectionTabsHtml()}`;
+  const bookHead = () => {
+    const cur = shownSections().find(([id]) => id === bookSec) || SECTIONS.find(([id]) => id === bookSec);
+    const title = bookPage
+      ? `<button type="button" class="fb-back" aria-label="${t("戻る")} · ${t(cur[2])}">${icon("back")} 戻る</button>`
+      : `<b class="fb-title-book">${icon("book")} ${getLanguage()==="ja" ? esc(ui.bookOwner?.() || "わたし") + "の野帳" : t("野帳")}</b><b class="fb-title-sec">${cur[2]}</b>`;
+    return `<div class="fb-head"><button type="button" class="fb-menu" aria-label="目次を開く" aria-expanded="false">${icon("menu")}</button>
+      ${title}
+      <button type="button" class="fb-saved-link">${icon("walk")} 見に行く <span>${sectionCount("go")}</span></button>
+      <button type="button" class="fb-close" aria-label="閉じる">${icon("close")}</button></div>${sectionTabsHtml()}`;
   };
   // スマホの目次: 開く・閉じる（閉じるときは 0.15 秒で引っこめる）
   function setToc(open) {
@@ -1599,7 +1628,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       nav.style.top = `${head.offsetTop + head.offsetHeight}px`;
       bookEl.classList.remove("toc-closing");
       bookEl.classList.add("toc-open");
-      (nav.querySelector(".fb-sec.on") || nav.querySelector(".fb-sec"))?.focus({ preventScroll: true });
+      (nav.querySelector(".fb-sec.on") || nav.querySelector(".fb-sec"))?.focus();
       return;
     }
     if (!bookEl.classList.contains("toc-open")) return;
@@ -1616,16 +1645,51 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (nav) bookEl.style.setProperty("--page-color", getComputedStyle(nav).getPropertyValue("--sec-color").trim() || "var(--cover)");
     const menu = bookEl.querySelector(".fb-menu");
     if (menu) menu.onclick = (e) => { e.stopPropagation(); setToc(!bookEl.classList.contains("toc-open")); };
-    bookEl.querySelectorAll(".fb-sec").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); changeBookSection(b.dataset.sec); }));
-    bookEl.querySelectorAll(".fb-tabs button").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      bookTab = b.dataset.tab;
-      renderBook();
-      bookEl.querySelector(".fb-refine summary")?.focus({ preventScroll: true });
-    }));
+    bookEl.querySelectorAll(".fb-sec[data-sec]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); changeBookSection(b.dataset.sec); }));
+    bookEl.querySelector(".fb-saved-link")?.addEventListener("click", () => changeBookSection("go"));
+    bookEl.querySelector(".fb-back")?.addEventListener("click", backToList);
+    if (nav) nav.scrollTop = tocScroll;
+  }
+
+  let tocScroll = 0;
+  bookEl.addEventListener("scroll", e => {
+    if (e.target.matches(".fb-sections")) tocScroll = e.target.scrollTop;
+  }, true);
+  bookEl.addEventListener("error", e => {
+    const img = e.target;
+    if (!img.matches(".fb-frame img, .go-item img")) return;
+    if (img.dataset.preview && img.srcset) {
+      img.removeAttribute("srcset");
+      img.src = img.dataset.preview;
+    } else img.hidden = true;
+  }, true);
+  bookEl.addEventListener("click", e => {
+    const card = e.target.closest(".fb-card[data-name], .go-record[data-name]");
+    if (!card) return;
+    if (!book[card.dataset.name]) {
+      const record = bookRecord(card.dataset.name);
+      if (record?.photo) ui.showDetail?.(record);
+      return;
+    }
+    returnTo = { scroll: card.closest(".fb-page").scrollTop, refine: bookEl.querySelector(".fb-refine")?.open };
+    bookPage = card.dataset.name;
+    renderBook();
+    bookEl.querySelector(".fb-back")?.focus({ preventScroll:true });
+  });
+  function backToList() {
+    const name = bookPage;
+    bookPage = null;
+    renderBook();
+    const page = bookEl.querySelector(".fb-page");
+    const refine = page.querySelector(".fb-refine");
+    if (refine) refine.open = !!returnTo?.refine;
+    page.scrollTop = returnTo?.scroll || 0;
+    const original = page.querySelector(`[data-name="${CSS.escape(name)}"]`);
+    (original || bookEl.querySelector(".fb-saved-link")).focus({preventScroll: true});
+    returnTo = null;
   }
   function changeBookSection(next, animate = true) {
-    if (next === bookSec && !bookPage) return;
+    if (next === bookSec && !bookPage) { setToc(false); return; }
     // 開ききる前にめくったとき、表紙の幅で計算した回転を新しい紙面に残さない。
     bookEl.getAnimations().forEach((motion) => motion.cancel());
     const turning = animate && (bookSec === "cover" || next === "cover");
@@ -1637,7 +1701,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const tab = bookEl.querySelector(`.fb-sec[data-sec="${next}"]`);
     const focus = next === "cover" ? bookEl.querySelector(".fb-open-cover")
       : tab?.getClientRects().length ? tab : bookEl.querySelector(".fb-menu");
-    focus?.focus({ preventScroll: true });
+    focus?.focus();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (!turning) {
       // ほかのタブへ: 紙を1枚めくるように、新しいページが右から寄ってくる（146）
@@ -1669,9 +1733,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (!resEl) return;
     const refine = bookEl.querySelector(".fb-refine");
     const active = [...refine.querySelectorAll("button.on")].filter(b =>
-      ![b.dataset.tab, b.dataset.hab, b.dataset.find].includes("all"));
+      b.dataset.filter ? b.dataset.filter !== "found" : (b.dataset.hab ?? b.dataset.find) !== "all");
     refine.querySelector("summary small").textContent = active.map(b => b.firstChild.textContent.trim()).join(" · ");
-    const curMonth = new Date().getMonth() + 1;
+    const curMonth = currentMonth();
     const q = toHira(bookQuery.trim());
     let names;
     if (bookFilter === "found") {
@@ -1683,7 +1747,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const filtered = names.filter((name) => {
       if (avoid.has(groupOf(name))) return false;
       if (bookFilter === "unfound" && book[name]) return false;
-      if (bookFilter === "month" && !monthsOfName.get(name)?.has(curMonth)) return false;
+      if (bookFilter === "month" && !calendar.get(name)?.counts[curMonth-1]) return false;
       if (bookTab !== "all" && groupOf(name) !== bookTab) return false;
       if (bookHabitat !== "all" && !habitatsOfName.get(name)?.set.has(bookHabitat)) return false;
       if (bookFind !== "all" && findability.get(name) !== bookFind) return false;
@@ -1703,18 +1767,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     });
     const cards = filtered.map((name) => {
       const b = book[name];
+      if (b) return pages.card(name, {note:b.shown ? "見せてもらった" : ""});
       const o = bookRecord(name);
-      if (b) {
-        const date = b.t ? new Date(b.t).toLocaleDateString(getLanguage(), { month: "numeric", day: "numeric" }) : "";
-        const meta = [o ? ui.groupName?.(o) : "", npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.hunt ? "生き物争奪戦で発見" : b.race ? `早探しで${b.by}が発見` : b.shown ? `${withSan(b.by)}に見せてもらった` : b.coop ? "協力クエストで発見" : b.by ? `仲間の${b.by}が報告` : "", date, b.n > 1 ? `${b.n}回` : "", spots[name]?.length >= 2 ? `${spots[name].length}か所で見つけた` : ""].filter(Boolean).join("・");
-        return `<button type="button" class="fb-card" data-name="${esc(name)}">
-          ${o?.photo ? `<img ${photoAttrs(o.photo, "(max-width: 520px) 50vw, 180px")} alt="${esc(speciesName(o, name))}" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
-          <b>${esc(speciesName(o, name))}</b><i class="sci">${esc(o?.sci || "")}</i><small>${esc(meta)}</small>${findTag(name)}</button>`;
-      }
       const hab = habitatsOfName.get(name);
       const habLabel = hab ? HABITAT_LABEL[hab.primary] || "" : "";
-      const recs = recsByName.get(name) || [];
-      const ms = topMonths(recs);
+      const ms = topMonths(publicRecords(name));
       const seen = bingoSeen[name];
       const meta = ["未発見", seen ? "ビンゴで見た" : "", habLabel, ms.length ? `${monthNames(ms)}に多い` : ""].filter(Boolean).join("・");
       return `<button type="button" class="fb-card fb-unfound ${seen ? "fb-bingo-seen" : ""}" data-unfound="${esc(name)}">
@@ -1728,26 +1785,43 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         ? esc(t("この分類は、まだ見つけていません。"))
         : "まだ見つけていません。頭に「！」の出ている人からクエストを受けて探してみよう（「すべて」や「未発見」で、大学にいる種を下調べできるよ）。";
     resEl.innerHTML = filtered.length
-      ? `<p class="fb-help">${filtered.length}種類を表示中。見つけた生き物のカードを押すと、詳しいページを開きます。</p><div class="fb-grid">${cards}</div>`
+      ? `<p class="fb-help">${t("{count}種類", {count:filtered.length})}</p><div class="fb-grid">${cards}</div>`
       : `<p class="fb-empty">${emptyMsg}</p>`;
-    resEl.querySelectorAll(".fb-card[data-name]").forEach((c) => (c.onclick = (e) => {
-      e.stopPropagation();
-      bookPage = c.dataset.name;
-      renderBook();
-      bookEl.scrollTop = 0;
-    }));
     resEl.querySelectorAll(".fb-card[data-unfound]").forEach((c) => (c.onclick = (e) => {
       e.stopPropagation();
       const name = c.dataset.unfound;
       const hab = habitatsOfName.get(name);
-      const recs = recsByName.get(name) || [];
-      const ms = topMonths(recs);
+      const ms = topMonths(publicRecords(name));
       const hintParts = [hab ? `場所：${HABITAT_LABEL[hab.primary]}` : "", ms.length ? `多い月：${monthNames(ms)}` : ""].filter(Boolean).join("／");
       ui.showToast(`${name} はまだ未発見です（${hintParts || "キャンパス内で記録あり"}）`, 3500);
     }));
   }
+  function renderDates() {
+    const diary = bookSec === "diary";
+    const groups = diary && pages.days(book);
+    if (diary) journalIndex = Math.min(journalIndex, Math.max(0, groups.length - 1));
+    const body = diary ? pages.diary(groups, journalIndex) : pages.season(book, selectedMonth);
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-${bookSec}">${body}</div>`;
+    wireBook();
+    const turn = (delta, selector) => {
+      if (diary) journalIndex += delta;
+      else selectedMonth = (selectedMonth + delta + 11) % 12 + 1;
+      renderDates();
+      const page = bookEl.querySelector(".fb-page");
+      (page.querySelector(selector) || page.querySelector("[data-turn]:enabled"))?.focus({preventScroll:true});
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        page.animate([{opacity:0.5,transform:`translateX(${Math.sign(delta)*10}px)`},{opacity:1,transform:"none"}], {duration:180});
+      }
+    };
+    bookEl.querySelectorAll("[data-turn]").forEach(b => b.onclick = () => turn(+b.dataset.turn, `[data-turn="${b.dataset.turn}"]:enabled`));
+    const picker = bookEl.querySelector(".fb-pager select");
+    if (picker) picker.onchange = () => turn(+picker.value - selectedMonth, "select");
+    const next = bookEl.querySelector("[data-month]");
+    if (next) next.onclick = () => turn(+next.dataset.month - selectedMonth, "select");
+    bookEl.querySelector("[data-to-diary]")?.addEventListener("click", () => changeBookSection("diary"));
+  }
   function renderBook() {
-    if (bookPage && book[bookPage]) return renderSpecies(bookPage);
+    if (bookPage && book[bookPage] && visibleName(bookPage)) return renderSpecies(bookPage);
     bookPage = null;
     if (bookSec === "cover") {
       bookEl.innerHTML = `<div class="fb-page fb-page-cover">${bookCoverHtml()}</div>`;
@@ -1755,28 +1829,32 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       wireBookCover();
       return;
     }
+    if (bookSec === "diary" || bookSec === "season") return renderDates();
     if (bookSec === "group") return renderGroupBook();
     if (bookSec === "stamp") {
-      bookEl.innerHTML = `${bookHead(Object.keys(book).length)}<div class="fb-page fb-page-stamp">${ui.stampsHtml?.() || ""}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+      bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-stamp">${ui.stampsHtml?.() || ""}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
       wireBook();
       return;
     }
-    const groupCounts = tally(), lv = badgeLevels(), rank = rankOf(lv);
+    if (bookSec === "bingo") return renderBingo();
+    if (bookSec === "new" || bookSec === "join") return renderBookExtra();
+    if (bookSec === "go") return renderGo();
     const foundAll = Object.keys(book).length, totalAll = groupOfName.size;
     const pct = (a, b) => (b ? Math.floor((a / b) * 100) : 0);
     // 割合の表示: 10% 未満は小数1けたまで（少し見つけただけでも進んだのがわかるように）
     const rateText = (a, b) => { const r = b ? (a / b) * 100 : 0; return r > 0 && r < 10 ? (Math.floor(r * 10) / 10).toFixed(1) : String(Math.floor(r)); };
+    if (bookSec === "rank") {
+      const lv = badgeLevels();
+      return renderRank(lv, rankOf(lv), foundAll, totalAll);
+    }
+    const groupCounts = tally();
     const groupsShown = Object.entries(groupCounts).filter(([, x]) => x.total > 0 || x.found > 0).sort((a, b) => b[1].total - a[1].total);
-    if (bookSec === "bingo") return renderBingo(foundAll);
-    if (bookSec === "new" || bookSec === "join") return renderBookExtra(foundAll);
-    if (bookSec === "go") return renderGo();
-    if (bookSec === "rank") return renderRank(lv, rank, foundAll, totalAll);
-    if (bookTab !== "all" && !groupCounts[bookTab]) bookTab = "all";
+    if (bookTab !== "all" && (!groupCounts[bookTab] || avoid.has(bookTab))) bookTab = "all";
     const cur = bookTab === "all" ? { found: foundAll, total: totalAll } : groupCounts[bookTab];
-    const curMonth = new Date().getMonth() + 1;
-    const STATUS_FILTERS = [["found", "見つけた"], ["all", "すべて"], ["unfound", "未発見"], ["month", `今月見やすい（${curMonth}月）`]];
+    const curMonth = currentMonth();
+    const STATUS_FILTERS = [["found", "見つけた"], ["all", "すべて"], ["unfound", "未発見"], ["month", t("{season}の記録", {season:monthLabel(curMonth)})]];
     const tp = ui.todayPick?.();
-    const tpHtml = tp ? `<div class="today-pick fb-today">
+    const tpHtml = tp?.obs?.photo && visibleName(tp.obs.name) && publicRecords(tp.obs.name).some(o => o.id === tp.obs.id) ? `<div class="today-pick fb-today">
         <img ${photoAttrs(tp.obs.photo, "84px", "medium")} alt="${esc(speciesName(tp.obs, tp.obs.name))}" />
         <div class="tp-body">
           <span class="tp-label">${icon("star")} 今日の一枚（${esc(tp.reason)}）</span>
@@ -1784,36 +1862,47 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           <button type="button" class="tp-warp">${icon("here")}<span>場所をのぞいてみる</span><small>30秒後に戻る</small></button>
         </div>
       </div>` : "";
-    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-zukan">
-      <div class="fb-progress">
-        <div class="fb-rate"><b>${rateText(foundAll, totalAll)}%</b><span>${esc(t("大学で記録された {total}種類のうち、{found}種類を見つけた", { total: totalAll, found: foundAll }))}</span></div>
-        <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
-      </div>
-      ${tpHtml}
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-zukan">
       <div class="fb-controls">
         <div class="fb-search-wrap">
           ${icon("search")}
           <input type="search" class="fb-search" value="${esc(bookQuery)}" placeholder="種名・学名で検索" aria-label="生き物の名前や学名で検索" />
           <button type="button" class="fb-search-clear" aria-label="検索を消す" ${bookQuery ? "" : "hidden"}>×</button>
         </div>
+        <select class="fb-class" aria-label="分類で絞りこむ">
+          <option value="all">全分類</option>
+          ${groupsShown.filter(([g]) => !avoid.has(g)).map(([g, x]) =>
+            `<option value="${esc(g)}" ${bookTab === g ? "selected" : ""}>${esc(t(ui.groupName?.({group:g}) || g))} ${x.found}/${x.total}</option>`).join("")}
+        </select>
+        <details class="fb-refine">
+        <summary>${icon("settings")} 絞り込み <small></small></summary>
         <div class="fb-pills fb-status" role="group" aria-label="見つけたかどうかで絞り込み">
           ${STATUS_FILTERS.map(([id, label]) => `<button type="button" data-filter="${id}" class="${bookFilter === id ? "on" : ""}">${esc(label)}</button>`).join("")}
         </div>
-        <details class="fb-refine">
-        <summary>${icon("settings")} 絞りこみ <small></small></summary>
-        ${bookTabsHtml(groupsShown, foundAll, totalAll)}
         <div class="fb-pills fb-habitats" role="group" aria-label="環境で絞り込み">
           ${HABITATS.map(([id, label]) => `<button type="button" data-hab="${id}" class="${bookHabitat === id ? "on" : ""}">${esc(label)}</button>`).join("")}
         </div>
         <div class="fb-pills fb-finds" role="group" aria-label="見つけやすさで絞り込み">
           ${[["all", "見つけやすさ：すべて"], ["easy", "見つけやすい"], ["mid", "ふつう"], ["rare", "まれ"]].map(([id, label]) => `<button type="button" data-find="${id}" class="${bookFind === id ? "on" : ""}">${esc(label)}</button>`).join("")}
         </div>
-        </details>
         ${bookTab !== "all" ? `<div class="fb-bar small"><i style="width:${pct(cur.found, cur.total)}%"></i></div>` : ""}
+      <div class="fb-progress">
+        <div class="fb-rate"><b>${rateText(foundAll, totalAll)}%</b><span>${esc(t("大学で記録された {total}種類のうち、{found}種類を見つけた", { total: totalAll, found: foundAll }))}</span></div>
+        <div class="fb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${totalAll}" aria-valuenow="${foundAll}"><i style="width:${(foundAll / (totalAll || 1)) * 100}%"></i></div>
+      </div>
+        ${tpHtml}
+        </details>
       </div>
       <div class="fb-results"></div>
       <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
+    bookEl.querySelector(".fb-class").onchange = e => {
+      bookTab = e.target.value;
+      const open = bookEl.querySelector(".fb-refine").open;
+      renderBook();
+      bookEl.querySelector(".fb-refine").open = open;
+      bookEl.querySelector(".fb-class").focus({ preventScroll:true });
+    };
     const searchEl = bookEl.querySelector(".fb-search");
     const clearEl = bookEl.querySelector(".fb-search-clear");
     const syncSearch = () => {
@@ -1871,7 +1960,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     }).join("");
     const listEl = bookEl.querySelector(".fb-group-list");
     if (!listEl) {
-      bookEl.innerHTML = `${bookHead(0)}<div class="fb-page fb-page-group">
+      bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-group">
         <h3 class="fb-group-total"></h3><p class="fb-group-empty"></p><ul class="fb-group-list"></ul>
       </div>`;
       wireBook();
@@ -1885,13 +1974,6 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     ul.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); askShow(b.dataset.ask, b.dataset.to); }));
   }
   // 野帳のタブ: 今週の新着・記録してみよう（iNaturalist）・すべて・分類ごと
-  function bookTabsHtml(groupsShown, foundAll, totalAll) {
-    const tabName = (g) => ui.groupName?.({ group: g }) || g;
-    return `<div class="fb-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="all" class="${bookTab === "all" ? "on" : ""}">すべて <small>${foundAll}/${totalAll}</small></button>
-        ${groupsShown.map(([g, x]) => `<button type="button" role="tab" data-tab="${esc(g)}" class="${bookTab === g ? "on" : ""}">${esc(tabName(g))} <small>${x.found}/${x.total}</small></button>`).join("")}
-      </div>`;
-  }
   // 今週（日本時間の月曜〜日曜）に iNaturalist へ登録された記録
   function weekStart() {
     const now = new Date(Date.now() + 9 * 3600e3);
@@ -1915,7 +1997,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   const weekNew = () => { const w = weekStart(); return obs.filter((o) => o.added && o.added >= w && ui.recommendObservation?.(o) !== false).sort((a, b) => (b.added > a.added ? 1 : b.added < a.added ? -1 : 0)); };
   // 観察ビンゴ（3×3マス）の区切り
-  function renderBingo(foundAll) {
+  function renderBingo() {
     const res = bingoLines(bingo);
     const doneCountNow = bingo.cells.filter((id) => bingo.done[id]).length;
     const gridHtml = bingo.cells.map((id, idx) => {
@@ -1923,15 +2005,15 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const done = bingo.done[id];
       const inLine = res.cells.has(idx);
       // 埋めたマスには、その種の写真を出す（古い保存で写真がなければ、その種の代表の写真）
-      const photo = done ? (done.photo || sampleOf(done.name)?.photo || "") : "";
+      const photo = done && visibleName(done.name) ? (done.photo || sampleOf(done.name)?.photo || "") : "";
       return `<div class="fb-bingo-cell ${done ? "done" : ""} ${inLine ? "line" : ""} ${photo ? "has-photo" : ""}">
         ${photo ? `<img class="fb-bingo-photo" ${photoAttrs(photo, "(max-width: 520px) 30vw, 160px", "medium")} alt="${esc(spName(done.name))}" loading="lazy" />` : ""}
         <span class="fb-bingo-state">${done ? icon("check") : icon("star")}</span>
         <b>${esc(item.title)}</b>
-        <small>${done ? esc(spName(done.name)) : esc(item.desc)}</small>
+        <small>${done && visibleName(done.name) ? esc(spName(done.name)) : esc(item.desc)}</small>
       </div>`;
     }).join("");
-    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-bingo">
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-bingo">
       <div class="fb-bingo-head">
         <div><b>達成 ${doneCountNow} / 9 マス</b><span>・ビンゴ ${res.count} 列</span></div>
         <button type="button" class="fb-bingo-new">${icon("shuffle")} 新しいカードにする</button>
@@ -1943,7 +2025,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     bookEl.querySelector(".fb-bingo-new").onclick = (e) => {
       e.stopPropagation();
       bingo = newBingoCard();
-      renderBingo(foundAll);
+      renderBingo();
       ui.showToast("新しいビンゴカードを用意しました", 2200);
     };
   }
@@ -1952,8 +2034,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     return Object.entries(book).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).map(([name, b]) => {
       const o = sampleOf(name) || recsByName.get(name)?.[0];
       const hab = habitatsOfName.get(name);
-      const recs = recsByName.get(name) || [];
-      const ms = topMonths(recs);
+      const ms = topMonths(publicRecords(name));
       const date = b.t ? new Date(b.t).toISOString().slice(0, 10) : "";
       return {
         name,
@@ -2079,7 +2160,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function renderRank(lv, rank, foundAll, totalAll) {
     const badges = TRACKS.map((tr) => badgeHtml(tr, lv[tr.id])).join("");
-    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-rank">
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-rank">
       <div class="fb-rank">${icon("medal")}<span>調査員ランク</span><b>${esc(t(rank.name))}</b><small>${esc(t("バッジ {sum} / {max} 段階", { sum: rank.sum, max: rank.max }))}</small></div>
       ${growthHtml(totalAll)}
       <p class="fb-help">遊んだ日のカレンダーは、白樺並木の前のシオリさんの「散歩のふりかえり」で見られます。</p>
@@ -2109,7 +2190,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     bookEl.querySelector('[data-exp="text"]')?.addEventListener("click", (e) => { e.stopPropagation(); copyReportText(); });
     bookEl.querySelector('[data-exp="csv"]')?.addEventListener("click", (e) => { e.stopPropagation(); downloadReportCsv(); });
   }
-  function renderBookExtra(foundAll) {
+  function renderBookExtra() {
     let body;
     if (bookSec === "new") {
       const list = weekNew(), w = weekStart();
@@ -2156,10 +2237,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       </div>
       ${glossaryHtml()}`;
     }
-    bookEl.innerHTML = `${bookHead(foundAll)}<div class="fb-page fb-page-${bookSec}">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-${bookSec}">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
     const list = bookSec === "new" ? weekNew() : [];
-    bookEl.querySelectorAll(".fb-new").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); const o = list[Number(c.dataset.i)]; if (o) { closeBook(); ui.showDetail(o); } }));
+    bookEl.querySelectorAll(".fb-new").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); const o = list[Number(c.dataset.i)]; if (o) ui.showDetail(o); }));
   }
   // 種のページ: 写真・名前・大学内の記録の数と場所・多い月。地図で記録の場所を見る／iNaturalist の種のページを開く
   // 見つけた場所の小さな地図（灰色: 大学内の記録、黄色: 自分が見つけた所、四角: 建物）
@@ -2181,65 +2262,105 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <figcaption><span class="sm-key sm-r"></span>大学内の記録 ${recs.length}件　<span class="sm-key sm-m"></span>きみが見つけた所 ${mine.length}か所</figcaption></figure>`;
   }
   function bookRecord(name) {
-    const records = recsByName.get(name);
-    return records?.find(o => o.id === book[name]?.o && o.photo) || sampleOf(name) || records?.[0];
+    return fieldbookRecord(publicRecords(name), book[name]?.o);
+  }
+  function entryNote(b) {
+    if (b.shown) return b.by ? `${withSan(b.by)}に見せてもらった` : "見せてもらった";
+    if (b.hunt) return "生き物争奪戦で発見";
+    if (b.race) return `早探しで${b.by || "仲間"}が発見`;
+    if (b.coop) return b.by ? `協力クエストで${b.by}が発見` : "協力クエストで発見";
+    return npcName(b.npc) ? `${npcName(b.npc)}の依頼` : b.by ? `仲間の${b.by}が報告` : "";
+  }
+  function goLabel(name) {
+    return goList.includes(name) ? `${icon("check")} 見に行くリストから外す` : `${icon("walk")} 見に行くリストに入れる`;
   }
   function renderSpecies(name) {
     const b = book[name];
-    const recs = obs.filter((o) => o.name === name);
+    const recs = publicRecords(name), locations = recs.filter(located);
     const o = bookRecord(name);
-    const photos = recs.filter((r) => r.photo).slice(0, 6);
-    const months = topMonths(recs);
+    const photos = recs.filter(r => r !== o && r.photo).slice(0, 6);
     const places = {};
-    for (const r of recs) { const nb = nearestBuilding(r.x, r.z); const k = nb.f && nb.d < 250 ? nb.f.name : "キャンパスのはずれ"; places[k] = (places[k] || 0) + 1; }
+    for (const r of locations) { const nb = nearestBuilding(r.x, r.z); const k = nb.f && nb.d < 250 ? nb.f.name : "キャンパスのはずれ"; places[k] = (places[k] || 0) + 1; }
     const placeList = Object.entries(places).sort((a, c) => c[1] - a[1]).slice(0, 3).map(([k, v]) => `「${esc(k)}」のあたり（${v}件）`).join("、");
     const habList = (habitatsOfName.get(name)?.sorted || []).slice(0, 2).map(([h, v]) => `${esc(HABITAT_LABEL[h] || h)}（${v}件）`).join("、");
-    const date = b.t ? new Date(b.t).toLocaleDateString(getLanguage(), { year: "numeric", month: "numeric", day: "numeric" }) : "";
+    const displayName = speciesName(o, name);
+    const label = esc(displayName);
+    const details = [entryNote(b), b.n > 1 ? `報告 ${b.n}回` : "", spots[name]?.length > 1 ? `${spots[name].length}か所で発見` : ""].filter(Boolean).join("・");
+    // 再報告すると保存中の写真番号は更新される。初回の一枚だとは断定しない。
+    const reference = o?.photo && (b.n > 1 || b.o == null || o.id !== b.o);
     const taxon = o?.taxonId;
     const taxonUrl = taxon ? `https://www.inaturalist.org/taxa/${taxon}` : `https://www.inaturalist.org/search?q=${encodeURIComponent(o?.sci || name)}`;
     const campusUrl = `https://www.inaturalist.org/observations?project_id=${PROJECT_ID}&${taxon ? `taxon_id=${taxon}` : `taxon_name=${encodeURIComponent(o?.sci || name)}`}`;
-    bookEl.innerHTML = `<div class="fb-head"><button type="button" class="fb-back">${icon("back")} 野帳にもどる</button><button type="button" class="fb-close" aria-label="閉じる">×</button></div>
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-detail">
       <div class="fb-species">
-        ${o?.photo ? `<img class="fb-main" alt="${esc(speciesName(o, name))}" />` : ""}
+        <figure>
+          ${o?.photo ? `<button type="button" class="fb-enlarge" aria-label="${label}の写真を拡大">
+            <img class="fb-main" alt="${label}" /><span>${icon("search")} 拡大</span></button>
+            <figcaption>${reference ? "<b>参考写真</b> " : ""}${t("学内での観察")}　${dayLabel(o.date)}
+              ${o.user ? `<br>観察者　<span translate="no">${esc(o.user)}</span>` : ""}
+              ${o.photoCredit ? `<br>写真　<span translate="no">${esc(o.photoCredit)}</span>` : ""}
+              ${o.id ? `<br><a href="${new URL("/observations/" + encodeURIComponent(o.id), campusUrl).href}" target="_blank" rel="noopener">${icon("link")} 観察記録を見る</a>` : ""}
+            </figcaption>` : `<p class="fb-no-image">${icon("photo")} 写真がありません</p>`}
+        </figure>
         <div class="fb-info">
-          <h3>${esc(speciesName(o, name))}</h3><i class="sci">${esc(o?.sci || "")}</i>
+          <h3>${label}</h3>${o?.sci && o.sci !== displayName ? `<i class="sci" lang="la">${esc(o.sci)}</i>` : ""}
+          <p class="fb-registration">${t(b.shown ? "見せてもらった日" : "野帳に登録した日")}　${dayLabel(registrationDay(b.t))}
+            ${details ? `<small>${esc(details)}</small>` : ""}${b.st ? `<span class="fb-stamp">${icon("here")} ${esc([b.st.p, b.st.tod].filter(Boolean).join("・"))}</span>` : ""}</p>
+          ${recs.length || goList.includes(name) ? `<button type="button" class="fb-go" aria-pressed="${goList.includes(name)}">${goLabel(name)}</button>` : ""}
+          ${pages.monthStrip(name)}
           <dl>
             <dt>分類</dt><dd>${esc(o ? ui.groupName?.(o) || "" : "")}</dd>
             <dt>大学内の記録</dt><dd>${recs.length}</dd>
             ${hokkaidoOf.has(name) ? `<dt>北海道での記録</dt><dd>${hokkaidoOf.get(name).toLocaleString()}</dd>` : ""}
             ${findability.has(name) ? `<dt>見つけやすさ</dt><dd>${findTag(name)}</dd>` : ""}
-            ${months.length ? `<dt>記録の多い月</dt><dd>${esc(monthNames(months))}</dd>` : ""}
             ${habList ? `<dt>よく見られる環境</dt><dd>${habList}</dd>` : ""}
             ${placeList ? `<dt>記録の多い場所</dt><dd>${placeList}</dd>` : ""}
             ${notes[name] ? `<dt>気づいたこと</dt><dd>${esc(NOTICE_LABEL[notes[name]] || notes[name])}</dd>` : ""}
-            <dt>見つけた日</dt><dd>${date || "—"}${npcName(b.npc) ? `（${esc(npcName(b.npc))}の依頼）` : b.hunt ? "（生き物争奪戦で発見）" : b.race ? `（早探しゲームで${esc(b.by)}が発見）` : b.shown ? `（${esc(withSan(b.by))}に見せてもらった）` : b.by ? `（仲間の${esc(b.by)}が報告）` : ""}${b.n > 1 ? `・報告 ${b.n}回` : ""}${b.st ? `<span class="fb-stamp">${icon("here")} ${esc([b.st.p, b.st.tod].filter(Boolean).join("・"))}</span>` : ""}</dd>
           </dl>
           <div class="fb-actions">
-            <button type="button" class="fb-map">${icon("map")} 地図で記録の場所を見る</button>
-            ${o ? `<button type="button" class="fb-share">${icon("photo")} 友だちに教える札を作る</button>` : ""}
-            <button type="button" class="fb-go ${goList.includes(name) ? "on" : ""}">${icon("target")} ${goList.includes(name) ? "見に行くリストに入っています" : "見に行くリストに入れる"}</button>
+            ${locations.length ? `<button type="button" class="fb-map">${icon("map")} 地図で記録の場所を見る</button>` : ""}
+            ${o?.photo ? `<button type="button" class="fb-share">${icon("photo")} 友だちに教える札を作る</button>` : ""}
             <a class="fb-link" href="${esc(taxonUrl)}" target="_blank" rel="noopener">${icon("web")} iNaturalist で種のページを見る</a>
             <a class="fb-link" href="${esc(campusUrl)}" target="_blank" rel="noopener">${icon("link")} この大学の記録を iNaturalist で見る</a>
           </div>
         </div>
       </div>
       ${nameOriginHtml(name)}${triviaBlockHtml(name)}
-      ${spotMap(name, recs)}
-      ${photos.length > 1 ? `<h4>大学内の記録の写真</h4><div class="fb-photos">${photos.map((r) => `<button type="button" class="fb-photo" data-id="${esc(r.id)}"><img ${photoAttrs(r.photo, "120px")} alt="" loading="lazy" /><small>${esc(r.date || "")}</small></button>`).join("")}</div>` : ""}
-      ${o?.photoCredit ? `<p class="fb-credit">${esc(t("写真"))} <span translate="no">${esc(o.photoCredit)}</span>（iNaturalist）</p>` : ""}
-      <p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p>`;
-    bookEl.querySelector(".fb-close").onclick = (e) => { e.stopPropagation(); closeBook(); };
-    if (o?.photo) showWalkPhoto(bookEl.querySelector(".fb-main"), o.photo, "large");
-    bookEl.querySelector(".fb-back").onclick = (e) => { e.stopPropagation(); bookPage = null; renderBook(); };
-    bookEl.querySelector(".fb-share")?.addEventListener("click", (e) => { e.stopPropagation(); ui.makeShareCard?.(sampleOf(name) || obs.find((r) => r.name === name), name); });
-    bookEl.querySelector(".fb-map").onclick = (e) => {
-      e.stopPropagation();
-      // 野帳はそのまま隠して地図を開く（地図を閉じたら歩行に戻る）
+      ${locations.length ? spotMap(name, locations) : ""}
+      ${photos.length ? `<h4>学内のほかの写真</h4><div class="fb-photos">${photos.map((r) => `<button type="button" class="fb-photo" data-id="${esc(r.id)}"><img ${photoAttrs(r.photo, "120px")} alt="" loading="lazy" /><small>${esc(r.date || "")}</small></button>`).join("")}</div>` : ""}
+      <p class="j-help"><kbd>K</kbd> で閉じる　<kbd>Esc</kbd> で戻る</p></div>`;
+    wireBook();
+    if (o?.photo) {
+      const photo = bookEl.querySelector(".fb-main");
+      const enlarge = bookEl.querySelector(".fb-enlarge");
+      const zoomLabel = enlarge.getAttribute("aria-label");
+      photo.onerror = () => {
+        enlarge.disabled = true;
+        enlarge.removeAttribute("aria-label");
+        enlarge.querySelector("span").textContent = t("写真を読み込めませんでした");
+      };
+      photo.onload = () => {
+        if (!enlarge.disabled) return;
+        enlarge.setAttribute("aria-label", zoomLabel);
+        enlarge.querySelector("span").innerHTML = `${icon("search")} ${t("拡大")}`;
+        enlarge.disabled = false;
+      };
+      enlarge.onclick = () => openPhotoZoom(photo, speciesName(o, name));
+      showWalkPhoto(photo, o.photo, "large");
+    }
+    bookEl.querySelector(".fb-share")?.addEventListener("click", () => ui.makeShareCard?.(o, name));
+    bookEl.querySelector(".fb-map")?.addEventListener("click", () => {
       bookEl.hidden = true;
-      ui.showOnMap?.(name, recs);
-    };
+      ui.showOnMap?.(name, locations);
+    });
     markRead(name); // 種のページで読んだ豆知識も、しおりにたまる（159）
-    bookEl.querySelector(".fb-go").onclick = (e) => { e.stopPropagation(); toggleGo(name); renderSpecies(name); };
+    bookEl.querySelector(".fb-go")?.addEventListener("click", e => {
+      toggleGo(name);
+      const button = e.currentTarget;
+      button.setAttribute("aria-pressed", String(goList.includes(name)));
+      button.innerHTML = goLabel(name);
+      for (const count of bookEl.querySelectorAll(".fb-saved-link span, .fb-sec-go small")) count.textContent = sectionCount("go");
+    });
     // 写真を押すと、その記録の詳細（撮影者・日付・iNaturalist の記録へのリンク）
     bookEl.querySelectorAll(".fb-photo").forEach((p) => (p.onclick = (e) => {
       e.stopPropagation();
@@ -2248,7 +2369,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     }));
   }
 
-  // ---- 見に行くリスト（98）・今日のふり返り（127）・本物を見つけたら（105） ----
+  // ---- 見に行くリスト（98）・本物を見つけたら（105） ----
   // ゲームで知った生き物を、現実のキャンパスで探す手がかりにする。リストはこの端末だけに保存する
   const GO_KEY = "goList", GO_MAX = 50;
   let goList = (() => { try { const v = JSON.parse(localStorage.getItem(GO_KEY) || "[]"); return Array.isArray(v) ? v.filter((n) => typeof n === "string").slice(0, GO_MAX) : []; } catch { return []; } })();
@@ -2258,14 +2379,26 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (!goList.includes(name)) {
       const previous = goList;
       goList = [name, ...goList].slice(0, GO_MAX);
-      if (!saveGo() && quiet) { goList = previous; return false; }
+      if (!saveGo()) {
+        goList = previous;
+        if (!quiet) ui.showToast("見に行くリストを保存できませんでした", 2600);
+        return false;
+      }
     }
-    if (!quiet) ui.showToast(`${spName(name)}を見に行くリストに入れました（野帳の「見に行く」）`, 2600);
+    if (!quiet) ui.showToast(`${spName(name)}を「見に行く」に入れました`, 2200);
     return true;
   }
   function toggleGo(name) {
-    if (goList.includes(name)) { goList = goList.filter((n) => n !== name); saveGo(); ui.showToast(`${spName(name)}をリストから外しました`, 2000); }
-    else addGo(name);
+    if (!goList.includes(name)) return addGo(name);
+    const previous = goList;
+    goList = goList.filter(n => n !== name);
+    if (!saveGo()) {
+      goList = previous;
+      ui.showToast("見に行くリストを保存できませんでした", 2600);
+      return false;
+    }
+    ui.showToast(`${spName(name)}をリストから外しました`, 2000);
+    return true;
   }
   const HABITAT_TIP = {
     forest: "林の木の幹や枝先、足もとの落ち葉を見てみよう",
@@ -2275,7 +2408,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     other: "道ばたの草や植え込みを見てみよう",
   };
   // 場所をぼかした記録は使わない（正確な場所を出さない）
-  const goRecs = (name) => (recsByName.get(name) || []).filter((o) => !o.obscured && Number.isFinite(o.x));
+  const goRecs = name => publicRecords(name).filter(located);
   function goInfo(name) {
     const recs = goRecs(name), places = {};
     for (const r of recs) { const nb = nearestBuilding(r.x, r.z); if (nb.f && nb.d < 250) places[nb.f.name] = (places[nb.f.name] || 0) + 1; }
@@ -2304,20 +2437,20 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <li>${icon("info")} ルーペや双眼鏡で、太陽を見ないでね。目をいためます。</li></ul>
       <small>この文は仮のものです。あとで確かめて直します</small></details></div>`;
   const GO_MANNER = `<p class="fb-manner">${icon("info")} 採らない・追いかけない・近づきすぎない。立ち入り禁止の場所や、牛舎・畑の中には入らないでね。鳥の巣やひなを見つけたら、近づかず、長く見ないで離れます。巣の場所は人に広めません（iNaturalist で場所をぼかすのも、そのためです）。</p>`;
-  const dayOf = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10); // 日本時間の日付
   function goCard(name, inList) {
-    const o = sampleOf(name), g = goInfo(name);
+    const o = bookRecord(name), g = goInfo(name);
     const where = [g.place && `「${esc(g.place)}」のあたり`, g.months.length && esc(monthNames(g.months))].filter(Boolean).join("・");
+    const info = `${o?.photo ? `<img ${photoAttrs(o.photo, "72px")} alt="" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
+      <span><b>${esc(spName(name))}</b>${where ? `<small>${where}</small>` : ""}${inList && g.recs.length ? `<small class="go-tip">${esc(g.tip)}</small>` : ""}</span>`;
     return `<li class="go-item">
-      ${o?.photo ? `<img ${photoAttrs(o.photo, "72px")} alt="" loading="lazy" />` : `<span class="fb-nophoto">${icon("photo")}</span>`}
-      <div><b>${esc(spName(name))}</b>${where ? `<small>${where}</small>` : ""}${inList ? `<small class="go-tip">${esc(g.tip)}</small>` : ""}</div>
+      ${book[name] || o?.photo ? `<button type="button" class="go-record" data-name="${esc(name)}">${info}</button>` : `<div class="go-record">${info}</div>`}
       ${inList ? `<button type="button" class="go-del" data-n="${esc(name)}">外す</button>`
         : goList.includes(name) ? `<span class="go-in">${icon("check")} リスト</span>`
         : `<button type="button" class="go-add" data-n="${esc(name)}">${icon("plus")} リストへ</button>`}</li>`;
   }
   // よく見るけど名前を知らない生き物（102）: 記録の多い順の上位。まだ野帳にない種を先に並べる
   function commonNames(k = 6) {
-    const top = [...recsByName.keys()].map((n) => [n, goRecs(n).length]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => n);
+    const top = [...calendar.keys()].filter(n => visibleName(n) && !goList.includes(n)).map((n) => [n, goRecs(n).length]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => n);
     return [...top.filter((n) => !book[n]), ...top.filter((n) => book[n])].slice(0, k);
   }
   // キャンパスの調査プロジェクト（109）: ゲームが持っている毎朝のデータから数える
@@ -2329,18 +2462,15 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       <p class="fb-links"><a href="https://www.inaturalist.org/projects/${PROJECT_ID}" target="_blank" rel="noopener">${icon("link")} プロジェクトに参加する</a></p></div>`;
   }
   function renderGo() {
-    const today = dayOf(Date.now());
-    const todays = Object.entries(book).filter(([n, b]) => b.t && dayOf(b.t) === today && recsByName.has(n)).sort((a, b) => b[1].t - a[1].t).map(([n]) => n);
+    const saved = goList.filter(visibleName);
+    const read = readNames().filter(visibleName);
     const body = `
-      <h4>${icon("star")} 今日見つけた生き物</h4>
-      ${todays.length ? `<p class="fb-help">今日、野帳に入った生き物です。本物も見てみたいものを、リストに入れましょう。</p><ul class="go-list">${todays.map((n) => goCard(n, false)).join("")}</ul>`
-        : `<p class="fb-empty">今日は、まだ新しい生き物を見つけていません。</p>`}
-      <h4>${icon("target")} 見に行くリスト</h4>
-      ${goList.length ? `<p class="fb-help">ゲームを閉じたあと、キャンパスで探すときの手がかりです。図鑑の種のページや、目印の名札を押しても入れられます。</p><ul class="go-list">${goList.map((n) => goCard(n, true)).join("")}</ul>`
-        : `<p class="fb-empty">まだ入っていません。図鑑の種のページの「見に行くリストに入れる」か、目印の名札を押すと入ります。</p>`}
+      <h4>${icon("walk")} 見に行くリスト</h4>
+      ${saved.length ? `<p class="fb-help">学内で観察された場所や月を、次の散歩の手がかりに。今も同じ場所にいるとは限りません。</p><ul class="go-list go-saved">${saved.map(n => goCard(n, true)).join("")}</ul>`
+        : `<p class="fb-empty">散歩日記や写真図鑑で気になる一枚を開き、「見に行くリストに入れる」を押してみよう。</p>`}
       <h4>${icon("book")} 豆知識のしおり</h4>
-      ${readNames().length ? `<p class="fb-help">見つけたときや種のページで読んだ豆知識です。生き物クイズの「豆知識から」でも出ます。</p>
-        <div class="tv-list">${readNames().map((n) => `<details class="tv-item"><summary>${esc(spName(n))}</summary>${triviaBlockHtml(n, { title: false })}</details>`).join("")}</div>`
+      ${read.length ? `<p class="fb-help">見つけたときや種のページで読んだ豆知識です。生き物クイズの「豆知識から」でも出ます。</p>
+        <div class="tv-list">${read.map((n) => `<details class="tv-item"><summary>${esc(spName(n))}</summary>${triviaBlockHtml(n, { title: false })}</details>`).join("")}</div>`
         : `<p class="fb-empty">新しい生き物を見つけると、豆知識がここにたまります。</p>`}
       <h4>${icon("search")} よく見るけど、名前を知らない？</h4>
       <p class="fb-help">大学で記録がいちばん多い生き物です。毎日すれ違っているかもしれません。</p>
@@ -2349,15 +2479,31 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       ${findGuideHtml()}
       ${projectStatsHtml()}
       <p class="fb-links"><button type="button" class="go-join">${icon("leaf")} 記録のしかたをくわしく見る</button></p>`;
-    bookEl.innerHTML = `${bookHead(Object.keys(book).length)}<div class="fb-page fb-page-go">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-go">${body}<p class="j-help"><kbd>K</kbd> / <kbd>Esc</kbd> で閉じる</p></div>`;
     wireBook();
-    bookEl.querySelectorAll(".go-add").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); addGo(b.dataset.n); renderGo(); }));
-    bookEl.querySelectorAll(".go-del").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleGo(b.dataset.n); renderGo(); }));
+    bookEl.querySelectorAll(".go-add, .go-del").forEach(button => button.onclick = () => {
+      const name = button.dataset.n;
+      const y = button.closest(".fb-page").scrollTop;
+      if (!toggleGo(name)) return;
+      renderGo();
+      const page = bookEl.querySelector(".fb-page");
+      page.scrollTop = y;
+      page.querySelector(`[data-n="${CSS.escape(name)}"]`)?.focus({preventScroll:true});
+    });
     bookEl.querySelector(".go-join").onclick = (e) => { e.stopPropagation(); changeBookSection("join"); };
   }
-  function toggleBook() { if (bookEl.hidden) openBookAt(skipCover ? "zukan" : "cover"); else closeBook(); }
+  function toggleBook() { if (bookEl.hidden) openBookAt(skipCover ? "diary" : "cover"); else closeBook(); }
   // 区切りを指定して開く（左下の iNaturalist のボタンなど）
-  function openBookAt(sec) { bookSec = sec; bookPage = null; if (bookEl.hidden) openBook(); else renderBook(); bookEl.scrollTop = 0; }
+  function openBookAt(sec) {
+    if (bookEl.hidden) {
+      journalIndex = tocScroll = 0;
+      selectedMonth = currentMonth();
+    }
+    bookSec = sec;
+    bookPage = returnTo = null;
+    if (bookEl.hidden) openBook(); else renderBook();
+    bookEl.scrollTop = 0;
+  }
   function openBook() {
     if (ui.walk && !ui.walk.map) { ui.showToast("近くの生き物の写真を一枚開くと、野帳と地図が使えるよ"); return; }
     if (!el.hidden) close();
@@ -2366,6 +2512,9 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     renderBook();
     bookEl.hidden = false;
     ui.openPanel();
+    const menu = bookEl.querySelector(".fb-menu");
+    const focus = menu?.getClientRects().length ? menu : bookEl.querySelector(".fb-open-cover,.fb-sec.on");
+    focus?.focus({preventScroll:true});
     playBookOpen();
   }
   // 野帳が開く動き（145）: 本の左端を背にして、表紙がめくれて開く。
@@ -2569,6 +2718,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       return best && { x: best.mesh.position.x, z: best.mesh.position.z, name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => open(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
+    get bookOpen() { return !bookEl.hidden; },
     // クエストの難しさ（設定画面から）
     get difficulty() { return diffMode; },
     get difficultyNow() { return DIFF_NAMES[diff()]; },
@@ -2731,7 +2881,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (!bookEl.hidden) {
         const typing = document.activeElement?.tagName === "INPUT";
         if (e.code === "Escape" && bookEl.classList.contains("toc-open")) { setToc(false); e.preventDefault(); }
-        else if (e.code === "Escape" && bookPage) { bookPage = null; renderBook(); e.preventDefault(); }
+        else if (e.code === "Escape" && bookPage) { backToList(); e.preventDefault(); }
         else if (e.code === "Escape" || (e.code === "KeyK" && !typing)) { closeBook(); e.preventDefault(); }
         return true;
       }

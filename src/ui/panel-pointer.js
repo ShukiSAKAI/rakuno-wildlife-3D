@@ -38,6 +38,10 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
     if (el.closest("input:not([type=checkbox],[type=radio]),textarea,select,.ex-make,.ex-make-grid")) {
       controls.unlock();
       el.focus();
+      // 照準からの合成クリックだけでは、ブラウザの選択肢が開かない。
+      if (el.matches("#fieldbook select") && el.showPicker) {
+        try { el.showPicker(); return; } catch { /* 非対応なら通常の選択操作を残す */ }
+      }
     }
     if (el.closest(".ex-view, .zoom-stage") && !el.closest(".ex-zoom")) {
       panelDrag = el;

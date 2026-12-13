@@ -24,7 +24,7 @@ export function walkLessons(touch) {
   const openBook = key("K を押して野帳を開こう。", "右下の「野帳」を押そう。");
   const openJournal = key("J を押してみて。","「クエスト」を押してね。");
   const section = (id,title,why) => step("「"+title+"」を開こう",
-    s => why + (s.book ? "「"+title+"」に切り替えてみよう。" : openBook), s=>s.book === id, ".fb-sec-"+id);
+    s => why + (s.book ? "「"+title+"」に切り替えてみよう。" : openBook), s=>s.book === id && !s.species, ".fb-sec-"+id);
   const call = key("Q で口笛を吹くと、相棒が来てくれるよ。","左下の「相棒」をすばやく2回押すと、相棒が来るよ。");
   const ride = key("近くに来たら E で乗ろう。","近くに来たら、相棒か右の動物のボタンを押そう。");
   const stopRide = key("E をもう一度押すと降りられるよ。","右の下矢印を押すと降りられるよ。");
@@ -41,10 +41,14 @@ export function walkLessons(touch) {
     chapter("basics","最初の一枚まで","leaf",[]),
     chapter("book","野帳をめくる","book",[
       step("自分の野帳を開こう",openBook+" さっきの一枚を一緒に探そう。",s=>!!s.book,"#t-book"),
-      section("zukan","図鑑","名前と写真が並ぶページだよ。"),
-      step("写真を見返そう","登録した生き物を選ぼう。いつ、どこで見つかったかな？",s=>!!s.species || !s.count && s.book === "zukan",".fb-card[data-name]"),
-      step("図鑑に戻ろう","記録の多い月はいつかな？ 「野帳にもどる」で一覧に戻ろう。",s=>s.book === "zukan" && !s.species,".fb-back"),
-      section("go","見に行く","実際に会いたい生き物は、写真の下からリストに残せるよ。"),
+      section("diary","散歩日記","登録した日ごとに、出会った生き物が並ぶよ。"),
+      step("写真を見返そう","日記の写真を一枚開いてみて。大学では何月に見つかったのかな？",
+        s=>s.book==="diary" && (s.species || s.bookPhoto===false),".fb-card[data-name]"),
+      step("日記に戻ろう","本物に会いたい子は「見に行く」に残せるよ。読み終えたら「戻る」を押そう。",
+        s=>s.book==="diary" && !s.species,".fb-back"),
+      section("zukan","写真図鑑","名前や分類から探すこともできるよ。"),
+      section("season","季節の野帳","今の季節に学内で見つかった生き物を見てみよう。"),
+      section("go","見に行く","次の散歩で探したい子は、ここで見返せるよ。"),
       section("rank","ランク","写真を報告すると、散歩の能力が育つんだ。"),
       step("散歩を続けよう", key("K か右上の × で野帳を閉じよう。","右上の × で野帳を閉じよう。"),s=>!s.book,".fb-close")
     ]),

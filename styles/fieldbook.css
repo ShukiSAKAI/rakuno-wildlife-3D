@@ -1,0 +1,225 @@
+/* 表紙からめくった紙面。見出しは動かさず、目次と本文を別々にスクロールする。 */
+#fieldbook:not([hidden]):has(> .fb-head) {
+  --binding: #213a2b;
+  --print: #fffef9;
+  --edge: #25453130;
+  --muted: #516154;
+  padding: 0 5px 5px;
+  height: min(744px, 88dvh, 88%);
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  border: 1px solid #b4c4ad66;
+  border-radius: 12px 13px 9px 7px;
+  color: var(--ink);
+  background: repeating-linear-gradient(99deg, transparent 0 3px, #fff1 4px), var(--binding);
+  box-shadow: 0 3px 0 #ede9d9, 0 6px 0 #28442f, 0 18px 40px #0f251c50, 0 0 0 200vmax rgb(10 25 15 / .64);
+}
+#fieldbook:has(> .fb-head) > .fb-head {
+  flex: none; position: relative; top: 0; padding: 4px 2px; margin: 0;
+  min-height: 52px; gap: 5px; color: var(--print); background: none; border: none; box-shadow: none;
+}
+#fieldbook .fb-head :is(.fb-close,.fb-menu,.fb-back,.fb-saved-link) {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; min-width: 44px; min-height: 44px; margin: 0; padding: 0 6px; border: 0;
+  border-radius: 6px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; box-shadow: none;
+}
+body.touch #fieldbook .fb-head .fb-menu { background: none; margin: 0; color: inherit; }
+body:has(#fieldbook:not([hidden])) #legend-banner { display: none; }
+#fieldbook .fb-head .fb-title-sec { color: inherit; font-size: 16px; }
+#fieldbook .fb-head .fb-close .ic { width: 19px; height: 19px; }
+#fieldbook .fb-head .fb-saved-link { margin-left: auto; font-size: 13px; }
+#fieldbook .fb-head .fb-saved-link span { background: #e5eada; color: var(--binding); padding: 1px 5px; border-radius: 4px; }
+#fieldbook .fb-head button:is(:hover,:focus-visible,[aria-expanded=true]) { background: #ffffff1a; outline-color: var(--print); }
+#fieldbook:has(.fb-head) > .fb-page:not(.fb-page-cover) {
+  flex: 1 1 0; min-height: 0; min-width: 0; padding: 15px clamp(12px, 3.6vw, 28px) 24px;
+  border-radius: 4px 7px 7px 3px; margin: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  background: linear-gradient(90deg,#33432c0e,transparent 15px),
+    repeating-linear-gradient(transparent 0 21px,#57755d0b 21px 22px),var(--paper,#f6f7f3);
+}
+#fieldbook nav.fb-sections { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#fieldbook nav.fb-sections .fb-sec { --c: var(--pasture); }
+#fieldbook nav.fb-sections .fb-sec .fb-sec-name { font-size: 14px; }
+#fieldbook nav.fb-sections .fb-sec small { font-size: 12px; }
+#fieldbook.toc-open > .fb-page { pointer-events: none; }
+@media (min-width: 600px) {
+  body:not(.touch) #fieldbook:not([hidden]):has(> nav.fb-sections) {
+    grid-template-columns: clamp(174px, 23vw, 216px) minmax(0,1fr); grid-template-rows: auto minmax(0,1fr);
+  }
+  body:not(.touch) #fieldbook .fb-head .fb-title-book {
+    display: block; max-width: 50%; margin-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  body:not(.touch) #fieldbook .fb-head .fb-title-sec { display: inline; }
+  body:not(.touch) #fieldbook .fb-head .fb-title-sec::before { content: "/"; color: #abbba9; margin-inline: 4px 10px; }
+  body:not(.touch) #fieldbook nav.fb-sections {
+    position: relative; top: auto; margin: 0; padding: 12px 0 12px 10px; gap: 0;
+    align-self: stretch; border-radius: 4px 0 0 3px; background: #edf0e5; box-shadow: inset -8px 0 14px #23372e0b;
+  }
+  body:not(.touch) #fieldbook nav.fb-sections::before {
+    content: attr(data-title); margin: 8px 8px 13px; font-size: 17px; font-weight: 700; color: var(--ink);
+  }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec {
+    border: 0; border-bottom: 1px dashed var(--edge); border-left: 4px solid transparent;
+    min-height: clamp(44px,6.25dvh,49px); gap: 7px; padding-inline: 9px; margin: 0; color: var(--ink);
+  }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on {
+    border-left-color: var(--pasture); background: var(--paper); color: var(--pasture); animation: none;
+  }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec small { background: none; color: var(--muted); padding: 0; }
+  body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on .ic { color: inherit; }
+  body:not(.touch) #fieldbook:has(> nav.fb-sections) > .fb-page { border-left: 1px solid var(--edge); border-radius: 0 7px 7px 0; }
+}
+body.touch #fieldbook:has(> .fb-head) {
+  width: min(100%,680px); max-width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+  top: auto; bottom: max(5px,env(safe-area-inset-bottom)); transform: translateX(-50%);
+}
+@media (max-width: 359px) {
+  #fieldbook .fb-head .fb-saved-link .ic { display: none; }
+  #fieldbook .fb-head .fb-title-sec { font-size: 14px; }
+  #fieldbook:has(> .fb-head) > .fb-head { gap: 0; }
+}
+
+/* 散歩日記と季節の野帳 */
+#fieldbook .fb-pager { display: grid; grid-template-columns: 58px 1fr 58px; align-items: center; gap: 4px; text-align: center;
+  padding-bottom: 12px; border-bottom: 1px solid var(--edge); }
+#fieldbook .fb-pager small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+#fieldbook .fb-page-season .fb-pager small { margin-bottom: 7px; }
+#fieldbook .fb-pager button { font-size: 14px; }
+html:not(:lang(ja)) #fieldbook .fb-pager { grid-template-columns: minmax(56px,auto) 1fr minmax(56px,auto); }
+html:not(:lang(ja)) #fieldbook .fb-pager b { font-size: 16px; }
+html:not(:lang(ja)) #fieldbook .fb-head .fb-saved-link .ic { display: none; }
+html:not(:lang(ja)) #fieldbook nav.fb-sections .fb-sec-name { white-space: normal; }
+#fieldbook .fb-pager b { font-size: clamp(16px,5vw,20px); font-variant-numeric: tabular-nums; }
+#fieldbook :is(.fb-pager button,.fb-begin button,.fb-class,.fb-pager select) {
+  background: #fafaf6; color: var(--ink); border: 1px solid var(--edge); border-radius: 6px;
+  cursor: pointer; min-height: 44px; font: inherit; font-weight: 600; padding: 4px 8px;
+}
+#fieldbook .fb-pager button:disabled { cursor: default; opacity: .45; }
+#fieldbook .fb-pager select { font-size: 18px; min-width: 104px; text-align: center; }
+#fieldbook .fb-rule {
+  display: flex; align-items: center; gap: 9px; font-size: 14px; margin: 18px 0 14px; color: var(--ink);
+}
+#fieldbook .fb-rule::before, #fieldbook .fb-rule::after { content: ""; flex: 1; height: 1px; background: var(--edge); }
+#fieldbook .fb-folio { color: var(--muted); margin-bottom: 0; font-size: 13px; letter-spacing: .07em; }
+#fieldbook .fb-page:is(.fb-page-diary,.fb-page-zukan,.fb-page-season) .fb-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%),1fr)); gap: 16px;
+}
+@media (max-width: 566px) {
+  #fieldbook .fb-page:is(.fb-page-diary,.fb-page-zukan,.fb-page-season) .fb-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+}
+@media (min-width: 820px) {
+  #fieldbook .fb-page.fb-page-diary .fb-grid { display: flex; flex-wrap: wrap; justify-content: center; }
+  #fieldbook .fb-page-diary .fb-grid .fb-print { width: min(30%,172px); }
+}
+#fieldbook .fb-card.fb-print {
+  position: relative; display: flex; align-items: center; padding: 5px 5px 9px;
+  min-width: 0; text-align: center; border: 1px solid var(--edge); border-radius: 3px; overflow: visible;
+  box-shadow: 0 2px 4px #26362a12; background: var(--print); color: var(--ink);
+}
+#fieldbook .fb-print .fb-frame {
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.6;
+  background: #e6ebde; color: #84957e;
+}
+#fieldbook .fb-frame > .ic { width: 26px; height: 26px; }
+#fieldbook .fb-print img { position: absolute; inset: 0; object-fit: cover; height: 100%; border-radius: 0; background: transparent; }
+#fieldbook .fb-print img[hidden] { display: none; }
+#fieldbook .fb-print b { min-width: 0; max-width: 100%; line-height: 1.4; }
+#fieldbook .fb-print small { font-size: 12px; color: var(--muted); }
+#fieldbook .fb-print.fb-lead {
+  isolation: isolate; width: min(96%,386px); padding: 9px 9px 12px; border: 0; border-radius: 0;
+  margin: 25px auto 20px; transform: rotate(-1.25deg); box-shadow: 0 3px 9px #23352829;
+}
+#fieldbook .fb-lead::before {
+  content: ""; position: absolute; z-index: -1; inset: -3px 2px 0 -3px; transform: rotate(2.5deg);
+  box-shadow: 0 1px 4px #2c371f25; background: #fffef9; pointer-events: none;
+}
+#fieldbook .fb-lead::after {
+  content: ""; position: absolute; top: -10px; left: 36%; width: 28%; height: 21px; transform: rotate(3deg);
+  background: repeating-linear-gradient(45deg,#e8d7adac 0 3px,#f5e9c7bd 3px 6px); border-inline: 1px dashed #bfa66a70; pointer-events: none;
+}
+#fieldbook .fb-lead .fb-frame { aspect-ratio: 1.55; }
+#fieldbook .fb-lead b { font-size: 18px; margin-top: 10px; }
+#fieldbook .fb-lead i { font: italic 16px/1.3 Georgia,serif; color: var(--muted); margin-top: 2px; }
+@media (min-width: 820px) and (max-height: 810px) {
+  #fieldbook .fb-page-diary:has(.fb-grid) .fb-lead { width: clamp(278px,43dvh,360px); margin-block: 19px 14px; }
+  #fieldbook .fb-page-diary .fb-rule { margin-block: 12px; }
+  #fieldbook .fb-page-diary .fb-grid .fb-print { width: min(30%,152px); }
+  #fieldbook:has(.fb-head) > .fb-page.fb-page-diary { padding-block: 10px 4px; }
+}
+#fieldbook .fb-saved {
+  position: absolute; right: 12px; top: -4px; width: 24px; height: 32px; display: grid; place-items: center;
+  color: #fff; background: var(--pasture); clip-path: polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);
+}
+#fieldbook .fb-saved .ic { width: 14px; height: 14px; margin-bottom: 4px; }
+#fieldbook .fb-print:is(:hover,:focus-visible), #fieldbook .fb-pager button:enabled:hover { outline: 2px solid var(--pasture); outline-offset: 1px; }
+#fieldbook .fb-begin { max-width: 360px; margin: 10% auto 0; text-align: center; line-height: 1.7; }
+#fieldbook .fb-letter { display: flex; align-items: center; gap: 9px; text-align: left; margin: 12px auto; }
+#fieldbook .fb-letter img { width: 58px; height: 58px; object-fit: contain; }
+#fieldbook .fb-letter p { padding: 10px 14px; margin: 0; border-radius: 14px 14px 14px 2px; background: #e4eddb; line-height: 1.6; }
+#fieldbook .fb-season-count { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 14px; font-size: 16px; }
+#fieldbook .fb-caution { font-size: 13px; line-height: 1.5; margin: 8px 0 14px; color: var(--muted); }
+
+/* 写真図鑑 */
+#fieldbook .fb-page-zukan .fb-controls {
+  display: grid; grid-template-columns: minmax(0,1fr) 34%; gap: 5px 8px; align-items: center;
+  position: static; margin: 0 0 6px; padding: 0; background: transparent;
+}
+#fieldbook .fb-controls .fb-search-wrap, #fieldbook .fb-controls .fb-search { min-width: 0; width: 100%; }
+#fieldbook .fb-class { width: 100%; min-width: 0; font-size: 16px; }
+#fieldbook .fb-refine { grid-column: 1 / -1; }
+#fieldbook .fb-refine summary { min-height: 44px; display: flex; gap: 6px; align-items: center; }
+#fieldbook .fb-refine summary small { flex: 1; min-width: 0; }
+#fieldbook .fb-refine .fb-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; overflow: visible; }
+#fieldbook .fb-refine .fb-pills button { padding-inline: 10px; border-radius: 6px; }
+#fieldbook .fb-results > .fb-help { font-variant-numeric: tabular-nums; }
+
+/* どのページから開いても、写真と登録日を同じ順で読める。 */
+#fieldbook .fb-page-detail .fb-species {
+  background: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: minmax(0,1fr);
+  align-items: start; overflow-wrap: anywhere;
+}
+@media (min-width: 875px) {
+  #fieldbook .fb-page-detail .fb-species { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 22px; }
+}
+#fieldbook .fb-species figure { margin: 0; background: var(--print); padding: 7px; box-shadow: 0 2px 7px #25342421; }
+#fieldbook .fb-enlarge { position: relative; width: 100%; border: 0; padding: 0; background: none; display: block; cursor: zoom-in; }
+#fieldbook .fb-enlarge .fb-main { display: block; border-radius: 0; object-fit: contain; background: #e7ebe0; max-height: 42dvh; }
+#fieldbook .fb-enlarge span { display: flex; align-items: center; gap: 5px; position: absolute; right: 7px; bottom: 7px;
+  background: var(--binding); color: #fff; font-size: 12px; padding: 5px 8px; border-radius: 5px; }
+#fieldbook .fb-enlarge:disabled { background: #e7ebe0; cursor: default; opacity: 1; }
+#fieldbook .fb-enlarge:disabled .fb-main { visibility: hidden; }
+#fieldbook .fb-enlarge:disabled span { inset: 0; justify-content: center; color: var(--muted); background: none; font-size: 14px; }
+#fieldbook .fb-species figcaption { font-size: 12px; line-height: 1.55; margin: 8px 5px 2px; color: var(--muted); }
+#fieldbook .fb-species figcaption b { color: var(--pasture); }
+#fieldbook .fb-species .fb-actions :is(button,a) {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; width: 100%;
+  padding: 7px; border: 1px solid var(--edge); background: var(--print); color: var(--binding); border-radius: 6px;
+  font: inherit; cursor: pointer; text-decoration: none; text-align: center;
+}
+#fieldbook .fb-actions :is(button,a):hover { border-color: var(--pasture); color: var(--pasture); }
+#fieldbook :is(.fb-actions,.fb-species) .ic { flex: none; }
+#fieldbook .fb-no-image { min-height: 110px; display: grid; place-content: center; justify-items: center; color: var(--muted); }
+#fieldbook .fb-species figcaption a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--pasture); }
+#fieldbook .fb-registration { margin: 9px 0; }
+#fieldbook .fb-registration small { display: block; color: var(--muted); margin-top: 4px; }
+#fieldbook .fb-info .fb-go { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 46px;
+  font: inherit; font-weight: 700; padding: 8px; background: var(--pasture); color: #fff; border-radius: 6px; border: 1px solid var(--pasture); cursor: pointer; }
+#fieldbook .fb-info .fb-go[aria-pressed=true] { background: #e3eddc; color: var(--pasture); }
+#fieldbook .fb-year { padding-top: 14px; }
+#fieldbook .fb-year ol { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); padding: 0; gap: 2px; margin: 8px 0 0; list-style: none; }
+#fieldbook .fb-year li { text-align: center; font-size: 12px; line-height: 26px; background: #e2e6de; color: var(--muted); border-radius: 3px; }
+#fieldbook .fb-year .recorded { color: white; background: var(--pasture); font-weight: 700; }
+#fieldbook .fb-info dl { grid-template-columns: minmax(85px,auto) minmax(0,1fr); gap: 7px 9px; line-height: 1.55; }
+#fieldbook .go-item .go-record { display: flex; gap: 10px; align-items: center; min-width: 0; flex: 1; background: none; border: none;
+  font: inherit; padding: 4px 0; text-align: left; color: var(--ink); border-radius: 0; }
+#fieldbook .go-item .go-record > span { min-width: 0; overflow-wrap: anywhere; }
+#fieldbook .go-item .go-record :is(img,.fb-nophoto) { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: 3px; }
+#fieldbook .go-item .go-record small { display: block; font-size: 12px; color: var(--muted); }
+#fieldbook .go-item .go-record b { font-size: 14px; }
+#fieldbook .go-item { display: flex; align-items: center; }
+#fieldbook .go-item :is(.go-add,.go-del) { min-height: 44px; }
+#fieldbook .go-item .go-record :is(b,small) { line-height: 1.5; }
+#fieldbook button.go-record { cursor: pointer; }
+#fieldbook button.go-record:hover b { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) {
+  #fieldbook .fb-page *, #fieldbook .fb-sections * { animation: none !important; transition: none !important; }
+}

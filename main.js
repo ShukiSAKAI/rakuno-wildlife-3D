@@ -3548,7 +3548,8 @@ function showDetail(o) {
   const capEl = document.getElementById("d-captive");
   capEl.hidden = !o.captive;
   if (o.captive) capEl.textContent = t("この記録は、植えたもの・飼っているものです。本物を記録するときも、iNaturalist で「野生ではない」に印を付けます。");
-  seenTip(o);
+  if (quests.bookOpen) document.getElementById("d-note").hidden = true;
+  else seenTip(o);
   // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
   const dPhoto = document.getElementById("d-photo");
   showDetailPhoto(dPhoto, o.photo, markers.preview(o.id));
@@ -3563,6 +3564,8 @@ function showDetail(o) {
   detail.hidden = false;
   // 散歩中の視点操作はそのまま。拡大やリンクの操作は Ctrl でカーソルを出す。
   detail.scrollTop = 0;
+  // 野帳の過去の写真を見返しても、今いる場所での観察には数えない。
+  if (quests.bookOpen) return;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
   if (!firstWalk.event) quests.onDetail(o, player.x, player.z);
 }
@@ -5329,7 +5332,8 @@ const practice = createWalkGuide({
       gestures:!gestureEl.hidden, portrait:photo.panelOpen, help:!$id('keyhelp').hidden,
       tourMenu:!tourMenu.hidden, touring:!!tour, followers:followers.length,
       map:!bigmapEl.hidden, filters:document.body.classList.contains("filters-open"),
-      book: field.hidden ? "" : species ? "zukan" : (field.querySelector(".fb-sec.on")?.dataset.sec || "cover"),
+      book: field.hidden ? "" : (field.querySelector(".fb-sec.on")?.dataset.sec || "cover"),
+      bookPhoto: !field.hidden && !!field.querySelector(".fb-card[data-name]"),
       species,
       count:quests.bookCount(), done:quests.doneTotal(), journal:!$id("journal").hidden, offering:quests.offeringQuest,
       detail:!detail.hidden, zoom:$id("photo-zoom").open, ask:$id("shiori-guide").open,

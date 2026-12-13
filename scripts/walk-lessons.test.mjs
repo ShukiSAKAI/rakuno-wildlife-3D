@@ -48,14 +48,21 @@ test("走った実績を使い回さず、固定と解除は別々に確かめ�
   assert.ok(!pc[4].check({crept:5},{crept:5}));
   assert.ok(pc[5].check({homes:3},{homes:2}));
 });
-test("図鑑の写真を開く、戻る、タブを移る操作を区別する",()=>{
-  const steps=lesson("book");
-  assert.ok(!steps[2].check({book:"zukan",count:2}));
-  assert.ok(steps[2].check({species:true}));
-  assert.ok(!steps[3].check({species:true,book:"zukan"}));
-  assert.ok(steps[3].check({book:"zukan"}));
-  assert.ok(steps[4].check({book:"go"}));
-  assert.ok(steps[5].check({book:"rank"}));
+test("日記の写真を開いて戻り、図鑑、季節、見に行く、ランクへ。空の日記でも続けられる",()=>{
+  for (const touch of [false,true]) {
+    const steps=lesson("book",touch);
+    assert.ok(steps[1].check({book:"diary"}));
+    assert.ok(!steps[2].check({book:"diary",bookPhoto:true}));
+    assert.ok(steps[2].check({book:"diary",bookPhoto:false}));
+    assert.ok(steps[2].check({book:"diary",species:true}));
+    assert.ok(!steps[2].check({book:"zukan",species:true}));
+    assert.ok(!steps[3].check({species:true,book:"diary"}));
+    assert.ok(steps[3].check({book:"diary"}));
+    for(const [i,book] of ["zukan","season","go","rank"].entries()) {
+      assert.ok(steps[i+4].check({book}));
+      assert.ok(!steps[i+4].check({book,species:true}));
+    }
+  }
 });
 test("近くで観察しただけでは報告完了にしない。着陸と帰還も分ける",()=>{
   const q=lesson("quest"), f=lesson("flight");
