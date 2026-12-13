@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canShowPhoto } from "../tag-review.js";
-import { createHuntPhotos, photoWidth } from "../hunt-photos.js";
-import { attachRecords, huntNotice } from "../race.js";
+import { canShowPhoto } from "../src/games/tag/tag-review.js";
+import { createHuntPhotos, photoWidth } from "../src/games/hunt/hunt-photos.js";
+import { attachRecords, huntNotice } from "../src/games/race.js";
 
 const record = { id:1, name:"スズメ", photo:"https://example.invalid/small.jpg", x:0, z:0, iconic:"Aves" };
 const card = id => ({id,record:{...record,id},active:true});

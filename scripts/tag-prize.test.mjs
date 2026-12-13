@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawReward, planPrizes, prizeNow } from "../tag-prize.js";
-import { arenaSlots, scoreRow } from "../tag-match.js";
-import { makeRound } from "../tag-round.js";
-import { makeHunt, newHuntScore, SET_BONUS, takeHunt } from "../hunt-match.js";
-import { AREAS } from "../tag-areas.js";
+import { drawReward, planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
+import { arenaSlots, scoreRow } from "../src/games/tag/tag-match.js";
+import { makeRound } from "../src/games/tag/tag-round.js";
+import { makeHunt, newHuntScore, SET_BONUS, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { AREAS } from "../src/games/tag/tag-areas.js";
 
 const base = {areaId:"campus",rule:"normal",seed:167,duration:900};
 

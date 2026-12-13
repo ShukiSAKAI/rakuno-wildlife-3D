@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
 import { localRelay } from "./local-relay.mjs";
-import { connectRoom } from "../tag-session.js";
-import { getArea } from "../tag-areas.js";
-import { arenaSlots } from "../tag-match.js";
-import { makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
-import { planPrizes, prizeNow } from "../tag-prize.js";
+import { connectRoom } from "../src/games/tag/tag-session.js";
+import { getArea } from "../src/games/tag/tag-areas.js";
+import { arenaSlots } from "../src/games/tag/tag-match.js";
+import { makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
 
 const relay = localRelay();
 const duration = 60;

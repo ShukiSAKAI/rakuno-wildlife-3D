@@ -8,10 +8,10 @@ export function localRelay() {
     host: "127.0.0.1", port: 0, cf: false,
     workers: [{
       name: "campus", modulesRoot: base,
-      modules: ["src/index.js", "src/tag-rooms.js", "../tag-match.js", "../tag-layout.js", "../tag-flight.js",
-        "../tag-areas.js", "../tag-areas-layout.js", "../tag-prize.js", "../hunt-match.js", "../hunt-layout.js",
-        "src/npc-terrain.js", "src/npc-data.js", "../tag-npc.js", "../tag-rules.js", "../tag-practice.js",
-        "../tag-motion.js", "../race.js", "../tag-review.js"].map(name => ({
+      modules: ["src/index.js", "src/tag-rooms.js", "../src/games/tag/tag-match.js", "../src/games/tag/tag-layout.js", "../src/games/tag/tag-flight.js",
+        "../src/games/tag/tag-areas.js", "../src/games/tag/tag-areas-layout.js", "../src/games/tag/tag-prize.js", "../src/games/hunt/hunt-match.js", "../src/games/hunt/hunt-layout.js",
+        "src/npc-terrain.js", "src/npc-data.js", "../src/games/tag/tag-npc.js", "../src/games/tag/tag-rules.js", "../src/games/tag/tag-practice.js",
+        "../src/games/tag/tag-motion.js", "../src/games/race.js", "../src/games/tag/tag-review.js"].map(name => ({
         type: "ESModule", path: fileURLToPath(new URL(name, import.meta.url)),
       })),
       compatibilityDate: "2025-09-01",

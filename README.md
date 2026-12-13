@@ -95,7 +95,7 @@ python -m http.server 8000
 - 自動遊覧飛行: T（🛫）を押すと、ワシに乗って高度100mまで上がり、大学の主な建物の上を順番にゆっくり巡ります。建物の上を通るたびに名前が出ます。巡っている間も見回せて、2秒ほど操作しないとカメラが進む向きに戻ります。もう一度押すか、加速・旋回・着陸の操作をすると手動の飛行に戻ります。
 - 建物の屋上にも降りられます。屋上では歩くことができ、端から出ると下に落ちます。
 - 呼び寄せられる動物: キタキツネ、エゾタヌキ、エゾリス。キャンパスのあちこちにいて、「るーるるるる」と呼ぶと250m以内の動物が集まり、列になってついてきます。
-- 動物とアバターの3Dモデルは、外部の素材を使わず `models.js` で組み立てています。口笛と呼び声の音も、録音ではなく `sounds.js` で合成しています。
+- 動物と人物のモデルは `src/characters/` にまとめています。牛のモデルは `assets/models/cow.glb` から読み込みます。口笛や呼び声は `src/audio/sounds.js` で合成しています。
 - アプリの中のお遊びです。本物の野生動物には近づかず、えさもあげないでください。キタキツネはエキノコックス症の原因になる寄生虫を持っていることがあります。
 
 ## しくみ
@@ -106,16 +106,22 @@ python -m http.server 8000
 | `data/observations.json` | 観察記録（種名・位置・写真URL・写真のクレジット・観察日） |
 | `data/osm.json` | 建物・道・林・水域（OpenStreetMap） |
 | `data/dem.json` | 標高（国土地理院の5mの標高。キャンパスは DEM5B、欠けている所は 10m の DEM10B。約7m間隔） |
-| `main.js` | three.js で3D表示・地形と建物・歩行・視点・乗り物・タッチ操作。ほかのファイルをつなぐ |
-| `markers.js` | 生き物の目印（玉・写真）と、分類の絞り込みボタン |
-| `minimap.js` | 右上のミニマップ |
-| `bigmap-gl.js` | 全体図（MapLibre） |
-| `social.js` | オンラインの人の一覧・グループ・地図の目印（ピン） |
-| `quests.js` | 生き物クエストと野帳（図鑑・お題） |
-| `keyhelp.js` | PC の操作説明 |
-| `icons.js` | アイコン（Streamline・ICOOON MONO） |
-| `models.js` | 動物とアバターの3Dモデル |
-| `sounds.js` | 口笛と呼び声の効果音 |
+| `main.js` | ゲームの起動、画面の更新、移動と各機能の連携 |
+| `src/world/` | 地形、建物の周りの植生、道路、季節の表現。地面は `surfaces.js`、地図の描画は `map-paint.js`、路面と草地の質感は `ground-textures.js` |
+| `src/walk/`・`src/shiori/` | 散歩の練習、写真の先読み、シオリさんの案内 |
+| `src/games/tag/`・`src/games/hunt/` | 鬼ごっこと生き物争奪戦。試合のルールは中継サーバーと共有 |
+| `src/locale/` | 言語の切り替えと翻訳 |
+| `styles/` | 画面の配色と配置。`index.html` に並べた順に適用 |
+| `scripts/`・`server/` | データの生成と自動テスト、中継サーバー |
+| `src/observations/markers.js` | 生き物の目印（玉・写真）と、分類の絞り込みボタン |
+| `src/map/minimap.js` | 右上のミニマップ |
+| `src/map/bigmap-gl.js` | 全体図（MapLibre） |
+| `src/community/social.js` | オンラインの人の一覧・グループ・地図の目印（ピン） |
+| `src/observations/quests.js` | 生き物クエストと野帳（図鑑・お題） |
+| `src/ui/keyhelp.js` | PC の操作説明 |
+| `src/ui/icons.js` | アイコン（Streamline・ICOOON MONO） |
+| `src/characters/` | 人物と着替えは `models.js`、動物と自転車は `animals.js`、共通部品は `parts.js` |
+| `src/audio/sounds.js` | 口笛と呼び声の効果音 |
 | `docs/osm-editing-guide.md` | OSM で建物を直す手引き |
 
 - 地面は標高データで起伏をつけ、OSM の道・林・水域を描いた画像を貼っています。

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rankRows, scoreRow } from "../tag-match.js";
-import { rankHunt } from "../hunt-match.js";
-import { describeFinish, huntPoints } from "../tag-results.js";
+import { rankRows, scoreRow } from "../src/games/tag/tag-match.js";
+import { rankHunt } from "../src/games/hunt/hunt-match.js";
+import { describeFinish, huntPoints } from "../src/games/tag/tag-results.js";
 
 test("成績の内訳で注目の札の得点を二重に数えない", () => {
   assert.deepEqual(huntPoints({sets:1, points:54, prizePoints:24},12),{cards:18, sets:12});

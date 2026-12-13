@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPractice } from "../tag-practice.js";
-import { AREA, newRun } from "../tag-rules.js";
-import { updateReturnLock, returnLock } from "../tag-match.js";
-import { getArea } from "../tag-areas.js";
+import { createPractice } from "../src/games/tag/tag-practice.js";
+import { AREA, newRun } from "../src/games/tag/tag-rules.js";
+import { updateReturnLock, returnLock } from "../src/games/tag/tag-match.js";
+import { getArea } from "../src/games/tag/tag-areas.js";
 
 const person = (id,x=0,z=0) => ({ id, x:AREA.x+x, y:0, z:AREA.z+z });
 const card = (id,x,z) => ({ ...person(id,x,z), record:{ id, iconic:"Aves", name:"トビ" } });

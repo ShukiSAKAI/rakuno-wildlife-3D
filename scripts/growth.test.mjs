@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createGrowth, BASE, TRAITS, XP, boostText, walkMobility } from "../growth.js";
+import { createGrowth, BASE, TRAITS, XP, boostText, walkMobility } from "../src/observations/growth.js";
 
 const groups = new Map([
   ["エゾリス", "Mammalia"], ["トノサマバッタ", "Insecta"],

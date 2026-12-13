@@ -1,0 +1,211 @@
+// シオリさんと見つけた写真を囲んで話す。既存の15件とは別に、好きな順で選べる。
+import { icon } from "../ui/icons.js";
+import { t } from "../locale/i18n.js";
+import { XP, boostText } from "../observations/growth.js";
+import { WALK_GOALS } from "./shiori-walk.js";
+
+const topics = [
+  ["first", "tree", "野帳の一枚目"],
+  ["month", "clock", "その写真、いつのだろう"],
+  ["central", "bird", "中央館で見上げたら"],
+  ["pond", "leaf", "池から十歩"],
+  ["wish", "map", "次の通学路で"],
+  ["return", "talk", "おかえり、どうだった？"],
+];
+const reply = {
+  face: "この前の木、今日はどんな顔に見えた？",
+  line: "横じまかあ。わたしも帰りに、隣の木と見比べてみようかな。",
+  shape: "次に見たときも、形が手がかりになりそうだね。",
+  place: "写真の背景を覚えておくと、探す場所の見当がつくね。",
+  unsure: "今はわからなくてもいいよ。わたしも一緒に探すからね。",
+  same: "似てるところを見つけたんだね。同じ月に、また見てみよう。",
+  different: "見え方が変わったのは、どこだろう。次に通るのが楽しみだね。",
+  high: "次は枝の先から、幹の方まで目でたどってみよう。",
+  low: "足もとにも目を向けてくれたんだね。",
+  water: "池の近くが気になったんだね。次は水面の動きにも注目してみてね。",
+  grass: "今度は道のどちら側に草が多いか、見てみよう。",
+  found: "わたしにも教えてくれてありがとう。見つけた場所と日付も残しておくと、来年の手がかりになるよ。",
+  missed: "見つからない日もあるよ。写真の月を見て、また通りかかったときに探してみよう。",
+};
+export function createShioriNotes({ api, paint, esc, close, wire, report, back }) {
+  const walk = api.walk;
+  const answer = walk.answers;
+  const line = text => `<p class="sh-line">${esc(text)}</p>`;
+  const row = (id, label, note = "", mark = "leaf") =>
+    `<button type="button" class="sh-row sn-row" data-note="${esc(id)}">${icon(mark)}<span>${esc(label)}</span><small>${esc(note)}</small></button>`;
+  const place = o => api.place(o) || "学内";
+  const when = o => o.date?.slice(5,7) ? Number(o.date.slice(5,7)) + "月" : "観察月不明";
+  function card(o) {
+    if (!o) return "";
+    return `<figure class="sn-card">
+      <img loading="lazy" ${api.photoAttrs(esc(o.photo), "126px", "medium")} alt="${esc(o.name)}">
+      <figcaption><b>${esc(o.name)}</b><span>${esc(when(o))} · ${esc(place(o))}</span>
+        <small>${esc([o.user, o.photoCredit].filter(Boolean).join(" · "))}</small>
+        ${api.fieldGuide?.entry(o, false) || ""}
+        <a href="${esc(api.observationLink(o))}" target="_blank" rel="noopener">観察記録を見る ${icon("link")}</a>
+      </figcaption></figure>`;
+  }
+  function title(id) { return id === "desks" ? "対戦の受付" : topics.find(t => t[0] === id)?.[2] || "一緒に歩こう"; }
+  function introduction() {
+    if (walk.buddy) return "";
+    const next = api.nextPerson();
+    if (!next) return "";
+    return line(`今度は${next.call}の頼みを一つ聞いてみて。終わったら相棒とも歩けるよ。`) +
+      row("friend", next.name || next.call, "矢印を出す", "here");
+  }
+  function reportSummary(written) {
+    if (!written.length) return "";
+    const gains = written.map(r => r.gain).filter(Boolean);
+    const level = gains.filter(g => g.levelUp).at(-1);
+    const caption = gains.length ? `　+${XP * gains.length} XP${level ? "　Lv."+level.level : ""}` : "";
+    const skills = gains.filter(g => g.skill).map(g => `<p><b>${esc(t("「{skill}」を覚えた！", { skill: t(g.skill) }))}</b></p>`).join("");
+    return `${skills}<details class="sn-report"><summary>野帳に残した${written.length}種類${caption}</summary>
+      ${written.map(({photo,gain}) => card(photo) + (gain ?
+        `<p>${icon(gain.trait.icon)} ${esc(gain.trait.label)}　計${boostText(gain.trait.id,gain.value)}</p>` : "")).join("")}
+    </details>`;
+  }
+  function deskRow(mode) {
+    const npc = api.desk(mode);
+    if (!npc) return "";
+    const game = mode === "tag" ? "鬼ごっこ" : "争奪戦";
+    const invite = walk.access(mode) === "invite";
+    return row("desk:"+mode, game+"の"+npc.call+"へ", invite ? "招待で参加" : "矢印を出す", "here");
+  }
+  function list() {
+    const n = api.bookCount();
+    const pending = walk.pending();
+    let html = pending.length ? row("report", "写真をまとめて報告する", pending.length + "種類", "book") : "";
+    html += introduction();
+    const more = Object.entries(WALK_GOALS).find(([,goal]) => goal > n);
+    if (more && !walk.legacy) {
+      const [game, goal] = more;
+      const hint = game === "tag" ? "鳥や草花、違う仲間も探してみよう。" : "今度は水辺にも寄ってみようか。";
+      html += line(`野帳は今${n}種類。あと${goal-n}種類で${game === "tag" ? "鬼ごっこ" : "生き物争奪戦"}も遊べるよ。${hint}`);
+    }
+    if (!walk.legacy && n >= WALK_GOALS.tag) {
+      html += deskRow(n >= WALK_GOALS.hunt ? "hunt" : "tag");
+    }
+    html += '<div class="sh-rows">' + topics.map(([id,mark,name]) => {
+      const note = answer[id] ? "話した" : id === "return" && !answer.wish ? "一枚選んだら" :
+        walk.photo(id) && (id !== "pond" || walk.photo("shore")) ? "写真あり" : "";
+      return row(id, name, note, mark);
+    }).join("") + "</div>";
+    return html;
+  }
+  function page(id, message = "", written = [], firstReport = false) {
+    const first = walk.photo("first") || walk.recent()[0];
+    const answers = (...options) => '<div class="sh-rows">' +
+      [...options,["unsure","まだわからない"]].map(([k,v]) =>
+        row("say:"+k, v, answer[id] === k ? "選んだ答え" : id === "first" && !walk.reported ? "報告" : "", "talk")).join("") + "</div>";
+    const guide = (key, label) => {
+      const o = api.candidate(key);
+      return o ? row("guide:"+key, label, o.name, "here") :
+        line("今の絞り込みでは近くに写真がないみたい。別の季節の写真も見てみよう。") + card(api.alternate(key)) +
+        row("filters", "写真の絞り込みを見直す", "", "settings");
+    };
+    let html = message ? line(message) : "";
+    if (walk.event) {
+      html += walk.seen ? line("最初の一枚、見つけたね。今日はどっちで遊ぼうか？") + card(first) +
+        row("game:tag", "生き物収集鬼ごっこ", "体験会", "run") + row("game:hunt", "生き物争奪戦", "体験会", "leaf") :
+        line("近くの生き物の写真を一枚開いて、ここに戻ってきてね。") + guide("first","写真を探しに行く");
+      html += row("exit","体験を終える","いつもの散歩へ","walk");
+    } else if (id === "desks") {
+      html += line("案内してほしい人を選んでね。友達に招かれたら、受付で同じ合言葉を入れてみて。") +
+        deskRow("tag") + deskRow("hunt");
+    } else if (id === "list") {
+      if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "野帳を開く", "camera");
+      if (firstReport) html += row("practice","野帳を一緒に開こう","次の練習","book");
+      html += reportSummary(written) + list();
+    } else if (!first) {
+      html += line("白い幹の黒い模様、見つけられそう？　ほかに気になるものがあったら、その写真を見せてね。") +
+        guide("first", "一緒に探す");
+    } else if (id === "first") {
+      const tree = first.name === "シラカンバ";
+      if (!walk.reported) html += line(`おかえり！　最初の一枚は「${first.name}」なんだね。ちょっと見せて。`);
+      html += card(first) + line(tree ? "あの白い幹、近くで見ると黒い模様があるね。きみには何に見えた？" : "この一枚の、どこが気になった？") +
+        (tree ? answers(["face","顔みたい"],["line","横じまみたい"]) : answers(["shape","生き物の形"],["place","写っている場所"]));
+    } else if (id === "month") {
+      html += card(first) + line(`今、散歩しているのは${api.month()}月。写真の中と、並木から見える景色。草や木は同じ色かな？`) +
+        answers(["same","似た色だった"],["different","色が違った"]);
+    } else if (id === "central") {
+      const o = walk.photo("central");
+      html += o ? card(o) + line("この鳥をもう一度探すなら、最初にどこを見る？") +
+        answers(["high","枝や屋根の上"],["low","草地や足もと"]) :
+        line("中央館のそばで鳥の写真を探してきて。鳥の後ろには何が写っているかな？") + guide("central","中央館の鳥を探す");
+    } else if (id === "pond") {
+      const pond = walk.photo("pond"), shore = walk.photo("shore");
+      html += card(pond) + card(shore);
+      html += pond && shore ? line("池に近い一枚と、少し離れた一枚。きみが気になるのはどっち？") +
+        answers(["water","池に近い方"],["grass","少し離れた方"]) :
+        line("成池の近くと、少し離れた道ばた。二枚の写真を見比べてみたいな。") +
+        (pond ? "" : guide("pond","池の近くへ")) + (shore ? "" : guide("shore","池から少し離れた場所へ"));
+    } else if (id === "wish") {
+      const choices = [...new Map([first, ...walk.recent()].map(o => [o.name, o])).values()];
+      html += line("いつもの道を通るとき、何を探してみたい？　一枚選んで「見に行くリスト」に残そう。") +
+        choices.map(o => card(o) + row("wish:"+o.id, o.name+"を見に行く", answer.wish === o.id ? "選んだ一枚" : "", "map")).join("");
+    } else if (id === "return") {
+      const o = walk.find(answer.wish);
+      html += o ? card(o) + line("おかえり。前に選んだ一枚、実際のキャンパスではどうだった？") +
+        answers(["found","見つけたよ"],["missed","見つからなかった"]) + row("bye","今度行ってみる","","walk") :
+        line("今度見に行きたい生き物を、一緒に選んでみよう。") + row("wish",title("wish"),"","map");
+    }
+    if (!walk.event && id !== "list" && walk.reported) html += row("list","ほかのお願いを見る","","quest");
+    paint(`<h3 class="sh-title" tabindex="-1">${walk.event ? "体験会" : title(id)}</h3>${html}${back}`);
+    wire();
+    const root = document.getElementById("shiori");
+    root.querySelector(".sh-title").focus({preventScroll:true});
+    for (const img of root.querySelectorAll(".sn-card img")) {
+      // 小さい写真だけが配信されないときは、同じ記録の別サイズを一度試す。
+      img.onerror = () => {
+        if (img.srcset && img.currentSrc !== img.src) img.removeAttribute("srcset");
+        else {
+          img.onerror = null;
+          const missing = document.createElement("small");
+          missing.textContent = "写真を読み込めませんでした";
+          img.replaceWith(missing);
+        }
+      };
+    }
+    for (const button of root.querySelectorAll("[data-note]")) button.onclick = e => {
+      e.stopPropagation();
+      const [act,arg] = button.dataset.note.split(":");
+      if (act === "say" || act === "report") {
+        if (act === "say") walk.answer(id, arg);
+        const before = api.bookCount();
+        const firstPage = id === "first" && !walk.reported;
+        const added = id === "first" || act === "report" ? report() : [];
+        const n = added.length;
+        const thanks = firstPage && n === 1 ? "きみの野帳の一枚目だね。「野帳」の「図鑑」から、いつでも見返せるよ。" :
+          n ? `野帳に${n}種類、書き込んだよ。` : "";
+        const response = arg === "face" ? "わたしも顔に見えたよ。今度は、どんな顔に会えるかな？" :
+          reply[arg] || "一緒に見てくれてありがとう。";
+        const after = api.bookCount();
+        const unlocked = walk.legacy ? "" :
+          before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！" :
+          before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
+        if (firstPage && walk.reported) api.firstReport();
+        page("list", response + thanks + unlocked, added, firstPage && walk.reported);
+      } else if (act === "practice") {
+        close(); api.practiceBook();
+      } else if (act === "wish" && arg) {
+        const o = walk.find(Number(arg));
+        if (!o || !api.addGo(o.name)) return page(id, "保存できなかったよ。あとでもう一度試してね。");
+        if (answer.wish !== o.id) walk.answer("return", null);
+        walk.answer("wish", o.id);
+        page("list", `${when(o)}に${place(o)}で記録された${o.name}をリストに入れたよ。今度会ったとき、聞かせてね。`);
+      } else if (act === "guide" || act === "friend" || act === "desk") {
+        const target = act === "desk" ? api.desk(arg) : act === "friend" ? api.nextPerson() : api.candidate(arg);
+        if (!target) return page(id, "今は見つからないみたい。ほかのお願いを選んでみよう。");
+        if (act !== "desk") walk.begin(true);
+        close();
+        api.guide(target, act === "guide" ? arg : null);
+      } else if (act === "game") { close(true); api.game(arg); }
+      else if (act === "record") { close(true); api.openBook("join"); }
+      else if (act === "exit") api.exit();
+      else if (act === "filters") { close(true); api.filters(); }
+      else if (act === "bye") close();
+      else page(act);
+    };
+  }
+  return { page, recall: () => reply[answer.first] };
+}

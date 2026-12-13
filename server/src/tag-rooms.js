@@ -1,13 +1,13 @@
 // 鬼ごっこと生き物争奪戦。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
 import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick, pursuitAvailable,
-  matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../tag-match.js";
-import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../tag-flight.js";
-import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../hunt-match.js";
-import { getArea } from "../../tag-areas.js";
-import { planPrizes, prizeNow, drawReward, PRIZE, OLD_PRIZE } from "../../tag-prize.js";
-import { botRoster, protectZone, publicFill } from "../../tag-npc.js";
-import { newRun } from "../../tag-rules.js";
-import { createPractice } from "../../tag-practice.js";
+  matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../src/games/tag/tag-match.js";
+import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../src/games/tag/tag-flight.js";
+import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
+import { getArea } from "../../src/games/tag/tag-areas.js";
+import { planPrizes, prizeNow, drawReward, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
+import { botRoster, protectZone, publicFill } from "../../src/games/tag/tag-npc.js";
+import { newRun } from "../../src/games/tag/tag-rules.js";
+import { createPractice } from "../../src/games/tag/tag-practice.js";
 import { npcTerrain } from "./npc-terrain.js";
 
 const SMALL = 6, MATCH = 8000, LARGE_MATCH = 20000, WAIT = 300000, IDLE = 20000;

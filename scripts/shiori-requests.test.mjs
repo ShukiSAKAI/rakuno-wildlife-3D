@@ -1,7 +1,7 @@
 // シオリさんのお願いの判定（shiori-requests.js）のテスト。node --test scripts/shiori-requests.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { REQUESTS, startRequest, isDone, pickFriend, rewardsUpTo } from "../shiori-requests.js";
+import { REQUESTS, startRequest, isDone, pickFriend, rewardsUpTo } from "../src/shiori/shiori-requests.js";
 
 const base = (over = {}) => ({
   bookCount: 0, doneTotal: 0, badges: {}, posters: 0, seen: [],

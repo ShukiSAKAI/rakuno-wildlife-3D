@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTagInput } from "../tag-input.js";
+import { createTagInput } from "../src/games/tag/tag-input.js";
 
 const canvas = {}, body = {}, ui = {};
 function controls(touch = false) {

@@ -1,9 +1,10 @@
-import { TOUCH, setInputMode } from "./device.js";
-import { createTitleTour } from "./title-tour.js";
-import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./i18n.js";
+import { createSurfaces } from "./src/world/surfaces.js";
+import { TOUCH, setInputMode } from "./src/ui/device.js";
+import { createTitleTour } from "./src/ui/title-tour.js";
+import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./src/locale/i18n.js";
 import * as THREE from "three";
-import { installRimLight, addLeafSway, updateLook, treeSight } from "./look.js";
-import { createShioriGuide, loadGuideEntries } from "./shiori-guide-ui.js";
+import { installRimLight, addLeafSway, updateLook, treeSight } from "./src/world/look.js";
+import { createShioriGuide, loadGuideEntries } from "./src/shiori/shiori-guide-ui.js";
 installRimLight();
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -11,58 +12,58 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./models.js";
-import { playWhistle, playRururu, setSfxVolume, playBell } from "./sounds.js";
-import { BGM_TITLES, createBgm } from "./bgm.js";
-import { enhanceGround, grassMask } from "./ground.js";
-import { createSnowprints } from "./snowprints.js";
-import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./environment.js";
-import { paintLandcover, createVegetation, classifyFields, PLANT_KINDS } from "./vegetation.js";
-import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./trees.js";
-import { createWoodland } from "./woodland.js";
-import { createViewCulling } from "./view-culling.js";
-import { coniferLookup } from "./campus-trees.js";
-import { grounds } from "./sports-grounds.js";
-import { createTerrain, sampleTerrain } from "./terrain.js";
-import { roadSurface, ROAD_W } from "./road-surface.js";
-import { createSports, groundColor } from "./sports.js";
-import { parkingLots } from "./parking-lots.js";
-import { createParking } from "./parking.js";
-import { GESTURES, GESTURE_KEYS } from "./gestures.js";
-import { createNet, nameLabel } from "./net.js";
-import { CHAT_CATEGORIES, phraseText, showBubble } from "./chat.js";
-import { createQuests, npcDisplayName, photoAttrs, withSan } from "./quests.js";
-import { warmPhoto, showDetailPhoto } from "./walk-photos.js";
-import { createWalkGuide } from "./walk-guide.js";
-import { createTutorial } from "./tutorial.js";
-import { createWildlife, WILD_TYPES } from "./wildlife.js";
-import { createTag } from "./tag.js";
-import { guideBox } from "./tag-guides.js";
-import { photoWidth } from "./hunt-photos.js";
-import { createTreeHooks } from "./tag-motion.js";
-import { createWalkMotion } from "./walk-motion.js";
-import { createPhoto, setupImageSave } from "./photo.js";
-import { createQuiz } from "./quiz.js";
-import { createShiori } from "./shiori.js";
-import { createShioriIntro } from "./shiori-intro.js";
-import { createShioriWalk, guidePhoto, NEAR_RADIUS, WALK_GOALS } from "./shiori-walk.js";
-import { createStamps } from "./stamps.js";
-import { createCampusSpots, SEASON_BULLETINS } from "./campus-spots.js";
-import { createExhibition } from "./exhibition.js";
-import { createDrone } from "./drone.js";
-import { icon, iconsReady } from "./icons.js";
-import { createBigMap, BASEMAPS } from "./bigmap-gl.js";
-import { createMarkers } from "./markers.js";
-import { photoEdgeDistance } from "./marker-photo.js";
-import { createMinimap } from "./minimap.js";
-import { createSocial } from "./social.js";
-import { toggleKeyHelp } from "./keyhelp.js";
-import { createQuickWheel } from "./quickwheel.js";
-import { createAvatarEditor, unlocksAt } from "./avatar-editor.js";
-import { initDevMode } from "./devmode.js";
-import { closeSheet, swipeToClose } from "./sheet.js";
-import { createDiscovery } from "./discover.js";
-import { loadTrivia } from "./trivia.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./src/characters/models.js";
+import { playWhistle, playRururu, setSfxVolume, playBell } from "./src/audio/sounds.js";
+import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
+import { grassMask } from "./src/world/ground.js";
+import { createSnowprints } from "./src/world/snowprints.js";
+import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./src/world/environment.js";
+import { createVegetation, classifyFields, PLANT_KINDS } from "./src/world/vegetation.js";
+import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./src/world/trees.js";
+import { createWoodland } from "./src/world/woodland.js";
+import { createViewCulling } from "./src/world/view-culling.js";
+import { coniferLookup } from "./src/world/campus-trees.js";
+import { grounds } from "./src/world/sports-grounds.js";
+import { createTerrain } from "./src/world/terrain.js";
+import { ROAD_W } from "./src/world/road-surface.js";
+import { parkingLots } from "./src/world/parking-lots.js";
+import { createParking } from "./src/world/parking.js";
+import { GESTURES, GESTURE_KEYS } from "./src/characters/gestures.js";
+import { createNet, nameLabel } from "./src/community/net.js";
+import { CHAT_CATEGORIES, phraseText, showBubble } from "./src/community/chat.js";
+import { createQuests, npcDisplayName, photoAttrs, withSan } from "./src/observations/quests.js";
+import { warmPhoto, showDetailPhoto } from "./src/walk/walk-photos.js";
+import { createWalkGuide } from "./src/walk/walk-guide.js";
+import { createTutorial } from "./src/walk/tutorial.js";
+import { createWildlife, WILD_TYPES } from "./src/observations/wildlife.js";
+import { createTag } from "./src/games/tag/tag.js";
+import { guideBox } from "./src/games/tag/tag-guides.js";
+import { photoWidth } from "./src/games/hunt/hunt-photos.js";
+import { createTreeHooks } from "./src/games/tag/tag-motion.js";
+import { createWalkMotion } from "./src/walk/walk-motion.js";
+import { createPhoto, setupImageSave } from "./src/observations/photo.js";
+import { createQuiz } from "./src/observations/quiz.js";
+import { createShiori } from "./src/shiori/shiori.js";
+import { createShioriIntro } from "./src/shiori/shiori-intro.js";
+import { createShioriWalk, guidePhoto, NEAR_RADIUS, WALK_GOALS } from "./src/shiori/shiori-walk.js";
+import { createStamps } from "./src/observations/stamps.js";
+import { createCampusSpots, SEASON_BULLETINS } from "./src/map/campus-spots.js";
+import { createExhibition } from "./src/community/exhibition.js";
+import { createDrone } from "./src/map/drone.js";
+import { icon, iconsReady } from "./src/ui/icons.js";
+import { createBigMap, BASEMAPS } from "./src/map/bigmap-gl.js";
+import { createMarkers } from "./src/observations/markers.js";
+import { photoEdgeDistance } from "./src/observations/marker-photo.js";
+import { createMinimap } from "./src/map/minimap.js";
+import { createSocial } from "./src/community/social.js";
+import { toggleKeyHelp } from "./src/ui/keyhelp.js";
+import { createQuickWheel } from "./src/ui/quickwheel.js";
+import { createAvatarEditor, unlocksAt } from "./src/characters/avatar-editor.js";
+import { initDevMode } from "./src/ui/devmode.js";
+import { createDevChecks } from "./src/ui/dev-checks.js";
+import { createPanelPointer } from "./src/ui/panel-pointer.js";
+import { createDiscovery } from "./src/observations/discover.js";
+import { loadTrivia } from "./src/observations/trivia.js";
 loadTrivia(); // 豆知識（読めなくてもゲームは続ける）
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
 const DEV = await initDevMode();
@@ -287,406 +288,11 @@ keepSnowInWinter();
 
 // --- 地面: 地形メッシュ + OSM と傾斜陰影（Hillshade）を描いたテクスチャ ---
 const terrain = createTerrain({ dem, toXZ, inside: pointInPoly, roads: osm.roads, widths: ROAD_W });
-const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, nx: SEG_X, nz: SEG_Z, heightAt } = terrain;
+const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, heightAt } = terrain;
 const surfaceAt = heightAt;
-const groundGeo = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, SEG_X, SEG_Z);
-groundGeo.rotateX(-Math.PI / 2);
-groundGeo.translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
-const gp = groundGeo.attributes.position;
-const groundUv1 = new Float32Array(gp.count * 2);
-for (let i = 0; i < gp.count; i++) {
-  const gx = gp.getX(i), gz = gp.getZ(i);
-  gp.setY(i, terrain.heights[i]);
-  // 第2UVチャネル(uv1): 7.5mごとにタイルする地面の細かな質感（草地・土・雪面）用
-  groundUv1[i * 2] = gx / 7.5;
-  groundUv1[i * 2 + 1] = gz / 7.5;
-}
-groundGeo.setAttribute("uv1", new THREE.BufferAttribute(groundUv1, 2));
-groundGeo.computeVertexNormals();
-// 地形の傾斜陰影（Hillshade）を一度だけ生成しておき、地面テクスチャに薄く重ねて起伏の立体感を際立たせる
-const hillshadeCanvas = (() => {
-  const w = SEG_X + 1, h = SEG_Z + 1, d = terrain.heights;
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const g = c.getContext("2d");
-  const img = g.createImageData(w, h);
-  const dxM = (gx1 - gx0) / (w - 1), dzM = (gz1 - gz0) / (h - 1);
-  // 北西（左上）からの仮想光で丘の斜面をやわらかく照らす
-  const lx = -0.58, ly = 0.62, lz = -0.53;
-  for (let y = 0; y < h; y++) {
-    const y0 = Math.max(0, y - 1), y1 = Math.min(h - 1, y + 1);
-    for (let x = 0; x < w; x++) {
-      const x0 = Math.max(0, x - 1), x1 = Math.min(w - 1, x + 1);
-      const dzdx = ((d[y * w + x1] - d[y * w + x0]) * 1.4) / ((x1 - x0) * dxM || 1);
-      const dzdz = ((d[y1 * w + x] - d[y0 * w + x]) * 1.4) / ((y1 - y0) * dzM || 1);
-      let nx = -dzdx, ny = 1, nz = -dzdz;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      nx /= nl; ny /= nl; nz /= nl;
-      const dot = nx * lx + ny * ly + nz * lz;
-      // 平地(dot≈0.62)を基準に、日なたを白、日陰を黒のやわらかいアルファで表現
-      const diff = dot - 0.62;
-      const idx = (y * w + x) * 4;
-      if (diff >= 0) {
-        img.data[idx] = 255; img.data[idx + 1] = 252; img.data[idx + 2] = 235;
-        img.data[idx + 3] = Math.min(48, Math.round(diff * 135));
-      } else {
-        img.data[idx] = 18; img.data[idx + 1] = 32; img.data[idx + 2] = 28;
-        img.data[idx + 3] = Math.min(72, Math.round(-diff * 195));
-      }
-    }
-  }
-  g.putImageData(img, 0, 0);
-  return c;
-})();
-
-function drawMapCanvas(size, opts = {}) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d");
-  const px = (lon, lat) => {
-    const [x, z] = toXZ(lon, lat);
-    return [((x - gx0) / (gx1 - gx0)) * size, ((z - gz0) / (gz1 - gz0)) * size];
-  };
-  const poly = (pts, fill) => {
-    g.beginPath();
-    pts.forEach(([lon, lat], k) => { const [a, b] = px(lon, lat); k ? g.lineTo(a, b) : g.moveTo(a, b); });
-    g.closePath(); g.fillStyle = fill; g.fill();
-  };
-  const line = (pts, color, width) => {
-    g.beginPath();
-    pts.forEach(([lon, lat], k) => { const [a, b] = px(lon, lat); k ? g.lineTo(a, b) : g.moveTo(a, b); });
-    g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = "round"; g.stroke();
-  };
-  const mpp = (gx1 - gx0) / size; // 1px あたりのメートル
-  const season = opts.season || "summer";
-  const winter = season === "winter";
-  const baseBySeason = { spring: "#92b862", summer: "#84ab59", autumn: "#9ba358", winter: "#e6ecf0" };
-  g.fillStyle = opts.base || baseBySeason[season] || "#84ab59";
-  g.fillRect(0, 0, size, size);
-
-  osm.fields.forEach((f) => poly(f.pts, winter ? "#ecf0f4" : f.kind === "farmland" ? "#b4ab66" : "#95ba64"));
-  paintLandcover(g, land.polys, px, mpp, season, toXZ, (gz1 - gz0) / size);
-
-  // 森の床: 季節ごとの林床色＋やわらかな木漏れ日・落ち葉の濃淡
-  const woodFloor = { spring: "#5b8342", summer: "#486e37", autumn: "#6d663a", winter: "#dce4ea" }[season] || "#486e37";
-  const woodPatch = { spring: "#739c50", summer: "#3a5c2c", autumn: "#986d3c", winter: "#eef3f7" }[season] || "#3a5c2c";
-  osm.woods.forEach((f, wi) => {
-    poly(f.pts, woodFloor);
-    if (!opts.buildings) {
-      const pts = f.pts.map(([lon, lat]) => px(lon, lat));
-      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-      const w = maxX - minX, h = maxY - minY;
-      if (w > 20 && h > 20) {
-        g.save();
-        g.beginPath();
-        pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b)));
-        g.closePath(); g.clip();
-        g.fillStyle = woodPatch;
-        g.globalAlpha = 0.22;
-        const cnt = Math.min(30, Math.max(6, Math.round((w * h) / 2600)));
-        for (let k = 0; k < cnt; k++) {
-          const t1 = Math.sin((wi * 41 + k) * 12.9898) * 43758.5453;
-          const t2 = Math.sin((wi * 41 + k) * 78.233) * 43758.5453;
-          const rx = minX + (t1 - Math.floor(t1)) * w;
-          const ry = minY + (t2 - Math.floor(t2)) * h;
-          const r = 14 + ((t1 * 7) - Math.floor(t1 * 7)) * 34;
-          g.beginPath(); g.ellipse(rx, ry, r, r * 0.72, k, 0, Math.PI * 2); g.fill();
-        }
-        g.restore();
-      }
-    }
-  });
-
-  for (const field of grounds) poly(field.pts, winter ? "#edf1f4" : groundColor(field));
-  for (const lot of parkingLots) poly(lot.pts, winter ? "#cbd2d6" : "#777b7e");
-
-  // 池と水路（浅瀬の岸辺グラデーション付き）
-  osm.water.forEach((f) => {
-    const pts = f.pts.map(([lon, lat]) => px(lon, lat));
-    g.save();
-    g.beginPath();
-    pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b)));
-    g.closePath();
-    g.fillStyle = winter ? "#bdd0dc" : "#4b8cb8";
-    g.fill();
-    if (!opts.buildings) {
-      g.strokeStyle = winter ? "rgba(235,244,250,.8)" : "rgba(138,168,128,.75)";
-      g.lineWidth = Math.max(2, 2.2 / mpp);
-      g.stroke();
-    }
-    g.restore();
-  });
-  osm.waterways.forEach((f) => line(f.pts, winter ? "#bfd2de" : "#5594c0", Math.max(1, 3 / mpp)));
-
-  // 道路と歩道: 縁石（影＋明るい縁）→ 舗装本体 の多層描写で起伏に沿う道をくっきり見せる
-  const roadW = ROAD_W;
-  const minL = opts.minLine || 0.5;
-  // 地面の絵では、道は立体の帯（幅 w×1.04）で描くので、影・縁石は描かず、舗装も帯より細く塗って
-  // 帯の外へぼけた灰色がにじまないようにする（地図の窓の絵 opts.buildings では従来どおり描く）
-  const underRibbon = !opts.buildings;
-  if (!underRibbon) {
-    // 第1パス: 縁の暗い影・縁石
-    osm.roads.forEach((r) => {
-      const w = roadW[r.kind] || 2.2;
-      const pw = Math.max(minL, w / mpp);
-      line(r.pts, w > 3 ? "rgba(50,54,50,.48)" : "rgba(92,78,56,.34)", pw + Math.max(1.6, 1.4 / mpp));
-      if (w > 3) line(r.pts, winter ? "#d6dce0" : "#d9d4c7", pw + Math.max(0.8, 0.7 / mpp));
-    });
-  }
-  // 第2パス: 舗装本体（車道は落ち着いたスレートグレー、歩道は温かみのあるクリーム〜砂利色）
-  osm.roads.forEach((r) => {
-    const w = roadW[r.kind] || 2.2;
-    const pw = Math.max(minL, (underRibbon ? w * 0.8 : w) / mpp);
-    const col = w > 3
-      ? (winter ? "#9aa2a8" : "#6b7075")
-      : (winter ? "#c9cfd4" : "#d8ccb2");
-    line(r.pts, col, pw);
-  });
-  // 第3パス: 広い車道（国道・主要道）の控えめな中央線
-  if (!underRibbon && !winter) {
-    g.save();
-    g.setLineDash([Math.max(3, 5 / mpp), Math.max(3, 6 / mpp)]);
-    osm.roads.forEach((r) => {
-      const w = roadW[r.kind] || 2.2;
-      if (w >= 7) line(r.pts, "rgba(244,240,224,.55)", Math.max(0.8, 0.3 / mpp));
-    });
-    g.restore();
-  }
-
-  // 地形の傾斜陰影（Hillshade）を薄く焼き込んで丘・谷の立体感をくっきり出す
-  if (!opts.buildings) {
-    g.save();
-    g.imageSmoothingEnabled = true;
-    g.drawImage(hillshadeCanvas, 0, 0, size, size);
-    g.restore();
-  }
-
-  if (opts.buildings) osm.buildings.forEach((b) => poly(b.pts, "#d9d2c3"));
-  return { canvas: c, px };
-}
-// 地面の絵は季節で塗り直す（季節が「すべて」のときは夏）
 const landLook = () => (env.settings.season === "all" ? "summer" : env.settings.season);
-const maxAniso = renderer.capabilities.getMaxAnisotropy();
-const groundTex = new THREE.CanvasTexture(drawMapCanvas(4096, { season: landLook() }).canvas);
-groundTex.colorSpace = THREE.SRGBColorSpace;
-groundTex.anisotropy = maxAniso;
-
-// 地面の近景ディテール（uv1 に 7.5m 周期でタイルする aoMap / bumpMap。データマップなので NoColorSpace のまま）
-function makeGroundMicro(winter) {
-  const S = 512;
-  const aoC = document.createElement("canvas"); aoC.width = aoC.height = S;
-  const aoG = aoC.getContext("2d");
-  const bpC = document.createElement("canvas"); bpC.width = bpC.height = S;
-  const bpG = bpC.getContext("2d");
-  let s = winter ? 9137 : 4219;
-  const rand = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-  // シームレスにタイルできるよう、端をはみ出す図形は上下左右9方向に折り返して描く
-  const tileEllipse = (ctx, x, y, rx, ry, rot, fill) => {
-    ctx.fillStyle = fill;
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
-      if (x + ox + rx < 0 || x + ox - rx > S || y + oy + ry < 0 || y + oy - ry > S) continue;
-      ctx.beginPath(); ctx.ellipse(x + ox, y + oy, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
-    }
-  };
-  if (winter) {
-    // 冬: やわらかな風紋（雪のうねり）＋きめ細かいパウダースノー粒
-    aoG.fillStyle = "#f2f2f2"; aoG.fillRect(0, 0, S, S);
-    bpG.fillStyle = "#808080"; bpG.fillRect(0, 0, S, S);
-    for (let i = 0; i < 65; i++) {
-      const x = rand() * S, y = rand() * S, rx = 32 + rand() * 58, ry = 8 + rand() * 16;
-      const rot = 0.22 + (rand() - 0.5) * 0.2;
-      tileEllipse(aoG, x, y, rx, ry, rot, rand() < 0.5 ? "rgba(218,218,218,0.22)" : "rgba(255,255,255,0.25)");
-      tileEllipse(bpG, x, y, rx, ry, rot, rand() < 0.5 ? "rgba(155,155,155,0.28)" : "rgba(105,105,105,0.25)");
-    }
-    for (let i = 0; i < 4200; i++) {
-      const x = rand() * S, y = rand() * S, r = 0.8 + rand() * 1.6;
-      const v = rand() < 0.5 ? 255 : 226;
-      aoG.fillStyle = `rgba(${v},${v},${v},0.35)`; aoG.fillRect(x, y, r, r);
-      const bv = rand() < 0.5 ? 168 : 102;
-      bpG.fillStyle = `rgba(${bv},${bv},${bv},0.32)`; bpG.fillRect(x, y, r, r);
-    }
-  } else {
-    // 春夏秋: 芝・土・落ち葉のやわらかな絵本調粒感と細かな凹凸
-    aoG.fillStyle = "#ebebeb"; aoG.fillRect(0, 0, S, S);
-    bpG.fillStyle = "#808080"; bpG.fillRect(0, 0, S, S);
-    for (let i = 0; i < 140; i++) {
-      const x = rand() * S, y = rand() * S, rx = 14 + rand() * 34, ry = 10 + rand() * 26;
-      const rot = rand() * Math.PI;
-      tileEllipse(aoG, x, y, rx, ry, rot, rand() < 0.55 ? "rgba(202,202,202,0.22)" : "rgba(255,255,255,0.20)");
-      tileEllipse(bpG, x, y, rx, ry, rot, rand() < 0.5 ? "rgba(156,156,156,0.26)" : "rgba(102,102,102,0.24)");
-    }
-    for (let i = 0; i < 6500; i++) {
-      const x = rand() * S, y = rand() * S, w = 1.2 + rand() * 2.2, h = 1.0 + rand() * 3.4;
-      const v = rand() < 0.52 ? 196 : 252;
-      aoG.fillStyle = `rgba(${v},${v},${v},0.30)`; aoG.fillRect(x, y, w, h);
-      const bv = rand() < 0.5 ? 172 : 94;
-      bpG.fillStyle = `rgba(${bv},${bv},${bv},0.30)`; bpG.fillRect(x, y, w, h);
-    }
-  }
-  const setup = (canvas) => {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.channel = 1; // groundGeo の uv1 を参照
-    tex.anisotropy = maxAniso;
-    return tex;
-  };
-  return { ao: setup(aoC), bump: setup(bpC) };
-}
-const groundMicro = { normal: makeGroundMicro(false), winter: makeGroundMicro(true) };
-const initWinter = landLook() === "winter";
-const groundMat = new THREE.MeshLambertMaterial({
-  map: groundTex,
-  aoMap: (initWinter ? groundMicro.winter : groundMicro.normal).ao,
-  aoMapIntensity: initWinter ? 0.34 : 0.44,
-  bumpMap: (initWinter ? groundMicro.winter : groundMicro.normal).bump,
-  bumpScale: initWinter ? 0.045 : 0.06,
-});
-const groundWinter = enhanceGround(groundMat, maxAniso, initWinter, land.polys, toXZ, terrain);
-const groundMesh = new THREE.Mesh(groundGeo, groundMat);
-groundMesh.userData.shadowSet = true;
-groundMesh.castShadow = false;
-groundMesh.receiveShadow = true;
-scene.add(groundMesh);
-const snowOnFields = createSports({ scene, terrain: groundGeo, toXZ, surfaceAt });
-snowOnFields(initWinter);
-
-// 高精細・立体道路＆歩道リボン（4096全体マップの1px≒1mのにじみを解消し、足元の道・縁石・雪の路肩をくっきり描く）
-function makeRoadTex(kind, winter) {
-  const S = 512;
-  const c = document.createElement("canvas"); c.width = c.height = S;
-  const g = c.getContext("2d");
-  let s = (kind === "paved" ? 3101 : 7309) + (winter ? 500 : 0);
-  const rand = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-
-  if (kind === "paved") {
-    if (winter) {
-      // 冬の車道: 除雪された湿り気のあるアスファルト中央＋両脇にふんわり積もった雪の路肩
-      g.fillStyle = "#8a9299"; g.fillRect(0, 0, S, S);
-      // 轍（わだち）の濃い色味
-      for (const cx of [S * 0.33, S * 0.67]) {
-        const gr = g.createLinearGradient(cx - 56, 0, cx + 56, 0);
-        gr.addColorStop(0, "rgba(72,78,84,0)");
-        gr.addColorStop(0.5, "rgba(66,72,78,0.28)");
-        gr.addColorStop(1, "rgba(72,78,84,0)");
-        g.fillStyle = gr; g.fillRect(cx - 56, 0, 112, S);
-      }
-      // 細かな雪とアスファルトの粒
-      for (let i = 0; i < 6000; i++) {
-        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.2;
-        const v = rand() < 0.45 ? 218 : 112;
-        g.fillStyle = `rgba(${v},${v + 2},${v + 6},0.28)`; g.fillRect(x, y, sz, sz);
-      }
-      // 両端の圧雪路肩
-      for (const side of [0, 1]) {
-        const x0 = side ? S * 0.80 : 0, x1 = side ? S : S * 0.20;
-        const gr = g.createLinearGradient(side ? x0 : x1, 0, side ? x1 : x0, 0);
-        gr.addColorStop(0, "rgba(232,238,244,0)");
-        gr.addColorStop(0.4, "rgba(197,211,224,0.76)");
-        gr.addColorStop(0.7, "rgba(246,249,251,0.97)");
-        gr.addColorStop(1, "rgba(240,244,248,0.98)");
-        g.fillStyle = gr; g.fillRect(x0, 0, S * 0.20, S);
-        // 除雪の境目を細かな雪の塊で崩す。繰り返しの継ぎ目にも同じ雪を描く。
-        for (let i=0;i<380;i++) {
-          const y=rand()*S, a=2*Math.PI*y/S;
-          const edge=S*(.13+.018*Math.sin(a*3)+.012*Math.sin(a*7))+(rand()-.5)*24;
-          g.fillStyle = i%3 ? "#f4f9ff50" : "#95aabe49";
-          const w=rand()*7+1, h=w*(.7+rand());
-          for (const py of [y-S,y,y+S]) {
-            g.beginPath(); g.ellipse(side ? S-edge : edge,py,w,h,a,0,Math.PI*2); g.fill();
-          }
-        }
-      }
-    } else {
-      // 通常期の車道: 落ち着いたスレートグレーのアスファルト粒感＋タイヤ跡＋くっきりした石の縁石
-      g.fillStyle = "#6c7176"; g.fillRect(0, 0, S, S);
-      // 穏やかな走行跡の濃淡
-      for (const cx of [S * 0.32, S * 0.68]) {
-        const gr = g.createLinearGradient(cx - 52, 0, cx + 52, 0);
-        gr.addColorStop(0, "rgba(52,56,60,0)");
-        gr.addColorStop(0.5, "rgba(48,52,56,0.20)");
-        gr.addColorStop(1, "rgba(52,56,60,0)");
-        g.fillStyle = gr; g.fillRect(cx - 52, 0, 104, S);
-      }
-      // アスファルト骨材の細かな粒
-      for (let i = 0; i < 9000; i++) {
-        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.0;
-        const v = rand() < 0.5 ? 142 : 82;
-        g.fillStyle = `rgba(${v},${v},${v - 2},0.26)`; g.fillRect(x, y, sz, sz);
-      }
-      // 左右の縁石（明石＋内側の細い影溝）
-      const curbW = 24;
-      g.fillStyle = "#d5d0c3"; g.fillRect(0, 0, curbW, S); g.fillRect(S - curbW, 0, curbW, S);
-      g.fillStyle = "rgba(46,48,46,0.45)"; g.fillRect(curbW, 0, 7, S); g.fillRect(S - curbW - 7, 0, 7, S);
-      // 縁石のブロック目地
-      g.fillStyle = "rgba(95,90,82,0.35)";
-      for (let y = 0; y < S; y += 64) { g.fillRect(0, y, curbW, 2); g.fillRect(S - curbW, y, curbW, 2); }
-    }
-  } else {
-    // 歩道・園路
-    if (winter) {
-      g.fillStyle = "#d3dce3"; g.fillRect(0, 0, S, S);
-      for (let i = 0; i < 4500; i++) {
-        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.2;
-        const v = rand() < 0.5 ? 245 : 190;
-        g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.32)`; g.fillRect(x, y, sz, sz);
-      }
-    } else {
-      g.fillStyle = "#d6cab0"; g.fillRect(0, 0, S, S);
-      for (let i = 0; i < 7500; i++) {
-        const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.4;
-        const v = rand() < 0.5 ? 236 : 168;
-        g.fillStyle = `rgba(${v},${v - 8},${v - 22},0.28)`; g.fillRect(x, y, sz, sz);
-      }
-      // 園路の左右に柔らかな土の縁
-      g.fillStyle = "rgba(110,95,70,0.28)"; g.fillRect(0, 0, 16, S); g.fillRect(S - 16, 0, 16, S);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function buildRoadRibbons(paved) {
-  const { positions, uvs, indices } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved);
-  // 分割線を挟んでも明るさが連続するよう、地面と同じ向きの法線を使う。
-  const normals = new Float32Array(positions.length);
-  for (let i = 0; i < positions.length; i += 3) {
-    for (let k = 0; k < 3; k++) {
-      normals[i + k] = sampleTerrain(terrain, positions[i], positions[i + 2], groundGeo.attributes.normal.array, 3, k);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
-  geo.setIndex(indices);
-  return geo;
-}
-
-const roadTextures = {
-  paved: { normal: makeRoadTex("paved", false), winter: makeRoadTex("paved", true) },
-  path: { normal: makeRoadTex("path", false), winter: makeRoadTex("path", true) },
-};
-const roadMat = new THREE.MeshLambertMaterial({
-  map: initWinter ? roadTextures.paved.winter : roadTextures.paved.normal,
-  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-});
-const pathMat = new THREE.MeshLambertMaterial({
-  map: initWinter ? roadTextures.path.winter : roadTextures.path.normal,
-  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-});
-const roadMesh = new THREE.Mesh(buildRoadRibbons(true), roadMat);
-const pathMesh = new THREE.Mesh(buildRoadRibbons(false), pathMat);
-for (const m of [roadMesh, pathMesh]) {
-  m.userData.shadowSet = true;
-  m.castShadow = false;
-  m.receiveShadow = true;
-  scene.add(m);
-}
+const surfaces = createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook });
+const { groundGeo, groundTex, groundWinter, initWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas } = surfaces;
 
 // --- 建物 ---
 const buildingFootprints = []; // 当たり判定用
@@ -1146,19 +752,9 @@ scene.onBeforeRender = (_renderer, scene, camera) => {
 };
 function updateLand() {
   const season = landLook(), winter = season === "winter";
-  groundWinter.value = winter;
+  surfaces.setSeason(season);
   if (!winter) prints?.clear();
-  snowOnFields(winter);
   snowOnParking(winter);
-  groundTex.image = drawMapCanvas(4096, { season }).canvas;
-  groundTex.needsUpdate = true;
-  const micro = winter ? groundMicro.winter : groundMicro.normal;
-  groundMat.aoMap = micro.ao;
-  groundMat.aoMapIntensity = winter ? 0.34 : 0.44;
-  groundMat.bumpMap = micro.bump;
-  groundMat.bumpScale = winter ? 0.045 : 0.06;
-  roadMat.map = winter ? roadTextures.paved.winter : roadTextures.paved.normal;
-  pathMat.map = winter ? roadTextures.path.winter : roadTextures.path.normal;
   readGreen();
   veg.setSeason(season);
 }
@@ -3220,6 +2816,7 @@ function bigMapKey(e) {
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { checkTextSizes, showDevReport } = createDevChecks({ quests, exhibition, escapeHtml });
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
@@ -3412,7 +3009,7 @@ let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
   if (tag?.busy || e.defaultPrevented || !startEl.classList.contains("hidden")) return;
   if (uiFree || readingPanel() || document.querySelector("dialog[open]")) {
-    if (aimed && controls.isLocked) scrollReading(e);
+    if (pointer.position && controls.isLocked) scrollReading(e);
     return;
   }
   if (!controls.isLocked && e.target !== document.body && e.target !== renderer.domElement) return;
@@ -3696,72 +3293,8 @@ let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 const reticle = document.getElementById("crosshair");
-let aimed = null, panelDrag = null;
-// 表示中の読み物は、窓の外にマウスがあっても背景へホイールを渡さない。
-function readingPanel() {
-  return document.querySelector(":is(#keyhelp,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
-    || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || null;
-}
-function beginAim() {
-  const rect = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel()?.getBoundingClientRect();
-  aimed = {x:rect ? rect.left + rect.width/2 : innerWidth/2, y:rect ? rect.top + rect.height/2 : innerHeight/2};
-  reticle.classList.add("choosing");
-  moveAim(0, 0);
-}
-function scrollReading(e) {
-  let node = document.elementFromPoint(aimed.x, aimed.y);
-  const view = node?.closest(".ex-view, .zoom-stage");
-  if (view) {
-    view.dispatchEvent(new WheelEvent("wheel", {clientX:aimed.x, clientY:aimed.y, deltaY:e.deltaY, cancelable:true}));
-    return;
-  }
-  const scrollable = el => el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY);
-  while (node && node !== document.body && !scrollable(node)) node = node.parentElement;
-  if (!node || node === document.body) {
-    const panel = readingPanel();
-    if (!panel) return;
-    node = scrollable(panel) ? panel : [...panel.querySelectorAll("*")].find(scrollable);
-  }
-  if (node) node.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1);
-}
-function panelPointer(type) {
-  panelDrag.dispatchEvent(new PointerEvent(type, {bubbles:true, pointerId:1, clientX:aimed.x, clientY:aimed.y}));
-}
-function clickReading() {
-  const el = document.elementFromPoint(aimed.x, aimed.y);
-  if (!el || el === renderer.domElement || el === document.body) return;
-  if (el.closest("input:not([type=checkbox],[type=radio]),textarea,select,.ex-make,.ex-make-grid")) {
-    controls.unlock();
-    el.focus();
-  }
-  if (el.closest(".ex-view, .zoom-stage") && !el.closest(".ex-zoom")) {
-    panelDrag = el;
-    panelPointer("pointerdown");
-  } else {
-    const action = el.closest("button, a, label, summary, input, [role=button]");
-    if (action) action.click();
-    else el.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
-  }
-}
-addEventListener("mouseup", e => {
-  if (e.button !== 0 || !panelDrag) return;
-  panelPointer("pointerup");
-  const target = panelDrag;
-  panelDrag = null;
-  target.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
-});
-function moveAim(dx, dy) {
-  aimed.x = THREE.MathUtils.clamp(aimed.x + dx, 0, innerWidth-1);
-  aimed.y = THREE.MathUtils.clamp(aimed.y + dy, 0, innerHeight-1);
-  reticle.style.transform = `translate(${aimed.x}px,${aimed.y}px)`;
-}
-function stopAim() {
-  if (!aimed) return;
-  panelDrag = null;
-  aimed = null;
-  reticle.classList.remove("choosing");
-  reticle.style.removeProperty("transform");
-}
+const pointer = createPanelPointer({ controls, canvas: renderer.domElement, reticle, chatEl, gestureEl, bigmapEl, inPanel: () => uiFree });
+const { beginAim, stopAim, clickReading, scrollReading, readingPanel } = pointer;
 function freeCursor() {
   stopAim();
   photoCursor = false;
@@ -3775,7 +3308,7 @@ function ctrlPick(x, y) {
   if (detailShown > n) ctrlPickCount++;
 }
 function pickWithAim() {
-  const {x,y} = aimed;
+  const {x,y} = pointer.position;
   const el = document.elementFromPoint(x,y);
   if (!el || el === renderer.domElement || el === document.body) return ctrlPick(x,y);
   const obs = nameTags.get(el.closest(".name-tag")?.obsId)?.o;
@@ -3789,17 +3322,6 @@ function pickWithAim() {
   if (action?.matches("#hint")) interact();
   else action?.click();
 }
-addEventListener("mousemove", e => {
-  if (!aimed) return;
-  // 歩行カメラへ同じ移動量を二重に渡さない。
-  e.stopPropagation();
-  moveAim(e.movementX, e.movementY);
-  if (panelDrag) panelPointer("pointermove");
-}, true);
-function releaseAim() { if (!uiFree) stopAim(); }
-addEventListener("keyup", e => { if (!e.ctrlKey) releaseAim(); }, true);
-addEventListener("blur", () => { panelDrag = null; releaseAim(); });
-document.addEventListener("fullscreenchange", releaseAim);
 // 写真は最前面の窓に照準も移す。文字入力や設定の窓には通常のマウスを使う。
 document.addEventListener("beforetoggle", e => {
   if (e.newState !== "open" || !(e.target instanceof HTMLDialogElement) || !controls.isLocked) return;
@@ -3835,7 +3357,7 @@ addEventListener("mousedown", (e) => {
     return;
   }
   if (e.button !== 0) return;
-  if (aimed && controls.isLocked) { if (uiFree) clickReading(); else pickWithAim(); return; }
+  if (pointer.position && controls.isLocked) { if (uiFree) clickReading(); else pickWithAim(); return; }
   if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
@@ -5398,73 +4920,6 @@ const wardrobe = createAvatarEditor({
   showToast: (...a) => showToast(...a),
   dev: DEV,
 });
-// 204: 開発者用の点検。窓の中の文字が、窓の外にはみ出していないか・隠れて切れていないかを数える
-function overflowsIn(root) {
-  const found = [];
-  for (const el of root.querySelectorAll("*")) {
-    // 文字を直接持つものだけを見る（写真の枠などは数えない）
-    if (!el.offsetParent || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-    // 横にずらして見る欄の中は数えない。いちばん近い「はみ出しを隠す枠」を探す
-    let sc = el.parentElement, clip = root, skip = false;
-    while (sc && sc !== root) {
-      const ox = getComputedStyle(sc).overflowX;
-      if ((ox === "auto" || ox === "scroll") && sc.scrollWidth > sc.clientWidth + 1 && sc.scrollHeight <= sc.clientHeight + 4) { skip = true; break; } // 横にずらして見る欄（選んでいないタブを少し下げる見た目の数 px は、縦のはみ出しに数えない）
-      if (ox !== "visible" && sc.scrollWidth > sc.clientWidth * 1.5) { skip = true; break; } // 何枚も横に並べてめくる枠
-      if (ox !== "visible" && clip === root) clip = sc;
-      sc = sc.parentElement;
-    }
-    if (skip) continue;
-    const r = el.getBoundingClientRect(), b = clip.getBoundingClientRect(), cs = getComputedStyle(el);
-    if (r.right <= b.left || r.left >= b.right) continue; // まるごと隠れているもの（めくる前のスライドなど）
-    const cut = r.right > b.right + 4 || r.left < b.left - 4;
-    const ellipsis = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 4; // 文字が自分の枠からあふれている
-    if (cut || ellipsis) found.push(`${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : ""}「${el.textContent.trim().slice(0, 14)}」`);
-  }
-  return found;
-}
-async function checkTextSizes() {
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const sizes = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]], rows = [];
-  for (const [label, v] of sizes) {
-    document.documentElement.style.setProperty("--ui-zoom", String(v));
-    for (const sec of ["cover", "zukan", "bingo", "new", "go", "rank", "stamp", "join"]) {
-      quests.openBookAt(sec); await wait(250);
-      const book = document.getElementById("fieldbook");
-      const f = overflowsIn(book);
-      if (f.length) rows.push(`${label}・野帳「${sec}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
-    }
-    quests.toggleBook();
-    exhibition.open(); await wait(400);
-    const ex = document.getElementById("exhibit");
-    for (const id of [...ex.querySelectorAll("[data-board]")].map((b) => b.dataset.board)) {
-      const tab = ex.querySelector(`[data-board="${id}"]`); if (!tab) continue;
-      const name = tab.textContent.trim();
-      tab.click(); await wait(500);
-      const f = overflowsIn(ex);
-      if (f.length) rows.push(`${label}・掲示板「${name}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
-    }
-    exhibition.close();
-  }
-  return `${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
-    <small>野帳の8つのページと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`;
-}
-// 開発者用の結果の窓（点検の結果・バッジの段階の表など）
-function showDevReport(title, html) {
-  document.querySelector(".dev-report")?.remove();
-  const out = document.createElement("dialog");
-  out.className = "sheet dev-report";
-  out.setAttribute("aria-labelledby", "dev-report-title");
-  out.innerHTML = `<header><h2 id="dev-report-title">${escapeHtml(title)}</h2>
-    <button type="button" class="dev-report-close" aria-label="閉じる">${icon("close")}</button></header>
-    <div class="dev-report-body">${html}</div>`;
-  const close = () => closeSheet(out, () => { out.close(); out.remove(); });
-  out.querySelector(".dev-report-close").onclick = close;
-  out.oncancel = (ev) => { ev.preventDefault(); close(); };
-  swipeToClose(out, "header", close);
-  document.body.append(out);
-  out.showModal();
-}
-
 // 散歩の再開をいちばん上に残し、開発者向けの操作は一つの目次に収める。
 if (DEV) {
   const box = document.createElement("details");

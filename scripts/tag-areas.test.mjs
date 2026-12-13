@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AREAS, getArea } from "../tag-areas.js";
-import { arenaSlots, canPick, pickCount } from "../tag-match.js";
-import { makeField } from "../tag-rules.js";
-import { makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
-import { RECORDS } from "../hunt-layout.js";
+import { AREAS, getArea } from "../src/games/tag/tag-areas.js";
+import { arenaSlots, canPick, pickCount } from "../src/games/tag/tag-match.js";
+import { makeField } from "../src/games/tag/tag-rules.js";
+import { makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { RECORDS } from "../src/games/hunt/hunt-layout.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
 const {bbox, observations} = read("observations");

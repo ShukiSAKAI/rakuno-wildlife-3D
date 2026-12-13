@@ -35,9 +35,9 @@
   <div id="wrap"><canvas id="c"></canvas><div id="labels"></div></div>
   <script type="module">
     import * as THREE from "three";
-    import { installRimLight } from "./look.js";
+    import { installRimLight } from "./src/world/look.js";
     installRimLight();
-    import { makePerson, encodeLook, LOOK_PARTS } from "./models.js";
+    import { makePerson, encodeLook, LOOK_PARTS } from "./src/characters/models.js";
 
     const idx = (part, id) => Math.max(0, LOOK_PARTS[part].findIndex((x) => x.id === id));
     const mk = (o = {}) => encodeLook("junkan", {

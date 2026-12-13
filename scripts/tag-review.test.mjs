@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { makeField, newRun } from "../tag-rules.js";
-import { observationDay, reviewFinds } from "../tag-review.js";
+import { makeField, newRun } from "../src/games/tag/tag-rules.js";
+import { observationDay, reviewFinds } from "../src/games/tag/tag-review.js";
 
 const obs = (id, extra) => Object.freeze({
   id, name: "トビ", iconic: "Aves", taxonId: 1, date: "2024-02-29",

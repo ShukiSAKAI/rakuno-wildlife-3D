@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createStride, snowMask, trailOpacity } from "../snow-trail.js";
+import { createStride, snowMask, trailOpacity } from "../src/world/snow-trail.js";
 
 function footprints(frames, running = false) {
   const prints = [];

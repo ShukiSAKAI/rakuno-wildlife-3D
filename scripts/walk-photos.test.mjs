@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhotoShelf, warmPhoto, showWalkPhoto, photoSize, showDetailPhoto } from "../walk-photos.js";
+import { createPhotoShelf, warmPhoto, showWalkPhoto, photoSize, showDetailPhoto } from "../src/walk/walk-photos.js";
 
 function images() {
   const requests=[];

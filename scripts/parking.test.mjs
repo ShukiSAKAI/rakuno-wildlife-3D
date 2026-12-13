@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parkingLots } from "../parking-lots.js";
+import { parkingLots } from "../src/world/parking-lots.js";
 
 const { coordinates } = JSON.parse(readFileSync(new URL("../data/boundary.json", import.meta.url)));
 const { bbox } = JSON.parse(readFileSync(new URL("../data/observations.json", import.meta.url)));

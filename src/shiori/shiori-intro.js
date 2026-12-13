@@ -1,0 +1,344 @@
+// 並木で最初に声をかける場面。散歩中のカメラと人の位置は変えない。
+import * as THREE from "three";
+import { icon } from "../ui/icons.js";
+import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
+import { makePerson, makeShiori } from "../characters/models.js";
+import { createArrival } from "./shiori-arrival.js";
+import { playShiori } from "../audio/sounds.js";
+
+// 白樺並木の初対面。返事はプレイヤーの言葉、案内と呼び名は実際の選択を使う。
+const meeting = [
+  { id: "hello", text: "あ、こんにちは！\nこの並木を歩くの、初めて？", reply: "はい。何を見てるんですか？" },
+  { id: "branch", text: "あの枝。前にね、あそこに鳥がとまってたの。\nわたし、ここの学生のシオリ。", reply: "よくここに来るんですか？" },
+  { id: "bag", text: "うん。空きコマになると、ついここで生き物を探しちゃうんだ。", reply: "そのかばん、何が入ってるんですか？" },
+  { id: "bird", note: true, text: "これ？　わたしの野帳。\nほら、これがいちばん最初のページ。", reply: "あれ？　鳥の名前が書いてない……" },
+  { id: "memory", note: true, text: "うん。ちょっと目を離したら、もういなくて。それから、ここを通るたびにあの枝を見ちゃうの。", reply: "また会えるといいですね" },
+  { id: "invite", text: "ね。次の講義まで、まだ時間があるんだ。ちょっと一緒に歩かない？", reply: "でも、生き物の名前、全然知らなくて……" },
+  { id: "blank", note: true, text: "わたしの一ページ目だって、ほら、まだ空欄だよ。\n気になったことから書けばいいの。", reply: "それなら、やってみたいです！" },
+  { id: "gift", text: "あ、そうだ。新しい野帳、もう一冊あるよ。はい、きみの分。\n表紙に名前、書いてみる？" },
+];
+const preparation = [
+  { id: "controls" }, { id: "clothes" }, { id: "settings" },
+  { id: "photos", text: "そうだ、歩いてると、小さな写真の印が見えるよ。", reply: "先輩が撮った写真ですか？" },
+  { id: "campus", text: "この大学で生き物を見つけた人たちが撮ったの。\n印のところで、どんなふうに見つけたのかなって想像するの、楽しいよ。", reply: "わたしも一枚、探してみたいです" },
+  { id: "walk" },
+];
+const smooth = THREE.MathUtils.smoothstep;
+const down = new THREE.Vector3(0, -1, 0);
+const turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+const upper = new THREE.Vector3(), lower = new THREE.Vector3(), inverse = new THREE.Quaternion();
+
+function gesture(person, line, t) {
+  const { rig, animate } = person.userData;
+  animate(0, 0);
+  const spin = line === "waiting" ? 1 : line === "hello" ? 1 - smooth(t, .10, .89) : 0;
+  const look = line === "hello" ? 1 - smooth(t, 0, .59) - spin : 0;
+  const glance = line === "branch" ? Math.sin(Math.min(1, t / 2.05) * Math.PI) : 0;
+  const nod = line === "invite" ? Math.sin(Math.min(1, t / .91) * Math.PI) : 0;
+  const wave = line === "hello" ? smooth(t, .61, 1.05) * (1 - smooth(t, 2.42, 3.02)) : 0;
+  const give = line === "gift" || line === "bird" ? smooth(t, 0, .52) * (1 - smooth(t, 1.3, 2)) : 0;
+  rig.head.rotation.set(-.075 - .27 * spin - .15 * give - .08 * glance - .13 * nod, -.23 - 1.08 * look - .54 * glance,
+    line === "invite" ? -.105 * smooth(t, 0, .52) : .026 - .11 * wave);
+  rig.upper.rotation.y += .14 * smooth(t, 0, .26) * spin;
+  rig.upper.rotation.x -= .035 * wave;
+  rig.body.position.y += .021 * Math.sin(Math.PI * smooth(t, .12, .82)) + .013 * nod;
+  rig.setFace(wave > .08 || ["invite", "gift", "blank"].includes(line) ? "happy" : "normal");
+  if (give) {
+    rig.arms[0].rotation.x += .58 * give;
+    rig.arms[0].userData.elbow.rotation.x += .88 * give;
+  }
+  // 肩とひじを別々に曲げると、縦長の画面でも手が顔の横に収まる。
+  if (wave || glance) {
+    if (wave) {
+      const phi = 2.88 * wave;
+      upper.set(.75 * wave, -1 + 1.05 * wave, -.67 * wave);
+      lower.set(wave * (-.23 + .25 * Math.cos(9.8 * (t - .61))), -Math.cos(phi), -Math.sin(phi));
+    } else {
+      upper.set(-.095 * glance, -1 + .36 * glance, -.79 * glance);
+      lower.set(.21 * glance, -1 + 1.37 * glance, -.93 * glance);
+    }
+    const arm = rig.arms[1];
+    arm.quaternion.setFromUnitVectors(down, upper.normalize());
+    arm.userData.elbow.quaternion.setFromUnitVectors(down, lower.normalize().applyQuaternion(inverse.copy(arm.quaternion).invert()));
+  }
+  return Math.PI - .54 - 1.65 * spin - .30 * glance;
+}
+
+export function createShioriIntro(api) {
+  const { scene, renderer, home, avenue, heightAt, light, prepare, clearInput, finish } = api;
+  const camera = new THREE.PerspectiveCamera(49, 1, .1, 5000);
+  const dir = new THREE.Vector3(-avenue[0], 0, -avenue[1]);
+  const right = new THREE.Vector3(-dir.z, 0, dir.x);
+  camera.position.set(home.x, 0, home.z).addScaledVector(dir, 15.75).addScaledVector(right, -2.3);
+  camera.position.y = heightAt(camera.position.x, camera.position.z) + 1.62;
+  dir.y = .06;
+  camera.lookAt(camera.position.clone().add(dir).addScaledVector(right, -.30));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const el = document.createElement("dialog");
+  el.id = "shiori-intro";
+  el.setAttribute("aria-label", "白樺並木のシオリさん");
+  el.innerHTML = `<div class="si-talk">
+    <div class="si-name">${icon("leaf")}シオリ</div>
+    <p aria-live="polite" tabindex="-1"></p>
+    <div class="si-actions"></div></div>
+    <div class="si-page" hidden><small>入学した日　白樺並木</small>
+      <strong>白い幹の向こうに、鳥が一羽。</strong><span>名前</span></div>
+    <div class="si-cover" hidden><b>わたしの野帳</b>
+      <label>名前<input maxlength="16" autocomplete="off" placeholder="呼び名（空欄でもOK）"></label></div>
+    <div class="si-foot"><button class="si-back">戻る</button>
+      <span class="si-count"></span><button class="si-next"></button>
+      <button class="si-skip">支度をとばす</button></div>`;
+  document.body.append(el);
+  const $ = sel => el.querySelector(sel);
+  const talk = $(".si-talk"), text = $("p"), actions = $(".si-actions");
+  const next = $(".si-next"), back = $(".si-back"), skip = $(".si-skip"), nick = $("input");
+  const cover = $(".si-cover"), note = $(".si-page");
+  const arrival = createArrival(api, el, () => {
+    person.visible = guest.visible = true;
+    show(0);
+  });
+  const wardrobe = document.getElementById("wardrobe");
+  const preferences = document.createElement("dialog");
+  preferences.id = "si-preferences";
+  preferences.hidden = true;
+  preferences.className = "sheet";
+  preferences.setAttribute("aria-label", "散歩の設定");
+  preferences.innerHTML = `<div class="sheet-grip"></div>
+    <header>${icon("settings")}散歩の設定<button>完了</button></header><div class="si-options"></div>`;
+  document.body.append(preferences);
+  function closeSettings() {
+    closeSheet(preferences, () => {
+      preferences.close();
+      api.restoreSettings();
+      nick.value = api.name();
+      show(index);
+    });
+  }
+  preferences.querySelector("button").onclick = closeSettings;
+  preferences.oncancel = e => { e.preventDefault(); closeSettings(); };
+  preferences.addEventListener("keydown", e => e.stopPropagation());
+  swipeToClose(preferences, "header", closeSettings);
+  function openSettings() {
+    api.moveSettings(preferences.querySelector(".si-options"));
+    resetSheet(preferences);
+    preferences.hidden = false;
+    preferences.showModal();
+    preferences.scrollTop = 0;
+  }
+
+  let person, guest, pages, index, began, restore, replay, height, fraction, lift, guestX;
+  let outfit, settingsSeen;
+  // プレビューの人だけを置き換える。散歩中のアバターの位置や向きは変えない。
+  function removeGuest() {
+    if (!guest) return;
+    scene.remove(guest);
+    guest.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    guest = null;
+  }
+  function updateGuest() {
+    if (guest && guest.userData.style === api.style()) return;
+    removeGuest();
+    guest = makePerson(api.style());
+    scene.add(guest);
+  }
+  function fit() {
+    if (!el.open) return;
+    const w = el.clientWidth, h = el.clientHeight;
+    if (!w || !h) return;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const wide = el.classList.toggle("si-wide", w >= 540 && w / h > 1.32 && h < 600);
+    const top = parseFloat(getComputedStyle(el).paddingTop);
+    const tw = talk.offsetWidth;
+    const left = wide ? 16 : (w - tw) / 2;
+    const minLift = (top + talk.offsetHeight + 32) / h;
+    lift = wide ? .16 : Math.max(.335, Math.min(.56, minLift));
+    height = wide ? 2.25 : Math.max(2.79, 1.24 / camera.aspect);
+    const spread = Math.min(.55, 1.43 / (height * camera.aspect));
+    fraction = wide ? .863 : Math.min(.69, .5 + .35 * spread);
+    guestX = wide ? .60 : fraction - spread;
+    talk.style.left = left + "px";
+    talk.style.top = (wide ? top : Math.max(top, lift * h - talk.offsetHeight - Math.min(46, h * .054))) + "px";
+    talk.style.setProperty("--tail", THREE.MathUtils.clamp(fraction * w - left, 30, tw - 32) + "px");
+  }
+  const resize = new ResizeObserver(fit);
+  function button(label, action, primary = true) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.classList.toggle("si-primary", primary);
+    b.onclick = action;
+    actions.append(b);
+    return b;
+  }
+  function dress() {
+    const previous = api.style();
+    wardrobe.addEventListener("close", () => {
+      if (api.style() !== previous) outfit = api.outfit();
+      updateGuest();
+      show(index);
+    }, { once: true });
+    api.dress();
+  }
+  function show(i) {
+    const returning = i < index;
+    index = i;
+    began = performance.now();
+    const page = pages[i], id = page.id;
+    if (!arrival.active && (i > 0 || returning)) {
+      if (returning) playShiori("back");
+      else if (page.note || id === "gift") playShiori("page");
+      else playShiori(id === "controls" ? "gift" : "reply");
+    }
+    el.dataset.step = id;
+    const name = nick.value.trim();
+    // 選択後に画面を戻っても、入力中の呼び名は残しておく。
+    cover.hidden = id !== "gift";
+    note.hidden = !page.note;
+    actions.replaceChildren();
+    next.hidden = !!page.reply || id === "controls";
+    back.hidden = !i;
+    skip.hidden = replay || id === "walk";
+    next.className = "si-next si-primary";
+    next.textContent = "次へ";
+    $(".si-count").textContent = (i + 1) + " / " + pages.length;
+    let line = page.text;
+    if (page.reply) button(page.reply, advance);
+    if (id === "gift") {
+      next.textContent = replay ? "散歩に戻る" : "野帳を受け取る";
+      if (replay) line = "ほら、これはきみの野帳。あの日、一緒に最初のページを開いたね。";
+    } else if (id === "controls") {
+      line = (name ? name + "さん、" : "") + "よろしくね。\n歩き方から、一つずつ試してみよう。";
+      for (const [mode,label] of [["touch","タッチ"],["pc","キーボードとマウス"]]) {
+        button(label, () => { if (api.useControls(mode)) advance(); }, api.mode === mode);
+      }
+    } else if (id === "clothes") {
+      line = outfit ? outfit + "、似合ってるね。\nこれで並木を歩いてみようか。" :
+        "野帳がすっぽり入るから、このかばん、気に入ってるの。\nきみも散歩の服、選んでみる？";
+      button(outfit ? "もう一度着替える" : "着替えてみる", dress, !outfit);
+      if (!outfit) { next.textContent = "このまま行く"; next.classList.remove("si-primary"); }
+    } else if (id === "settings") {
+      line = "苦手な生き物や音の大きさ、友達と歩く設定はここだよ。\n" +
+        (api.mode === "touch" ? "あとで右上の歯車からも変えられるよ。" : "あとで Esc キーからも変えられるよ。");
+      button(settingsSeen ? "設定を見直す" : "散歩の設定を開く", () => { settingsSeen = true; openSettings(); }, false);
+      next.textContent = "支度できた！";
+    } else if (id === "walk") {
+      line = "あの白い木まで行ってみよう。\n近くで見ると、どんな模様があるかな？";
+      next.textContent = "一緒に歩く";
+      button("ひとりで歩く", () => close(false), false);
+    }
+    text.textContent = line;
+    talk.classList.toggle("si-turning", i === 0 && !reduced.matches);
+    if (!arrival.active && !i && !returning && reduced.matches) playShiori("hello");
+    fit();
+    if (!arrival.active) text.focus({ preventScroll: true });
+  }
+  function close(accept) {
+    if (!el.open) return;
+    resize.disconnect();
+    scene.remove(person);
+    removeGuest();
+    restore();
+    document.body.classList.remove("shiori-speaking");
+    el.close();
+    clearInput();
+    finish(accept, replay);
+    if (!replay && accept) playShiori("leave");
+  }
+  function advance() {
+    if (index + 1 === pages.length) return close(!replay);
+    if (pages[index].id === "gift") api.rename(nick.value.trim());
+    show(index + 1);
+  }
+  back.onclick = () => show(index - 1);
+  next.onclick = advance;
+  skip.onclick = () => show(pages.length - 1);
+  el.oncancel = e => { e.preventDefault(); if (arrival.active) arrival.end(); else close(false); };
+  for (const type of ["pointerdown","mousedown","touchstart","wheel","click"]) {
+    for (const panel of [el, preferences]) panel.addEventListener(type, e => e.stopPropagation());
+  }
+  el.addEventListener("keydown", e => {
+    e.stopPropagation();
+    if (arrival.active && ["Enter", "Space", "KeyZ"].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) arrival.end();
+      return;
+    }
+    if (e.isComposing || e.keyCode === 229 || e.target.closest("button")) return;
+    if (e.repeat && e.target !== nick) { e.preventDefault(); return; }
+    if (e.target === nick && e.key !== "Enter") return;
+    if (["Enter", "Space", "KeyZ"].includes(e.code)) {
+      e.preventDefault();
+      if (next.hidden) actions.querySelector(".si-primary")?.click();
+      else advance();
+    }
+  });
+  return {
+    get open() { return el.open; },
+    get firstMeeting() { return !replay; },
+    start(again = false, resume = false) {
+      if (el.open) return;
+      person ??= makeShiori({ bagInFront: true });
+      clearInput();
+      const uncover = prepare();
+      const position = light.position.clone(), color = light.color.clone();
+      const { intensity, distance } = light;
+      light.distance = 5;
+      light.intensity = 5.5;
+      light.color.set("#fff1e0");
+      restore = () => {
+        light.position.copy(position); light.color.copy(color);
+        light.distance = distance; light.intensity = intensity;
+        uncover();
+      };
+      scene.add(person);
+      updateGuest();
+      replay = again;
+      index = 0;
+      pages = replay ? meeting : [...meeting, ...preparation];
+      outfit = "";
+      settingsSeen = false;
+      nick.readOnly = replay;
+      nick.value = api.name();
+      document.body.classList.add("shiori-speaking");
+      el.showModal();
+      if (!replay && !resume) {
+        person.visible = guest.visible = false;
+        arrival.start();
+      }
+      show(resume ? pages.findIndex(p => p.id === "clothes") : 0);
+      resize.observe(el);
+      resize.observe(talk);
+    },
+    render(dt) {
+      if (preferences.open || wardrobe.open) return;
+      if (arrival.active) return arrival.render(reduced.matches, drawMeeting, dt);
+      drawMeeting(1, dt);
+    },
+  };
+  function drawMeeting(approach, dt) {
+    const waiting = arrival.active;
+    person.visible = guest.visible = true;
+    const t = waiting ? 0 : reduced.matches ? 4 : (performance.now() - began) / 1000;
+    if (!waiting && t >= .69 && talk.classList.contains("si-turning")) {
+      talk.classList.remove("si-turning");
+      playShiori("hello");
+    }
+    const d = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    person.position.set((fraction - .5) * height * camera.aspect, (.5 - lift) * height - 1.86, -d)
+      .applyQuaternion(camera.quaternion).add(camera.position);
+    light.position.copy(camera.position).addScaledVector(right, -.34);
+    light.position.y = person.position.y + 2.03;
+    const yaw = gesture(person, waiting ? "waiting" : pages[index].id, t);
+    person.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(up, yaw));
+    const scale = .91;
+    guest.position.set((guestX - .5) * height * camera.aspect * scale,
+      (.5 - lift - .063) * height * scale - 1.86, -d * scale)
+      .applyQuaternion(camera.quaternion).add(camera.position);
+    guest.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(up, -.89));
+    const pullback = (1 - approach) * 1.55;
+    camera.translateZ(pullback);
+    api.lightScene(camera.position, false, dt);
+    renderer.render(scene, camera);
+    camera.translateZ(-pullback);
+  }
+}

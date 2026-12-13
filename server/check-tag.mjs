@@ -4,8 +4,8 @@ import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
 import { localRelay } from "./local-relay.mjs";
-import { arenaSlots } from "../tag-match.js";
-import { makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
+import { arenaSlots } from "../src/games/tag/tag-match.js";
+import { makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
 
 const relay = localRelay();
 const sockets = [];

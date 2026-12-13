@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { TagRooms } from "./src/tag-rooms.js";
-import { arenaSlots, SPECIAL_AT, pickCount } from "../tag-match.js";
-import { HUNT_AREA, makeHunt, newHuntScore, takeHunt } from "../hunt-match.js";
-import { connectRoom } from "../tag-session.js";
-import { planPrizes, prizeNow } from "../tag-prize.js";
+import { arenaSlots, SPECIAL_AT, pickCount } from "../src/games/tag/tag-match.js";
+import { HUNT_AREA, makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { connectRoom } from "../src/games/tag/tag-session.js";
+import { planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
 
 // 試合の境界を手元の時計で1ミリ秒ずつ確かめる。実際の接続は check-tag.mjs で別に試す。
 function setup(t) {

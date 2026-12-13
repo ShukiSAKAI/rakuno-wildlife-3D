@@ -1,7 +1,7 @@
 // バッジの段階の数え方の試し（node --test scripts/badges.test.mjs）
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stepsFor, levelOf, tierLabel, tierClass, masterStep } from "../badges.js";
+import { stepsFor, levelOf, tierLabel, tierClass, masterStep } from "../src/observations/badges.js";
 
 const all = () => stepsFor([1, 10, 30, 80, 150], 760);
 

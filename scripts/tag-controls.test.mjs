@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bindTagControls } from "../tag-controls.js";
-import { createTagInput } from "../tag-input.js";
+import { bindTagControls } from "../src/games/tag/tag-controls.js";
+import { createTagInput } from "../src/games/tag/tag-input.js";
 
 function setup() {
   function surface(skill) {

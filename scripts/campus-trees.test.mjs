@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { campusTrees, coniferLookup } from "../campus-trees.js";
+import { campusTrees, coniferLookup } from "../src/world/campus-trees.js";
 
 const options = {
   toXZ: (x, z) => [x, z],

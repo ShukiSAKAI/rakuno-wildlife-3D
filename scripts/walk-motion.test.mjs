@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTreeHooks } from "../tag-motion.js";
-import { createWalkMotion } from "../walk-motion.js";
+import { createTreeHooks } from "../src/games/tag/tag-motion.js";
+import { createWalkMotion } from "../src/walk/walk-motion.js";
 
 function walk({ trees = [], roof = false, limit = 200 } = {}) {
   const player = { x: 0, y: 1.6, z: 0 };

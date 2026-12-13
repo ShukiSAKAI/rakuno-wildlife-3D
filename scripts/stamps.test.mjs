@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stampHere, allStamped } from "../stamps.js";
+import { stampHere, allStamped } from "../src/observations/stamps.js";
 
 const SPOTS = [
   { id: "birch", name: "白樺並木", pts: [[0, 0]], r: 18 },

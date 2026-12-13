@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openingScore } from "../shiori-music.js";
+import { openingScore } from "../src/shiori/shiori-music.js";
 
 test("導入曲は映像の後も続き、左右とも音割れや周回時の段差がない", () => {
   const samples = [];

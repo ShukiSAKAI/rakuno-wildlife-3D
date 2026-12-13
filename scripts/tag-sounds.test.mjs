@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTagSounds } from "../tag-sounds.js";
+import { createTagSounds } from "../src/games/tag/tag-sounds.js";
 
 // 音量の出口だけを模擬し、音の波形と予約はゲームと同じ処理で作る。
 function setup() {

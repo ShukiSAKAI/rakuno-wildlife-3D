@@ -2,12 +2,12 @@
 // 中継の地形と0.1秒刻みの動作、練習のタッチ判定で「ふつう」同士を比較する。
 // 例　node scripts/sim-tag-npc.mjs 8 campus 4,6,8,12,16
 import { npcTerrain } from "../server/src/npc-terrain.js";
-import { getArea } from "../tag-areas.js";
-import { arenaSlots, canPick, chooseOni, matchTimes, randomSource, specialAt, pursuitAvailable } from "../tag-match.js";
-import { protectZone } from "../tag-npc.js";
-import { createPractice } from "../tag-practice.js";
-import { drawReward, planPrizes, prizeNow } from "../tag-prize.js";
-import { makeRound } from "../tag-round.js";
+import { getArea } from "../src/games/tag/tag-areas.js";
+import { arenaSlots, canPick, chooseOni, matchTimes, randomSource, specialAt, pursuitAvailable } from "../src/games/tag/tag-match.js";
+import { protectZone } from "../src/games/tag/tag-npc.js";
+import { createPractice } from "../src/games/tag/tag-practice.js";
+import { drawReward, planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
+import { makeRound } from "../src/games/tag/tag-round.js";
 
 const groups=["Mammalia","Aves","Insecta","Plantae","Amphibia","Arachnida","Reptilia","Fungi"];
 const trials=Number(process.argv[2] ?? 4);

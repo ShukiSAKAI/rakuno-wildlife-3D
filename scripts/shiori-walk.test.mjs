@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createShioriWalk, guidePhoto, walkAccess } from "../shiori-walk.js";
+import { createShioriWalk, guidePhoto, walkAccess } from "../src/shiori/shiori-walk.js";
 
 function memory(data = {}) {
   return { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };

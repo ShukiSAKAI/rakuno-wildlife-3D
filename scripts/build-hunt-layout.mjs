@@ -2,9 +2,9 @@
 // 分類を更新するときだけ、分類番号ごとの [番号, 階級, 表示名, 学名] の配列を収めた
 // ファイルを第1引数で渡す。通常は前回の確認済みの和名を使い、新しい分類は空欄にする。
 import { readFileSync, writeFileSync } from "node:fs";
-import { createTerrain } from "../terrain.js";
-import { ROAD_W } from "../road-surface.js";
-import { SPAWNS } from "../tag-layout.js";
+import { createTerrain } from "../src/world/terrain.js";
+import { ROAD_W } from "../src/world/road-surface.js";
+import { SPAWNS } from "../src/games/tag/tag-layout.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
 const {bbox,observations} = read("observations");
@@ -55,7 +55,7 @@ for (const p of places) {
   p.push(Number(neighbors.length<=3));
 }
 
-const target = new URL("../hunt-layout.js",import.meta.url);
+const target = new URL("../src/games/hunt/hunt-layout.js",import.meta.url);
 function readRanks(filename) {
   const ranks = JSON.parse(readFileSync(filename));
   const result = {};

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTotal, limitActive } from "../quest-limit.js";
+import { activeTotal, limitActive } from "../src/observations/quest-limit.js";
 
 const q = (active, at, found = false) => ({ done: [], active, found, at });
 

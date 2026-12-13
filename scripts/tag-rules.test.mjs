@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AREA, TIMES, direction, makeField, newRun, playerNames, roundClock, touching } from "../tag-rules.js";
-import { tagEndpoint } from "../tag-session.js";
+import { AREA, TIMES, direction, makeField, newRun, playerNames, roundClock, touching } from "../src/games/tag/tag-rules.js";
+import { tagEndpoint } from "../src/games/tag/tag-session.js";
 
 const sample = (id, iconic = "Aves") => ({ id, name: "記録" + id, iconic, photo: "p", x: AREA.x, z: AREA.z });
 

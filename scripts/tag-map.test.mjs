@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canSpot, radarRange } from "../tag-rules.js";
-import { createTagMap, mapCards, mapOffset } from "../tag-map.js";
+import { canSpot, radarRange } from "../src/games/tag/tag-rules.js";
+import { createTagMap, mapCards, mapOffset } from "../src/games/tag/tag-map.js";
 
 test("地図には今の注目札だけを示し、次の札や非公開の札を出さない", () => {
   const cards=[1,2].map(x=>({x,z:0,prize:12,active:true,index:0,value:6}));
@@ -12,7 +12,7 @@ test("地図には今の注目札だけを示し、次の札や非公開の札�
   cards[0].unavailable=true;
   assert.deepEqual(mapCards(opts),[]);
 });
-import { FLIGHT_SPEED } from "../tag-flight.js";
+import { FLIGHT_SPEED } from "../src/games/tag/tag-flight.js";
 
 test("飛行中の地図は約4秒先を見せる。相手を遠くまで探すには察知が必要",()=>{
   const spans=[];

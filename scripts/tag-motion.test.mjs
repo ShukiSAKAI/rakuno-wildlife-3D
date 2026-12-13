@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hunterSkills } from "../tag-match.js";
-import { createTagMotion, tappedHook } from "../tag-motion.js";
-import { createTagInput } from "../tag-input.js";
+import { hunterSkills } from "../src/games/tag/tag-match.js";
+import { createTagMotion, tappedHook } from "../src/games/tag/tag-motion.js";
+import { createTagInput } from "../src/games/tag/tag-input.js";
 
 function building(distance, top, depth = 20, minX = -10, maxX = 10) {
   const minZ = -distance - depth, maxZ = -distance;

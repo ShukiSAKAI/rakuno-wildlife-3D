@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fieldFrame, spacing, visitPlot } from "../field-layout.js";
+import { fieldFrame, spacing, visitPlot } from "../src/world/field-layout.js";
 
 const frame = fieldFrame([[3,5],[33,45],[21,54],[-9,14]]);
 

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HUNT_AREA, HUNT_TIMES, huntValue, makeHunt, newHuntScore, rankHunt, takeHunt } from "../hunt-match.js";
-import { RECORDS } from "../hunt-layout.js";
+import { HUNT_AREA, HUNT_TIMES, huntValue, makeHunt, newHuntScore, rankHunt, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { RECORDS } from "../src/games/hunt/hunt-layout.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);

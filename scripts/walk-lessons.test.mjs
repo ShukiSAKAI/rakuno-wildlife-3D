@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lessonLock, walkLessons } from "../walk-lessons.js";
-import { walkAccess } from "../shiori-walk.js";
+import { lessonLock, walkLessons } from "../src/walk/walk-lessons.js";
+import { walkAccess } from "../src/shiori/shiori-walk.js";
 
 const lesson = (id,touch=false) => walkLessons(touch).find(c=>c.id===id).steps;
 

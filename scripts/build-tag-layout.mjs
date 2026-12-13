@@ -1,8 +1,8 @@
 // 地形や校舎を変えたときに node scripts/build-tag-layout.mjs で再計算する。
 // 毎試合の中継で地図全体を読まずに、地面と屋上の札を区別するための座標表。
 import { readFileSync, writeFileSync } from "node:fs";
-import { createTerrain } from "../terrain.js";
-import { ROAD_W } from "../road-surface.js";
+import { createTerrain } from "../src/world/terrain.js";
+import { ROAD_W } from "../src/world/road-surface.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
 const {bbox} = read("observations"), {roads,buildings} = read("osm");
@@ -78,7 +78,7 @@ for (let dz=-128;dz<=128;dz+=16) for(let dx=-128;dx<=128;dx+=16) {
   if (open(x,z) || topAt(x,z)>heightAt(x,z)+2) add(x,z);
 }
 const array=(name,rows)=>"export const "+name+" = [\n"+rows.map(r=>"  ["+r.map(n=>+n.toFixed(name==="SPAWNS"?7:3)).join(", ")+"],").join("\n")+"\n];\n";
-writeFileSync(new URL("../tag-layout.js",import.meta.url),
+writeFileSync(new URL("../src/games/tag/tag-layout.js",import.meta.url),
   "// scripts/build-tag-layout.mjs で生成。スタート地点 [東, 南, 向き]、札 [東, 高さ, 南, 平地か]。\n"+
   array("SPAWNS",spawns)+array("PLACES",places));
 console.log(spawns,places.length,"枚");

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { grounds } from "../sports-grounds.js";
-import { parkingLots } from "../parking-lots.js";
-import { createTerrain } from "../terrain.js";
-import { ROAD_W, roadSurface } from "../road-surface.js";
+import { grounds } from "../src/world/sports-grounds.js";
+import { parkingLots } from "../src/world/parking-lots.js";
+import { createTerrain } from "../src/world/terrain.js";
+import { ROAD_W, roadSurface } from "../src/world/road-surface.js";
 
 function inside(x, z, pts) {
   let result = false;

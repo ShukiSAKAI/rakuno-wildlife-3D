@@ -1,0 +1,150 @@
+// ひとつの課題につき、いま試す操作はひとつ。判定に使う値は散歩中のものを受け取る。
+import { WALK_GOALS } from "../shiori/shiori-walk.js";
+
+export function lessonLock(id, s) {
+  if (id === "basics") return "";
+  if (id === "tag" || id === "hunt") {
+    if (s[id]) return "";
+    return s.event ? "写真を一枚見ると遊べます" : "野帳にあと" + Math.max(0, WALK_GOALS[id] - s.count) + "種類";
+  }
+  if (["buddy","flight","tour"].includes(id) && !s.buddy) return "依頼を1件報告";
+  if (id === "jump" && !s.multi) return "野帳に30種類";
+  if (id === "web" && !s.web) return "野帳に100種類";
+  if (!s.reported && !s.legacy) return "最初の報告後";
+  return "";
+}
+
+export function walkLessons(touch) {
+  const key = (pc, mobile) => touch ? mobile : pc;
+  const step = (title, text, check, focus, goal) => ({ title, text, check, focus, goal });
+  const chapter = (id, title, icon, steps) => ({ id, title, icon, steps });
+  const home = () => step("並木の入口に戻ろう", key("L を押してみて。迷ったときも白樺並木の前に戻れるよ。", "右下の「ほか」を開いて「戻る」を押そう。白樺並木の前に戻れるよ。"),
+    (s,b) => s.homes > b.homes, "#t-more,#t-home");
+  const talk = key("そばで E を押そう。","近づいて、話しかけるボタンを押そう。");
+  const openBook = key("K を押して野帳を開こう。", "右下の「野帳」を押そう。");
+  const openJournal = key("J を押してみて。","「クエスト」を押してね。");
+  const section = (id,title,why) => step("「"+title+"」を開こう",
+    s => why + (s.book ? "「"+title+"」に切り替えてみよう。" : openBook), s=>s.book === id, ".fb-sec-"+id);
+  const call = key("Q で口笛を吹くと、相棒が来てくれるよ。","左下の「相棒」をすばやく2回押すと、相棒が来るよ。");
+  const ride = key("近くに来たら E で乗ろう。","近くに来たら、相棒か右の動物のボタンを押そう。");
+  const stopRide = key("E をもう一度押すと降りられるよ。","右の下矢印を押すと降りられるよ。");
+  const travel = (id,title,detail) => step(title, detail + key("近づいて E で読もう。","近づいて「読む」を押そう。"),
+    s=>s.spot === id, "#t-ride", id);
+  const game = (id,title,person,aim,rules) => chapter(id,title,id === "tag" ? "run" : "leaf",[
+    step("受付へ行こう", person+"が受付だよ。"+talk,s=>s.desk === id, "#t-ride", id),
+    step("まずはひとりで",aim + " 受付の「初めての操作」を開こう。",s=>s.desk === id && (s.controls || s.solo), "[data-guide]",id),
+    step("札を取ってみよう", rules + " 受付に戻り「ひとりで練習」を選んでね。",s=>s.solo && s.desk === id && s.picked, '[data-mode="solo"]',id),
+    step("結果を見返そう",id === "tag" ? "最後に、集めた写真と得点の内訳を見てみよう。" : "完走すると、集めた未登録の生き物から1種類を野帳に残せるよ。",s=>s.desk === id && s.result, "",id),
+    step("散歩に戻ろう","試合を終えたら、受付を閉じよう。友達とは合言葉を決めて同じ部屋に入れるよ。",s=>!s.desk)
+  ]);
+  return [
+    chapter("basics","最初の一枚まで","leaf",[]),
+    chapter("book","野帳をめくる","book",[
+      step("自分の野帳を開こう",openBook+" さっきの一枚を一緒に探そう。",s=>!!s.book,"#t-book"),
+      section("zukan","図鑑","名前と写真が並ぶページだよ。"),
+      step("写真を見返そう","登録した生き物を選ぼう。いつ、どこで見つかったかな？",s=>!!s.species || !s.count && s.book === "zukan",".fb-card[data-name]"),
+      step("図鑑に戻ろう","記録の多い月はいつかな？ 「野帳にもどる」で一覧に戻ろう。",s=>s.book === "zukan" && !s.species,".fb-back"),
+      section("go","見に行く","実際に会いたい生き物は、写真の下からリストに残せるよ。"),
+      section("rank","ランク","写真を報告すると、散歩の能力が育つんだ。"),
+      step("散歩を続けよう", key("K か右上の × で野帳を閉じよう。","右上の × で野帳を閉じよう。"),s=>!s.book,".fb-close")
+    ]),
+    chapter("pace","走る・忍び足・戻る","run",[
+      step("並木で走ってみよう",key("Shift を押しながら W で数歩走ろう。手を離すと止まるよ。","左下のスティックを端まで倒して、数歩走ってみて。"),
+        (s,b)=>s.ran-b.ran>=1.8,"#stick"),
+      ...(touch ? [
+        step("指を離して歩く","スティックから手を離して右下の三角を1回押そう。向いた方へ歩き続けるよ。",s=>s.auto>0,"#t-auto"),
+        step("自動で走る","同じボタンをもう一度。画面をなぞると曲がれるよ。",s=>s.auto===2,"#t-auto"),
+        step("その場で止まる","四角い停止ボタンを押そう。スティックを動かしても止まるよ。",s=>s.auto===0,"#t-stop")
+      ] : [
+        step("走る速さに固定","いったん手を離して、Shift をトン、トンと2回。次は W だけで走れるよ。",s=>s.lock),
+        step("固定したまま走る","Shift から手を離し、W だけで走ってみて。W を離すと止まるよ。",(s,b)=>s.lock && s.lockRan-b.lockRan>=1.5),
+        step("歩く速さに戻す","もう一度、Shift をすばやく2回押して固定を解除しよう。",s=>!s.lock)
+      ]),
+      step("音を立てずに近づこう",key("移動キーを離して右クリックを長押し。ゆっくり前へ進むよ。","スティックを離し、景色を長押ししてみて。忍び足で前に進むよ。"),(s,b)=>s.crept-b.crept>=0.25),
+      home()
+    ]),
+    chapter("quest","依頼を受けて報告する","quest",[
+      step("頼みごとを聞こう",s=>s.job ? s.job.call+"を訪ねよう。"+talk+" 写真を見て「引き受ける」を選んでね。" : "今は新しい依頼がないみたい。季節や苦手な生き物の設定が変わったら、また来てね。",s=>!!s.job?.accepted,"#t-ride","job"),
+      step("依頼の写真を確認",openJournal+" 探す生き物と、頼んだ人がわかるよ。",s=>s.journal || s.job?.found,"#t-quest"),
+      step("写真の手がかり","名前と写真を覚えたら窓を閉じよう。迷ったらここで地図のヒントも探せるよ。",s=>!s.journal,".j-close"),
+      step("生き物を探そう",s=>s.job ? "「"+s.job.name+"」の印に近づいて写真を開こう。"+openJournal+" 依頼の条件も確認できるよ。" : "依頼が変わったら、もう一度受けよう。",s=>s.job?.found),
+      step("依頼した人に報告",s=>"見つけたね！　矢印をたどって"+(s.job?.call || "依頼した人")+"に報告しよう。"+talk,s=>s.reportedJob,"#t-ride","job")
+    ]),
+    chapter("buddy","相棒を呼ぶ・乗る・変える","paw",[
+      step("相棒を呼ぼう",call,(s,b)=>s.calls>b.calls || s.onBuddy,"#pick-toggle"),
+      step("相棒に乗ろう",ride+" 来なければもう一度呼んでみて。",s=>s.onBuddy,"#t-ride","buddy"),
+      step("背中から降りる",stopRide,s=>!s.riding,"#t-ride"),
+      step("別の相棒を選ぶ",key("1〜4 の数字を押して、今とは違う動物を選ぼう。数字を2回押すと呼べるよ。","「相棒」を1回押し、一覧で今とは違う動物を選ぼう。"),(s,b)=>s.kind!==b.kind,"#pick-toggle")
+    ]),
+    chapter("flight","ワシと空を飛ぶ","eagle",[
+      step("ワシを選ぶ",key("5 でオジロワシ、6 でオオワシ。どちらかを選んでみよう。","「相棒」を1回押し、オジロワシかオオワシを選ぼう。"),s=>s.eagle,"#pick-toggle"),
+      step("空へ飛び立とう",key("Q でワシを呼んでね。","")+ride+" 乗ると自然に前へ進むよ。",s=>s.flying,"#t-ride","buddy"),
+      step("並木を上から見よう",key("Space を押して少し上昇しよう。","上矢印を押して少し上昇しよう。"),(s,b)=>s.climbed-b.climbed>=0.18,"#t-jump"),
+      step("ゆっくり旋回",key("A か D を押して、並木が横に見えるまで曲がってみよう。","スティックを左右に倒して曲がろう。"),(s,b)=>s.turned-b.turned>=0.14,"#stick"),
+      step("前へ加速",key("W で加速、S で減速できるよ。少し加速してみて。","スティックを前に倒すと加速、手前で減速。少し加速しよう。"),(s,b)=>s.accelerated-b.accelerated>=0.2,"#stick"),
+      step("高さを下げる",key("C を押して、少し下降しよう。","地面の方に視線を向けると、高さを下げられるよ。"),(s,b)=>s.descended-b.descended>=0.12),
+      step("着陸しよう",key("E を1回押すと自動で着陸するよ。","下矢印のボタンを1回押してね。")+" もう一度押すと取り消せるよ。",s=>!s.riding,"#t-ride"),
+      home()
+    ]),
+    chapter("tour","ワシの自動遊覧","tour",[
+      step("行き先を選ぼう",key("T で遊覧飛行の行き先を開こう。","右下の「ほか」から「遊覧」を開こう。")+" ワシを呼ぶ前でも使えるよ。",s=>s.tourMenu || s.touring,"#t-more,#t-tour"),
+      step("上空から校舎を探そう","「大学をぐるっと巡る」を選んでみよう。ほかの行き先を選んでもいいよ。",s=>s.touring,"[data-go=loop]"),
+      step("自分で飛んでみよう", key("もう一度 T を押すと、自分で操れるよ。","左のスティックを動かすと、自分で操れるよ。"),s=>!s.touring,"#stick"),
+      step("好きな場所で降りる",key("E を1回押して着陸しよう。","下矢印のボタンを1回押して着陸しよう。"),s=>!s.riding,"#t-ride"),
+      home()
+    ]),
+    chapter("places","掲示板と案内板を読む","here",[
+      travel("board-exhibit","生き物掲示板","並木の入口の掲示板には、みんなが作ったポスターが並ぶよ。"),
+      travel("sign-birches","並木の解説看板","白樺並木の看板には、この道を歩くヒントがあるよ。"),
+      travel("board-info1","正門側の案内板","案内所の掲示板で散歩のコースを調べよう。")
+    ]),
+    chapter("map","視点・地図・写真の印","map",[
+      step("目線を変えよう",key("V で視点を変えてみて。ホイールで距離も調整できるよ。","「視点」で目線を変えよう。指2本でカメラの距離も変えられるよ。"),(s,b)=>s.view!==b.view,"#t-view"),
+      step("全体図を開こう",key("N を押してみよう。","右上のミニマップを押してみて。")+" 現在地と白樺並木を見比べよう。",s=>s.map,"#minimap"),
+      step("今いる場所を探す","右の的のボタンを押してみて。自分の位置が真ん中に戻るよ。",(s,b)=>s.centered>b.centered,"#bm-me"),
+      step("季節で見比べる","下のつまみを動かして、気になる月を選ぼう。その月に記録された場所が残るよ。",s=>s.map && s.month>0,"#bm-cal-month"),
+      step("一年分に戻す","点が集まるのはどのあたりかな？ 「すべて」で一年分に戻そう。",s=>s.map && !s.month,"#bm-cal-all"),
+      step("地図を閉じよう",key("N か右上の × で散歩に戻ろう。","右上の × で散歩に戻ろう。"),s=>!s.map,"#bigmap-close"),
+      ...(touch ? [step("左上の情報を開く","天気の左の三本線で、場所や分類を見られるよ。押してみよう。",s=>s.hudOpen,"#hud-toggle")] : []),
+      step("写真の印を選ぶ",key("Ctrl を押しながら左上の「分類で絞りこむ」を押そう。","左上にある「分類で絞りこむ」を押そう。")+" 探したい仲間だけに絞れるよ。",s=>s.filters,"#filters-toggle"),
+      step("絞り込みを閉じる",key("印が見つからないときは分類も確かめてね。絞り込みを閉じて Ctrl を離そう。","左上の × で情報を閉じよう。"),s=>touch ? !s.hudOpen : !s.filters,touch ? "#hud-toggle" : "#filters-toggle")
+    ]),
+    chapter("observe","写真を拡大して見比べる","photo",[
+      step("印の写真を開こう",key("写真に8mまで近づいて左クリック。Ctrl を押しながら印を直接選んでもいいよ。","写真の印に8mまで近づいて押そう。そばの景色を押してもいいよ。"),s=>s.detail, "", "photo"),
+      step("模様を拡大しよう",key("Ctrl を押しながら、開いた写真をクリック。ホイールで拡大できるよ。","写真をもう一度押し、指2本で広げてみよう。"),s=>s.zoom,"#d-photo"),
+      step("シオリさんに聞く","拡大を閉じて「シオリさんに聞く」を押そう。何月の記録が多いかな？",s=>s.ask,"#d-guide button"),
+      step("散歩に戻ろう",key("シオリさんのページを閉じて、Esc で写真を閉じよう。","シオリさんのページと写真を × で閉じよう。"),s=>!s.detail&&!s.ask)
+    ]),
+    game("tag","生き物収集鬼ごっこ","カケルさん","鬼はタッチ、逃げる人は距離を取ろう。どちらも札で得点できるよ。","札に近づくと自動で取れるよ。"),
+    game("hunt","生き物争奪戦","ハヤトさん","鳥・昆虫・植物の写真を1枚ずつ集めると1組だよ。","写真に近づいて先に取ろう。"),
+    chapter("field","見に行く前の準備","leaf",[
+      step("野帳から始めよう",openBook,s=>!!s.book,"#t-book"),
+      section("join","記録","自分で見つけたときの残し方を見よう。"),
+      step("現地で見つけたら","写真と場所、日付を残すと見返せるよ。過去の記録も参考にしてね。読み終えたら野帳を閉じよう。",s=>!s.book,".fb-close")
+    ]),
+    chapter("wildlife","動物を呼ぶ・見送る","call",[
+      step("どんな動物が来るかな",key("R を押すと近くの動物がついてくるよ。","「ほか」の「呼び寄せる」を押すと、近くの動物がついてくるよ。"),s=>s.followers>0,"#t-more,#t-call"),
+      step("森へ帰そう",key("もう一度 R で見送ろう。","もう一度「ほか」から「呼び寄せる」を押して見送ろう。")+" 本物の野生動物は呼び寄せず、離れた所からそっと見守ってね。",s=>s.followers===0,"#t-more,#t-call")
+    ]),
+    chapter("portrait","しぐさと記念写真","camera",[
+      step("手を振ってみよう",key("G を押してしぐさの一覧を開いてね。","右下の「ほか」から「しぐさ」を押そう。")+" 好きなしぐさであいさつしてみよう。",s=>s.gestures,"#t-more,#t-gesture"),
+      step("好きなしぐさを選ぶ","しぐさを一つ選んでみよう。",s=>!s.gestures),
+      step("並木を背景に",key("V で自分が見える視点にして Y を押そう。","「視点」で自分が見えるようにして、「ほか」の「写真」を押そう。")+" グループで開くと集合写真になるよ。",s=>s.portrait,"#t-more,#t-photo"),
+      step("記念写真を撮る","ポーズを選ぶと3秒後に撮影。保存は自分で選べるよ。撮らずに閉じても大丈夫。",s=>!s.portrait,".ph-close")
+    ]),
+    ...(touch ? [] : [chapter("keys","ジャンプと操作の早見表","controls",[
+      step("段差を越えてみよう","Space を軽く押して、すぐに離してね。",(s,b)=>s.jumps>b.jumps),
+      step("よく使う操作","今度は Space を長押し。操作の輪が出たら、マウスを動かさずに手を離そう。",s=>s.quick),
+      step("操作の輪を閉じる","Space を離そう。次からはマウスを動かして選べるよ。",s=>!s.quick),
+      step("困ったときは","H を押すと、キーと操作をいつでも見返せるよ。",s=>s.help),
+      step("散歩を続けよう","H か × で早見表を閉じよう。",s=>!s.help)
+    ])]),
+    chapter("jump","空中でもう一度跳ぶ","jump",[
+      step("空中ジャンプ",key("Space を短く押し、着地する前にもう一度押そう。","「跳ぶ」を空中でもう一度押してね。")+" 75種類で三段、150種類で四段まで跳べるよ。",(s,b)=>s.double-b.double>=0.5,"#t-hop")
+    ]),
+    chapter("web","木や校舎に糸を掛ける","spider",[
+      step("枝や屋上を見上げる",key("木や建物に近づいて F を長押ししよう。","木や建物に近づいて「糸」を押そう。"),s=>s.hooked,"#t-web"),
+      step("好きな所で離れる",key("F を離すと、糸が外れるよ。","もう一度「糸」を押して外そう。"),s=>!s.hooked,"#t-web")
+    ])
+  ];
+}

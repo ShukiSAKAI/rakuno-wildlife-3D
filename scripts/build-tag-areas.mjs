@@ -1,10 +1,10 @@
 // 地形・校舎や観察地点の更新時、中央館と争奪戦の座標表を作った後に再計算する。
 // node scripts/build-tag-areas.mjs
 import { readFileSync, writeFileSync } from "node:fs";
-import { createTerrain } from "../terrain.js";
-import { ROAD_W } from "../road-surface.js";
-import { SPAWNS } from "../tag-layout.js";
-import { RECORDS } from "../hunt-layout.js";
+import { createTerrain } from "../src/world/terrain.js";
+import { ROAD_W } from "../src/world/road-surface.js";
+import { SPAWNS } from "../src/games/tag/tag-layout.js";
+import { RECORDS } from "../src/games/hunt/hunt-layout.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
 const {bbox} = read("observations"), {roads,buildings,water,waterways} = read("osm");
@@ -119,4 +119,4 @@ for (const [id,{x,z,radius,spawns,places}] of Object.entries(layouts)) {
   source+="  "+id+": {x:"+x+",z:"+z+",radius:"+radius+",spawns:"+table(spawns)+",places:"+table(places)+"},\n";
   console.log(id,spawns.length+"人",places.length+"枚");
 }
-writeFileSync(new URL("../tag-areas-layout.js",import.meta.url),source+"};\n");
+writeFileSync(new URL("../src/games/tag/tag-areas-layout.js",import.meta.url),source+"};\n");

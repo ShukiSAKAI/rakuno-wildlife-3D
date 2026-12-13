@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTagMotion } from "../tag-motion.js";
-import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT } from "../tag-flight.js";
+import { createTagMotion } from "../src/games/tag/tag-motion.js";
+import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT } from "../src/games/tag/tag-flight.js";
 
 function flight({id="campus", radius=1500, roof, fps=60}={}) {
   const eye=1.6, player={x:0,y:eye,z:0};

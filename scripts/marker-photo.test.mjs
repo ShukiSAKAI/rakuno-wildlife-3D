@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHOTO, LIFT, photoAppearance, photoBlend, photoLift, photoLimit, photoEdgeDistance } from "../marker-photo.js";
+import { PHOTO, LIFT, photoAppearance, photoBlend, photoLift, photoLimit, photoEdgeDistance } from "../src/observations/marker-photo.js";
 
 test("写真の下端から離れた上辺や角も、見えている縁までの距離で選ぶ", () => {
   assert.equal(photoEdgeDistance(0, 90, 100, .04, 0), 0);

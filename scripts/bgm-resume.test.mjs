@@ -26,7 +26,7 @@ test("音の中断から復帰でき、配信がなくても曲をつなぎ、�
       };
     }
   }};
-  const { createBgm } = await import("../bgm.js");
+  const { createBgm } = await import("../src/audio/bgm.js");
   const music = createBgm();
   const update = (mode, intro=false) => music.update("spring", "clear", 12, false, mode, intro);
   music.start();

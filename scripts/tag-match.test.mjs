@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AREA, SPECIAL_AT, arenaSlots, canPick, canPursue, pursuitAvailable, chooseOni, pickCount, rankRows, scoreRow, TIMES,
-  defaultSeconds, matchTimes, specialAt } from "../tag-match.js";
-import { makeRound } from "../tag-round.js";
-import { makeField, newRun, roundClock, traits } from "../tag-rules.js";
+  defaultSeconds, matchTimes, specialAt } from "../src/games/tag/tag-match.js";
+import { makeRound } from "../src/games/tag/tag-round.js";
+import { makeField, newRun, roundClock, traits } from "../src/games/tag/tag-rules.js";
 
 const people = (...wants) => wants.map((want,i) => ({id:String(i),want}));
 const row = overrides => scoreRow({id:"0",ms:0,n:0,unique:0,catches:0,initial:false,it:false,...overrides});

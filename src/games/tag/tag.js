@@ -1,0 +1,501 @@
+import * as THREE from "three";
+import { makeField, roundClock, direction, playerNames, canSpot, radarRange } from "./tag-rules.js";
+import { getArea } from "./tag-areas.js";
+import { createTagMap } from "./tag-map.js";
+import { POINTS, matchTimes, specialAt, canPick, canPursue, hunterSkills, pursuitAvailable, pickCount } from "./tag-match.js";
+import { botRoster, protectZone } from "./tag-npc.js";
+import { PRIZE, planPrizes, prizeNow, drawReward } from "./tag-prize.js";
+import { guideTargets } from "./tag-guides.js";
+import { createScenes } from "./tag-scenes.js";
+import { makeRound } from "./tag-round.js";
+import { createTagMotion } from "./tag-motion.js";
+import { createTagInput } from "./tag-input.js";
+import { createTagUI } from "./tag-ui.js";
+import { createTagWorld } from "./tag-world.js";
+import { createPractice } from "./tag-practice.js";
+import { connectRoom } from "./tag-session.js";
+import { getSfxOutput } from "../../audio/sounds.js";
+import { createTagSounds } from "./tag-sounds.js";
+import { reviewFinds } from "./tag-review.js";
+import { attachRecords, faceFirstCard, guideHunt, huntNotice, selectionFor } from "../race.js";
+
+const seconds = () => performance.now() / 1000;
+
+// 部屋の外では相手や試合用の札を描かない。入力、時計、成長は一試合ごとに捨てる。
+export function createTag(ctx) {
+  const { player, eye, stick } = ctx;
+  const sound = createTagSounds(getSfxOutput);
+  let screen = "", room, game, lobbyTimer, endTimer, privateRoom, eagle;
+  let huntRules, huntMenu=false, loading;
+  const { clear, hold, moveKey, mouse, aimWeb, readInput, afterMotion } = createTagInput(stick, ctx.touch);
+  function say(text,life = 1.6) {
+    game.findColor = null;
+    game.notice = text;
+    game.until = seconds()+life;
+  }
+  function action(key) {
+    if (screen !== "play" || game.phase === "prep" || !game.run.use(key,seconds())) return;
+    say(key === "hide" ? "隠密中　近くでは見つかります" :
+      game.hunt ? "白い矢印は相手、金の輪は加点札" : "白い矢印で相手を察知");
+    game.nextHud=0;
+    sound.play(key);
+  }
+  function key(event) {
+    if (screen==="ending") return;
+    if (event.code === "Escape") {
+      if (event.type === "keydown" && !event.repeat && !ui.goBack()) leave();
+      return;
+    }
+    if (!game) return;
+    const down = event.type === "keydown", code = event.code;
+    if (down && !event.repeat && (code==="KeyQ" || code==="KeyR")) action(code==="KeyQ" ? "hide" : "sense");
+    moveKey(event);
+  }
+  function tapScene(x,y) {
+    if (screen!=="play" || game.phase==="prep" || game.me.f) return;
+    const rect = ctx.canvas.getBoundingClientRect();
+    const cast = new THREE.Raycaster();
+    cast.setFromCamera({ x:2*(x-rect.left)/rect.width-1, y:1-2*(y-rect.top)/rect.height },ctx.camera);
+    aimWeb(cast.ray);
+  }
+  const entry = () => ctx.entry?.(huntMenu ? "hunt" : "tag") ?? {access:"full"};
+  const ui = createTagUI({entry,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
+    terrain:ctx.terrain, depart:()=>room?.start(),
+    groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
+  const scenes = createScenes(ui.hud);
+  const drawMap=createTagMap(ui.map,ctx.terrain,ctx.mapColors);
+  const head = new THREE.Vector3();
+  function placeMeter(camera, feet) {
+    // 描画したカメラに合わせて頭上の一点を投影する。残量の更新とは分けて毎フレーム追う。
+    head.set(feet.x,feet.y+2.02,feet.z).project(camera);
+    ui.placeMeter(head);
+  }
+  function stop() {
+    loading=null;
+    clearTimeout(endTimer);
+    scenes.clear();
+    sound.stop();
+    clearInterval(lobbyTimer);
+    room?.close(); room=null;
+    clear();
+    if (!game) return;
+    game.motion.dispose();
+    for (const p of game.others.values()) p.controller?.dispose();
+    game.world.dispose();
+    game=null;
+    ctx.restore();
+  }
+  function menu(error="") {
+    stop();
+    screen="menu"; ctx.panel();
+    ui.menu(error,undefined,huntMenu);
+  }
+  function leave() {
+    // 終了の合図中にマウスの固定が外れても、完走した人の記録を捨てない。
+    if (!screen || screen==="ending") return;
+    const exitEvent = screen === "result" && entry().access === "event";
+    stop();
+    screen="";
+    ui.close();
+    if (exitEvent) ctx.finishEvent();
+    else ctx.close();
+  }
+  async function join(mode,pass,{rule,count,want,areaId,duration,bird,fill,level}) {
+    if (screen!=="menu" || loading || !getArea(areaId) || (rule==="hunt")!==huntMenu) return;
+    const {access} = entry();
+    const invited = access === "invite";
+    if (access === "locked" || (invited && (mode !== "private" || !pass?.trim()))) return menu();
+    // 入室のタップで音を準備し、通信待ちのあとも同じ音量で鳴らす。
+    sound.ready();
+    // 学内全域の札データは争奪戦に参加するときだけ読む。
+    if (huntMenu && !huntRules) {
+      const request=loading=import("../hunt/hunt-match.js");
+      try { huntRules=await request; }
+      catch {
+        if (loading===request) menu("札を読み込めませんでした。ページを再読み込みしてください。");
+        return;
+      }
+      if (loading!==request) return;
+      loading=null;
+    }
+    eagle=bird;
+    if (mode==="solo") {
+      const players=[{id:"me",name:ctx.myName()},...botRoster(rule,fill-1)];
+      const n=pickCount(rule,count,players.length);
+      const onis=huntMenu ? [] : players.slice(want ? 0 : 1,(want ? 0 : 1)+n).map(p=>p.id);
+      const times=matchTimes(rule,areaId,duration);
+      start({...times,areaId,rule,players,onis,level,self:"me",seed:Math.floor(Math.random()*2147483646)+1},true);
+      return;
+    }
+    screen="lobby"; privateRoom=mode==="private";
+    ui.lobby({names:[],areaId,duration,privateRoom,wait:null,rule,count,fill,level});
+    try {
+      room=connectRoom({relay:ctx.relay,invited,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
+    } catch { menu(invited ? "友達の部屋に接続できませんでした。" : "部屋に接続できません。ひとりで練習することもできます。"); }
+  }
+  function onMessage(m) {
+    if (screen==="lobby") {
+      clearInterval(lobbyTimer);
+      if (m.t==="start" && (m.rule==="hunt")!==huntMenu) return menu("部屋のルールを確認してください。");
+      if (m.t==="start") return start(m,false);
+      if (m.t!=="lobby") return;
+      const names=playerNames(m.players).map(p=>p.id===m.self?p.name+"（自分）":p.name);
+      const deadline=seconds()+m.wait/1000;
+      const redraw=()=>ui.lobby({...m,names,privateRoom,host:m.players[0].id===m.self,
+        wants:m.players.map(p=>p.want),wait:m.wait===null?null:deadline-seconds()});
+      redraw();
+      if (m.wait!==null) lobbyTimer=setInterval(redraw,500);
+      return;
+    }
+    if (screen!=="play") return;
+    const other=game.others.get(m.id);
+    if (m.t==="move" && other) {
+      other.target=m; other.f=m.f; other.h=m.h; other.time=seconds();
+    } else if (m.t==="tag") {
+      game.round.change(m);
+      game.nextHud=0;
+    } else if (m.t==="separated" && game.me.returnLock?.id===m.id) {
+      game.me.returnLock.separated=true;
+    } else if (m.t==="left" && other) {
+      if (game.me.returnLock?.id===m.id) game.me.returnLock=null;
+      game.world.remove(m.id);
+      game.others.delete(m.id);
+      game.round.members.splice(game.round.members.indexOf(other),1);
+    } else if (m.t==="pick" && game.cards[m.pick]) {
+      const card=game.cards[m.pick];
+      if (card.prize) {
+        const winner=m.id===game.me.id ? game.me : other;
+        if (winner && m.effect) winPrize(game,winner,card,m,seconds());
+      } else if (game.hunt && other) award(game,other,card);
+      else if (m.id===game.me.id) award(game,game.me,card);
+      else if (card.special) {
+        game.claimed=true;
+        say((other?.name || "ほかの人")+"が特別な札を獲得！");
+      }
+    } else if (m.t==="end") finish(m.rows,m.reason);
+  }
+  function start(m,solo) {
+    const area=getArea(m.areaId);
+    if (!area || m.players.length>area.limit) return menu("会場の設定を確認してください。");
+    const hunt = m.rule==="hunt" ? huntRules.makeHunt(m.seed,m.areaId) : null;
+    if (hunt) attachRecords(hunt.cards,ctx.records,ctx.avoid());
+    const {spawns,cards,complete}=hunt || makeField({...ctx,areaId:m.areaId,seed:m.seed,avoid:ctx.avoid()});
+    if (m.cardCount!==undefined && m.cardCount!==cards.length)
+      return menu("札の配置が更新されました。ページを再読み込みしてください。");
+    if ((hunt ? [0,1,2].some(i=>!cards.some(c=>c.index===i && c.active && !c.unavailable)) : !complete) || spawns.length<m.players.length)
+      return menu("試合用の観察記録が足りません。ページを再読み込みしてください。");
+    const plan=planPrizes({...m,cards});
+    const round=makeRound(playerNames(m.players.map(p=>p.bot ? {...p,name:p.name+"（NPC）"} : p)),m.onis,m.rule);
+    const me=round.members.find(p=>p.id===m.self);
+    const others=new Map();
+    const bot=solo && createPractice(ctx,hunt ? cards : cards.slice(0,-1),m.seed,area,m.level);
+    round.members.forEach((p,i)=>{
+      if (hunt) p.score=huntRules.newHuntScore();
+      Object.assign(p,spawns[i],{speed:0,dist:0});
+      if (p===me) return;
+      if (solo) p.controller=bot(p,p.run);
+      else p.time=-Infinity;
+      others.set(p.id,p);
+    });
+    if (hunt) faceFirstCard(cards,me,ctx);
+    ctx.enter(me);
+    const motion=createTagMotion({...ctx,THREE,center:area,radius:area.radius});
+    const world=createTagWorld({...ctx,cards,area,hunt:!!hunt});
+    game={me,others,cards,world,motion,area,run:me.run,round,solo,rule:m.rule,hunt,plan,
+      times:m,specialAt:specialAt(m),from:performance.now(),phase:"prep",lastSend:0,nextHud:0,
+      prevWeb:false,until:0,jumpUntil:0,newsUntil:0,roleUntil:0,announcedIt:null,claimed:false};
+    screen="play"; clear(); ui.play(area.id,eagle);
+    scenes.begin({...m,area});
+  }
+  function finish(rows,reason) {
+    const {me,run,round,cards,rule,hunt,area}=game;
+    const data=rows.map(row=>({...row,me:row.id===me.id,name:round.members.find(p=>p.id===row.id)?.name || "参加者"}));
+    // 演出中は試合を止め、成績を開くまでは最後の景色とカメラを保つ。
+    screen="ending";
+    room?.close(); room=null;
+    clear(); sound.stop();
+    ui.hud.hidden=true;
+    scenes.end(reason);
+    const duration=game.times.duration;
+    const finds=reviewFinds(cards,run.taken,ctx.records);
+    ctx.prepareFinds?.(finds);
+    if (hunt) for (const f of finds) f.lineage=cards.find(c=>c.id===f.record.id).lineage;
+    endTimer=setTimeout(()=>{
+      stop(); screen="result"; ctx.panel();
+      ui.result({rule,area,duration,rows:data,reason,stats:run.summary(),finds,
+        ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})});
+    },1550);
+    sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");
+  }
+  function award(g,p,card) {
+    const gain=g.hunt && huntRules.takeHunt(g.hunt,p.score,card.slot);
+    if (g.hunt && !gain) return;
+    const jumps=p.run.jumps;
+    const bonus=p.run.collect(card.record,card.special || (!g.hunt && !!card.prize));
+    if (!bonus) return;
+    if (card.special) g.claimed=true;
+    if (p===g.me) {
+      const name=card.masked ? "記録" : card.record.name;
+      if (gain) say(huntNotice(card,gain),gain.complete ? 2 : 1.65);
+      else say(name+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
+      g.findColor = card.masked ? "#c6deae" : ctx.cardColor(card.record);
+      if (p.run.jumps>jumps) {
+        g.jumpNotice = (gain ? g.notice : name)+"\n"+p.run.jumps+"段ジャンプ解放！";
+        g.jumpColor = g.findColor;
+        g.jumpUntil = seconds()+1.6;
+      }
+      if (!card.prize && !card.pulled) sound.play(p.run.jumps>jumps ? "unlock" : card.special || gain?.complete ? "special" : "collect");
+    } else if (card.special) say(p.name+"が特別な札を獲得！");
+    g.nextHud=0;
+  }
+  function winPrize(g,p,card,{effect,extra},now) {
+    if (card.claimed) return;
+    card.claimed=true;
+    if (g.focusPrize?.card===card) g.focusPrize=null;
+    const mine=p===g.me;
+    if (!g.hunt) p.prizePoints=(p.prizePoints||0)+card.prize;
+    award(g,p,card);
+    for (const slot of extra) {
+      const c=g.cards[slot];
+      if (mine) c.pulled=true;
+      award(g,p,c);
+    }
+    p.run.reward(effect,now);
+    const effectName=effect==="magnet" ? "札を"+extra.length+"枚引き寄せた！" :
+      effect==="wind" ? "持久力全快・追い風"+PRIZE.wind+"秒" : "野生の勘・察知"+PRIZE.sense+"秒";
+    const who=mine ? "自分" : p.name;
+    g.prizeNews=who+"　注目の札 ＋"+card.prize+"点"+(mine ? "\n"+effectName : "");
+    g.newsUntil=now+(mine ? 3.2 : 2.2);
+    g.nextHud=0;
+    if (mine) sound.play("special");
+  }
+  function firstToReach(members,c) {
+    let first, best=Infinity;
+    for (const p of members) if (canPick(c,p,p.run.stats.insight)) {
+      const distance=Math.hypot(c.x-p.x,c.z-p.z);
+      if (distance<best) { first=p; best=distance; }
+    }
+    return first;
+  }
+  function practice(g,dt,now,at,special,over,pursuitEnabled) {
+    const {members}=g.round;
+    if (over) {
+      const rows=g.hunt ? huntRules.rankHunt(members.map(({id,score})=>({id,...score})),"time")
+        : g.round.standings(at,"time");
+      return finish(rows,"time");
+    }
+    const gather=g.phase==="gather";
+    const runners=members.filter(p=>!p.it), hunters=members.filter(p=>p.it);
+    const state={runners,hunters,gather,special,focus:g.focusPrize,at,pursuitEnabled};
+    for (const p of g.others.values()) {
+      p.controller.step(dt,now,state);
+      if (!g.hunt) protectZone(p,p,g.focusPrize,now);
+    }
+    if (g.focusPrize?.open) {
+      const {card}=g.focusPrize;
+      const winner=firstToReach(members,card);
+      if (winner) {
+        const canDraw=c=>!c.unavailable && (g.hunt ? c.active : !winner.run.taken.has(c.record.id));
+        winPrize(g,winner,card,drawReward(g.cards,card,winner,canDraw),now);
+      }
+    }
+    if (g.hunt) {
+      for (const c of g.cards) {
+        if (!c.active || c.unavailable || c.prize) continue;
+        const first=firstToReach(members,c);
+        if (first) award(g,first,c);
+      }
+      return;
+    }
+    // 普通の札は一人ずつ拾える。特別な札に同時に届いたら、近い人を優先する。
+    for (const p of members) {
+      for (const card of g.cards) {
+        if (card.special || card.prize || !canPick(card,p,p.run.stats.insight,!gather && p.it) || p.run.taken.has(card.record.id)) continue;
+        award(g,p,card);
+      }
+    }
+    const first=special && firstToReach(members,special);
+    if (first) award(g,first,special);
+    if (!gather && g.round.practiceTags(at,now)) finish(g.round.standings(at,"caught"),"caught");
+  }
+  function transmit(g,now,ready,special) {
+    // 札の上を速く通過しても拾えるよう、接近した瞬間の位置と札番号を一緒に送る。
+    const {x,y,z,yaw,h,f}=g.me;
+    const net=g.phase==="chase" && g.me.it;
+    const near=c=>(g.hunt ? c.active && !c.unavailable : !g.run.taken.has(c.record.id)) &&
+      !(c.pending>now) && canPick(c,g.me,g.run.stats.insight,net);
+    const priority=g.focusPrize?.open ? g.focusPrize.card : special;
+    const card=!ready && (priority && near(priority) ? priority : g.cards.find(c=>!c.special && !c.prize && near(c)));
+    if (now-g.lastSend < (card || f!==g.sentFlight ? .052 : .124)) return;
+    if (room.move({x,y,z,yaw,h,f,pick:card ? card.slot : undefined})) {
+      g.lastSend=now; g.sentFlight=f;
+      if (card) card.pending=now+.45;
+    }
+  }
+  function nearby(g,me,dt,now,yaw,at) {
+    const sense=g.run.timers.sense>now, skill=g.run.stats.sense, chase=g.phase==="chase";
+    const range=radarRange(sense,skill,me.f);
+    let radar="", best=sense ? Infinity : range;
+    for (const p of g.others.values()) {
+      const dest=p.target;
+      if (dest) {
+        const d = Math.hypot(dest.x-p.x,dest.z-p.z);
+        const a = d>20 ? 1 : 1-Math.exp(-dt*15);
+        p.speed=Math.min(45,d*a/Math.max(.001,dt));
+        p.vy=(dest.y-p.y)*a/Math.max(.001,dt);
+        for (const k of ["x","y","z"]) p[k]+=(dest[k]-p[k])*a;
+        p.yaw=dest.yaw;
+      }
+      const x=p.x-me.x,z=p.z-me.z;
+      p.dist=Math.hypot(x,z);
+      const hidden=!canSpot(p.h,p.dist,sense,skill);
+      p.spottable=!hidden && (g.solo || now-p.time<1);
+      p.detected=p.spottable && p.dist<=range;
+      const oni=chase && p.it;
+      g.world.place(p,oni,hidden,dt);
+      if (!p.spottable || p.dist>best || (chase ? me.it===p.it : !sense)) continue;
+      best=p.dist;
+      radar=(oni?"鬼":"相手")+"　"+direction(x,z,yaw)+" "+Math.round(best)+"m";
+    }
+    if (me.inZone && g.focusPrize) return me.it ? "安全地帯　タッチ禁止" : "安全地帯　タッチされません";
+    if (!me.it && me.safeUntil>now) return "保護中　あと"+Math.ceil(me.safeUntil-now)+"秒";
+    const {area}=g;
+    if (Math.hypot(player.x-area.x,player.z-area.z)>area.radius-6)
+      return "外周です　"+direction(area.x-player.x,area.z-player.z,yaw)+"へ戻ろう";
+    if (sense && !radar) return "相手の気配なし";
+    if (g.hunt) return guideHunt(g.cards,me,sense);
+    if (sense) radar="";
+    if (me.f) return radar || (me.it ? "降りてタッチ！" : "降りて札を取ろう");
+    if (me.returnLock && (at>=me.shield || g.others.size===1)) {
+      const remaining=Math.ceil((me.returnLock.until-at)/1000);
+      return remaining>0 ? "同じ人へのタッチまで "+remaining+"秒"+(me.returnLock.separated?"":"　8m離れよう") : "同じ人にタッチするには一度8m離れよう";
+    }
+    if (at<me.shield) return (me.it?"タッチ再開まで ":"タッチされません　あと ")+Math.ceil((me.shield-at)/1000)+"秒";
+    return radar;
+  }
+  function step(dt,yaw,pitch) {
+    const g=game;
+    if (screen!=="play") return;
+    const elapsed=performance.now()-g.from, now=seconds();
+    const clock=roundClock(elapsed,g.times);
+    if (!g.solo && elapsed>g.times.prep+g.times.gather+g.times.chase+8000) return menu("結果を受け取れませんでした。");
+    if (clock.phase==="prep" && clock.seconds!==g.tick) {
+      g.tick=clock.seconds;
+      scenes.tick(g.tick);
+      sound.play("tick");
+    }
+    if (clock.phase!==g.phase) {
+      if (g.phase==="prep") scenes.go();
+      g.phase=clock.phase;
+      g.nextHud=0;
+      if (g.phase==="gather") sound.play("gather");
+    }
+    const input=readInput(yaw,pitch), ready=g.phase==="prep" || clock.over;
+    const at=Math.max(0,Math.min(g.times.chase,elapsed-g.times.prep-g.times.gather));
+    const focus=prizeNow(g.plan,elapsed-g.times.prep);
+    g.focusPrize=focus && !focus.card.unavailable && !clock.over ? focus : null;
+    if (!g.hunt && !g.solo) {
+      for (const p of g.others.values()) protectZone(p,p.target,g.focusPrize,now);
+    }
+    const members=g.round.members;
+    const pursuitEnabled=g.phase==="chase" && pursuitAvailable(g.rule,
+      members.reduce((n,p)=>n+Number(p.it),0),members.length);
+    input.pursuit=pursuitEnabled && canPursue(g.me,members,now,at);
+    input.jumps=g.run.jumps;
+    if (!g.hunt && g.me.it && g.phase==="chase" && !ready)
+      Object.assign(input,hunterSkills(g.me,at,pursuitEnabled));
+    input.now=now;
+    input.windUntil=g.run.timers.wind;
+    const state=g.motion.step(ready?0:dt,ready?{yaw,pitch,now}:input,g.run.stats);
+    afterMotion(state);
+    if (!clock.over) sound.motion(state);
+    if (input.web && (!g.prevWeb || input.webTap) && !state.hooked && !state.flying && !ready)
+      say(state.energy < 10 || state.exhausted ? "持久力の回復を待とう" : input.webRay ? "近くの建物や木をタップしよう" : "建物や木を向いて糸を掛けよう");
+    if (input.swoopTap || input.jumpTap || input.webTap || g.wasHooked !== state.hooked) g.nextHud=0;
+    g.wasHooked=state.hooked;
+    g.prevWeb=!!input.web;
+    const me=g.me;
+    Object.assign(me,{x:player.x,y:player.y-eye,z:player.z,yaw,vy:state.vy,f:state.flying?eagle:0,h:g.run.timers.hide>now?1:0});
+    state.swoopPose=g.world.wind(me,state,dt);
+    g.mount=g.world.placeMount(me,dt);
+    if (!g.hunt) protectZone(me,me,g.focusPrize,now);
+    const special=!g.hunt && g.area.id!=="campus" && elapsed>=g.specialAt && !g.claimed && !clock.over ? g.cards.at(-1) : null;
+    if (special && !g.appeared) {
+      g.appeared=true;
+      g.nextHud=0;
+      sound.play("special");
+    }
+    if (g.solo) {
+      if (g.phase!=="prep") practice(g,dt,now,at,special,clock.over,pursuitEnabled);
+      if (screen!=="play") return;
+    } else {
+      transmit(g,now,ready,special);
+      // 相手の描画は通信の分だけ遅れる。離れたかどうかは中継からの通知を使う。
+      if (me.returnLock?.separated && at>=me.returnLock.until) me.returnLock=null;
+    }
+    if (me.catches && me.catches!==g.announcedCatches) {
+      g.announcedCatches=me.catches;
+      say("タッチ成功！　+"+POINTS.catch+"点");
+      if (g.rule==="grow") sound.play("collect");
+    }
+    const onis=g.round.members.filter(p=>p.it);
+    const oniId=onis.map(p=>p.id).join(",");
+    // 自分の役が替わったときだけ専用の合図。別の組の交代は名札で知らせる。
+    if (g.phase==="chase" && !clock.over && g.announcedIt!==oniId) {
+      g.announcedIt=oniId;
+      g.roleUntil=now+2.2;
+      g.nextHud=0;
+      if (g.wasIt!==me.it) sound.play(me.it ? "it" : "escape");
+      g.wasIt=me.it;
+    }
+    const prize=special && !g.claimed;
+    g.world.showCards(me,g.run,now,prize,g.focusPrize);
+    const radar=nearby(g,me,dt,now,yaw,at);
+    if (now>=g.nextHud) {
+      drawMap(g,now,prize);
+      const tm=g.run.timers;
+      const dx=prize ? special.x-me.x : 0, dz=prize ? special.z-me.z : 0;
+      const distance=Math.round(Math.hypot(dx,dz));
+      const hint=prize && distance<4 && Math.abs(special.y-me.y)>4.5
+        ? (special.y>me.y ? "真上" : "真下") : direction(dx,dz,yaw);
+      const row=me.score || g.round.row(me,at);
+      // 練習中の鬼の一覧では同じ印を何度も並べず、名札と成績表には残す。
+      const oniNames=onis.map(p=>g.solo ? (p===me ? "自分" : p.name.replace("（NPC）","")) : p.name);
+      // 目次から始めたひとり練習だけ、札の獲得通知が途切れた合間に短く案内する。
+      const secondsIn = (elapsed - g.times.prep) / 1000;
+      let hintText = "";
+      if (g.solo && secondsIn > 1 && secondsIn < 25 && ctx.training?.(g.hunt ? "hunt" : "tag")) {
+        if (!g.run.taken.size) hintText = "写真のそばまで走ると札が取れるよ";
+        else if (g.hunt) hintText = "鳥・昆虫・植物をそろえて1組";
+        else if (g.phase==="gather") hintText = "鳥や虫の札でジャンプが育つよ";
+        else hintText = me.it ? "逃げる人に近づいてタッチ" : "鬼から離れながら札を集めよう";
+      }
+      const showTip = hintText && now>=g.until && now>=g.newsUntil && now>=g.jumpUntil && secondsIn%8 < 4;
+      ui.update({...state,...clock,bear:input.bear,swoopEnabled:pursuitEnabled,
+        canSwoop:input.canSwoop && !me.inZone && !state.hooked,wingCards:g.run.wingCards,
+        findColor:showTip ? null : now<g.jumpUntil ? g.jumpColor : g.findColor,
+        jumpNotice:now<g.jumpUntil ? g.jumpNotice : "",it:me.it,rule:g.rule,oniNames,pursuit:input.pursuit && !me.inZone,
+        hunt:g.hunt && {topics:g.hunt.topics,score:me.score},
+        remaining:g.round.members.length-onis.length,
+        points:row.points - (me.initial && g.phase!=="chase" ? POINTS.initial : 0),
+        special:now<g.newsUntil ? g.prizeNews : prize ? "特別な札　"+hint+" "+distance+"m" : "",
+        windLeft:tm.wind-now,
+        oniId,roleLeft:Math.max(0,g.roleUntil-now),
+        count:g.run.taken.size,hideLeft:tm.hide-now,senseLeft:tm.sense-now,
+        hideCooldown:tm.hideReady-now,senseCooldown:tm.senseReady-now,radar,
+        notice:showTip ? hintText : now<g.until && !(now<g.newsUntil)?g.notice:""});
+      g.nextHud=now+.085;
+    }
+    return state;
+  }
+  window.addEventListener("blur",clear);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden) clear();});
+  window.addEventListener("pagehide",()=>{if(screen) leave();});
+  return {open(mode) { huntMenu=mode==="hunt"; menu(); }, leave, key, mouse, step, placeMeter,
+    get guideTargets(){return screen==="play" ? guideTargets(game,seconds()) : [];},
+    get practiceStatus() {
+      return {desk:screen ? (huntMenu ? "hunt" : "tag") : "", playing:!!game,
+        solo:!!game?.solo, picked:!!game?.run.taken.size, result:screen==="result"};
+    },
+    get mount(){return game?.mount;}, get busy(){return !!screen;}, get playing(){return !!game;}};
+}

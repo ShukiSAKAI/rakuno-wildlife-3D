@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guideTargets, guideBox } from "../tag-guides.js";
+import { guideTargets, guideBox } from "../src/games/tag/tag-guides.js";
 
 function match() {
   const opponents = [

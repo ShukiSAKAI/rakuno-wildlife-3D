@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AREAS } from "../tag-areas.js";
-import { makeRound } from "../tag-round.js";
-import { arenaSlots, pickCount } from "../tag-match.js";
-import { makeHunt, newHuntScore } from "../hunt-match.js";
-import { createPractice } from "../tag-practice.js";
-import { protectZone, botRoster } from "../tag-npc.js";
+import { AREAS } from "../src/games/tag/tag-areas.js";
+import { makeRound } from "../src/games/tag/tag-round.js";
+import { arenaSlots, pickCount } from "../src/games/tag/tag-match.js";
+import { makeHunt, newHuntScore } from "../src/games/hunt/hunt-match.js";
+import { createPractice } from "../src/games/tag/tag-practice.js";
+import { protectZone, botRoster } from "../src/games/tag/tag-npc.js";
 import { npcTerrain } from "../server/src/npc-terrain.js";
 
 for (const rule of ["normal","grow","hunt"]) {

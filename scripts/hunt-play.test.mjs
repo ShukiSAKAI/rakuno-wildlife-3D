@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectionFor, nextCard, attachRecords, faceFirstCard, guideHunt } from "../race.js";
-import { createPractice } from "../tag-practice.js";
-import { newRun } from "../tag-rules.js";
+import { selectionFor, nextCard, attachRecords, faceFirstCard, guideHunt } from "../src/games/race.js";
+import { createPractice } from "../src/games/tag/tag-practice.js";
+import { newRun } from "../src/games/tag/tag-rules.js";
 
 test("ハヤトは拾った後に少し見回し、先に取られた札から次の札へ向かい直す",()=>{
   const ctx = {eye:1.6,groundAt:()=>0,blockedAt:()=>false,buildingFootprints:[]};
