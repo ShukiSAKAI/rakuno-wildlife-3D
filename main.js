@@ -1216,6 +1216,16 @@ const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 const bgm = createBgm();
 const bgmChoice = document.getElementById("bgm-choice");
+const audioResume = document.getElementById("audio-resume");
+audioResume.onclick = () => bgm.start();
+function checkAudio() {
+  const show = bgm.paused && uiPrefs.bgm > 0 && bgmChoice.value !== "off" && startupEl.hidden;
+  if (show) {
+    const layer = document.querySelector("#shiori-intro[open]") || document.body;
+    if (audioResume.parentElement !== layer) layer.append(audioResume);
+  }
+  if (show === audioResume.hidden) audioResume.hidden = !show;
+}
 // 音と見え方の設定のつまみ
 {
   const TEXT_SIZES = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]];
@@ -1335,6 +1345,7 @@ playBtn.onclick = () => {
   if (!walkAutoChoice.checked && firstWalk.first && !tutorial.running) {
     startEl.classList.add("hidden");
     intro.start();
+    bgm.update(env.settings.season, env.weather, env.hour, true, bgmChoice.value, true);
     return;
   }
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
@@ -1870,20 +1881,23 @@ GESTURE_KEYS.forEach((id, i) => {
 });
 
 // ---- パネル（チャット・ジェスチャー）を開いている間は、PC でもマウスで選べるようにする ----
-// マウスの固定を外すが、一時停止にはしない。閉じたら固定に戻す
+// 読み物は固定を保ったまま照準で選ぶ。地図など通常のマウスを要する窓だけ固定を外す。
 let uiFree = false;
-function panelOpened() {
+function panelOpened(native = false) {
   walkMotion.release();
   closeWalkDetail();
   if (photoCursor) { photoCursor = false; uiFree = true; return; }
   if (TOUCH || !controls.isLocked) return;
   uiFree = true;
-  controls.unlock();
+  if (native === true) controls.unlock();
+  else beginAim();
 }
 function panelClosed() {
   if (!uiFree) return;
+  if (readingPanel()) return;
   uiFree = false;
-  if (chatEl.hidden && gestureEl.hidden && !quests.open && bigmapEl.hidden && !quiz?.isOpen && !campusSpots?.isOpen) controls.lock();
+  stopAim();
+  if (!controls.isLocked && startEl.classList.contains("hidden")) controls.lock();
 }
 
 // ---- チャット（定型文だけ） ----
@@ -1916,8 +1930,8 @@ document.getElementById("pc-settings").onclick = (e) => {
   else pause();
 };
 // 左下の iNaturalist の入口: 野帳の「記録してみよう」を開く
-document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.toggleBook(); };
-document.getElementById("pc-inat").onclick = (e) => { e.stopPropagation(); if (controls.isLocked) controls.unlock(); quests.openBookAt("join"); };
+document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); quests.toggleBook(); };
+document.getElementById("pc-inat").onclick = (e) => { e.stopPropagation(); quests.openBookAt("join"); };
 document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
 function toggleChat(open = chatEl.hidden) {
@@ -2621,7 +2635,7 @@ function toggleBigMap(open = bigmapEl.hidden) {
     mapObs();
     updateCalLabel();
     sizeBigMap();
-    panelOpened();
+    panelOpened(true);
     bigmap.open().then((ok) => { if (ok) { if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
   } else {
     stopCalPlay();
@@ -3396,8 +3410,12 @@ addEventListener("keyup", (e) => {
 // マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
 let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
-  if (tag?.busy) return;
-  if (e.target.closest?.("#bigmap, #fieldbook, #journal, #quest, #licenses, #detail, #keyhelp, #start, #hud, #drone-hud")) return;
+  if (tag?.busy || e.defaultPrevented || !startEl.classList.contains("hidden")) return;
+  if (uiFree || readingPanel() || document.querySelector("dialog[open]")) {
+    if (aimed && controls.isLocked) scrollReading(e);
+    return;
+  }
+  if (!controls.isLocked && e.target !== document.body && e.target !== renderer.domElement) return;
   if (drone.active) {
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
     const pixels = THREE.MathUtils.clamp(e.deltaY * unit, -240, 240);
@@ -3466,7 +3484,7 @@ function setSneak(on) {
   if (on) showToast("忍び足", 900);
 }
 addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea")) e.preventDefault(); });
-addEventListener("mousedown", (e) => { if (!tag?.busy && !TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
+addEventListener("mousedown", (e) => { if (!uiFree && !tag?.busy && !TOUCH && e.button === 2 && isActive() && (controls.isLocked || e.target === renderer.domElement)) setSneak(true); });
 // 押した後にカーソルがボタンの上に移っても、左右それぞれの解除を受け取る。
 addEventListener("mouseup", (e) => {
   if (!TOUCH && tag?.playing) tag.mouse(e);
@@ -3678,8 +3696,60 @@ let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 const reticle = document.getElementById("crosshair");
-const fullDisplay = matchMedia("(display-mode: fullscreen)");
-let aimed = null;
+let aimed = null, panelDrag = null;
+// 表示中の読み物は、窓の外にマウスがあっても背景へホイールを渡さない。
+function readingPanel() {
+  return document.querySelector(":is(#keyhelp,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
+    || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || null;
+}
+function beginAim() {
+  const rect = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel()?.getBoundingClientRect();
+  aimed = {x:rect ? rect.left + rect.width/2 : innerWidth/2, y:rect ? rect.top + rect.height/2 : innerHeight/2};
+  reticle.classList.add("choosing");
+  moveAim(0, 0);
+}
+function scrollReading(e) {
+  let node = document.elementFromPoint(aimed.x, aimed.y);
+  const view = node?.closest(".ex-view, .zoom-stage");
+  if (view) {
+    view.dispatchEvent(new WheelEvent("wheel", {clientX:aimed.x, clientY:aimed.y, deltaY:e.deltaY, cancelable:true}));
+    return;
+  }
+  const scrollable = el => el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY);
+  while (node && node !== document.body && !scrollable(node)) node = node.parentElement;
+  if (!node || node === document.body) {
+    const panel = readingPanel();
+    if (!panel) return;
+    node = scrollable(panel) ? panel : [...panel.querySelectorAll("*")].find(scrollable);
+  }
+  if (node) node.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1);
+}
+function panelPointer(type) {
+  panelDrag.dispatchEvent(new PointerEvent(type, {bubbles:true, pointerId:1, clientX:aimed.x, clientY:aimed.y}));
+}
+function clickReading() {
+  const el = document.elementFromPoint(aimed.x, aimed.y);
+  if (!el || el === renderer.domElement || el === document.body) return;
+  if (el.closest("input:not([type=checkbox],[type=radio]),textarea,select,.ex-make,.ex-make-grid")) {
+    controls.unlock();
+    el.focus();
+  }
+  if (el.closest(".ex-view, .zoom-stage") && !el.closest(".ex-zoom")) {
+    panelDrag = el;
+    panelPointer("pointerdown");
+  } else {
+    const action = el.closest("button, a, label, summary, input, [role=button]");
+    if (action) action.click();
+    else el.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
+  }
+}
+addEventListener("mouseup", e => {
+  if (e.button !== 0 || !panelDrag) return;
+  panelPointer("pointerup");
+  const target = panelDrag;
+  panelDrag = null;
+  target.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
+});
 function moveAim(dx, dy) {
   aimed.x = THREE.MathUtils.clamp(aimed.x + dx, 0, innerWidth-1);
   aimed.y = THREE.MathUtils.clamp(aimed.y + dy, 0, innerHeight-1);
@@ -3687,6 +3757,7 @@ function moveAim(dx, dy) {
 }
 function stopAim() {
   if (!aimed) return;
+  panelDrag = null;
   aimed = null;
   reticle.classList.remove("choosing");
   reticle.style.removeProperty("transform");
@@ -3715,32 +3786,44 @@ function pickWithAim() {
     return;
   }
   const action = el.closest("button, a[href], summary, [role=button], label, #minimap, #hint");
-  if (action?.matches("#close, #tutorial button, #walk-coach button")) return action.click();
-  if (action?.matches("a[href]")) return action.click();
-  if (action || el.closest("#detail,#hud")) {
-    freeCursor();
-    action?.click();
-  }
+  if (action?.matches("#hint")) interact();
+  else action?.click();
 }
 addEventListener("mousemove", e => {
   if (!aimed) return;
   // 歩行カメラへ同じ移動量を二重に渡さない。
   e.stopPropagation();
   moveAim(e.movementX, e.movementY);
+  if (panelDrag) panelPointer("pointermove");
 }, true);
-addEventListener("keyup", e => { if (!e.ctrlKey) stopAim(); }, true);
-addEventListener("blur", stopAim);
-document.addEventListener("fullscreenchange", stopAim);
-fullDisplay.addEventListener("change", stopAim);
+function releaseAim() { if (!uiFree) stopAim(); }
+addEventListener("keyup", e => { if (!e.ctrlKey) releaseAim(); }, true);
+addEventListener("blur", () => { panelDrag = null; releaseAim(); });
+document.addEventListener("fullscreenchange", releaseAim);
+// 写真は最前面の窓に照準も移す。文字入力や設定の窓には通常のマウスを使う。
+document.addEventListener("beforetoggle", e => {
+  if (e.newState !== "open" || !(e.target instanceof HTMLDialogElement) || !controls.isLocked) return;
+  const restore = !uiFree;
+  uiFree = true;
+  if (e.target.id === "photo-zoom") {
+    e.target.append(reticle);
+    beginAim();
+    e.target.addEventListener("close", () => {
+      document.body.append(reticle);
+      if (restore) panelClosed();
+    }, { once:true });
+    return;
+  }
+  controls.unlock();
+  if (restore) e.target.addEventListener("close", panelClosed, { once:true });
+}, true);
 controls.addEventListener("unlock", stopAim);
 addEventListener("keydown", (e) => {
   if (autoWalk || tag?.busy || e.repeat || quick.open) return;
   if ((e.code === "ControlLeft" || e.code === "ControlRight") && (controls.isLocked || photoCursor)) {
-    if (controls.isLocked && (document.fullscreenElement || fullDisplay.matches)) {
-      aimed = {x:innerWidth/2, y:innerHeight/2};
-      reticle.classList.add("choosing");
-      moveAim(0, 0);
-    } else freeCursor();
+    if (uiFree) return;
+    if (controls.isLocked) beginAim();
+    else freeCursor();
   }
 });
 addEventListener("mousedown", (e) => {
@@ -3752,7 +3835,7 @@ addEventListener("mousedown", (e) => {
     return;
   }
   if (e.button !== 0) return;
-  if (aimed && controls.isLocked) { pickWithAim(); return; }
+  if (aimed && controls.isLocked) { if (uiFree) clickReading(); else pickWithAim(); return; }
   if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
@@ -4788,7 +4871,7 @@ tag = createTag({
     detail.hidden = true;
     document.body.classList.add("tag-active");
     document.body.classList.remove("tag-playing");
-    panelOpened();
+    panelOpened(true);
   },
   close() {
     document.body.classList.remove("tag-active", "tag-playing");
@@ -4839,6 +4922,7 @@ function tick() {
     requestAnimationFrame(tick);
     return;
   }
+  checkAudio();
   if (intro.open) {
     treeSight.value = 0;
     elapsed += dt;
@@ -5769,7 +5853,7 @@ const practice = createWalkGuide({
   panel: () => quests.open || !bigmapEl.hidden || campusSpots.isOpen || exhibition.isOpen || tag.busy ||
     !$id("keyhelp").hidden || !tourMenu.hidden || quiz.isOpen || photo.panelOpen || !!document.querySelector("dialog[open]"),
   paused: () => !startEl.classList.contains("hidden"),
-  openPanel:panelOpened, closePanel:panelClosed, play:()=>playBtn.click(),
+  openPanel:()=>panelOpened(true), closePanel:panelClosed, play:()=>playBtn.click(),
   first(step) {
     repeatPractice = firstWalk.legacy || firstWalk.reported;
     repeatedPhoto = null;
@@ -5866,6 +5950,7 @@ function openStartupSetup(step = 0) {
 startupAvoid.elements.controls.value = TOUCH ? "touch" : "pc";
 document.getElementById("startup-wardrobe").onclick = () => wardrobe.open();
 startupNext.onclick = () => {
+  bgm.start();
   if (!firstWalk.first) return openStartupSetup();
   titleTour.stop();
   leaveTitle();

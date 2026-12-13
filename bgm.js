@@ -1,4 +1,4 @@
-import { getAudio } from "./sounds.js";
+import { activateAudio, getAudio } from "./sounds.js";
 import { openingScore } from "./shiori-music.js";
 
 export const BGM_TITLES = {
@@ -60,7 +60,7 @@ export function createBgm() {
   const unavailable = new Set();
   let ctx, volume, current, requested, ducked = false, level = 1;
   let retryAt = 0, playback, unconfigured = false;
-  let opening;
+  let opening, waitingSince = null;
   function setOpening(on) {
     if (on === !!opening) return;
     const t = ctx.currentTime;
@@ -184,17 +184,28 @@ export function createBgm() {
     start() {
       if (new URLSearchParams(location.search).get("bgm") === "off") return;
       if (!(window.AudioContext || window.webkitAudioContext)) return;
-      const audio = getAudio();
-      if (ctx) return;
+      let audio;
+      try {
+        activateAudio();
+        if (ctx) return;
+        audio = getAudio();
+      } catch { return; }
       ctx = audio.ctx;
       volume = ctx.createGain();
       volume.gain.value = 0.18 * level;
       volume.connect(audio.out);
     },
+    get paused() { return !!ctx && ctx.state !== "running"; },
     update(season, weather, hour, talking, choice, firstMeeting = false) {
       if (!ctx) return;
-      const intro = firstMeeting && choice === "auto";
-      setOpening(intro);
+      const intro = firstMeeting && choice !== "off";
+      // 配信が遅い・通信不可のときは端末で合成した曲をつなぎにする。
+      const playing = current && ctx.currentTime < current.end;
+      const offline = unconfigured || !globalThis.crypto?.subtle;
+      if (playing || choice === "off") waitingSince = null;
+      else waitingSince ??= performance.now();
+      const waiting = offline || retryAt > performance.now() || performance.now() - waitingSince > 4000;
+      setOpening(intro || (!playing && choice !== "off" && (waiting || !!opening)));
       if (intro || choice === "off") {
         // 導入曲や消音に切り替えるときは、通常の曲と読み込み中の予約を止める。
         if (current) {
@@ -208,7 +219,7 @@ export function createBgm() {
         requested = null;
         return;
       }
-      if (unconfigured || !globalThis.crypto?.subtle) return;
+      if (offline) return;
       if (ducked !== talking) {
         ducked = talking;
         volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.14);

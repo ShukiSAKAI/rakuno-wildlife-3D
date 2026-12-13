@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+// 実際の曲の合成まで通し、出力と通信だけを置き換える。
+test("音の中断から復帰でき、配信がなくても曲をつなぎ、オフでは止める", async () => {
+  const listeners = new EventTarget();
+  const sources = [];
+  let context;
+  globalThis.location = new URL("http://localhost/");
+  globalThis.document = listeners;
+  globalThis.addEventListener = listeners.addEventListener.bind(listeners);
+  globalThis.fetch = async () => ({status:404});
+  globalThis.window = { AudioContext: class {
+    constructor() { context = this; }
+    state = "suspended";
+    sampleRate = 48000;
+    currentTime = 0;
+    async resume() { this.state = "running"; }
+    createGain() { return { gain:{setTargetAtTime(){}}, connect(){} }; }
+    createBuffer(n, length) { return { length, getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() {
+      return {
+        connect: node => node,
+        start() { sources.push(this); },
+        stop() { this.stopped = true; },
+      };
+    }
+  }};
+  const { createBgm } = await import("../bgm.js");
+  const music = createBgm();
+  const update = (mode, intro=false) => music.update("spring", "clear", 12, false, mode, intro);
+  music.start();
+  update("off", true);
+  assert.deepEqual(sources.map(s => s.buffer.length), [1]);
+  update("auto", true);
+  const theme = sources.at(-1);
+  assert.ok(theme.loop && theme.buffer.length > 1);
+  context.state = "interrupted";
+  assert.ok(music.paused);
+  listeners.dispatchEvent(new Event("pointerup"));
+  assert.equal(music.paused, false);
+  update("auto");
+  await new Promise(resolve => setImmediate(resolve));
+  update("auto");
+  assert.equal(theme.stopped, undefined);
+  assert.equal(sources.length, 2);
+  update("off");
+  assert.ok(theme.stopped);
+  update("auto");
+  assert.ok(sources.at(-1).loop && sources.length === 3);
+});

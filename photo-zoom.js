@@ -59,7 +59,7 @@ function grip() {
 }
 stage.onpointerdown = e => {
   if (fingers.size >= 2) return;
-  stage.setPointerCapture(e.pointerId);
+  if (e.isTrusted) stage.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId,e);
 };
 stage.onpointermove = e => {

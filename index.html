@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=202612132330" />
+  <link rel="stylesheet" href="style.css?v=202612132348" />
   <link rel="stylesheet" href="shiori-walk.css?v=202612132205" />
   <link rel="stylesheet" href="shiori-guide.css?v=202612131800" />
   <link rel="stylesheet" href="tag.css?v=202612130220" />
@@ -29,8 +29,8 @@
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
       "./models.js": "./models.js?v=202612131920",
       "./wardrobe-models.js": "./wardrobe-models.js?v=202612121026",
-      "./sounds.js": "./sounds.js?v=202612132205",
-      "./bgm.js": "./bgm.js?v=202612132205",
+      "./sounds.js": "./sounds.js?v=202612132348",
+      "./bgm.js": "./bgm.js?v=202612132348",
       "./shiori-music.js": "./shiori-music.js?v=202612132205",
       "./environment.js": "./environment.js?v=202612121026",
       "./look.js": "./look.js?v=202612121026",
@@ -44,7 +44,7 @@
       "./net.js": "./net.js?v=202612130930",
       "./chat.js": "./chat.js?v=202612121026",
       "./quests.js": "./quests.js?v=202612132330",
-      "./photo-zoom.js": "./photo-zoom.js?v=202612132330",
+      "./photo-zoom.js": "./photo-zoom.js?v=202612132348",
       "./walk-motion.js": "./walk-motion.js?v=202612131430",
       "./growth.js": "./growth.js?v=202612131515",
       "./icons.js": "./icons.js?v=202612130220",
@@ -352,6 +352,7 @@
     <div id="questlog"></div>
   </div>
   <div id="crosshair"></div>
+  <button id="audio-resume" type="button" hidden><i data-icon="sound"></i>音を再開</button>
 
   <!-- タッチ操作（スマホ・タブレットのときだけ表示） -->
   <div id="stick" class="touch-only"><div id="knob"></div></div>
@@ -520,7 +521,7 @@
       if (event.error && progress.value < progress.max && !progress.hidden)
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
     });
-    import("./main.js?v=202612132330").catch((error) => {
+    import("./main.js?v=202612132348").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

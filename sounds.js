@@ -14,13 +14,26 @@ function audio() {
     sfx.gain.value = sfxLevel;
     sfx.connect(out);
   }
-  if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
+  wake();
   return ctx;
 }
 // アプリを切り替えたり、画面を閉じて戻ったりすると、ブラウザは音を止める。
 // 戻ってきたとき・画面に触れたときに、音を出し直す（ブラウザは、画面に触れたあとでないと音を出さない）
 function wake() { if (ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {}); }
-for (const type of ["pointerdown", "touchend", "keydown", "click"]) addEventListener(type, wake, { capture: true, passive: true });
+// タップ中に音の出力を始める。最初の描画や通信が終わるまで待たない。
+let primed = false;
+export function activateAudio() {
+  const context = audio();
+  if (primed && context.state === "running") return;
+  const source = context.createBufferSource();
+  source.buffer = context.createBuffer(1, 1, context.sampleRate);
+  source.connect(out);
+  source.onended = () => source.disconnect();
+  source.start();
+  primed = true;
+}
+addEventListener("focus", wake);
+for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, wake, { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 addEventListener("pageshow", wake);
 // 録画用: 音の部品（AudioContext と、すべての音が通る出口）を渡す。BGM やナレーションを同じ経路で鳴らすため
