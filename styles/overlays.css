@@ -165,7 +165,7 @@ body.touch #hud { max-height: var(--hud-max, calc(100dvh - 188px - env(safe-area
 
 /* 起動時はゲームで描いた景色を表紙の向こうにそのまま見せる。 */
 body:has(#startup:not([hidden])) > :is(#start, #hud, #minimap, #stick, #pick-toggle, #t-buttons, #t-pause,
- #side-buttons, #bottom-hud, #crosshair, #edge-arrows, #name-tags, #toast, #tutorial) { visibility: hidden; }
+ #side-buttons, #bottom-hud, #crosshair:not(.choosing), #edge-arrows, #name-tags, #toast, #tutorial) { visibility: hidden; }
 #startup {
   inset: 0; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
     max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
@@ -454,13 +454,13 @@ body.touch #t-more-menu {
 
 /* 読む画面は散歩の表示から独立させ、見出しと閉じるボタンを揃える。 */
 body:has(#start:not(.hidden), #journal:not([hidden]), #fieldbook:not([hidden]), #bigmap:not([hidden]), .sheet:not([hidden]), #exhibit:not([hidden]), #tour-quiz:not([hidden]), #keyhelp:not([hidden]))
- > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #credits, #bottom-hud, #name-tags, #edge-arrows, #tutorial, #crosshair) {
+ > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #credits, #bottom-hud, #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing)) {
   visibility: hidden;
 }
 body:has(#start:not(.hidden), #fieldbook:not([hidden]) .fb-page-cover) #toast { visibility: hidden; }
 /* 鬼ごっこでは向いた方へ自動で進む。散歩のスティックは受付から退出まで隠す。 */
 body.tag-active > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #bottom-hud,
-  #name-tags, #edge-arrows, #tutorial, #crosshair, #toast, #ctrl-hint, #chatlog, #legend-banner) { display: none !important; }
+  #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing), #toast, #ctrl-hint, #chatlog, #legend-banner) { display: none !important; }
 #journal, #fieldbook, #bigmap, #exhibit, #spot-panel, #tour-quiz, #keyhelp, #licenses,
 #photo-panel, #summary-card, #invite, #showme, #quest.sheet {
   box-shadow: var(--win-shadow), var(--shade); border-radius: 10px;

@@ -902,6 +902,7 @@ function pause() {
   closeWalkDetail();
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
   startEl.querySelector(".card").scrollTop = 0;
+  if (controls.isLocked) panelOpened();
   playBtn.focus({ preventScroll: true });
 }
 document.getElementById("return-to-title").onclick = () => {
@@ -959,6 +960,7 @@ playBtn.onclick = () => {
     return;
   }
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
+  else if (controls.isLocked) { startEl.classList.add("hidden"); panelClosed(); }
   else requestWalkLock();
   // 自分の企画展への反応が増えていたら知らせる（遊び始めて少ししてから、1回だけ）
   if (!exhibitNewsChecked) { exhibitNewsChecked = true; setTimeout(() => exhibition.checkNews().catch(() => {}), 4000); }
@@ -991,7 +993,7 @@ document.addEventListener("pointerlockerror", () => {
   else if (photoCursor) return;
   else if (!tag?.busy && !TOUCH && !uiFree && !ctrlFree) pause();
 });
-const isActive = () => !playBtn.disabled && (controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree || photoCursor);
+const isActive = () => !playBtn.disabled && startEl.classList.contains("hidden") && (controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree || photoCursor);
 
 // スタート地点: 酪農学園本館の前（無ければ範囲中央に最も近い学内の建物）
 const named = buildingFootprints.filter((f) => f.name && f.campus);
@@ -1497,14 +1499,13 @@ GESTURE_KEYS.forEach((id, i) => {
 // ---- パネル（チャット・ジェスチャー）を開いている間は、PC でもマウスで選べるようにする ----
 // 読み物は固定を保ったまま照準で選ぶ。地図など通常のマウスを要する窓だけ固定を外す。
 let uiFree = false;
-function panelOpened(native = false) {
+function panelOpened() {
   walkMotion.release();
   closeWalkDetail();
   if (photoCursor) { photoCursor = false; uiFree = true; return; }
   if (TOUCH || !controls.isLocked) return;
   uiFree = true;
-  if (native === true) controls.unlock();
-  else beginAim();
+  beginAim();
 }
 function panelClosed() {
   if (!uiFree) return;
@@ -1540,8 +1541,7 @@ chatEl.addEventListener("click", (e) => {
 // PC の左下のボタン: 設定（一時停止の画面を開く。Esc と同じ）とチャット（Enter と同じ）
 document.getElementById("pc-settings").onclick = (e) => {
   e.stopPropagation();
-  if (controls.isLocked) controls.unlock(); // マウスの固定を外すと、一時停止の画面が出る
-  else pause();
+  pause();
 };
 // 左下の iNaturalist の入口: 野帳の「記録してみよう」を開く
 document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); quests.toggleBook(); };
@@ -2255,7 +2255,7 @@ function toggleBigMap(open = bigmapEl.hidden) {
     mapObs();
     updateCalLabel();
     sizeBigMap();
-    panelOpened(true);
+    panelOpened();
     bigmap.open().then((ok) => { if (ok) { if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
   } else {
     stopCalPlay();
@@ -2954,7 +2954,13 @@ addEventListener("keydown", (e) => {
   if (playBtn.disabled || autoWalk || $id("walk-index")?.open) return;
   if (e.target.closest?.("input, textarea, select")) return;
   // 窓の中では、Enter やスペースを押したときに選んだ項目をそのまま操作する。
-  if (!startEl.classList.contains("hidden")) return;
+  if (!startEl.classList.contains("hidden")) {
+    if (e.code === "Escape" && !e.repeat && controls.isLocked && !document.querySelector("dialog[open]")) {
+      e.preventDefault();
+      playBtn.click();
+    }
+    return;
+  }
   if ((e.key === "Enter" || e.key === " ") && !controls.isLocked &&
       e.target.closest?.("button, summary, a[href]")) return;
   if (!document.getElementById("keyhelp").hidden) {
@@ -2995,7 +3001,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape" && !gestureEl.hidden) { toggleGestures(false); return; }
   if (e.code === "Escape" && controls.isLocked && escapeRequested && !uiFree) {
     e.preventDefault();
-    controls.unlock();
+    pause();
     return;
   }
   if (e.code === "Escape" && startEl.classList.contains("hidden") && !controls.isLocked) {
@@ -3018,7 +3024,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyB" && !e.repeat) cycleAvatar();
   if (e.code === "KeyP" && !e.repeat) setPhotoMode(!markers.photoMode);
   if (e.code === "KeyG" && !e.repeat) toggleGestures();
-  if (e.code === "KeyY" && !e.repeat) { if (controls.isLocked) controls.unlock(); photo.openMenu(); }
+  if (e.code === "KeyY" && !e.repeat) photo.openMenu();
   const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8"].indexOf(e.code);
   // ジェスチャーの一覧を開いているときは、数字キーでジェスチャーを選ぶ。閉じているときは相棒を選ぶ
   if (n >= 0 && !gestureEl.hidden) playGesture(GESTURE_KEYS[n]);
@@ -3047,9 +3053,9 @@ addEventListener("keyup", (e) => {
 // マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
 let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
+  if (!e.defaultPrevented && uiFree && pointer.position && controls.isLocked) return scrollReading(e);
   if (tag?.busy || e.defaultPrevented || !startEl.classList.contains("hidden")) return;
   if (uiFree || readingPanel() || document.querySelector("dialog[open]")) {
-    if (pointer.position && controls.isLocked) scrollReading(e);
     return;
   }
   if (!controls.isLocked && e.target !== document.body && e.target !== renderer.domElement) return;
@@ -3333,14 +3339,13 @@ let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 const reticle = document.getElementById("crosshair");
-const pointer = createPanelPointer({ controls, canvas: renderer.domElement, reticle, chatEl, gestureEl, bigmapEl, inPanel: () => uiFree });
+const pointer = createPanelPointer({ canvas: renderer.domElement, reticle, chatEl, gestureEl, bigmapEl, inPanel: () => uiFree });
 const { beginAim, stopAim, clickReading, scrollReading, readingPanel } = pointer;
 function freeCursor() {
   stopAim();
   photoCursor = false;
   ctrlFree = true;
   ctrlHint.hidden = false;
-  if (controls.isLocked) controls.unlock();
 }
 function ctrlPick(x, y) {
   const n = detailShown;
@@ -3362,23 +3367,20 @@ function pickWithAim() {
   if (action?.matches("#hint")) interact();
   else action?.click();
 }
-// 写真は最前面の窓に照準も移す。文字入力や設定の窓には通常のマウスを使う。
+// 最前面の窓にも照準を移し、閉じたら下の窓へ戻す。
 document.addEventListener("beforetoggle", e => {
-  if (e.newState !== "open" || !(e.target instanceof HTMLDialogElement) || !controls.isLocked) return;
-  const restore = !uiFree;
+  const dialog = e.target;
+  if (e.newState !== "open" || !(dialog instanceof HTMLDialogElement) || !controls.isLocked) return;
+  const parent = reticle.closest("dialog[open]");
   uiFree = true;
-  if (e.target.id === "photo-zoom") {
-    e.target.append(reticle);
-    beginAim();
-    e.target.addEventListener("close", () => {
-      document.body.append(reticle);
-      if (restore) panelClosed();
-      else if (conversation.active && controls.isLocked) beginAim();
-    }, { once:true });
-    return;
-  }
-  controls.unlock();
-  if (restore) e.target.addEventListener("close", panelClosed, { once:true });
+  dialog.append(reticle);
+  queueMicrotask(() => { if (dialog.open && controls.isLocked) beginAim(); });
+  dialog.addEventListener("close", () => {
+    if (reticle.parentNode !== dialog) return;
+    (parent?.open ? parent : document.body).append(reticle);
+    panelClosed();
+    if (uiFree && controls.isLocked) beginAim();
+  }, { once:true });
 }, true);
 controls.addEventListener("unlock", stopAim);
 addEventListener("keydown", (e) => {
@@ -3391,6 +3393,11 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("mousedown", (e) => {
   if (TOUCH) return;
+  if (uiFree && controls.isLocked && pointer.position) {
+    e.preventDefault();
+    if (e.button === 0) clickReading();
+    return;
+  }
   if (tag?.busy) {
     // 固定前の最初のクリックから糸・加速を使える。固定後は固定先がクリックを受け取る。
     if (!tag.playing || !tag.mouse(e, renderer.domElement, document.pointerLockElement)) return;
@@ -3398,7 +3405,7 @@ addEventListener("mousedown", (e) => {
     return;
   }
   if (e.button !== 0) return;
-  if (pointer.position && controls.isLocked) { if (uiFree) clickReading(); else pickWithAim(); return; }
+  if (pointer.position && controls.isLocked) { pickWithAim(); return; }
   if (controls.isLocked) { clickAction(); return; }
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
@@ -4442,15 +4449,16 @@ tag = createTag({
     detail.hidden = true;
     document.body.classList.add("tag-active");
     document.body.classList.remove("tag-playing");
-    panelOpened(true);
+    panelOpened();
   },
   close() {
     document.body.classList.remove("tag-active", "tag-playing");
     clearTagInput();
-    if (controls.isLocked) uiFree = false;
-    else panelClosed();
+    panelClosed();
   },
   enter(spawn) {
+    uiFree = false;
+    stopAim();
     tagSaved = {
       position: player.clone(), look: head.quaternion.clone(), zoom, viewMode: gestureViewBack ?? viewMode,
       vy, onGround, walk: { x: player.x, y: feetY(), z: player.z, yaw: bodyYaw, sp: 0, ride: null },
@@ -5420,7 +5428,7 @@ const practice = createWalkGuide({
   panel: () => quests.open || !bigmapEl.hidden || campusSpots.isOpen || exhibition.isOpen || tag.busy ||
     !$id("keyhelp").hidden || !tourMenu.hidden || quiz.isOpen || photo.panelOpen || !!document.querySelector("dialog[open]"),
   paused: () => !startEl.classList.contains("hidden"),
-  openPanel:()=>panelOpened(true), closePanel:panelClosed, play:()=>playBtn.click(),
+  openPanel:()=>panelOpened(), closePanel:panelClosed, play:()=>playBtn.click(),
   first(step) {
     repeatPractice = firstWalk.legacy || firstWalk.reported;
     repeatedPhoto = null;

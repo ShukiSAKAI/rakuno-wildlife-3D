@@ -1,13 +1,15 @@
 import * as THREE from "three";
 
-export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureEl, bigmapEl, inPanel }) {
+export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapEl, inPanel }) {
   let aimed = null, panelDrag = null;
   // 表示中の読み物は、窓の外にマウスがあっても背景へホイールを渡さない。
   function readingPanel() {
+    const dialog = document.querySelector("dialog[open]:not(.closing)");
+    if (dialog) return dialog;
     const moment = document.getElementById("practice-moment");
     if (moment && !moment.hidden && !moment.classList.contains("pm-leaving")) return moment;
-    return document.querySelector(":is(#keyhelp,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
-      || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || null;
+    return document.querySelector(":is(#tag-panel,#photo-panel,#keyhelp,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
+      || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || document.querySelector("#start:not(.hidden)");
   }
   function beginAim() {
     const panel = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel();
@@ -29,9 +31,9 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
   }
   function scrollReading(e) {
     let node = document.elementFromPoint(aimed.x, aimed.y);
-    const view = node?.closest(".ex-view, .zoom-stage");
+    const view = node?.closest(".ex-view, .zoom-stage, .maplibregl-canvas");
     if (view) {
-      view.dispatchEvent(new WheelEvent("wheel", {clientX:aimed.x, clientY:aimed.y, deltaY:e.deltaY, cancelable:true}));
+      view.dispatchEvent(new WheelEvent("wheel", {bubbles:true, clientX:aimed.x, clientY:aimed.y, deltaY:e.deltaY, cancelable:true}));
       return;
     }
     const scrollable = el => el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY);
@@ -44,20 +46,36 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
     if (node) node.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1);
   }
   function panelPointer(type) {
+    if (panelDrag.matches("input[type=range]")) {
+      const rect = panelDrag.getBoundingClientRect();
+      const min = Number(panelDrag.min || 0), max = Number(panelDrag.max || 100);
+      panelDrag.value = min + (max-min) * THREE.MathUtils.clamp((aimed.x-rect.left-8)/Math.max(1,rect.width-16),0,1);
+      panelDrag.dispatchEvent(new Event(type === "pointerup" ? "change" : "input", { bubbles:true }));
+      return;
+    }
+    if (panelDrag.matches(".maplibregl-canvas")) {
+      panelDrag.dispatchEvent(new MouseEvent(type.replace("pointer","mouse"), {bubbles:true, cancelable:true,
+        buttons:type === "pointerup" ? 0 : 1, clientX:aimed.x, clientY:aimed.y, view:window}));
+      return;
+    }
     panelDrag.dispatchEvent(new PointerEvent(type, {bubbles:true, pointerId:1, clientX:aimed.x, clientY:aimed.y}));
   }
   function clickReading() {
     const el = document.elementFromPoint(aimed.x, aimed.y);
     if (!el || el === canvas || el === document.body) return;
-    if (el.closest("input:not([type=checkbox],[type=radio]),textarea,select,.ex-make,.ex-make-grid")) {
-      controls.unlock();
-      el.focus();
-      // 照準からの合成クリックだけでは、ブラウザの選択肢が開かない。
-      if (el.matches("#fieldbook select") && el.showPicker) {
-        try { el.showPicker(); return; } catch { /* 非対応なら通常の選択操作を残す */ }
-      }
+    if (el.matches(":disabled")) return;
+    if (el.matches("input[type=range]")) {
+      panelDrag = el;
+      panelPointer("pointerdown");
+      return;
     }
-    if (el.closest(".ex-view, .zoom-stage") && !el.closest(".ex-zoom")) {
+    if (el.matches("input,textarea,select")) {
+      el.focus();
+      if (el.matches("select") && el.showPicker) {
+        try { el.showPicker(); return; } catch { /* キーボードでも選べる */ }
+      }
+    } else if (document.activeElement?.matches("input,textarea,select")) document.activeElement.blur();
+    if (el.closest(".ex-view, .zoom-stage, .maplibregl-canvas") && !el.closest(".ex-zoom")) {
       panelDrag = el;
       panelPointer("pointerdown");
     } else {
@@ -67,10 +85,12 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
     }
   }
   addEventListener("mouseup", e => {
+    if (e.target.matches?.(".maplibregl-canvas")) return;
     if (e.button !== 0 || !panelDrag) return;
     panelPointer("pointerup");
     const target = panelDrag;
     panelDrag = null;
+    if (!aimed || target.matches("input[type=range]")) return;
     target.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
   });
   function moveAim(dx, dy) {
@@ -86,6 +106,7 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
     reticle.style.removeProperty("transform");
   }
   addEventListener("mousemove", e => {
+    if (e.target.matches?.(".maplibregl-canvas")) return;
     if (!aimed) return;
     // 歩行カメラへ同じ移動量を二重に渡さない。
     e.stopPropagation();
