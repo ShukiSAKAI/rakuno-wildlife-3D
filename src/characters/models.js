@@ -2,8 +2,12 @@
 // どちらも足元が原点、正面が -Z 方向。rotation.y = θ のとき正面は (-sinθ, 0, -cosθ) を向く。
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { finishClothes, sunHat, daypack, guideCape } from "./field-clothes.js";
+import { trousers, rainBoots, sneakers, shirt, sleeve, stitchParts } from "./tailoring.js";
 import { lambert, box, rng } from "./parts.js";
 export * from "./animals.js";
+import { poseStride } from "./stride.js";
+import { sharedPart } from "./model-resources.js";
 import { rigPerson, applyGesture, gestureDone, faceTexture } from "./gestures.js";
 import { EXTRA_OUTFITS, EXTRA_HATS, EXTRA_HAIR, EXTRA_ACCESSORIES, addCollectionOutfit, addAinuHeadband, addAinuAccessory } from "./wardrobe-models.js";
 
@@ -73,7 +77,7 @@ function towelTexture() {
     g.fillRect(0, y1, 128, 9);
     g.fillRect(0, y2, 128, 5);
   }
-  towelTexCache = new THREE.CanvasTexture(c);
+  towelTexCache = sharedPart(new THREE.CanvasTexture(c));
   towelTexCache.colorSpace = THREE.SRGBColorSpace;
   return towelTexCache;
 }
@@ -159,7 +163,7 @@ function towelRibbonGeo() {
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  towelGeoCache = geo;
+  towelGeoCache = sharedPart(geo);
   return geo;
 }
 
@@ -190,7 +194,7 @@ function rbox(w, h, d, mat, x = 0, y = 0, z = 0, radius = 0.04, segs = 3) {
   let geo = RBOX_CACHE.get(key);
   if (!geo) {
     geo = new RoundedBoxGeometry(w, h, d, segs, r);
-    RBOX_CACHE.set(key, geo);
+    RBOX_CACHE.set(key, sharedPart(geo));
   }
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -566,7 +570,7 @@ function lowPolyGeometry(g) {
     key = `c${pr.radiusTop},${pr.radiusBottom},${pr.height},${rs},${pr.openEnded},${pr.thetaStart},${pr.thetaLength}`;
     make = () => new THREE.CylinderGeometry(pr.radiusTop, pr.radiusBottom, pr.height, rs, 1, pr.openEnded, pr.thetaStart, pr.thetaLength);
   } else return null;
-  if (!lowGeoCache.has(key)) lowGeoCache.set(key, make());
+  if (!lowGeoCache.has(key)) lowGeoCache.set(key, sharedPart(make()));
   return lowGeoCache.get(key);
 }
 const flatMatCache = new WeakMap();
@@ -608,8 +612,7 @@ export function makePerson(style = "junkan") {
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(s * 0.105, 0.88, 0);
-    if (outfit === "jinbei") leg.add(rbox(0.18, 0.40, 0.20, pants, 0, -0.17, 0, 0.068), rbox(0.145, 0.40, 0.16, skin, 0, -0.56, 0, 0.056));
-    else leg.add(rbox(0.18, 0.40, 0.20, pants, 0, -0.17, 0, 0.072), rbox(0.175, 0.40, 0.195, pants, 0, -0.56, 0, 0.068)); // ひざで上下に分け、ふつうの靴にもすき間なくつなぐ
+    trousers(leg, pants, skin, outfit === "jinbei", tallBoots && !zori);
     // 長靴は膝のすぐ下まで（丸みのある筒＋丸いつま先＋靴底＋履き口の縁。ウェーダーはいつも長靴）
     if (zori) {
       leg.add(rbox(0.188, 0.051, 0.273, lambert("#bda26e"), 0, -0.849, -0.04, 0.02),
@@ -620,19 +623,9 @@ export function makePerson(style = "junkan") {
         leg.add(strap);
       }
     } else if (tallBoots) {
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.106, 0.045, 16), lambert(shade(waders ? "#2f4a35" : SHOE_COLORS[look.shoes].c, -0.08)));
-      cuff.position.set(0, -0.435, -0.01);
-      leg.add(
-        rbox(0.202, 0.41, 0.218, boot, 0, -0.62, -0.01, 0.082),
-        cuff,
-        rbox(0.204, 0.135, 0.278, boot, 0, -0.79, -0.04, 0.062),
-        rbox(0.21, 0.036, 0.284, sole, 0, -0.858, -0.04, 0.015),
-      );
+      rainBoots(leg, boot, sole);
     } else {
-      leg.add(
-        rbox(0.194, 0.13, 0.27, boot, 0, -0.80, -0.035, 0.058),
-        rbox(0.20, 0.034, 0.276, white, 0, -0.86, -0.035, 0.015),
-      );
+      sneakers(leg, boot, white);
     }
     // ひざ: 下半分の部品をまとめ、乗るときに太ももとすねを別々に曲げられるようにする
     const knee = new THREE.Group();
@@ -641,27 +634,14 @@ export function makePerson(style = "junkan") {
     leg.add(knee); leg.userData.knee = knee;
     p.add(leg); legs.push(leg);
   }
-  if (outfit !== "carrot" && outfit !== "onigiri") p.add(rbox(0.43, 0.62, 0.265, top, 0, 1.17, 0, 0.088)); // ふっくら丸みのある胴
+  if (outfit !== "carrot" && outfit !== "onigiri") p.add(shirt(top));
   const arms = [];
   for (const s of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(s * 0.236, 1.402, 0);
-    // 丸い肩関節で胴からなだらかにつなぐ（肩がポコッと飛び出さない高さ・位置）
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.066, 14, 10), top);
-    shoulder.position.set(-s * 0.010, -0.014, 0);
-    arm.add(shoulder);
-    // 上腕（肩〜ひじ）
-    arm.add(rbox(0.128, 0.275, 0.138, top, 0, -0.135, 0, 0.056));
-    // ひじ関節＋前腕＋手（Tシャツはひじから先が肌。走る・歩くときにひじが自然に曲がる）
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.27, 0);
-    const lowerMat = outfit === "tshirt" ? skin : top;
-    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 8), lowerMat);
-    elbow.add(elbowJoint);
-    elbow.add(rbox(outfit === "tshirt" ? 0.114 : 0.122, 0.275, outfit === "tshirt" ? 0.124 : 0.132, lowerMat, 0, -0.135, 0, 0.052));
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 10), skin);
-    hand.position.y = -0.295;
-    elbow.add(hand);
+    sleeve(arm, elbow, top, skin, outfit === "tshirt", s);
     arm.add(elbow);
     arm.userData.elbow = elbow;
     p.add(arm); arms.push(arm);
@@ -693,6 +673,7 @@ export function makePerson(style = "junkan") {
     );
     const sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     const pos = cap.geometry.attributes.position;
+    const locks = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
     for (let i = 0; i < pos.count; i++) {
       let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       const ang = Math.atan2(x, -z); // 0=正面おでこ, ±π/2=耳の横, ±π=後頭部
@@ -723,6 +704,12 @@ export function makePerson(style = "junkan") {
         maxTh = (0.485 + 0.210 * Math.sin(b * Math.PI * 0.5)) * Math.PI;
       }
       const tNorm = theta / (Math.PI * 0.68);
+      // 束ごとの陰を薄く描く。生え際を暗く、丸い頭頂にはやわらかなつやを残す。
+      const line = ang - .34 * Math.sin(tNorm*3.1);
+      const band = Math.exp(-(((tNorm - .54 + .05*Math.sin(line*3))/.17)**2));
+      const striation = Math.sin(13*line) * .055 + Math.cos(21*line+.6) * .036;
+      const hairValue = .76 + .28 * (1-tNorm) + .29 * band + striation * Math.sin(tNorm*2.4);
+      locks.setXYZ(i,hairValue+.04*band,hairValue,hairValue*.99);
       const newTh = tNorm * maxTh;
       // 帽子着用時は頭頂を抑え、帽子なしの前髪はペタッとならないようわずかにふっくら立体感を出す
       const hatPinch = underHat && newTh < Math.PI * 0.34 ? 0.962 : 1.0;
@@ -742,6 +729,9 @@ export function makePerson(style = "junkan") {
       }
       pos.setXYZ(i, x, y, z);
     }
+    cap.geometry.setAttribute("color",locks);
+    cap.material = hair.clone();
+    cap.material.vertexColors = true;
     cap.geometry.computeVertexNormals();
     cap.position.y = 1.652;
     cap.scale.set(1.03, 1.04, 1.0);
@@ -773,7 +763,13 @@ export function makePerson(style = "junkan") {
     const lamp = cyl(0.033, 0.038, 0.046, lambert("#3a3f47"), 0, 1.698, -0.152); lamp.rotation.x = Math.PI / 2; p.add(lamp);
     const lens = cyl(0.026, 0.026, 0.01, lambert("#fff6c8", { emissive: "#fff2a0", emissiveIntensity: 0.9 }), 0, 1.698, -0.176); lens.rotation.x = Math.PI / 2; p.add(lens);
   }
-  if (hairStyle === "tied") { const tail = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), hair); tail.position.set(0, 1.6, 0.168); tail.scale.set(0.85, 1.4, 0.85); p.add(tail); }
+  if (hairStyle === "tied") {
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(.06,16,10), hair);
+    tail.position.set(0,1.594,.179); tail.scale.set(.88,1.42,.83); tail.rotation.x = -.29;
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(.045,.011,6,16),lambert("#cc8750"));
+    tie.position.set(0,1.643,.139); tie.rotation.x = .68;
+    p.add(tail,tie);
+  }
   if (hairStyle === "twintails" || hairStyle === "double-bun" || hairStyle === "outward-bob") {
     for (const side of [-1, 1]) {
       if (hairStyle === "twintails" || hairStyle === "double-bun") {
@@ -794,7 +790,6 @@ export function makePerson(style = "junkan") {
   // ---- 服 ----
   if (outfit === "coverall") {
     // 作業つなぎ: 胸ポケット＋切れ目ゼロの1枚布肩掛けタオル（パイル質感＋両端の織りライン）
-    p.add(rbox(0.24, 0.11, 0.022, lambert(shade(topC, -0.15)), 0, 1.24, -0.132, 0.01));
     const towelMat = lambert("#ffffff", { map: towelTexture() });
     const towel = new THREE.Mesh(towelRibbonGeo(), towelMat);
     towel.userData.keepColor = true;
@@ -843,6 +838,9 @@ export function makePerson(style = "junkan") {
     else addCasualOutfit(p, arms, outfit, top, topC, white, dark);
   }
 
+  finishClothes(p, outfit, top, arms);
+  if (outfit === "fieldvest" && accId === "binoculars") daypack(p, true);
+
   // ---- 帽子（なしのときは自然な前髪＋もみあげ付き髪キャップで頭頂を覆う） ----
   if (hatId === "none") p.add(makeHairCap());
   else if (hatId === "ainu-matanpusi") {
@@ -850,11 +848,9 @@ export function makePerson(style = "junkan") {
     addAinuHeadband(p, box, lambert);
   }
   else if (hatId === "straw") {
-    const straw = lambert("#e2c87a");
-    p.add(cyl(0.27, 0.27, 0.02, straw, 0, 1.72, 0), cyl(0.12, 0.14, 0.12, straw, 0, 1.79, 0), cyl(0.142, 0.142, 0.03, lambert("#b23a2e"), 0, 1.75, 0));
+    sunHat(p, true);
   } else if (hatId === "bush") {
-    const olive = lambert("#5d6b3a");
-    p.add(cyl(0.23, 0.23, 0.02, olive, 0, 1.72, 0), cyl(0.13, 0.145, 0.1, olive, 0, 1.77, 0));
+    sunHat(p, false);
   } else if (hatId === "cap") {
     const capMat = lambert("#1f9bd1");
     p.add(dome(capMat, 1.7), box(0.2, 0.025, 0.14, capMat, 0, 1.71, -0.17));
@@ -1094,7 +1090,7 @@ export function makePerson(style = "junkan") {
     chest.rotation.x = Math.PI / 2;
     p.add(tube, chest, box(0.012, 0.09, 0.012, black, 0.11, 1.39, -0.137));
   } else if (accId === "backpack") {
-    p.add(rbox(0.33, 0.43, 0.165, lambert("#b5652e"), 0, 1.17, 0.205, 0.065));
+    daypack(p, false);
   } else if (accId === "mask") {
     // 頭の前面カーブに沿う立体プリーツマスク（鼻と口をすっぽり覆い、メガネ z=-0.147 とも干渉しない）
     const maskGrp = new THREE.Group();
@@ -1268,9 +1264,9 @@ export function makePerson(style = "junkan") {
     drone.userData.rotors = rotors;
     p.add(drone);
   }
-  // 案Bの顔: 卵型ヘッドにピタッと沿う表情パッチ（横幅を広げて大きく描いた目・チーク・口をバランスよく配置）
-  let faceMesh = null;
-  if (outfit !== "carrot" && outfit !== "onigiri") {
+  // 衣装で胴の形が変わっても、頭には同じ表情を付ける。
+  let faceMesh;
+  {
     const faceGeo = sculptHeadGeo(new THREE.SphereGeometry(0.1348, 24, 18, Math.PI * 1.5 - 1.01, 2.02, Math.PI * 0.28, Math.PI * 0.46));
     const faceMat = new THREE.MeshLambertMaterial({
       map: faceTexture("normal"),
@@ -1311,6 +1307,11 @@ export function makePerson(style = "junkan") {
   p.userData.base = base;
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : [], faceMesh);
+  for (const joint of [rig.upper, rig.head, ...arms, ...legs]) {
+    if (joint.userData.elbow) stitchParts(joint.userData.elbow);
+    if (joint.userData.knee) stitchParts(joint.userData.knee);
+    stitchParts(joint);
+  }
   p.userData.rig = rig;
   rig.head.scale.setScalar(1.28); // 案B: 頭をコロンと少し大きく（帽子や髪・耳・メガネも一緒に首の付け根を中心に拡大）
   // ジェスチャー: { id, t0 }（t0 は performance.now() の秒）。同じ id と t0 なら誰の画面でも同じ動きになる
@@ -1384,18 +1385,7 @@ export function makePerson(style = "junkan") {
 
       // 歩行・走行（ひざの自然な屈伸＋控えめな上下バウンス＋ひじを曲げた腕振り）
       const strideAmp = smoothAmp * groundWeight;
-      legs.forEach((l, i) => {
-        const s = i ? -1 : 1;
-        const swing = Math.sin(phase) * s;
-        const lift = Math.max(0, Math.cos(phase) * s); // 脚を前へ振り出す瞬間にひざを曲げる
-        const walkHip = swing * strideAmp * 1.02;
-        const walkKnee = -(lift * strideAmp * (0.78 + 0.48 * runFactor) + Math.max(0, -swing) * strideAmp * 0.22);
-        const airHip = s * 0.20 * smoothAir + THREE.MathUtils.clamp(vy * 0.025, -0.20, 0.20) * smoothAir;
-        const airKnee = -0.44 * smoothAir;
-        const landKnee = -landBounce * 0.26;
-        l.rotation.set(walkHip + airHip + landBounce * 0.10, 0, 0);
-        l.userData.knee?.rotation.set(walkKnee + airKnee + landKnee, 0, 0);
-      });
+      rig.body.position.y = poseStride(legs, phase, strideAmp, smoothAir, vy, landBounce, isAir);
 
       arms.forEach((a, i) => {
         const s = i ? -1 : 1; // i=0:左(-x), i=1:右(+x)
@@ -1417,9 +1407,6 @@ export function makePerson(style = "junkan") {
         a.userData.elbow?.rotation.set(THREE.MathUtils.lerp(elbowBend,.18,swoop), 0, 0);
       });
 
-      // 体の上下動（ドタバタさせず、画面酔いしない穏やかな弾みにとどめる）
-      const walkBounce = Math.abs(Math.sin(phase)) * strideAmp * (0.026 + 0.022 * runFactor);
-      rig.body.position.y = walkBounce - landBounce * 0.055;
       rig.upper.position.y = 0.86 + breath * 0.006 * idleWeight;
       rig.upper.scale.y = 1 + breath * 0.010 * idleWeight;
 
@@ -1456,45 +1443,33 @@ export function makeShiori({ bagInFront = false } = {}) {
   const upper = p.userData.rig?.upper || p;
   const oy = p.userData.rig ? -0.86 : 0; // upper の基準高さ(HIP=0.86)に合わせる
   const gear = new THREE.Group();
-  const green = lambert("#3c7a4d", { side: THREE.DoubleSide }), darkGreen = lambert("#2c5c39"), white = lambert("#f6f6f2", { side: THREE.DoubleSide }), brown = lambert("#6b5a3e"), gold = lambert("#d9a94e");
+  const brown = lambert("#714f36"), gold = lambert("#e5b659");
 
-  // 肩の丸みに沿って首元からすとんと垂れる布ケープ（下→上の順で外側法線にし、UFO感・肩貫通を完全に解消）
-  const capeProfile = [
-    [0.340, 1.212], [0.360, 1.215], [0.352, 1.305], [0.342, 1.388],
-    [0.318, 1.442], [0.245, 1.474], [0.145, 1.492], [0.072, 1.498],
-  ].map(([r, y]) => new THREE.Vector2(r, y + oy));
-  const cape = new THREE.Mesh(new THREE.LatheGeometry(capeProfile, 32), green);
-  cape.scale.set(1.0, 1.0, 0.68);
-  // 裾の白い縁取り（ケープと同じ曲線に沿わせる）
-  const trimProfile = [
-    [0.342, 1.210], [0.364, 1.214], [0.358, 1.246],
-  ].map(([r, y]) => new THREE.Vector2(r, y + oy));
-  const trim = new THREE.Mesh(new THREE.LatheGeometry(trimProfile, 32), white);
-  trim.scale.set(1.0, 1.0, 0.68);
-  // 首元のやわらかな襟と留め金（ケープらしさの目印）
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.024, 10, 22), darkGreen);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.set(0, 1.496 + oy, 0);
-  collar.scale.set(1.05, 0.90, 1.0);
-  const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), gold);
-  clasp.position.set(0, 1.468 + oy, -0.118);
-  clasp.scale.set(1.1, 0.9, 0.6);
-  gear.add(cape, trim, collar, clasp);
+  guideCape(gear, oy);
 
   // 野帳かばん: 肩紐はケープの下から腰へだけ通し（ケープ貫通ゼロ）、かばん本体は左腕と干渉しない左後ろ腰へ
-  const frontStrap = rbox(0.036, 0.36, 0.016, brown, -0.06, 1.07 + oy, -0.136, 0.006);
-  frontStrap.rotation.z = -0.64;
-  const backStrap = rbox(0.036, 0.36, 0.016, brown, -0.06, 1.07 + oy, 0.136, 0.006);
-  backStrap.rotation.z = -0.64;
   // 並木で野帳を取り出すときだけ、かばんを体の前へ回す。
   const bagX = bagInFront ? -0.153 : -0.205, bagZ = bagInFront ? -0.184 : 0.085;
+  function strap(sign) {
+    const pts = [[.068,1.23,.129*sign],[-.062,1.106,.138*sign],[-.155,1.018,.128*sign]];
+    if (sign * bagZ < 0) pts.push([-.196,.972,.086*sign],[-.201,.968,0]);
+    pts.push([bagX,.968,bagZ]);
+    const path = new THREE.CatmullRomCurve3(pts.map(([x,y,z])=>new THREE.Vector3(x,y+oy,z)));
+    return new THREE.Mesh(new THREE.TubeGeometry(path,15,.016,7),brown);
+  }
+  const flap = lambert("#9b6c42");
+  const face = bagInFront ? -1 : 1;
   gear.add(
-    frontStrap,
-    backStrap,
-    rbox(bagInFront ? 0.213 : 0.175, bagInFront ? 0.18 : 0.155, 0.078, brown, bagX, 0.92 + oy, bagZ, 0.024),
-    rbox(0.082, 0.052, 0.014, white, bagX, 0.952 + oy, bagZ + (bagInFront ? -0.042 : 0.04), 0.005),
+    strap(1), strap(-1),
+    rbox(bagInFront ? .225 : .19, .18, .084, brown, bagX, .92 + oy, bagZ, .026, 2),
+    rbox(bagInFront ? .231 : .196, .092, .03, flap, bagX, .966 + oy, bagZ + face*.038, .013, 2),
+    rbox(.046,.067,.012,brown,bagX,.926+oy,bagZ+face*.053,.005,1),
+    rbox(.029,.022,.016,gold,bagX,.914+oy,bagZ+face*.061,.006,1),
+    rbox(.139,.041,.037,lambert("#547851"),bagX,.999+oy,bagZ,.006,1),
+    rbox(.126,.015,.029,lambert("#f8e1ac"),bagX,1.014+oy,bagZ,.005,1),
   );
   softenPersonLook(gear);
+  stitchParts(gear);
   upper.add(gear);
   return p;
 }

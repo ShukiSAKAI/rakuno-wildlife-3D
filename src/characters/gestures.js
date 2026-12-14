@@ -2,6 +2,7 @@
 // どのアバターでも「種類の id と始めた時刻」だけで同じ動きになるようにしてある。
 // いずれ複数人で同時につなぐときは、この 2 つを送れば相手の画面でも同じジェスチャーを再生できる。
 import * as THREE from "three";
+import { sharedPart } from "./model-resources.js";
 
 // dur: 長さ（秒）。Infinity は止めるまで続く。key: PC でパレットを開いたときの数字キー
 export const GESTURES = {
@@ -25,7 +26,7 @@ function canvasTex(key, w, h, draw) {
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
     draw(c.getContext("2d"));
-    texCache[key] = new THREE.CanvasTexture(c);
+    texCache[key] = sharedPart(new THREE.CanvasTexture(c));
     texCache[key].colorSpace = THREE.SRGBColorSpace;
   }
   return texCache[key];

@@ -41,7 +41,10 @@ function plantGeometry(kind, base) {
           dx*(t-.48)+side*dz*.37, dz*(t-.48)-side*dx*.37,side,t);
         if (j && k) {
           const p = positions.length/3-1;
-          indices.push(p-cols-1,p-1,p,p-cols-1,p,p-cols);
+          // 先端で幅がゼロになる葉の余分な三角形は描かない。
+          // 畑の基本の葉は細い付け根と先を頂点同士で結ぶ。
+          if (j < segments || (broad && !base)) indices.push(p-cols-1,p-1,p);
+          if (!base || !broad || j !== 1) indices.push(p-cols-1,p,p-cols);
         }
       }
     }

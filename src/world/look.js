@@ -8,13 +8,36 @@ export function installRimLight() {
   const key = "#include <opaque_fragment>";
   const frag = THREE.ShaderLib.lambert.fragmentShader;
   if (frag.includes("rimLook")) return;
+  // ふちに段差が出やすい影は、通常の深度マップのまま周囲4点の判定を混ぜる。
+  // 影を使わない端末では、この部分はコンパイルされない。
+  const shadow = THREE.ShaderChunk.shadowmap_pars_fragment;
+  THREE.ShaderChunk.shadowmap_pars_fragment = shadow.replace(
+    /float depth = texture2D\( shadowMap, shadowCoord\.xy \)\.r;\s*#ifdef USE_REVERSED_DEPTH_BUFFER\s*shadow = step\( depth, shadowCoord\.z \);\s*#else\s*shadow = step\( shadowCoord\.z, depth \);\s*#endif/,
+    `
+      vec2 cell = shadowCoord.xy * shadowMapSize - .5;
+      vec2 blend = fract(cell);
+      vec2 stepUV = 1. / shadowMapSize;
+      vec2 uv0 = (floor(cell) + .5) * stepUV;
+      vec4 depths = vec4(
+        texture2D(shadowMap, uv0).r,
+        texture2D(shadowMap, uv0 + vec2(stepUV.x,0.)).r,
+        texture2D(shadowMap, uv0 + vec2(0.,stepUV.y)).r,
+        texture2D(shadowMap, uv0 + stepUV).r);
+      #ifdef USE_REVERSED_DEPTH_BUFFER
+        vec4 vis = step(depths,vec4(shadowCoord.z));
+      #else
+        vec4 vis = step(vec4(shadowCoord.z),depths);
+      #endif
+      shadow = mix(mix(vis.x,vis.y,blend.x), mix(vis.z,vis.w,blend.x), blend.y);
+      vec2 border = abs(shadowCoord.xy - .5);
+      shadow = mix(shadow,1.,smoothstep(.4,.5,max(border.x,border.y)));`);
   THREE.ShaderLib.lambert.fragmentShader = frag.replace(key, `
     #ifdef USE_FOG
     { // rimLook
       vec3 rimN = normalize( normal );
       vec3 rimV = normalize( vViewPosition );
       float rim = pow( 1.0 - clamp( dot( rimN, rimV ), 0.0, 1.0 ), 2.5 );
-      outgoingLight += fogColor * diffuseColor.rgb * ( 0.75 * rim + 0.1 );
+      outgoingLight += fogColor * diffuseColor.rgb * ( 0.205 * rim + 0.045 );
     }
     #endif
     ${key}`);
@@ -89,7 +112,8 @@ export function updateLook(elapsed) { windTime.value = elapsed; }
 export const treeSight = { value: 0 };
 export function softenTrees(mat) {
   const previous = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-  mat.customProgramCacheKey = () => key + "-tree-sight";
+  const leaf = mat.map && mat.alphaTest > 0 && mat.vertexColors && mat.side === THREE.DoubleSide;
+  mat.customProgramCacheKey = () => key + (leaf ? "-leaf-light" : "-tree-sight");
   mat.onBeforeCompile = shader => {
     previous.call(mat, shader);
     shader.uniforms.treeSight = treeSight;
@@ -102,5 +126,17 @@ export function softenTrees(mat) {
         float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
         if (threshold < fade) discard;
       }`);
+    if (leaf) {
+      // 薄い葉は裏からの日差しも通す。逆光で枝の奥まで一色に潰れないようにする。
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+        #if NUM_DIR_LIGHTS > 0
+          vec3 leafSun = directionalLights[0].direction;
+          float through = max(0.,dot(-normal,leafSun));
+          float against = max(0.,dot(-normalize(vViewPosition),leafSun));
+          outgoingLight += diffuseColor.rgb * directionalLights[0].color *
+            (.044 + .14*through + .08*against*against) * vec3(1.19,1.,.71);
+        #endif
+        #include <opaque_fragment>`);
+    }
   };
 }

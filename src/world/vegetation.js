@@ -66,7 +66,7 @@ const GROUND = {
   weeds: { spring: "#8cb058", summer: "#769644", autumn: "#a39158", stripe: null, mottle: ["#a0bf68", "#67853c"] },
   paddy: { spring: "#7ca5ba", summer: "#68ab48", autumn: "#cba952", stripe: ["rgba(28,55,40,.14)", "rgba(255,255,255,.16)", 1.6], mottle: ["#95bdd0", "#5d9942"] },
   bare: { spring: "#b4a080", summer: "#b6a382", autumn: "#b09e7e", stripe: null, mottle: ["#c4b292", "#9f8c6c"] },
-  lawn: { spring: "#8cc058", summer: "#77b04e", autumn: "#98a856", stripe: null, mottle: ["#9ecf6a", "#689e44"] },
+  lawn: { spring: "#85b65f", summer: "#6ca354", autumn: "#a3a155", stripe: null, mottle: ["#9ecf6a", "#689e44"] },
 };
 const SNOW = "#edf1f5";
 
@@ -290,33 +290,35 @@ function curvedTuft(w, h, bend = 0.16, cards = 3) {
   return merged;
 }
 
-// 芝の短い草の束: 3 枚の板を交差させ、上ほど少し外へ開く（1 枚 2 三角形。数が多いので軽く作る）
-// 根元は地面になじむ暗い色、葉先は明るい色。法線は上向きに寄せ、地面と同じように光が当たって見えるようにする
+// 芝は交差する板の代わりに、長さの違う7枚の細い葉を曲げて開く。
+// 根元は地面と同じ陰、縁は柔らかく光を通す。法線は大きく上へ寄せる。
 function lawnTuft() {
-  const parts = [];
-  for (let k = 0; k < 3; k++) {
-    const plane = new THREE.PlaneGeometry(0.42, 1, 1, 1);
-    plane.translate(0, 0.5, 0);
-    const pos = plane.getAttribute("position"), norm = plane.getAttribute("normal");
-    const colors = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const t = pos.getY(i);
-      pos.setX(i, pos.getX(i) * (1 + 0.5 * t));
-      const nx = norm.getX(i) * 0.25, ny = 0.97, nz = norm.getZ(i) * 0.25, nl = Math.hypot(nx, ny, nz);
-      norm.setXYZ(i, nx / nl, ny / nl, nz / nl);
-      // 草の絵は白〜灰色で描いてあり、そのままでは暗くなるので、明るさをかけて戻す。
-      // 地面と同じ明るさだと溶けて見えないので、根元は地面より暗く（株の影）、葉先は日を受けて明るく黄みに寄せる
-      const lit = t > 0.5 ? 2.1 : 0.85;
-      colors[i * 3] = lit * (t > 0.5 ? 1.08 : 1); colors[i * 3 + 1] = lit; colors[i * 3 + 2] = lit * (t > 0.5 ? 0.72 : 1);
+  const pos = [], norms = [], colors = [], idx = [];
+  for (let j = 0; j < 7; j++) {
+    const ang = j * 2.4, x = Math.cos(ang), z = Math.sin(ang);
+    const root = .026 + .09 * (j % 4) / 3;
+    const width = .017 + .005 * (j % 3);
+    const high = .63 + .34 * (j * 5 % 7) / 6;
+    const length = root + .073 + .04 * (j % 3);
+    const a = pos.length / 3;
+    function leaf(f, w, y, shade) {
+      pos.push(x*f - z*w,y,z*f + x*w);
+      norms.push(x * .16, .986, z * .16);
+      colors.push(shade * (.78 + y * .46),shade,shade * (1.12 - y * .5));
     }
-    plane.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    plane.rotateY((k / 3) * Math.PI);
-    parts.push(plane.toNonIndexed());
-    plane.dispose();
+    leaf(root, -width, 0, .40);
+    leaf(root, width, 0, .43);
+    leaf(root + (length-root)*.32, -width*.58, high*.72, .97);
+    leaf(root + (length-root)*.32, width*.58, high*.72, 1.14);
+    leaf(length, width*.5, high, 1.65);
+    idx.push(a,a+1,a+2, a+1,a+3,a+2, a+2,a+3,a+4);
   }
-  const merged = mergeGeometries(parts);
-  parts.forEach((p) => p.dispose());
-  return merged;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(norms,3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(idx);
+  return geo;
 }
 // 整数のます目ごとの乱数（0〜1）
 const cellHash = (i, j, salt) => {
@@ -369,23 +371,30 @@ function createFlowerGeo() {
 
 // 植え直した時だけ、畝の並びに沿って連続する株を束ねる。
 // 元の位置と色を保持し、見える束が変わった時だけ描画用の配列に詰め直す。
-function plantBatches(mesh, reach = 0) {
+function plantBatches(mesh, reach = 0, lawn = false) {
   const batches = [];
   const p = new THREE.Vector3();
-  const size = reach ? 6 : 24;
-  const padding = reach ? new THREE.Vector3(1,3,1) : new THREE.Vector3(4,4,4);
-  for (let i = 0; i < mesh.count; i += size) {
-    const end = Math.min(i + size, mesh.count);
+  const size = lawn ? 12 : reach ? 6 : 16;
+  const padding = lawn ? new THREE.Vector3(.41,.45,.41) : new THREE.Vector3(1.7,3.5,1.7);
+  const matrices = mesh.instanceMatrix.array.slice(0,mesh.count*16);
+  const colors = mesh.instanceColor?.array.slice(0,mesh.count*3);
+  for (let i = 0; i < mesh.count;) {
+    const limit = Math.min(i + size, mesh.count);
     const bounds = new THREE.Box3();
-    for (let j = i; j < end; j++) {
-      bounds.expandByPoint(p.fromArray(mesh.instanceMatrix.array, j * 16 + 12));
+    let end = i;
+    for (; end < limit; end++) {
+      const offset = end * 16 + 12;
+      // 畝の端で折り返すとき、後ろの株を含めた巨大な箱を作らない。
+      if (end > i && ((matrices[offset]-p.x)**2 + (matrices[offset+2]-p.z)**2 > 16)) break;
+      bounds.expandByPoint(p.fromArray(matrices, offset));
     }
     batches.push({
       bounds: bounds.expandByVector(padding),
-      matrices: mesh.instanceMatrix.array.slice(i * 16, end * 16),
-      colors: mesh.instanceColor?.array.slice(i * 3, end * 3),
+      matrices: matrices.subarray(i * 16, end * 16),
+      colors: colors?.subarray(i * 3, end * 3),
       visible: true,
     });
+    i = end;
   }
   return (frustum, camera) => {
     let changed = false;
@@ -461,6 +470,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     return { ...f, ...fieldFrame(f.pts), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   });
 
+  const meadows = areas.filter(a => a.kind === "pasture");
   const reach = lawn && lawn.radius < 20 ? 12 : 16;
   const nearPlants = {};
   const meshes = {};
@@ -498,11 +508,11 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
 
   // ---- 芝の短い草（芝地・区分のない緑の所。牧草地などは上の草があるので置かない） ----
   const L = lawn && greenAt ? lawn : null;
-  let lawnMesh = null, lawnCx = Infinity, lawnCz = Infinity, lawnOn = true;
+  let lawnMesh = null, lawnCull = null, lawnCx = Infinity, lawnCz = Infinity, lawnOn = true;
   if (L) {
     const max = Math.ceil((Math.PI * L.radius * L.radius) / (L.spacing * L.spacing) * 1.05);
-    const mat = new THREE.MeshLambertMaterial({ map: textures.grass, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
-    addGrassSway(mat, 0.05);
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true });
+    addGrassSway(mat, 0.038);
     // カメラから遠い草ほど小さくして消す。消える距離は株ごとに ±35% ばらつかせ、くっきりした輪に見えないようにする。
     // 高い所から見下ろしたときの星形は、addGrassSway の中で消す
     const sway = mat.onBeforeCompile;
@@ -532,11 +542,12 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   const lawnRgb = [0, 0, 0];
   function rebuildLawn(px, pz) {
     lawnCx = px; lawnCz = pz;
+    lawnCull = null;
     if (look === "winter") { lawnMesh.count = 0; lawnMesh.visible = false; return; }
     const R = L.radius, sp = L.spacing, R2 = R * R;
     const i0 = Math.floor((px - R) / sp), i1 = Math.ceil((px + R) / sp);
     const j0 = Math.floor((pz - R) / sp), j1 = Math.ceil((pz + R) / sp);
-    const tall = { spring: 0.18, summer: 0.24, autumn: 0.21 }[look] || 0.2;
+    const tall = { spring: 0.145, summer: 0.19, autumn: 0.16 }[look] || 0.16;
     let n = 0;
     for (let i = i0; i <= i1 && n < lawnMesh.instanceMatrix.count; i++) {
       for (let j = j0; j <= j1; j++) {
@@ -549,17 +560,20 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
         tintPatch(lawnRgb, x, z);
         const v = 0.82 + r3 * 0.34;
         cTmp.setRGB(lawnRgb[0] * v, lawnRgb[1] * v, lawnRgb[2] * v);
-        const k = 0.75 + r3 * 0.45;
-        m.compose(pos.set(x, heightAt(x, z) - 0.02, z), q.setFromAxisAngle(up, r1 * 6.283), s.set(k, tall * (0.75 + r2 * 0.6), k));
+        const k = 0.60 + r3 * 0.64;
+        m.compose(pos.set(x, heightAt(x, z) - 0.02, z), q.setFromAxisAngle(up, r1 * 6.283), s.set(k, tall * (.45 + r2 * .94), k));
         lawnMesh.setMatrixAt(n, m);
         lawnMesh.setColorAt(n, cTmp);
         if (++n >= lawnMesh.instanceMatrix.count) break;
       }
     }
     lawnMesh.count = n;
+    lawnMesh.instanceMatrix.clearUpdateRanges();
+    lawnMesh.instanceColor?.clearUpdateRanges();
     lawnMesh.instanceMatrix.needsUpdate = true;
     if (lawnMesh.instanceColor) lawnMesh.instanceColor.needsUpdate = true;
     lawnMesh.visible = lawnOn && n > 0;
+    if (n) lawnCull = plantBatches(lawnMesh, L.radius * .95, true);
   }
 
   const inPoly = (x, z, pts) => {
@@ -689,7 +703,11 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
   }
 
   return {
+    meadowAt(x,z) {
+      return meadows.some(a => nearby(a,x,z,0) && inPoly(x,z,a.pts)) && !blocked(x,z);
+    },
     cull(frustum, camera) {
+      if (lawnOn) lawnCull?.(frustum, camera);
       if (lawnOn) for (const update of batches) update(frustum, camera);
       if (lawnOn) for (const update of detailBatches) update(frustum, camera);
     },

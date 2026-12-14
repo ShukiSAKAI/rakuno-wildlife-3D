@@ -42,14 +42,19 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
     return c;
   })();
 
-  function drawMapCanvas(size, opts = {}) {
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
+  function drawMapCanvas(pixels, opts = {}) {
+    const c = opts.canvas || document.createElement("canvas");
+    if (c.width !== pixels || c.height !== pixels) c.width = c.height = pixels;
     const g = c.getContext("2d");
-    const px = (lon, lat) => {
+    // 季節の切り替えでは同じ画布を塗り直す。解像度で林床のまだら模様や畝の配置を変えない。
+    const size = opts.surface ? 4096 : pixels;
+    g.save();
+    g.scale(pixels / size, pixels / size);
+    const project = (span) => (lon, lat) => {
       const [x, z] = toXZ(lon, lat);
-      return [((x - gx0) / (gx1 - gx0)) * size, ((z - gz0) / (gz1 - gz0)) * size];
+      return [((x - gx0) / (gx1 - gx0)) * span, ((z - gz0) / (gz1 - gz0)) * span];
     };
+    const px = project(size);
     const poly = (pts, fill) => {
       g.beginPath();
       pts.forEach(([lon, lat], k) => { const [a, b] = px(lon, lat); k ? g.lineTo(a, b) : g.moveTo(a, b); });
@@ -63,7 +68,7 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
     const mpp = (gx1 - gx0) / size; // 1px あたりのメートル
     const season = opts.season || "summer";
     const winter = season === "winter";
-    const baseBySeason = { spring: "#92b862", summer: "#84ab59", autumn: "#9ba358", winter: "#e6ecf0" };
+    const baseBySeason = { spring: "#8eb660", summer: "#70a456", autumn: "#aaa45e", winter: "#e6ecf0" };
     g.fillStyle = opts.base || baseBySeason[season] || "#84ab59";
     g.fillRect(0, 0, size, size);
 
@@ -111,9 +116,10 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
       g.beginPath();
       pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b)));
       g.closePath();
-      g.fillStyle = winter ? "#bdd0dc" : "#4b8cb8";
+      // 立体の水面を重ねる地面には、境界ににじんでも自然な岸の色だけを塗る。
+      g.fillStyle = winter ? "#dce5e9" : opts.surface ? "#a0966a" : "#4b8cb8";
       g.fill();
-      if (!opts.buildings) {
+      if (!opts.buildings && !opts.surface) {
         g.strokeStyle = winter ? "rgba(235,244,250,.8)" : "rgba(138,168,128,.75)";
         g.lineWidth = Math.max(2, 2.2 / mpp);
         g.stroke();
@@ -122,39 +128,30 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
     });
     osm.waterways.forEach((f) => line(f.pts, winter ? "#bfd2de" : "#5594c0", Math.max(1, 3 / mpp)));
 
-    // 道路と歩道: 縁石（影＋明るい縁）→ 舗装本体 の多層描写で起伏に沿う道をくっきり見せる
-    const roadW = ROAD_W;
-    const minL = opts.minLine || 0.5;
-    // 地面の絵では、道は立体の帯（幅 w×1.04）で描くので、影・縁石は描かず、舗装も帯より細く塗って
-    // 帯の外へぼけた灰色がにじまないようにする（地図の窓の絵 opts.buildings では従来どおり描く）
-    const underRibbon = !opts.buildings;
-    if (!underRibbon) {
-      // 第1パス: 縁の暗い影・縁石
+    // 道を地面にも塗ると、立体の道の両脇に舗装の色がにじむ。平面図だけに描く。
+    if (!opts.surface) {
+      const minL = opts.minLine || 0.5;
       osm.roads.forEach((r) => {
-        const w = roadW[r.kind] || 2.2;
+        const w = ROAD_W[r.kind] || 2.2;
         const pw = Math.max(minL, w / mpp);
         line(r.pts, w > 3 ? "rgba(50,54,50,.48)" : "rgba(92,78,56,.34)", pw + Math.max(1.6, 1.4 / mpp));
         if (w > 3) line(r.pts, winter ? "#d6dce0" : "#d9d4c7", pw + Math.max(0.8, 0.7 / mpp));
       });
-    }
-    // 第2パス: 舗装本体（車道は落ち着いたスレートグレー、歩道は温かみのあるクリーム〜砂利色）
-    osm.roads.forEach((r) => {
-      const w = roadW[r.kind] || 2.2;
-      const pw = Math.max(minL, (underRibbon ? w * 0.8 : w) / mpp);
-      const col = w > 3
-        ? (winter ? "#9aa2a8" : "#6b7075")
-        : (winter ? "#c9cfd4" : "#d8ccb2");
-      line(r.pts, col, pw);
-    });
-    // 第3パス: 広い車道（国道・主要道）の控えめな中央線
-    if (!underRibbon && !winter) {
-      g.save();
-      g.setLineDash([Math.max(3, 5 / mpp), Math.max(3, 6 / mpp)]);
       osm.roads.forEach((r) => {
-        const w = roadW[r.kind] || 2.2;
-        if (w >= 7) line(r.pts, "rgba(244,240,224,.55)", Math.max(0.8, 0.3 / mpp));
+        const w = ROAD_W[r.kind] || 2.2;
+        const col = w > 3
+          ? (winter ? "#9aa2a8" : "#6b7075")
+          : (winter ? "#c9cfd4" : "#d8ccb2");
+        line(r.pts, col, Math.max(minL, w / mpp));
       });
-      g.restore();
+      if (!winter) {
+        g.save();
+        g.setLineDash([Math.max(3, 5 / mpp), Math.max(3, 6 / mpp)]);
+        osm.roads.forEach((r) => {
+          if (ROAD_W[r.kind] >= 7) line(r.pts, "rgba(244,240,224,.55)", Math.max(0.8, 0.3 / mpp));
+        });
+        g.restore();
+      }
     }
 
     // 地形の傾斜陰影（Hillshade）を薄く焼き込んで丘・谷の立体感をくっきり出す
@@ -166,7 +163,8 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
     }
 
     if (opts.buildings) osm.buildings.forEach((b) => poly(b.pts, "#d9d2c3"));
-    return { canvas: c, px };
+    g.restore();
+    return { canvas: c, px: project(pixels) };
   }
   return drawMapCanvas;
 }

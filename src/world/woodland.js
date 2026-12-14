@@ -5,6 +5,8 @@ import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.j
 import { fixTreeTransforms, leafClusterCrown, makeFoliageClusterTexture } from "./trees.js";
 import { campusTrees } from "./campus-trees.js";
 import { addLeafSway, softenTrees } from "./look.js";
+import { groveBatches } from "./grove-batches.js";
+import { winterTwigs } from "./winter-twigs.js";
 
 // 散策路周辺の林。道や芝生は地図データに合わせて、木とササを置かない。
 const CORNERS = [[141.51116, 43.07351], [141.51422, 43.07177]];
@@ -156,14 +158,14 @@ function needleTexture() {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 17; i++) {
       const y = 246 - i * 14;
-      const length = (16 + 86 * Math.sin(y * 0.0109)) * (0.48 + noise(i, side) * 0.64);
+      const length = (25 + 79 * Math.sin(y * 0.0109)) * (0.6 + noise(i, side) * 0.54);
       const dx = side * length, dy = -Math.min(y - 5, length * (0.43 + 0.81 * noise(i, side, 3)));
       line(128, y, 128 + dx, y + dy, 6, "#bdbfb6");
       for (let j = 0; j < 13; j++) {
         const x = 128 + j / 13 * dx, h = y + j / 13 * dy;
         const r = (11 + noise(i, j, side) * 21) * Math.min(1, y / 60);
         line(x, h, x + side * r * (j % 2 ? 0.85 : 0.16), h - r * (j % 2 ? 0.04 : 0.93),
-          3.1, ["#e3e6e0", "#fafbf5", "#bebfb5"][j % 3]);
+          3.3, ["#dde6d3", "#fafbf5", "#aab5a7"][j % 3]);
       }
     }
   }
@@ -183,7 +185,7 @@ function needleCrown(boxes, profile) {
       const angle = tier * 2.4 + (j + noise(tier, j) * 0.4) * 2 * Math.PI / count;
       const dx = Math.cos(angle), dz = Math.sin(angle);
       const len = radius * (0.87 + noise(j, tier, 1) * 0.57);
-      const y = center.y + size.y * (noise(j, tier, 2) - 0.5) * 0.51;
+      const y = center.y + size.y * (noise(j, tier, 2) - 0.5) * 0.79;
       const drop = size.y * (0.08 + noise(j, tier, 3) * 0.30);
       const first = pos.length / 3;
       for (const t of [0, 0.54, 1]) {
@@ -229,7 +231,17 @@ function addBranchSnow(material, snow) {
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBranchSnow = branchSnow;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float woodlandSnow; varying float vBranchSnow;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63, 0.70, 0.74), vBranchSnow * woodlandSnow);");
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        // 枝の稜線には白く積もり、下側と針葉の先には緑がのぞく。
+        float cover = smoothstep(.38,.74,vBranchSnow + .14*(sampledDiffuseColor.g-.66));
+        cover *= woodlandSnow * (gl_FrontFacing ? .91 : .43);
+        diffuseColor.rgb *= mix(vec3(.96,.89,.94),vec3(1.68,1.35,1.08),vMapUv.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72,.815,.92),cover);`)
+      .replace("#include <opaque_fragment>", `
+        #if NUM_DIR_LIGHTS > 0
+          outgoingLight += diffuseColor.rgb * directionalLights[0].color * (.076-.046*cover);
+        #endif
+        #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => "woodland-branch-snow";
 }
@@ -377,7 +389,7 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
   const parent = new THREE.Group();
   parent.name = "woodland";
   const positions = Object.fromEntries(PROFILES.map(({ id }) => [id, []]));
-  const crowns = [], floor = [], treeTiles = [];
+  const crowns = [], floor = [], stands = [];
   const snowOnBranches = { value: 0 };
   const [entryX, entryZ] = toXZ(141.51124, 43.07234);
   const spots = [];
@@ -420,6 +432,8 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
   const updateBirches = plantBirches(parent, birchSpots, heightAt, "woodland:birch", hooks);
 
   const broadMap = makeFoliageClusterTexture(), needles = needleTexture(), bark = barkTexture();
+  const twigMaterial = new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide });
+  softenTrees(twigMaterial);
   const placement = new THREE.Matrix4();
   const scale = new THREE.Vector3(), center = new THREE.Vector3();
   const yaw = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
@@ -432,11 +446,11 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       const tileSize = point.campus ? 150 : 64;
       const i = Math.floor((point.x - west) / tileSize), j = Math.floor((point.z - north) / tileSize);
       const key = `${tileSize}:${i}:${j}`;
-      if (!tiles.has(key)) tiles.set(key, { x: west + (i + 0.5) * tileSize, z: north + (j + 0.5) * tileSize, entries: [] });
-      tiles.get(key).entries.push(point);
+      if (!tiles.has(key)) tiles.set(key, []);
+      tiles.get(key).push(point);
     }
     const { asset, base, height } = assets.get(profile.model);
-    let hasHook = false;
+    let hasHook = false, hasTwigs = false;
     asset.traverse((part) => {
       if (!part.isMesh) return;
       const source = part.material;
@@ -450,6 +464,8 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       });
       if (!leaves && !blossom && profile.bark) material.color.set(profile.bark);
       const rebuild = (leaves || blossom) && !source.map;
+      const twigs = !profile.evergreen && leaves && rebuild && !hasTwigs ? winterTwigs(asset,base,height) : null;
+      if (twigs) hasTwigs = true;
       const conifer = rebuild && profile.evergreen && profile.id !== "plumYew";
       const joinForks = name.includes("bark") && (profile.id === "oak" || profile.id === "maple");
       let geometry = joinForks ? connectedBark(part) : part.geometry;
@@ -472,13 +488,12 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       }
       softenTrees(material);
       const distant = conifer ? distantNeedles(geometry) : rebuild ? geometry : simplifyGeometry(geometry, 0.32, 0.025);
-      const parts = [];
+      const draw = groveBatches({ parent, label:`woodland:${profile.id}:${name}`, geometry, distant, material,
+        count:points.length, receiveShadow:!conifer, twigs, twigMaterial });
+      stands.push({ draw, castsShadow:!blossom && profile.id !== "plumYew" });
       for (const tile of tiles.values()) {
-        const mesh = new THREE.InstancedMesh(geometry, material, tile.entries.length);
-        mesh.name = `woodland:${profile.id}:${name}`;
-        mesh.receiveShadow = !conifer;
-        mesh.userData.shadowSet = true;
-        tile.entries.forEach(({ x, z, i, j }, index) => {
+        const plant = draw.region();
+        for (const {x,z,i,j} of tile) {
           const h = THREE.MathUtils.lerp(...profile.height, noise(i, j, 4)) / height;
           const w = h * profile.width * (0.84 + 0.33 * noise(i, j, 5));
           center.set(x, heightAt(x, z) - base * h - 0.14, z);
@@ -488,18 +503,10 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
           // 背の低い幼木や低木は除き、同じ木の幹と葉を二重に数えない。
           if (hook && height * h >= 5) hooks.push(hook.clone().applyMatrix4(placement));
           if (!rebuild && !joinForks) placement.multiply(part.matrixWorld);
-          mesh.setMatrixAt(index, placement);
-          const tone = 0.85 + 0.18 * noise(i, j, 8);
-          mesh.setColorAt(index, tint.setRGB(tone, tone, tone));
-        });
-        mesh.computeBoundingSphere();
-        parent.add(mesh);
-        const entry = { mesh, geometry, distant, x: tile.x, z: tile.z, margin: tile.entries[0].campus ? 62 : 0,
-          inSeason: true, castsShadow: !blossom && profile.id !== "plumYew" };
-        parts.push(entry);
-        treeTiles.push(entry);
+          plant(x,z,placement,.85 + .18*noise(i,j,8));
+        }
       }
-      if (leaves || blossom) crowns.push({ parts, material, profile, blossom });
+      if (leaves || blossom) crowns.push({ draw, material, profile, blossom });
     });
   }
 
@@ -551,9 +558,9 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
     winter = season === "winter" || weather === "snow";
     updateBirches(season === "all" ? "summer" : season, winter);
     snowOnBranches.value = winter ? 1 : 0;
-    for (const { parts, material, profile, blossom } of crowns) {
+    for (const { draw, material, profile, blossom } of crowns) {
       const visible = blossom ? season === "spring" && !winter : profile.evergreen || !winter;
-      for (const part of parts) part.inSeason = visible;
+      draw.season(visible, winter);
       if (blossom) {
         material.color.set(profile.id === "cherry" ? "#edb4c7" : "#fff4f5");
       } else {
@@ -575,23 +582,17 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       tile.mesh.visible = !winter && distance < radius;
       tile.mesh.geometry = distance < (!grass ? 13 : touch ? 14 : 16) ? tile.near : tile.far;
     }
-    // 遠い木は枝の細かさを落とし、足元の影に必要な区画だけ影を描く。
-    const detail = !grass && !shadows ? 48 : touch ? 54 : 67;
-    const shadowRange = touch ? 62 : 83;
-    for (const tile of treeTiles) {
-      const distance = Math.hypot(x - tile.x, z - tile.z) - tile.margin;
-      tile.mesh.geometry = distance < detail ? tile.geometry : tile.distant;
-      tile.mesh.castShadow = tile.castsShadow && shadows && distance < shadowRange;
-    }
+    // 影を落とす範囲は太い枝も残す。遠景では葉の位置を保ったまま細部だけ省く。
+    const detail = shadows ? (touch ? 62 : 83) : !grass ? 48 : touch ? 54 : 67;
+    for (const {draw,castsShadow} of stands) draw.detail(x,z,detail,castsShadow && shadows);
   }
-  // 区画はワールド座標で配置済み。霧の奥に隠れた木も、近くに影を落とすなら残す。
   function cull(frustum, shadowCenter, shadowRadius) {
-    for (const { mesh, inSeason } of treeTiles) {
-      const bounds = mesh.boundingSphere;
-      mesh.visible = inSeason && (frustum.intersectsSphere(bounds) ||
-        (shadowRadius > 0 && mesh.castShadow && bounds.distanceToPoint(shadowCenter) < shadowRadius));
-    }
+    for (const {draw} of stands) draw.cull(frustum,shadowCenter,shadowRadius);
   }
   return { replaces, sasaAt, update, updateView, cull, hooks, count, coniferCount: conifers.length,
+    forEachTree(fn) {
+      for (const p of broadleaves) fn(p.x, p.z, true);
+      for (const p of conifers) fn(p.x, p.z, false);
+    },
     birchCount: birchSpots.length, trailCount: spots.length, extraCount: extra.length };
 }

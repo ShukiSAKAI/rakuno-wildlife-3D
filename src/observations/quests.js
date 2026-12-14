@@ -3,6 +3,7 @@
 // 対象は、選んでいる季節に記録があり、プレイヤーが「苦手」に選んでいない分類の種から選ぶ。
 // 進み具合（見つけた種・受けているクエスト）は季節ごとにブラウザへ保存する（オンラインの他の人とは共有しない）。
 import * as THREE from "three";
+import { disposeModel } from "../characters/model-resources.js";
 import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
 import { BASE, TRAITS, XP, boostText, createGrowth, walkMobility } from "./growth.js";
@@ -3061,7 +3062,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
           const p = makePerson(style);
           p.position.copy(old.position); p.rotation.copy(old.rotation); p.visible = old.visible;
           for (const c of [...old.children]) if (c.isSprite || c === n.marks.beam) p.add(c);
-          scene.remove(old); scene.add(p);
+          if (old.parent === scene) { scene.remove(old); scene.add(p); }
+          disposeModel(old);
           p.traverse((o) => { o.userData.npcIndex = i; });
           return p;
         };

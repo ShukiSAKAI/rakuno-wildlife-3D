@@ -1,3 +1,8 @@
+import { buildingMaterials, createBuildingFinish } from "./src/world/building-finish.js";
+import { roofHeight } from "./src/world/farm-roof.js";
+import { addGroundLight } from "./src/world/ground-light.js";
+import { addFootShade } from "./src/world/foot-shade.js";
+import { createWayside } from "./src/world/wayside.js";
 import { createSurfaces } from "./src/world/surfaces.js";
 import { TOUCH, setInputMode } from "./src/ui/device.js";
 import { createTitleTour } from "./src/ui/title-tour.js";
@@ -13,13 +18,15 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./src/characters/models.js";
+import { disposeModel } from "./src/characters/model-resources.js";
 import { playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
 import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
 import { grassMask } from "./src/world/ground.js";
 import { createSnowprints } from "./src/world/snowprints.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./src/world/environment.js";
 import { createVegetation, classifyFields, PLANT_KINDS } from "./src/world/vegetation.js";
-import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./src/world/trees.js";
+import { createForest, createBirchAvenue, createStreetLamps } from "./src/world/trees.js";
+import { createWaterSurfaces } from "./src/world/water.js";
 import { createWoodland } from "./src/world/woodland.js";
 import { createViewCulling, createViewFrustum } from "./src/world/view-culling.js";
 import { createGraphics, limitScenery } from "./src/world/graphics.js";
@@ -175,6 +182,7 @@ try {
   });
 }
 let composer = null;
+let resolutionPending = false, resizePending = false;
 function setRenderResolution() {
   const ratio = graphics.pixelRatio(innerWidth, innerHeight, devicePixelRatio, TOUCH);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
@@ -213,7 +221,8 @@ scene.add(sun, sun.target);
   sun.shadow.bias = -0.0004;
   // 大きくずらすと、人の脚のような細い物の影が消える。影の1マス（約7cm）の2倍ほどにする
   sun.shadow.normalBias = 0.12;
-  // ふちのくっきりした影の方式（上の BasicShadowMap）なので、ぼかしの大きさ（radius）は使わない
+  // 影の縁は材質側で補間する。曇天や木陰でも地面の色を残す。
+  sun.shadow.intensity = .83;
 }
 // 影を落とす・受けるものを決める。動物や人はあとから増えるので、ときどき見直す
 function updateShadows() {
@@ -283,8 +292,8 @@ const terrain = createTerrain({ dem, toXZ, inside: pointInPoly, roads: osm.roads
 const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, heightAt } = terrain;
 const surfaceAt = heightAt;
 const landLook = () => (env.settings.season === "all" ? "summer" : env.settings.season);
-const surfaces = createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook });
-const { groundGeo, groundTex, groundWinter, initWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas } = surfaces;
+const surfaces = createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook, small: TOUCH });
+const { groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas } = surfaces;
 
 // --- 建物 ---
 const buildingFootprints = []; // 当たり判定用
@@ -332,7 +341,8 @@ const inCampus = (x, z) => campusPolys.some((p) => pointInPoly(x, z, p));
 
 // 建物は 1 つのジオメトリにまとめて描く（8000 棟以上あるため）
 const buildingGeos = [];
-const col = new THREE.Color();
+const finish = createBuildingFinish(heightAt);
+const architecture = buildingMaterials(env.skyLight);
 // 建物が「部分」（building:part）に分けて描かれていれば、外形は描かずに部分だけを描く（OSM の 3D 建物の決まり）
 // 部分が外形の 9 割以上を覆っているときだけ外形を省く（一部しか描かれていない建物が欠けないように）
 const polyArea = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
@@ -351,7 +361,7 @@ const landmarkFacades = {
   中央館: { wall: "#cba389", roof: "#ad9282", frame: "#423d39", glass: "#5f7b86", rows: 10, bay: 9.5, width: 0.79, panes: 5 },
   酪農学園本館: { wall: "#a66358", roof: "#785e54", frame: "#d8d1bd", glass: "#64777b", rows: 4, bay: 5.5, width: 0.55, panes: 2 },
 };
-const facadeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+const facadeMaterial = architecture.landmarks;
 const windowPanels = new Map();
 const mainHall = osm.buildings.find((building) => building.name === "酪農学園本館" && !building.part);
 const mainHallOutline = mainHall?.pts.map(([lon, lat]) => toXZ(lon, lat));
@@ -534,21 +544,11 @@ for (const b of osm.buildings) {
   fp.cx = (fp.minX + fp.maxX) / 2; fp.cz = (fp.minZ + fp.maxZ) / 2;
   fp.campus = inCampus(fp.cx, fp.cz);
   buildingFootprints.push(fp);
-  // 色: 屋根（group 0）と壁（group 1）。学内の建物は赤レンガ風の屋根にして区別
-  const colors = new Float32Array(geo.attributes.position.count * 3);
-  const shade = 0.8 + Math.random() * 0.14;
   // 本館は地図上で複数棟に分かれているため、外周内の部位にも同じ外壁を使う。
   const landmarkName = b.part && mainHallOutline && pointInPoly(fp.cx, fp.cz, mainHallOutline)
     ? mainHall.name : b.name;
   const landmark = landmarkFacades[landmarkName];
-  for (const g of geo.groups) {
-    if (landmark) col.set(g.materialIndex === 0 ? landmark.roof : landmark.wall);
-    else if (g.materialIndex === 0) col.set(fp.campus ? "#b4553f" : "#d8d2c4");
-    else col.setRGB(shade, shade * 0.96, shade * 0.9);
-    for (let i = g.start; i < g.start + g.count; i++) col.toArray(colors, i * 3);
-  }
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geo.clearGroups();
+  finish.paint(geo, fp, base, highest, minH, landmark);
   buildingGeos.push(geo);
   if (landmark) addLandmarkWindows(landmarkName, pts, base + minH, h - minH, landmark);
   if (b.name && fp.campus) {
@@ -557,9 +557,12 @@ for (const b of osm.buildings) {
     scene.add(s); labelSprites.push(s);
   }
 }
-const buildingMesh = new THREE.Mesh(mergeGeometries(buildingGeos), new THREE.MeshLambertMaterial({ vertexColors: true }));
+const eaves = finish.trim();
+if (eaves) buildingGeos.push(eaves);
+const buildingMesh = new THREE.Mesh(mergeGeometries(buildingGeos), architecture.walls);
 scene.add(buildingMesh);
 buildingGeos.forEach((g) => g.dispose());
+buildingGeos.length = 0;
 for (const [name, panels] of windowPanels) {
   if (!panels.length) continue;
   // 窓を1棟1メッシュにまとめ、壁の影は受けるが板自体の影は計算しない。
@@ -607,16 +610,19 @@ const buildingsAt = (x, z) =>
 // 足元の高さ feetY から見た地面: 標高と、足元より下にある屋上のうち高いほう
 function groundAt(x, z, feetY = -Infinity) {
   let g = heightAt(x, z);
-  for (const f of buildingsAt(x, z)) if (f.top <= feetY + STEP && f.top > g) g = f.top;
+  for (const f of buildingsAt(x, z)) {
+    const roof = roofHeight(f, x, z);
+    if (roof <= feetY + STEP && roof > g) g = roof;
+  }
   return g;
 }
 // 足元が feetY のとき (x, z) へ進めないか（屋上より低い所で建物の壁にぶつかる）
 const blockedAt = (x, z, feetY) =>
-  buildingsAt(x, z).some((f) => f.top > feetY + STEP) && !(passages.length && nearPassage(x, z));
+  buildingsAt(x, z).some((f) => roofHeight(f, x, z) > feetY + STEP) && !(passages.length && nearPassage(x, z));
 // 点 (x, y, z) が建物の中か（高さも見る）
 const insideBuilding3D = (x, y, z) =>
   (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
-    (f) => y < f.top + 0.3 && x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && pointInPoly(x, z, f.pts)
+    (f) => x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && y < roofHeight(f,x,z) + 0.3 && pointInPoly(x, z, f.pts)
   );
 
 // ---------------------------------------------------------------
@@ -627,7 +633,6 @@ const insideBuilding3D = (x, y, z) =>
 const AVENUE = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]];
 const birches = createBirchAvenue({ scene, osm, avenue: AVENUE, roadWidths: ROAD_W, toXZ, heightAt, insideBuilding });
 const lamps = createStreetLamps({ scene, osm, avenue: AVENUE, roadWidths: ROAD_W, toXZ, heightAt, inCampus, insideBuilding });
-const waters = createWaterSurfaces({ scene, osm, toXZ, heightAt });
 {
   // 名前の札（並木の中ほど）
   const mid = birches.mid;
@@ -680,6 +685,10 @@ const woodland = await createWoodland({
 })
   .catch((error) => { console.warn("森のモデルを読み込めなかったので、従来の木を表示します。", error); return null; });
 const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, isConifer, replaced: woodland?.replaces });
+const groundLight = addGroundLight({
+  surfaces, campus: campusPolys, footprints: buildingFootprints, forest, birches, woodland, lamps, small: TOUCH,
+});
+const waters = createWaterSurfaces({ scene, terrain, osm, toXZ, inCampus, groundLight, sky: env.skyLight });
 const updateBirches = () => {
   forest.update(env.settings.season, env.weather);
   woodland?.update(env.settings.season, env.weather);
@@ -687,7 +696,7 @@ const updateBirches = () => {
   waters.update(env.settings.season, env.weather);
 };
 updateBirches();
-// 芝の草を置くかどうかと色: 地面の絵を縮めて写し、牧草地・畑など（上の草や作物を置く区画）を黒く塗りつぶしておく。
+// 地面の絵を縮め、芝を置かない区画だけ透明にする。縁の半透明の部分も葉の色はそのまま。
 // 草地（地面のシェーダーと同じ判定。ground.js の grassMask）なら、その色（線形）を返す
 let greenPixels = null, greenSize = 0;
 function readGreen() {
@@ -696,9 +705,8 @@ function readGreen() {
   c.width = c.height = greenSize;
   const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(groundTex.image, 0, 0, greenSize, greenSize);
-  // 牧草地・畑など立体の草を植える区画は黒く塗って外す。塗りの縁はぼけて色の比が残り草地に見えるので、
-  // 太めの線でも縁取って、区画の縁に芝の草が混ざらないようにする
-  g.fillStyle = g.strokeStyle = "#000";
+  // 塗りの境目まで黒くすると、縁の草だけ黒ずんで一列に並んで見える。
+  g.globalCompositeOperation = "destination-out";
   g.lineWidth = 3;
   for (const f of land.polys) {
     if (!PLANT_KINDS.includes(f.kind)) continue;
@@ -706,7 +714,7 @@ function readGreen() {
     f.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
     g.closePath(); g.fill(); g.stroke();
   }
-  // 道は立体の帯の下にあり、絵では細く塗ってあるので、帯の幅より広く黒く塗って草を置かない
+  // 地面と別に描く道は、草がはみ出さないように帯より広く除く。
   g.lineCap = g.lineJoin = "round";
   for (const r of osm.roads) {
     g.lineWidth = (((ROAD_W[r.kind] || 2.2) * 1.04 + 0.8) / (gx1 - gx0)) * greenSize;
@@ -723,6 +731,7 @@ const greenAt = (x, z) => {
   const i = Math.floor(((x - gx0) / (gx1 - gx0)) * greenSize), j = Math.floor(((z - gz0) / (gz1 - gz0)) * greenSize);
   if (i < 0 || j < 0 || i >= greenSize || j >= greenSize) return null;
   const o = (j * greenSize + i) * 4;
+  if (greenPixels[o + 3] < 128) return null;
   const r = srgbToLinear[greenPixels[o]], g = srgbToLinear[greenPixels[o + 1]], b = srgbToLinear[greenPixels[o + 2]];
   if (grassMask(r, g, b) < 0.5) return null;
   greenRgb[0] = r; greenRgb[1] = g; greenRgb[2] = b;
@@ -732,15 +741,26 @@ const veg = createVegetation({
   scene, heightAt: surfaceAt, blocked, blockedLawn: (x, z) => blockedLawn(x, z) || woodland?.sasaAt(x, z), greenAt,
   polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })),
   // 芝の短い草: スマホは範囲を狭く、間隔を広くして数を減らす
-  lawn: TOUCH ? { radius: 18, spacing: 0.42, move: 4 } : { radius: 26, spacing: 0.32, move: 5 },
+  lawn: TOUCH ? { radius: 16, spacing: 0.52, move: 4 } : { radius: 23, spacing: 0.39, move: 5 },
 });
 veg.setSeason(landLook());
 veg.setVisible(graphics.settings.grass);
+const wayside = createWayside({
+  scene, heightAt, greenAt, meadowAt: veg.meadowAt, blocked: blockedLawn, small: TOUCH, trees: groundLight.underLeaves,
+});
 let prints;
 const cullSurfaces = createViewCulling([groundMesh, roadMesh, pathMesh, buildingMesh]);
 const npcView = createViewFrustum();
+const footShade = addFootShade(scene, heightAt, groundAt);
 // カメラの行列が確定した後、描画リストを作る前に更新する。撮影時も同じ範囲を使う。
 scene.onBeforeRender = (_renderer, scene, camera) => {
+  const eye = camera.position;
+  env.setElevation(eye.y - heightAt(eye.x, eye.z));
+  architecture.update(env.night, landLook() === "winter");
+  groundLight.update(sun, landLook() === "winter", env.rain, env.night, env.skyLight.uTime.value);
+  wayside(camera, landLook(), !graphics.settings.grass);
+  footShade(camera, sun);
+  surfaces.setFlatCrops(!graphics.settings.grass);
   const shadowRadius = sun.castShadow ? sun.shadow.camera.right * 2 + 40 : 0;
   const frustum = cullSurfaces(camera, scene.fog?.far ?? camera.far, sun.target.position, shadowRadius);
   forest.cull(frustum, sun.target.position, shadowRadius);
@@ -751,7 +771,6 @@ function updateLand() {
   const season = landLook(), winter = season === "winter";
   surfaces.setSeason(season);
   if (!winter) prints?.clear();
-  snowOnParking(winter);
   readGreen();
   veg.setSeason(season);
 }
@@ -765,11 +784,11 @@ const markers = createMarkers({
   bounds: [gx0, gz0, gx1, gz1],
 });
 const allObs = markers.all, hiddenCount = markers.hiddenCount, rebuildMarkers = markers.rebuild, updatePhotos = markers.updatePhotos, setPhotoMode = markers.setPhotoMode;
-const snowOnParking = createParking({
+createParking({
   scene, terrain: groundGeo, toXZ, surfaceAt,
+  shadeParking: groundLight.shadeParking,
   keepClear: [...lamps.spots, ...allObs.map(o => [o.x, o.z])],
 });
-snowOnParking(initWinter);
 
 // ---------------------------------------------------------------
 // ミニマップ（minimap.js）
@@ -1053,7 +1072,7 @@ function setAvatarStyle(id, announce = false) {
   id = avatar.userData.style;
   avatar.position.copy(old.position); avatar.rotation.copy(old.rotation); avatar.visible = old.visible;
   scene.remove(old);
-  old.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  disposeModel(old);
   scene.add(avatar);
   try { localStorage.setItem("avatarStyle", id); } catch { /* 保存できなくても続ける */ }
   updateAvatarChoices(base);
@@ -1188,6 +1207,7 @@ function setBuddyKind(kind, quiet = false) {
   const wasFlying = riding === buddy && flying();
   const foot = feetY();
   scene.remove(buddy.mesh);
+  disposeModel(buddy.mesh);
   buddy.kind = kind;
   buddy.mesh = MOUNT_TYPES[kind].make();
   scene.add(buddy.mesh);
@@ -4576,6 +4596,15 @@ function tick() {
   walkFrame = null;
   if (renderer.getContext().isContextLost()) return;
   if (startupEl.dataset.failed) return; // 支度へ移るときにも読み込みバーは隠れる
+  // 解像度の変更は描画面を消す。完成した一枚を表示するまで待ち、次の描画の直前に反映する。
+  if (resolutionPending || resizePending) {
+    setRenderResolution();
+    if (resizePending) {
+      renderer.setSize(innerWidth, innerHeight);
+      composer?.setSize(innerWidth, innerHeight);
+    }
+    resolutionPending = resizePending = false;
+  }
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!startupEl.hidden && startupAvoid.hidden) {
     titleTour.render(dt, !startupNext.hidden);
@@ -4965,9 +4994,7 @@ function renderWithBloom() {
 }
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  setRenderResolution();
-  renderer.setSize(innerWidth, innerHeight);
-  composer?.setSize(innerWidth, innerHeight);
+  resizePending = true;
 });
 
 let renderSampleStart = 0, renderSampleFrames = 0;
@@ -4987,7 +5014,7 @@ const graphicsControls = setupGraphicsControls({
 });
 function applyGraphics() {
   sun.castShadow = graphics.settings.shadows;
-  setRenderResolution();
+  resolutionPending = true;
   graphicsControls.sync();
 }
 document.addEventListener("visibilitychange", () => {
@@ -5654,7 +5681,7 @@ function checkStartupFrame() {
     if (now - startupSince < 2000) return;
     // 高解像度の画面で描画が重いときは、開始前に一度だけ描画解像度を下げて試す。
     if (!reducedStartupResolution && graphics.reduceAtStartup(renderer.getPixelRatio())) {
-      setRenderResolution();
+      resolutionPending = true;
       reducedStartupResolution = true;
       startupSince = now;
       return;

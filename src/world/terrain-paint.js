@@ -16,13 +16,7 @@ export function paintSurface(terrain, pts, fill, paint, name, maxSize = 1024) {
   g.closePath(); g.clip();
   g.fillStyle = fill; g.fillRect(x0, z0, w, h);
   paint(g);
-  g.resetTransform();
-  let seed = 17;
-  const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
-  for (let i = 0; i < 16000; i++) {
-    g.fillStyle = i % 2 ? "#57361e12" : "#ffffef15";
-    g.fillRect(random() * canvas.width, random() * canvas.height, 1 + random() * 4, 1 + random() * 2);
-  }
+  // 砂粒は ground-light で世界座標から描く。大きな区画でも一粒の大きさをそろえる。
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

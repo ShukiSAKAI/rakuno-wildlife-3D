@@ -51,7 +51,8 @@ export function createMarkers(ctx) {
   const enabled = new Set(Object.keys(GROUPS));
   // 分類色の丸いピン。遠くでは白い縁を細くし、数ピクセルでも色を残す。
   const radius = 0.45;
-  const ballGeo = new THREE.CircleGeometry(radius, 20);
+  // 四角い面を画面に向けて縁を円に切り抜く。頂点数は観察記録の件数に比例する。
+  const ballGeo = new THREE.PlaneGeometry(radius * 2, radius * 2);
   const ballMat = new THREE.MeshBasicMaterial();
   ballMat.onBeforeCompile = (shader) => {
     shader.vertexShader = "varying vec2 vPin;\n" + shader.vertexShader.replace("#include <begin_vertex>",
@@ -59,13 +60,14 @@ export function createMarkers(ctx) {
     shader.fragmentShader = "varying vec2 vPin;\n" + shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
       float r = length(vPin);
       float aa = clamp(fwidth(r), 0.015, 0.3);
+      if (r > 1.) discard;
       vec3 enamel = diffuseColor.rgb * (0.93 + 0.23 * vPin.y);
       float edge = smoothstep(0.72, 0.72 + aa, r);
       vec3 rim = mix(vec3(0.96,0.93,0.84), vec3(0.08,0.105,0.07), smoothstep(0.92, 0.98, r));
       diffuseColor.rgb = mix(enamel, rim, edge * (1.0 - smoothstep(0.13, 0.30, aa)));
     `);
   };
-  const poleGeo = new THREE.CylinderGeometry(0.022, 0.032, 1, 5);
+  const poleGeo = new THREE.PlaneGeometry(.064, 1);
   poleGeo.translate(0, 0.5, 0);
   const balls = new THREE.InstancedMesh(ballGeo, ballMat, allObs.length);
   // 描画用の円には当たり判定を頼らず、元の球の半径と弾む動きを使う。
@@ -87,7 +89,9 @@ export function createMarkers(ctx) {
   stem.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
       float d = length(instanceMatrix[3].xyz - cameraPosition);
-      transformed.xz *= 1.0 - smoothstep(20.0, 36.0, d);
+      // 横から見ても同じ細さになるよう、棒の幅だけをカメラの右方向へ向ける。
+      vec2 lateral = vec2(viewMatrix[0].x,viewMatrix[2].x);
+      transformed.xz = lateral * transformed.x * mix(1.,.6875,uv.y) * (1. - smoothstep(20.,36.,d));
     `);
   };
   const poles = new THREE.InstancedMesh(poleGeo, stem, allObs.length);

@@ -136,7 +136,25 @@ export function makeRoadTex(kind, winter, maxAniso) {
   } else {
     // 歩道・園路
     if (winter) {
-      g.fillStyle = "#d3dce3"; g.fillRect(0, 0, S, S);
+      // 圧雪の道を、両脇の新雪と細い青い陰で浮かせる。縦の端で起伏をつなぐ。
+      g.fillStyle = "#bbcdda"; g.fillRect(0, 0, S, S);
+      for (const side of [0, 1]) {
+        g.save();
+        const edge = g.createLinearGradient(0, 0, 110, 0);
+        edge.addColorStop(0, "#d9e3ee");
+        edge.addColorStop(.17, "#edf2f6");
+        edge.addColorStop(.30, "#9dadc1");
+        edge.addColorStop(.37, "#aabdcf");
+        edge.addColorStop(1, "#bbcdda");
+        g.fillStyle = edge;
+        for (let y = 0; y < S; ++y) {
+          const a = y * (Math.PI * 2 / S) + 2.1 * side;
+          const offset = 5 * Math.sin(a) + 3 * Math.sin(5 * a) + 2 * Math.sin(9 * a) + rand() * 3;
+          g.setTransform(side ? -1 : 1, 0, 0, 1, side ? S - offset : offset, 0);
+          g.fillRect(-14, y, 126, 1);
+        }
+        g.restore();
+      }
       for (let i = 0; i < 4500; i++) {
         const x = rand() * S, y = rand() * S, sz = 1 + rand() * 2.2;
         const v = rand() < 0.5 ? 245 : 190;
@@ -159,4 +177,21 @@ export function makeRoadTex(kind, winter, maxAniso) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = maxAniso;
   return tex;
+}
+
+// 風向きの異なる短い波と長い波に同じ小さな模様を使う。
+export function rippleMap() {
+  const size = 128, data = new Uint8Array(size * size * 2);
+  let seed = 579;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const noise = new THREE.DataTexture(data, size, size, THREE.RGFormat);
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.generateMipmaps = true;
+  noise.minFilter = THREE.LinearMipmapLinearFilter;
+  noise.magFilter = THREE.LinearFilter;
+  noise.needsUpdate = true;
+  return noise;
 }

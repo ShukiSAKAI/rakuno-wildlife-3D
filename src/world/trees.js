@@ -117,9 +117,9 @@ export function makeFoliageClusterTexture(kind = "broad") {
       y = 138 + (ty - 138) * t + (rand() - 0.5) * 32;
       angle = heading + Math.PI / 2 + (rand() - 0.5) * 2.8;
     }
-    const size = kind === "birch" ? 9 + rand() * 8 : 7 + rand() * 8;
-    const v = Math.round(170 + (1 - r / 115) * 45 + rand() * 40);
-    const bright = Math.min(255, v);
+    const size = kind === "birch" ? 9 + rand() * 8 : 5.5 + rand() * 8;
+    const edge = Math.min(1,Math.hypot(x-128,y-138)/100);
+    const bright = Math.min(255, Math.round(152 + edge*48 + rand()*74));
     g.save();
     g.translate(x, y);
     g.rotate(angle);
@@ -136,6 +136,14 @@ export function makeFoliageClusterTexture(kind = "broad") {
       g.bezierCurveTo(-size * 0.65, size * 0.7, -size * 0.9, 0, 0, -size);
     }
     g.fill();
+    // 一枚ごとの折れ目と細い葉脈。外側ほど明るく、木陰からも若い葉が透けて見える。
+    g.save();
+    g.clip();
+    g.fillStyle = i%4 === 0 ? "#ffffda45" : "#665d3e3b";
+    g.fillRect(0,-size,size,size*2);
+    g.strokeStyle = "#ffffee64"; g.lineWidth = .78;
+    g.beginPath(); g.moveTo(0,-size*.93); g.lineTo(0,size*.89); g.stroke();
+    g.restore();
     g.restore();
   }
   const tex = new THREE.CanvasTexture(c);
@@ -169,9 +177,10 @@ export function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
         const hNorm = Math.max(0, Math.min(1, (py - yMin) / ySpan));
         const rad = Math.min(1, Math.hypot(px, py - yCenter, pz) / 3.8);
         const lit = 0.58 + 0.32 * hNorm + 0.16 * rad;
-        colors[i * 3] = lit;
-        colors[i * 3 + 1] = lit;
-        colors[i * 3 + 2] = lit * 0.96;
+        const light = .5 + .5*Math.sin(1.53*px+.84*pz+1.4*py);
+        colors[i * 3] = lit * (.94 + .84*light);
+        colors[i * 3 + 1] = lit * (1.08 + .39*light);
+        colors[i * 3 + 2] = lit * (1.14 - .28*light);
       }
       ng.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       cards.push(ng);
@@ -465,7 +474,12 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
       group.visible = frustum.intersectsBox(bounds) || bounds.distanceToPoint(shadowCenter) < shadowRadius;
     }
   }
-  return { update, cull, hooks, count: spots.length, coniferCount: coniferPts.length };
+  return { update, cull, hooks, count: spots.length, coniferCount: coniferPts.length,
+    forEachTree(fn) {
+      for (const [x, z] of deciduous) fn(x, z, true);
+      for (const [x, z] of coniferPts) fn(x, z, false);
+    },
+  };
 }
 
 // ===============================================================
@@ -475,19 +489,21 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
 function birchDrifts(spots, heightAt) {
   const positions = [], colors = [], indices = [];
   const rand = seeded(129);
-  const rings = [[.08,.008,.38],[.29,.035,.55],[.48,.11,.87],[.74,.085,1],[1.17,.025,.96],[1.49,-.04,.9]];
+  // 風下に細長く伸ばし、裾では地表の陰や雪の筋を透かす。
+  const rings = [[.08,.008,.34,1],[.29,.03,.54,1],[.48,.12,.78,.93],
+    [.74,.083,.89,.83],[1.15,.033,.82,.30],[1.54,.008,.76,0]];
   const sides = 16;
   for (const [x,z] of spots) {
     const base = positions.length / 3;
     const size = .73 + rand()*.53, phase = rand()*6.28;
-    for (const [j,[radius,rise,shade]] of rings.entries()) {
+    for (const [j,[radius,rise,shade,alpha]] of rings.entries()) {
       for (let i=0; i<sides; i++) {
         const t = i * 2 * Math.PI/sides;
         const wind = Math.cos(t-.45);
-        const r = radius * (1+.18*wind+.09*Math.sin(3*t+phase)) * size;
+        const r = radius * (1+.28*wind+.13*Math.sin(3*t+phase)+.052*Math.sin(5*t-phase)) * size;
         const px = x+r*Math.cos(t), pz = z+r*Math.sin(t);
         positions.push(px,heightAt(px,pz)+rise*(1+.5*wind+.19*Math.sin(2*t+phase))*size,pz);
-        colors.push(.84*shade,.9*shade,.98*shade);
+        colors.push(.8*shade,.88*shade,.98*shade,alpha);
         if (!j) continue;
         const a=base+j*sides+i, b=base+j*sides+(i+1)%sides;
         indices.push(a-sides,b-sides,a,b-sides,b,a);
@@ -496,11 +512,12 @@ function birchDrifts(spots, heightAt) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
-  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,4));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const drift = new THREE.Mesh(geo,new THREE.MeshLambertMaterial({ vertexColors:true }));
+  const drift = new THREE.Mesh(geo,new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, depthWrite:false }));
   drift.name = "avenue:snow";
+  drift.renderOrder = -2;
   drift.userData.shadowSet = true;
   drift.receiveShadow = true;
   return drift;
@@ -615,7 +632,7 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     if (!bare) lilac.leaves.material.color.set(LILAC_LEAF[look]);
   }
 
-  return { update, plantBirches, hooks, count: spots.length, mid: road[Math.floor(road.length / 2)] };
+  return { update, plantBirches, hooks, spots, count: spots.length, mid: road[Math.floor(road.length / 2)] };
 }
 
 // ===============================================================
@@ -675,7 +692,7 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
   bulbGeo.translate(0, 4.46, 0);
   const bulbMat = new THREE.MeshBasicMaterial({ color: "#dbe2de" });
 
-  // 地面に広がるやわらかな電球色の光輪（夜だけ見える）
+  // 電球を囲む光。地面を照らす分は ground-light.js で坂に沿わせる。
   const haloTex = (() => {
     const c = document.createElement("canvas"); c.width = c.height = 128;
     const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -685,13 +702,6 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const poolGeo = new THREE.PlaneGeometry(9.5, 9.5);
-  poolGeo.rotateX(-Math.PI / 2);
-  poolGeo.translate(0, 0.14, 0);
-  const poolMat = new THREE.MeshBasicMaterial({
-    map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0,
-  });
-
   // 灯りのまわりの光の輪（空中に浮かぶソフトグロー）
   const glowGeo = new THREE.PlaneGeometry(2.6, 2.6);
   const glowMat = new THREE.MeshBasicMaterial({
@@ -703,9 +713,8 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
 
   const poles = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
   const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, spots.length);
-  const pools = new THREE.InstancedMesh(poolGeo, poolMat, spots.length);
   const glows = new THREE.InstancedMesh(glowCross, glowMat, spots.length);
-  bulbs.userData.shadowSet = pools.userData.shadowSet = glows.userData.shadowSet = true;
+  bulbs.userData.shadowSet = glows.userData.shadowSet = true;
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   spots.forEach(([x, z], i) => {
@@ -713,10 +722,9 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
     m.compose(pos, q, s);
     poles.setMatrixAt(i, m);
     bulbs.setMatrixAt(i, m);
-    pools.setMatrixAt(i, m);
     glows.setMatrixAt(i, m);
   });
-  scene.add(poles, bulbs, pools, glows);
+  scene.add(poles, bulbs, glows);
 
   const dayBulb = new THREE.Color("#d5ded9"), nightBulb = new THREE.Color("#ffe09c");
   let lastGlow = -1;
@@ -728,62 +736,8 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
     if (Math.abs(lit - lastGlow) < 0.02) return;
     lastGlow = lit;
     bulbMat.color.copy(dayBulb).lerp(nightBulb, lit);
-    poolMat.opacity = lit * 0.72;
     glowMat.opacity = lit * 0.85;
-    pools.visible = glows.visible = lit > 0.03;
+    glows.visible = lit > 0.03;
   }
-  return { update, count: spots.length, spots };
-}
-
-// ===============================================================
-// 4. 池の水面（空の色と太陽のきらめきを映す半透明メッシュ）
-// ===============================================================
-export function createWaterSurfaces({ scene, osm, toXZ, heightAt }) {
-  const waterGeos = [];
-  for (const w of osm.water || []) {
-    const pts = w.pts.map(([lon, lat]) => toXZ(lon, lat));
-    if (pts.length < 3) continue;
-    let sumY = 0, minY = Infinity;
-    for (const [x, z] of pts) { const y = heightAt(x, z); sumY += y; if (y < minY) minY = y; }
-    const waterY = minY + (sumY / pts.length - minY) * 0.35 + 0.16;
-    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ShapeGeometry(shape, 4);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, waterY, 0);
-    waterGeos.push(geo.index ? geo.toNonIndexed() : geo);
-  }
-  if (!waterGeos.length) return { update() {} };
-  const merged = mergeGeometries(waterGeos);
-  waterGeos.forEach((g) => g.dispose());
-
-  // 細かなさざ波の法線風ハイライトを軽く出す MeshPhongMaterial
-  const mat = new THREE.MeshPhongMaterial({
-    color: "#4a8eb8",
-    specular: "#eef7ff",
-    shininess: 90,
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-  });
-  const mesh = new THREE.Mesh(merged, mat);
-  mesh.userData.shadowSet = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-
-  function update(season, weather) {
-    const look = season === "all" ? "summer" : season;
-    const frozen = look === "winter" || weather === "snow";
-    if (frozen) {
-      mat.color.set("#c8dce8");
-      mat.specular.set("#ffffff");
-      mat.shininess = 120;
-      mat.opacity = 0.86;
-    } else {
-      mat.color.set(look === "autumn" ? "#457d9e" : "#4a8eb8");
-      mat.specular.set("#eef7ff");
-      mat.shininess = 90;
-      mat.opacity = 0.76;
-    }
-  }
-  return { update };
+  return { update, count: spots.length, spots, get light() { return lastGlow; } };
 }

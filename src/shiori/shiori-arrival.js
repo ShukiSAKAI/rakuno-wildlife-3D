@@ -1,6 +1,7 @@
 // 上空、牧草地、並木、話しかける直前。最後のカットは会話と同じカメラで撮る。
 import * as THREE from "three";
 import { makeCow } from "../characters/models.js";
+import { disposeModel } from "../characters/model-resources.js";
 
 const cuts = [
   { start: 0, line: "ここは、酪農学園大学。" },
@@ -24,7 +25,7 @@ export function createArrival(api, el, finish) {
   const ctx = still.getContext("2d", { alpha: false });
   const caption = screen.querySelector(".si-caption");
   const camera = new THREE.PerspectiveCamera(48, 1, .2, 5000);
-  const [hallX, hallZ] = toXZ(141.50965, 43.07396);
+  const [hallX, hallZ] = toXZ(141.50937, 43.07326);
   const [fieldX, fieldZ] = toXZ(141.506058, 43.074446);
   const [dx, dz] = avenue;
   const herd = [];
@@ -49,7 +50,10 @@ export function createArrival(api, el, finish) {
     if (!active()) return;
     document.removeEventListener("visibilitychange", resetClock);
     transition?.cancel();
-    for (const cow of herd) scene.remove(cow);
+    for (const cow of herd) {
+      scene.remove(cow);
+      disposeModel(cow);
+    }
     herd.length = 0;
     still.width = still.height = 0;
     screen.hidden = true;
@@ -61,11 +65,12 @@ export function createArrival(api, el, finish) {
   function view(p) {
     const portrait = innerHeight > innerWidth;
     camera.aspect = innerWidth / innerHeight;
+    camera.near = cut === 0 ? 2 : .2;
     camera.fov = portrait ? 58 : 45;
     if (cut === 0) {
       const y = heightAt(hallX, hallZ);
-      camera.position.set(hallX - 195 + 24*p, y + 165 - 18*p, hallZ - 255 + 19*p);
-      camera.lookAt(hallX, y + 3, hallZ);
+      camera.position.set(hallX - 155 + 23*p, y + 84 - 12*p, hallZ - 304 + 27*p);
+      camera.lookAt(hallX, y + 9, hallZ);
     } else if (cut === 1) {
       const x = fieldX - 18 + p*4, z = fieldZ + 20;
       camera.position.set(x, heightAt(x,z) + 2.15, z);

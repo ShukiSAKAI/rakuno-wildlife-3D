@@ -1,6 +1,7 @@
 // 鬼ごっこの移動。高さは足元で計算し、散歩と共用の player には目の高さを入れる。
 import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "./tag-flight.js";
 import { PURSUIT_BONUS, SWOOP_DISTANCE, SWOOP_SECONDS, SWOOP_WAIT, WOLF_DISCOUNT } from "./tag-match.js";
+import { roofEntry, roofHeight } from "../../world/farm-roof.js";
 
 const GRAVITY = 22;
 const MAX_SPEED = 58;
@@ -59,9 +60,15 @@ function treeBlocked(buildings, player, tree, d, dy, ownRoof) {
   const minX = Math.min(player.x, tree.x), maxX = Math.max(player.x, tree.x);
   const minZ = Math.min(player.z, tree.z), maxZ = Math.max(player.z, tree.z);
   for (const b of buildings) {
-    if (b === ownRoof || b.top < minY || b.minX > maxX || b.maxX < minX || b.minZ > maxZ || b.maxZ < minZ) continue;
+    if (b === ownRoof || b.top + (b.gable?.rise || 0) < minY || b.minX > maxX || b.maxX < minX || b.minZ > maxZ || b.maxZ < minZ) continue;
     const hit = walls(b.pts, player.x, player.z, dx, dz);
     if (!hit || (!hit.inside && hit.d > d)) continue;
+    if (b.gable) {
+      const o = {x:player.x,y:from,z:player.z};
+      const t = roofEntry(b,o,{x:dx,y:dy/d,z:dz},hit.inside ? 0 : hit.d,Math.min(d,hit.last));
+      if (t < Infinity) return true;
+      continue;
+    }
     // 見下ろしたときは、奥の縁で糸が屋上よりも下に入らないか確かめる。
     const at = dy < 0 ? Math.min(d, hit.last) : hit.inside ? 0 : hit.d;
     if (from + dy * at / d <= b.top) return true;
@@ -79,7 +86,8 @@ export function tappedHook({origin:o, direction:v}, buildings, trees, ground, pl
     const hit = walls(b.pts,o.x,o.z,v.x,v.z);
     if (!hit) continue;
     let t = hit.inside ? 0 : hit.d;
-    if (o.y + t*v.y > b.top) {
+    if (b.gable) t = roofEntry(b,o,v,t,hit.last);
+    else if (o.y + t*v.y > b.top) {
       if (v.y >= 0) continue;
       t = (b.top-o.y)/v.y;
       if (t > hit.last) continue;
@@ -89,7 +97,7 @@ export function tappedHook({origin:o, direction:v}, buildings, trees, ground, pl
     if (o.y+t*v.y < ground(x,z)) continue;
     front=t;
     roof=b;
-    aim={x,y:b.top,z};
+    aim={x,y:roofHeight(b,x,z),z};
   }
   const horizontal = v.x*v.x + v.z*v.z;
   trees?.(player.x,player.z,range,tree=>{
@@ -106,7 +114,7 @@ export function tappedHook({origin:o, direction:v}, buildings, trees, ground, pl
   if (!aim || front > range + Math.hypot(o.x-player.x,o.y-player.y,o.z-player.z) + 8) return null;
   for (let t=2;t<front;t+=2)
     if (ground(o.x+t*v.x,o.z+t*v.z)>o.y+t*v.y) return null;
-  const x=aim.x-player.x, z=aim.z-player.z, dy=aim.y-player.y+.35;
+  const x=aim.x-player.x, z=aim.z-player.z;
   let d=Math.hypot(x,z);
   if (d<.01) return null;
   if (roof) {
@@ -114,8 +122,10 @@ export function tappedHook({origin:o, direction:v}, buildings, trees, ground, pl
     const edge=walls(roof.pts,player.x,player.z,dx,dz);
     if (!edge || edge.inside) return null;
     d=edge.d;
-    aim={x:player.x+d*dx,y:roof.top,z:player.z+d*dz,dx,dz};
+    const ax=player.x+d*dx, az=player.z+d*dz;
+    aim={x:ax,y:roofHeight(roof,ax,az),z:az,dx,dz};
   }
+  const dy=aim.y-player.y+.35;
   if (Math.hypot(d,dy)>range || (d<5 && (!roof || dy<0)) || Math.atan2(dy,d)<-.75 ||
       Math.hypot(aim.x-center.x,aim.z-center.z)>radius || treeBlocked(buildings,player,aim,d,dy,roof)) return null;
   return aim;
@@ -134,7 +144,7 @@ export function findHook(buildings, treeHooks, player, yaw, pitch, range, center
       if (b.minX > player.x + range || b.maxX < player.x - range ||
           b.minZ > player.z + range || b.maxZ < player.z - range) continue;
       const hit = walls(b.pts, player.x, player.z, dx, dz);
-      if (hit && hit.d <= range) hits.push({ ...hit, y: b.top });
+      if (hit && hit.d <= range) hits.push({ ...hit, y: roofHeight(b,player.x+hit.d*dx,player.z+hit.d*dz) });
     }
     hits.sort((a, b) => a.d - b.d || b.y - a.y);
     let skyline = -Infinity;

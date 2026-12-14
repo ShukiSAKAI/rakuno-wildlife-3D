@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { makePerson, makeDog, makeShiori } from "./models.js";
+import { disposeModel } from "./model-resources.js";
 import { greet } from "./conversation-gesture.js";
 
 // 散歩のカメラや人を動かさず、同じ描画先に会話の間だけ別の構図を映す。
@@ -28,7 +29,6 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
       new THREE.MeshBasicMaterial({ map:texture, transparent:true, depthWrite:false }));
     shade.rotation.x = -Math.PI / 2;
     model.add(shade);
-    return texture;
   }
 
   // 校舎のすぐそばでは壁に向けず、立ち位置は変えずに見通しのよい側へ向く。
@@ -79,9 +79,8 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     for (const o of [cast.actor, cast.self, cast.dog]) {
       if (!o) continue;
       scene.remove(o);
-      o.traverse(part => { part.geometry?.dispose(); part.material?.dispose(); });
+      disposeModel(o);
     }
-    cast.shades.forEach(texture => texture.dispose());
     scene.background?.dispose();
     scene.background = null;
     cast = null;
@@ -101,8 +100,8 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
       const self = pair ? makePerson(getAvatar().userData.style) : null;
       const dog = n.buddy ? makeDog(n.isDog ? n.def.breed : n.def.dog) : null;
       if (dog) scene.add(dog);
-      const shades = dog ? [actor, self, dog].filter(Boolean).map(groundShade) : [];
-      cast = { speaker:n, pair, actor, self, dog, shades, top:enter(actor), playerTop:self && enter(self),
+      if (dog) [actor, self, dog].filter(Boolean).forEach(groundShade);
+      cast = { speaker:n, pair, actor, self, dog, top:enter(actor), playerTop:self && enter(self),
         entered:now, familiar };
     }
     cast.beat = beat;
@@ -186,7 +185,7 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
       renderer.setViewport(previous);
       scene.background = null;
       scene.remove(actor);
-      actor.traverse(part => { part.geometry?.dispose(); part.material?.dispose(); });
+      disposeModel(actor);
     }
   }
   return { show, end, draw, smilePortrait, get active() { return !!cast; } };

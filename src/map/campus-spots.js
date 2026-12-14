@@ -1,6 +1,7 @@
 // キャンパスの3D設置物: 学内の掲示板（4か所・それぞれ別内容）、ミニ解説看板（4か所）、季節の「開花・渡り鳥だより」。
 // 近づいて E キー（スマホは下の案内タップ）または 14m 以内で直接タップすると解説・掲示板の窓を開く。
 import * as THREE from "three";
+import { makeNoticeBoard } from "./notice-art.js";
 import { icon } from "../ui/icons.js";
 
 const READ_DIST = 5.0;
@@ -47,53 +48,27 @@ function labelSprite(text, bg) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   s.scale.set(w / 120, 42 / 120, 1);
+  // 看板のそばでも文字が画面を覆わないよう、縦・横の両方で上限を決める。
+  const view = new THREE.Vector3();
+  s.onBeforeRender = (_renderer, _scene, camera) => {
+    const depth = -view.setFromMatrixPosition(s.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
+    const projection = camera.projectionMatrix.elements;
+    const k = Math.min(1 / 120, 1.48 * depth / (projection[0] * w), .114 * depth / (projection[5] * 42));
+    if (k > 0 && s.scale.x !== k * w) {
+      s.scale.set(k * w, k * 42, 1);
+      s.updateMatrixWorld();
+    }
+  };
   return s;
 }
 
 // 3D の掲示板（屋根つき）またはミニ解説看板
-function makeSpotMesh(kind, label) {
-  const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.9 });
-  const boardMat = new THREE.MeshStandardMaterial({ color: kind === "board" ? 0x23392a : 0x3d6b35, roughness: 0.8 });
-  const paperMat = new THREE.MeshStandardMaterial({ color: 0xf6f7f3, roughness: 0.9 });
-
-  if (kind === "board") {
-    for (const sx of [-0.95, 0.95]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood);
-      post.position.set(sx, 1.1, 0);
-      g.add(post);
-    }
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 0.1), boardMat);
-    frame.position.set(0, 1.55, 0);
-    g.add(frame);
-    // 紙の掲示イメージ（3枚）
-    for (const px of [-0.58, 0, 0.58]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.66, 0.12), paperMat);
-      p.position.set(px, 1.55, 0);
-      g.add(p);
-    }
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.52), wood);
-    roof.position.set(0, 2.24, 0);
-    g.add(roof);
-    const sp = labelSprite(label, "rgba(35,57,42,.92)");
-    sp.position.y = 2.75;
-    g.add(sp);
-  } else {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.25, 0.1), wood);
-    post.position.set(0, 0.62, 0);
-    g.add(post);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.08), boardMat);
-    plate.position.set(0, 1.22, 0.04);
-    plate.rotation.x = -0.38;
-    g.add(plate);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.5, 0.09), paperMat);
-    face.position.set(0, 1.22, 0.04);
-    face.rotation.x = -0.38;
-    g.add(face);
-    const sp = labelSprite(label, "rgba(61,107,53,.92)");
-    sp.position.y = 1.9;
-    g.add(sp);
-  }
+function makeSpotMesh({ id, kind, short }) {
+  const large = kind === "board";
+  const g = makeNoticeBoard(id, large);
+  const sp = labelSprite(short, large ? "rgba(35,57,42,.92)" : "rgba(61,107,53,.92)");
+  sp.position.y = large ? 2.75 : 1.9;
+  g.add(sp);
   return g;
 }
 
@@ -135,7 +110,7 @@ export function createCampusSpots(ctx) {
     if (!pt) return;
     const [x, z] = pt;
     const y = ctx.heightAt(x, z);
-    const mesh = makeSpotMesh(def.kind, def.short);
+    const mesh = makeSpotMesh(def);
     mesh.position.set(x, y, z);
     if (Number.isFinite(def.rot)) mesh.rotation.y = def.rot; // 向きを決めた掲示板（企画展は道路と平行）
     const idx = spots.length;

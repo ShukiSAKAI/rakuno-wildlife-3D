@@ -2,6 +2,7 @@
 // 時間は「早回し（1時間が1分）」「現実の時刻（日本時間）」「朝・昼・夕方・夜」から選ぶ。
 // 天気は「おまかせ」にすると、季節ごとの起こりやすさに沿ってときどき移り変わる。
 import * as THREE from "three";
+import { makeSky, lightStars } from "./sky.js";
 
 export const SEASONS = {
   all: { name: "すべて" },
@@ -47,8 +48,8 @@ const WEATHER_ODDS = {
 };
 // 天気ごとの見た目。sky: 空に混ぜる色と割合、sun: 日差しの強さの倍率、fog: 霧の始まりと終わり (m)
 const LOOK = {
-  clear: { tint: "#bcd9ec", mix: 0, sun: 1, hemi: 1, fog: [150, 900] },
-  cloudy: { tint: "#a7adb3", mix: 0.65, sun: 0.35, hemi: 1.2, fog: [110, 650] },
+  clear: { tint: "#bcd9ec", mix: 0, sun: 1, hemi: 1, fog: [45, 660] },
+  cloudy: { tint: "#a7adb3", mix: 0.65, sun: 0.35, hemi: 1.2, fog: [40, 540] },
   rain: { tint: "#7d858d", mix: 0.8, sun: 0.18, hemi: 1.0, fog: [60, 380] },
   snow: { tint: "#c9ced4", mix: 0.8, sun: 0.3, hemi: 1.3, fog: [45, 320] },
   fog: { tint: "#d6dadc", mix: 0.85, sun: 0.3, hemi: 1.3, fog: [12, 150] },
@@ -75,7 +76,7 @@ function sunAngles(hour, day) {
   return { el, az };
 }
 
-const NIGHT = new THREE.Color("#18254d"), DUSK = new THREE.Color("#e8a07a"), DAY = new THREE.Color("#c6def0");
+const NIGHT = new THREE.Color("#253567"), DUSK = new THREE.Color("#ffbb8f"), DAY = new THREE.Color("#b0ddf2");
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function createEnvironment({ scene, camera, sun, hemi }) {
@@ -125,50 +126,19 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   stars.frustumCulled = false;
-  // 空: 地平線（霧と同じ色）から真上へ、少しずつ濃い青にする。太陽のまわりはぼんやり明るくする
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: {
-      uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() },
-      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uSun: { value: 0 }, uDusk: { value: 0 },
-    },
-    vertexShader: `varying vec3 vDir;
-      void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uHorizon, uZenith, uSunDir, uSunColor; uniform float uSun, uDusk; varying vec3 vDir;
-      void main() {
-        vec3 d = normalize(vDir);
-        vec3 col = mix(uHorizon, uZenith, pow(clamp(d.y, 0.0, 1.0), 0.55));
-        float s = max(dot(d, uSunDir), 0.0);
-        // 朝夕: 地平線のあたりを暖かい色の帯にする。太陽のある側ほど濃い
-        vec2 hd = normalize(d.xz + 1e-5), hs = normalize(uSunDir.xz + 1e-5);
-        float side = 0.35 + 0.65 * pow(max(dot(hd, hs), 0.0), 2.0);
-        float band = exp(-abs(d.y) * 9.0) * side * uDusk;
-        col = mix(col, vec3(1.0, 0.55, 0.3), band * 0.7);
-        col += uSunColor * uSun * (pow(s, 900.0) * 3.0 + pow(s, 60.0) * 0.35 + pow(s, 8.0) * 0.12);
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  }));
-  skyDome.frustumCulled = false; skyDome.renderOrder = -10;
-  const ZENITH_DAY = new THREE.Color("#3f7fcf");
+  const skyDome = makeSky(scene.fog.color);
+  const hazyValley = new THREE.Color("#8aa9bd");
+  lightStars(stars,skyDome.material.uniforms);
+  const ZENITH_DAY = new THREE.Color("#297dc9");
+  const twilight = new THREE.Color("#535aa7");
+  const warmSun = new THREE.Color("#ffa769");
+  const twilightAir = new THREE.Color("#a1addb");
   scene.add(skyDome, rain, snow, stars);
 
   // ---- 月: 夜に、太陽の反対側の空に出す。青白い月の光で地面や建物を照らす ----
   const moonLight = new THREE.DirectionalLight("#b9cbff", 0);
   scene.add(moonLight, moonLight.target);
-  const glowTex = (() => {
-    const c = document.createElement("canvas"); c.width = c.height = 128;
-    const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gr.addColorStop(0, "rgba(255,255,250,1)"); gr.addColorStop(0.14, "rgba(245,247,255,1)"); gr.addColorStop(0.17, "rgba(210,222,255,.55)"); gr.addColorStop(0.3, "rgba(185,205,255,.25)");
-    gr.addColorStop(0.55, "rgba(170,190,255,.12)"); gr.addColorStop(1, "rgba(170,190,255,0)");
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
-  moon.scale.set(300, 300, 1);
-  moon.renderOrder = -5;
-  scene.add(moon);
+  const mdir = new THREE.Vector3();
   let night = 0;
 
   // ---- 特別な空: 虹（雨がやんだ直後の昼）・真っ赤な夕焼け（晴れた夕方）・オーロラ（冬の晴れた夜。とてもまれ） ----
@@ -253,8 +223,8 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     const { el, az } = sunAngles(hourNow(), day);
     const elDeg = el * 180 / Math.PI;
     const daylight = smooth(-6, 8, elDeg);           // 0: 夜、1: 昼
-    const dusk = smooth(-6, 2, elDeg) * (1 - smooth(1, 9, elDeg)); // 朝焼け・夕焼け（太陽が低いときだけ。朝7時の空が紫がからないように）
-    const sky = NIGHT.clone().lerp(DAY, daylight).lerp(DUSK, dusk * 0.6 * (1 - look.mix));
+    const dusk = smooth(-9, 1, elDeg) * (1 - smooth(1, 27, elDeg));
+    const sky = NIGHT.clone().lerp(DAY, daylight).lerp(DUSK, dusk * 0.57 * (1 - look.mix));
     sky.lerp(look.tint.clone().multiplyScalar(0.12 + 0.88 * daylight), look.mix);
     scene.background.copy(sky);
     scene.fog.color.copy(sky);
@@ -263,32 +233,33 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
 
     const sunEl = Math.max(el, 0.05);
     sun.position.set(Math.sin(az) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(az) * Math.cos(sunEl)).multiplyScalar(600);
-    // 日なたと日陰の差をはっきりさせるため、日差しを強く、空からの光を弱くする（晴れの昼で 3.0 : 0.75。
-    // 空からの光が強いと、影が日なたより3割ほどしか暗くならず、人や木の影が見えなくなる）
+    // 晴れの昼は直射光と空からの光をおよそ3対1にする。
     sun.intensity = 3.0 * smooth(-2, 12, elDeg) * look.sun;
-    sun.color.set("#fff6e0").lerp(new THREE.Color("#ffb070"), dusk);
+    sun.color.set("#fff0d7").lerp(warmSun, dusk * (1 - look.mix));
     // 夜も景色の形がわかるよう、空からの明るさを少し残す
-    hemi.intensity = (0.5 + 0.25 * daylight) * look.hemi;
-    hemi.color.set("#eef6ff").lerp(new THREE.Color("#7f95d0"), 1 - daylight);
+    hemi.intensity = (0.53 + 0.52 * daylight) * look.hemi + 0.33 * dusk;
+    hemi.color.set("#d2e7ff").lerp(twilightAir, 1 - daylight);
+    hemi.groundColor.set("#ad9b81");
     // 月: 太陽の反対の方角の、高さ 35° あたり。くもりや雨のときは薄くなる
     night = 1 - smooth(-8, 2, elDeg);
     const clearSky = 1 - look.mix * 0.75;
     const maz = az + Math.PI, mel = 35 * Math.PI / 180;
-    const mdir = new THREE.Vector3(Math.sin(maz) * Math.cos(mel), Math.sin(mel), -Math.cos(maz) * Math.cos(mel));
+    mdir.set(Math.sin(maz) * Math.cos(mel), Math.sin(mel), -Math.cos(maz) * Math.cos(mel));
     moonLight.position.copy(camera.position).addScaledVector(mdir, 300);
     moonLight.target.position.copy(camera.position);
     moonLight.intensity = 0.9 * night * clearSky;
-    moon.position.copy(camera.position).addScaledVector(mdir, 900);
-    moon.material.opacity = night * (1 - look.mix * 0.85);
-    moon.visible = moon.material.opacity > 0.01;
+    skyDome.material.uniforms.uMoon.value.set(mdir.x,mdir.y,mdir.z,night*(1.-look.mix*.94));
     stars.material.opacity = (1 - smooth(-12, -2, elDeg)) * (1 - look.mix) * 0.9;
     stars.position.copy(camera.position);
+    stars.visible = stars.material.opacity > .008;
     // 空のグラデーションと太陽の光（晴れているほど、昼ほど、上が濃い青になる）
     const u = skyDome.material.uniforms;
     skyDome.position.copy(camera.position);
     u.uHorizon.value.copy(sky);
-    u.uZenith.value.copy(sky).lerp(ZENITH_DAY, 0.9 * daylight * (1 - look.mix) * (1 - dusk));
-    if (daylight < 1) u.uZenith.value.multiplyScalar(0.75 + 0.25 * daylight);
+    u.uZenith.value.set("#101638").lerp(ZENITH_DAY, daylight).lerp(twilight, dusk * .82).lerp(sky,look.mix);
+    u.uDay.value = daylight;
+    u.uOvercast.value = look.mix;
+    u.uTime.value = t;
     u.uSunDir.value.copy(sun.position).normalize();
     u.uSunColor.value.copy(sun.color);
     u.uSun.value = smooth(-3, 4, elDeg) * look.sun;
@@ -356,13 +327,23 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
   }
 
   return {
+    // 水面でも同じ太陽、雲と時刻の色を使う。
+    skyLight: skyDome.material.uniforms,
     // 夜の深さ（0: 昼 〜 1: 夜）。自分のまわりの明かりに使う
     get night() { return night; },
+    get rain() { return rainAmt; },
     settings,
     apply,
     update,
     // 遊覧飛行中は遠くまで見えるように霧を遠ざける
     setWide(on) { wide = on; },
+    setElevation(height) {
+      const u = skyDome.material.uniforms;
+      u.uDrop.value = Math.min(.35, Math.max(0, height - 3) / scene.fog.far);
+      // 空撮で見下ろす遠い林は空より少し濃く。高い木と背景の境を同じ霞でつなぐ。
+      const air = smooth(.009, .04, u.uDrop.value) * u.uDay.value * (1 - look.mix);
+      scene.fog.color.copy(u.uHorizon.value).lerp(hazyValley, air * (.82 - .57 * u.uDusk.value));
+    },
     // 早回しの時刻を合わせる（動作確認用）
     setHour(h) { gameHour = ((h % 24) + 24) % 24; },
     // 動作確認用: 特別な空を出す（"rainbow" / "vivid" / "aurora"）

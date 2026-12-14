@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { icon } from "../ui/icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { makePerson, makeShiori } from "../characters/models.js";
+import { disposeModel } from "../characters/model-resources.js";
 import { greet } from "../characters/conversation-gesture.js";
 import { guideConfirm } from "../walk/guide-confirm.js";
 import { createArrival } from "./shiori-arrival.js";
@@ -119,13 +120,14 @@ export function createShioriIntro(api) {
   function removeGuest() {
     if (!guest) return;
     scene.remove(guest);
-    guest.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    disposeModel(guest);
     guest = null;
   }
   function updateGuest() {
     if (guest && guest.userData.style === api.style()) return;
     removeGuest();
     guest = makePerson(api.style());
+    guest.scale.setScalar(.96);
     scene.add(guest);
   }
   function fit() {
@@ -327,14 +329,18 @@ export function createShioriIntro(api) {
     const d = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     person.position.set((fraction - .5) * height * camera.aspect, (.5 - lift) * height - 1.86, -d)
       .applyQuaternion(camera.quaternion).add(camera.position);
+    // 吹き出しから顔までの間隔は変えず、二人の靴底を実際の坂に合わせる。
+    const support = heightAt(person.position.x,person.position.z);
+    camera.position.y += support - person.position.y;
+    person.position.y = support;
     light.position.copy(camera.position).addScaledVector(right, -.34);
     light.position.y = person.position.y + 2.03;
     const yaw = gesture(person, waiting ? "waiting" : pages[index].id, t);
     person.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(up, yaw));
-    const scale = .91;
-    guest.position.set((guestX - .5) * height * camera.aspect * scale,
-      (.5 - lift - .063) * height * scale - 1.86, -d * scale)
+    const scale = .98;
+    guest.position.set((guestX - .5) * height * camera.aspect * scale, 0, -d * scale)
       .applyQuaternion(camera.quaternion).add(camera.position);
+    guest.position.y = heightAt(guest.position.x,guest.position.z);
     guest.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(up, -.89));
     const pullback = (1 - approach) * 1.55;
     camera.translateZ(pullback);

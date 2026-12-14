@@ -31,7 +31,7 @@ export function patchAt(x, z) {
   return 0.65 * vnoise(px / PATCH_BIG, pz / PATCH_BIG) + 0.35 * vnoise(px / PATCH_MID + 17.3, pz / PATCH_MID + 5.1);
 }
 // 色むらの色の倍率（rgb は 0〜1 の線形の色。その場で書きかえる）
-const LUSH = [0.86, 0.95, 0.87], DRY = [1.09, 1.04, 0.82];
+const LUSH = [0.67, 0.86, 1.1], DRY = [1.19, 1.10, 0.84];
 export function tintPatch(rgb, x, z, strength = 1) {
   const n = patchAt(x, z);
   let t = Math.min(1, Math.max(0, (n - 0.25) / 0.55));
@@ -83,11 +83,11 @@ function grassDetailTexture(anisotropy) {
   const g = c.getContext("2d");
   let seed = 7919;
   const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-  g.fillStyle = "rgb(118,118,118)"; g.fillRect(0, 0, S, S);
+  g.fillStyle = "rgb(118,0,0)"; g.fillRect(0, 0, S, S);
   g.lineCap = "round";
   const stroke = (x, y, ang, len, w, v) => {
     const dx = Math.cos(ang) * len, dy = Math.sin(ang) * len;
-    g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = w;
+    g.strokeStyle = typeof v === "string" ? v : `rgb(${v},0,0)`; g.lineWidth = w;
     for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
       const x0 = x + ox, y0 = y + oy;
       if (Math.max(x0, x0 + dx) < -4 || Math.min(x0, x0 + dx) > S + 4 || Math.max(y0, y0 + dy) < -4 || Math.min(y0, y0 + dy) > S + 4) continue;
@@ -107,6 +107,17 @@ function grassDetailTexture(anisotropy) {
     const v = rand() < 0.55 ? Math.round(150 + rand() * 75) : Math.round(80 + rand() * 40);
     stroke(rand() * S, rand() * S, rand() * Math.PI * 2, 6 + rand() * 16, 1.6 + rand() * 2.2, v);
   }
+  // 緑には葉先の光、青には根元の影を重ねる。軽い画質でも草束の向きが見えるようにする。
+  g.globalCompositeOperation = "lighter";
+  for (let i=0; i<260; i++) {
+    const x = rand()*S, y = rand()*S, heading = rand()*6.28;
+    const len = 8 + rand()*20;
+    for (let j=-2; j<=2; j++) {
+      const a = heading + j*.52 + rand()*.2, size = len*(.5+rand()*.66);
+      stroke(x,y,a,size*.64,4.8,"#000045");
+      stroke(x+Math.cos(a)*size*.48,y+Math.sin(a)*size*.48,a,size*.54,2.5,"#00a400");
+    }
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = anisotropy;
@@ -114,12 +125,83 @@ function grassDetailTexture(anisotropy) {
 }
 
 // 地面の材質（MeshLambertMaterial）に、緑の所だけ色むらと足もとの草の模様を足す
+// 低負荷設定と上空で使う畝。赤は葉の明るさ、緑は葉の形、青は地面に落ちる影、透明度は土と刈り株。
+// 根を中心に同じ向きの畝をたどり、遠くで細かい葉がちらつかないよう縮小版も作る。
+function seedlingTexture(anisotropy) {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#000";
+  g.fillRect(0,0,c.width,c.height);
+  let seed = 723;
+  const rnd = () => {
+    seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
+    return seed/4294967296;
+  };
+  for (let row = 0; row < 2; row++) for (let j = 0; j < 9; j++) {
+    const x = (j + .42 + .12*rnd()) * c.width/9, y = (row + .46 + .08*rnd()) * c.height/2;
+    const turn = rnd()*Math.PI, size = .89 + rnd()*.29;
+    for (const offset of [-512,0,512]) {
+      if (x+offset < -50 || x+offset > c.width+50) continue;
+      g.save();
+      g.translate(x+offset,y);
+      g.scale(size,size);
+      g.fillStyle = "#0000ac";
+      g.beginPath(); g.ellipse(3,5,33,32,0,0,Math.PI*2); g.fill();
+      g.rotate(turn);
+      for (let i = 0; i < 10; i++) {
+        const r = 40 - i * 2.83;
+        g.rotate(2.4);
+        g.fillStyle = "rgb("+(85 + 14*i)+",255,0)";
+        g.beginPath(); g.moveTo(0,0);
+        g.bezierCurveTo(-.36*r,-.63*r,-.38*r,-.93*r,0,-r);
+        g.bezierCurveTo(.37*r,-.88*r,.33*r,-.46*r,0,0);
+        g.fill();
+        g.strokeStyle = "#e1ff00"; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(0,0); g.lineTo(0,-r*.89); g.stroke();
+      }
+      g.restore();
+    }
+  }
+  // 土の小さな塊と、収穫後に畝に残る茎。絵の端で途切れないよう反対側に続きを描く。
+  const rgba = g.getImageData(0,0,c.width,c.height).data;
+  const mark = (x,y,v) => { rgba[(((y & 255)*512 + (x & 511))*4) + 3] = v; };
+  for (let i=3; i<rgba.length; i+=4) rgba[i] = 128 + 37*(rnd()-.5);
+  for (let i=0; i<1650; i++) {
+    const x = Math.floor(rnd()*512), y = Math.floor(rnd()*256);
+    const size = 1+Math.floor(rnd()*3);
+    for (let k=0; k<size; k++) {
+      mark(x+k,y,164);
+      mark(x+k,y+1,64);
+    }
+  }
+  for (let i=0; i<230; i++) {
+    const x = Math.floor(rnd()*512), y = (i%2)*128+64 + Math.floor((rnd()-.5)*(i%5 ? 47 : 128));
+    const a = rnd()*Math.PI, n = 4 + 11*rnd();
+    for (let k=0; k<n; k++) {
+      const u = x+Math.round(k*Math.cos(a)), v = y+Math.round(k*Math.sin(a));
+      mark(u+1,v+1,44);
+      mark(u,v,238);
+      mark(u+1,v,217);
+    }
+  }
+  const tex = new THREE.DataTexture(new Uint8Array(rgba.buffer), c.width, c.height);
+  tex.flipY = true;
+  tex.generateMipmaps = true;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.min(4, anisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // 低解像度の区画番号から実寸の畝を復元。植え付けと同じ起点と向きで溝を描く。
 function rowMap(plots, toXZ, {x0,z0,x1,z1}) {
   const side = 1024, canvas = document.createElement("canvas");
   canvas.width = canvas.height = side;
   const g = canvas.getContext("2d");
-  const rows = [new THREE.Vector3()];
+  const rows = [new THREE.Vector4()];
   for (const f of plots) {
     if (f.kind !== "field" && f.kind !== "corn") continue;
     const pts = f.pts.map(p => toXZ(...p));
@@ -128,7 +210,8 @@ function rowMap(plots, toXZ, {x0,z0,x1,z1}) {
     g.beginPath();
     for (const [x,z] of pts) g.lineTo((x-x0)/(x1-x0)*side,(z-z0)/(z1-z0)*side);
     g.fill();
-    rows.push(new THREE.Vector3(-a.sin,a.cos,a.sin*a.x0-a.cos*a.z0).divideScalar(spacing[f.kind]));
+    const gap = spacing[f.kind];
+    rows.push(new THREE.Vector4(-a.sin/gap, a.cos/gap, (a.sin*a.x0-a.cos*a.z0)/gap, f.kind === "corn" ? 1 : 0));
   }
   const rgba = g.getImageData(0,0,side,side).data;
   const ids = new Uint8Array(side*side);
@@ -138,13 +221,15 @@ function rowMap(plots, toXZ, {x0,z0,x1,z1}) {
   return { map, rows };
 }
 
-export function enhanceGround(material, anisotropy, winter, plots, toXZ, terrain) {
-  const detail = grassDetailTexture(anisotropy);
+export function enhanceGround(material, anisotropy, winter, plots, toXZ, terrain, crops) {
+  const detail = grassDetailTexture(anisotropy), seedlings = seedlingTexture(anisotropy);
   const snow = { value: winter };
   const { map, rows } = rowMap(plots, toXZ, terrain);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uPlotMap = { value: map };
+    shader.uniforms.uPlants = { value: seedlings };
     shader.uniforms.uRows = { value: rows };
+    shader.uniforms.uCrop = { value: crops };
     shader.uniforms.uSnowCover = snow;
     shader.uniforms.uGrassDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
@@ -155,12 +240,13 @@ export function enhanceGround(material, anisotropy, winter, plots, toXZ, terrain
         varying vec3 vGWorld;
         uniform sampler2D uGrassDetail;
         uniform bool uSnowCover;
-        uniform sampler2D uPlotMap;
-        uniform vec3 uRows[${rows.length}];
+        uniform sampler2D uPlotMap, uPlants;
+        uniform vec4 uRows[${rows.length}];
+        uniform vec3 uCrop;
         ${GLSL}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
       {
-        // 緑の所（芝・草地・牧草地）だけ。道・土・雪・建物の下は変えない
+        // 積雪、草地、畝と農場の土を塗り分ける。道は別の帯で描く。
         vec3 c = diffuseColor.rgb;
         float green = gGrassMask(c);
         if (uSnowCover) {
@@ -203,25 +289,67 @@ export function enhanceGround(material, anisotropy, winter, plots, toXZ, terrain
           float clump = (gNoise(xz / 0.8 + 11.0) - 0.5) * aa1 * 0.55 + (gNoise(xz / 2.6 - 7.0) - 0.5) * aa2;
           c *= 1.0 + clump * 0.3 * far * green * vec3(1.0, 0.92, 1.1);
           // 遠くでは細かい葉の模様が平均されて消えるので、同じ絵を大きく（6.5m ごと）敷いて草の粒を残す
-          float d3 = texture2D(uGrassDetail, (mat2(0.6, 0.8, -0.8, 0.6) * xz) / 6.5 + 0.21).r;
-          c *= 1.0 + (d3 - 0.47) * 0.9 * far * green;
+          vec3 d3 = texture2D(uGrassDetail, (mat2(0.6, 0.8, -0.8, 0.6) * xz) / 6.5 + 0.21).rgb;
+          c *= 1.0 + (d3.r - 0.47) * 0.9 * far * green;
+          c *= 1. + (vec3(.58,.38,.13)*d3.g - vec3(.64,.54,.37)*d3.b)*uCrop.z*green*near;
           diffuseColor.rgb = c;
-        } else if (c.r > c.g * 1.22 && c.g > c.b * 1.28) {
+        } else if (c.r > c.g * 1.14 && c.g > c.b * 1.25) {
           vec2 p = vGWorld.xz;
           float grit = gNoise(p * 11.) - .5;
           float soil = gNoise(p * 1.38) - .5;
           int plot = int(texture2D(uPlotMap,vec2(vMapUv.x,1.-vMapUv.y)).r*255.+.5);
           if (plot > 0) {
-            float row = dot(uRows[plot],vec3(p,1.)) + grit*.043 + soil*.067;
+            vec4 plotRow = uRows[plot];
+            float row = dot(plotRow.xyz,vec3(p,1.)) + grit*.043 + soil*.067;
             float phase = 6.2831853 * row;
             float root = pow(.5+.5*cos(phase), 5.);
             float ridge = .19*sin(phase) - .08*cos(phase) - .29*root;
             float fine = 1. - smoothstep(.03,.17,length(fwidth(p)));
-            diffuseColor.rgb *= 1. + soil*.24 + grit*.47*fine + ridge*(1.-smoothstep(.2,.85,length(fwidth(p))));
+            float along = dot(p,vec2(plotRow.y,-plotRow.x));
+            vec2 coord = vec2(along*.25, row*.5 + .25);
+            vec4 cropArt = texture2D(uPlants,coord);
+            float detail = cropArt.a - .5;
+            float earth = gNoise(p/17.) - .5;
+            float tilled = gNoise(vec2(along*.11,row*.29) + earth*.4) - .5;
+            diffuseColor.rgb *= 1. + earth*.26 + tilled*.17 + soil*.19 + grit*.38*fine
+                             + ridge*(1.-smoothstep(.2,.85,length(fwidth(p)))) + min(.15,detail)*.77;
+            if (uCrop.x == 0. && plotRow.w == 0.) {
+              float stalk = max(0.,detail-.046)*smoothstep(.07,.69,.49+soil*.4+tilled*.42);
+              diffuseColor.rgb += vec3(.89,.56,.18)*stalk;
+            }
+            // 遠くや上空、立体の草を省いた設定でも、地面に同じ畝の葉と間の土を残す。
+            // 春の畑には若い苗、秋の畑には収穫跡。トウモロコシだけは秋に黄金色になる。
+            float growth = mix(uCrop.x,uCrop.y,plotRow.w);
+            float flatView = max(uCrop.z,smoothstep(18.,48.,cameraPosition.y-vGWorld.y));
+            float amount = max(flatView,smoothstep(52.,126.,length(vGWorld-cameraPosition)));
+            float wave = cos(phase);
+            float fade = smoothstep(.09,.5,fwidth(row));
+            float sprout = smoothstep(.46,.92,abs(growth));
+            float leaf = smoothstep(-.56,.73,wave+soil*.48+grit*.3 - (1.-sprout)*.71);
+            leaf = mix(leaf,.24 + .23*sprout,fade);
+            vec3 plant = growth < 0. ? vec3(.41,.285,.071) : vec3(.088,.227,.063);
+            plant *= 1. + .36*soil + .65*grit*fine + .16*wave*(1.-fade);
+            float nearCrop = flatView * (1.-smoothstep(.08,.32,fwidth(row))) * step(.01,abs(growth));
+            if (nearCrop > .001) {
+              vec3 seedling = cropArt.rgb;
+              float size = length(vec2((fract(along*2.25)-.5)/2.25,fract(row+.5)-.5));
+              seedling *= mix(1.-smoothstep(.092,.142,size),1.,sprout);
+              leaf = mix(leaf,seedling.g,nearCrop);
+              plant *= mix(1.,.20 + 1.61*seedling.r,nearCrop);
+              diffuseColor.rgb *= 1. - nearCrop*seedling.b*.49;
+            }
+            diffuseColor.rgb = mix(diffuseColor.rgb,plant, leaf * amount * min(1.,abs(growth)*1.8));
+          } else {
+            // 牛舎の前庭。踏み固められた面と粒の残る面を連ね、遠くの砂利はぼかす。
+            float gravel = gNoise(p*.21 + soil*.18);
+            float clear = 1. - smoothstep(.025,.18,length(fwidth(p)));
+            float pebble = smoothstep(.20,.43,grit) - .6*(1.-smoothstep(-.43,-.18,grit));
+            float level = (gravel-.58)*.16 + soil*.105 + clear*(grit*.175+pebble*.11);
+            diffuseColor.rgb *= vec3(.965,.934,.91) + level*vec3(1.,1.02,1.12);
           }
         }
       }`);
   };
-  material.customProgramCacheKey = () => "groundPatch6";
+  material.customProgramCacheKey = () => "groundPatch8";
   return snow;
 }

@@ -40,10 +40,23 @@ function paint(g, f, { width, courts, goal }) {
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
     if (fill) { g.fillStyle = fill; g.fill(); } else g.stroke();
   };
+  // 人がよく立つところの砂と踏み跡。白線の下にごく薄く重ねる。
+  function worn(x, y, w, h, color) {
+    g.save(); g.translate(x, y); g.scale(w, h);
+    const fade = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fade.addColorStop(0, color); fade.addColorStop(1, color.slice(0, 7) + "00");
+    g.fillStyle = fade; g.fillRect(-1, -1, 2, 2);
+    g.restore();
+  }
   if (f.kind === "tennis") {
     for (const x of courts) {
       g.fillStyle = { red: "#538970", clay: "#bf8f62", gray: "#688279", sage: "#739373" }[f.color];
       g.fillRect(x - 5.485, -11.885, 10.97, 23.77);
+      for (const side of [-1, 1]) {
+        worn(x, side * 11.9, 4.7, 1.9, "#ebd6a426");
+        worn(x + side * 6.4, 0, .52, .44, "#141f2c63");
+      }
+      worn(x, 0, 7.4, .48, "#1f272e49");
       g.strokeRect(x - 5.485, -11.885, 10.97, 23.77);
       for (const sign of [-1, 1]) {
         line(x + sign * 4.115, -11.885, x + sign * 4.115, 11.885);
@@ -62,6 +75,11 @@ function paint(g, f, { width, courts, goal }) {
       }
     }
     g.lineWidth = 0.19;
+    for (const s of [-1, 1]) {
+      worn(0, s * (goal - 1.1), 6.2, 4.3, f.earth ? "#884c305d" : "#ccb26758");
+      worn(0, s * (goal - 11), 2.4, 1.8, "#79573737");
+    }
+    worn(0, 0, 3.6, 2.7, "#ddba8145");
     g.strokeRect(-w, -goal, 2 * w, 2 * goal);
     line(-w, 0, w, 0); circle(0, 0, 9.15); circle(0, 0, 0.24, chalk);
     for (const s of [-1, 1]) {
@@ -79,6 +97,12 @@ function paint(g, f, { width, courts, goal }) {
     circle(0, r, r * 0.8, "#b79168");
     circle(0, r * 0.95, 2.75, "#a47652");
     circle(0, 0, 3.8, "#ae835f");
+    for (const s of [-1, 1]) {
+      worn(s * r, r, 4.6, 4.6, "#dcb58e91");
+      worn(s * .95, 0, .84, 1.9, "#70472378");
+    }
+    worn(0, 2 * r, 4, 4, "#dcba9291");
+    worn(0, r * .95, 1.45, 2, "#79573766");
     g.lineWidth = 0.21;
     for (const s of [-1, 1]) {
       line(0, 0, s * 125, 125);
@@ -233,5 +257,5 @@ export function createSports({ scene, terrain, toXZ, surfaceAt }) {
     equipment(f, plan, surfaceAt, netMap, group);
   }
   scene.add(group);
-  return winter => { for (const mesh of surfaces) mesh.visible = !winter; };
+  return { surfaces, setWinter(winter) { for (const mesh of surfaces) mesh.visible = !winter; } };
 }

@@ -1,10 +1,10 @@
 // 注視点の経度・緯度・地面からの高さと、そこから見たカメラの位置（東・上・南、m）。
 // 白樺並木では道路の中央を通り、空撮では中央館を目印にする。
 const scenes = [
-  { at: [141.50965, 43.07396, 5], from: [-205, 167, -263], to: [-182, 154, -250] },
+  { at: [141.50937, 43.07326, 16], from: [-78, 25, -129], to: [-60, 22, -118] },
   { at: [141.5083, 43.07512, 2.7], from: [43.2, 1.6, 49.5], to: [42, 1.5, 48.1] },
   { at: [141.5126, 43.07493, 3], from: [42, 38, -74], to: [35, 35, -72] },
-  { at: [141.50937, 43.07326, 16], from: [-77, 15, -51], to: [-71, 14, -56] },
+  { at: [141.510648, 43.076161, 6], from: [43, 12, 73], to: [35, 10, 68] },
 ];
 const seconds = 9;
 
@@ -19,6 +19,8 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
   const refresh = () => { dirty = true; last = 0; };
   window.addEventListener("resize", refresh);
   document.addEventListener("visibilitychange", refresh);
+  // 一時停止中も、描画の復帰で消えた背景だけは一度描き直す。
+  renderer.domElement.addEventListener("webglcontextrestored", refresh);
   const original = camera.clone();
   const still = document.createElement("canvas");
   still.className = "title-dissolve";
@@ -61,8 +63,12 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     camera.lookAt(x, y, z);
     // 見どころを表紙の少し外側へ。表紙は画面中央から動かさない。
     const w = innerWidth, h = innerHeight;
+    // 空撮時は手前の1m余りを使わず、遠い窓枠とガラスを描き分ける。
+    camera.near = shot === 1 ? original.near : 1.6;
     camera.fov = w < h ? 64 : 48;
-    camera.setViewOffset(w, h, w >= h ? -w * .19 : 0, w < h ? h * .205 : 0, w, h);
+    // 最初のカットは中央館の正面を、横画面では表紙の右、縦画面では表紙の上に見せる。
+    const shift = shot === 0 ? (w >= h ? .278 : .229) : (w >= h ? .19 : .205);
+    camera.setViewOffset(w, h, w >= h ? -w * shift : 0, w < h ? h * shift : 0, w, h);
     env.update(paused ? 0 : dt);
     if (shot === 0) {
       scene.fog.near = Math.max(280, scene.fog.near);
@@ -95,6 +101,7 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     restoreLabels?.();
     restoreLabels = null;
     camera.clearViewOffset();
+    camera.near = original.near;
     camera.fov = original.fov;
     camera.updateProjectionMatrix();
     camera.position.copy(original.position);
@@ -103,6 +110,7 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     button.onclick = null;
     window.removeEventListener("resize", refresh);
     document.removeEventListener("visibilitychange", refresh);
+    renderer.domElement.removeEventListener("webglcontextrestored", refresh);
     reduced.removeEventListener("change", onMotionChange);
     document.removeEventListener("languagechange", syncButton);
   }

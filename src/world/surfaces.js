@@ -6,7 +6,7 @@ import { createSports } from "./sports.js";
 import { makeGroundMicro, makeRoadTex } from "./ground-textures.js";
 import { createMapPainter } from "./map-paint.js";
 
-export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook }) {
+export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook, small = false }) {
   const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, nx: SEG_X, nz: SEG_Z, heightAt: surfaceAt } = terrain;
   const groundGeo = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, SEG_X, SEG_Z);
   groundGeo.rotateX(-Math.PI / 2);
@@ -24,7 +24,9 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
   groundGeo.computeVertexNormals();
   const drawMapCanvas = createMapPainter({ terrain, toXZ, land, osm });
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const groundTex = new THREE.CanvasTexture(drawMapCanvas(4096, { season: landLook() }).canvas);
+  // ここに載せるのは広い色面だけ。細かな畝や道、芝の質感は手前で別に描く。
+  const groundSize = small ? 2048 : 3072;
+  const groundTex = new THREE.CanvasTexture(drawMapCanvas(groundSize, { season: landLook(), surface: true }).canvas);
   groundTex.colorSpace = THREE.SRGBColorSpace;
   groundTex.anisotropy = maxAniso;
 
@@ -37,14 +39,20 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     bumpMap: (initWinter ? groundMicro.winter : groundMicro.normal).bump,
     bumpScale: initWinter ? 0.045 : 0.06,
   });
-  const groundWinter = enhanceGround(groundMat, maxAniso, initWinter, land.polys, toXZ, terrain);
+  const crops = new THREE.Vector3();
+  function setCrop(season) {
+    crops.x = season === "summer" ? 1 : season === "spring" ? .51 : 0;
+    crops.y = season === "summer" ? 1 : season === "autumn" ? -1 : 0;
+  }
+  setCrop(landLook());
+  const groundWinter = enhanceGround(groundMat, maxAniso, initWinter, land.polys, toXZ, terrain, crops);
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.userData.shadowSet = true;
   groundMesh.castShadow = false;
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
-  const snowOnFields = createSports({ scene, terrain: groundGeo, toXZ, surfaceAt });
-  snowOnFields(initWinter);
+  const fields = createSports({ scene, terrain: groundGeo, toXZ, surfaceAt });
+  fields.setWinter(initWinter);
 
   function buildRoadRibbons(paved) {
     const { positions, uvs, indices } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved);
@@ -86,9 +94,10 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
 
   function setSeason(season) {
     const winter = season === "winter";
+    setCrop(season);
     groundWinter.value = winter;
-    snowOnFields(winter);
-    groundTex.image = drawMapCanvas(4096, { season }).canvas;
+    fields.setWinter(winter);
+    drawMapCanvas(groundSize, { season, surface: true, canvas: groundTex.image });
     groundTex.needsUpdate = true;
     const micro = winter ? groundMicro.winter : groundMicro.normal;
     groundMat.aoMap = micro.ao;
@@ -98,5 +107,8 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     roadMat.map = winter ? roadTextures.paved.winter : roadTextures.paved.normal;
     pathMat.map = winter ? roadTextures.path.winter : roadTextures.path.normal;
   }
-  return { groundGeo, groundTex, groundWinter, initWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas, setSeason };
+  return { groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas, setSeason,
+    pitches: fields.surfaces,
+    setFlatCrops(flat) { crops.z = flat ? 1 : 0; },
+  };
 }

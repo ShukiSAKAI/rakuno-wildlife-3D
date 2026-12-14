@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { lambert, box, rng } from "./parts.js";
+import { sharedPart, disposeModel } from "./model-resources.js";
 
 // 白地に黒の斑模様。かたまりごとに楕円を重ねて、輪郭を不規則にする
 function holsteinTexture(seed) {
@@ -27,34 +28,52 @@ function holsteinTexture(seed) {
 }
 
 // ---------------------------------------------------------------
-// 牛: 利用者が作った骨と動き付きのモデル（assets/models/cow.glb、scripts/blender/rigged.py で整えたもの）。
-// 読み込みが終わるまでと、読み込めなかったときは、下の組み立ての牛を出す。
+// 牛: 利用者が作った骨と動き付きのモデル。cow.glb から scripts/bake-cow.mjs で陰影を整えたもの。
+// 軽量版が届かなければ元のモデルを試す。読み込み中と両方とも使えないときは組み立ての牛を出す。
 // ---------------------------------------------------------------
 let cowModel = null;
-const cowLoaded = new GLTFLoader().loadAsync("assets/models/cow.glb?v=1").then((g) => {
+async function readCow(name) {
+  const g = await new GLTFLoader().loadAsync(`assets/models/${name}.glb?v=1`);
+  if (!["Walking", "Running"].every(n => g.animations.some(c => c.name === n))) {
+    throw new Error("牛の歩きか走りの動きがありません");
+  }
   g.scene.traverse((o) => {
     if (!o.isMesh) return;
     // ほかの物と同じ Lambert にそろえ、縁どりの光がのるようにする
-    o.material = new THREE.MeshLambertMaterial({ map: o.material.map, flatShading: true });
+    sharedPart(o.geometry);
+    o.material = sharedPart(new THREE.MeshLambertMaterial({ map: o.material.map }));
     o.castShadow = true;
-    o.frustumCulled = false; // 骨で動く形は、元の位置の箱で隠れると判定されることがある
   });
   // 書き出しは動きの途中の形で足元を合わせたので、立ち姿だと足が少し沈む。立ち姿の足元を地面にそろえる
   g.scene.updateMatrixWorld(true);
   g.scene.position.y -= new THREE.Box3().setFromObject(g.scene, true).min.y;
   cowModel = g;
-}).catch((e) => console.warn("牛のモデルを読み込めませんでした。組み立ての牛を使います", e));
+}
+const cowLoaded = readCow("cow-walk")
+  .catch(() => readCow("cow"))
+  .catch((e) => console.warn("牛のモデルを読み込めませんでした。組み立ての牛を使います", e));
 
 export function makeCow(seed = 1) {
   const cow = new THREE.Group();
-  const simple = makeSimpleCow(seed);
-  cow.add(simple);
-  cow.userData.animate = simple.userData.animate;
+  const simple = cowModel ? null : makeSimpleCow(seed);
+  if (simple) {
+    cow.add(simple);
+    cow.userData.animate = simple.userData.animate;
+  }
   cow.userData.saddleY = 1.42; // 背中の高さ（人が座る位置）
   cow.userData.halfWidth = 0.4; // 胴の半分の幅（またがる脚の開き方を決める）
   const attach = () => {
-    if (!cowModel || !["Walking", "Running"].every((n) => cowModel.animations.some((c) => c.name === n))) return; // 動きが足りないときは組み立ての牛のまま
+    if (!cowModel) return; // 動きが足りないときは組み立ての牛のまま
     const model = SkeletonUtils.clone(cowModel.scene);
+    // 骨で動く首や脚、尻尾も入る大きさを、取り付ける前の牛の座標で確保する。
+    // 動くたびに頂点を調べず、画面にも影にも入らない牛を描画から外せる。
+    model.updateMatrixWorld(true);
+    model.traverse(o => {
+      if (o.isSkinnedMesh) {
+        o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 2.6)
+          .applyMatrix4(o.matrixWorld.clone().invert());
+      }
+    });
     const mixer = new THREE.AnimationMixer(model);
     const clip = (n) => cowModel.animations.find((c) => c.name === n);
     // 牛らしく見せるため、歩き（Walking）も走り（Running）も、ゆっくり・小さく使う
@@ -68,7 +87,10 @@ export function makeCow(seed = 1) {
     const headBones = rest.filter(([b]) => /head|neck/i.test(b.name));
     const tailBones = rest.filter(([b]) => /tail/i.test(b.name));
     const baseY = model.position.y;
-    cow.remove(simple);
+    if (simple) {
+      cow.remove(simple);
+      disposeModel(simple);
+    }
     cow.add(model);
     cow.userData.saddleY = 1.56; // このモデルの背中の高さ（1.64m）より少し下に座る
     // 乗る人が背中の上下についていくよう、胴の真ん中の背骨の骨の高さを測る

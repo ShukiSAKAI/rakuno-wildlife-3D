@@ -173,10 +173,10 @@ body:has(#startup:not([hidden])) > :is(#start, #hud, #minimap, #stick, #pick-tog
   background: var(--cover);
 }
 #startup:has(#startup-next:not([hidden])) {
-  background: radial-gradient(ellipse, rgb(10 25 15 / .12) 15%, rgb(10 25 15 / .4));
+  background: radial-gradient(ellipse, rgb(10 25 15 / .10) 10%, rgb(10 25 15 / .24));
 }
 body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
-  filter: blur(2px) saturate(.84);
+  filter: blur(1px) saturate(.96);
   transform: scale(1.012);
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -2,6 +2,7 @@
 // 送るもの: 自分の位置・向き・歩く速さ・乗っているか（1 秒に最大 8 回）、ジェスチャー、表示名と見た目。
 import * as THREE from "three";
 import { makePerson } from "../characters/models.js";
+import { disposeModel } from "../characters/model-resources.js";
 
 const SEND_HZ = 8;
 
@@ -83,7 +84,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     const p = peers.get(id);
     if (!p) return;
     scene.remove(p.mesh);
-    p.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); o.material?.dispose?.(); });
+    disposeModel(p.mesh);
     setMount(p, null);
     peers.delete(id);
     count();
@@ -103,7 +104,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
   // 乗っている動物（種類が変わったら作り直す）
   function setMount(p, kind) {
     if (p.mount?.kind === kind) return;
-    if (p.mount) { scene.remove(p.mount.mesh); p.mount = null; }
+    if (p.mount) { scene.remove(p.mount.mesh); disposeModel(p.mount.mesh); p.mount = null; }
     if (kind && makeMount) {
       const mesh = makeMount(kind);
       if (mesh) { scene.add(mesh); p.mount = { kind, mesh }; }

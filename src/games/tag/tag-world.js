@@ -4,6 +4,7 @@ import { SAFE_RADIUS } from "./tag-npc.js";
 import * as THREE from "three";
 import { icon, monoMask } from "../../ui/icons.js";
 import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle } from "../../characters/models.js";
+import { disposeModel } from "../../characters/model-resources.js";
 import { nameLabel } from "../../community/net.js";
 import { traits, SKILLS } from "./tag-rules.js";
 import { createHuntPhotos, photoWidth, printPhoto } from "../hunt/hunt-photos.js";
@@ -391,18 +392,11 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     wind:createTagWind(root,reduced), showCards, place, placeMount, remove: hideRacer,
     dispose() {
       scene.remove(root);
-      beacon?.material.map.dispose();
       if (photos) {
         for (const {sprite,base} of sprites) sprite.material=base;
         photos.dispose();
       }
-      const resources = new Set();
-      root.traverse(o => {
-        if (!o.isSprite && o.geometry) resources.add(o.geometry);
-        if (o.material) resources.add(o.material);
-        if (o.isSprite && o.material.map) resources.add(o.material.map);
-      });
-      for (const r of resources) r.dispose();
+      disposeModel(root);
     },
   };
 }
