@@ -164,5 +164,30 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     renderer.render(scene, camera);
   }
 
-  return { show, end, draw, get active() { return !!cast; } };
+  // 練習の小窓で使う笑顔は同じ描画先で一度だけ写す。毎回3Dの人物を増やさない。
+  function smilePortrait() {
+    if (cast) return;
+    const actor = makeShiori(), top = enter(actor);
+    const view = new THREE.OrthographicCamera(-.27,.27,.27,-.27,.05,6);
+    view.position.set(0,top-.25,2);
+    actor.rotation.y = Math.PI;
+    actor.userData.rig.setFace("happy");
+    const image = document.createElement("canvas");
+    image.width = image.height = 112;
+    const previous = renderer.getViewport(new THREE.Vector4());
+    const size = image.width / renderer.getPixelRatio();
+    try {
+      scene.background = new THREE.Color(0xe7efdf);
+      renderer.setViewport(0,0,size,size);
+      renderer.render(scene,view);
+      image.getContext("2d").drawImage(renderer.domElement,0,renderer.domElement.height-112,112,112,0,0,112,112);
+      document.documentElement.style.setProperty("--practice-smile","url("+image.toDataURL()+")");
+    } finally {
+      renderer.setViewport(previous);
+      scene.background = null;
+      scene.remove(actor);
+      actor.traverse(part => { part.geometry?.dispose(); part.material?.dispose(); });
+    }
+  }
+  return { show, end, draw, smilePortrait, get active() { return !!cast; } };
 }

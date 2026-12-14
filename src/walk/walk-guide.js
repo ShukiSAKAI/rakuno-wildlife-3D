@@ -5,10 +5,13 @@ import { playShiori } from "../audio/sounds.js";
 import { closeSheet, resetSheet } from "../ui/sheet.js";
 import { walkLessons, lessonLock, nextWalkLesson } from "./walk-lessons.js";
 import { guideConfirm } from "./guide-confirm.js";
+import { heldPracticeInput, lessonPosition, practiceClock, resumePosition, safeForMoment } from "./practice-rhythm.js";
+import { createPracticeMoment, stepReply } from "./practice-feedback.js";
 
 export function createWalkGuide(api) {
   const T = api.touch, chapters = walkLessons(T), $ = sel => document.querySelector(sel);
   const chapter = id => chapters.find(c => c.id === id);
+  const moment = createPracticeMoment(api), clock = practiceClock();
   const headings = {basics:"散歩の基本", buddy:"相棒と出かける", places:"構内を歩いて探す",
     tag:"みんなで遊ぶ", field:"散歩をもっと楽しむ", jump:"野帳のごほうび"};
   const storeKey = "walkPractice1-" + (T ? "touch" : "pc");
@@ -31,6 +34,7 @@ export function createWalkGuide(api) {
     <p aria-live="polite"></p><div class="wc-actions"><button type="button" class="wc-index">目次</button><button type="button" class="wc-stop">あとで</button><button type="button" class="wc-next"></button></div>`;
   const inline = document.createElement("p");
   inline.className = "wc-inline";
+  inline.innerHTML = '<span class="sg-portrait" aria-hidden="true"></span><span></span>';
   inline.setAttribute("role","status");
   const menu = document.createElement("dialog");
   menu.id = "walk-index";
@@ -59,6 +63,7 @@ export function createWalkGuide(api) {
     set(field(".wc-fold"),on ? "ひらく":"たたむ");
   };
   let current, i, initial, highlight, target, suggestion, paused, job, startedWith;
+  let pending, reply, waitRelease, firstNote;
   let poll = 0;
   const mark = node => {
     if (!node) node=null;
@@ -74,6 +79,10 @@ export function createWalkGuide(api) {
     inline.remove();
   }
   function stop() {
+    moment.end();
+    pending = reply = firstNote = null;
+    notes.classList.remove("wc-praise");
+    inline.classList.remove("wc-praise");
     clearInterval(poll);
     poll = 0;
     current = suggestion = target = job = null;
@@ -112,20 +121,25 @@ export function createWalkGuide(api) {
     } else offer(null,"ここまでできたね。次に練習したいことがあったら、目次から選んでね。");
   }
   function finish() {
-    const id = current.id;
-    if (!current.skipped) ledger.done[id] = true;
+    const {id, skipped} = current;
+    if (!skipped) ledger.done[id] = true;
     delete ledger.at[id];
+    delete ledger.resume;
     save();
-    stop();
-    nextOffer(id);
+    if (skipped) { stop(); return nextOffer(id); }
+    // 読み終えたり着地したりするまでは、達成だけ記録して演出を待つ。
+    pending={chapter:current, next:nextWalkLesson(id,api.available(),ledger.done)};
+    target=null;
+    hide();
   }
   function snapshot() {
     const s=api.read();
     if (current.id === "quest") {
       const q = api.job(job?.id);
       s.reportedJob = s.done > startedWith;
+      // 報告を先に済ませても、依頼の一覧を開くところは一緒に練習する。
+      if (s.reportedJob && i===0) i=1;
       if (!s.reportedJob && (i>0 && (!q?.accepted || (i===4 && !q.found)))) i=0;
-      if (!s.reportedJob && q?.found && i<4) i=4;
       if (q?.photo && job?.photo !== q.photo) {
         warmPhoto(q.photo,"small");
         warmPhoto(q.photo,"medium");
@@ -136,14 +150,20 @@ export function createWalkGuide(api) {
   }
   function enter(n) {
     i=n;
+    reply=null;
+    notes.classList.remove("wc-praise");
+    inline.classList.remove("wc-praise");
     if (i>=current.steps.length) return finish();
     const s=snapshot();
+    i=lessonPosition(current.id,i,s);
     initial=s;
+    waitRelease=heldPracticeInput(current.id,i,s);
+    clock.reset();
     showOptions(false);
     ledger.resume=current.id;
     ledger.at[current.id]=i;
     save();
-    paint(s);
+    if (!api.busy() && !menu.open) paint(s);
   }
   function start(id, resume=true) {
     const c=chapter(id);
@@ -162,43 +182,74 @@ export function createWalkGuide(api) {
     let n=resume && Number.isInteger(ledger.at[id]) ? ledger.at[id] : 0;
     if (n>=c.steps.length || n<0) n=0;
     // 保存した所へ戻る。押しっぱなしの操作や、閉じた窓だけはもう一度開いてもらう。
-    if (id==="buddy" && s.onBuddy) n=2;
-    if (id==="buddy" && !s.onBuddy && n===2) n=1;
-    if (id==="flight" && s.flying) n=Math.max(n,2);
-    if (id==="pace" && n===3 && !s.auto && !s.lock) n=1;
-    if (id==="keys" && n===2 && !s.quick) n=1;
-    if (id==="keys" && n===4 && !s.help) n=3;
-    if (id==="portrait" && n%2) n--;
-    if (id==="tour" && n<4 && !s.riding) n=0;
-    if (id==="web" && n===1 && !s.hooked) n=0;
     fold(false);
-    enter(n);
+    enter(resumePosition(id,n,s,T));
     poll=setInterval(check,110);
   }
   function advance(skip) {
     if (suggestion) return suggestion.id ? start(suggestion.id) : openIndex();
     if (!current) return;
     if (skip) current.skipped = true;
-    else playShiori("step");
     enter(i+1);
   }
+  function celebrate(s) {
+    // 最後の操作は章の印だけ。小さな合図と和音を重ねない。
+    if (i===current.steps.length-1) return finish();
+    reply=stepReply(current.id,i,T);
+    if (current.id==="book" && i===0 && s.book==="diary") reply="ここが散歩日記だよ。";
+    showOptions(false);
+    notes.classList.add("wc-praise");
+    inline.classList.add("wc-praise");
+    clock.reset();
+    if (!s.playing && !s.desk) playShiori("step");
+    paint(s);
+  }
+  function milestone() {
+    if (moment.active) return;
+    if (pending.started) {
+      const {report,chapter} = pending;
+      pending=null;
+      if (report) return enter(0);
+      stop();
+      return nextOffer(chapter.id);
+    }
+    const s=api.read();
+    if (pending.report && s.book) {
+      pending=null;
+      return enter(0);
+    }
+    if (api.panel() || !safeForMoment(s)) return;
+    pending.started=true;
+    moment.start(pending);
+  }
   function check() {
-    if (!current || menu.open || api.busy()) { hide(); return; }
-    if (confirm.open && !api.panel()) return;
+    if (!current || menu.open || api.busy()) { clock.tick(true); hide(); return; }
+    if (pending) return milestone();
+    if (confirm.open && !api.panel()) { clock.tick(true); return; }
     confirm.reset();
+    const elapsed=clock.tick();
+    if (reply) {
+      if (elapsed>=760) return advance(false);
+      return paint(api.read());
+    }
     const before=i,s=snapshot();
     if (i!==before) return enter(i);
     const step=current.steps[i];
-    if (s.reportedJob) return finish();
-    if (step.check(s,initial)) return advance(false);
+    if (s.reportedJob && i>=3) return finish();
+    if (waitRelease) {
+      waitRelease=heldPracticeInput(current.id,i,s);
+      initial=s;
+    } else if (step.check(s,initial)) {
+      return celebrate(s);
+    }
     paint(s);
   }
   function inlineGuide(host,text,focus) {
     notes.hidden=true;
     if (!host) { inline.remove(); mark(null); return; }
     if (inline.parentElement !== host) host.prepend(inline);
-    set(inline,text);
-    mark(focus);
+    set(inline.lastElementChild,reply || text);
+    mark(reply ? null : focus);
   }
   function paint(s) {
     const id=current.id, step=current.steps[i], goal=step.goal;
@@ -209,7 +260,7 @@ export function createWalkGuide(api) {
       text="まずは相棒から降りよう。"+(T?"右の降りるボタンを押してね。":"E を押してね。");
       focus="#t-ride";
     }
-    target=goal ? api.target(goal,job):null;
+    target=!reply && goal ? api.target(goal,job):null;
     if (goal==="buddy" && s.coming && !s.closeBuddy) {
       text="こっちに向かってるよ。その場で待とう。";
       focus=null;
@@ -274,7 +325,8 @@ export function createWalkGuide(api) {
       const host=book.querySelector(".fb-cover:not(.fb-cover-turning)") || book.querySelector(".fb-page");
       return inlineGuide(host,text,focus && book.querySelector(focus));
     }
-    if (s.journal && id==="quest") return inlineGuide($("#journal .j-head")?.parentElement,"写真と名前を見比べてね。迷ったら地図のヒントを使えるよ。確認したら × で閉じよう。",$("#journal .j-close"));
+    if (s.journal && id==="quest") return inlineGuide($("#journal .j-head")?.parentElement,
+      s.reportedJob ? "次に引き受けた依頼もここで見返せるよ。確認したら × で閉じよう。" : "写真と名前を見比べてね。迷ったら地図のヒントを使えるよ。確認したら × で閉じよう。",$("#journal .j-close"));
     if (s.job?.found && $("#quest:not([hidden]) .q-recall-help")) return inlineGuide($("#quest .q-recall-help").parentElement,"どれが印象に残った？　正解はないよ。選んだら、頼んだ人のところへ戻ろう。",null);
     if (s.offering && id==="quest") return inlineGuide($("#quest .q-target")?.parentElement,"写真を覚えたら「引き受ける」を押そう。",$("#quest .q-buttons button"));
     if (api.panel()) return hide();
@@ -294,16 +346,30 @@ export function createWalkGuide(api) {
       text="もう一度受付で話しかけて、「ひとりで練習」を選ぼう。";
       target=api.target(id);
     }
-    set(field("b"),step.title);
+    if (id==="quest" && s.reportedJob && i===1) {
+      text="もう届けてくれたんだね！　"+(T?"「クエスト」を押して":"J を押して")+"依頼の一覧も見ておこう。";
+    }
+    if (waitRelease==="resetRun") {
+      text=T ? "もう走ってるね。四角いボタンでいったん止まろう。" : "走る速さになってるね。Shift を2回押して、いったん歩く速さに戻そう。";
+      focus="#t-stop";
+    } else if (waitRelease) {
+      text=T ? "いったん指を離してから、試してみてね。" : "いったんキーやマウスのボタンを離してね。";
+    }
+    if (firstNote && id==="book" && i===0) {
+      text=(T?"右下の野帳で":"左の野帳を K で開いて、")+"「"+firstNote.name+"」を見返そう。";
+    }
+    const title=i===0 && firstNote ? firstNote.note || "野帳を開こう" : step.title;
+    set(field("b"),reply ? "シオリさん" : title);
     set(field("small"),(i+1)+" / "+current.steps.length);
-    set(field("p"),text);
+    set(field("p"),reply || text);
     field(".wc-next").hidden = false;
     set(field(".wc-next"),(T?"":"Z　")+(id==="quest" && !s.job?.accepted ? "依頼をとばす" : "とばす"));
     set(field(".wc-stop"),(T?"":"X　")+"あとで");
     field(".wc-index").hidden=false;
     notes.hidden=false;
     const button=focus && focus.split(",").map(sel=>$(sel)).reverse().find(el=>el?.getClientRects().length&&!el.closest("[hidden]"));
-    mark(T ? button : null);
+    const pcButton = focus==="#t-book" ? $("#pc-book") : null;
+    mark(reply ? null : T ? button : pcButton);
   }
   function openIndex() {
     if (menu.open) return;
@@ -312,15 +378,17 @@ export function createWalkGuide(api) {
     hide();
     resetSheet(menu);
     const status = api.available();
+    const achieved = id => ledger.done[id] || (id==="basics" && status.reported);
+    const count = chapters.filter(c=>achieved(c.id)).length;
     const intro = status.reported || status.legacy ? "試したい項目を選んでね。「あとで」を押すと、ここから続きを練習できるよ。" :
       "まずは並木で写真を一枚見つけて、わたしに見せてね。次は野帳の開き方から一緒に練習しよう。";
     menu.innerHTML = `<header><span class="sg-portrait" aria-hidden="true"></span><h2 id="wi-title">シオリさんと練習</h2>
       <button type="button" class="wi-close" aria-label="閉じる">${icon("close")}</button></header>
-      <div class="wi-body"><p>${intro}</p>
+      <div class="wi-body"><p class="wi-stamp">${icon("leaf")} 練習の達成　${count} / ${chapters.length}</p><p>${intro}</p>
       ${chapters.map(c=>{
         const lock = lessonLock(c.id,status);
         const index=ledger.at[c.id];
-        const note = lock || (Number.isInteger(index) ? (c.id==="basics" ? "続きから" : "続き "+(index+1)+"/"+c.steps.length) : ledger.done[c.id] || (c.id==="basics" && status.reported) ? "もう一度" : "始める");
+        const note = lock || (Number.isInteger(index) ? (c.id==="basics" ? "続きから" : "続き "+(index+1)+"/"+c.steps.length) : achieved(c.id) ? icon("check")+" もう一度" : "始める");
         const heading = headings[c.id] ? `<h3>${headings[c.id]}</h3>` : "";
         return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
       }).join("")}</div>`;
@@ -348,6 +416,7 @@ export function createWalkGuide(api) {
   field(".wc-index").onclick=openIndex;
   field(".wc-stop").onclick=()=>suggestion ? stop() : confirm.ask(stop);
   field(".wc-next").onclick=()=>{
+    if (reply || pending) return;
     if (suggestion) return advance(false);
     // 受注前は次の操作も依頼が必要。1項目だけ飛ばすと、未受注の判定で先頭へ戻ってしまう。
     if (current?.id==="quest" && !job?.accepted) {
@@ -357,7 +426,7 @@ export function createWalkGuide(api) {
   };
   field(".wc-fold").onclick=()=>fold(!notes.classList.contains("wc-small"));
   addEventListener("keydown",e=>{
-    if (notes.hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, select, textarea, dialog") || api.busy() || api.panel()) return;
+    if (notes.hidden || reply || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, select, textarea, dialog") || api.busy() || api.panel()) return;
     if (e.code==="KeyX") field(".wc-stop").click();
     else if (e.code==="KeyZ" && !field(".wc-next").hidden) field(".wc-next").click();
     else if (e.code==="Slash") openIndex();
@@ -375,23 +444,39 @@ export function createWalkGuide(api) {
     const id=["buddy","tag","hunt","jump","web"].find(k=>ledger.offered[k]===false && !lessonLock(k,s));
     if (id) { ledger.offered[id]=true; save(); offer(id,"新しくできることが増えたよ。いっしょに試してみようか？"); }
   }
-  const finishFirst=()=>{
+  const finishFirst=(replay=false)=>{
     delete ledger.at.basics;
     ledger.done.basics=true;
     save();
+    if (replay) {
+      stop();
+      current=chapter("basics");
+      finish();
+      poll=setInterval(check,110);
+    }
   };
-  const firstReport=()=>{
+  const firstReport=report=>{
     finishFirst();
-    if (ledger.done.book || ledger.at.book!=null || api.available().event) return;
+    if (ledger.done.book || ledger.at.book!=null || api.available().event) return false;
     start("book");
+    if (current?.id!=="book") return false;
+    firstNote=report;
+    pending={chapter:chapter("basics"),next:"book",report};
+    hide();
+    return true;
   };
   setInterval(syncAccess,1000);
   return {openIndex, start, stop, firstReport, finishFirst,
+    drawMoment() {
+      if (!moment.active) return false;
+      if (api.panel() || api.busy() && !document.hidden) { moment.end(); return false; }
+      return moment.draw();
+    },
     rememberFirst(i) { ledger.at.basics=i; save(); },
     get active() { return !!current || !!suggestion; },
     get goal() { return target; },
     get obstacle() { return notes.hidden ? null : notes; },
-    get mounting() { return current?.steps[i]?.goal==="buddy" || (current?.id==="flight" && i>=2 && i<=6); },
+    get mounting() { return !pending && (current?.steps[i]?.goal==="buddy" || (current?.id==="flight" && i>=2 && i<=6)); },
     training: mode => current?.id===mode
   };
 }

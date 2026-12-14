@@ -2,12 +2,14 @@
 // 最初の一枚を報告したら walk-guide に引き継ぐ。中断した手順は目次に残す。
 import { playShiori } from "../audio/sounds.js";
 import { guideConfirm } from "./guide-confirm.js";
+import { practiceClock } from "./practice-rhythm.js";
 const DONE_KEY = "tutorialDone";
 
 // api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), ctrlPicks()（Ctrl+クリックで詳細を開いた回数）, running(),
 //        calls()（相棒を呼んだ回数）, riding(), autoMove(), shioriTalks()（シオリさんに話しかけた回数）, nearest() }
 export function createTutorial(api) {
   const T = api.touch;
+  const clock = practiceClock();
   const steps = [
     {
       core: true,
@@ -122,7 +124,6 @@ export function createTutorial(api) {
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "操作の練習");
   el.innerHTML = `<div class="tu-head"><span class="sg-portrait" aria-label="シオリ" role="img" hidden></span><span class="tu-count"></span><b class="tu-title"></b><button type="button" class="tu-fold" aria-label="たたむ・ひらく"></button></div>
-    <p class="tu-done" hidden><span class="tu-done-mark"></span>できた！「OK」を押して次へ進もう</p>
     <p class="tu-text" aria-live="polite"></p>
     <p class="tu-tip" id="tu-extra" hidden></p>
     <div class="tu-buttons"><button type="button" class="tu-help" aria-controls="tu-extra" hidden>もう少し教えて</button><button type="button" class="tu-skip">とばす</button><button type="button" class="tu-next">次へ</button></div>
@@ -171,6 +172,7 @@ export function createTutorial(api) {
   }
 
   function show(n) {
+    clock.reset();
     i = n; cleared = false;
     if (paired) api.firstStep?.(n);
     const s = list[i];
@@ -182,14 +184,13 @@ export function createTutorial(api) {
     state = s.start ? s.start() : {};
     $(".tu-count").textContent = `${i + 1} / ${list.length}`;
     $(".tu-title").textContent = s.title;
-    $(".tu-next").textContent = s.intro ? "はじめる" : s.last ? "あとで話す" : s.done ? "とばして次へ" : "OK";
+    $(".tu-next").textContent = s.intro ? "はじめる" : s.last ? "あとで話す" : "とばして次へ";
     $(".tu-skip").textContent = paired ? "あとで" : "とばす";
     $(".tu-skip").hidden = !!s.last;
-    if (paired) $(".tu-next").textContent = s.last ? "あとで話す" : s.next || "とばす";
+    if (paired) $(".tu-next").textContent = s.last ? "あとで話す" : "とばす";
     $(".tu-text").textContent = instruction(s);
     if (s.last && !paired && api.canRide?.() !== false) $(".tu-text").textContent += " 乗る・飛ぶなどの操作は、設定の「シオリさんと練習」で練習できます。";
     updateKeys();
-    $(".tu-done").hidden = true;
     el.classList.remove("cleared");
     glow();
   }
@@ -198,7 +199,7 @@ export function createTutorial(api) {
     for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
     const s = list[i];
     if (i < 0 || !T) return;
-    if (cleared) { document.querySelector("#tutorial .tu-next")?.classList.add("tu-glow"); return; }
+    if (cleared) return;
     if (!s?.target) return;
     for (const sel of s.target.split(",")) {
       const b = document.querySelector(sel.trim());
@@ -231,43 +232,47 @@ export function createTutorial(api) {
         updateKeys();
         return;
       }
-      if (api.detailOpen()) api.closePhoto();
+    }
+    if (paired && list[i+1]?.id==="seek" && api.sawPhoto()) {
+      return show(list.findIndex(step=>step.id==="notice"));
     }
     if (i + 1 >= list.length) finish(); else show(i + 1);
   }
   // やってみたらチェックの印を付けて、少し置いてから次へ
   function check() {
-    if (confirm.open || api.paused?.()) return;
-    // 先に写真を開いたときも、その発見を一緒に振り返る。
-    if (paired && api.sawPhoto()) {
-      const photoIndex = list.findIndex(step => step.photo);
-      if (i < photoIndex) show(photoIndex);
+    const s = list[i];
+    if (!s) return;
+    if (confirm.open || api.paused?.() || document.hidden || (!s.photo && api.detailOpen()) ||
+        (s.id==="notice" && !$(".tu-tip").hidden)) {
+      clock.tick(true);
+      return;
     }
-    if (paired && cleared && list[i]?.photo && !api.detailOpen()) { next(); return; }
+    const elapsed=clock.tick();
+    if (cleared) {
+      if (s.photo ? !api.detailOpen() : elapsed>=1250) next();
+      return;
+    }
+    // 先に写真を見ても歩行と見回しの課題は残す。印を探し直す必要はない。
+    if (paired && s.id==="seek" && api.sawPhoto()) return show(list.findIndex(step=>step.id==="notice"));
+    if (paired && s.id==="notice" && elapsed>=4200) return next();
     glow();
     placeFold();
-    const s = list[i];
-    if (!cleared && (s?.textMore || (paired && (s?.photo || s?.id === "seek")))) {
+    if (s.textMore || (paired && (s.photo || s.id === "seek"))) {
       const tx = instruction(s);
       if ($(".tu-text").textContent !== tx) { $(".tu-text").textContent = tx; updateKeys(); }
     }
-    if (!s || cleared || !s.done || !s.done(state)) return;
+    if (!s.done || !s.done(state)) return;
     if (s.last) { finish(); return; } // シオリさんの窓が開いているので、練習の窓はすぐ閉じる
-    if (s.autoNext) { next(); return; }
+    if (s.autoNext || s.photo && !api.detailOpen()) { next(); return; }
     cleared = true;
+    clock.reset();
     showOptions(false);
     el.classList.add("cleared");
-    if (paired) {
-      hint(false);
-      $(".tu-help").hidden = true;
-      $(".tu-text").textContent = s.answer();
-      $(".tu-next").textContent = s.photo ? "写真を閉じる" : "次へ";
-      updateKeys();
-      playShiori(s.photo ? "found" : "step");
-    } else {
-      $(".tu-done").hidden = false;
-      $(".tu-next").textContent = i + 2 >= list.length ? "OK" : "OK（次へ）";
-    }
+    hint(false);
+    $(".tu-help").hidden = true;
+    $(".tu-title").textContent = "シオリさん";
+    $(".tu-text").textContent = s.answer?.() || (s.photo ? "ゆっくり見て、読み終えたら写真を閉じてね。" : "うん、できたね！");
+    playShiori(s.photo ? "found" : "step");
     setFold(false); // たたんでいても、できたことが見えるように開く
     glow();
   }
@@ -291,15 +296,16 @@ export function createTutorial(api) {
   setFold(false);
   $(".tu-head").onclick = (e) => { e.stopPropagation(); setFold(!el.classList.contains("folded")); };
   $(".tu-next").onclick = () => {
+    if (cleared || i<0) return;
     const step=list[i];
     if (step?.last) confirm.ask(finish);
-    else if (step?.done && !cleared && !(paired && step.photo)) confirm.ask(next,"skip");
+    else if (step?.id==="notice" || step?.done && !(paired && step.photo)) confirm.ask(next,"skip");
     else next();
   };
   $(".tu-skip").onclick = () => confirm.ask(finish);
   // PC: マウスが固定されているとボタンを押せないので、キーでも進められるようにする
   addEventListener("keydown", (e) => {
-    if (i < 0 || e.repeat || e.target.closest?.("input, textarea, select, dialog") || api.paused?.()) return;
+    if (i < 0 || cleared || e.repeat || e.target.closest?.("input, textarea, select, dialog") || api.paused?.()) return;
     if (e.code === "KeyX") $(".tu-skip").click();
     else if (e.code === "KeyZ") $(".tu-next").click();
     else if (e.code === "Slash" && !$(".tu-help").hidden) $(".tu-help").click();
@@ -324,7 +330,7 @@ export function createTutorial(api) {
         help: T ? "8m以内なら景色をタップしても開けるよ。写真をもう一度タップすると大きくなるよ。" :
           "8m以内なら狙わずにクリックできるよ。ほかの印は、画面の真ん中に合わせるか、Ctrl を押しながら選んでね。",
         answer: () => "「" + api.photoName() + "」だね！　" + (T ? "写真をタップして、模様や周りの景色も見てみて。" : "Ctrl を押しながら写真をクリックすると、大きく見られるよ。") },
-      { id:"notice", title:"写真の手がかり", textMore:api.photoStory, next:"先輩に見せる",
+      { id:"notice", title:"写真の手がかり", textMore:api.photoStory,
         help:"同じ場所に行っても、また会えるとは限らないの。もしあの枝に鳥がいたら、少し離れて見てね。餌はあげずに、鳥が自分で何を探すか見てみよう。" },
       { id:"return", title:"並木の入口へ", text: T ? "わたしのところまで戻ってみよう。「ほか」から「戻る」を選ぶと近道だよ。" :
           "わたしのところまで戻ってみよう。L キーを押すと並木の入口までひとっ飛びだよ。",
@@ -346,7 +352,7 @@ export function createTutorial(api) {
       $(".sg-portrait").hidden = !paired;
       list = paired ? firstLesson() : steps.filter(s => (full || s.core) && (!s.buddy || api.canRide?.() !== false));
       // 先輩に見せる写真をまだ持っていない場合は、印を探す所からやり直せる。
-      const start = !afterIntro ? 0 : api.sawPhoto() ? list.length-1 : Math.min(resume,list.findIndex(s=>s.id==="seek"));
+      const start = !afterIntro ? 0 : api.sawPhoto() ? (resume<2 ? resume : list.length-1) : Math.min(resume,list.findIndex(s=>s.id==="seek"));
       el.hidden = false;
       setFold(false);
       show(start);

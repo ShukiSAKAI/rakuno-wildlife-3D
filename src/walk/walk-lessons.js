@@ -77,7 +77,7 @@ export function walkLessons(touch) {
     ]),
     chapter("quest","依頼を受けて報告する","quest",[
       step("頼みごとを聞こう",s=>s.job ? s.job.call+"がいるよ。"+talk : "今は受けられる依頼がないみたい。"+key("Z で次の練習に進もう。","「ほか」から「依頼をとばす」を押そう。"),s=>!!s.job?.accepted,"#t-ride","job"),
-      step("依頼の写真を確認",openJournal+" 探す生き物と、頼んだ人がわかるよ。",s=>s.journal || s.job?.found,"#t-quest"),
+      step("依頼の写真を確認",openJournal+" 探す生き物と、頼んだ人がわかるよ。",s=>s.journal,"#t-quest"),
       step("写真の手がかり","名前と写真を覚えたら窓を閉じよう。迷ったらここで地図のヒントも探せるよ。",s=>!s.journal,".j-close"),
       step("生き物を探そう",s=>s.job ? "「"+s.job.name+"」の印に近づいて写真を開こう。"+openJournal+" 依頼の条件も確認できるよ。" : "依頼が変わったら、もう一度受けよう。",s=>s.job?.found),
       step("依頼した人に報告",s=>(s.job?.call || "依頼した人")+"に写真を見せよう。"+talk,s=>s.reportedJob,"#t-ride","job")

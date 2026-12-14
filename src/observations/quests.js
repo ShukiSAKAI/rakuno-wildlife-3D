@@ -1439,6 +1439,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const favorite = cover.species || "";
     const favoriteRecord = visibleName(favorite) && (publicRecords(favorite).find(o => o.photo && o.photo === cover.photo) || sampleOf(favorite));
     if (favoriteRecord) return favoriteRecord;
+    // 最初の案内では、報告した一枚をそのまま表紙にも置く。自分で選んだ表紙は残す。
+    const first = ui.firstCover?.();
+    if (first && visibleName(first.name)) {
+      const record = publicRecords(first.name).find(o => o.id === first.id);
+      if (record) return record;
+    }
     const today = ui.todayPick?.()?.obs;
     return today && visibleName(today.name) ? publicRecords(today.name).find(o => o.id === today.id) : null;
   }

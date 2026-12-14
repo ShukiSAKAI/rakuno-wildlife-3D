@@ -1820,6 +1820,7 @@ const quests = createQuests({
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     returningToShiori: () => ["notice","return","shiori"].includes(tutorial.step) && (repeatPractice || firstWalk.seen && !firstWalk.reported),
+    firstCover: () => practice.training("book") && firstWalk.photo("first"),
     conversation,
     openGame: (n) => {
       if (n.def.game === "tag" || n.def.id === "taikai") {
@@ -1829,7 +1830,7 @@ const quests = createQuests({
       }
       if (n.def.game === "guide") {
         if (firstWalk.seen || repeatedPhoto) {
-          if (repeatPractice && repeatedPhoto) practice.finishFirst();
+          if (repeatPractice && repeatedPhoto) practice.finishFirst(true);
           tutorial.stop();
         }
         walkGoal = null;
@@ -2719,7 +2720,7 @@ const shiori = createShiori({
   touch: TOUCH,
   hour: () => env.hour,
   startTutorial: () => practice.openIndex(),
-  firstReport: () => practice.firstReport(),
+  firstReport: report => practice.firstReport(report),
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
   openBook: (sec) => quests.openBookAt(sec),
@@ -4466,6 +4467,10 @@ function tick() {
     return;
   }
   checkAudio();
+  if (practice.drawMoment()) {
+    requestAnimationFrame(tick);
+    return;
+  }
   if (intro.open) {
     treeSight.value = 0;
     elapsed += dt;
@@ -4808,6 +4813,10 @@ function tick() {
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
+  if (!smileReady && !conversation.active && (tutorial.running || practice.active)) {
+    conversation.smilePortrait();
+    smileReady = true;
+  }
   if (conversation.active) conversation.draw();
   else if (!TOUCH && graphics.settings.bloom) renderWithBloom();
   else renderer.render(scene, camera);
@@ -5209,7 +5218,8 @@ const tutorial = createTutorial({
   pos: () => [player.x, player.z],
   yaw: () => yawOf(),
   pitch: () => euler.setFromQuaternion(head.quaternion).x,
-  paused: () => !startEl.classList.contains("hidden") || tag.busy || shiori.isOpen || !$id("keyhelp").hidden || !!$id("walk-index")?.open,
+  paused: () => !startEl.classList.contains("hidden") || tag.busy || shiori.isOpen || quests.open ||
+    !$id("keyhelp").hidden || !bigmapEl.hidden || !!document.querySelector("dialog[open]"),
   sneaking: () => sneak,
   detailOpen: () => !detail.hidden,
   ctrlPicks: () => ctrlPickCount,
@@ -5227,7 +5237,6 @@ const tutorial = createTutorial({
   },
   canRide: () => firstWalk.buddy,
   sawPhoto: () => repeatPractice ? !!repeatedPhoto : firstWalk.seen,
-  closePhoto: dismissDetail,
   hasGuide: () => !!firstPhoto(),
   nearPhoto() {
     const o = firstPhoto();
@@ -5351,8 +5360,14 @@ startEl.addEventListener("click",e=>{
 },true);
 helpFold.addEventListener("toggle",()=>{ if (!helpFold.open) foldConfirm.reset(); });
 // 練習は本編の移動・会話・登録を読み取る。練習の達成で報酬を増やさない。
+let smileReady = false;
 const practice = createWalkGuide({
   touch: TOUCH,
+  show() {
+    const origin = new THREE.Vector3(player.x, heightAt(player.x, player.z), player.z);
+    conversation.show({style:"shiori", def:{}, mesh:{position:origin}}, {pair:false, beat:"found", familiar:true});
+  },
+  draw: conversation.draw, end: conversation.end,
   available: () => ({
     reported:firstWalk.reported, legacy:firstWalk.legacy || devProgressPreview, event:firstWalk.event,
     count:quests.bookCount(), buddy:firstWalk.buddy, tag:["full","event"].includes(firstWalk.access("tag")),
@@ -5379,6 +5394,11 @@ const practice = createWalkGuide({
     const controls = tag.busy && !!document.querySelector("#tag-panel .tag-guide");
     return {
       ...walkActions, x:player.x, z:player.z, view:viewMode, lock:runLock, auto:autoMove,
+      moving: !!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown ||
+        keys.ArrowLeft || keys.ArrowRight || Math.hypot(stick.x,stick.y)>.25),
+      steering: !!(keys.KeyA || keys.KeyD || keys.ArrowLeft || keys.ArrowRight || Math.abs(stick.x)>.25),
+      space: !!keys.Space, rising: keys.Space || climbBoost>0, sinking: !!keys.KeyC, sneaking:sneak,
+      airborne:!riding && !onGround, chat:!chatEl.hidden,
       calls:buddyCalls, coming:buddy.coming, closeBuddy:boardingBuddy(), kind:buddy.kind, eagle:!!typeOf(buddy).fly, flying:!!flying(),
       riding:!!riding, onBuddy:riding===buddy, hooked:walkMotion.hooked,
       hudOpen:!document.body.classList.contains('hud-min'), month:bmMonth, quick:quick.open,

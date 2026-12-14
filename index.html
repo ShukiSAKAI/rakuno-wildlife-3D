@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
   <link rel="stylesheet" href="styles/base.css?v=20261213a" />
   <link rel="stylesheet" href="styles/notebook.css?v=20261213a" />
-  <link rel="stylesheet" href="styles/controls.css?v=20261213a" />
+  <link rel="stylesheet" href="styles/controls.css?v=20261214g" />
   <link rel="stylesheet" href="styles/panels.css?v=20261213a" />
   <link rel="stylesheet" href="styles/collection.css?v=20261213a" />
   <link rel="stylesheet" href="styles/mobile.css?v=20261213a" />
@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="styles/tag.css?v=202612130220" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
   <link rel="stylesheet" href="styles/npc-conversation.css?v=20261214a" />
+  <link rel="stylesheet" href="styles/practice.css?v=20261214g" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -57,10 +58,10 @@
       "./src/ui/device.js": "./src/ui/device.js?v=202612121026",
       "./src/community/net.js": "./src/community/net.js?v=202612130930",
       "./src/community/chat.js": "./src/community/chat.js?v=202612121026",
-      "./src/observations/quests.js": "./src/observations/quests.js?v=20261214f",
+      "./src/observations/quests.js": "./src/observations/quests.js?v=20261214g",
       "./src/observations/npc-dialogue.js": "./src/observations/npc-dialogue.js?v=20261214a",
       "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=20261214a",
-      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261214f",
+      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261214g",
       "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=20261214f",
       "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261213b",
       "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261213b",
@@ -78,10 +79,12 @@
       "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612121026",
       "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612121026",
       "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=20261214d",
-      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214f",
-      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261214f",
+      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214g",
+      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261214g",
+      "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=20261214g",
+      "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=20261214g",
       "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=20261214f",
-      "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=20261214f",
+      "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=20261214g",
       "./src/characters/gestures.js": "./src/characters/gestures.js?v=202612121026",
       "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=202612121026",
       "./src/games/hunt/hunt-photos.js": "./src/games/hunt/hunt-photos.js?v=202612130101",
@@ -128,7 +131,7 @@
       "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=20261214f",
       "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=20261214e",
       "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=202612131300",
-      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261214f",
+      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261214g",
       "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612131800",
       "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=202612131800",
       "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=202612132330",
@@ -587,7 +590,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261214f").catch((error) => {
+    import("./main.js?v=20261214g").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

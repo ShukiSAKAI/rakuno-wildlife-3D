@@ -186,7 +186,16 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         const unlocked = walk.legacy ? "" :
           before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！" :
           before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
-        if (firstPage && walk.reported) api.firstReport();
+        if (firstPage && walk.reported) {
+          const src = document.querySelector("#shiori .sn-card img")?.currentSrc || first?.photo;
+          const stamp = (n > 1 ? `野帳に${n}種類を登録` : "野帳の一枚目") +
+            (added[0]?.gain ? "　+"+XP*n+" XP" : "");
+          const guided = api.firstReport({
+            name:first?.name || "最初の一枚", src, reply:response, stamp,
+            note:unlocked
+          });
+          if (guided) return close();
+        }
         page("list", response + thanks + unlocked, added, firstPage && walk.reported);
       } else if (act === "practice") {
         close(true); api.openBook("diary");
