@@ -3,7 +3,16 @@ body.npc-speaking > :not(#scene, #quest, #crosshair, #photo-zoom, #shiori-guide)
   visibility: hidden !important;
   pointer-events: none !important;
 }
-body.npc-speaking > #crosshair.choosing { visibility: visible; }
+body.npc-speaking > #crosshair.choosing {
+  margin: 0; width: 20px; height: 26px; background: transparent; box-shadow: none;
+  filter: drop-shadow(0 1px 2px #142b2080);
+}
+body.npc-speaking > #crosshair.choosing::before,
+body.npc-speaking > #crosshair.choosing::after {
+  content: ""; position: absolute; inset: 0; background: #162e21;
+  clip-path: polygon(0 0, 100% 60%, 62% 62%, 84% 92%, 57% 100%, 36% 69%, 0 90%);
+}
+body.npc-speaking > #crosshair.choosing::after { inset: 4px 5px 2px 2px; background: white; }
 body.npc-speaking #quest.sheet.npc-talk {
   --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
   --foot: max(12px, env(safe-area-inset-bottom));

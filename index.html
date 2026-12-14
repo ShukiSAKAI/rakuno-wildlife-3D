@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="styles/shiori-guide.css?v=20261214d" />
   <link rel="stylesheet" href="styles/tag.css?v=202612130220" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
-  <link rel="stylesheet" href="styles/npc-conversation.css?v=20261214q" />
+  <link rel="stylesheet" href="styles/npc-conversation.css?v=20261215b" />
   <link rel="stylesheet" href="styles/practice.css?v=20261214k" />
   <script type="importmap">
     { "imports": {
@@ -66,7 +66,7 @@
       "./src/world/snowprints.js": "./src/world/snowprints.js?v=202612121026",
       "./src/world/snow-trail.js": "./src/world/snow-trail.js?v=202612121026",
       "./src/world/ground.js": "./src/world/ground.js?v=20261215a",
-      "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=20261214n",
+      "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=20261215b",
       "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=20261213b",
       "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=20261215a",
       "./src/characters/parts.js": "./src/characters/parts.js?v=20261213a",
@@ -624,7 +624,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261215a").catch((error) => {
+    import("./main.js?v=20261215b").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

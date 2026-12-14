@@ -994,6 +994,11 @@ controls.addEventListener("lock", () => {
   ctrlHint.hidden = true;
   photoEscapeAt = -Infinity;
   startEl.classList.add("hidden");
+  // 固定の完了より先に会話が開いた場合も、返事を選べるようにする。
+  if (!TOUCH && !pointer.position && (uiFree || document.body.classList.contains("npc-speaking")) && readingPanel()) {
+    uiFree = true;
+    beginAim();
+  }
 });
 controls.addEventListener("unlock", () => {
   clearWalkLock();
@@ -1522,7 +1527,7 @@ let uiFree = false;
 function panelOpened() {
   walkMotion.release();
   closeWalkDetail();
-  if (photoCursor) { photoCursor = false; uiFree = true; return; }
+  if (photoCursor) { photoCursor = false; uiFree = true; }
   if (TOUCH || !controls.isLocked) return;
   uiFree = true;
   beginAim();
