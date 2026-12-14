@@ -36,6 +36,20 @@ filterToggle.onclick = (e) => {
   setFiltersOpen(!document.body.classList.contains("filters-open"));
 };
 
+// 写真や地図は各画面の処理で拡大する。ページの倍率は変えない。
+const guard = { capture:true, passive:false };
+for (const type of ["gesturestart","gesturechange"]) {
+  window.addEventListener(type,e=>e.preventDefault(),guard);
+}
+window.addEventListener("touchmove",e=>{
+  if (e.touches.length>1 && e.cancelable) e.preventDefault();
+},guard);
+window.addEventListener("wheel",e=>{
+  if (e.ctrlKey || e.metaKey) e.preventDefault();
+},guard);
+window.addEventListener("keydown",e=>{
+  if ((e.ctrlKey || e.metaKey) && ["+","=","-","0"].includes(e.key)) e.preventDefault();
+},true);
 if (TOUCH) {
   document.body.classList.add("hud-min");
   // 2本目の指でのタップ: スティックで歩きながら（または見回しながら）でもボタンを押せるようにする。
@@ -48,8 +62,6 @@ if (TOUCH) {
     e.preventDefault();
     b.click();
   }, true);
-  // iPhone で2本指を広げると、ページ全体が拡大されてしまう。ピンチはカメラの距離に使うので、ページの拡大は止める
-  for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   // 長押しで出る拡大鏡（文字を選ぶための虫めがね）と、すばやい2回タップでの拡大を止める。
   // 指の動きは pointer の知らせで受け取っているので、touch の知らせを止めても操作はそのまま
   document.addEventListener("touchstart", (e) => {

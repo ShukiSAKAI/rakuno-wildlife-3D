@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- ホーム画面に追加したとき、アプリとして全画面で開くための設定（manifest）とアイコン -->
   <link rel="manifest" href="manifest.webmanifest" />
@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
   <link rel="stylesheet" href="styles/base.css?v=20261213a" />
   <link rel="stylesheet" href="styles/notebook.css?v=20261213a" />
-  <link rel="stylesheet" href="styles/controls.css?v=20261214g" />
+  <link rel="stylesheet" href="styles/controls.css?v=20261214h" />
   <link rel="stylesheet" href="styles/panels.css?v=20261213a" />
   <link rel="stylesheet" href="styles/collection.css?v=20261213a" />
   <link rel="stylesheet" href="styles/mobile.css?v=20261213a" />
@@ -74,12 +74,12 @@
       "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612131920",
       "./src/map/minimap.js": "./src/map/minimap.js?v=202612121850",
       "./src/community/social.js": "./src/community/social.js?v=202612121310",
-      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=202612132330",
+      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261214h",
       "./src/ui/quickwheel.js": "./src/ui/quickwheel.js?v=202612121026",
       "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612121026",
       "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612121026",
       "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=20261214d",
-      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214g",
+      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214h",
       "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261214g",
       "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=20261214g",
       "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=20261214g",
@@ -273,7 +273,7 @@
           <li><b>画面をなぞる</b>：見回す</li>
           <li><b>画面を長押し</b>：押している間、忍び足でゆっくり進む</li>
           <li><i class="ki" data-icon="play"></i>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける。右上に出る <i class="ki" data-icon="stop"></i> か、スティックを動かすと止まる。画面をなぞると、進む向きも変わる</li>
-          <li><b>2本指で広げる・狭める</b>：カメラを寄せる・引く（1人称と3人称も切り替わる）</li>
+          <li>「視点」を押すと目線を切り替えられます。</li>
           <li><b>目印をタップ</b>すると写真が開きます。8m以内なら景色のタップでも開き、もう一度景色をタップすると閉じます。</li>
           <li><i class="ki" data-icon="menu"></i><b>情報</b>（左上）：押すと、場所・分類の切り替え・クエストなどを表示する。季節・月・時刻・天気は、その横にいつも出る</li>
           <li><i class="ki" data-icon="photo"></i><b>写真で表示</b>（情報の中）：目印の上に生き物の写真を浮かべる（最初はオン）</li>
@@ -296,7 +296,7 @@
         <ul class="keys touch-only localized-controls">
           <li>スティックで歩き、端まで倒すと走ります。画面をなぞると見回し、長押しすると忍び足で進みます。</li>
           <li>ジャンプか落下の能力を得ると、広い場所で上矢印を押してジャンプできます。</li>
-          <li>2本指でカメラを寄せたり引いたりできます。右下の再生ボタンで自動歩行と走行を切り替え、停止ボタンかスティックで止まります。</li>
+          <li>右下の再生ボタンで自動歩行と走行を切り替え、停止ボタンかスティックで止まります。</li>
           <li>色の付いた目印をタップすると観察記録が開きます。左上の情報ボタンから分類を切り替えたり、写真を表示したりできます。</li>
           <li>ミニマップをタップすると全体図が開き、長押しで目印を置けます。「！」の人物をタップするとクエストを受けられます。</li>
           <li>相棒のボタンで動物を選ぶと、その動物を呼べます。動物か緑の案内をタップして乗り、右下のボタンで降ります。遊覧飛行のボタンで行き先を選べます。</li>
@@ -441,7 +441,7 @@
     <div id="picker" aria-label="相棒にする動物を選ぶ"></div>
     <div id="keyhint" class="pc-only" aria-label="よく使うキー">
       <span><kbd>WASD</kbd>歩く</span><span><kbd>Shift</kbd>走る</span><span><kbd>Space</kbd><b id="walk-jump-label">ジャンプ</b><small>（長押しでクイック）</small></span>
-      <span><kbd>ホイール</kbd>視点</span><span><kbd>E</kbd>話す・乗る</span><span><kbd>クリック</kbd>観察</span>
+      <span><kbd>V</kbd>視点</span><span><kbd>E</kbd>話す・乗る</span><span><kbd>クリック</kbd>観察</span>
       <span class="walk-after-photo"><kbd>N</kbd>地図</span><span class="walk-after-photo"><kbd>J</kbd>クエスト</span><span class="walk-after-photo"><kbd>K</kbd>野帳</span>
       <span id="walk-web-key" hidden><kbd>F</kbd>糸</span><span><kbd>Ctrl</kbd>マウスで選ぶ</span><span><kbd>H</kbd>すべての操作</span>
     </div>
@@ -590,14 +590,14 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261214g").catch((error) => {
+    import("./main.js?v=20261214h").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
   <script type="module" src="src/ui/ui-motion.js?v=202612130220"></script>
-  <script type="module" src="src/ui/mobile-ui.js?v=202612131430"></script>
+  <script type="module" src="src/ui/mobile-ui.js?v=20261214h"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
   <script type="module" src="src/ui/licenses.js?v=202612121026"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->

@@ -3016,8 +3016,7 @@ addEventListener("keyup", (e) => {
   if (e.code === "KeyF") walkMotion.release();
   if (e.code === "Space") quick.release();
 });
-// マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
-let wheelSwitchAt = 0;
+// 読み物のスクロールとドローンのズームだけを扱う。
 addEventListener("wheel", (e) => {
   if (tag?.busy || e.defaultPrevented || !startEl.classList.contains("hidden")) return;
   if (uiFree || readingPanel() || document.querySelector("dialog[open]")) {
@@ -3031,15 +3030,6 @@ addEventListener("wheel", (e) => {
     drone.zoomBy(Math.exp(-pixels * 0.0018));
     return;
   }
-  if (autoWalk || !isActive() || isBird()) return;
-  const now = performance.now();
-  if (now - wheelSwitchAt < 300) return; // 切り替えた直後は、続けて切り替わらないように少し待つ
-  if (viewMode === 0) {
-    if (e.deltaY > 0) { bodyYaw = yawOf(); setView(1); zoom = ZOOM_MIN; wheelSwitchAt = now; }
-    return;
-  }
-  if (e.deltaY < 0 && zoom <= ZOOM_MIN + 0.001 && viewMode === 1) { setView(0); wheelSwitchAt = now; return; }
-  zoom = Math.max(ZOOM_MIN, Math.min(zoomMax(), zoom * (e.deltaY > 0 ? 1.15 : 0.87)));
 }, { passive: true });
 
 // 画面下の短い知らせ
@@ -3149,9 +3139,9 @@ function goHome() {
     showToast("白樺並木の前（はじめの場所）に戻りました", 2200);
   }
 }
-// ピンチ（2本指）でカメラの距離を変える。広げると寄る、狭めると引く。1人称で引くと3人称に、3人称で寄りきると1人称になる
+// 散歩中の複数指は見回しとタップを中断。ドローンの撮影だけ倍率を変える。
 const ptrs = new Map(); // 画面（3D の部分）に触れている指
-let pinch = null;       // { d0: 指の間隔, z0: 始めの距離の倍率, drone: ドローンのピンチか }
+let pinch = null;
 function resetLookInput() {
   clearTimeout(sneakTimer);
   look.id = null;
@@ -3161,15 +3151,6 @@ function resetLookInput() {
   const canvas = renderer.domElement;
   for (const id of captured) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
   setSneak(false);
-}
-const ZOOM_MIN = 0.4, ZOOM_MAX = 3;
-// 3人称では、上空まで引ける（距離 5m × 40 = 200m）。引くほど高い所から見下ろす
-const ZOOM_SKY = 40;
-const zoomMax = () => (viewMode === 1 ? ZOOM_SKY : ZOOM_MAX);
-// カメラの高さ（3人称・引き）: 近くでは頭の後ろ上、引くほど真上に近づく
-function camLift(v, full) {
-  const sky = viewMode === 1 ? Math.min(1, Math.max(0, (zoom - 1.5) / 10)) : 0;
-  return v.lift * zoom + full * 1.1 * sky * sky * (3 - 2 * sky);
 }
 function pinchDistance() {
   const [a, b] = [...ptrs.values()];
@@ -3184,17 +3165,6 @@ function applyPinch() {
     pinch.d0 = d;
     return;
   }
-  const ratio = pinch.d0 / d; // 1 より大きい = 指を狭めた（引く）
-  if (isBird()) return;       // 上空の視点では変えない
-  if (viewMode === 0) {
-    // 1人称で引いたら、3人称のいちばん近い所から始める
-    // 1人称で立ち止まって見回すと、頭だけが回って体は前の向きのまま。体も顔の向きにそろえてから3人称にする
-    if (ratio > 1.15) { bodyYaw = yawOf(); setView(1); zoom = ZOOM_MIN; pinch = { d0: d, z0: zoom }; }
-    return;
-  }
-  const z = pinch.z0 * ratio;
-  if (z < ZOOM_MIN * 0.8) { setView(0); pinch = { d0: d, z0: ZOOM_MIN }; return; } // 寄りきったら1人称へ
-  zoom = Math.max(ZOOM_MIN, Math.min(zoomMax(), z));
 }
 if (TOUCH) {
   const stickEl = document.getElementById("stick");
@@ -3238,7 +3208,7 @@ if (TOUCH) {
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     capture(canvas, e.pointerId);
     // 2本目の指が触れたら、見回すのをやめてピンチにする
-    if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), z0: zoom, drone: drone.active }; return; }
+    if (ptrs.size === 2) { look.id = null; pinch = { d0: pinchDistance(), drone: drone.active }; return; }
     if (look.id !== null || pinch) return;
     look.id = e.pointerId; look.x = look.sx = e.clientX; look.y = look.sy = e.clientY; look.t = performance.now();
     // 指をあまり動かさずに押し続けたら、忍び足（指を動かすと、進む向きも変えられる）
@@ -4699,7 +4669,7 @@ function tick() {
     } else flyCamDir.copy(camDir);
     // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
     // ワシの両翼と着地先が見えるよう、離陸時だけ少し引いて上から追う。
-    const full = v.dist * zoom + 5 * raceFlight, lift = camLift(v, full) + 2.7 * raceFlight;
+    const full = v.dist * zoom + 5 * raceFlight, lift = v.lift * zoom + 2.7 * raceFlight;
     const step = full > 40 ? 2 : 0.5;
     let d = 0.5;
     for (; d <= full; d += step) {
