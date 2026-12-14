@@ -183,6 +183,15 @@ export function leafClusterCrown(blobs, yCenter, yMin, ySpan, rand) {
   return merged;
 }
 
+// 木の位置は植えたときに確定する。季節による表示・材質の変更や風の揺れは別に処理する。
+export function fixTreeTransforms(root) {
+  root.updateMatrixWorld(true);
+  root.traverse(part => {
+    part.matrixAutoUpdate = false;
+    part.matrixWorldAutoUpdate = false;
+  });
+}
+
 // 全域の木を一度に描かず、視野や影の範囲から外れた区画を省けるようにする。
 // 幹・葉・雪には同じ配置を使い、季節の色は区画内の番号で設定する。
 function forestTiles(scene, points, layers, place) {
@@ -208,6 +217,7 @@ function forestTiles(scene, points, layers, place) {
     const group = new THREE.Group();
     group.add(...meshes);
     scene.add(group);
+    fixTreeTransforms(group);
     return { group, bounds: bounds.expandByScalar(1), crowns: meshes[1], snows: meshes[2], tones };
   });
 }

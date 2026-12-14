@@ -21,7 +21,9 @@ import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAuto
 import { createVegetation, classifyFields, PLANT_KINDS } from "./src/world/vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps, createWaterSurfaces } from "./src/world/trees.js";
 import { createWoodland } from "./src/world/woodland.js";
-import { createViewCulling } from "./src/world/view-culling.js";
+import { createViewCulling, createViewFrustum } from "./src/world/view-culling.js";
+import { createGraphics, limitScenery } from "./src/world/graphics.js";
+import { setupGraphicsControls } from "./src/ui/graphics-controls.js";
 import { coniferLookup } from "./src/world/campus-trees.js";
 import { grounds } from "./src/world/sports-grounds.js";
 import { createTerrain } from "./src/world/terrain.js";
@@ -71,16 +73,7 @@ const DEV = await initDevMode();
 let devProgressPreview = false;
 // ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
 const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto", ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto" }; } })();
-// 画質（120）: 0 高・1 中（光のにじみなし・少し粗く）・2 低（さらに影と足もとの草なし）
-const GFX_KEYS = ["high", "mid", "low"], GFX_NAMES = ["高", "中", "低"];
-let gfxLevel = 0, onGfxChange = null; // 起動時の値は下の uiPrefs.gfx から
-function setGfxLevel(lv) {
-  gfxLevel = Math.max(0, Math.min(2, lv));
-  sun.castShadow = gfxLevel < 2; // 呼ばれるのは起動後だけ
-  setRenderResolution();
-  onGfxChange?.();
-}
-if (uiPrefs.gfx !== "auto") gfxLevel = Math.max(0, GFX_KEYS.indexOf(uiPrefs.gfx));
+let graphics = createGraphics(uiPrefs.gfx, uiPrefs.customGraphics);
 
 const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
@@ -180,14 +173,11 @@ try {
     startupMessage: "3D描画を開始できませんでした。WebGL 2に対応したブラウザで開き直してください。",
   });
 }
-let resolutionScale = 1;
+let composer = null;
 function setRenderResolution() {
-  // 画面が高精細でもピクセル数を抑え、表示の大きさや操作座標は CSS ピクセルのままにする。
-  const pixelBudget = TOUCH ? 2_000_000 : 3_700_000;
-  const maxRatio = Math.min(devicePixelRatio, 2, Math.sqrt(pixelBudget / (innerWidth * innerHeight)));
-  const cap = typeof gfxLevel === "number" ? [1, 0.8, 0.65][gfxLevel] : 1; // 画質（120）が低いほど粗くする
-  const ratio = Math.min(maxRatio * cap, Math.max(0.6, maxRatio * resolutionScale));
-  if (renderer.getPixelRatio() !== ratio) { renderer.setPixelRatio(ratio); if (typeof resizeComposer === "function") try { resizeComposer(); } catch {} }
+  const ratio = graphics.pixelRatio(innerWidth, innerHeight, devicePixelRatio, TOUCH);
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  if (composer && graphics.settings.bloom) composer.setPixelRatio(ratio);
 }
 setRenderResolution();
 renderer.setSize(innerWidth, innerHeight);
@@ -215,7 +205,7 @@ scene.add(sun, sun.target);
 {
   const coarse = TOUCH;
   const R = 70; // 影を落とす範囲（自分のまわりの半径 m）
-  sun.castShadow = gfxLevel < 2;
+  sun.castShadow = graphics.settings.shadows;
   sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 1400 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -566,7 +556,8 @@ for (const b of osm.buildings) {
     scene.add(s); labelSprites.push(s);
   }
 }
-scene.add(new THREE.Mesh(mergeGeometries(buildingGeos), new THREE.MeshLambertMaterial({ vertexColors: true })));
+const buildingMesh = new THREE.Mesh(mergeGeometries(buildingGeos), new THREE.MeshLambertMaterial({ vertexColors: true }));
+scene.add(buildingMesh);
 buildingGeos.forEach((g) => g.dispose());
 for (const [name, panels] of windowPanels) {
   if (!panels.length) continue;
@@ -743,12 +734,16 @@ const veg = createVegetation({
   lawn: TOUCH ? { radius: 18, spacing: 0.42, move: 4 } : { radius: 26, spacing: 0.32, move: 5 },
 });
 veg.setSeason(landLook());
+veg.setVisible(graphics.settings.grass);
 let prints;
-const cullSurfaces = createViewCulling([groundMesh, roadMesh, pathMesh]);
+const cullSurfaces = createViewCulling([groundMesh, roadMesh, pathMesh, buildingMesh]);
+const npcView = createViewFrustum();
 // カメラの行列が確定した後、描画リストを作る前に更新する。撮影時も同じ範囲を使う。
 scene.onBeforeRender = (_renderer, scene, camera) => {
-  const frustum = cullSurfaces(camera, scene.fog?.far ?? camera.far);
-  forest.cull(frustum, sun.target.position, sun.castShadow ? sun.shadow.camera.right * 2 + 40 : 0);
+  const shadowRadius = sun.castShadow ? sun.shadow.camera.right * 2 + 40 : 0;
+  const frustum = cullSurfaces(camera, scene.fog?.far ?? camera.far, sun.target.position, shadowRadius);
+  forest.cull(frustum, sun.target.position, shadowRadius);
+  woodland?.cull(frustum, sun.target.position, shadowRadius);
   veg.cull(frustum, camera.position);
 };
 function updateLand() {
@@ -846,27 +841,6 @@ function checkAudio() {
     textRow.append(b);
   }
   apply();
-  const gfxRow = document.getElementById("pref-gfx"), gfxNote = document.getElementById("pref-gfx-note");
-  // 178: いまの動きの重さの目安。1こまにかかる時間から、なめらか・ふつう・重い に分ける
-  const perfLabel = () => {
-    let f = null;
-    try { f = renderPerformance.frameMs; } catch { /* 起動の途中はまだない */ }
-    if (!f) return "";
-    return `　いまの動き：${f <= 20 ? "なめらか" : f <= 33 ? "ふつう" : "重い"}（1こま ${Math.round(f)} ミリ秒）`;
-  };
-  const syncGfx = () => {
-    for (const c of gfxRow.children) c.classList.toggle("on", c.dataset.v === uiPrefs.gfx);
-    gfxNote.textContent = (uiPrefs.gfx === "auto" ? `重いときは、影や草を自動で減らします（いまは「${GFX_NAMES[gfxLevel]}」）` : "低いほど軽くなります（中：光のにじみなし、低：影と足もとの草もなし）") + perfLabel();
-  };
-  setInterval(() => { if (gfxNote.offsetParent) syncGfx(); }, 2000);
-  for (const [label, v] of [["自動", "auto"], ["高", "high"], ["中", "mid"], ["低", "low"]]) {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = label; b.dataset.v = v;
-    b.onclick = (e) => { e.stopPropagation(); uiPrefs.gfx = v; saveUiPrefs(); setGfxLevel(v === "auto" ? 0 : GFX_KEYS.indexOf(v)); syncGfx(); };
-    gfxRow.append(b);
-  }
-  syncGfx();
-  onGfxChange = syncGfx;
 }
 for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
 try {
@@ -4763,70 +4737,96 @@ function tick() {
     }
   } else lastMap = -Infinity;
   env.update(dt);
+  limitScenery(scene.fog, graphics.settings.distance, isBird() || flying() || drone.active);
   lamps.update(env.hour);
   followSun(player.x, heightAt(player.x, player.z), player.z, viewMode === 3 || !!flying());
   nearGlow.position.set(player.x, heightAt(player.x, player.z) + 2.6, player.z);
   nearGlow.intensity = 2.2 * env.night;
-  if (now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
+  if (sun.castShadow && now - lastShadowScan > 2000) { updateShadows(); lastShadowScan = now; }
   if (!tag.playing) {
     updateLabels();
     updateBeacons();
     updateEdgeArrows(walkTargets());
     updateQuestGlow(elapsed);
   }
-  if (gfxLevel < 2) veg.update(player.x, player.z, camera.position);
-  woodland?.updateView(player.x, player.z, gfxLevel);
+  const showGrass = graphics.settings.grass && !isBird();
+  veg.setVisible(showGrass);
+  if (showGrass) veg.update(player.x, player.z, camera.position);
+  woodland?.updateView(player.x, player.z, graphics.settings);
   updateLook(elapsed);
   if (!tag.playing) {
     markers.pulse(player.x, player.z, now / 1000, !isBird() && !drone.active);
     updateTalkRing(performance.now() / 1000);
-    quests.update(dt, player.x, player.z, performance.now() / 1000);
+    // 影を描くときは、画面の外から影を落とす人も残す。
+    const cullPeople = !sun.castShadow && (graphics.settings.target60 || graphics.settings.distance < 900);
+    if (cullPeople) camera.updateMatrixWorld();
+    quests.update(dt, player.x, player.z, performance.now() / 1000, cullPeople ? npcView(camera, scene.fog.far) : null);
     updateNameTags(dt);
   }
   net.update(dt, !tag.playing);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
-  veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (conversation.active) conversation.draw();
-  else if (composer && gfxLevel === 0) composer.render();
+  else if (!TOUCH && graphics.settings.bloom) renderWithBloom();
   else renderer.render(scene, camera);
   if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
   if (tag.playing) updateEdgeArrows(tag.guideTargets, true);
   // 窓の開閉による負荷は散歩の解像度の自動調整に混ぜない。
   updateReadout(now, covered);
-  if (covered) renderSampleStart = renderSampleFrames = 0;
-  else updateRenderPerformance();
+  if (covered || !startupEl.hidden || conversation.active) {
+    if (renderSampleStart) graphics.resetSamples();
+    renderSampleStart = renderSampleFrames = 0;
+  } else updateRenderPerformance();
   window.__dbg?.onFrame?.(dt);
   requestAnimationFrame(tick);
 }
 
 // 光のにじみ（PC だけ）: 太陽や明るい空・灯りのまわりを、ふわっとにじませる。スマホは重いので使わない
-const composer = TOUCH ? null : (() => {
-  const c = new EffectComposer(renderer);
-  c.addPass(new RenderPass(scene, camera));
-  c.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.22, 0.35, 1.3));
-  c.addPass(new OutputPass());
-  return c;
-})();
-function resizeComposer() {
-  if (!composer) return;
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(innerWidth, innerHeight);
+function renderWithBloom() {
+  if (!composer) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.22, 0.35, 1.3));
+    composer.addPass(new OutputPass());
+  }
+  // 最後の画面転送だけでなく、景色とにじみの描画回数も合わせて数える。
+  renderer.info.autoReset = false;
+  renderer.info.reset();
+  composer.render();
+  renderer.info.autoReset = true;
 }
-resizeComposer();
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   setRenderResolution();
   renderer.setSize(innerWidth, innerHeight);
-  resizeComposer();
+  composer?.setSize(innerWidth, innerHeight);
 });
 
 let renderSampleStart = 0, renderSampleFrames = 0;
-let slowSamples = 0, fastSamples = 0, justRaised = false, resolutionCeiling = 1;
 const renderPerformance = { frameMs: null, pixelRatio: renderer.getPixelRatio(), calls: 0, triangles: 0 };
-// 別のタブから戻ったときは数え直し、細かさの上限も忘れる（一時的な重さで上限が下がったままにならないように）
-document.addEventListener("visibilitychange", () => { renderSampleStart = renderSampleFrames = 0; slowSamples = fastSamples = 0; resolutionCeiling = 1; });
+const graphicsControls = setupGraphicsControls({
+  touch: TOUCH,
+  current: () => graphics,
+  change(mode, custom) {
+    if (mode === "custom") uiPrefs.customGraphics = custom ?? uiPrefs.customGraphics ?? { ...graphics.settings };
+    graphics = createGraphics(mode, uiPrefs.customGraphics);
+    uiPrefs.gfx = graphics.mode;
+    saveUiPrefs();
+    renderSampleStart = renderSampleFrames = 0;
+    renderPerformance.frameMs = null;
+    applyGraphics();
+  },
+});
+function applyGraphics() {
+  sun.castShadow = graphics.settings.shadows;
+  setRenderResolution();
+  graphicsControls.sync();
+}
+document.addEventListener("visibilitychange", () => {
+  renderSampleStart = renderSampleFrames = 0;
+  graphics.resume();
+});
 function updateRenderPerformance() {
   // 裏のタブや開始前のシェーダー準備を計測に混ぜず、連続して重いときだけ解像度を落とす。
   if (document.hidden || startupProgress.value < startupProgress.max) return;
@@ -4837,32 +4837,19 @@ function updateRenderPerformance() {
   }
   renderSampleFrames++;
   const duration = now - renderSampleStart;
-  if (duration < 2000) return;
+  if (duration < (graphics.settings.target60 ? 1000 : 2000)) return;
   const frameMs = duration / renderSampleFrames;
   const { calls, triangles } = renderer.info.render;
   Object.assign(renderPerformance, { frameMs, pixelRatio: renderer.getPixelRatio(), calls, triangles });
   renderSampleStart = now;
   renderSampleFrames = 0;
-  // 一度だけの重さ（読み込み直後のシェーダー準備など）では下げず、2回続けて重いときだけ下げる。
-  // 60Hz の画面では1コマが 16.7ms より短くならないので、追いついている（18ms 未満）状態が3回続いたら戻す。
-  // 上げた直後に重くなった細かさは上限として覚え、行ったり来たりしないようにする
-  slowSamples = frameMs > 25 ? slowSamples + 1 : 0;
-  fastSamples = frameMs < 18 ? fastSamples + 1 : 0;
-  if (frameMs > 25 && slowSamples < 2) return;
-  if (frameMs > 25 && justRaised) resolutionCeiling = Math.min(resolutionCeiling, resolutionScale / 1.08 + 1e-6);
-  justRaised = false;
-  if (frameMs > 25 && resolutionScale <= 0.5 && uiPrefs.gfx === "auto" && gfxLevel < 2) {
-    // 画素を粗くしきっても重いときは、影や草を1段ずつ減らす（120）。ちらつかないよう、自動では戻さない
-    setGfxLevel(gfxLevel + 1);
-    showToast(`重いので、画質を「${GFX_NAMES[gfxLevel]}」にして軽くしました（設定の「画質」で変えられます）`, 4000);
-  } else if (frameMs > 25 && resolutionScale > 0.5) {
-    resolutionScale = Math.max(0.5, resolutionScale * 0.82);
-    setRenderResolution();
-  } else if (fastSamples >= 3 && resolutionScale < resolutionCeiling) {
-    // 余裕がある状態が続いたら、少しずつ細かさを戻す
-    resolutionScale = Math.min(resolutionCeiling, resolutionScale * 1.08);
-    fastSamples = 0; justRaised = true;
-    setRenderResolution();
+  graphicsControls.report(frameMs, renderer.domElement);
+  const before = graphics.level;
+  if (graphics.sample(frameMs)) {
+    applyGraphics();
+    if (graphics.level !== before) {
+      showToast(`重いので、画質を「${graphics.level === "mid" ? "中" : "低"}」にして軽くしました（設定の「画質」で変えられます）`, 4000);
+    }
   }
 }
 
@@ -5249,7 +5236,7 @@ const intro = createShioriIntro({
       scene.fog.far = Math.max(900, scene.fog.far);
     }
     followSun(position.x, heightAt(position.x, position.z), position.z, sky);
-    if (!sky && gfxLevel < 2) veg.update(position.x, position.z, position);
+    if (!sky && graphics.settings.grass) veg.update(position.x, position.z, position);
     updateLook(elapsed);
   },
   mode: TOUCH ? "touch" : "pc",
@@ -5465,8 +5452,7 @@ function checkStartupFrame() {
   if (stableFrames < 8) {
     if (now - startupSince < 2000) return;
     // 高解像度の画面で描画が重いときは、開始前に一度だけ描画解像度を下げて試す。
-    if (!reducedStartupResolution && renderer.getPixelRatio() > 1) {
-      resolutionScale = 1 / renderer.getPixelRatio();
+    if (!reducedStartupResolution && graphics.reduceAtStartup(renderer.getPixelRatio())) {
       setRenderResolution();
       reducedStartupResolution = true;
       startupSince = now;

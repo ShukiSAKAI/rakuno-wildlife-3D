@@ -527,3 +527,32 @@ body.touch #journal {
   bottom: 0; top: auto; max-height: 88dvh; width: min(600px, 100%); border-radius: 12px 12px 0 0;
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
+
+/* 画質は散歩の準備と一時停止の両方に置く。細かい設定は紙面の中で開く。 */
+#graphics { container-type: inline-size; font-size: 14px; font-variant-numeric: tabular-nums; }
+#graphics .pick-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+#graphics small { color: var(--ink-soft); font-size: 12px; font-weight: 400; }
+#graphics #pref-gfx {
+  display: grid; gap: 6px; grid-template-columns: 1fr 1.55fr 1fr repeat(3, .76fr); margin: 0;
+}
+#graphics #pref-gfx button { padding: 5px 3px; border-radius: 6px; min-width: 0; overflow-wrap: anywhere; }
+#graphics #pref-gfx-note { color: var(--ink-soft); font-size: 12px; margin: 8px 0; line-height: 1.6; }
+#graphics #gfx-toggle, #gfx-details label:not([hidden]) {
+  display: flex; align-items: center; gap: 10px; padding: 0 4px; min-height: 44px; cursor: pointer;
+  justify-content: space-between; border: 0; border-top: 1px solid var(--rule); color: var(--ink); text-align: left;
+}
+#graphics #gfx-toggle { width: 100%; background: transparent; border-radius: 0; font: inherit; font-weight: 700; color: var(--cover); }
+#gfx-toggle small { margin-left: auto; white-space: nowrap; }
+#gfx-toggle::after { content: "＋"; color: var(--pasture); }
+#gfx-toggle[aria-expanded="true"]::after { content: "−"; }
+#graphics #gfx-toggle:is(:hover, [aria-expanded="true"]), #gfx-details label:hover { background: var(--pasture-pale); }
+#graphics :is(button, input, select):focus-visible { outline: 2px solid var(--pasture); outline-offset: 2px; }
+#gfx-details input { margin: 0; cursor: pointer; accent-color: var(--pasture); }
+#gfx-scale-name { flex: 0 1 8em; }
+#gfx-details input[type="checkbox"] { flex: none; width: 20px; height: 20px; }
+#gfx-details input[type="range"] { flex: 1; width: 0; min-width: 64px; height: 44px; }
+#gfx-details output { width: 3.2em; text-align: right; }
+#gfx-details select { font: inherit; font-size: 16px; min-height: 44px; color: var(--cover); border: 1px solid var(--rule); border-radius: 6px; padding: 0 8px; margin-block: 3px; }
+@container (width < 440px) {
+  #graphics #pref-gfx { grid-template-columns: 1fr 1.45fr 1fr; }
+}

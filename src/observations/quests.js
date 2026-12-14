@@ -274,6 +274,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       lucky: dev || def.chance === undefined || Math.random() < def.chance, style: def.style };
   });
 
+  // 画面外でも散歩や依頼の進行は続ける。体・名札・連れが視野に入る前に描画へ戻す。
+  const personBounds = new THREE.Sphere(new THREE.Vector3(), 10);
+  function drawPerson(mesh, draw) {
+    // visible だけでは、非表示中も手足や服の座標が毎フレーム計算される。
+    if (draw && !mesh.parent) scene.add(mesh);
+    if (!draw && mesh.parent === scene) scene.remove(mesh);
+  }
+
   // ---- 季節と苦手な分類に合わせて、NPC ごとに頼む生き物の候補（易しい順）を決める ----
   let all = new Map();   // 季節に記録のある種（苦手な分類も含む）
   const questCache = new Map();
@@ -2980,7 +2988,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     get offeringQuest() { return !el.hidden && offeringQuest; },
     // 画面で人をクリック・タップしたとき（ray: 画面の点からの光線）。人に当たったら話しかける。当たらなければ false
     pick(ray, px, pz) {
-      const meshes = npcs.filter(unlocked).flatMap((n) => (n.buddy ? [n.mesh, n.buddy] : [n.mesh]));
+      const meshes = npcs.filter(n => n.mesh.parent === scene && unlocked(n)).flatMap((n) => (n.buddy ? [n.mesh, n.buddy] : [n.mesh]));
       const hit = ray.intersectObjects(meshes, true).find((h) => h.object.userData.npcIndex !== undefined);
       if (!hit) return false;
       const n = npcs[hit.object.userData.npcIndex];
@@ -3140,14 +3148,20 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     setFewTabs(v) { fewTabs = !!v; try { localStorage.setItem("fewTabs", v ? "1" : "0"); } catch { /* 無視 */ } if (!bookEl.hidden) renderBook(); },
     get beep() { return beepOn; },
     setBeep(v) { beepOn = !!v; try { localStorage.setItem(BEEP_KEY, v ? "1" : "0"); } catch { /* 保存できなくても続ける */ } },
-    update(dt, px, pz, t) {
+    update(dt, px, pz, t, frustum) {
       hintTick(px, pz, t);
       for (const n of npcs) {
         const shown = unlocked(n);
+        const s = shown && state(n);
+        personBounds.center.copy(n.mesh.position);
+        // 報告先の光の柱は遠くからでも見える。
+        const draw = !frustum || (shown && (s === "found" || talking === n || frustum.intersectsSphere(personBounds)));
+        drawPerson(n.mesh, draw);
+        if (n.buddy) drawPerson(n.buddy, draw);
         n.mesh.visible = shown;
         if (n.buddy) n.buddy.visible = shown;
         if (!shown) continue;
-        const s = state(n), q = current(n);
+        const q = current(n);
         let dx = px - n.mesh.position.x, dz = pz - n.mesh.position.z, d = Math.hypot(dx, dz);
         // 散歩: 道のりを行ったり来たりする。近くに人がいるときや話しているときは立ち止まる
         let mv = 0;

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
-import { leafClusterCrown, makeFoliageClusterTexture } from "./trees.js";
+import { fixTreeTransforms, leafClusterCrown, makeFoliageClusterTexture } from "./trees.js";
 import { campusTrees } from "./campus-trees.js";
 import { addLeafSway, softenTrees } from "./look.js";
 
@@ -472,7 +472,7 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
       }
       softenTrees(material);
       const distant = conifer ? distantNeedles(geometry) : rebuild ? geometry : simplifyGeometry(geometry, 0.32, 0.025);
-      const meshes = [];
+      const parts = [];
       for (const tile of tiles.values()) {
         const mesh = new THREE.InstancedMesh(geometry, material, tile.entries.length);
         mesh.name = `woodland:${profile.id}:${name}`;
@@ -494,11 +494,12 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
         });
         mesh.computeBoundingSphere();
         parent.add(mesh);
-        meshes.push(mesh);
-        treeTiles.push({ mesh, geometry, distant, x: tile.x, z: tile.z, margin: tile.entries[0].campus ? 62 : 0,
-          castsShadow: !blossom && profile.id !== "plumYew" });
+        const entry = { mesh, geometry, distant, x: tile.x, z: tile.z, margin: tile.entries[0].campus ? 62 : 0,
+          inSeason: true, castsShadow: !blossom && profile.id !== "plumYew" };
+        parts.push(entry);
+        treeTiles.push(entry);
       }
-      if (leaves || blossom) crowns.push({ meshes, material, profile, blossom });
+      if (leaves || blossom) crowns.push({ parts, material, profile, blossom });
     });
   }
 
@@ -543,15 +544,16 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
     }
   }
   scene.add(parent);
+  fixTreeTransforms(parent);
 
-  let winter = false, lastX = Infinity, lastZ = Infinity, lastLevel;
+  let winter = false, lastX = Infinity, lastZ = Infinity, lastGrass, lastShadows;
   function update(season, weather) {
     winter = season === "winter" || weather === "snow";
     updateBirches(season === "all" ? "summer" : season, winter);
     snowOnBranches.value = winter ? 1 : 0;
-    for (const { meshes, material, profile, blossom } of crowns) {
+    for (const { parts, material, profile, blossom } of crowns) {
       const visible = blossom ? season === "spring" && !winter : profile.evergreen || !winter;
-      for (const mesh of meshes) mesh.visible = visible;
+      for (const part of parts) part.inSeason = visible;
       if (blossom) {
         material.color.set(profile.id === "cherry" ? "#edb4c7" : "#fff4f5");
       } else {
@@ -564,24 +566,32 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
     }
     lastX = Infinity;
   }
-  function updateView(x, z, level) {
-    if (Math.hypot(x - lastX, z - lastZ) < 4 && level === lastLevel) return;
-    lastX = x; lastZ = z; lastLevel = level;
-    const radius = level === 2 ? 24 : touch ? 32 : 42;
+  function updateView(x, z, { grass, shadows }) {
+    if (Math.hypot(x - lastX, z - lastZ) < 4 && grass === lastGrass && shadows === lastShadows) return;
+    lastX = x; lastZ = z; lastGrass = grass; lastShadows = shadows;
+    const radius = !grass ? 24 : touch ? 32 : 42;
     for (const tile of floor) {
       const distance = Math.hypot(x - tile.x, z - tile.z);
       tile.mesh.visible = !winter && distance < radius;
-      tile.mesh.geometry = distance < (level === 2 ? 13 : touch ? 14 : 16) ? tile.near : tile.far;
+      tile.mesh.geometry = distance < (!grass ? 13 : touch ? 14 : 16) ? tile.near : tile.far;
     }
     // 遠い木は枝の細かさを落とし、足元の影に必要な区画だけ影を描く。
-    const detail = level === 2 ? 48 : touch ? 54 : 67;
+    const detail = !grass && !shadows ? 48 : touch ? 54 : 67;
     const shadowRange = touch ? 62 : 83;
     for (const tile of treeTiles) {
       const distance = Math.hypot(x - tile.x, z - tile.z) - tile.margin;
       tile.mesh.geometry = distance < detail ? tile.geometry : tile.distant;
-      tile.mesh.castShadow = tile.castsShadow && level < 2 && distance < shadowRange;
+      tile.mesh.castShadow = tile.castsShadow && shadows && distance < shadowRange;
     }
   }
-  return { replaces, sasaAt, update, updateView, hooks, count, coniferCount: conifers.length,
+  // 区画はワールド座標で配置済み。霧の奥に隠れた木も、近くに影を落とすなら残す。
+  function cull(frustum, shadowCenter, shadowRadius) {
+    for (const { mesh, inSeason } of treeTiles) {
+      const bounds = mesh.boundingSphere;
+      mesh.visible = inSeason && (frustum.intersectsSphere(bounds) ||
+        (shadowRadius > 0 && mesh.castShadow && bounds.distanceToPoint(shadowCenter) < shadowRadius));
+    }
+  }
+  return { replaces, sasaAt, update, updateView, cull, hooks, count, coniferCount: conifers.length,
     birchCount: birchSpots.length, trailCount: spots.length, extraCount: extra.length };
 }

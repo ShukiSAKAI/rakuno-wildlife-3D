@@ -1,9 +1,16 @@
 import * as THREE from "three";
 
-// 地面と道路は頂点・法線・地形判定をそのままに、描く三角形の番号だけを絞る。
+// 地面・道路・建物は頂点・法線・当たり判定をそのままに、描く三角形の番号だけを絞る。
 // 区画ごとにメッシュを増やさず、各材質につき1回で描く。
-function tileSurface(geometry, size) {
+function tileSurface(mesh, size) {
+  const geometry = mesh.geometry;
   const position = geometry.getAttribute("position");
+  // 建物は頂点が三角形の順に並んでいるので、最初に番号だけを補う。
+  if (!geometry.index) {
+    const indices = new Uint32Array(position.count);
+    for (let i = 0; i < indices.length; i++) indices[i] = i;
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
   const index = geometry.index;
   const tiles = new Map();
   const p = new THREE.Vector3();
@@ -27,10 +34,12 @@ function tileSurface(geometry, size) {
   index.setUsage(THREE.DynamicDrawUsage);
   geometry.setDrawRange(0, 0);
 
-  return (frustum) => {
+  return (frustum, shadowCenter, shadowRadius) => {
     let changed = false;
+    const casts = mesh.castShadow && shadowRadius > 0;
     for (const tile of cells) {
-      const visible = frustum.intersectsBox(tile.bounds);
+      const visible = frustum.intersectsBox(tile.bounds) ||
+        (casts && tile.bounds.distanceToPoint(shadowCenter) < shadowRadius);
       if (visible !== tile.visible) changed = true;
       tile.visible = visible;
     }
@@ -51,8 +60,7 @@ function tileSurface(geometry, size) {
 }
 
 // 霧はカメラの奥行きで決まる。横長画面の両端まで見えるよう直線距離では切らない。
-export function createViewCulling(surfaces) {
-  const updates = surfaces.map(mesh => tileSurface(mesh.geometry, 120));
+export function createViewFrustum() {
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
   return (camera, fogFar) => {
     const view = camera.matrixWorldInverse;
@@ -60,7 +68,16 @@ export function createViewCulling(surfaces) {
     const e = view.elements;
     // 描画範囲の奥の面だけを手前に移す。空・星・虹を描くカメラ自体は変更しない。
     frustum.planes[4].setComponents(e[2], e[6], e[10], e[14] + Math.min(fogFar, camera.far));
-    for (const update of updates) update(frustum);
+    return frustum;
+  };
+}
+
+export function createViewCulling(surfaces) {
+  const updates = surfaces.map(mesh => tileSurface(mesh, 120));
+  const viewFrustum = createViewFrustum();
+  return (camera, fogFar, shadowCenter, shadowRadius) => {
+    const frustum = viewFrustum(camera, fogFar);
+    for (const update of updates) update(frustum, shadowCenter, shadowRadius);
     return frustum;
   };
 }
