@@ -112,9 +112,11 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     } else if (id === "desks") {
       html += line("案内してほしい人を選んでね。友達に招かれたら、受付で同じ合言葉を入れてみて。") +
         deskRow("tag") + deskRow("hunt");
+    } else if (firstReport) {
+      html += reportSummary(written) + line("さっきの一枚、散歩日記に残っているかな？　一緒に開いてみよう。") +
+        row("practice","野帳を開く","散歩日記へ","book");
     } else if (id === "list") {
       if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "野帳を開く", "camera");
-      if (firstReport) html += row("practice","野帳を一緒に開こう","次の練習","book");
       html += reportSummary(written) + list();
     } else if (!first) {
       html += line("白い幹の黒い模様、見つけられそう？　ほかに気になるものがあったら、その写真を見せてね。") +
@@ -150,7 +152,8 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         line("今度見に行きたい生き物を、一緒に選んでみよう。") + row("wish",title("wish"),"","map");
     }
     if (!walk.event && id !== "list" && walk.reported) html += row("list","ほかのお願いを見る","","quest");
-    paint(`<h3 class="sh-title" tabindex="-1">${walk.event ? "体験会" : title(id)}</h3>${html}${back}`);
+    const heading = firstReport ? "野帳の一枚目" : walk.event ? "体験会" : title(id);
+    paint(`<h3 class="sh-title" tabindex="-1">${heading}</h3>${html}${firstReport ? "" : back}`);
     wire();
     const root = document.getElementById("shiori");
     root.querySelector(".sh-title").focus({preventScroll:true});
@@ -175,7 +178,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         const firstPage = id === "first" && !walk.reported;
         const added = id === "first" || act === "report" ? report() : [];
         const n = added.length;
-        const thanks = firstPage && n === 1 ? "きみの野帳の一枚目だね。「野帳」の「図鑑」から、いつでも見返せるよ。" :
+        const thanks = firstPage && n === 1 ? "" :
           n ? `野帳に${n}種類、書き込んだよ。` : "";
         const response = arg === "face" ? "わたしも顔に見えたよ。今度は、どんな顔に会えるかな？" :
           reply[arg] || "一緒に見てくれてありがとう。";
@@ -186,7 +189,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         if (firstPage && walk.reported) api.firstReport();
         page("list", response + thanks + unlocked, added, firstPage && walk.reported);
       } else if (act === "practice") {
-        close(); api.practiceBook();
+        close(true); api.openBook("diary");
       } else if (act === "wish" && arg) {
         const o = walk.find(Number(arg));
         if (!o || !api.addGo(o.name)) return page(id, "保存できなかったよ。あとでもう一度試してね。");

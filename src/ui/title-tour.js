@@ -80,7 +80,7 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     // 前の場面を最後の1枚だけ残す。切り替え中も3Dの描画は1回で済む。
     if (ctx && !reduced.matches) {
       const source = renderer.domElement;
-      const scale = Math.min(1, 1600 / Math.max(source.width, source.height));
+      const scale = Math.min(1, (document.body.classList.contains("touch") ? 840 : 1600) / Math.max(source.width, source.height));
       still.width = Math.round(source.width * scale);
       still.height = Math.round(source.height * scale);
       ctx.drawImage(source, 0, 0, still.width, still.height);

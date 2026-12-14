@@ -103,7 +103,8 @@ export function createArrival(api, el, finish) {
       if (previous) seconds += Math.min(.6, (now-previous)/1000);
       previous = now;
       if (seconds >= duration) { end(); return; }
-      const index = cuts.findLastIndex(c => seconds >= c.start);
+      let index = 0;
+      while (index + 1 < cuts.length && seconds >= cuts[index + 1].start) index++;
       if (cut !== index) {
         const shot = cuts[index];
         caption.querySelector("small").hidden = index !== 0;
@@ -135,7 +136,7 @@ export function createArrival(api, el, finish) {
       // 切り替え用に一枚だけ写す。二つの景色を毎フレーム描かずに済む。
       if (!reduced && ctx && p === 1 && still.dataset.cut !== String(cut)) {
         const source = renderer.domElement;
-        const scale = Math.min(1, 1440 / Math.max(source.width, source.height));
+        const scale = Math.min(1, (api.mode === "touch" ? 840 : 1440) / Math.max(source.width, source.height));
         still.width = Math.round(source.width * scale);
         still.height = Math.round(source.height * scale);
         ctx.drawImage(source, 0, 0, still.width, still.height);

@@ -60,6 +60,7 @@ import { photoEdgeDistance } from "./src/observations/marker-photo.js";
 import { createMinimap } from "./src/map/minimap.js";
 import { createSocial } from "./src/community/social.js";
 import { toggleKeyHelp } from "./src/ui/keyhelp.js";
+import { guideConfirm } from "./src/walk/guide-confirm.js";
 import { createQuickWheel } from "./src/ui/quickwheel.js";
 import { createAvatarEditor, unlocksAt } from "./src/characters/avatar-editor.js";
 import { initDevMode } from "./src/ui/devmode.js";
@@ -73,7 +74,7 @@ const DEV = await initDevMode();
 let devProgressPreview = false;
 // ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
 const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto", ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto" }; } })();
-let graphics = createGraphics(uiPrefs.gfx, uiPrefs.customGraphics);
+let graphics = createGraphics(uiPrefs.gfx, uiPrefs.customGraphics, TOUCH);
 
 const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
 // 中身が変わったときだけ書き換える（毎回書き換えると、押している最中のボタンが反応しにくくなるため）
@@ -167,7 +168,7 @@ const toXZ = (lon, lat) => [(lon - LON0) * MX, -(lat - LAT0) * MY];
 // ---------------------------------------------------------------
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer = new THREE.WebGLRenderer({ antialias: !TOUCH || graphics.mode === "high" });
 } catch (cause) {
   throw Object.assign(new Error("WebGL 2", { cause }), {
     startupMessage: "3D描画を開始できませんでした。WebGL 2に対応したブラウザで開き直してください。",
@@ -880,9 +881,11 @@ let gestureViewBack = null; // 1人称のままジェスチャーを始めたと
 const isBird = () => viewMode === 3;
 // 一時停止で開いたときは、戻るボタンを見出しのすぐ下に出す（下まで送らずに押せるように）
 function pause() {
+  clearWalkLock();
   cancelWalkActions();
   photoCursor = ctrlFree = false;
   ctrlHint.hidden = true;
+  helpConfirm.reset();
   document.getElementById("keyhelp").hidden = true;
   closeWalkDetail();
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
@@ -910,6 +913,30 @@ function updateResumeLine() {
 }
 new MutationObserver(updateResumeLine).observe(startEl, { attributes: true, attributeFilter: ["class"] });
 setTimeout(updateResumeLine, 0);
+// 固定の失敗は、端末によってイベント、Promise の拒否、応答なしのいずれにもなる。
+// 散歩を開始したつもりで視点だけが止まらないように、次のクリックで再試行する。
+let lockTimer = null;
+const lockHelp = "景色をクリックするか、移動キーを押して視点を固定してください";
+function clearWalkLock() {
+  clearTimeout(lockTimer);
+  lockTimer = null;
+}
+function walkLockFailed() {
+  clearWalkLock();
+  if (TOUCH || document.pointerLockElement || tag.busy || uiFree || ctrlFree || isBird()) return;
+  startEl.classList.add("hidden");
+  photoCursor = true;
+  putToast(lockHelp, 4800);
+}
+function requestWalkLock() {
+  if (TOUCH || document.pointerLockElement || lockTimer !== null) return;
+  const attempt = lockTimer = setTimeout(walkLockFailed, 1500);
+  const failed = () => { if (lockTimer === attempt) walkLockFailed(); };
+  try {
+    // 固定が成功すると、視点操作側が pointerlockchange を受け取る。
+    document.body.requestPointerLock()?.catch(failed);
+  } catch { failed(); }
+}
 let exhibitNewsChecked = false;
 playBtn.onclick = () => {
   bgm.start();
@@ -920,13 +947,15 @@ playBtn.onclick = () => {
     return;
   }
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
-  else controls.lock();
+  else requestWalkLock();
   // 自分の企画展への反応が増えていたら知らせる（遊び始めて少ししてから、1回だけ）
   if (!exhibitNewsChecked) { exhibitNewsChecked = true; setTimeout(() => exhibition.checkNews().catch(() => {}), 4000); }
   // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
   if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running && !practice.active && !firstWalk.event && firstWalk.legacy) tutorial.start();
 };
 controls.addEventListener("lock", () => {
+  clearWalkLock();
+  if (toastNow?.text === lockHelp) hideToast();
   photoCursor = false;
   ctrlFree = false;
   ctrlHint.hidden = true;
@@ -934,6 +963,7 @@ controls.addEventListener("lock", () => {
   startEl.classList.add("hidden");
 });
 controls.addEventListener("unlock", () => {
+  clearWalkLock();
   if (tag?.playing) { tag.leave(); return; }
   if (!tag?.busy && !ctrlFree && !uiFree && startEl.classList.contains("hidden") &&
       ((!detail.hidden && detail.classList.contains("walk-detail")) || performance.now() - photoEscapeAt < 250)) {
@@ -945,7 +975,8 @@ controls.addEventListener("unlock", () => {
   if (!tag?.busy && !isBird() && !ctrlFree && !uiFree && !photoCursor) pause();
 });
 document.addEventListener("pointerlockerror", () => {
-  if (photoCursor) showToast("景色をクリックすると、また見回せます", 2100);
+  if (lockTimer !== null) walkLockFailed();
+  else if (photoCursor) return;
   else if (!tag?.busy && !TOUCH && !uiFree && !ctrlFree) pause();
 });
 const isActive = () => !playBtn.disabled && (controls.isLocked || isBird() || touchPlaying || ctrlFree || uiFree || photoCursor);
@@ -1468,7 +1499,7 @@ function panelClosed() {
   if (readingPanel()) return;
   uiFree = false;
   stopAim();
-  if (!controls.isLocked && startEl.classList.contains("hidden")) controls.lock();
+  if (!controls.isLocked && startEl.classList.contains("hidden")) requestWalkLock();
 }
 
 // ---- チャット（定型文だけ） ----
@@ -1564,10 +1595,13 @@ function chatKey(e) {
 }
 
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
+const helpConfirm = guideConfirm(document.querySelector("#keyhelp header"),false);
 function showKeyHelp() {
   if (TOUCH) return;
-  if (toggleKeyHelp()) panelOpened();
-  else panelClosed();
+  if (document.getElementById("keyhelp").hidden) {
+    toggleKeyHelp();
+    panelOpened();
+  } else helpConfirm.ask(() => { toggleKeyHelp(); panelClosed(); },"help");
 }
 document.querySelector("#keyhelp button").onclick = showKeyHelp;
 
@@ -2686,7 +2720,6 @@ const shiori = createShiori({
   hour: () => env.hour,
   startTutorial: () => practice.openIndex(),
   firstReport: () => practice.firstReport(),
-  practiceBook: () => practice.start("book"),
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
   openBook: (sec) => quests.openBookAt(sec),
@@ -2941,6 +2974,7 @@ addEventListener("keydown", (e) => {
     pause();
     return;
   }
+  if (photoCursor && !e.repeat && !e.ctrlKey && !e.metaKey && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) requestWalkLock();
   keys[e.code] = true;
   // スペースキー: 飛んでいるとき・マウスが固定されていないときは、すぐジャンプ（上昇）。歩いているときは、長押しでクイックコマンド
   if (e.code === "Space" && !e.repeat) { if (TOUCH || flying() || !controls.isLocked) jump(); else quick.press(); }
@@ -3345,12 +3379,12 @@ addEventListener("mousedown", (e) => {
     if (!gestureEl.hidden) toggleGestures(false);
     if (quests.open) quests.close();
     if (!bigmapEl.hidden) toggleBigMap(false);
-    uiFree = false; controls.lock();
+    uiFree = false; requestWalkLock();
     return;
   }
   if (!ctrlFree || e.target !== renderer.domElement) return;
   if (e.ctrlKey) ctrlPick(e.clientX, e.clientY);
-  else { ctrlFree = false; ctrlHint.hidden = true; closeWalkDetail(); controls.lock(); }
+  else { ctrlFree = false; ctrlHint.hidden = true; closeWalkDetail(); requestWalkLock(); }
 });
 // 分類や季節で非表示の記録は選ばない。歩きながらでもクリックした瞬間の距離で判定する。
 function pickNearbyPhoto() {
@@ -3464,8 +3498,8 @@ function dismissDetail() {
 }
 function resumeAfterDetail() {
   if (!photoCursor || !startEl.classList.contains("hidden") || tag.busy) return;
-  // 固定にクリックが必要な環境では pointerlockerror で案内する。
-  document.body.requestPointerLock()?.catch(() => {});
+  // 固定にクリックが必要な環境では、再試行の案内を表示する。
+  requestWalkLock();
 }
 document.getElementById("close").onclick = dismissDetail;
 let detailShown = 0; // 詳細を開いた回数
@@ -4423,6 +4457,7 @@ tag = createTag({
 });
 
 function tick() {
+  if (startupEl.dataset.failed) return; // 支度へ移るときにも読み込みバーは隠れる
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!startupEl.hidden && startupAvoid.hidden) {
     titleTour.render(dt, !startupNext.hidden);
@@ -4816,7 +4851,7 @@ const graphicsControls = setupGraphicsControls({
   current: () => graphics,
   change(mode, custom) {
     if (mode === "custom") uiPrefs.customGraphics = custom ?? uiPrefs.customGraphics ?? { ...graphics.settings };
-    graphics = createGraphics(mode, uiPrefs.customGraphics);
+    graphics = createGraphics(mode, uiPrefs.customGraphics, TOUCH);
     uiPrefs.gfx = graphics.mode;
     saveUiPrefs();
     renderSampleStart = renderSampleFrames = 0;
@@ -5174,7 +5209,7 @@ const tutorial = createTutorial({
   pos: () => [player.x, player.z],
   yaw: () => yawOf(),
   pitch: () => euler.setFromQuaternion(head.quaternion).x,
-  paused: () => !startEl.classList.contains("hidden") || tag.busy || shiori.isOpen,
+  paused: () => !startEl.classList.contains("hidden") || tag.busy || shiori.isOpen || !$id("keyhelp").hidden || !!$id("walk-index")?.open,
   sneaking: () => sneak,
   detailOpen: () => !detail.hidden,
   ctrlPicks: () => ctrlPickCount,
@@ -5291,11 +5326,30 @@ const intro = createShioriIntro({
       }
     }
     if (TOUCH) touchPlaying = true;
-    else { uiFree = false; controls.lock(); }
+    else { uiFree = false; requestWalkLock(); }
     if (!replay && accept) tutorial.start(false, true);
   },
 });
 const tutorialAgain = document.getElementById("tut-again");
+const helpSummary = $id("help-summary");
+const helpFold = helpSummary.closest("details");
+const foldConfirm = guideConfirm(helpFold,TOUCH);
+// ほかの見出しを開くと、同じグループの操作一覧も自動的に閉じる。
+startEl.addEventListener("click",e=>{
+  if (!helpFold.open) return;
+  const summary = e.target.closest("details.fold > summary");
+  const play = e.target.closest("#play");
+  if (!summary && !play) return;
+  e.preventDefault();
+  e.stopPropagation();
+  foldConfirm.ask(()=>{
+    helpFold.open=false;
+    if (play) playBtn.click();
+    else if (summary!==helpSummary) summary.click();
+  },"help");
+  helpSummary.scrollIntoView({block:"nearest"});
+},true);
+helpFold.addEventListener("toggle",()=>{ if (!helpFold.open) foldConfirm.reset(); });
 // 練習は本編の移動・会話・登録を読み取る。練習の達成で報酬を増やさない。
 const practice = createWalkGuide({
   touch: TOUCH,
@@ -5449,7 +5503,7 @@ function leaveTitle() {
 let startupFrame = 0, startupSince = 0, stableFrames = 0;
 let reducedStartupResolution = false;
 function checkStartupFrame() {
-  if (startupProgress.value === startupProgress.max) return;
+  if (startupEl.dataset.failed || startupProgress.value === startupProgress.max) return;
   const now = performance.now();
   if (!startupSince) startupSince = now;
   stableFrames = startupFrame && now - startupFrame <= 50 ? stableFrames + 1 : 0;

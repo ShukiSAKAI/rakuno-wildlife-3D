@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { makePerson, makeDog, makeShiori } from "./models.js";
+import { greet } from "./conversation-gesture.js";
 
 // 散歩のカメラや人を動かさず、同じ描画先に会話の間だけ別の構図を映す。
 export function createConversationView({ renderer, world, player, getAvatar, insideBuilding, markers }) {
@@ -130,7 +131,7 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     const photo = report || beat === "offer" || beat === "active";
     const glance = photo ? smooth(t, .14, .5) * (1 - smooth(t, .85, 1.5)) : 0;
     const rig = actor.userData.rig;
-    if (!still) actor.userData.animate(0, 0);
+    actor.userData.animate(0, 0);
     const sky = speaker.def.groups?.[0] === "Aves" ? .25 : dog ? -.31 : -.085;
     actor.rotation.y = THREE.MathUtils.lerp(pair ? .87 : 2.14, pair ? 2.43 : 3.04, turn);
     rig.head.rotation.set(sky * (1-look) - .14*nod - .27*glance, .8*(look-turn) + (pair ? -.03 : .055)*look, -.065*nod + .043*look);
@@ -139,17 +140,7 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     else if (look < .25) rig.setFace("focus");
     else if (still) rig.setFace("normal");
     if (report) rig.body.position.y += .045 * Math.sin(Math.PI * smooth(t, .05, .58));
-    const wave = familiar && !report && age < 1.25;
-    if (wave || photo) {
-      const hand = Math.sin(Math.PI * smooth(wave ? age : t, .08, 1.25));
-      const arm = rig.arms[0], elbow = arm.userData.elbow;
-      arm.rotation.x += .81*hand;
-      elbow.rotation.x += .72*hand;
-      if (wave) {
-        arm.rotation.z += 1.2*hand;
-        elbow.rotation.z += hand*(.92 + .18*Math.cos(t*15));
-      }
-    }
+    if (!still && (familiar || photo)) greet(rig, age - .18, speaker.style === "shiori", photo);
 
     // 帽子の上端を基準に、吹き出しと写真の間に顔を収める。
     const short = canvas.clientHeight < 510;

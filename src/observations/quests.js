@@ -12,6 +12,7 @@ import { markRead, nameOriginHtml, readNames, triviaBlockHtml } from "./trivia.j
 import { glossaryHtml, term } from "./glossary.js";
 import { levelOf, stepsFor, tierClass, tierLabel } from "./badges.js";
 import { warmPhoto, showWalkPhoto } from "../walk/walk-photos.js";
+import { greet } from "../characters/conversation-gesture.js";
 import { campusCalendar, currentMonth, fieldbookRecord, journalLength, registrationDay } from "./fieldbook.js";
 import { createFieldbookPages, dayLabel, monthLabel } from "./fieldbook-pages.js";
 import { openPhotoZoom } from "./photo-zoom.js";
@@ -3180,7 +3181,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         const want = d < 9 ? Math.atan2(-dx, -dz) : n.yaw;
         let dy = want - n.mesh.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         n.mesh.rotation.y += dy * Math.min(1, dt * 4);
-        if (d < 8 && !n.greeted && q && s !== "active") { n.greeted = true; n.mesh.userData.playGesture?.("wave"); ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : friendTier(n) >= 2 ? "あ、また来てくれたね！" : "おーい！"); }
+        if (d < 8 && !n.greeted && q && s !== "active") {
+          n.greeted = true;
+          if (!n.isDog && !matchMedia("(prefers-reduced-motion: reduce)").matches) n.greetAt = t;
+          ui.showBubble(n.mesh, n.isDog ? "ワン！" : s === "found" ? "見つかった？" : friendTier(n) >= 2 ? "あ、また来てくれたね！" : "おーい！");
+        }
         if (d > 14) n.greeted = false;
         // シオリさん: 報告できるお願いがあれば「？」、まだ聞いていないお願いがあれば「！」（shiori.js が決める）
         const mark = n.def.game === "guide" ? ui.guideMark?.() || null : s === "found" ? "?" : s === "none" ? "!" : null;
@@ -3197,7 +3202,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
         const lookExtra = d < 15 ? { lookYaw: relYaw } : null;
         if (n.isDog) n.mesh.userData.animate(n.phase, mv > 0 ? 0.45 : 0, t);
-        else n.mesh.userData.animate(n.phase, mv > 0 ? 0.26 : 0, 0, lookExtra);
+        else {
+          n.mesh.userData.animate(n.phase, mv > 0 ? 0.26 : 0, 0, lookExtra);
+          if (n.greetAt != null) {
+            if (t-n.greetAt > 1.6 || mv || talking === n) n.greetAt = null;
+            else greet(n.mesh.userData.rig, t-n.greetAt, n.style === "shiori");
+          }
+        }
         // 連れ（犬・飼い主）: 横に少しずれて、なめらかについて歩く
         if (n.buddy) {
           const b = n.buddy, yaw = n.mesh.rotation.y;

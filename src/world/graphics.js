@@ -22,11 +22,18 @@ function customSettings(saved) {
   return result;
 }
 
-export function createGraphics(mode, saved) {
+export function createGraphics(mode, saved, touch = false) {
   mode = graphicsMode(mode);
-  let level = mode === "auto" ? "high" : mode;
+  // 表紙や導入は負荷の計測前。スマホの自動設定は軽い状態から始める。
+  const mobileAuto = touch && mode === "auto";
+  let level = mode === "auto" ? (mobileAuto ? "low" : "high") : mode;
   const settings = mode === "custom" ? customSettings(saved) : { ...presets[level] };
-  let scale = settings.scale, ceiling = scale, previousScale = null;
+  if (mobileAuto) {
+    settings.distance = 500;
+    settings.scale = 80;
+  }
+  let scale = mobileAuto ? presets.low.scale : settings.scale, ceiling = settings.scale, previousScale = null;
+  let triedGrass = false;
   let slow = 0, fast = 0;
   const fixed = mode === "custom" && !settings.target60;
   const floor = settings.target60 ? minScale : 50;
@@ -45,6 +52,10 @@ export function createGraphics(mode, saved) {
       // 引き上げてすぐに遅くなったら、その直前の値で止める。
       if (previousScale !== null) ceiling = previousScale;
       resetSamples();
+      if (mobileAuto && settings.grass) {
+        settings.grass = false;
+        return true;
+      }
       if (scale > floor) {
         const step = ms > 24 ? 15 : 5;
         scale = Math.min(ceiling, Math.max(floor, scale - step));
@@ -58,6 +69,13 @@ export function createGraphics(mode, saved) {
       }
     }
     if (fast >= 2) previousScale = null;
+    // 起動後、解像度の上限でも安定したときだけ草を戻す。重ければ再表示を繰り返さない。
+    if (mobileAuto && !triedGrass && scale === settings.scale && fast >= 5) {
+      triedGrass = true;
+      settings.grass = true;
+      resetSamples();
+      return true;
+    }
     if (fast >= (settings.target60 ? 5 : 3) && scale < ceiling) {
       fast = 0;
       previousScale = scale;

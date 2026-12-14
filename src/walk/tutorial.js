@@ -1,7 +1,7 @@
 // はじめて遊ぶ人向けの操作の練習（チュートリアル）。
-// シオリさんの案内で1つずつ操作を練習し、最後にシオリさんに話しかけて終わる。実際にやってみたら次へ進む。「次へ」でも進められ、「とばす」でいつでもやめられる。
-// 一度見終わるか、とばしたら、次からは出さない（スタート画面の「もう一度」で、また見られる）。
+// 最初の一枚を報告したら walk-guide に引き継ぐ。中断した手順は目次に残す。
 import { playShiori } from "../audio/sounds.js";
+import { guideConfirm } from "./guide-confirm.js";
 const DONE_KEY = "tutorialDone";
 
 // api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), ctrlPicks()（Ctrl+クリックで詳細を開いた回数）, running(),
@@ -129,6 +129,19 @@ export function createTutorial(api) {
     <p class="tu-keys">${T ? "" : "<kbd>X</kbd> とばす　<kbd>Z</kbd> 次へ"}</p>`;
   document.body.append(el);
   const $ = (c) => el.querySelector(c);
+  const confirm = guideConfirm(el,T);
+  const options = document.createElement("button");
+  options.type = "button";
+  options.className = "tu-options";
+  options.setAttribute("aria-controls","tu-extra");
+  if (T) $(".tu-head").append(options);
+  function showOptions(open) {
+    el.classList.toggle("tu-more",open);
+    options.textContent = open ? "戻る" : cleared ? "ほか" : "ヒント";
+    options.setAttribute("aria-expanded",String(open));
+    if (T && paired) hint(open && !!list[i].help && !cleared && !list[i].photo);
+  }
+  options.onclick = e => { e.stopPropagation(); showOptions(!el.classList.contains("tu-more")); };
 
   let i = -1, state = null, timer = 0, cleared = false, paired = false;
   const regularKeys = $(".tu-keys").innerHTML;
@@ -162,6 +175,8 @@ export function createTutorial(api) {
     if (paired) api.firstStep?.(n);
     const s = list[i];
     hint(false);
+    showOptions(false);
+    el.classList.toggle("tu-read",paired && !s.done);
     $(".tu-tip").textContent = s.help || "";
     $(".tu-help").hidden = !s.help || (paired && s.photo);
     state = s.start ? s.start() : {};
@@ -170,7 +185,7 @@ export function createTutorial(api) {
     $(".tu-next").textContent = s.intro ? "はじめる" : s.last ? "あとで話す" : s.done ? "とばして次へ" : "OK";
     $(".tu-skip").textContent = paired ? "あとで" : "とばす";
     $(".tu-skip").hidden = !!s.last;
-    if (paired) $(".tu-next").textContent = s.last ? "あとで話す" : s.next || "先に進む";
+    if (paired) $(".tu-next").textContent = s.last ? "あとで話す" : s.next || "とばす";
     $(".tu-text").textContent = instruction(s);
     if (s.last && !paired && api.canRide?.() !== false) $(".tu-text").textContent += " 乗る・飛ぶなどの操作は、設定の「シオリさんと練習」で練習できます。";
     updateKeys();
@@ -198,6 +213,7 @@ export function createTutorial(api) {
     }
   }
   function finish() {
+    confirm.reset();
     clearInterval(timer); timer = 0;
     for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
     el.hidden = true; i = -1;
@@ -221,6 +237,7 @@ export function createTutorial(api) {
   }
   // やってみたらチェックの印を付けて、少し置いてから次へ
   function check() {
+    if (confirm.open || api.paused?.()) return;
     // 先に写真を開いたときも、その発見を一緒に振り返る。
     if (paired && api.sawPhoto()) {
       const photoIndex = list.findIndex(step => step.photo);
@@ -238,6 +255,7 @@ export function createTutorial(api) {
     if (s.last) { finish(); return; } // シオリさんの窓が開いているので、練習の窓はすぐ閉じる
     if (s.autoNext) { next(); return; }
     cleared = true;
+    showOptions(false);
     el.classList.add("cleared");
     if (paired) {
       hint(false);
@@ -264,16 +282,26 @@ export function createTutorial(api) {
     el.style.right = `${innerWidth - r.right}px`;
     el.style.left = "auto";
   }
-  const setFold = (on) => { el.classList.toggle("folded", on); $(".tu-fold").textContent = on ? "ひらく" : "たたむ"; placeFold(); };
+  const setFold = (on) => {
+    el.classList.toggle("folded", on);
+    $(".tu-fold").textContent = on ? "ひらく" : "たたむ";
+    $(".tu-fold").setAttribute("aria-expanded",String(!on));
+    placeFold();
+  };
   setFold(false);
   $(".tu-head").onclick = (e) => { e.stopPropagation(); setFold(!el.classList.contains("folded")); };
-  $(".tu-next").onclick = next;
-  $(".tu-skip").onclick = finish;
+  $(".tu-next").onclick = () => {
+    const step=list[i];
+    if (step?.last) confirm.ask(finish);
+    else if (step?.done && !cleared && !(paired && step.photo)) confirm.ask(next,"skip");
+    else next();
+  };
+  $(".tu-skip").onclick = () => confirm.ask(finish);
   // PC: マウスが固定されているとボタンを押せないので、キーでも進められるようにする
   addEventListener("keydown", (e) => {
     if (i < 0 || e.repeat || e.target.closest?.("input, textarea, select, dialog") || api.paused?.()) return;
-    if (e.code === "KeyX") finish();
-    else if (e.code === "KeyZ") next();
+    if (e.code === "KeyX") $(".tu-skip").click();
+    else if (e.code === "KeyZ") $(".tu-next").click();
     else if (e.code === "Slash" && !$(".tu-help").hidden) $(".tu-help").click();
   });
 
@@ -281,10 +309,10 @@ export function createTutorial(api) {
     const [move, look, , back] = steps.filter(s => s.core && !s.intro);
     return [
       { ...move, id: "walk", title: "白い木まで歩こう", help: move.text + (T ? " 指を離すと止まるよ。" : " キーを離すと止まるよ。"),
-        text: T ? "左下の丸を上に動かして、少し歩いてみてね。" : "W か上矢印を押して、白い木のほうに少し歩いてみてね。",
+        text: T ? "左下の丸を上にすべらせてね。" : "W か上矢印を押して、白い木のほうに少し歩いてみてね。",
         answer: () => "うん、いい調子！　そのまま一度立ち止まってみよう。" },
       { ...look, id: "look", title: "枝を見上げてみよう",
-        text: T ? "景色を指でなぞってみて。白い幹から枝をたどれるかな？" : "マウスを動かしてみて。白い幹から枝をたどれるかな？",
+        text: T ? "景色を指でなぞって、幹から枝をたどってみて。" : "マウスを動かしてみて。白い幹から枝をたどれるかな？",
         help: T ? "左下の丸から指を離して、景色の上で指を左右や上下に滑らせてね。" : "歩くキーから手を離して、マウスを左右や上下に動かしてね。",
         start: () => ({ yaw: api.yaw(), pitch: api.pitch() }),
         done: s => Math.abs(api.pitch() - s.pitch) > .23 || 1 - Math.cos(api.yaw() - s.yaw) > .065,

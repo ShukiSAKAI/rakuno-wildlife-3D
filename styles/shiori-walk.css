@@ -176,6 +176,103 @@ body.shiori-first :is(#side-buttons #pc-book,#side-buttons #pc-inat,#keyhint .wa
 #tutorial.tu-paired.folded :is(.tu-tip,.sg-portrait) { display:none; }
 #tutorial.tu-paired.cleared .tu-text { color:var(--pasture); font-weight:700; }
 #tutorial.tu-paired .tu-text { line-height:1.5; margin:6px 0 9px; }
+
+/* 写真を見る間は写真側の案内を読む。散歩中は、今やることだけを一段で示す。 */
+body.touch:has(#detail:not([hidden])) #tutorial,
+body:has(#keyhelp:not([hidden])) #tutorial,
+body.touch #tutorial:not(.tu-paired) .tu-options,
+body.touch #tutorial.tu-paired .tu-help,
+body.touch #tutorial.tu-paired.folded .tu-options,
+body.touch #tutorial.tu-paired:not(.tu-more):not(.tu-read):not(.cleared) .tu-buttons,
+body.touch #tutorial.tu-paired:not(.tu-more) .tu-skip,
+body.touch #walk-coach:is(.wc-small,.wc-offer) .wc-options,
+body.touch #walk-coach:not(.wc-more):not(.wc-offer) .wc-actions { display:none; }
+body.touch #tutorial.tu-paired:not(.folded), body.touch #walk-coach:not(.wc-small) {
+  padding:0 10px 7px; border-radius:9px; border-top:3px solid var(--pasture);
+  color:var(--cover); background:var(--paper); box-sizing:border-box;
+}
+body.touch #tutorial.tu-paired .tu-head, body.touch #walk-coach .wc-title {
+  min-height:44px; gap:5px; align-items:center; font-size:14px;
+}
+body.touch #tutorial.tu-paired .tu-title { font-size:14px; }
+body.touch #tutorial.tu-paired .tu-count, body.touch #walk-coach .wc-title small {
+  white-space:nowrap; color:var(--ink-soft); font-variant-numeric:tabular-nums;
+}
+body.touch #tutorial.tu-paired .sg-portrait, body.touch #walk-coach .sg-portrait {
+  width:26px; height:26px; flex:none;
+}
+body.touch #tutorial.tu-paired .tu-head button, body.touch #walk-coach .wc-title button {
+  min-height:44px; min-width:44px; border:0; padding:0 2px; font-size:12px; white-space:nowrap;
+  color:var(--pasture); background:transparent; font-weight:bold; touch-action:manipulation;
+}
+body.touch #tutorial.tu-paired .tu-text, body.touch #walk-coach > p {
+  font-size:14px; line-height:1.5; margin:0; overflow-wrap:anywhere;
+}
+body.touch #tutorial.tu-paired .tu-buttons button { min-height:44px; }
+body.touch #tutorial.tu-paired:not([hidden],.folded,.tu-more):is(.tu-read,.cleared) {
+  display:grid; grid-template-columns:1fr auto; column-gap:8px; align-items:center;
+}
+body.touch #tutorial.tu-paired .tu-head { grid-column:1/-1; }
+body.touch #tutorial.tu-paired .tu-buttons { flex-wrap:nowrap; }
+body.touch #tutorial.tu-paired .tu-next { white-space:nowrap; }
+body.touch #walk-coach.wc-more .wc-actions { margin-top:5px; }
+@media (orientation:portrait) {
+  body.touch #walk-coach:not(.wc-small), body.touch #tutorial.tu-paired:not(.folded) {
+    top:calc(132px + env(safe-area-inset-top)); right:auto; left:10px;
+    transform:none; width:min(340px,100vw - 78px); bottom:auto;
+  }
+  body.touch.shiori-first #tutorial.tu-paired:not(.folded) {
+    width:min(340px,100vw - 20px); left:50%; transform:translateX(-50%);
+  }
+}
+@media (max-width:370px) {
+  body.touch #tutorial.tu-paired .sg-portrait, body.touch #walk-coach .sg-portrait { display:none; }
+  body.touch #tutorial.tu-paired .tu-head, body.touch #walk-coach .wc-title { gap:2px; }
+}
+@media (orientation:portrait) and (max-height:665px) {
+  body.touch #walk-coach:not(.wc-small), body.touch #tutorial.tu-paired:not(.folded) {
+    width:calc(100vw - 20px); max-height:max(128px,calc(100dvh - 400px)); overflow-y:auto;
+    overscroll-behavior:contain; touch-action:pan-y;
+  }
+}
+@media (orientation:portrait) and (max-height:590px) {
+  body.touch #walk-coach:not(.wc-small), body.touch #tutorial.tu-paired:not(.folded) {
+    top:calc(108px + env(safe-area-inset-top));
+  }
+}
+@media (orientation:landscape) {
+  body.touch #tutorial.tu-paired:not(.folded), body.touch #walk-coach:not(.wc-small) {
+    top:calc(6px + env(safe-area-inset-top)); max-height:51dvh; overflow:auto;
+    left:calc(224px + env(safe-area-inset-left)); right:calc(164px + env(safe-area-inset-right));
+    width:auto; max-width:340px; margin-inline:auto; transform:none;
+  }
+}
+@media (orientation:landscape) and (max-width:680px) {
+  body.touch :is(#tutorial.tu-paired,#walk-coach) .sg-portrait { display:none; }
+  body.touch:has(#tutorial:not([hidden]), #walk-coach:not([hidden])) #hud-now > span:last-child { display:none; }
+  body.touch #tutorial.tu-paired:not(.folded), body.touch #walk-coach:not(.wc-small) {
+    left:calc(168px + env(safe-area-inset-left));
+  }
+}
+
+/* 閉じる前に、読んでいた窓の中で確認する。 */
+#shiori-intro .si-foot:has(.guide-confirm) { width:min(440px,calc(100% - 24px)); }
+#shiori-intro:has(.guide-confirm) :is(.si-actions,.si-cover) { pointer-events:none; }
+:is(#tutorial,#walk-coach,#keyhelp header,#walk-index,#shiori-intro .si-foot):has(> .guide-confirm) > :not(.guide-confirm) { display:none; }
+.guide-confirm { grid-column:1/-1; width:100%; padding:7px 0 3px; font-size:14px; line-height:1.5; color:var(--cover); }
+.guide-confirm > div { display:flex; gap:8px; margin-top:8px; }
+body :is(#tutorial,#walk-coach,#walk-index,#start,#keyhelp,#shiori-intro) .guide-confirm button {
+  flex:1; min-height:44px; width:auto; padding:6px; border:0; border-radius:6px;
+  background:var(--pasture-pale); color:var(--cover); font:inherit; font-weight:bold; cursor:pointer;
+}
+body :is(#tutorial,#walk-coach,#walk-index,#start,#keyhelp,#shiori-intro) .guide-confirm .keep {
+  color:white; background:var(--pasture);
+}
+.guide-confirm button:focus-visible { outline:2px solid var(--hay); outline-offset:2px; }
+#fieldbook .fb-sections > .wc-inline { flex:none; width:auto; margin:4px 0; padding:6px 8px; }
+#fieldbook .fb-head .wc-focus { outline-color:var(--hay) !important; }
+#shiori [data-note="practice"] { background:var(--pasture); color:white; padding-inline:12px; border-radius:6px; }
+#shiori [data-note="practice"] :is(.ic,small) { color:inherit; }
 @media (orientation:portrait) {
   /* 地図が開くまではその空間を使い、並木の写真を隠さない。 */
   body.touch.shiori-first:has(#tutorial.tu-paired:not([hidden])) #t-pause {

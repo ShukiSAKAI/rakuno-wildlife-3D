@@ -50,6 +50,25 @@ test("個別設定の上限を超えず、影・草・にじみ・遠景は自�
   assert.equal(fixed.pixelRatio(1366, 768, 1, false), 0.55);
 });
 
+test("スマホの自動画質は開始前から負荷を抑え、手動設定とPCには影響しない", () => {
+  const phone = createGraphics("auto", null, true);
+  const pixels = () => phone.pixelRatio(390, 844, 3, true) ** 2 * 390 * 844;
+  assert.ok(pixels() < 600000);
+  assert.equal(phone.settings.shadows, false);
+  assert.equal(phone.settings.grass, false);
+  assert.ok(phone.settings.distance < 900);
+  samples(phone, 16, 40);
+  assert.equal(phone.scale, 80);
+  assert.equal(phone.settings.grass, true);
+  samples(phone, 34, 2);
+  assert.equal(phone.settings.grass, false);
+  samples(phone, 16, 40);
+  assert.equal(phone.settings.grass, false);
+  assert.equal(createGraphics("auto").scale, 100);
+  assert.equal(createGraphics("high", null, true).settings.shadows, true);
+  assert.equal(createGraphics("custom", {scale: 95}, true).scale, 95);
+});
+
 test("古い設定を読み、従来の自動だけが高・中・低を切り替える", () => {
   for (const mode of ["auto", "high", "mid", "low"]) {
     const g = createGraphics(mode);

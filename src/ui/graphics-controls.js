@@ -41,7 +41,7 @@ export function setupGraphicsControls({ touch, current, change }) {
       button.setAttribute("aria-pressed", String(selected));
     }
     const notes = {
-      auto: "重いときは、解像度や影、草を自動で調整します。",
+      auto: touch ? "影を省いて軽く始めます。動きに合わせて解像度と足もとの草を調整します。" : "重いときは、解像度や影、草を自動で調整します。",
       fps: "影や草を省き、60 FPSを目標に解像度を調整します。",
       high: touch ? "影と足もとの草を描きます。" : "影や草、光のにじみを描きます。",
       mid: "影と草を残し、解像度を少し下げます。",

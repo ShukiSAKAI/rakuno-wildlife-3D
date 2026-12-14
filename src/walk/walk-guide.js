@@ -3,7 +3,8 @@ import { icon } from "../ui/icons.js";
 import { warmPhoto } from "./walk-photos.js";
 import { playShiori } from "../audio/sounds.js";
 import { closeSheet, resetSheet } from "../ui/sheet.js";
-import { walkLessons, lessonLock } from "./walk-lessons.js";
+import { walkLessons, lessonLock, nextWalkLesson } from "./walk-lessons.js";
+import { guideConfirm } from "./guide-confirm.js";
 
 export function createWalkGuide(api) {
   const T = api.touch, chapters = walkLessons(T), $ = sel => document.querySelector(sel);
@@ -14,6 +15,7 @@ export function createWalkGuide(api) {
   const ledger = { done:{}, at:{}, offered:{}, bookVersion:2 };
   try {
     const saved = JSON.parse(localStorage.getItem(storeKey));
+    if (chapter(saved?.resume) && Number.isInteger(saved.at?.[saved.resume])) ledger.resume=saved.resume;
     for (const k of ["done","at","offered"]) if (saved?.[k] && typeof saved[k] === "object") ledger[k] = saved[k];
     // 旧版の「見に行く」以降の続きは、増えた2項目の分だけ先へ送る。
     if (!saved?.bookVersion && Number.isInteger(ledger.at.book) && ledger.at.book>=4) ledger.at.book+=2;
@@ -37,9 +39,21 @@ export function createWalkGuide(api) {
   menu.setAttribute("aria-labelledby","wi-title");
   document.body.append(notes,menu);
   const field = s => notes.querySelector(s);
+  const confirm = guideConfirm(notes,T), indexConfirm = guideConfirm(menu,T);
+  const options = document.createElement("button");
+  options.type="button";
+  options.className="wc-options";
+  if (T) field(".wc-title").append(options);
+  function showOptions(open) {
+    options.setAttribute("aria-expanded",String(open));
+    notes.classList.toggle("wc-more",open);
+    options.textContent=open ? "戻る" : "ほか";
+  }
+  options.onclick=()=>showOptions(!notes.classList.contains("wc-more"));
   if (!T) field(".wc-index").textContent = "/　目次";
   const set = (el,text) => { if (el.textContent !== text) el.textContent = text; };
   const fold = on => {
+    showOptions(false);
     notes.classList.toggle("wc-small", on);
     field(".wc-fold").setAttribute("aria-expanded", String(!on));
     set(field(".wc-fold"),on ? "ひらく":"たたむ");
@@ -54,6 +68,7 @@ export function createWalkGuide(api) {
     node?.classList.add("wc-focus");
   };
   function hide() {
+    confirm.reset();
     notes.hidden = true;
     mark(null);
     inline.remove();
@@ -62,6 +77,7 @@ export function createWalkGuide(api) {
     clearInterval(poll);
     poll = 0;
     current = suggestion = target = job = null;
+    if (ledger.resume) { delete ledger.resume; save(); }
     hide();
   }
   function offer(id,message) {
@@ -86,21 +102,13 @@ export function createWalkGuide(api) {
   }
   function nextOffer(id) {
     const available = api.available();
-    const order = {book:"pace",pace:"quest",quest:"buddy",buddy:"flight",flight:"places"};
-    const next = order[id];
+    const next = nextWalkLesson(id,available,ledger.done);
+    if (next) return start(next);
     const unlocked = ["buddy","tag","hunt","jump","web"].find(k=>!lessonLock(k,available) && ledger.offered[k]===false && !ledger.done[k]);
-    const choice = next && !lessonLock(next,available) && !ledger.done[next] ? next : unlocked;
-    if (choice) {
-      ledger.offered[choice] = true;
+    if (unlocked) {
+      ledger.offered[unlocked] = true;
       save();
-      const lines = {
-        pace:"野帳はいつでも見返せるよ。少し走ってから、静かに近づく練習もしようか。",
-        quest:"次は、学内の人から生き物探しを頼まれてみない？　一緒に相手を探そう。",
-        buddy:"頼みごとをかなえたね。今度は相棒を呼んで、背中に乗ってみよう。",
-        flight:"上から見ると、白樺並木はどこまで続くかな？　ワシに乗ってみよう。",
-        places:"次は、並木のそばの掲示板に寄っていかない？"
-      };
-      offer(choice,lines[choice] || "新しい練習ができるようになったよ。試してみる？");
+      offer(unlocked,"新しい練習ができるようになったよ。試してみる？");
     } else offer(null,"ここまでできたね。次に練習したいことがあったら、目次から選んでね。");
   }
   function finish() {
@@ -131,6 +139,8 @@ export function createWalkGuide(api) {
     if (i>=current.steps.length) return finish();
     const s=snapshot();
     initial=s;
+    showOptions(false);
+    ledger.resume=current.id;
     ledger.at[current.id]=i;
     save();
     paint(s);
@@ -174,6 +184,8 @@ export function createWalkGuide(api) {
   }
   function check() {
     if (!current || menu.open || api.busy()) { hide(); return; }
+    if (confirm.open && !api.panel()) return;
+    confirm.reset();
     const before=i,s=snapshot();
     if (i!==before) return enter(i);
     const step=current.steps[i];
@@ -202,9 +214,10 @@ export function createWalkGuide(api) {
       text="こっちに向かってるよ。その場で待とう。";
       focus=null;
     }
-    if (target) {
+    if (target && !s.riding) {
       const d=Math.round(Math.hypot(target.x-s.x,target.z-s.z));
-      if (d>3) text+="　あと約"+d+"m";
+      if (goal==="job" && d>4) text="矢印をたどって、"+job.call+"のところへ。あと約"+d+"m";
+      else if (d>3) text+="　あと約"+d+"m";
     }
     if (api.busy() || menu.open) return hide();
     if (id==="map" && s.map) {
@@ -245,12 +258,20 @@ export function createWalkGuide(api) {
       }
       if (focus?.startsWith(".fb-sec-")) {
         const menuButton=book.querySelector(".fb-menu");
-        if (menuButton?.getClientRects().length && !book.classList.contains("toc-open")) {
-          text="左上の三本線を押すと目次が開くよ。"+text;
+        const tab=book.querySelector(focus);
+        const title=tab?.querySelector(".fb-sec-name")?.textContent;
+        if (book.classList.contains("toc-open") && tab) {
+          const opened=highlight!==tab;
+          inlineGuide(book.querySelector(".fb-sections"),"「"+title+"」を選んでね。",tab);
+          if (opened) tab.scrollIntoView({block:"nearest"});
+          return;
+        }
+        if (menuButton?.getClientRects().length) {
+          text="左上の三本線から「"+title+"」を開こう。";
           focus=".fb-menu";
-        } else if (!T) text="左の目次から選んでね。"+text;
+        } else text="左の目次から選んでね。"+text;
       }
-      const host=book.querySelector(".fb-cover:not(.fb-cover-turning),.fb-page") || book.querySelector(".fb-head")?.parentElement;
+      const host=book.querySelector(".fb-cover:not(.fb-cover-turning)") || book.querySelector(".fb-page");
       return inlineGuide(host,text,focus && book.querySelector(focus));
     }
     if (s.journal && id==="quest") return inlineGuide($("#journal .j-head")?.parentElement,"写真と名前を見比べてね。迷ったら地図のヒントを使えるよ。確認したら × で閉じよう。",$("#journal .j-close"));
@@ -276,8 +297,8 @@ export function createWalkGuide(api) {
     set(field("b"),step.title);
     set(field("small"),(i+1)+" / "+current.steps.length);
     set(field("p"),text);
-    field(".wc-next").hidden = id==="quest" && !s.job?.accepted;
-    set(field(".wc-next"),(T?"":"Z　")+"とばす");
+    field(".wc-next").hidden = false;
+    set(field(".wc-next"),(T?"":"Z　")+(id==="quest" && !s.job?.accepted ? "依頼をとばす" : "とばす"));
     set(field(".wc-stop"),(T?"":"X　")+"あとで");
     field(".wc-index").hidden=false;
     notes.hidden=false;
@@ -303,7 +324,7 @@ export function createWalkGuide(api) {
         const heading = headings[c.id] ? `<h3>${headings[c.id]}</h3>` : "";
         return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
       }).join("")}</div>`;
-    menu.querySelector(".wi-close").onclick=()=>closeIndex();
+    menu.querySelector(".wi-close").onclick=askCloseIndex;
     for (const b of menu.querySelectorAll("[data-lesson]")) b.onclick=()=>closeIndex(b.dataset.lesson);
     menu.hidden=false;
     menu.showModal();
@@ -313,23 +334,32 @@ export function createWalkGuide(api) {
   function closeIndex(id) {
     if (!menu.open || menu.classList.contains("closing")) return;
     // ポインターの固定は、ボタンを押した操作の中で戻す。
+    indexConfirm.reset();
     closeSheet(menu,()=>menu.close());
     if (id) start(id);
     if (!paused) api.closePanel();
     else if (id) api.play();
     paused=false;
   }
-  menu.oncancel=e=>{e.preventDefault();closeIndex();};
+  function askCloseIndex() { indexConfirm.ask(()=>closeIndex(),"index"); }
+  menu.oncancel=e=>{e.preventDefault();askCloseIndex();};
   menu.addEventListener("keydown",e=>e.stopPropagation());
   notes.addEventListener("click", e=>e.stopPropagation());
   field(".wc-index").onclick=openIndex;
-  field(".wc-stop").onclick=stop;
-  field(".wc-next").onclick=()=>advance(true);
+  field(".wc-stop").onclick=()=>suggestion ? stop() : confirm.ask(stop);
+  field(".wc-next").onclick=()=>{
+    if (suggestion) return advance(false);
+    // 受注前は次の操作も依頼が必要。1項目だけ飛ばすと、未受注の判定で先頭へ戻ってしまう。
+    if (current?.id==="quest" && !job?.accepted) {
+      return confirm.ask(()=>{ current.skipped=true; finish(); },"quest");
+    }
+    confirm.ask(()=>advance(true),"skip");
+  };
   field(".wc-fold").onclick=()=>fold(!notes.classList.contains("wc-small"));
   addEventListener("keydown",e=>{
     if (notes.hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, select, textarea, dialog") || api.busy() || api.panel()) return;
-    if (e.code==="KeyX") stop();
-    else if (e.code==="KeyZ" && !field(".wc-next").hidden) advance(true);
+    if (e.code==="KeyX") field(".wc-stop").click();
+    else if (e.code==="KeyZ" && !field(".wc-next").hidden) field(".wc-next").click();
     else if (e.code==="Slash") openIndex();
   });
   let previous=api.available();
@@ -341,6 +371,7 @@ export function createWalkGuide(api) {
     }
     previous=s;
     if (menu.open || current || suggestion || api.busy() || api.panel()) return;
+    if (ledger.resume && !lessonLock(ledger.resume,s)) return start(ledger.resume);
     const id=["buddy","tag","hunt","jump","web"].find(k=>ledger.offered[k]===false && !lessonLock(k,s));
     if (id) { ledger.offered[id]=true; save(); offer(id,"新しくできることが増えたよ。いっしょに試してみようか？"); }
   }

@@ -1,9 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lessonLock, walkLessons } from "../src/walk/walk-lessons.js";
+import { lessonLock, walkLessons, nextWalkLesson } from "../src/walk/walk-lessons.js";
 import { walkAccess } from "../src/shiori/shiori-walk.js";
 
 const lesson = (id,touch=false) => walkLessons(touch).find(c=>c.id===id).steps;
+
+test("野帳から散歩と依頼へ進み、相棒の解放後も対戦は自動で始めない", () => {
+  const first={reported:true, count:1};
+  const after={...first,buddy:true,tag:true,hunt:true};
+  assert.equal(nextWalkLesson("book",{},{}),undefined);
+  assert.equal(nextWalkLesson("book",first,{}),"pace");
+  assert.equal(nextWalkLesson("pace",first,{}),"quest");
+  assert.equal(nextWalkLesson("quest",first,{}),"places");
+  assert.equal(nextWalkLesson("quest",after,{buddy:true}),"flight");
+  assert.equal(nextWalkLesson("tag",after,{}),undefined);
+  const path=["quest","buddy","flight","places","map","observe","field"];
+  for (const [i,id] of path.entries()) assert.equal(nextWalkLesson(id,after,{}),path[i+1]);
+});
 
 test("目次は両端末で共通の練習に戻れる。早見表はPCだけ", () => {
   const all = walkLessons(false).map(c=>c.id);

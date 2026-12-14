@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="styles/overlays.css?v=20261214c" />
   <link rel="stylesheet" href="styles/walk.css?v=20261214d" />
   <link rel="stylesheet" href="styles/fieldbook.css?v=20261213b" />
-  <link rel="stylesheet" href="styles/shiori-walk.css?v=202612132205" />
+  <link rel="stylesheet" href="styles/shiori-walk.css?v=20261214f" />
   <link rel="stylesheet" href="styles/shiori-guide.css?v=20261214d" />
   <link rel="stylesheet" href="styles/tag.css?v=202612130220" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
@@ -51,16 +51,17 @@
       "./src/world/ground.js": "./src/world/ground.js?v=202612121026",
       "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=20261214b",
       "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=20261213b",
-      "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=20261213a",
+      "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=20261214e",
       "./src/characters/parts.js": "./src/characters/parts.js?v=20261213a",
       "./src/characters/animals.js": "./src/characters/animals.js?v=20261214a",
       "./src/ui/device.js": "./src/ui/device.js?v=202612121026",
       "./src/community/net.js": "./src/community/net.js?v=202612130930",
       "./src/community/chat.js": "./src/community/chat.js?v=202612121026",
-      "./src/observations/quests.js": "./src/observations/quests.js?v=20261214c",
+      "./src/observations/quests.js": "./src/observations/quests.js?v=20261214f",
       "./src/observations/npc-dialogue.js": "./src/observations/npc-dialogue.js?v=20261214a",
       "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=20261214a",
-      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261214a",
+      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261214f",
+      "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=20261214f",
       "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261213b",
       "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261213b",
       "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=20261214d",
@@ -77,9 +78,10 @@
       "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612121026",
       "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612121026",
       "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=20261214d",
-      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261213b",
-      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261213b",
-      "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=202612132330",
+      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214f",
+      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261214f",
+      "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=20261214f",
+      "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=20261214f",
       "./src/characters/gestures.js": "./src/characters/gestures.js?v=202612121026",
       "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=202612121026",
       "./src/games/hunt/hunt-photos.js": "./src/games/hunt/hunt-photos.js?v=202612130101",
@@ -123,10 +125,10 @@
       "./src/community/learnboard.js": "./src/community/learnboard.js?v=202612121026",
       "./src/ui/sheet.js": "./src/ui/sheet.js?v=202612121026",
       "./src/shiori/shiori-requests.js": "./src/shiori/shiori-requests.js?v=202612130220",
-      "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=202612132205",
-      "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=202612132205",
+      "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=20261214f",
+      "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=20261214e",
       "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=202612131300",
-      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=202612132330",
+      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261214f",
       "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612131800",
       "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=202612131800",
       "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=202612132330",
@@ -148,8 +150,8 @@
       "./src/world/terrain.js": "./src/world/terrain.js?v=202612121026",
       "./src/world/view-culling.js": "./src/world/view-culling.js?v=20261214c",
       "./src/world/woodland.js": "./src/world/woodland.js?v=20261214c",
-      "./src/world/graphics.js": "./src/world/graphics.js?v=20261214c",
-      "./src/ui/graphics-controls.js": "./src/ui/graphics-controls.js?v=20261214c",
+      "./src/world/graphics.js": "./src/world/graphics.js?v=20261214e",
+      "./src/ui/graphics-controls.js": "./src/ui/graphics-controls.js?v=20261214e",
       "./src/locale/i18n-ko-es.js": "./src/locale/i18n-ko-es.js?v=202612131430"
     } }
   </script>
@@ -260,7 +262,7 @@
       </details>
       <!-- 操作の一覧と細かい設定は、ふだんは畳んでおく -->
       <details class="fold">
-        <summary><i data-icon="controls"></i>操作の一覧</summary>
+        <summary id="help-summary"><i data-icon="controls"></i>操作の一覧</summary>
         <h2 class="pick-title">操作の方法</h2>
         <div class="env-row" id="input-mode"><button type="button" data-mode="pc">キーボードとマウス</button><button type="button" data-mode="touch">タッチ（指で操作）</button></div>
         <ul class="keys touch-only japanese-controls">
@@ -552,13 +554,22 @@
     });
     checkProgress.observe(progress, { attributeFilter: ["value"] });
     function showStartupFailure(text, error) {
+      if (startup.dataset.failed) return;
+      startup.dataset.failed = "true";
       clearTimeout(slow);
       checkProgress.disconnect();
+      // 会話中の画面や支度のフォームが再読み込みボタンを覆わないようにする。
+      for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+      document.body.classList.remove("shiori-speaking", "npc-speaking");
+      document.getElementById("startup-avoid").hidden = true;
+      document.getElementById("title-motion").hidden = true;
       next.hidden = progress.hidden = true;
       const renderMessage = () => { message.textContent = typeof text === "function" ? text() : text; };
       renderMessage();
       document.addEventListener("languagechange", renderMessage);
       message.hidden = retry.hidden = startup.hidden = false;
+      startup.scrollTop = 0;
+      retry.focus();
       // 原因を調べられるように、エラーの内容を小さく出す（見せられた人が、そのまま画面を撮って送れる）
       if (error) {
         const e = error.cause && !error.message ? error.cause : error;
@@ -573,10 +584,10 @@
       if (event.target.id === "scene") showStartupFailure("3D画面の描画が中断されました。再読み込みして開き直してください。");
     }, true);
     addEventListener("error", (event) => {
-      if (event.error && progress.value < progress.max && !progress.hidden)
-        showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。");
+      if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
+        showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261214d").catch((error) => {
+    import("./main.js?v=20261214f").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

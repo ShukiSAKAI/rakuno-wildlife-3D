@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { icon } from "../ui/icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { makePerson, makeShiori } from "../characters/models.js";
+import { greet } from "../characters/conversation-gesture.js";
+import { guideConfirm } from "../walk/guide-confirm.js";
 import { createArrival } from "./shiori-arrival.js";
 import { playShiori } from "../audio/sounds.js";
 
@@ -24,9 +26,7 @@ const preparation = [
   { id: "walk" },
 ];
 const smooth = THREE.MathUtils.smoothstep;
-const down = new THREE.Vector3(0, -1, 0);
 const turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-const upper = new THREE.Vector3(), lower = new THREE.Vector3(), inverse = new THREE.Quaternion();
 
 function gesture(person, line, t) {
   const { rig, animate } = person.userData;
@@ -43,24 +43,9 @@ function gesture(person, line, t) {
   rig.upper.rotation.x -= .035 * wave;
   rig.body.position.y += .021 * Math.sin(Math.PI * smooth(t, .12, .82)) + .013 * nod;
   rig.setFace(wave > .08 || ["invite", "gift", "blank"].includes(line) ? "happy" : "normal");
-  if (give) {
-    rig.arms[0].rotation.x += .58 * give;
-    rig.arms[0].userData.elbow.rotation.x += .88 * give;
-  }
-  // 肩とひじを別々に曲げると、縦長の画面でも手が顔の横に収まる。
-  if (wave || glance) {
-    if (wave) {
-      const phi = 2.88 * wave;
-      upper.set(.75 * wave, -1 + 1.05 * wave, -.67 * wave);
-      lower.set(wave * (-.23 + .25 * Math.cos(9.8 * (t - .61))), -Math.cos(phi), -Math.sin(phi));
-    } else {
-      upper.set(-.095 * glance, -1 + .36 * glance, -.79 * glance);
-      lower.set(.21 * glance, -1 + 1.37 * glance, -.93 * glance);
-    }
-    const arm = rig.arms[1];
-    arm.quaternion.setFromUnitVectors(down, upper.normalize());
-    arm.userData.elbow.quaternion.setFromUnitVectors(down, lower.normalize().applyQuaternion(inverse.copy(arm.quaternion).invert()));
-  }
+  if (wave) greet(rig, t - .65, true);
+  if (give) greet(rig, t, true, true);
+  rig.upper.rotation.y -= .15 * glance;
   return Math.PI - .54 - 1.65 * spin - .30 * glance;
 }
 
@@ -93,6 +78,8 @@ export function createShioriIntro(api) {
   const talk = $(".si-talk"), text = $("p"), actions = $(".si-actions");
   const next = $(".si-next"), back = $(".si-back"), skip = $(".si-skip"), nick = $("input");
   const cover = $(".si-cover"), note = $(".si-page");
+  const confirm = guideConfirm($(".si-foot"),api.mode==="touch");
+  const leaveAlone = () => confirm.ask(()=>close(false),"alone");
   const arrival = createArrival(api, el, () => {
     person.visible = guest.visible = true;
     show(0);
@@ -182,6 +169,7 @@ export function createShioriIntro(api) {
   function show(i) {
     const returning = i < index;
     index = i;
+    confirm.reset();
     began = performance.now();
     const page = pages[i], id = page.id;
     if (!arrival.active && (i > 0 || returning)) {
@@ -224,7 +212,7 @@ export function createShioriIntro(api) {
     } else if (id === "walk") {
       line = "あの白い木まで行ってみよう。\n近くで見ると、どんな模様があるかな？";
       next.textContent = "一緒に歩く";
-      button("ひとりで歩く", () => close(false), false);
+      button("ひとりで歩く", leaveAlone, false);
     }
     text.textContent = line;
     talk.classList.toggle("si-turning", i === 0 && !reduced.matches);
@@ -234,6 +222,7 @@ export function createShioriIntro(api) {
   }
   function close(accept) {
     if (!el.open) return;
+    confirm.reset();
     resize.disconnect();
     scene.remove(person);
     removeGuest();
@@ -251,8 +240,14 @@ export function createShioriIntro(api) {
   }
   back.onclick = () => show(index - 1);
   next.onclick = advance;
-  skip.onclick = () => show(pages.length - 1);
-  el.oncancel = e => { e.preventDefault(); if (arrival.active) arrival.end(); else close(false); };
+  skip.onclick = () => confirm.ask(()=>show(pages.length - 1),"intro");
+  el.oncancel = e => {
+    e.preventDefault();
+    if (arrival.active) arrival.end();
+    else if (confirm.open) confirm.reset();
+    else if (replay) close(false);
+    else leaveAlone();
+  };
   for (const type of ["pointerdown","mousedown","touchstart","wheel","click"]) {
     for (const panel of [el, preferences]) panel.addEventListener(type, e => e.stopPropagation());
   }
@@ -311,7 +306,13 @@ export function createShioriIntro(api) {
     },
     render(dt) {
       if (preferences.open || wardrobe.open) return;
-      if (arrival.active) return arrival.render(reduced.matches, drawMeeting, dt);
+      if (arrival.active) {
+        try { return arrival.render(reduced.matches, drawMeeting, dt); }
+        catch (error) {
+          console.warn("導入の風景を省略して会話から始めます", error);
+          arrival.end();
+        }
+      }
       drawMeeting(1, dt);
     },
   };
