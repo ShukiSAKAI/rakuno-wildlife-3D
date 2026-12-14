@@ -264,7 +264,7 @@ export function makeQuadruped(o) {
   head.add(box(nw * 0.55, nh * 0.35, 0.02, dark, 0, -hh * 0.1, snoutZ - nd / 2));
   const ears = [];
   for (const s of [-1, 1]) {
-    head.add(box(hw * 0.12, hw * 0.12, hw * 0.12, dark, s * hw * 0.42, hh * 0.18, -hd * 0.55));
+    head.add(box(hw * 0.12, hw * 0.12, hw * 0.12, dark, s * hw * 0.42, hh * 0.18, -hd * (o.eyeDepth ?? 0.55)));
     let ear;
     if (o.ears === "round") {
       ear = new THREE.Mesh(new THREE.SphereGeometry(o.earSize, 8, 6), lambert(o.earColor || o.color));
@@ -414,7 +414,7 @@ export function makeDog(breed = "shiba") {
     color: B.color, legColor: B.color, footColor: B.light,
     r: B.r, len: B.len, bodyY: B.bodyY, legX: B.r * 0.55, legZ: B.len * 0.5, legR: B.legR,
     neckR: B.r * 0.6, headY: B.headY, headZ: B.headZ, headTilt: 0.05,
-    head: B.head, snout: B.snout, snoutColor: B.light,
+    head: B.head, snout: B.snout, snoutColor: B.light, eyeDepth: 0.75, // 会話で正面から見たときも目を頭の表面に出す
     ears: B.ears, earSize: B.earSize, earColor: B.color,
     tailLen: B.tailLen, tailR: B.tailR, bushy: B.bushy, tailAngle: B.tailAngle,
     extras: (a, { front }) => {

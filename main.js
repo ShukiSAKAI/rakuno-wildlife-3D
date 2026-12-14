@@ -32,6 +32,7 @@ import { GESTURES, GESTURE_KEYS } from "./src/characters/gestures.js";
 import { createNet, nameLabel } from "./src/community/net.js";
 import { CHAT_CATEGORIES, phraseText, showBubble } from "./src/community/chat.js";
 import { createQuests, npcDisplayName, photoAttrs, withSan } from "./src/observations/quests.js";
+import { createConversationView } from "./src/characters/conversation-view.js";
 import { warmPhoto, showDetailPhoto } from "./src/walk/walk-photos.js";
 import { createWalkGuide } from "./src/walk/walk-guide.js";
 import { createTutorial } from "./src/walk/tutorial.js";
@@ -1786,6 +1787,7 @@ try {
 } catch { /* 保存済みの設定が読めない場合は選択なしで始める */ }
 const recommendObservation = (o) => !avoidGroups.includes(o.group);
 const fieldGuide = createShioriGuide(allObs, await guideEntries, recommendObservation);
+const conversation = createConversationView({ renderer, world: scene, player, getAvatar: () => avatar, insideBuilding, markers });
 const quests = createQuests({
   scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
@@ -1810,6 +1812,7 @@ const quests = createQuests({
     inGroup: () => { try { return net.groupSize > 0; } catch { return false; } },
     panelOpen: () => ["quest", "journal", "fieldbook", "exhibit"].some((id) => { const e = document.getElementById(id); return e && !e.hidden; }),
     returningToShiori: () => ["notice","return","shiori"].includes(tutorial.step) && (repeatPractice || firstWalk.seen && !firstWalk.reported),
+    conversation,
     openGame: (n) => {
       if (n.def.game === "tag" || n.def.id === "taikai") {
         if (tag.busy || obsPreview || riding || drone.active || autoWalk) showToast("散歩に戻ってから話しかけてね");
@@ -3333,6 +3336,7 @@ document.addEventListener("beforetoggle", e => {
     e.target.addEventListener("close", () => {
       document.body.append(reticle);
       if (restore) panelClosed();
+      else if (conversation.active && controls.isLocked) beginAim();
     }, { once:true });
     return;
   }
@@ -4784,7 +4788,9 @@ function tick() {
   veg.setVisible(!isBird() && gfxLevel < 2);
   if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
-  if (composer && gfxLevel === 0) composer.render(); else renderer.render(scene, camera);
+  if (conversation.active) conversation.draw();
+  else if (composer && gfxLevel === 0) composer.render();
+  else renderer.render(scene, camera);
   if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
   if (tag.playing) updateEdgeArrows(tag.guideTargets, true);
   // 窓の開閉による負荷は散歩の解像度の自動調整に混ぜない。

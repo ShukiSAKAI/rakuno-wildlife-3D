@@ -3,6 +3,30 @@ import { koEs } from "./i18n-ko-es.js";
 // 左列の日本語を原文とする。韓国語とスペイン語の訳は別の表で管理する。
 // 各行の順序は英語、繁体字中国語、簡体字中国語、マレー語。
 const messages = {
+  // 散歩中の会話
+  "見つけやすい": ["Easy to find","容易找到","容易找到","Mudah ditemui","찾기 쉬움","Fácil de encontrar"],
+  "ふつう": ["Common","常見","常见","Biasa","보통","Común"],
+  "まれ": ["Rare","少見","少见","Jarang","드묾","Poco frecuente"],
+  "北海道全体と大学の記録の多さから決めています": ["Based on records in Hokkaido and on campus","依據北海道與校內的紀錄數","依据北海道与校内的记录数","Berdasarkan rekod Hokkaido dan kampus","홋카이도와 교내 기록 수 기준","Según los registros de Hokkaido y del campus"],
+  "難しさ「かんたん」：探している生き物の目印に、光の柱が立っているよ": ["On easy, look for a beam of light over the marker.","簡單模式下，找標記上的光柱。","简单模式下，找标记上的光柱。","Dalam mod mudah, cari tiang cahaya di atas penanda.","쉬움에서는 표식 위의 빛기둥을 찾아봐.","En modo fácil, busca un haz de luz sobre la señal."],
+  "学内で探している生き物がいるんだ。手を貸してくれる？": ["I'm looking for something on campus. Can you help me?","我在校園裡找一種生物。能幫我嗎？","我在校园里找一种生物。能帮我吗？","Saya mencari hidupan di kampus. Boleh bantu?","교내에서 찾는 생물이 있어. 좀 도와줄래?","Busco una especie en el campus. ¿Me ayudas?"],
+  "写真を大きく見る": ["Enlarge photo","放大照片","放大照片","Besarkan foto","사진 확대","Ampliar foto"],
+  "手がかりを見る": ["View clues","查看線索","查看线索","Lihat petunjuk","단서 보기","Ver pistas"],
+  "手がかり・ほかのお願い": ["Clues and other quests","線索與其他任務","线索与其他任务","Petunjuk dan tugasan lain","단서와 다른 의뢰","Pistas y otras misiones"],
+  "近くの短いのにする": ["Switch to a nearby quest","改找附近的生物","改找附近的生物","Pilih tugasan berdekatan","가까운 의뢰로 바꾸기","Buscar algo cerca"],
+  "めずらしい長いのにする": ["Look for a rare species","改找少見的生物","改找少见的生物","Cari spesies jarang ditemui","희귀종 찾기로 바꾸기","Buscar una especie rara"],
+  "どういたしまして": ["You're welcome","不客氣","不客气","Sama-sama","천만에요","De nada"],
+  "また今度": ["Maybe later","下次吧","下次吧","Lain kali","다음에요","Otro día"],
+  "シオリさんと話す": ["Talk to Shiori","和詩織交談","和诗织交谈","Berbual dengan Shiori","시오리와 대화하기","Hablar con Shiori"],
+  "写真を見せる": ["Show my photo","出示照片","出示照片","Tunjukkan foto","사진 보여주기","Mostrar la foto"],
+  "鬼ごっこの受付へ": ["Play tag","玩鬼抓人","玩捉人游戏","Main kejar-kejar","술래잡기 접수","Jugar a pillar"],
+  "生き物争奪戦の受付へ": ["Join the species race","參加生物爭奪賽","参加生物争夺赛","Sertai perlumbaan spesies","생물 쟁탈전 접수","Competir por especies"],
+  "クイズの受付へ": ["Take the quiz","參加測驗","参加测验","Cuba kuiz","퀴즈 접수","Ir al concurso"],
+  "今日はどこを歩こうか。気になること、聞いてね。": ["Where shall we walk today? Ask me anything.","今天去哪裡走走？有疑問就問我吧。","今天去哪里走走？有疑问就问我吧。","Nak bersiar-siar di mana hari ini? Tanyalah saya.","오늘은 어디로 걸어 볼까? 궁금한 건 물어봐.","¿Por dónde paseamos hoy? Pregúntame lo que quieras."],
+  "おかえり！　どんな一枚に出会えた？　わたしにも見せて。": ["Welcome back! Can I see the photo you found?","回來啦！讓我看看你找到的照片吧。","回来啦！让我看看你找到的照片吧。","Dah balik! Boleh saya lihat foto yang kamu jumpa?","어서 와! 찾은 사진 좀 보여 줄래?","¡Ya estás aquí! ¿Me enseñas la foto que encontraste?"],
+  "走るの、好き？　ぼくはね、追いかけながら生き物を探すのに夢中なんだ。": ["Like to run? I love spotting wildlife while playing tag.","喜歡跑步嗎？我最愛一邊玩鬼抓人一邊找生物。","喜欢跑步吗？我最爱一边玩捉人游戏一边找生物。","Suka berlari? Saya suka mencari hidupan sambil main kejar-kejar.","달리기 좋아해? 난 술래잡기를 하면서 생물 찾는 재미에 푹 빠졌어.","¿Te gusta correr? Me encanta buscar especies mientras juego a pillar."],
+  "通学路で見かけたあの子、写真を見たら名前を思い出せるかな？": ["Remember what you saw on your way to class? Can you name it from a photo?","上學時看見的生物，看照片能想起名字嗎？","上学时看见的生物，看照片能想起名字吗？","Masih ingat hidupan yang kamu nampak dalam perjalanan ke kelas? Cuba namakannya daripada foto.","등굣길에 본 생물, 사진을 보면 이름이 떠오를까?","¿Recuerdas lo que viste de camino a clase? ¿Lo reconocerías en una foto?"],
+  "鳥と昆虫と植物で、ひと組。きみなら、どこから探しに行く？": ["A bird, an insect and a plant make a set. Where would you look first?","鳥、昆蟲、植物各一種湊成一組。你會從哪裡開始找？","一只鸟、一只昆虫和一株植物算一组。你会从哪里开始找？","Burung, serangga dan tumbuhan membentuk satu set. Nak cari di mana dahulu?","새, 곤충, 식물이 한 세트야. 어디서부터 찾아볼래?","Un ave, un insecto y una planta forman un conjunto. ¿Dónde empezarías a buscar?"],
   // 野帳の目次と見開き
   "散歩日記": ["Walk diary","散步日記","散步日记","Diari","산책 일기","Diario"],
   "目次": ["Contents","目錄","目录","Kandungan","목차","Índice"],

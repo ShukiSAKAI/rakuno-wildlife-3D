@@ -1,0 +1,215 @@
+/* 散歩の場面に重ねる対面会話。拡大写真、シオリの解説、照準はそのまま使える。 */
+body.npc-speaking > :not(#scene, #quest, #crosshair, #photo-zoom, #shiori-guide) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.npc-speaking > #crosshair.choosing { visibility: visible; }
+body.npc-speaking #quest.sheet.npc-talk {
+  --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --foot: max(12px, env(safe-area-inset-bottom));
+  --center: 50%;
+  --width: min(520px, 100% - 2 * var(--edge));
+  --leaf: #23392a;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(#102f2330, transparent 43%, transparent 61%, #112a2175);
+  overflow: hidden;
+  color: var(--ink);
+  zoom: 1;
+  touch-action: pan-y;
+}
+.npc-speech, .npc-paper {
+  position: absolute;
+  box-sizing: border-box;
+  left: var(--center);
+  translate: -50% 0;
+  width: var(--width);
+  background: var(--paper);
+  box-shadow: 0 4px 18px #0d291c40;
+}
+.npc-speech {
+  bottom: 76%;
+  border-radius: 16px;
+  padding: 22px 48px 15px 18px;
+}
+.npc-speech::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 12px);
+  top: calc(100% - 1px);
+  width: 24px;
+  height: 15px;
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 52% 100%);
+}
+.npc-pair .npc-speech::after { left: 65%; }
+.npc-name {
+  position: absolute;
+  top: -16px;
+  left: 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  max-width: calc(100% - 66px);
+  padding: 0 11px;
+  border-radius: 6px;
+  background: var(--leaf);
+  color: white;
+  font-size: 15px;
+  line-height: 32px;
+}
+.npc-name b { white-space: nowrap; letter-spacing: .03em; }
+.npc-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e0ebdc; font-size: 12px; }
+.npc-speech p {
+  margin: 0;
+  max-height: calc(24dvh - 60px - env(safe-area-inset-top));
+  overflow-y: auto;
+  font-size: clamp(15px, 4.25vw, 18px);
+  font-weight: 600;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+#quest .npc-close {
+  position: absolute;
+  right: 3px;
+  top: 4px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--pasture);
+  font-size: 18px;
+}
+.npc-paper {
+  bottom: var(--foot);
+  border-radius: 10px;
+  padding: 9px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(39% - var(--foot));
+}
+.npc-scroll {
+  position: relative;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+#quest.npc-talk .q-target { background: none; border: 0; margin: 0; padding: 0; }
+#quest.npc-talk .npc-photo {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 2px 3px 8px;
+  width: 100%;
+  background: none;
+  color: var(--leaf);
+  font-size: 14px;
+  line-height: 1.45;
+  border: none;
+  cursor: zoom-in;
+}
+#quest.npc-talk .npc-photo:disabled { cursor: default; opacity: 1; }
+#quest.npc-talk .npc-photo img {
+  width: clamp(86px, 32vw, 134px);
+  height: clamp(72px, 12dvh, 104px);
+  padding: 3px;
+  background: white;
+  object-fit: contain;
+  box-shadow: 0 1px 5px #23392a46;
+  transform: rotate(-1.3deg);
+  border-radius: 1px;
+}
+#quest.npc-talk .npc-photo small { margin: 0; font-size: 12px; color: var(--ink-soft); }
+#quest.npc-talk .npc-photo .npc-label {
+  font-weight: bold;
+  color: var(--pasture);
+  border-left: 3px solid var(--hay);
+  padding-left: 6px;
+}
+#quest.npc-talk .npc-photo b { margin: 3px 0; font-size: 17px; line-height: 1.3; }
+.npc-caption { font-size: 13px; display: block; }
+.npc-photo:not(:disabled) .npc-zoom { text-decoration: underline; text-underline-offset: 2px; }
+.npc-more { border-top: 1px solid var(--rule); }
+.npc-more summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  padding: 11px 3px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--pasture);
+  cursor: pointer;
+}
+.npc-more .q-body { padding-inline: 3px; }
+.npc-more[open] summary { box-shadow: 0 1px 0 var(--rule); }
+#quest.npc-talk .npc-more .q-target ul { font-size: 14px; }
+#quest.npc-talk .npc-more .q-target small, .npc-credit { font-size: 12px; }
+#quest.npc-talk .q-buttons {
+  flex: none;
+  align-items: stretch;
+  padding: 0;
+  margin: 0;
+  gap: 6px;
+  display: flex;
+}
+#quest.npc-talk .q-buttons button, #quest.npc-talk .npc-alternate button {
+  min-height: 46px;
+  padding: 7px 10px;
+  font-size: clamp(14px, 3.9vw, 16px);
+  line-height: 1.4;
+  color: var(--leaf);
+  background: transparent;
+  border-radius: 6px;
+  border: 0;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#quest.npc-talk .q-buttons button.primary {
+  flex: 1 1 auto;
+  box-shadow: inset 0 -3px 0 #132e1b4f;
+  background: var(--pasture);
+  color: white;
+}
+body:not(.touch) #quest.npc-talk .q-buttons button.primary { padding-inline: 36px; }
+#quest.npc-talk .q-buttons button.primary kbd { background: transparent; color: inherit; border-color: #ffffff80; }
+#quest.npc-talk .q-buttons button:not(.primary) { flex: none; }
+#quest.npc-talk .npc-alternate button, #quest.npc-talk .q-buttons button[data-i="1"]:not(:last-child) {
+  background: #e6eee2; color: var(--pasture); font-size: 14px;
+}
+#quest.npc-talk .npc-alternate { margin-bottom: 8px; }
+#quest.npc-talk button:active { transform: translateY(2px); }
+@media (max-width: 370px), (max-height: 650px) {
+  .npc-speech { padding: 18px 44px 10px 12px; bottom: 75%; }
+  .npc-speech p { font-size: 14px; line-height: 1.48; max-height: calc(25dvh - 49px - env(safe-area-inset-top)); }
+  .npc-name { font-size: 14px; line-height: 28px; }
+  .npc-name small { font-size: 11px; }
+  .npc-paper { padding: 6px 8px 8px; max-height: calc(41% - var(--foot)); }
+  #quest.npc-talk .q-buttons button { padding: 6px; font-size: 13px; }
+  #quest.npc-talk .q-buttons kbd { display: none; }
+}
+@media (max-height: 510px) and (min-aspect-ratio: 7/5) {
+  body.npc-speaking #quest.sheet.npc-talk { --width: calc(50% - 2 * var(--edge)); }
+  .npc-speech { left: 25%; bottom: 72%; }
+  .npc-speech p { max-height: calc(28dvh - 48px - env(safe-area-inset-top)); }
+  .npc-paper { left: 75%; top: 0; bottom: 0; height: fit-content; margin-block: auto; max-height: calc(100% - 2 * var(--foot)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .npc-speech { animation: npc-line .23s var(--settle) both; }
+  .npc-paper { animation: npc-paper .25s var(--settle) both; }
+  @keyframes npc-line { from { transform: translateY(8px); opacity: 0; } }
+  @keyframes npc-paper { from { transform: translateY(20px); opacity: 0; } }
+}

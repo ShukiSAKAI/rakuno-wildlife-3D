@@ -8,8 +8,17 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || null;
   }
   function beginAim() {
-    const rect = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel()?.getBoundingClientRect();
-    aimed = {x:rect ? rect.left + rect.width/2 : innerWidth/2, y:rect ? rect.top + rect.height/2 : innerHeight/2};
+    const panel = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel();
+    // 会話の中央は相手の顔。せりふを読みながら、すぐ下の返事を選べる位置から始める。
+    const paper = panel?.querySelector(".npc-paper"), rect = panel?.getBoundingClientRect();
+    if (paper) {
+      // 開くアニメーションの移動量は含めない。文字を避け、主な返事の左端に合わせる。
+      const reply = paper.querySelector(".primary");
+      const left = paper.offsetLeft - paper.offsetWidth / 2;
+      aimed = { x:left + reply.offsetLeft + 23, y:paper.offsetTop + reply.offsetTop + reply.offsetHeight / 2 };
+    } else {
+      aimed = {x:rect ? rect.left + rect.width/2 : innerWidth/2, y:rect ? rect.top + rect.height/2 : innerHeight/2};
+    }
     reticle.classList.add("choosing");
     moveAim(0, 0);
   }
