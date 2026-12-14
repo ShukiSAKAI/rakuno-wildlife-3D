@@ -42,7 +42,8 @@ const KEY_HELP = [
   ]],
   ["そのほか", [
     [K("H"), "この操作説明を出す／しまう"],
-    [K("Esc"), "写真を閉じる。散歩中は一時停止して設定を開く"],
+    [K("Backspace"), "マウスを固定したまま、野帳や写真を閉じる"],
+    [K("Esc"), "野帳や写真を閉じる。散歩中は一時停止して設定を開く"],
   ]],
 ];
 const keyHelpHtml = KEY_HELP.map(([title, rows]) => `<section class="kh-group"><h3>${title}</h3>${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`).join("");

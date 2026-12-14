@@ -45,6 +45,11 @@ source.onkeydown = e => {
 };
 new ResizeObserver(fit).observe(stage);
 close.onclick = () => dialog.close();
+dialog.addEventListener("keydown", e => {
+  if (e.code !== "Backspace" && e.code !== "Escape") return;
+  e.preventDefault();
+  if (!e.repeat) dialog.close();
+});
 dialog.onclose = () => { fingers.clear(); image.onerror = null; image.removeAttribute("src"); };
 minus.onclick = () => zoom(1/1.5);
 plus.onclick = () => zoom(1.5);

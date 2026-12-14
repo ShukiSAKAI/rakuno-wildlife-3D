@@ -65,7 +65,7 @@
       "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=20261214f",
       "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261213b",
       "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261213b",
-      "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=20261214d",
+      "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=20261214m",
       "./src/walk/walk-motion.js": "./src/walk/walk-motion.js?v=202612131430",
       "./src/observations/growth.js": "./src/observations/growth.js?v=20261214k",
       "./src/ui/icons.js": "./src/ui/icons.js?v=202612130220",
@@ -74,7 +74,7 @@
       "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612131920",
       "./src/map/minimap.js": "./src/map/minimap.js?v=202612121850",
       "./src/community/social.js": "./src/community/social.js?v=202612121310",
-      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261214j",
+      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261214m",
       "./src/ui/quickwheel.js": "./src/ui/quickwheel.js?v=202612121026",
       "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612121026",
       "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612121026",
@@ -600,7 +600,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261214k").catch((error) => {
+    import("./main.js?v=20261214m").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

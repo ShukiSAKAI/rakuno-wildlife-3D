@@ -876,6 +876,18 @@ let touchPlaying = false;
 // Esc をブラウザが先に受け取ってマウスの固定を外した場合も、写真だけを閉じる。
 let photoCursor = false;
 let photoEscapeAt = -Infinity;
+// 全画面の散歩中だけ短い Esc をゲームで扱う。窓ごとの再固定を避ける。
+let escapeRequested = false;
+function syncWalkEscape() {
+  if (TOUCH || !navigator.keyboard?.lock) return;
+  const wanted = !!document.fullscreenElement && !!document.pointerLockElement;
+  if (wanted === escapeRequested) return;
+  escapeRequested = wanted;
+  if (wanted) navigator.keyboard.lock(["Escape"]).catch(() => { escapeRequested = false; });
+  else navigator.keyboard.unlock();
+}
+document.addEventListener("fullscreenchange", syncWalkEscape);
+document.addEventListener("pointerlockchange", syncWalkEscape);
 let viewMode = 1, lastGroundView = 1, zoom = 1; // はじめは3人称（自分の姿が見える）。1人称へは視点ボタンで切り替える
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
@@ -2919,6 +2931,17 @@ addEventListener("blur", cancelWalkActions);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelWalkActions(); });
 addEventListener("keydown", (e) => {
   if (tag?.busy) { tag.key(e); return; }
+  if (e.code === "Backspace" && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      !e.target.closest?.("input,textarea,select,[contenteditable]") && startEl.classList.contains("hidden")) {
+    if (!detail.hidden || quests.open) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (!detail.hidden) dismissDetail();
+        else quests.key({code:"Escape", preventDefault() {}});
+      }
+    }
+    return;
+  }
   if (e.code === "Escape") {
     if (e.repeat) { e.preventDefault(); return; }
     if (!detail.hidden) {
@@ -2970,6 +2993,11 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyO" && !e.repeat) toggleOnlineList();
   if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
   if (e.code === "Escape" && !gestureEl.hidden) { toggleGestures(false); return; }
+  if (e.code === "Escape" && controls.isLocked && escapeRequested && !uiFree) {
+    e.preventDefault();
+    controls.unlock();
+    return;
+  }
   if (e.code === "Escape" && startEl.classList.contains("hidden") && !controls.isLocked) {
     touchPlaying = false;
     pause();
