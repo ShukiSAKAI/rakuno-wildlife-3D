@@ -74,12 +74,12 @@
       "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612131920",
       "./src/map/minimap.js": "./src/map/minimap.js?v=202612121850",
       "./src/community/social.js": "./src/community/social.js?v=202612121310",
-      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261214h",
+      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261214j",
       "./src/ui/quickwheel.js": "./src/ui/quickwheel.js?v=202612121026",
       "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612121026",
       "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612121026",
       "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=20261214d",
-      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214h",
+      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214j",
       "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261214g",
       "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=20261214g",
       "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=20261214g",
@@ -273,7 +273,7 @@
           <li><b>画面をなぞる</b>：見回す</li>
           <li><b>画面を長押し</b>：押している間、忍び足でゆっくり進む</li>
           <li><i class="ki" data-icon="play"></i>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける。右上に出る <i class="ki" data-icon="stop"></i> か、スティックを動かすと止まる。画面をなぞると、進む向きも変わる</li>
-          <li>「視点」を押すと目線を切り替えられます。</li>
+          <li><b>2本指で広げる・狭める</b>：カメラを寄せる・引く（1人称と3人称も切り替わる）</li>
           <li><b>目印をタップ</b>すると写真が開きます。8m以内なら景色のタップでも開き、もう一度景色をタップすると閉じます。</li>
           <li><i class="ki" data-icon="menu"></i><b>情報</b>（左上）：押すと、場所・分類の切り替え・クエストなどを表示する。季節・月・時刻・天気は、その横にいつも出る</li>
           <li><i class="ki" data-icon="photo"></i><b>写真で表示</b>（情報の中）：目印の上に生き物の写真を浮かべる（最初はオン）</li>
@@ -296,7 +296,7 @@
         <ul class="keys touch-only localized-controls">
           <li>スティックで歩き、端まで倒すと走ります。画面をなぞると見回し、長押しすると忍び足で進みます。</li>
           <li>ジャンプか落下の能力を得ると、広い場所で上矢印を押してジャンプできます。</li>
-          <li>右下の再生ボタンで自動歩行と走行を切り替え、停止ボタンかスティックで止まります。</li>
+          <li>2本指でカメラを寄せたり引いたりできます。右下の再生ボタンで自動歩行と走行を切り替え、停止ボタンかスティックで止まります。</li>
           <li>色の付いた目印をタップすると観察記録が開きます。左上の情報ボタンから分類を切り替えたり、写真を表示したりできます。</li>
           <li>ミニマップをタップすると全体図が開き、長押しで目印を置けます。「！」の人物をタップするとクエストを受けられます。</li>
           <li>相棒のボタンで動物を選ぶと、その動物を呼べます。動物か緑の案内をタップして乗り、右下のボタンで降ります。遊覧飛行のボタンで行き先を選べます。</li>
@@ -583,14 +583,23 @@
       if (document.pointerLockElement) document.exitPointerLock();
     }
     retry.onclick = () => location.reload();
+    let recoveryTimer;
     addEventListener("webglcontextlost", (event) => {
-      if (event.target.id === "scene") showStartupFailure("3D画面の描画が中断されました。再読み込みして開き直してください。");
+      if (event.target.id !== "scene") return;
+      event.preventDefault();
+      clearTimeout(recoveryTimer);
+      const failed = () => showStartupFailure("3D画面の描画が中断されました。再読み込みして開き直してください。");
+      if (progress.value < progress.max) failed();
+      else recoveryTimer = setTimeout(failed, 15000);
+    }, true);
+    addEventListener("webglcontextrestored", (event) => {
+      if (event.target.id === "scene") clearTimeout(recoveryTimer);
     }, true);
     addEventListener("error", (event) => {
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261214h").catch((error) => {
+    import("./main.js?v=20261214j").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });
