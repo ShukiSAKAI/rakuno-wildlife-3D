@@ -14,7 +14,7 @@ export const XP = 10;
 export const BASE = { speed: 1, jump: 1, gravity: 1, range: 0 };
 
 // 散歩の技は、試合中に集めた札やレベルではなく野帳の種類数で決まる。
-const SKILLS = [
+export const WALK_SKILLS = [
   { count: 30, label: "二段ジャンプ", jumps: 2 },
   { count: 75, label: "三段ジャンプ", jumps: 3 },
   { count: 100, label: "糸", web: true },
@@ -22,7 +22,7 @@ const SKILLS = [
 ];
 function mobilityFor(count) {
   let jumps = 1, jumpLabel = "ジャンプ", web = false;
-  for (const skill of SKILLS) {
+  for (const skill of WALK_SKILLS) {
     if (count < skill.count) return { jumps, jumpLabel, web, next: skill };
     if (skill.jumps) { jumps = skill.jumps; jumpLabel = skill.label; }
     if (skill.web) web = true;

@@ -192,6 +192,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
             (added[0]?.gain ? "　+"+XP*n+" XP" : "");
           const guided = api.firstReport({
             name:first?.name || "最初の一枚", src, reply:response, stamp,
+            gain:added.find(item => item.photo.name === first?.name)?.gain,
             note:unlocked
           });
           if (guided) return close();

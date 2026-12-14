@@ -15,6 +15,7 @@ import { warmPhoto, showWalkPhoto } from "../walk/walk-photos.js";
 import { greet } from "../characters/conversation-gesture.js";
 import { campusCalendar, currentMonth, fieldbookRecord, journalLength, registrationDay } from "./fieldbook.js";
 import { createFieldbookPages, dayLabel, monthLabel } from "./fieldbook-pages.js";
+import { rewardEntry } from "../walk/walk-rewards.js";
 import { openPhotoZoom } from "./photo-zoom.js";
 import { activeTotal, limitActive } from "./quest-limit.js";
 import { firstMeeting, greetings, questLine, reception, conversationPhoto } from "./npc-dialogue.js";
@@ -1929,7 +1930,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     const groups = diary && pages.days(book);
     if (diary) journalIndex = Math.min(journalIndex, Math.max(0, groups.length - 1));
     const body = diary ? pages.diary(groups, journalIndex) : pages.season(book, selectedMonth);
-    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-${bookSec}">${body}</div>`;
+    const rewards = diary ? rewardEntry({
+      count:speciesCount(), event:ui.walk.event,
+      tag:["full","event"].includes(ui.walk.access("tag")),
+      hunt:["full","event"].includes(ui.walk.access("hunt")),
+    }) : "";
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-${bookSec}">${rewards}${body}</div>`;
     wireBook();
     const turn = (delta, selector) => {
       if (diary) journalIndex += delta;

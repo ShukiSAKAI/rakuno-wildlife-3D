@@ -5375,8 +5375,12 @@ const practice = createWalkGuide({
   show() {
     const origin = new THREE.Vector3(player.x, heightAt(player.x, player.z), player.z);
     conversation.show({style:"shiori", def:{}, mesh:{position:origin}}, {pair:false, beat:"found", familiar:true});
+    panelOpened();
   },
-  draw: conversation.draw, end: conversation.end,
+  draw: conversation.draw,
+  end() { conversation.end(); panelClosed(); },
+  clickMoment: clickReading,
+  aimMoment() { if (controls.isLocked) beginAim(); },
   available: () => ({
     reported:firstWalk.reported, legacy:firstWalk.legacy || devProgressPreview, event:firstWalk.event,
     count:quests.bookCount(), buddy:firstWalk.buddy, tag:["full","event"].includes(firstWalk.access("tag")),

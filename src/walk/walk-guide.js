@@ -214,10 +214,6 @@ export function createWalkGuide(api) {
       return nextOffer(chapter.id);
     }
     const s=api.read();
-    if (pending.report && s.book) {
-      pending=null;
-      return enter(0);
-    }
     if (api.panel() || !safeForMoment(s)) return;
     pending.started=true;
     moment.start(pending);
@@ -469,7 +465,12 @@ export function createWalkGuide(api) {
   return {openIndex, start, stop, firstReport, finishFirst,
     drawMoment() {
       if (!moment.active) return false;
-      if (api.panel() || api.busy() && !document.hidden) { moment.end(); return false; }
+      if (api.panel() || api.busy() && !document.hidden) {
+        // 一時停止やほかの窓が開いても、まだ読んでいる章を飛ばさない。
+        pending.started = moment.confirmed;
+        moment.end();
+        return false;
+      }
       return moment.draw();
     },
     rememberFirst(i) { ledger.at.basics=i; save(); },

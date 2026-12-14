@@ -1,6 +1,8 @@
 import { icon } from "../ui/icons.js";
 import { playShiori } from "../audio/sounds.js";
 import { practiceClock } from "./practice-rhythm.js";
+import { rewardPage } from "./walk-rewards.js";
+import { boostText } from "../observations/growth.js";
 
 // 個々の操作への返事。章の追加時にも、専用の言葉がなくても同じ演出を使える。
 const replies = {
@@ -26,7 +28,7 @@ export function stepReply(id, index, touch) {
 
 const endings = {
   basics:"一枚見つけて、戻ってこられたね。",
-  book:"野帳をめくれたね。", pace:"忍び足も上手だったよ。", quest:"写真を届けられたね！",
+  book:"写真で見た生き物、今度は本物も探してみようね。", pace:"忍び足も上手だったよ。", quest:"写真を届けられたね！",
   buddy:"新しい相棒が決まったね。", flight:"空からも並木を見つけられたね。", tour:"空の散歩、おかえり！",
   places:"三つの案内を見つけたね。", map:"印の探し方、もうばっちりだね。", observe:"写真の細かいところも見えたね。",
   field:"次は本物に会えるといいね。", wildlife:"そっと見送れたね。", portrait:"今度はどこで撮ろうか？",
@@ -34,7 +36,7 @@ const endings = {
   tag:"初めての札、何の写真だった？", hunt:"気になった一枚はあったかな？"
 };
 const invitations = {
-  book:"一緒に野帳を開こう。", pace:"次は並木を走ってみない？", quest:"誰かの頼みを聞いてみよう。",
+  book:"一緒に野帳を開こう。", pace:"次は並木を走ってみない？", quest:"「！」の人からクエストを受けて、野帳を増やそう。",
   buddy:"相棒を呼んでみようか。", flight:"今度は空から見てみよう。", places:"並木の掲示板に寄ってみよう。",
   map:"地図で今の場所を探そう。", observe:"写真を大きくしてみよう。", field:"現地に行く支度をしよう。"
 };
@@ -44,26 +46,81 @@ export function createPracticeMoment(api) {
   const stage = document.createElement("aside");
   stage.id = "practice-moment";
   stage.hidden = true;
-  stage.setAttribute("role","status");
+  stage.setAttribute("role","dialog");
+  stage.setAttribute("aria-modal","true");
+  stage.setAttribute("aria-label","シオリさんと練習");
   stage.innerHTML = `<div class="pm-speech"><b>シオリさん</b><span></span><strong></strong></div>
     <div class="pm-award"><div class="pm-print"><img alt=""><b></b></div>
-    <div class="pm-stamp">${icon("leaf")}<span></span></div></div>`;
+    <div class="pm-stamp">${icon("leaf")}<span></span></div></div>
+    <section class="pm-road" hidden><h2>${icon("medal")}野帳のごほうび</h2>
+      <div class="pm-scroll" tabindex="0" aria-label="野帳のごほうび一覧"></div></section>
+    <div class="pm-foot"><small>あとで「散歩日記」から見返せるよ。</small>
+      <button type="button" class="pm-ok">${api.touch ? "" : "<kbd>Enter</kbd> "}OK</button></div>`;
   document.body.append(stage);
-  // 固定したマウスで連打しても、舞台の後ろの人や印を選ばない。
+  // 写真を見せたときの長押しや、直前の「OK」の連打を持ち越さない。
   const duringCloseup = e => {
-    if (stage.hidden || stage.classList.contains("pm-leaving")) return;
-    if (e.type==="keydown" && (e.code==="Escape" || e.code==="KeyK" || e.metaKey || e.altKey || e.ctrlKey)) return;
+    if (stage.hidden) return;
+    if (e.type === "keydown") {
+      if (e.metaKey || e.altKey || e.ctrlKey) return;
+      if (["Enter","NumpadEnter","Tab"].includes(e.code) || (e.code === "Space" && e.target === ok)) {
+        e.preventDefault();
+        if (e.code === "Tab") (!road.hidden && document.activeElement === ok ? scroll : ok).focus();
+        else if (!e.repeat) confirm();
+      }
+    } else if (stage.contains(e.target) && !leaving) {
+      if (e.type === "click" && ok.contains(e.target)) confirm();
+      // タッチで紙面をスクロールできるよう、既定の動作は取り消さない。
+    } else if (e.type === "mousedown" && e.button === 0 && document.pointerLockElement && !leaving) {
+      api.clickMoment?.();
+    }
     e.stopImmediatePropagation();
   };
   const inputs = ["keydown","pointerdown","mousedown","click","touchstart"];
   const get = sel => stage.querySelector(sel);
   const print = get(".pm-print"), img = get("img");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let active = false, first, flight;
-  function start({chapter, next, report}) {
+  const ok = get(".pm-ok"), road = get(".pm-road"), scroll = get(".pm-scroll");
+  let active = false, first, flight, leaving, pending;
+  function showRoad() {
+    pending.readingRewards = true;
+    scroll.innerHTML = rewardPage(api.available());
+    const intro = scroll.querySelector(".wr-intro");
+    const { name, gain } = pending.report;
+    if (!img.hidden) {
+      const copy = img.cloneNode();
+      copy.alt = name;
+      copy.onerror = () => { copy.hidden = true; };
+      intro.prepend(copy);
+    }
+    if (gain?.trait) {
+      const earned = document.createElement("small");
+      earned.textContent = `${name}を登録　${gain.trait.label} 計${boostText(gain.trait.id,gain.value)}`;
+      intro.querySelector("div").append(earned);
+    }
+    road.hidden = false;
+    scroll.scrollTop = 0;
+    stage.classList.add("pm-reading");
+    ok.setAttribute("aria-label","OK、野帳の練習へ");
+    api.aimMoment?.();
+    scroll.focus({preventScroll:true});
+    clock.reset();
+  }
+  function confirm() {
+    if (leaving || document.hidden || clock.tick() < 380) return;
+    if (first && road.hidden) return showRoad();
+    leaving = true;
+    road.hidden = true;
+    stage.classList.remove("pm-reading");
+    clock.reset();
+  }
+  function start(data) {
+    pending = data;
+    const {chapter, next, report} = data;
+    leaving = false;
     first = !!report;
     get(".pm-speech span").textContent = report?.reply || endings[chapter.id] || "できたね！";
-    get(".pm-speech strong").textContent = invitations[next] || (next ? "次の練習に進もう。" : "また一緒に歩こうね。");
+    get(".pm-speech strong").textContent = first ? "野帳を埋めるほど、遊び方も増えるよ。"
+      : invitations[next] || (next ? "次の練習に進もう。" : "また一緒に歩こうね。");
     get(".pm-stamp span").textContent = report?.stamp || chapter.title + "　達成";
     print.hidden = !first;
     if (first) {
@@ -76,31 +133,36 @@ export function createPracticeMoment(api) {
     for (const type of inputs) window.addEventListener(type,duringCloseup,true);
     document.body.classList.add("practice-closeup");
     api.show();
+    ok.removeAttribute("aria-label");
+    ok.focus({preventScroll:true});
+    if (pending.readingRewards) showRoad();
     playShiori(first ? "gift" : "found");
     clock.reset();
     active = true;
   }
   function end() {
     if (!active) return;
+    stage.hidden = true;
     if (!stage.classList.contains("pm-leaving")) api.end();
     active = false;
     for (const type of inputs) window.removeEventListener(type,duringCloseup,true);
     document.body.classList.remove("practice-closeup");
     flight?.cancel();
     flight = null;
-    stage.hidden = true;
-    stage.classList.remove("pm-leaving");
+    pending = null;
+    road.hidden = true;
+    scroll.replaceChildren();
+    stage.classList.remove("pm-leaving","pm-reading");
     img.removeAttribute("src");
   }
   function draw() {
     if (!active) return false;
     const ms = clock.tick(document.hidden);
-    const duration = first ? 2950 : 2380;
-    if (ms >= duration) { end(); return false; }
-    if (ms < duration - (first ? 520 : 150)) {
+    if (!leaving) {
       api.draw();
       return true;
     }
+    if (ms >= (first ? 520 : 250)) { end(); return false; }
     if (!stage.classList.contains("pm-leaving")) {
       stage.classList.add("pm-leaving");
       document.body.classList.remove("practice-closeup");
@@ -120,5 +182,5 @@ export function createPracticeMoment(api) {
     }
     return false;
   }
-  return { start, end, draw, get active(){ return active; } };
+  return { start, end, draw, get active(){ return active; }, get confirmed(){ return leaving; } };
 }

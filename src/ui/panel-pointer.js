@@ -4,6 +4,8 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
   let aimed = null, panelDrag = null;
   // 表示中の読み物は、窓の外にマウスがあっても背景へホイールを渡さない。
   function readingPanel() {
+    const moment = document.getElementById("practice-moment");
+    if (moment && !moment.hidden && !moment.classList.contains("pm-leaving")) return moment;
     return document.querySelector(":is(#keyhelp,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || null;
   }
@@ -11,7 +13,10 @@ export function createPanelPointer({ controls, canvas, reticle, chatEl, gestureE
     const panel = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel();
     // 会話の中央は相手の顔。せりふを読みながら、すぐ下の返事を選べる位置から始める。
     const paper = panel?.querySelector(".npc-paper"), rect = panel?.getBoundingClientRect();
-    if (paper) {
+    if (panel?.id === "practice-moment") {
+      const button = panel.querySelector(".pm-ok").getBoundingClientRect();
+      aimed = { x:button.left + 24, y:button.top + button.height/2 };
+    } else if (paper) {
       // 開くアニメーションの移動量は含めない。文字を避け、主な返事の左端に合わせる。
       const reply = paper.querySelector(".primary");
       const left = paper.offsetLeft - paper.offsetWidth / 2;
