@@ -1,0 +1,111 @@
+import yuzu from "./yuzu.js";
+import shion from "./shion.js";
+import sora from "./sora.js";
+import { hiddenRecord } from "../../games/tag/tag-review.js";
+
+export const stories = { yuzu, shion, sora };
+const key = "campusStories1";
+const trees = ["シラカンバ", "イタヤカエデ", "ハウチワカエデ", "ミズナラ"];
+// ダイズの目線で見られる草花。木やつる植物まで候補にしない。
+const herbs = new Set([
+  "ヤブニンジン","シロツメクサ","エゾエンゴサク","ヒメオドリコソウ","ノハラムラサキ",
+  "スギナ","エンレイソウ","マイヅルソウ","オオタチツボスミレ","ヒナギク",
+  "タチイヌノフグリ","オオバナミミナグサ","アオイスミレ","ミチタネツケバナ",
+  "セイヨウタンポポ","ムラサキツメクサ","ヘラオオバコ","オオバコ","ブタナ","スズラン"
+]);
+const month = o => Number(o.date?.slice(5,7));
+export const readable = o => !!(o?.name && o.photo && !hiddenRecord(o));
+
+export function eligible(kind, o, previous) {
+  if (!readable(o)) return false;
+  if (kind === "bird") return o.iconic === "Aves" && o.name !== previous?.name;
+  if (kind === "tree") return trees.includes(o.name);
+  return kind === "plant" && o.iconic === "Plantae" && herbs.has(o.name) && o.name !== previous?.name;
+}
+
+// 探す対象は今の季節に絞る。見比べる写真は月をまたいで選べる。
+export function selectTarget(kind, pool, previous, anchor) {
+  const distance = o => Math.hypot(o.x - anchor.x, o.z - anchor.z);
+  const rank = o => kind === "tree" ? trees.indexOf(o.name) : 0;
+  return pool.filter(o => eligible(kind,o,previous))
+    .sort((a,b) => rank(a)-rank(b) || distance(a)-distance(b) || a.id-b.id)[0];
+}
+
+export function album(id, index, past, pool, inBook) {
+  const byId = key => pool.find(o => o.id === key);
+  if (id === "shion" && index === 1) {
+    const last = byId(past[0].ids[0]);
+    for (const name of new Set([last?.name,...trees])) {
+      if (!name) continue;
+      const a = last?.name === name && month(last) ? last : pool.find(o => o.name === name && month(o));
+      const b = a && pool.find(o => o.name === name && month(o) && month(o) !== month(a));
+      if (b) return [a,b];
+    }
+    return [];
+  }
+  if (id === "sora" && index === 0) {
+    const bird = byId(324685554) || pool.find(o => o.iconic === "Aves" && o.name === "シジュウカラ");
+    return bird ? [bird] : [];
+  }
+  if (index === 2) {
+    const pair = past[1].ids.map(byId).filter(Boolean);
+    if (id === "yuzu") {
+      const saved = pool.filter(o => eligible("plant",o) && inBook(o.name));
+      const unique = new Map();
+      for (const o of [...pair,...saved]) if (inBook(o.name) && !unique.has(o.name)) unique.set(o.name,o);
+      return [...unique.values()].slice(0,2);
+    }
+    if (id === "shion" && pair.length < 2) {
+      const fallback = album(id,1,past,pool,inBook);
+      return fallback.some(o => month(o) === past[1].month) ? fallback : [];
+    }
+    return pair;
+  }
+  return [];
+}
+
+export function createProgress(storage, warn) {
+  const data = {};
+  try {
+    const raw = JSON.parse(storage.getItem(key) || "{}");
+    for (const [id,story] of Object.entries(stories)) {
+      const row = raw[id];
+      if (!Array.isArray(row?.done) || row.done.length > story.episodes.length) continue;
+      if (!row.done.every((r,i) => Array.isArray(r?.ids) && r.ids.length && r.ids.length <= 2 &&
+        r.ids.every(Number.isInteger) && story.episodes[i].choices.includes(r.pick))) continue;
+      const work = ["intro","task","seek","prompt","hint"].includes(row.work?.stage) ? row.work : null;
+      data[id] = {done:row.done, work};
+    }
+  } catch { /* ほかの進行データはそのまま残す */ }
+  function save() {
+    try { storage.setItem(key, JSON.stringify(data)); }
+    catch { warn("お話を保存できませんでした。今の散歩では続けられます"); }
+  }
+  function get(id) { return data[id] ||= {done:[], work:null}; }
+  function stage(id, stage, details = {}) {
+    get(id).work = {stage,...details};
+    save();
+  }
+  function cancel(id, season, name) {
+    const w = data[id]?.work;
+    if (w?.stage === "seek" && w.season === season && w.name === name) stage(id,"task");
+  }
+  function report(id, season, name, record) {
+    const w = data[id]?.work;
+    if (w?.stage !== "seek" || w.season !== season || w.name !== name) return;
+    stage(id,"prompt",{observed:readable(record) ? record.id : w.sample,name});
+  }
+  function finish(id, index, photos, choice) {
+    const row = get(id);
+    if (index !== row.done.length || !photos.length) return;
+    const episode = stories[id].episodes[index];
+    const chosen = episode.choosePhoto ? photos[choice] : photos[0];
+    if (!chosen || !episode.choices[choice]) return;
+    const answer = {ids:photos.map(o => o.id), pick:episode.choices[choice], chosen:chosen.name, month:month(chosen)};
+    row.done.push(answer);
+    row.work = null;
+    save();
+    return answer;
+  }
+  return {get, stage, cancel, report, finish, reset() { for (const id of Object.keys(data)) delete data[id]; save(); }};
+}

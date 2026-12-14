@@ -3,6 +3,76 @@ import { playShiori } from "../audio/sounds.js";
 import { showWalkPhoto } from "../walk/walk-photos.js";
 import { openPhotoZoom } from "./photo-zoom.js";
 
+function storyPaper(scroll, {storyEntry, story}) {
+  function row({title,label,disabled,run}) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "story-row";
+    button.innerHTML = `${icon("book")}<span></span><small></small>`;
+    button.querySelector("span").textContent = title;
+    button.querySelector("small").textContent = label;
+    button.disabled = !!disabled;
+    button.onclick = e => { e.stopPropagation(); run(); };
+    return button;
+  }
+  if (storyEntry) scroll.prepend(row(storyEntry));
+  if (!story) return;
+  const h = document.createElement("b");
+  h.className = "story-heading";
+  h.textContent = story.title;
+  scroll.append(h);
+  for (const item of story.rows || []) scroll.append(row(item));
+  if (story.note) {
+    const note = document.createElement("div");
+    note.className = "story-note";
+    note.textContent = story.note;
+    scroll.append(note);
+  }
+  if (!story.photos?.length) return;
+  const album = document.createElement("div");
+  album.className = "story-album";
+  scroll.append(album);
+  const waiting = new Set(story.photos);
+  const answers = story.needsPhotos ? scroll.parentElement.querySelectorAll(".q-buttons button:not(:last-child)") : [];
+  const sync = () => { for (const b of answers) b.disabled = waiting.size > 0; };
+  sync();
+  for (const o of story.photos) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = '<img alt=""><span><b></b><small></small><small></small></span>';
+    const image = button.querySelector("img");
+    button.querySelector("b").textContent = o.name;
+    const [date,credit] = button.querySelectorAll("small");
+    date.textContent = o.date || "";
+    credit.textContent = [o.user,o.photoCredit].filter(Boolean).join(" · ");
+    function load() {
+      button.disabled = true;
+      date.textContent = "読み込み中…";
+      showWalkPhoto(image,o.photo);
+    }
+    button.onclick = () => image.hidden ? load() : openPhotoZoom(image,o.name);
+    image.onload = () => {
+      image.hidden = false;
+      button.disabled = false;
+      date.textContent = o.date || "";
+      button.setAttribute("aria-label", o.name + "の写真を拡大 " + date.textContent);
+      waiting.delete(o);
+      sync();
+    };
+    image.onerror = () => {
+      if (image.getAttribute("src") !== o.photo) { image.src = o.photo; return; }
+      image.hidden = true;
+      button.disabled = false;
+      button.setAttribute("aria-label", o.name + "の写真を読み直す");
+      date.textContent = "写真を読み込めません。ここを押して読み直す";
+      waiting.add(o);
+      sync();
+    };
+    album.append(button);
+    load();
+  }
+}
+
 // 写真の拡大、手がかりの開閉、自己紹介の送りでは報告処理に戻らない。
 export function createNpcConversation(el, view, close) {
   function end() {
@@ -48,6 +118,7 @@ export function createNpcConversation(el, view, close) {
     find(".npc-name small").textContent = role || "";
     find(".npc-speech p").textContent = line;
     find(".npc-close").onclick = close;
+    storyPaper(find(".npc-scroll"),page);
     if (skip) {
       const button = document.createElement("button");
       button.type = "button";
