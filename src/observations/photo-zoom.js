@@ -29,7 +29,9 @@ function zoom(factor, cx = 0, cy = 0) {
 }
 export function openPhotoZoom(photo, name) {
   if (dialog.open || !photo?.src) return;
-  scale = 1; x = y = 0;
+  // スマホの記録では横長の写真がすでに画面幅いっぱいなので、一段拡大して開く。
+  scale = photo.closest("body.touch #detail.walk-detail") ? 1.5 : 1;
+  x = y = 0;
   image.alt = name;
   const fallback = photo.currentSrc || photo.src;
   image.onload = fit;

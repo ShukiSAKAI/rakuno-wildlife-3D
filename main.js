@@ -3528,20 +3528,25 @@ function showDetail(o) {
   if (o.captive) capEl.textContent = t("この記録は、植えたもの・飼っているものです。本物を記録するときも、iNaturalist で「野生ではない」に印を付けます。");
   if (quests.bookOpen) document.getElementById("d-note").hidden = true;
   else seenTip(o);
-  // 詳細の写真: すばやく出したいので、中くらい（500px）まで。小さい（240px）よりは細かい
+  const walkDetail = !quests.open && !tag.busy && bigmapEl.hidden && !exhibition.isOpen;
+  const fullScreen = TOUCH && walkDetail;
+  // 全画面では印の写真を先に見せ、拡大用の写真が届いたら差し替える。
   const dPhoto = document.getElementById("d-photo");
-  showDetailPhoto(dPhoto, o.photo, markers.preview(o.id));
-  if (o.photo && !o.photoRestricted) warmPhoto(o.photo, "large");
+  showDetailPhoto(dPhoto, o.photo, markers.preview(o.id), fullScreen && !o.photoRestricted ? "large" : "medium");
+  if (!fullScreen && o.photo && !o.photoRestricted) warmPhoto(o.photo, "large");
   dPhoto.parentElement.hidden = !o.photo;
   updateDetailLanguage(o);
   document.getElementById("d-link").href = observationLink(o);
   const taxonLink = document.getElementById("d-taxon");
   taxonLink.hidden = !o.taxonId;
   if (o.taxonId) taxonLink.href = `https://www.inaturalist.org/taxa/${o.taxonId}`;
-  detail.classList.toggle("walk-detail", !quests.open && !tag.busy && bigmapEl.hidden && !exhibition.isOpen);
+  detail.classList.toggle("walk-detail", walkDetail);
   detail.hidden = false;
-  // 散歩中の視点操作はそのまま。拡大やリンクの操作は Ctrl でカーソルを出す。
   detail.scrollTop = 0;
+  if (fullScreen) {
+    resetLookInput();
+    document.getElementById("close").focus({ preventScroll: true });
+  }
   // 野帳の過去の写真を見返しても、今いる場所での観察には数えない。
   if (quests.bookOpen) return;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
@@ -4438,6 +4443,7 @@ function tick() {
   let moved = 0, swoopPose = 0;
   const lastX = player.x, lastZ = player.z;
   const walkingAutomatically = walkAutoChoice.checked && currentWalkCourse();
+  const readingPhoto = TOUCH && !detail.hidden && detail.classList.contains("walk-detail");
   if (walkMotion.hooked && (riding || !quests.walkMobility.web || !canMoveOnWalk())) walkMotion.release();
   if (tag.playing) {
     const state = tag.step(dt, yawOf(), euler.x);
@@ -4448,7 +4454,7 @@ function tick() {
       vy = state.vy;
       if (moved > .001) bodyYaw = Math.atan2(lastX - player.x, lastZ - player.z);
     }
-  } else if (tag.busy || drone.active) {
+  } else if (tag.busy || drone.active || readingPhoto) {
     moved = 0;
   } else if (obsPreview) {
     moved = 0;
@@ -4727,7 +4733,7 @@ function tick() {
   // 窓の裏でも時計・通信・移動は続ける。画面を閉じた最初のフレームは必ず描く。
   const covered = startupEl.hidden && !tag.playing &&
     (!startEl.classList.contains("hidden") || quests.open || !bigmapEl.hidden ||
-      tag.busy || quiz?.isOpen || campusSpots?.isOpen);
+      readingPhoto || tag.busy || quiz?.isOpen || campusSpots?.isOpen);
   if (!tag.playing && !covered) {
     // 静止中も仲間や目印を更新。移動中は方位の変化に追従する。
     const moving = mapX !== player.x || mapZ !== player.z || mapYaw !== yaw;

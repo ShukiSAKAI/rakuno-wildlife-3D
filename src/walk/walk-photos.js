@@ -66,7 +66,7 @@ export function showWalkPhoto(el, url, size = "medium", fallback = url) {
 }
 
 // すでに描いた印の画像を一時的に重ねる。写真を続けて開いても前の一枚は残さない。
-export function showDetailPhoto(el, url, preview) {
+export function showDetailPhoto(el, url, preview, size = "medium") {
   el.parentElement.querySelector(".d-preview")?.remove();
   el.onload = el.onerror = null;
   el.removeAttribute("src");
@@ -82,5 +82,5 @@ export function showDetailPhoto(el, url, preview) {
     el.onerror = null;
     el.src = url;
   };
-  showWalkPhoto(el, url, "medium", preview?.naturalWidth ? photoSize(url, "medium") : url);
+  showWalkPhoto(el, url, size, preview?.naturalWidth ? photoSize(url, "medium") : url);
 }

@@ -14,7 +14,6 @@
 .sg-ask .sg-portrait { width: 32px; height: 32px; box-shadow: 0 0 0 1px #fff; }
 .sg-ask .ic { margin-left: auto; color: var(--pasture); }
 :is(#quest .q-target, #journal .j-card):has(.sg-ask) > div { min-width: 0; flex: 1; }
-body.touch #detail.walk-detail #d-guide { grid-row: 5; }
 #d-guide[hidden] { display: none; }
 #startup .sg-preview {
   min-height: 44px; margin-top: 10px; padding: 4px 10px; border: 1px solid #ffffff80;
@@ -25,13 +24,7 @@ body.touch #detail.walk-detail #d-guide { grid-row: 5; }
   :is(#quest,#journal,#shiori) .sg-ask { gap: 7px; font-size: 13px; }
   :is(#quest,#journal,#shiori) .sg-ask .ic { display: none; }
 }
-/* 背の低い画面では、スクロールせずに写真の横から聞けるようにする。 */
 @media (max-height: 740px) {
-  body.touch #detail.walk-detail:has(#d-guide:not([hidden])) .detail-photo { grid-row-end: 3; }
-  body.touch #detail.walk-detail:has(#d-guide:not([hidden])) #d-credit { grid-row: 3; }
-  body.touch #detail.walk-detail:has(#d-guide:not([hidden])) :is(#d-sci, #d-common-names) { grid-column: 1 / -1; grid-row: auto; }
-  body.touch #detail.walk-detail #d-guide { grid-area: 2 / 2 / 3 / -1; }
-  body.touch #detail.walk-detail #d-guide .sg-ask { margin: 0; gap: 5px; padding: 4px; font-size: 13px; }
   #d-guide .sg-portrait { width: 24px; height: 24px; }
   #d-guide .sg-ask .ic { display: none; }
 }

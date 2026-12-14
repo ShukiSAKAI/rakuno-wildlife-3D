@@ -90,3 +90,22 @@ test("印から開くときは元の写真をすぐ見せ、大きい写真の�
   showDetailPhoto(el,null);
   assert.ok(!el.src);
 });
+test("全画面の記録は印から大きな写真に切り替え、次の記録に前の写真を残さない",async t=>{
+  const {requests,make}=images();
+  const original=globalThis.Image;
+  globalThis.Image=function(){return make();};
+  t.after(()=>{if(original) globalThis.Image=original;else delete globalThis.Image;});
+  const el=make(), url="/4/small.jpg";
+  el.parentElement={querySelector:()=>null};
+  showDetailPhoto(el,url,null,"large");
+  assert.equal(el.src,url);
+  requests.at(-1).done();
+  await warmPhoto(url,"large");
+  assert.equal(el.src,"/4/large.jpg");
+  const next="/5/small.jpg";
+  showDetailPhoto(el,next,null,"large");
+  showDetailPhoto(el,null);
+  requests.at(-1).done();
+  await warmPhoto(next,"large");
+  assert.ok(!el.src);
+});
