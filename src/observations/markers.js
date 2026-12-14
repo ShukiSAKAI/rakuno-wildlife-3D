@@ -1,7 +1,7 @@
 // 生き物の目印: 観察記録の玉と棒、写真モード（近くの目印の上に写真を浮かべる）、分類の絞り込みボタン。
 // main.js から分けたもの。main.js の中の名前は ctx で受け取る（player は、あとで作られるので関数で受け取る）
 import * as THREE from "three";
-import { icon } from "../ui/icons.js";
+import { icon, ICONS } from "../ui/icons.js";
 import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit } from "./marker-photo.js";
 
 export function createMarkers(ctx) {
@@ -266,6 +266,38 @@ export function createMarkers(ctx) {
     }
     if (allowLift && !lifting && best) { lifting = best; liftAt = t; }
   }
+  // 枠と右上だけを保存し、写真全体の複製や再読み込みを避ける。
+  const badges = Object.fromEntries(["check","star"].map(k => [k, new Path2D(ICONS[k][2].match(/ d="([^"]+)"/)[1])]));
+  function decorate(statusOf) {
+    for (const {userData:{obs,entry}} of activePhotos.values()) {
+      if (!entry.texture) continue;
+      const status = statusOf(obs.name);
+      if (entry.status === status) continue;
+      const g = entry.texture.image.getContext("2d");
+      if (!entry.original) {
+        entry.original = [[0,0,320,20],[0,20,24,250],[296,20,24,250],[0,270,320,30],[246,20,50,56]]
+          .map(([x,y,w,h]) => [g.getImageData(x,y,w,h),x,y]);
+      } else for (const patch of entry.original) g.putImageData(...patch);
+      entry.status = status;
+      g.save();
+      if (status === "active") {
+        g.strokeStyle = "#dfaa37"; g.lineWidth = 9;
+        g.beginPath(); g.roundRect(17,13,286,264,10); g.stroke();
+        g.fillStyle = "#f3c554";
+        g.fill(new Path2D("M250 7H292V71L271 56L250 71Z"));
+      } else if (status !== "seen") {
+        g.translate(270,42);
+        g.fillStyle = status === "book" ? "#26513a" : "#fff8dd";
+        g.beginPath(); g.arc(0,0,23,0,Math.PI*2); g.fill();
+        g.translate(-14,-14); g.scale(2,2);
+        g.strokeStyle = status === "book" ? "#fff" : "#a26a21";
+        g.lineWidth = 2; g.lineJoin = g.lineCap = "round";
+        g.stroke(status === "book" ? badges.check : badges.star);
+      }
+      g.restore();
+      entry.texture.needsUpdate = true;
+    }
+  }
   function bounce(o) { bounceObs = o; bounceAt = performance.now() / 1000; }
   function pulse(px, pz, t, groundView = true) {
     const blend = photoBlend(t - lastPulseT, reduce.matches);
@@ -318,7 +350,7 @@ export function createMarkers(ctx) {
 
   return {
     pulse, bounce,
-    all: allObs, hiddenCount, balls, poles, activePhotos, markerTop, inSeason,
+    all: allObs, hiddenCount, balls, poles, activePhotos, markerTop, inSeason, decorate,
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,

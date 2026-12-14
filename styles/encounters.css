@@ -1,0 +1,33 @@
+#d-meeting { font-size: 14px; color: var(--cover); margin-block: 6px; }
+#d-meeting strong { display:inline-block; border-left:4px solid var(--pasture); padding:3px 9px; background:#e6eedc; }
+#detail.meet-target #d-meeting strong { background:#fbefc7; border-color:#cb972d; }
+#detail.meet-target .detail-photo { outline:3px solid #deaf49; outline-offset:-3px; }
+#d-meeting summary, .meet-log summary { padding:11px 0; font-weight:700; cursor:pointer; }
+#d-meeting p, .meet-log p { margin:0 0 6px; font-size:13px; line-height:1.6; }
+.meet-log { padding:0 10px; border-block:1px solid var(--rule); margin-bottom:10px; }
+.meet-list { max-height:36dvh; overflow:auto; }
+.meet-list button { width:100%; min-height:48px; text-align:left; display:flex; justify-content:space-between;
+  align-items:center; gap:10px; border:0; border-top:1px solid var(--rule); border-radius:0; box-shadow:none;
+  background:transparent; padding:7px 2px; color:var(--cover); font-weight:bold; }
+.meet-list span { overflow-wrap:anywhere; }
+.meet-list small { display:block; font-weight:400; white-space:nowrap; }
+.name-tag[data-meeting=active] { box-shadow:0 0 0 2px #eac363; }
+.name-tag[data-meeting=active] .nt-new { color:#ffe59a; }
+.name-tag[data-meeting=book] { background:#23492e; }
+.name-tag .nt-new[hidden] { display:none; }
+.dc-next { font-size:13px; font-weight:bold; margin-top:6px; padding-top:6px; border-top:1px solid var(--rule); }
+.dc-next strong { display:block; color:#895019; }
+.dc-batch { font-size:13px; }
+.dc-pictures { display:flex; gap:3px; }
+.dc-card .dc-pictures img { min-width:0; width:0; flex:1; aspect-ratio:1; object-fit:cover; }
+.dc-batch span + span:before { content:"・"; }
+.dc-card .dc-inner { border-left:8px solid var(--cover); box-shadow:2px 3px #d3cfba,4px 5px var(--paper),5px 7px var(--cover),var(--win-shadow); }
+.dc-card .dc-inner img { max-height:29dvh; height:auto; aspect-ratio:auto; object-fit:contain; }
+.dc-shield:not([hidden]) { background:rgb(20 44 31 / .32); }
+body:has(.dc-shield:not([hidden])) #toast { visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .name-tag[data-meeting=new] .nt-new { animation:meet-glint 4s ease-in-out infinite; }
+  @keyframes meet-glint { 0%,15%,100% {transform:none;opacity:.88} 7% {transform:scale(1.3) rotate(22deg);opacity:1} }
+  .dc-card.open .dc-name { animation:meet-write .32s .32s backwards; }
+  @keyframes meet-write { from {transform:translateY(5px);opacity:0} }
+}

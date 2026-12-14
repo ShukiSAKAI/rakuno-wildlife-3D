@@ -13,7 +13,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./src/characters/models.js";
-import { playWhistle, playRururu, setSfxVolume, playBell } from "./src/audio/sounds.js";
+import { playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
 import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
 import { grassMask } from "./src/world/ground.js";
 import { createSnowprints } from "./src/world/snowprints.js";
@@ -1857,7 +1857,7 @@ const quests = createQuests({
       try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook(), online: new Set(net.groupIds) }; }
       catch { return null; }
     },
-    showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o) => showDetail(o), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+    showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o, history) => showDetail(o, history), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
     makeSummaryCard: () => openSummaryCard(),
     makeShareCard: (o, name) => openShareCard(o, name),
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
@@ -3575,11 +3575,61 @@ function cautionOf(name) {
 function isWalkPhoto() {
   return !tag.busy && !obsPreview && !quests.open && !exhibition.isOpen && bigmapEl.hidden && !shiori.isOpen;
 }
-function showDetail(o) {
+function showMeeting(o, first, found, history) {
+  const box = document.getElementById("d-meeting");
+  const registered = quests.inBook(o.name);
+  const requests = quests.requestsFor(o.name);
+  const target = found || requests.some(r => r.state === "active");
+  box.hidden = false;
+  box.replaceChildren();
+  const label = document.createElement("strong");
+  label.textContent = found ? "お願いの生き物を発見！" : first ? "初めての出会い" :
+    registered ? "野帳に登録済み" : quests.met(o.name) ? "出会い済み・野帳は未登録" : "野帳は未登録";
+  box.append(label);
+  if (requests.length && (target || history || !registered || requests.some(r => r.state === "found"))) {
+    const more = document.createElement("details");
+    more.innerHTML = "<summary>関連するお願いを見る</summary>";
+    for (const row of requests) {
+      const p = document.createElement("p");
+      p.textContent = quests.requestText(row);
+      more.append(p);
+    }
+    more.open = found;
+    box.append(more);
+  }
+  detail.classList.toggle("meet-target", target);
+  if (history) return;
+  if (found || first) playShiori(found ? "found" : "hello");
+  if (reduceMotion.matches) return;
+  const photo = detail.querySelector(".detail-photo");
+  if (photo.hidden) return;
+  const card = markers.activePhotos.get(o.id);
+  let origin = "0 14%";
+  if ((first || found) && card?.visible) {
+    const at = card.position.clone().project(camera);
+    if (Math.abs(at.x) <= 1 && Math.abs(at.y) <= 1 && at.z <= 1) {
+      const r = detail.getBoundingClientRect();
+      const dx = (1 + at.x) * innerWidth / 2 - r.left - r.width / 2;
+      const dy = (1 - at.y) * innerHeight / 2 - r.top - r.height / 2;
+      origin = `${dx}px ${dy}px`;
+    }
+  }
+  const frames = first || found ? [
+    {translate:origin, rotate:"-6deg", scale:".32", opacity:.5},
+    {translate:"0 0", rotate:"1deg", scale:"1.01", offset:.74},
+    {translate:"0 0", rotate:"0deg", scale:"1", opacity:1}
+  ] : [{scale:".96"},{scale:"1"}];
+  detail.animate(frames, {duration:first || found ? 490 : 170, easing:"ease-out", id:"meeting"});
+}
+function showDetail(o, history = false) {
+  const walking = isWalkPhoto() && !history;
+  document.getElementById("d-meeting").hidden = true;
+  detail.classList.remove("meet-target");
+  detail.getAnimations().forEach(a => { if (a.id === "meeting") a.cancel(); });
   walkMotion.release();
   detailObservation = o;
   detailShown++;
-  if (isWalkPhoto()) {
+  if (walking) {
     const places = o.moved || o.obscured ? [] : shioriPlaces(o);
     const distance = Math.hypot(o.x - player.x, o.z - player.z);
     if (repeatPractice && tutorial.running && distance <= NEAR_RADIUS && o.photo) repeatedPhoto ||= o;
@@ -3618,9 +3668,15 @@ function showDetail(o) {
     document.getElementById("close").focus({ preventScroll: true });
   }
   // 野帳の過去の写真を見返しても、今いる場所での観察には数えない。
+  if (history) { showMeeting(o, false, false, true); return; }
   if (quests.bookOpen) return;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
-  if (!firstWalk.event) quests.onDetail(o, player.x, player.z);
+  const found = !firstWalk.event && quests.onDetail(o, player.x, player.z, walking && !!o.photo);
+  if (walking && !firstWalk.event && o.name && o.photo) {
+    const near = Math.hypot(o.x-player.x, o.z-player.z) <= NEAR_RADIUS;
+    const first = (near || found) && !quests.inBook(o.name) && quests.remember(o);
+    showMeeting(o, first, found, false);
+  }
 }
 
 function observationLink(o) {
@@ -3707,6 +3763,10 @@ const tagSizes = new ResizeObserver(entries => {
     tag.h = box?.blockSize ?? target.offsetHeight;
   }
 });
+let activeNames = new Set();
+function markerStatus(name) {
+  return activeNames.has(name) ? "active" : quests.inBook(name) ? "book" : quests.met(name) ? "seen" : "new";
+}
 function updateNameTags(dt) {
   const want = new Map();
   const far = NAME_TAG.far + quests.walkEffects.range;
@@ -3717,12 +3777,12 @@ function updateNameTags(dt) {
   for (const [id, { o, target }] of want) {
     if (!nameTags.has(id)) {
       const el = document.createElement("div");
-      // まだ野帳にない種（116）: 星の印を付け、名前を一文字ずつ出す（140）
-      const fresh = !quests.inBook(o.name);
+      // 初対面のときだけ、名前を一文字ずつ出す。
+      const fresh = !quests.inBook(o.name) && !quests.met(o.name);
       el.className = fresh ? "name-tag fresh" : "name-tag";
       const label = speciesName(o);
       const text = fresh ? [...label].map((c, i) => `<span style="animation-delay:${(i * 0.06).toFixed(2)}s">${escapeHtml(c)}</span>`).join("") : escapeHtml(label);
-      el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i>${fresh ? `<em class="nt-new" title="${escapeHtml(t("まだ野帳にない生き物"))}">${icon("star")}</em>` : ""}<span class="nt-text">${text}</span>`;
+      el.innerHTML = `<i style="background:${GROUPS[o.group][1]}"></i><em class="nt-new"></em><span class="nt-text">${text}</span>`;
       // 名札を押すと、見に行くリストに入れる（129）。画面の操作（歩く・見回す）には伝えない
       el.title = t("押すと、見に行くリストに入れます");
       for (const ev of ["pointerdown", "mousedown", "touchstart"]) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
@@ -3739,7 +3799,17 @@ function updateNameTags(dt) {
       el.obsId = id;
       tagSizes.observe(el);
     }
-    nameTags.get(id).target = target;
+    const tag = nameTags.get(id);
+    tag.target = target;
+    const status = markerStatus(o.name);
+    if (status !== tag.status) {
+      tag.status = status;
+      tag.el.dataset.meeting = status;
+      const badge = tag.el.querySelector(".nt-new");
+      badge.title = { new:"初めての出会い", active:"お願いの生き物", book:"野帳に登録済み", seen:"" }[status];
+      badge.innerHTML = status === "seen" ? "" : icon(status === "book" ? "check" : status === "active" ? "book" : "star");
+      badge.hidden = status === "seen";
+    }
   }
   const k = reduceMotion.matches ? 1 : Math.min(1, dt * 3); // 1/3 秒ほどで目当ての濃さに近づく（「動きを減らす」ではすぐ）
   // 近い記録から置く。離れたときに消えかけている名札は最後に回す。
@@ -3833,6 +3903,8 @@ function updateHud() {
   }
   // 近くの生き物の名前は、一覧ではなく目印の上の名札で見せる（updateNameTags）
   discovery.syncCount(false); // 野帳のボタンの数字（139）
+  activeNames = new Set(quests.activeList().map(q => q.n));
+  markers.decorate(markerStatus);
   let closest, best = 60*60;
   for (const f of buildingFootprints) {
     if (!f.name || !f.campus) continue;

@@ -6,6 +6,7 @@ import { showWalkPhoto } from "../walk/walk-photos.js";
 import { icon } from "../ui/icons.js";
 import { t } from "../locale/i18n.js";
 import { XP, boostText } from "./growth.js";
+import { rewardProgress } from "../walk/walk-rewards.js";
 import { DRAFT_NOTE, markRead, triviaOf } from "./trivia.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -58,27 +59,42 @@ export function createDiscovery({ photoOf, bookCount }) {
       <span>${icon(trait.icon)} ${esc(t(trait.label))} <b>${gain.unlocked ? total : esc(t("計{total}", { total }))}</b>${special ? icon("star") : ""}</span>
     </div>`;
   }
-  function play({ name, b, gain }) {
+  function play({ name, b, gain }, others) {
     playing = true;
     shield.hidden = false;
     // 生き物の詳細が開いていたら閉じて、カードと重ならないようにする（詳細は目印を押せばまた開ける）
     const detail = document.getElementById("detail");
     if (detail && !detail.hidden) detail.hidden = true;
     const o = photoOf(name,b?.o);
-    const tv = triviaOf(name);
+    const batch = others.length ? [{name,b,gain}, ...others] : [];
+    const tv = !batch.length && triviaOf(name);
+    const count = bookCount();
+    const progress = rewardProgress({count});
+    const unlocked = progress.steps.filter(s => s.count <= count && s.count >= count - others.length);
     const card = document.createElement("div");
     card.className = "dc-card";
     card.setAttribute("role", "status");
     card.innerHTML = `<div class="dc-inner">
-        ${o?.photo ? `<img alt="" />` : `<span class="dc-nophoto">${icon("photo")}</span>`}
-        <p class="dc-label">${icon("book")} 野帳に書きこみました</p>
+        ${batch.length ? '<div class="dc-pictures"></div>' : o?.photo ? `<img alt="" />` : `<span class="dc-nophoto">${icon("photo")}</span>`}
+        <p class="dc-label">${icon("book")} 野帳に記録！　計${count}種</p>
         <b class="dc-name">${esc(o?.label || name)}</b>
+        ${others.length ? `<div class="dc-batch">${others.map(x => `<span>${esc(x.name)}</span>`).join("")}</div>` : ""}
         <span class="dc-stamp">${esc(stampText(b))}</span>
-        ${reward(gain)}
+        ${others.length ? "" : reward(gain)}
+        <div class="dc-next">${unlocked.filter(s => s.count > 1).map(s => `<strong>${esc(s.label)} 解放！</strong>`).join("")}${esc(progress.text)}</div>
         ${tv ? `<p class="dc-trivia">${esc(tv.text)}</p>${tv.status !== "checked" ? `<small class="dc-draft">${esc(DRAFT_NOTE)}</small>` : ""}` : ""}
       </div>`;
     if (tv) markRead(name); // 見つけたときの一言（153）は、しおりにたまる（159）
-    if (o?.photo) showWalkPhoto(card.querySelector("img"),o.photo);
+    if (batch.length) {
+      for (const item of batch.slice(0, 5)) {
+        const record = photoOf(item.name,item.b?.o);
+        if (!record?.photo) continue;
+        const img = new Image();
+        img.alt = record.label || item.name;
+        card.querySelector(".dc-pictures").append(img);
+        showWalkPhoto(img, record.photo);
+      }
+    } else if (o?.photo) showWalkPhoto(card.querySelector("img"),o.photo);
     document.body.append(card);
     const finish = () => { card.remove(); shield.hidden = true; playing = false; syncCount(true); bounce(); next(); };
     if (reduceMotion.matches) { setTimeout(() => { card.classList.add("fade"); setTimeout(finish, 300); }, tv ? 3600 : 1600); return; }
@@ -104,7 +120,7 @@ export function createDiscovery({ photoOf, bookCount }) {
   function next() {
     if (playing || !queue.length) return;
     if (document.querySelector(BLOCKING)) { setTimeout(next, 400); return; }
-    play(queue.shift());
+    play(queue.shift(), queue.splice(0));
   }
 
   setTimeout(() => syncCount(false), 0);

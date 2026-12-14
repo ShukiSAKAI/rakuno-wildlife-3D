@@ -17,6 +17,7 @@ import { campusCalendar, currentMonth, fieldbookRecord, journalLength, registrat
 import { createFieldbookPages, dayLabel, monthLabel } from "./fieldbook-pages.js";
 import { rewardEntry } from "../walk/walk-rewards.js";
 import { openPhotoZoom } from "./photo-zoom.js";
+import { encounters } from "./encounters.js";
 import { activeTotal, limitActive } from "./quest-limit.js";
 import { firstMeeting, greetings, questLine, reception, conversationPhoto } from "./npc-dialogue.js";
 import { createNpcConversation } from "./npc-conversation.js";
@@ -108,6 +109,25 @@ const callName = (n) => n.def.call || (n.def.name.endsWith("先生") ? n.def.nam
 // areas: { forest, field, pasture, water } → 多角形（[x, z] の点の列）の配列。inArea(x, z): NPC を置いてよい範囲（大学の敷地）
 // roads: 道（[x, z] の点の列）の配列。toXZ(経度, 緯度) → [x, z]。home: 白樺並木の前（はじめの場所）
 export function createQuests({ scene, makePerson, makeDog, seasonalStyle, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null }) {
+  const meetings = encounters(localStorage, obs);
+  function requestsFor(name) {
+    return npcs.filter(n => unlocked(n) && current(n)?.name === name)
+      .map(n => ({who:callName(n), state:state(n), distance:obsDist(level(n), diffFor(n))}));
+  }
+  function requestText(row) {
+    if (row.state === "found") return row.who + "に報告しよう";
+    if (row.state === "active") return row.who + "のお願い・" + row.distance + "m以内で写真を開こう";
+    return row.who + "に話しかけてお願いを受けたら、もう一度探そう";
+  }
+  function meetingHistory() {
+    const rows = [...meetings.seen.values()].reverse().filter(({o}) => visibleName(o.name));
+    if (!rows.length) return "";
+    return `<details class="meet-log"><summary>出会った生き物　${rows.length}種</summary>
+      <p>初めて写真を開いた日です。お願いは受けた後に現地で写真を開くと進みます。</p>
+      <div class="meet-list">${rows.map(({o,time}) => `<button type="button" data-meeting="${esc(o.id)}">
+      <span>${esc(o.name)}<small>${new Date(time).toLocaleDateString("ja-JP")}</small></span>
+      <small>${book[o.name] ? "野帳に登録済み" : "未登録"}</small></button>`).join("")}</div></details>`;
+  }
   const MAX_ACTIVE = config.maxActive || 5;
   const exclude = new Set(config.exclude || []);
   let avoid = new Set();   // プレイヤーが苦手に選んだ分類
@@ -1935,7 +1955,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       tag:["full","event"].includes(ui.walk.access("tag")),
       hunt:["full","event"].includes(ui.walk.access("hunt")),
     }) : "";
-    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-${bookSec}">${rewards}${body}</div>`;
+    bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-${bookSec}">${rewards}${diary ? meetingHistory() : ""}${body}</div>`;
+    bookEl.querySelector(".meet-list")?.addEventListener("click", e => {
+      const id = e.target.closest("[data-meeting]")?.dataset.meeting;
+      const o = id && obs.find(o => String(o.id) === id);
+      if (o) ui.showDetail(o, true);
+    });
     wireBook();
     const turn = (delta, selector) => {
       if (diary) journalIndex += delta;
@@ -2731,12 +2756,13 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     newInBook(name, book[name]);
     ui.showToast(`${withSan(fromName)}が${sp}を見せてくれました。野帳に登録しました（今日 ${showCount()}/${SHOW_LIMIT}種）`, 3500);
   }
-  function markFound(n, q, o) {
+  function markFound(n, q, o, inline) {
     st(n).found = true; if (o) st(n).fo = o.id; persist();
     const k = o ? addSpot(q.name, o) : 0;
     const where = k >= 2 ? `（${k}か所めで見つけた！）` : "";
     const quick = friendTier(n) >= QUICK_REPORT_TIER ? `となかよしだから、クエストの列の「その場で報告」から報告できるよ` : `に報告しよう（緑の光の柱と、画面の端の緑の矢印の先にいます）`;
-    ui.showToast(`${q.name}を見つけた！${where}${callName(n)}${quick}`, 4500);
+    if (!inline) ui.showToast(`${q.name}を見つけた！${where}${callName(n)}${quick}`, 4500);
+    else if (where) ui.showToast(`${q.name}${where}`, 2000);
     courseStep(q.name);
     askNoticeLater(n, q);
     renderLog();
@@ -2898,6 +2924,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // 名札の「まだ野帳にない」印と、野帳ボタンの数字に使う
     prepareCover: () => skipCover ? null : warmPhoto(coverRecord()?.photo, "medium", true),
     inBook: (name) => Boolean(book[name]),
+    requestsFor, requestText, remember:meetings.remember,
+    met: name => meetings.seen.has(name),
     bookCount: () => speciesCount(),
     // ---- シオリさんの役割とお願いに使う ----
     // かなえた頼みごとの数（すべての季節・すべての人）
@@ -3087,7 +3115,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (m.t === "cs") { coop = { k: m.k, ns: m.ns, found: {}, by: fromName }; ui.showToast(`${withSan(fromName)}が協力クエストを始めたよ：${m.ns.join("・")}。だれかが見つければOK（クエストの一覧で確認）`, 4500); renderLog(); if (!journalEl.hidden) renderJournal(); }
       else if (m.t === "cf" && coop && coop.k === m.k) coopFound(m.n, fromName);
     },
-    onDetail(o, px, pz) {
+    onDetail(o, px, pz, inline = false) {
+      let foundNow = false;
       let wait = 0;
       if (coop && coop.ns.includes(o.name) && !coop.found[o.name] && Math.hypot(o.x - px, o.z - pz) <= obsDist(0)) {
         ui.sendTeam?.({ t: "cf", k: coop.k, n: o.name });
@@ -3109,9 +3138,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
         const q = current(n);
         if (!q || state(n) !== "active" || o.name !== q.name) continue;
         const d = Math.hypot(o.x - px, o.z - pz), od = obsDist(level(n), diffFor(n));
-        if (d <= od) markFound(n, q, o);
+        if (d <= od) { markFound(n, q, o, inline); foundNow = true; }
         else ui.showToast(`${q.name}だ！もっと近くで観察しよう（あと${Math.ceil(d - od)}m）`, 2500);
       }
+      return foundNow;
     },
     targets() {
       // 自動で簡単になったら、一度だけ知らせる
