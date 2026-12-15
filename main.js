@@ -3401,7 +3401,8 @@ document.addEventListener("beforetoggle", e => {
   dialog.append(reticle);
   queueMicrotask(() => { if (dialog.open && controls.isLocked) beginAim(); });
   dialog.addEventListener("close", () => {
-    if (reticle.parentNode !== dialog) return;
+    // シオリの窓は close イベントより先に中身を空にする。外れた照準も元へ戻す。
+    if (reticle.isConnected && reticle.parentNode !== dialog) return;
     (parent?.open ? parent : document.body).append(reticle);
     panelClosed();
     if (uiFree && controls.isLocked) beginAim();
