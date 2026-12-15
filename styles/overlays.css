@@ -198,42 +198,47 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
 #startup .startup-content > [hidden] { display: none; }
 .startup-content { margin: auto; gap: 0; }
 .startup-content:has(#startup-avoid[hidden]) {
-  position: relative; isolation: isolate; width: min(100%, 400px); padding: clamp(22px, 5vh, 42px) 24px 18px 42px;
-  color: var(--paper); border-radius: 5px 12px 12px 5px; border: 1px solid rgb(246 247 243 / .24);
+  position: relative; isolation: isolate; width: min(100%, 400px); padding: clamp(18px, 3vh, 24px) 24px 15px 42px;
+  color: #fff9e7; border-radius: 5px 12px 12px 5px; border: 1px solid rgb(246 247 243 / .24);
   background: linear-gradient(to right, rgb(10 25 15 / .4), transparent 15px, rgb(10 25 15 / .3) 18px, transparent 21px),
-    repeating-linear-gradient(96deg, transparent 0 2px, rgb(246 247 243 / .025) 3px 4px), rgb(19 45 31 / .72);
+    repeating-linear-gradient(96deg, transparent 0 2px, rgb(246 247 243 / .024) 3px 4px),
+    linear-gradient(155deg, rgb(30 77 66 / .86), rgb(24 51 42 / .77) 68%);
   backdrop-filter: blur(8px);
   text-shadow: 0 1px 3px rgb(10 25 15 / .45);
   box-shadow: 0 3px 0 var(--paper), 0 5px 0 var(--rule), 0 8px 0 var(--cover), var(--win-shadow);
 }
 .startup-content:has(#startup-avoid[hidden])::before {
   content: ""; position: absolute; inset: 8px 8px 8px 25px; z-index: -1;
-  border: 1px dashed rgb(246 247 243 / .32); border-radius: 2px 6px 6px 2px;
+  border: 1px dashed rgb(248 222 159 / .49); border-radius: 2px 6px 6px 2px;
 }
-.cover-print { display: flex; min-height: 40px; align-items: end; gap: 8px; color: var(--pasture-pale); }
-#startup:not(.icons-ready) .cover-print, .mono-icons-unavailable .cover-print { visibility: hidden; }
-.cover-print .ic { width: 24px; height: 32px; }
-.cover-print i:nth-child(2) .ic { width: 46px; height: 40px; }
-.cover-print i:last-child .ic { width: 18px; height: 24px; }
-#startup-title { width: 100%; padding: 12px 0 16px; margin: 8px 0 12px; line-height: 1.35;
-  font-size: clamp(24px, 7.6vw, 39px); letter-spacing: .06em; border-block: 1px solid rgb(246 247 243 / .42); }
-#startup-title span { display: inline-block; font-size: 16px; letter-spacing: .16em; margin-bottom: 4px; vertical-align: middle; }
+/* 表紙の上辺から、シオリさんのところまで続く白樺並木。 */
+.cover-print {
+  display: grid; place-items: end center; width: 100%; aspect-ratio: 600 / 140;
+  background: url("../assets/ui/birch-field.svg") center bottom / contain no-repeat;
+  border-radius: 3px; color: #fff5da;
+}
+#startup:not(.icons-ready) .cover-print i, .mono-icons-unavailable .cover-print i { visibility: hidden; }
+.cover-print i { display: flex; width: 15%; margin: 0 6% 4% 0; filter: drop-shadow(0 1px 1px #173e2f99); }
+.cover-print .ic { width: 100%; height: auto; aspect-ratio: 1; }
+#startup-title { width: 100%; padding: 12px 0 16px; margin: 0 0 12px; line-height: 1.35;
+  font-size: clamp(24px, 7.6vw, 39px); letter-spacing: .06em; border-bottom: 1px solid #f7da9a80; }
+#startup-title span { color: #ffe3a3; display: inline-block; font-size: 16px; letter-spacing: .16em; margin-bottom: 4px; vertical-align: middle; }
 #startup .startup-lead { margin: 0; font-size: 13px; line-height: 1.7; font-weight: 400; text-wrap: balance; }
 #startup-language { font-size: 13px; margin: 22px auto 12px; }
-#startup #language-choice { min-height: 38px; background: var(--paper); color: var(--cover); border: 0; border-radius: 6px; }
+#startup #language-choice { min-height: 42px; background: #fff9ea; color: var(--cover); border: 0; border-radius: 6px; }
 #startup-progress { height: 4px; width: min(230px, 90%); margin-block: 26px; }
 #startup-progress::-webkit-progress-value { transition: none; }
 #startup-next:not([hidden]) ~ .ver-pill { margin-top: 8px; }
 #startup:has(#startup-next:not([hidden])) #startup-progress { display: none; }
 #startup :is(#startup-next, #startup-retry) {
   width: min(100%, 230px); min-height: 48px; margin: 0; font: inherit; font-size: 18px; font-weight: 700;
-  letter-spacing: .1em; background: var(--paper); color: var(--cover); border-radius: 6px;
-  box-shadow: 0 3px 0 var(--rule), var(--shadow);
+  letter-spacing: .1em; background: #f8d382; color: #243e32; border-radius: 6px;
+  box-shadow: inset 0 1px #fff0c0, 0 3px 0 #c6954c, var(--shadow);
 }
-#startup :is(#startup-next, #startup-retry):hover { background: var(--pasture-pale); }
+#startup :is(#startup-next, #startup-retry):hover { background: #ffe3a6; }
 #startup .ver-pill { min-height: 36px; border: 0; font-size: 11px; font-weight: 400; background: transparent; text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 699px) and (min-height: 540px) {
-  .startup-content:has(#startup-avoid[hidden]) { width: min(94%, 358px); padding: 26px 22px 14px 36px; }
+  .startup-content:has(#startup-avoid[hidden]) { width: min(94%, 358px); padding: 19px 22px 14px 36px; }
   #startup-title { padding-block: 8px 12px; margin-block: 4px 8px; }
   #startup-language { margin-block: 14px; }
 }
@@ -371,15 +376,7 @@ body:not(.touch) #minimap { width: clamp(132px, 19vh, 184px); height: auto; aspe
 #side-buttons button .ic, #side-buttons #pc-book .ic { width: 20px; height: 20px; }
 #side-buttons button kbd { justify-self: end; border-color: var(--faint-line); box-shadow: none; }
 body:not(.touch) #bottom-hud { gap: 5px; inset-inline: min(174px, 20vw); }
-body:not(.touch) #picker { gap: 2px; padding: 3px; border-radius: 8px; background: rgb(246 247 243 / .92); box-shadow: var(--shadow); }
-body:not(.touch) #picker button {
-  height: 44px; min-width: 43px; border: 0; border-radius: 6px; padding: 3px 7px;
-  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
-}
-body:not(.touch) #picker button:not(.on) { background: transparent; }
-body:not(.touch) #picker button:not(.on):hover { background: var(--pasture-pale); }
-body:not(.touch) #picker button .ic { width: 22px; height: 22px; }
-body:not(.touch) #picker button small { font-size: 11px; }
+
 body:not(.touch) #keyhint { gap: 3px 10px; padding: 4px 9px; background: var(--float); color: var(--paper); border: none; font-size: 11px; }
 #keyhint small, #keyhint span:nth-child(4), #keyhint span:nth-child(8), #keyhint span:nth-child(9) { display: none; }
 #keyhint kbd { color: var(--cover); background: var(--paper); border: none; box-shadow: none; }

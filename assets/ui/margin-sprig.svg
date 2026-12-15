@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="112" height="62" viewBox="0 0 112 62" fill="none">
+  <defs>
+    <g id="leaf">
+      <path fill="currentColor" d="M0 0Q-1-17 28-13C25-4 12 8 0 0Z"/>
+      <path stroke="#fcf1d8" stroke-linecap="round" stroke-width="1.2" d="M2-1q9-6 20-10"/>
+    </g>
+    <g id="fruit">
+      <circle r="4.3" fill="#c36a43"/>
+      <path d="M-2-1q0-1 1-1" stroke="#ffd991" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <path d="M4 57Q32 55 82 23M29 49l2-20m24 8 9-21m10 12 13 13m-13-13 21-4M32 48l24 6" stroke="#5c7a61" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2"/>
+  <use xlink:href="#leaf" transform="translate(30 40) rotate(-77) scale(.94)" color="#708f75"/>
+  <use xlink:href="#leaf" transform="translate(35 46) rotate(-30) scale(1.13)" color="#95a86d"/>
+  <use xlink:href="#leaf" transform="translate(53 55) rotate(28)" color="#82a78f"/>
+  <use xlink:href="#leaf" transform="translate(57 36) rotate(59) scale(.78)" color="#558277"/>
+  <use xlink:href="#leaf" transform="translate(61 24) rotate(-61) scale(.78)" color="#dca34f"/>
+  <use xlink:href="#leaf" transform="translate(69 29) rotate(-10) scale(1.24)" color="#42766b"/>
+  <use xlink:href="#leaf" transform="translate(80 28) rotate(41) scale(.95)" color="#9da962"/>
+  <use xlink:href="#fruit" x="84" y="43"/>
+  <use xlink:href="#fruit" x="92" y="42"/>
+  <use xlink:href="#fruit" x="89" y="50"/>
+  <use xlink:href="#fruit" x="17" y="45"/>
+  <use xlink:href="#fruit" x="99" y="21"/>
+</svg>

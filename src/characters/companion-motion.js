@@ -2,10 +2,10 @@
 // Muybridge の連続写真 626（馬）、672（牛）、689（シカ類）から、接地と回収の形を参照。
 // ゲームでの移動速度に合わせて、歩幅と着地時刻を種類別に調整する。
 export const sizes = {
-  cow:   {saddleY:1.565,seatZ:.01,halfWidth:.395, hz:2.04,span:1.33,lift:.375,bound:.09,land:[0,.15,.347,.506]},
-  horse: {saddleY:1.64,seatZ:.035,halfWidth:.376, hz:2.38,span:1.63,lift:.526,bound:.132,land:[0,.153,.324,.49]},
-  bear:  {saddleY:1.406,seatZ:.084,halfWidth:.43, hz:2.33,span:1.20,lift:.294,bound:.107,land:[0,.188,.235,.418]},
-  deer:  {saddleY:1.458,seatZ:.04,halfWidth:.31, hz:2.13,span:1.336,lift:.467,bound:.218,land:[0,.071,.357,.448]},
+  cow:   {saddleY:1.565,seatZ:.01,halfWidth:.395, hz:2.04,span:1.04,lift:.375,bound:.067,land:[0,.15,.347,.506]},
+  horse: {saddleY:1.64,seatZ:.035,halfWidth:.376, hz:2.38,span:1.26,lift:.526,bound:.098,land:[0,.153,.324,.49]},
+  bear:  {saddleY:1.406,seatZ:.084,halfWidth:.43, hz:2.33,span:.91,lift:.294,bound:.081,land:[0,.188,.235,.418]},
+  deer:  {saddleY:1.458,seatZ:.04,halfWidth:.31, hz:2.13,span:1.06,lift:.467,bound:.149,land:[0,.071,.357,.448]},
   ojiro:   {saddleY:1.555,seatZ:.576,halfWidth:.378},
   oowashi: {saddleY:1.555,seatZ:.576,halfWidth:.378},
 };
@@ -20,7 +20,7 @@ const bend = x => acos(Math.max(-1,Math.min(1,x)));
 
 // 離地から次の接地まで。前脚は手根を畳んでから前へ伸ばす。
 // 後脚は後ろへ蹴り切ってから腹の下へ運ぶ。足先の仰角も別に動かす。
-function stridePoint(p, duty, span, fore, run, dst) {
+function stridePoint(p, duty, span, fore, dst) {
   if (p<=duty) {
     dst.z = (p/duty-.5)*span;
     dst.y = dst.toe = dst.curl = 0;
@@ -28,14 +28,15 @@ function stridePoint(p, duty, span, fore, run, dst) {
   }
   const u = (p-duty)/(1-duty);
   const arc = sin(PI*u);
-  const sweep = smooth(fore ? .15:.23,fore ? .79:.86,u);
-  // 端では接地中の速度を引き継ぎ、滑らかに折り返す。
+  const sweep = smooth(fore ? .12:.19,fore ? .81:.86,u);
+  // 接地の速度を引き継ぐ。地面から離れたら足首を引き上げてから脚を畳む。
   const speed = (1-duty)/duty;
-  const push = mix(10,fore?19:15,run);
-  dst.z = span*(.5-sweep+speed*(u*exp(-push*u)-(1-u)*exp(-21*(1-u))));
-  dst.y = arc*arc*(fore ? 1+.22*sin(TAU*u) : .815-.24*sin(TAU*u));
-  dst.toe = -arc*(fore ? .97+.62*sin(TAU*u) : .77+.28*sin(TAU*u));
-  dst.curl = arc*arc*(fore ? 1.38 : -.59);
+  const push = 12+speed*1.35;
+  const lift = arc*(.57+.43*arc);
+  dst.z = span*(.5-sweep+speed*(u*exp(-push*u)-(1-u)*exp(-push*(1-u))));
+  dst.y = lift*(fore ? 1+.17*sin(TAU*u) : .91-.16*sin(TAU*u));
+  dst.toe = -arc*(fore ? .87+.55*sin(TAU*u) : .68+.26*sin(TAU*u));
+  dst.curl = arc*arc*(fore ? 1.07 : -.49);
 }
 
 const walkOrder = [0,.5,.229,.729];
@@ -86,15 +87,16 @@ function legPose(leg,index,kind,cfg) {
   const walk=point(),trot=point(),dash=point();
   const trotAt = kind==="bear" ? [0,.5,.113,.613][index] : trotOrder[index];
   return (phase,moving,jog,run,distance,bounce,pitch) => {
-    const duty = Math.min(.31,cfg.span/distance);
-    const walkDuty = Math.min(.59,.89/distance);
-    const trotDuty = Math.min(.365,1.17/distance);
-    stridePoint((phase+1-walkOrder[index])%1,walkDuty,walkDuty*distance,fore,0,walk);
-    stridePoint((phase+1-trotAt)%1,trotDuty,trotDuty*distance,fore,0,trot);
-    stridePoint((phase+1-cfg.land[index])%1,duty,duty*distance,fore,1,dash);
+    const span=cfg.span*(fore?.84:1);
+    const duty = Math.min(.31,span/distance);
+    const walkDuty = Math.min(.59,Math.min(.85,span*.91)/distance);
+    const trotDuty = Math.min(.365,Math.min(1.12,span)/distance);
+    stridePoint((phase+1-walkOrder[index])%1,walkDuty,walkDuty*distance,fore,walk);
+    stridePoint((phase+1-trotAt)%1,trotDuty,trotDuty*distance,fore,trot);
+    stridePoint((phase+1-cfg.land[index])%1,duty,duty*distance,fore,dash);
     const w=moving*(1-jog)*(1-run), t=moving*jog*(1-run), r=moving*run;
     const step=walk.z*w+trot.z*t+dash.z*r;
-    const rise=cfg.lift*(.25*walk.y*w+.46*trot.y*t+.6*dash.y*r);
+    const rise=cfg.lift*(.25*walk.y*w+.46*trot.y*t+.7*dash.y*r);
     const pedal=(.38*walk.toe*w+.59*trot.toe*t+.9*dash.toe*r)*(kind==="bear" ? .56:1);
     const fold=.4*walk.curl*w+.79*trot.curl*t+dash.curl*r;
     solve(rise,step,pedal,fold,bounce,pitch,moving,toeLength);
@@ -120,9 +122,9 @@ function quadruped(node,kind,cfg,rider) {
     const look=(1-moving)*Math.max(0,sin(.79*time))**4;
     const easyBob=-.009+mix(.016,.035,jog)*cos(2*u+.245);
     // 後肢が体を押し上げ、前肢に体重が移り、四肢を集めて宙に浮く。
-    const push=-.025-.039*cos(u-.51)+cfg.bound*cos(2*u+2.05)*.72;
+    const push=-.049-.036*sin(u-.32)+cfg.bound*cos(u+1.13)*.48;
     const bounce=moving*mix(easyBob,push,run);
-    const pitch=moving*mix(.014*sin(u),.094*sin(u+.237),run);
+    const pitch=moving*mix(.014*sin(u),.071*cos(u-.21),run);
     body.position.y=1+bounce;
     body.rotation.x=pitch;
     for(const leg of legs)leg(phase,moving,jog,run,metres,bounce,pitch);
@@ -151,7 +153,7 @@ function wings(node,cfg,rider) {
   let open=0,flap=0;
   const sides=[-1,1].map(s=>{
     const side=s<0?"L":"R";
-    return {s,wing:node["wing"+side],tip:node["tip"+side],foot:node["talon"+side]};
+    return {s,wing:node["wing"+side],tip:node["tip"+side],foot:node["talon"+side],ankle:node["ankle"+side]};
   });
   return (phase,amp,t,dt,air)=>{
     open=clamp(open+(air?2.08:-1.72)*dt);
@@ -159,33 +161,46 @@ function wings(node,cfg,rider) {
     flap=mix(flap,clamp((amp-.05)*2.5),1-exp(-6*dt));
     const stroke=sin(phase-.125*cos(phase));
     const recover=.5+.5*cos(phase);
-    const lift=.083+.04*sin(phase)+.537*stroke*flap;
-    const bounce=f*(.017*sin(t*2.1)-.061*sin(phase-.48)*flap);
+    // 翼端が靴の下を抜けるまで、羽ばたきの位相を肩にも手首にも伝えない。
+    const sweep=smooth(.27,.91,f);
+    const lift=.083+sweep*(.04*sin(phase)+(.477+.06*stroke)*stroke*flap);
+    // 翼を広げ始めるときだけ先に手首を下げ、地面と靴の間を抜く。
+    const arc=PI*Math.sqrt(f);
+    const tuck=.218*sin(arc)-.034*sin(2*arc);
+    const bounce=.139*(1-f)+f*(.017*sin(t*2.1)-.061*sin(phase-.48)*flap);
     body.position.y=1+bounce;
-    body.rotation.x=.218*(1-f);
-    for (const {s,wing,tip,foot} of sides) {
+    body.rotation.x=.398*(1-f);
+    for (const {s,wing,tip,foot,ankle} of sides) {
       // 翼を畳む間は下側を通す。打ち下ろしで伸ばし、振り上げで手首を引く。
-      wing.rotation.set(1.39*(1-f),-s*1.456*(1-f),
-        s*(mix(-.18,lift,f)-.54*sin(f*PI)),"YZX");
-      wing.scale.x=.69+.31*f;
-      wing.scale.z=.454+.546*f;
-      tip.rotation.z=s*f*(.097+.311*flap*sin(phase-1.105));
-      tip.rotation.y=-s*f*(.046+.292*flap*recover);
-      tip.rotation.x=.145*flap*recover*f;
-      foot.rotation.x=-f*1.414-body.rotation.x;
-      foot.position.y=-.042+.024*(1-f);
+      wing.rotation.set(1.268*(1-f),-s*1.624*(1-f),
+        s*(mix(-.025,lift,f)-tuck),"YZX");
+      wing.scale.x=.735+.265*f;
+      wing.scale.z=.489+.511*f;
+      // 肩にかぶせた羽を広げてから手首を伸ばす。
+      const rest = 1-smooth(.068,.68,f);
+      wing.morphTargetInfluences[0]=rest;
+      tip.morphTargetInfluences[0]=rest;
+      tip.rotation.z=s*sweep*(.097+.311*flap*sin(phase-1.105));
+      tip.rotation.y=-s*sweep*(.046+.292*flap*recover);
+      tip.rotation.x=.145*flap*recover*sweep;
+      // 飛び立つときは太腿を上げてから爪を尾の方へ引く。降りるときは逆順。
+      foot.rotation.x=-1.27*f-body.rotation.x;
+      foot.position.y=-.042-.11*(1-f)+.167*sin(PI*f);
+      ankle.rotation.x=-.533*smooth(.19,.86,f);
       foot.rotation.z=s*.091*f;
     }
-    tail.rotation.x=.144*(1-f)+.098*sin(phase-.73)*f*flap;
+    tail.rotation.x=.076*(1-f)+.098*sin(phase-.73)*f*flap;
     tail.scale.x=1+f*(.193+.201*flap);
     head.rotation.y=(.048+.41*(1-f))*sin(t*.987);
-    head.rotation.x=.053*sin(t*1.83)+f*.087;
-    neck.rotation.x=.02*sin(t*2)-.43*f-.215*(1-f);
-    rider.boarding=1-smooth(.21,.89,f);
+    head.rotation.x=.049*sin(t*1.83)+f*.114-.29*(1-f);
+    neck.rotation.x=.02*sin(t*2)-.441*f-.086*(1-f);
+    rider.boarding=1-smooth(.15,.63,f);
+    rider.forward=-.186*(1-smooth(.14,.64,f));
     rider.lean=.154+f*(.154+.044*flap*sin(phase-.316));
     rider.sway=0;
     const pitch=body.rotation.x;
-    return bounce-cfg.seatZ*sin(pitch)+(cfg.saddleY-1)*(cos(pitch)-1);
+    // 肩から離して座り、飛び立つにつれて前へ。背の傾きに合わせて腰の高さを補正。
+    return bounce+((cfg.saddleY-1)*(1-cos(pitch))-(cfg.seatZ-rider.forward)*sin(pitch))/cos(pitch);
   };
 }
 
@@ -194,10 +209,21 @@ export function bindCompanion(data,kind,nodes,delay) {
   const rider = {lean:0,sway:0,forward:0,bird:!cfg.hz};
   const pose = cfg.hz ? quadruped(nodes,kind,cfg,rider) : wings(nodes,cfg,rider);
   Object.assign(data,{rider,companion:kind,saddleY:cfg.saddleY,seatZ:cfg.seatZ,halfWidth:cfg.halfWidth});
+  const {body,pad} = nodes;
+  if (pad) {
+    // 鞍敷きの原点は持ち手。背と同じ揺れを適用し、乗り手を基準にして腕へ渡す。
+    data.mountSeat=(height,offset)=>{
+      pad.visible=true;
+      const a=body.rotation.x, {y,z}=pad.position;
+      rider.gripY=body.position.y+y*cos(a)-z*sin(a)-height;
+      rider.gripZ=body.position.z+y*sin(a)+z*cos(a)-offset;
+    };
+  }
   let lastTime;
   data.animate = (phase,amp,t=performance.now()/1000,dt) => {
     const delta = Math.max(0,Math.min(.1,dt ?? (lastTime == null ? 0 : t-lastTime)));
     lastTime = t;
+    if (pad) pad.visible=false;
     data.seatBob=pose(phase,amp,t+delay,delta,data.flying);
   };
 }
@@ -208,5 +234,6 @@ export function seatRider(person,mount) {
   const offset=cycle?.seatZ ?? ((seatZ??0)-(rider?.forward??0));
   person.position.set(0,height,offset).applyQuaternion(mount.quaternion).add(mount.position);
   person.rotation.copy(mount.rotation);
+  mount.userData.mountSeat?.(height,offset);
   person.userData.animate(0,0,halfWidth,cycle??rider);
 }

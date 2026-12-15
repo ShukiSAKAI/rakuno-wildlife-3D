@@ -58,15 +58,7 @@ body.touch :is(#t-view, #t-chat) {
   position: fixed; left: calc(20px + env(safe-area-inset-left)); bottom: calc(236px + env(safe-area-inset-bottom));
 }
 body.touch #t-chat { left: calc(80px + env(safe-area-inset-left)); }
-body.touch.pick-open #picker {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px;
-  border-radius: 10px; background: var(--paper); z-index: 8; box-shadow: var(--win-shadow);
-}
-body.touch #picker button { width: 60px; height: 56px; border-radius: 6px; background: transparent; }
-body.touch #picker button small { font-size: 10px; }
-body.touch #picker button.on { background: var(--pasture); }
-body.touch :is(#picker button.on, #pick-toggle) .ic { margin: 0; }
-body.touch #picker button.on .ic, body.touch.pick-open #pick-toggle .ic { filter: brightness(0) invert(1); }
+
 @media (max-width: 374px) {
   body.touch #credits { padding-inline: 4px; font-size: 10px; gap: 4px; }
   body.touch #credits-btn { padding-inline: 4px; font-size: 10px; }
@@ -81,7 +73,7 @@ body.touch.pick-open :is(#t-buttons, #hint) { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 520px) {
   body.touch #t-view { left: calc(80px + env(safe-area-inset-left)); bottom: calc(178px + env(safe-area-inset-bottom)); }
   body.touch #t-chat { left: calc(136px + env(safe-area-inset-left)); bottom: calc(178px + env(safe-area-inset-bottom)); }
-  body.touch.pick-open #picker { grid-template-columns: repeat(4, 1fr); bottom: calc(169px + env(safe-area-inset-bottom)); }
+
   body.touch #hint:not(:empty) { bottom: calc(48px + env(safe-area-inset-bottom)); left: 50%; max-width: calc(100vw - 344px); }
 }
 body.touch #t-buttons button {
@@ -133,7 +125,7 @@ body.touch #t-more-menu {
   body.touch #t-view { bottom: calc(176px + env(safe-area-inset-bottom)); left: calc(65px + env(safe-area-inset-left)); }
   body.touch #t-chat { bottom: calc(176px + env(safe-area-inset-bottom)); left: calc(118px + env(safe-area-inset-left)); }
   body.touch #t-more-menu, body.touch #hint:not(:empty) { bottom: calc(261px + env(safe-area-inset-bottom)); }
-  body.touch.pick-open #picker { left: calc(67px + env(safe-area-inset-left)); }
+
 }
 
 

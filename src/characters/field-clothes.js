@@ -141,31 +141,65 @@ export function daypack(p, olive) {
 }
 
 export function guideCape(gear, oy) {
-  const green = lambert("#357851"), dark = lambert("#24523a");
+  const green = lambert("#377962"), dark = lambert("#244f43");
   const gold = lambert("#eab75c"), cream = lambert("#fff3ce");
   const rows = [
-    [.34,1.211,.74],[.362,1.216,.86],[.355,1.268,.96],[.349,1.329,.97],
+    [.349,1.329,.97],
     [.34,1.395,1.01],[.316,1.441,1.08],[.248,1.472,1.02],[.16,1.49,.82],[.072,1.5,.61],
   ];
   // ひだを裾へ向けて広げる。布と縁取りには同じ曲線を使う。
-  function drape(material, rings) {
-    const part = cut(material, rings.map(([r,y,l])=>[y+oy,r,r*.68,l]),oy,1,56);
-    const {position:p,color:c} = part.geometry.attributes;
-    for (let i=0; i<p.count; i++) {
-      const a = Math.atan2(p.getX(i),p.getZ(i)/.68);
-      const k = THREE.MathUtils.smoothstep(1.5-p.getY(i),.035,.31);
-      const pleat = .6*Math.cos(8*a)+.4*Math.sin(5*a);
-      const r = 1 + .026*k*pleat;
-      p.setXYZ(i,p.getX(i)*r,p.getY(i)-k*(.014*Math.cos(2*a)+.006*pleat),p.getZ(i)*r);
-      const shade = c.getX(i) * (1+.085*pleat*k);
-      c.setXYZ(i,shade,shade,shade);
-    }
-    part.geometry.computeVertexNormals();
-    gear.add(part);
+  const folds = a => .6*Math.cos(8*a) + .4*Math.sin(5*a);
+  function clothPoint(a, y, radius) {
+    const k = THREE.MathUtils.smoothstep(1.5-y,.035,.31);
+    const pleat = folds(a), r = radius * (1 + .026*k*pleat);
+    const hem = k * (.014*Math.cos(2*a) + .006*pleat);
+    return [Math.sin(a)*r, y-hem, Math.cos(a)*r*.68];
   }
-  drape(green,rows);
-  drape(cream,[[.347,1.208,.85],[.366,1.214,.91],[.363,1.236,1.02]]);
-  drape(gold,[[.361,1.247,.9],[.361,1.252,1]]);
+  // 裾から肩まで一続きに縫う。狭い金糸の帯も布と同じ頂点を使い、隙間や重なりを防ぐ。
+  const band = [
+    [.347,1.208,.85,cream],[.366,1.214,.91,cream],[.364,1.234,1.02,cream],
+    [.363,1.237,.94,dark],[.363,1.244,1,dark],[.363,1.245,1,gold],
+    [.362,1.252,1,gold],[.361,1.254,.96,dark],[.354,1.306,1,dark],
+    [.354,1.307,1,gold],[.353,1.312,1,gold],[.353,1.314,1,green],
+  ];
+  const rings = [...band, ...rows];
+  const sides = 56;
+  const cloth = cut(lambert("#ffffff"), rings.map(([r,y,l])=>[y+oy,r,r*.68,l]),oy,1,sides);
+  const {position:p,color:c} = cloth.geometry.attributes;
+  for (let i=0; i<p.count; i++) {
+    const [r,y,l,m=green] = rings[Math.floor(i/sides)];
+    const a = i%sides * 2*Math.PI/sides;
+    p.setXYZ(i,...clothPoint(a,y,r));
+    const shade = l * (1+.11*folds(a)*THREE.MathUtils.smoothstep(1.5-y,.035,.31));
+    c.setXYZ(i,shade*m.color.r,shade*m.color.g,shade*m.color.b);
+  }
+  cloth.geometry.computeVertexNormals();
+  gear.add(cloth);
+
+  // 一周に28組の葉と実を織り込む。留め具やかばんと一緒にまとめて描ける平らな刺繍。
+  const pos = [], colors = [], indices = [];
+  function stitch(a,y,da,h,lean,mat) {
+    const start = pos.length/3;
+    for (const [x,v] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+      const py = y + h*v;
+      pos.push(...clothPoint(a+da*x+lean*v, py, .365-.135*(py-1.254)));
+      colors.push(mat.color.r,mat.color.g,mat.color.b);
+    }
+    indices.push(start,start+1,start+2,start,start+2,start+3);
+  }
+  for (let j=0; j<28; j++) {
+    const a = j*Math.PI/14;
+    stitch(a,1.284,.025,.014,0,gold);
+    for (const s of [-1,1]) stitch(a+s*.053,1.274,.021,.012,s*.025,cream);
+  }
+  const embroidery = new THREE.BufferGeometry();
+  embroidery.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  embroidery.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  embroidery.setIndex(indices);
+  embroidery.computeVertexNormals();
+  const thread = new THREE.Mesh(embroidery,cloth.material);
+  thread.position.y = oy;
+  gear.add(thread);
   const collar = new THREE.Mesh(new THREE.TorusGeometry(.096,.023,9,28),dark);
   collar.rotation.x = Math.PI / 2;
   collar.position.set(0,1.496 + oy,0);

@@ -2,6 +2,7 @@
 // 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
 //       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
 import { icon } from "../ui/icons.js";
+import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { playShiori } from "../audio/sounds.js";
 import { homePage } from "./shiori-home.js";
 import { createShioriNotes } from "./shiori-notes.js";
@@ -15,7 +16,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 // api: { touch, hour(), startTutorial(full), panelOpened(), panelClosed(), openBook(sec), openBoard(),
-//        todayPick() → { name, where, event } | null, newSince(day) → 件数, boardLatest() → Promise<{ title, name, at } | null>,
+//        todayPick() → { name, rec, event } | null, newSince(day) → 件数, boardLatest() → Promise<{ title, name, at } | null>,
 //        nextStep() → 文, bookCount(), calendarHtml(shift), recall() → { name, answer, choices } | null,
 //        veteran() → この版より前から遊んでいる人か（お礼を全部わたす）, tutorialDone(), reqCtx() → お願いの判定に使う値, onReward() }
 export function createShiori(api) {
@@ -46,7 +47,7 @@ export function createShiori(api) {
   let calShift = 0;
 
   const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><span class="sg-portrait" aria-hidden="true"></span><div><small>生き物好きの先輩</small><b>シオリさん</b></div>
-    <button type="button" class="sh-close" aria-label="閉じる">×</button></div>`;
+    <button type="button" class="sh-close" aria-label="閉じる">${icon("close")}</button></div>`;
   // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
   let endSky;
   function leaveSky() {
@@ -141,18 +142,20 @@ export function createShiori(api) {
     el.innerHTML = homePage({ pending, reportReady: !pending && mark === "?", reported: walk.reported,
       story: story && birchLabel(story), desks: walk.legacy || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
       greeting: greeting(pending), api, esc });
-    const photo = el.querySelector(".sh-pick img");
-    if (photo) photo.onerror = () => photo.remove();
+
     wire();
     if (!el.hidden) el.querySelector(".sh-primary").focus({ preventScroll:true });
   }
 
+  function roleName(id, label) {
+    return id === "inat" && getLanguage() !== "ja" ? t("記録のしかた") : label;
+  }
   function more() {
     const rows = ROLES.filter(([id]) => ["next","review","help","inat"].includes(id))
-      .map(([id, ic, label]) => `<button type="button" class="sh-row" data-role="${id}">${icon(ic)}<span class="sh-row-name">${label}</span></button>`);
+      .map(([id, ic, label]) => `<button type="button" class="sh-row" data-role="${id}"><i class="sh-print">${icon(ic)}</i><span class="sh-row-name">${roleName(id, label)}</span></button>`);
     paint(`<h3 class="sh-title">ほかにも聞く</h3>
       <div class="sh-rows">${rows.join("")}
-        <button type="button" class="sh-row" data-replay>${icon("play")}並木での出会いをもう一度</button>
+        <button type="button" class="sh-row" data-replay><i class="sh-print">${icon("play")}</i>並木での出会いをもう一度</button>
       </div>${back}`);
     wire();
   }
@@ -160,7 +163,10 @@ export function createShiori(api) {
     let body = "";
     if (id === "today") {
       const p = api.todayPick?.();
-      body = p ? P(`${p.event ? "季節のお題だよ。" : ""}今の季節なら、<b>${esc(p.name)}</b>を探してみよう。${p.where ? `「${esc(p.where)}」で記録されているよ。` : ""}`)
+      const name = p && (getLanguage() === "ja" ? p.name : speciesName(p.rec, p.name));
+      body = p ? P((p.event ? t("季節のお題だよ。") : "") +
+          t("今日は{species}を探してみない？", { species:`<b translate="no">${esc(name)}</b>` }))
+        + (p.rec?.photo ? notes.card(p.rec) : "")
         + (p.event ? P("この生き物は、この大学では今の季節にしか記録されていないんだ。") : "")
         + P("名札を見つけたら、近くで写真を開いて「見た」にしてね。")
         : P("今の季節の生き物は、もう野帳にそろっているみたい。すごいね。");
@@ -214,7 +220,7 @@ export function createShiori(api) {
           : P("まだお礼はないよ。わたしのお願いをかなえてくれたら、ここに並ぶよ。"));
     }
     const label = ROLES.find((r) => r[0] === id)?.[2] || "";
-    paint(`<h3 class="sh-title">${label}</h3>${body}${back}`);
+    paint(`<h3 class="sh-title">${roleName(id, label)}</h3>${body}${back}`);
     wire(id);
   }
 
@@ -246,8 +252,9 @@ export function createShiori(api) {
     if (save.reqN >= REQUESTS.length) return P("お願いは、全部かなえてくれたね。本当にありがとう。") + P("これからも、キャンパスの生き物のことを教えてね。");
     const r = current();
     r.shown = true; persist();
-    const def = REQUESTS[r.i], ok = reqDone();
-    return `<p class="sh-count">${r.i + 1} / ${REQUESTS.length}</p>`
+    const ok = reqDone();
+    const steps = REQUESTS.map((_, i) => `<i class="${i < r.i ? "done" : i === r.i ? "current" : ""}"></i>`).join("");
+    return `<p class="sh-count">${r.i + 1} / ${REQUESTS.length}<span aria-hidden="true">${steps}</span></p>`
       + P(esc(requestText(r.i, r.st)))
       + (ok ? `${P("もうかなえてくれたみたいだね。")}<div class="sh-links"><button type="button" class="sh-report">${icon("check")} 報告する</button></div>`
         : P("かなえたら、またここに来て報告してね。"));
@@ -301,6 +308,21 @@ export function createShiori(api) {
     const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); fn(b); }; });
     on(".sh-close", dismiss); on(".sh-bye, [data-leave]", () => close());
     on(".sh-chat", chat);
+    // 小さい画像だけが届かなければ同じ写真の別サイズを試す。
+    for (const img of el.querySelectorAll(".sn-card img, .sh-pick img")) {
+      img.onerror = () => {
+        if (img.srcset && img.currentSrc !== img.src) {
+          img.removeAttribute("srcset");
+          return;
+        }
+        img.onerror = null;
+        if (img.closest(".sh-pick")) return img.remove();
+        const missing = document.createElement("small");
+        missing.className = "sn-missing";
+        missing.innerHTML = icon("leaf") + "<span>写真を読み込めませんでした</span>";
+        img.replaceWith(missing);
+      };
+    }
     on("[data-more]", more);
     on("[data-diary]", () => { close(true); api.openBook("diary"); });
     on("[data-notes]", () => notes.page(walk.reported ? "list" : "first"));

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { disposeModel } from "../characters/model-resources.js";
+import { animalCoat } from "../characters/animal-coat.js";
+import { disposeModel, sharedPart } from "../characters/model-resources.js";
 import { rigLegs } from "../characters/companion-rig.js";
 import { mammalMotion } from "./wildlife-motion.js";
 
@@ -8,10 +9,69 @@ import { mammalMotion } from "./wildlife-motion.js";
 const cached = new Map();
 const retryAfter = new Map();
 const loader = new GLTFLoader();
-const plumage = new THREE.MeshLambertMaterial({vertexColors:true});
+const plumage = sharedPart(new THREE.MeshLambertMaterial({vertexColors:true}));
+const brushed = new WeakSet();
 let loading = 0;
 
-function request(id) {
+// 毛と羽の流れを各部のローカル座標に一度だけ描く。姿勢を変えても模様が滑らず、
+// 冬毛も含めて同じ種類の個体間で頂点を共有できる。区画は companion_fibres.py と共通。
+function coatPart(mesh, id, move) {
+  const mammal = move==="walk";
+  const part = mesh.name.slice(id.length).replace(/^Winter/, "");
+  const head = mammal && part==="Head";
+  const leg = mammal && /^[FB][LR]$/.test(part);
+  const tail = mammal && part==="Tail" && id!=="yachinezumi";
+  const wing = part==="WingL" || part==="WingR";
+  if (move==="flutter" || !(leg || head || tail || wing || part==="Body")) return false;
+
+  const g = mesh.geometry, p = g.getAttribute("position");
+  // 最初から独自の絵がある部品は上書きしない。
+  if (g.hasAttribute("uv")) return brushed.has(g);
+  if (!g.boundingBox) g.computeBoundingBox();
+  const {min,max} = g.boundingBox;
+  const width=max.x-min.x || 1, height=max.y-min.y || 1, depth=max.z-min.z || 1;
+  const short = leg || head || id==="yachinezumi";
+  const left = mammal && !short ? 384 : 0, top = mammal ? 0 : 384;
+  const uv = new THREE.BufferAttribute(new Uint16Array(p.count*2), 2, true);
+  const unit = value => THREE.MathUtils.clamp(value,0,1);
+  for (let i=0; i<p.count; i++) {
+    const x=(p.getX(i)-min.x)/width;
+    const y=(p.getY(i)-min.y)/height;
+    const z=(p.getZ(i)-min.z)/depth;
+    let u=.78*(1-y)+.22*Math.abs(2*x-1), v=z;
+    if (head) {
+      u=.52*(1-y)+.48*Math.abs(2*x-1);
+      v=.87*z+.13*(1-y);
+    } else if (leg) {
+      u=.55*z+.45*x;
+      v=1-y;
+    } else if (tail && id==="squirrel") {
+      // 背中へ反る尾は弧に沿って毛先までなぞる。
+      const dy=y-.43, dz=z-.23;
+      u=.75*(Math.hypot(dy,dz)-.15)+.35*x;
+      v=(Math.atan2(dy,dz)+2.26)/4.6;
+    } else if (tail) {
+      const drop = id==="yukiusagi" ? 0 : id==="tanuki" ? .72*z : .82*THREE.MathUtils.smoothstep(z,0,.76);
+      const center = id==="yukiusagi" ? .5 : .88-drop+.16*THREE.MathUtils.smoothstep(z,.85,1);
+      u=.5+.8*(center-y)+.41*(x-.5);
+    } else if (wing && move==="soar") {
+      u=z;
+      v=mesh.name.endsWith("L")?1-x:x;
+    } else if (move==="perch" || (!wing && (move==="hop" || move==="swim"))) {
+      u=wing ? .45*x+.55*z : .5*x+.5*z;
+      v=move==="swim" ? .52*(1-y)+.48*z : .85*(1-y)+.15*z;
+    } else if (mammal) {
+      v=.8*z+.2*(1-y);
+      u-=.13*z;
+    }
+    uv.setXY(i,(left+6+372*unit(u))/768,(top+6+372*unit(v))/768);
+  }
+  g.setAttribute("uv",uv);
+  brushed.add(g);
+  return true;
+}
+
+function request(id,move) {
   if (!cached.has(id)) {
     if (loading >= 2 || performance.now() < (retryAfter.get(id) || 0)) return;
     retryAfter.delete(id);
@@ -23,7 +83,9 @@ function request(id) {
       root.traverse(mesh => {
         if (!mesh.isMesh) return;
         const {map} = mesh.material;
-        mesh.material = map ? new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide}) : plumage;
+        sharedPart(mesh.geometry);
+        if (map) mesh.material = sharedPart(new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide}));
+        else mesh.material = coatPart(mesh,id,move) ? animalCoat() : plumage;
       });
       return root;
     }).catch(() => {
@@ -141,7 +203,7 @@ export function fieldModel(type, fallback, seed=Math.random()*9) {
   };
   wrapper.userData.detail = distance => {
     if (started || (move==="soar" && distance>165 && !cached.has(asset))) return;
-    const pending=request(asset);
+    const pending=request(asset,move);
     if (!pending) return;
     started=true;
     pending.then(source=>{

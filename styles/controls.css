@@ -16,8 +16,7 @@ body:not(.touch) #bottom-hud {
   pointer-events: none;
 }
 body:not(.touch) #hint { position: static; transform: none; }
-body:not(.touch) #picker { flex-wrap: wrap; justify-content: center; }
-body:not(.touch) #picker button { pointer-events: auto; }
+
 
 /* ---------- PC: クイックコマンド（スペースキー長押し） ---------- */
 #quickwheel { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 14; pointer-events: none; }
@@ -405,14 +404,7 @@ body.touch #nearby { width: max-content; }
   body.touch #nearby li, body.touch #questlog li { overflow-wrap: anywhere; }
   body.touch #hud-status { flex-direction: column; align-items: flex-start; }
 }
-/* 相棒の一覧: 「相棒」ボタンの右に、横1列で出す（左上の情報とぶつからないように） */
-body.touch #picker { left: calc(82px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
-  flex-direction: row; gap: 6px; padding: 6px; border-radius: 30px; background: rgba(35, 57, 42, .62); box-shadow: var(--shadow);
-  max-width: calc(100vw - 100px - env(safe-area-inset-left)); overflow-x: auto; scrollbar-width: none; }
-body.touch #picker::-webkit-scrollbar { display: none; }
-body.touch #picker button { flex: none; }
-body.touch.pick-open #pick-toggle { background: var(--pasture); outline: 3px solid rgba(35, 57, 42, .62); outline-offset: 2px; }
-body.touch.pick-open #pick-toggle small { color: #fff; }
+
 
 /* ---------- スマホ: 景色の上に浮かぶ札は「表紙の緑」、今やること（クエスト）だけ「鉛筆の黄」 ---------- */
 :root { --pencil: #e0b43a; --float: rgba(35, 57, 42, .8); }

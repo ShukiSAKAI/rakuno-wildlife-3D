@@ -1,6 +1,6 @@
 // シオリさんと見つけた写真を囲んで話す。既存の15件とは別に、好きな順で選べる。
 import { icon } from "../ui/icons.js";
-import { t } from "../locale/i18n.js";
+import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
 import { XP, boostText } from "../observations/growth.js";
 import { WALK_GOALS } from "./shiori-walk.js";
 
@@ -32,15 +32,26 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
   const answer = walk.answers;
   const line = text => `<p class="sh-line">${esc(text)}</p>`;
   const row = (id, label, note = "", mark = "leaf") =>
-    `<button type="button" class="sh-row sn-row" data-note="${esc(id)}">${icon(mark)}<span>${esc(label)}</span><small>${esc(note)}</small></button>`;
-  const place = o => api.place(o) || "学内";
-  const when = o => o.date?.slice(5,7) ? Number(o.date.slice(5,7)) + "月" : "観察月不明";
+    `<button type="button" class="sh-row sn-row" data-note="${esc(id)}"><i class="sh-print">${icon(mark)}</i><span>${esc(label)}</span><small>${esc(note)}</small></button>`;
+  function place(o) {
+    const label = !o.moved && !o.obscured ? api.place(o) : "";
+    if (getLanguage() === "ja") return label || "学内";
+    const building = /^([A-Z]?\d+)号館付近$/.exec(label || "");
+    return building ? t("{building}号館付近", {building:building[1]}) : placeName(label, "キャンパス");
+  }
+  function when(o) {
+    const month = Number(o.date?.slice(5,7));
+    if (!(month >= 1 && month <= 12)) return t("観察月不明");
+    return new Intl.DateTimeFormat(getLanguage(), {month:"long"}).format(new Date(2024, month-1, 1));
+  }
+  const nameOf = o => getLanguage() === "ja" ? o.name : speciesName(o);
   function card(o) {
     if (!o) return "";
+    const name = esc(nameOf(o));
     return `<figure class="sn-card">
-      <img loading="lazy" ${api.photoAttrs(esc(o.photo), "126px", "medium")} alt="${esc(o.name)}">
-      <figcaption><b>${esc(o.name)}</b><span>${esc(when(o))} · ${esc(place(o))}</span>
-        <small>${esc([o.user, o.photoCredit].filter(Boolean).join(" · "))}</small>
+      <img loading="lazy" ${api.photoAttrs(esc(o.photo), "158px", "medium")} alt="${name}" translate="no">
+      <figcaption><b translate="no">${name}</b><span translate="no">${esc(when(o))} · ${esc(place(o))}</span>
+        <small translate="no">${esc([o.user, o.photoCredit].filter(Boolean).join(" · "))}</small>
         ${api.fieldGuide?.entry(o, false) || ""}
         <a href="${esc(api.observationLink(o))}" target="_blank" rel="noopener">観察記録を見る ${icon("link")}</a>
       </figcaption></figure>`;
@@ -50,7 +61,8 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     if (walk.buddy) return "";
     const next = api.nextPerson();
     if (!next) return "";
-    return line(`今度は${next.call}の頼みを一つ聞いてみて。終わったら相棒とも歩けるよ。`) +
+    const person = getLanguage() === "ja" ? next.call : t(next.name || next.call);
+    return line(t("今度は{person}の頼みを一つ聞いてみて。終わったら相棒とも歩けるよ。", {person})) +
       row("friend", next.name || next.call, "矢印を出す", "here");
   }
   function reportSummary(written) {
@@ -69,12 +81,14 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     if (!npc) return "";
     const game = mode === "tag" ? "鬼ごっこ" : "争奪戦";
     const invite = walk.access(mode) === "invite";
-    return row("desk:"+mode, game+"の"+npc.call+"へ", invite ? "招待で参加" : "矢印を出す", "here");
+    const label = getLanguage() === "ja" ? game+"の"+npc.call+"へ" :
+      t(mode === "tag" ? "鬼ごっこの受付へ" : "生き物争奪戦の受付へ");
+    return row("desk:"+mode, label, invite ? "招待で参加" : "矢印を出す", "here");
   }
   function list() {
     const n = api.bookCount();
     const pending = walk.pending();
-    let html = pending.length ? row("report", "写真をまとめて報告する", pending.length + "種類", "book") : "";
+    let html = pending.length ? row("report", "写真をまとめて報告する", t("{count}種類", {count:pending.length}), "book") : "";
     html += introduction();
     const more = Object.entries(WALK_GOALS).find(([,goal]) => goal > n);
     if (more && !walk.legacy) {
@@ -99,7 +113,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         row("say:"+k, v, answer[id] === k ? "選んだ答え" : id === "first" && !walk.reported ? "報告" : "", "talk")).join("") + "</div>";
     const guide = (key, label) => {
       const o = api.candidate(key);
-      return o ? row("guide:"+key, label, o.name, "here") :
+      return o ? row("guide:"+key, label, nameOf(o), "here") :
         line("今の絞り込みでは近くに写真がないみたい。別の季節の写真も見てみよう。") + card(api.alternate(key)) +
         row("filters", "写真の絞り込みを見直す", "", "settings");
     };
@@ -157,18 +171,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     wire();
     const root = document.getElementById("shiori");
     root.querySelector(".sh-title").focus({preventScroll:true});
-    for (const img of root.querySelectorAll(".sn-card img")) {
-      // 小さい写真だけが配信されないときは、同じ記録の別サイズを一度試す。
-      img.onerror = () => {
-        if (img.srcset && img.currentSrc !== img.src) img.removeAttribute("srcset");
-        else {
-          img.onerror = null;
-          const missing = document.createElement("small");
-          missing.textContent = "写真を読み込めませんでした";
-          img.replaceWith(missing);
-        }
-      };
-    }
+
     for (const button of root.querySelectorAll("[data-note]")) button.onclick = e => {
       e.stopPropagation();
       const [act,arg] = button.dataset.note.split(":");
@@ -220,5 +223,5 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
       else page(act);
     };
   }
-  return { page, recall: () => reply[answer.first] };
+  return { page, card, recall: () => reply[answer.first] };
 }

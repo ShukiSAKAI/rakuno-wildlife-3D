@@ -2,16 +2,17 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { sharedPart, disposeModel } from "./model-resources.js";
 import { bindCompanion, sizes } from "./companion-motion.js";
+import { animalCoat } from "./animal-coat.js";
 import { rigLegs } from "./companion-rig.js";
 
 const models = new Map();
 const pending = new Map();
-const fur = sharedPart(new THREE.MeshLambertMaterial({vertexColors:true}));
 
 // 同じ種類は一度だけ読み、頂点と材質を共有する。関節とアニメーションは個体ごと。
 function request(kind) {
   if (!pending.has(kind)) {
-    const url = new URL("../../assets/models/companions/"+kind+".glb?v=2",import.meta.url);
+    const fur = animalCoat();
+    const url = new URL("../../assets/models/companions/"+kind+".glb?v=3",import.meta.url);
     const load = new GLTFLoader().loadAsync(url.href).then(({scene}) => {
       const body = scene.getObjectByName(kind+"_body");
       if (!body) throw new Error("胴体が見つかりません");

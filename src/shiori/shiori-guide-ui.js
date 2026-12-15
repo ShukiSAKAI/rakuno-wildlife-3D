@@ -1,6 +1,7 @@
 import { icon } from "../ui/icons.js";
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { openPhotoZoom } from "../observations/photo-zoom.js";
+import { photoSize, showWalkPhoto } from "../walk/walk-photos.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { createGuideIndex } from "./shiori-guide.js";
 import { observationDay } from "../games/tag/tag-review.js";
@@ -48,7 +49,7 @@ function figure(o, reference, quest, index) {
   </figure>`;
 }
 
-function attachPhoto(button, o, frame) {
+function attachPhoto(button, o, frame, preview) {
   const img = button.querySelector("img");
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
@@ -72,13 +73,18 @@ function attachPhoto(button, o, frame) {
     img.style.objectPosition = img.style.transformOrigin = x + "% " + y + "%";
     img.style.transform = "scale(" + scale + ")";
   }
-  const medium = o.photo.replace(/\/small\./i, "/medium.");
+  const medium = photoSize(o.photo, "medium");
   img.onerror = () => {
     if (medium === o.photo || img.getAttribute("src") === o.photo) fallback();
     else img.src = o.photo;
   };
   button.onclick = () => openPhotoZoom(img, img.alt);
-  img.src = medium;
+  // 手元の一枚を先に見せる。見比べ用の別の写真には流用しない。
+  if (preview?.naturalWidth && preview.currentSrc === o.photo && medium !== o.photo) {
+    showWalkPhoto(img, o.photo);
+  } else {
+    img.src = medium;
+  }
 }
 
 function credits(photos) {
@@ -165,6 +171,7 @@ export function createShioriGuide(observations, { published, local }, canShow) {
     const entries = trigger.classList.contains("sg-preview") ? index.topics(o, false) : index.pages(o, quest);
     if (!entries.length || sheet.open) return;
     origin = trigger;
+    const preview = trigger.closest(".sn-card")?.querySelector("img");
     const backLabel = trigger.classList.contains("sg-preview") ? "閉じる" : quest ? "クエストに戻る" : "写真に戻る";
     const options = entries.map(({ topic }, i) => {
       const [ic, label] = labels[topic];
@@ -210,7 +217,7 @@ export function createShioriGuide(observations, { published, local }, canShow) {
       panels.forEach((panel, j) => { panel.inert = i !== j; });
       const row = entries[i];
       panels[i].querySelectorAll(".sg-photo").forEach((button,j) => {
-        if (!button.disabled && !button.onclick) attachPhoto(button, row.photos[j], row.frames?.[j]);
+        if (!button.disabled && !button.onclick) attachPhoto(button, row.photos[j], row.frames?.[j], preview);
       });
       body.scrollTop = 0;
     }

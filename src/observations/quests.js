@@ -1528,11 +1528,14 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function bookCoverHtml() {
     const record = coverRecord();
-    const title = ui.bookOwner?.() || "わたし";
+    // 持ち主が付けた名前は、文ごとの自動翻訳に渡さない。
+    const name = ui.bookOwner?.();
+    const title = name ? t("{owner}の野帳", {owner:name==="ゲスト" ? t("ゲスト") : name}) : t("わたしの野帳");
+    const rank = ui.bookTitle?.();
     return `<div class="fb-cover fb-cover-${cover.color}">
       <button type="button" class="fb-close" aria-label="閉じる">${icon("close")}</button>
-      <h3>${esc(t("{owner}の野帳", {owner:title}))}</h3>
-      ${ui.bookTitle?.() ? `<p class="fb-cover-rank">称号　${esc(ui.bookTitle())}</p>` : ""}
+      <h3 translate="no">${esc(title)}</h3>
+      ${rank ? `<p class="fb-cover-rank" translate="no">${esc(t("称号　{title}", {title:t(rank)}))}</p>` : ""}
       ${record?.photo ? `<figure>
         <figcaption>${esc(speciesName(record, record.name))}<i lang="la">${esc(record.sci || "")}</i></figcaption>
         <button type="button" class="fb-cover-photo" aria-label="表紙をめくる">

@@ -188,24 +188,12 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
 #gestures button small { font-size: 10px; color: #333; white-space: nowrap; }
 #gestures button:active { background: #3c7a4d; }
 
-/* 相棒にする動物を選ぶボタン（画面下の中央） */
-#picker { display: flex; gap: 6px; }
-#picker button { border: 0; border-radius: 12px; padding: 4px 8px; background: rgba(255,255,255,.8); font-size: 20px;
-  display: flex; flex-direction: column; align-items: center; line-height: 1.1; cursor: pointer; touch-action: manipulation; }
-#picker button small { font-size: 10px; color: #333; }
-#picker button.on { background: #3c7a4d; }
-#picker button.on small { color: #fff; }
-/* スマホ: 左のスティックの上に縦に並べる */
-body.touch #picker { position: fixed; left: calc(20px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
-  z-index: 6; flex-direction: column; }
-body.touch #picker button { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 50%; font-size: 18px; }
-body.touch #picker button small { font-size: 8px; }
+
 /* 横向きなど高さの低い画面: ボタンを小さくして3列に */
 @media (max-height: 500px) {
   body.touch #t-buttons { grid-template-columns: 46px 46px 46px; gap: 6px; }
   body.touch #t-buttons button { width: 46px; height: 46px; font-size: 20px; }
-  body.touch #picker { flex-direction: row; left: calc(160px + env(safe-area-inset-left)); bottom: calc(44px + env(safe-area-inset-bottom)); }
-  body.touch #picker button { width: 42px; height: 42px; }
+
 }
 
 /* 牛に乗る案内と、視点を変えたときの知らせ */
@@ -404,15 +392,14 @@ body.touch #bigmap .bm-help { display: none; }
   font-weight: bold; background: rgba(255,255,255,.92); color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
 body.hud-min #filters, body.hud-min #nearby, body.hud-min #clock, body.hud-min #here,
 body.hud-min #fs-hud { display: none !important; }
-/* 相棒の動物: 「相棒」のボタンで開く。選ぶ画面はそのボタンの上に縦に出す */
+/* 相棒の選択ボタン */
 #pick-toggle { display: none; }
 body.touch #pick-toggle { display: flex; flex-direction: column; align-items: center; justify-content: center; position: fixed; z-index: 6;
   left: calc(20px + env(safe-area-inset-left)); bottom: calc(176px + env(safe-area-inset-bottom));
   width: 52px; height: 52px; border: 0; border-radius: 50%; background: rgba(255,255,255,.88); font-size: 22px; line-height: 1;
   box-shadow: 0 2px 8px rgba(0,0,0,.25); touch-action: manipulation; }
 #pick-toggle small { font-size: 9px; color: #2d5a3a; }
-body.touch #picker { display: none; bottom: calc(236px + env(safe-area-inset-bottom)); }
-body.touch.pick-open #picker { display: flex; }
+
 /* 右下: よく使う4つと「…」。残りは「…」のメニューに */
 #t-more { font-size: 26px !important; font-weight: bold; }
 #t-more-menu { position: fixed; z-index: 7; right: calc(16px + env(safe-area-inset-right)); bottom: calc(250px + env(safe-area-inset-bottom));

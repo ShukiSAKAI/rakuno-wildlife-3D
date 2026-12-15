@@ -686,3 +686,79 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 @media (min-width:900px) and (min-height:600px) {
   #tag-hud .tag-goals.has-long span + span { grid-template-rows:50px 28px; }
 }
+
+/* 受付で会場と遊び方を選ぶ。対戦中の画面とは色やレイアウトを分ける。 */
+#tag-panel[data-view="menu"] {
+  --desk-ink: #315f53;
+  --desk-wash: #e5efe1;
+  --desk-cover: #244f45;
+}
+#tag-panel[data-view="menu"]:has(.tag-hunt-intro) {
+  --desk-ink: #386479;
+  --desk-wash: #e0eef0;
+  --desk-cover: #274f62;
+}
+#tag-panel[data-view="menu"] header {
+  background: linear-gradient(120deg,var(--desk-ink),var(--desk-cover));
+  box-shadow: 0 3px 0 var(--desk-cover); color: #fffbee;
+}
+#tag-panel[data-view="menu"] header > .ic {
+  color: #ffedbc; width: 26px; height: 26px;
+}
+#tag-panel[data-view="menu"] .tag-page { background: var(--paper-ruled); }
+#tag-panel .tag-brief .tag-rules label {
+  font-weight: bold; background: #efe9d9; color: #56665e;
+}
+#tag-panel .tag-brief .tag-rules label:has(:checked) {
+  background: var(--desk-ink); border-color: var(--desk-ink); color: #fffaf0;
+}
+#tag-panel .tag-brief :is(.tag-intro,.tag-hunt-intro) {
+  color: var(--ink); background: var(--desk-wash);
+}
+#tag-panel .tag-brief .tag-want { font-size: 14px; }
+#tag-panel .tag-brief input[type="checkbox"] { accent-color: var(--desk-ink); }
+#tag-panel .tag-brief .tag-area {
+  position: relative; padding: 7px 10px 7px 8px; border-radius: 6px;
+  background: #fffef9; box-shadow: 0 2px #e1d6bd,0 3px 5px #5d57441a;
+  border: 1px solid #e5dfcc; margin: 5px 0 14px;
+}
+#tag-panel .tag-brief .tag-area canvas {
+  padding: 2px 2px 5px; background: #fff; transform: rotate(-3deg); border-radius: 1px;
+  box-shadow: 0 1px 4px #4f3a204c;
+}
+#tag-panel .tag-brief .tag-area::before {
+  content: ""; position: absolute; z-index: 1; top: 2px; left: 24px;
+  width: 29px; height: 9px; background: #a3c6bedd; transform: rotate(-6deg);
+}
+#tag-panel .tag-brief .tag-area b { color: var(--desk-ink); font-size: 16px; }
+#tag-panel .tag-brief .tag-area strong {
+  padding: 7px; background: var(--desk-wash); color: var(--desk-ink); border: none;
+  border-radius: 5px; text-decoration: none;
+}
+#tag-panel[data-view="menu"] .tag-index .tag-row { border-radius: 0; color: var(--desk-cover); }
+#tag-panel[data-view="menu"] .tag-index .tag-row:first-child {
+  position: relative; background: var(--desk-ink); color: #fffefa; border-radius: 7px;
+  box-shadow: 0 2px var(--desk-cover);
+}
+#tag-panel[data-view="menu"] .tag-index .tag-row:first-child::after {
+  content: ""; position: absolute; inset: 4px;
+  border: 1px dashed #ffffee6b; border-radius: 4px; pointer-events: none;
+}
+#tag-panel[data-view="menu"] .tag-index .tag-row:not(:first-child) .ic { color: var(--desk-ink); }
+#tag-panel[data-view="menu"] .tag-adjust .tag-row { background: #fffcf5; border-color: #d4ccb6; }
+#tag-panel[data-view="menu"] .tag-adjust .ic { color: var(--clay); }
+#tag-panel[data-view="menu"] [data-guide] {
+  color: var(--blue-ink); background: var(--blue-wash); padding-inline: 10px; border: none; border-radius: 6px;
+}
+#tag-panel[data-view="menu"] [data-guide] :is(.ic,small) { color: inherit; }
+@media (hover:hover) {
+  #tag-panel .tag-brief .tag-area:hover, #tag-panel[data-view="menu"] .tag-index .tag-row:not(:first-child):hover,
+  #tag-panel[data-view="menu"] .tag-adjust .tag-row:hover { background: var(--desk-wash); }
+  #tag-panel[data-view="menu"] .tag-index .tag-row:first-child:hover { background: var(--desk-cover); }
+}
+@media (max-height: 685px), (max-width: 360px) {
+  #tag-panel .tag-brief .tag-area { padding: 5px; gap: 7px; grid-template-columns: 49px minmax(0,1fr) auto; margin-block: 3px 10px; }
+  #tag-panel .tag-brief .tag-area canvas { width: 49px; height: 49px; }
+  #tag-panel .tag-brief .tag-area strong { padding: 6px; font-size: 12px; }
+  #tag-panel .tag-brief .tag-area b { font-size: 14px; }
+}

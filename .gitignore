@@ -39,3 +39,4 @@ icon-src/
 
 # 3D モデルの元ファイル（Meshy などで作ったもの。scripts/blender/lowpoly.py で assets/models/ に整えて書き出す）
 model-src/
+scripts/blender/__pycache__/

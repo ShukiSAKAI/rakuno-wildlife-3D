@@ -469,7 +469,6 @@ function addCasualOutfit(person, arms, outfit, top, color, white, dark) {
     case "holstein": {
       person.add(box(0.47, 0.64, 0.28, white, 0, 1.17, 0));
       for (const arm of arms) {
-        arm.add(box(0.13, 0.56, 0.14, white, 0, -0.28, 0));
         arm.add(box(0.135, 0.098, 0.144, dark, 0, arm.position.x < 0 ? -0.18 : -0.43, 0));
       }
       for (const [x, y, w, h, angle, z] of [
@@ -609,6 +608,7 @@ export function makePerson(style = "junkan") {
 
   const legs = [];
   const hipInverse = new THREE.Quaternion();
+  const grip = new THREE.Vector3(), gripRoll = new THREE.Quaternion();
   const sole = lambert("#35393f");
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
@@ -647,7 +647,7 @@ export function makePerson(style = "junkan") {
     arm.position.set(s * 0.236, 1.402, 0);
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.27, 0);
-    sleeve(arm, elbow, top, skin, outfit === "tshirt", s);
+    sleeve(arm, elbow, outfit === "holstein" ? white : top, skin, outfit === "tshirt", s);
     arm.add(elbow);
     arm.userData.elbow = elbow;
     p.add(arm); arms.push(arm);
@@ -1314,6 +1314,8 @@ export function makePerson(style = "junkan") {
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : [], faceMesh);
   for (const joint of [rig.upper, rig.head, ...arms, ...legs]) {
+    const panel = joint.userData.elbow?.userData.hangingSleeve;
+    if (panel) stitchParts(panel);
     if (joint.userData.ankle) stitchParts(joint.userData.ankle);
     if (joint.userData.elbow) stitchParts(joint.userData.elbow);
     if (joint.userData.knee) stitchParts(joint.userData.knee);
@@ -1383,14 +1385,14 @@ export function makePerson(style = "junkan") {
     } else if (rideHalfWidth && extra?.bird) {
       // ワシは肩の後ろに腰を下ろす。飛び立つ間は膝を高く、飛行中も靴を後ろへ引く。
       const boarding = extra.boarding ?? 0;
-      const spread = .96 + .77*boarding;
+      const spread = .99 + .356*boarding;
       for (const l of legs) {
         const s = Math.sign(l.position.x);
-        l.rotation.set(.455,0,s*spread);
+        l.rotation.set(.54,0,s*spread);
         const {knee,ankle} = l.userData;
-        knee.rotation.set(-.49-.73*boarding,0,s*.057);
+        knee.rotation.set(-.56-.378*boarding,0,s*(.061+.272*boarding));
         knee.quaternion.premultiply(hipInverse.copy(l.quaternion).invert());
-        ankle.rotation.x = .292 + .63*boarding;
+        ankle.rotation.x = .362 + .401*boarding;
       }
       for (const a of arms) {
         a.rotation.set(.448,0,-Math.sign(a.position.x)*.072);
@@ -1463,9 +1465,37 @@ export function makePerson(style = "junkan") {
       );
     }
 
+    if (rideHalfWidth && extra?.gripY != null) {
+      // 持ち手を肩から見た座標に戻し、二の腕と前腕の長さから肘の角度を求める。
+      const a=.27, b=.296;
+      hipInverse.copy(rig.upper.quaternion).invert();
+      for (const arm of arms) {
+        const side = Math.sign(arm.position.x);
+        grip.set(side*.166,extra.gripY,extra.gripZ).sub(rig.upper.position)
+          .applyQuaternion(hipInverse).sub(arm.position);
+        const length=THREE.MathUtils.clamp(grip.length(),b-a+.0001,a+b-.0001);
+        const reach=Math.atan2(-grip.z,Math.hypot(grip.x,grip.y));
+        const roll=.5*Math.atan2(grip.x,-grip.y);
+        gripRoll.set(0,0,Math.sin(roll),Math.cos(roll));
+        arm.rotation.set(reach-Math.acos((a*a+length*length-b*b)/(2*a*length)),0,0);
+        arm.quaternion.premultiply(gripRoll);
+        // 肩と持ち手を結ぶ軸の周りで肘を外に逃がし、手の位置は保つ。
+        const opening=.50+.28*THREE.MathUtils.smoothstep(length,.27,.52);
+        gripRoll.setFromAxisAngle(grip.normalize(),-side*opening);
+        arm.quaternion.premultiply(gripRoll);
+        arm.userData.elbow.rotation.set(Math.acos((length*length-a*a-b*b)/(2*a*b)),0,0);
+      }
+    }
+
     // ジェスチャーは基本の姿勢の上に重ねる。終わったら消す
     if (p.userData.gesture && gestureDone(p.userData.gesture, now)) p.userData.gesture = null;
     applyGesture(rig, p.userData.gesture, now, !!rideHalfWidth);
+    // 振袖のたもとは前腕の外側から下に垂らす。
+    if (outfit === "furisode") for (const arm of arms) {
+      const elbow = arm.userData.elbow;
+      elbow.userData.hangingSleeve.quaternion.copy(rig.body.quaternion)
+        .multiply(rig.upper.quaternion).multiply(arm.quaternion).multiply(elbow.quaternion).invert();
+    }
   };
   p.userData.seatOffset = 0.86; // 座ったとき、腰（脚の付け根）から足元までの高さ
   return p;
@@ -1507,6 +1537,15 @@ export function makeShiori({ bagInFront = false } = {}) {
     rbox(.139,.041,.037,lambert("#547851"),bagX,.999+oy,bagZ,.006,1),
     rbox(.126,.015,.029,lambert("#f8e1ac"),bagX,1.014+oy,bagZ,.005,1),
   );
+  if (bagInFront) {
+    // 野帳のしおりとかぶせのステッチ。金具の下には糸を出さない。
+    const thread = lambert("#ebc18d");
+    gear.add(rbox(.016,.035,.009,lambert("#bf5633"),bagX+.039,1.022+oy,bagZ-.018,.002,1));
+    for (const s of [-1,1]) {
+      for (let i=0;i<5;i++) gear.add(box(.010,.003,.002,thread,bagX+s*(.035+.016*i),.931+oy,bagZ-.054));
+      gear.add(rbox(.010,.005,.009,thread,bagX+s*.029,.981+oy,bagZ-.053,.002,1));
+    }
+  }
   softenPersonLook(gear);
   stitchParts(gear);
   upper.add(gear);

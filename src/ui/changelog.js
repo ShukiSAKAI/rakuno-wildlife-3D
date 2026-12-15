@@ -47,7 +47,7 @@ if (btns.length) {
       if (!text) return;
       mdCache = text;
       const m = text.match(/^##\s+(v[0-9]+\.[0-9]+\.[0-9]+)/m);
-      if (m) btns.forEach((b) => { b.textContent = `${m[1]} 更新履歴`; });
+      if (m) btns.forEach((b) => { b.querySelector("span").textContent = m[1]; });
     })
     .catch(() => {});
 

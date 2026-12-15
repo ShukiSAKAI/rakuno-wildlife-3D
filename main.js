@@ -1105,15 +1105,15 @@ let bodyYaw = yawOf(), walkPhase = 0;
 
 // 乗れる動物。相棒（buddy）は 1〜4 キーか画面下のボタンで種類を選べ、口笛で呼べる
 const MOUNT_TYPES = {
-  cow: { name: "牛", short: "牛", icon: icon("cow"), make: () => makeCow(7), walk: 5, run: 14 },
-  horse: { name: "馬", short: "馬", icon: icon("horse"), make: makeHorse, walk: 7, run: 22 },
-  bear: { name: "ヒグマ", short: "ヒグマ", icon: icon("bear"), make: makeBear, walk: 5, run: 16 },
-  deer: { name: "エゾシカ", short: "シカ", icon: icon("deer"), make: makeDeer, walk: 6, run: 18 },
+  cow: { name: "牛", icon: icon("cow"), make: () => makeCow(7), walk: 5, run: 14 },
+  horse: { name: "馬", icon: icon("horse"), make: makeHorse, walk: 7, run: 22 },
+  bear: { name: "ヒグマ", icon: icon("bear"), make: makeBear, walk: 5, run: 16 },
+  deer: { name: "エゾシカ", icon: icon("deer"), make: makeDeer, walk: 6, run: 18 },
   // ワシは乗ると空を飛ぶ（遊覧飛行）。walk は巡航、run は Shift を押したときの速さ
-  ojiro: { name: "オジロワシ", short: "オジロ", icon: icon("eagle"), make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
-  oowashi: { name: "オオワシ", short: "オオワシ", icon: icon("eagle"), make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
+  ojiro: { name: "オジロワシ", icon: icon("eagle"), make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
+  oowashi: { name: "オオワシ", icon: icon("eagle"), make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
   // 自転車: 乗っている間に相棒を呼ぶ操作（Q キー・相棒のボタンを2回）をすると、ベルが鳴る
-  bike: { name: "自転車", short: "自転車", icon: icon("bike"), make: makeBicycle, walk: 9, run: 18, bike: true },
+  bike: { name: "自転車", icon: icon("bike"), make: makeBicycle, walk: 9, run: 18, bike: true },
 };
 const FLY_MAX_ALT = 400; // 地面からの高さの上限 (m)
 const MOUNT_KEYS = Object.keys(MOUNT_TYPES);
@@ -2769,7 +2769,7 @@ const shiori = createShiori({
   panelClosed: () => panelClosed(),
   openBook: (sec) => quests.openBookAt(sec),
   openBoard: () => exhibition.open(),
-  todayPick: () => { const p = quests.todayPick(); return p ? { ...p, where: shioriPlace(p.name) } : null; },
+  todayPick: () => quests.todayPick(),
   newSince: (day) => allObs.filter((o) => o.added && o.added > day).length,
   boardLatest: () => exhibition.latest(),
   nextStep: () => quests.nextStep(),
@@ -2875,12 +2875,18 @@ const { checkTextSizes, showDevReport } = createDevChecks({ quests, exhibition, 
 
 // ---- 相棒を選ぶボタン ----
 const pickerEl = document.getElementById("picker");
+// 7枚をまとめて読む。写真の準備ができるまでは元の絵で選べる。
+const buddyFaces = new Image();
+buddyFaces.onload = () => document.body.classList.add("buddy-faces");
+buddyFaces.src = "assets/models/companions/faces.webp";
 addEventListener("call-buddy", () => whistle()); // 閉じた相棒のボタンをダブルタップしたとき（mobile-ui.js）
 MOUNT_KEYS.forEach((k, i) => {
   const b = document.createElement("button");
   b.dataset.kind = k;
-  // スマホは短い名前（ワシは絵が同じなので、名前で見分ける）
-  b.innerHTML = `${MOUNT_TYPES[k].icon}<small>${TOUCH ? MOUNT_TYPES[k].short : i + 1 + " " + MOUNT_TYPES[k].name}</small>`;
+  const { name, icon } = MOUNT_TYPES[k];
+  const shortcut = TOUCH ? "" : `<kbd>${i + 1}</kbd>`;
+  b.innerHTML = `<span class="buddy-face" data-face="${k}" aria-hidden="true">${icon}</span>${shortcut}<small>${name}</small>`;
+  if (!TOUCH) b.setAttribute("aria-keyshortcuts", String(i + 1));
   // 1回押すと、その動物を相棒にして呼ぶ（乗っているときは、相棒を変えるだけ）
   b.onclick = (e) => {
     e.stopPropagation();
@@ -2891,7 +2897,11 @@ MOUNT_KEYS.forEach((k, i) => {
   pickerEl.append(b);
 });
 function updatePicker() {
-  for (const b of pickerEl.children) b.classList.toggle("on", b.dataset.kind === buddy.kind);
+  for (const b of pickerEl.children) {
+    const active = b.dataset.kind === buddy.kind;
+    b.classList.toggle("on", active);
+    b.setAttribute("aria-pressed", String(active));
+  }
 }
 updatePicker();
 
@@ -5084,7 +5094,10 @@ const DISMISSABLE = [
   { el: () => $id("photo-panel"), open: () => photo.panelOpen, close: () => photo.close(), keep: "#photo-panel, #t-photo" },
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
   { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },
-  { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => document.body.classList.remove("pick-open"), keep: "#pick-toggle" },
+  { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => {
+    document.body.classList.remove("pick-open");
+    $id("pick-toggle")?.setAttribute("aria-expanded", "false");
+  }, keep: "#pick-toggle" },
   { el: () => $id("t-more-menu"), open: () => $id("t-more-menu") && !$id("t-more-menu").hidden, close: () => $id("t-more").click(), keep: "#t-more" },
   { el: () => social.listEl, open: () => !social.listEl.hidden, close: () => toggleOnlineList(false), keep: "#online" },
   { el: () => $id("tour-menu"), open: () => !$id("tour-menu").hidden, close: () => toggleTourMenu(false), keep: "#t-tour, #t-more-menu" },

@@ -110,10 +110,15 @@ if (TOUCH) {
   const picker = $("picker");
   const pickBtn = button("pick-toggle", icon("paw"), "相棒にする動物を選ぶ");
   pickBtn.setAttribute("aria-controls", picker.id);
+  const showPicker = open => {
+    document.body.classList.toggle("pick-open", open);
+    pickBtn.setAttribute("aria-expanded", String(open));
+  };
+  showPicker(false);
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
-    const art = on?.firstChild;
-    pickBtn.innerHTML = (art ? (art.nodeType === 1 ? art.outerHTML : art.textContent) : icon("paw")) + "<small>相棒</small>";
+    const art = on?.querySelector(".buddy-face");
+    pickBtn.innerHTML = (art?.outerHTML || icon("paw")) + "<small>相棒</small>";
   };
   // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
   let pickTapAt = 0, pickTimer = 0;
@@ -121,22 +126,24 @@ if (TOUCH) {
     const now = performance.now();
     if (now - pickTapAt < 400) {
       clearTimeout(pickTimer); pickTapAt = 0;
-      document.body.classList.remove("pick-open");
+      showPicker(false);
       dispatchEvent(new CustomEvent("call-buddy"));
       return;
     }
     pickTapAt = now;
-    pickTimer = setTimeout(() => document.body.classList.toggle("pick-open"), 260);
+    clearTimeout(closeTimer);
+    pickTimer = setTimeout(() => showPicker(!document.body.classList.contains("pick-open")), 260);
   };
   // 動物を選んだら、選んだことが見えるように少し待ってから閉じる。選ぶ・呼ぶ処理は main.js のボタンが行う。
   // main.js のボタンは「押された」知らせを外へ伝えないので、ボタンに届く前（capture）に受け取る
   let closeTimer = 0;
-  picker.addEventListener("click", () => {
+  picker.addEventListener("click", e => {
+    if (!e.target.closest("button")) return;
     clearTimeout(closeTimer);
     setTimeout(showBuddy, 0);
-    closeTimer = setTimeout(() => document.body.classList.remove("pick-open"), 300);
+    closeTimer = setTimeout(() => showPicker(false), 300);
   }, true);
-  new MutationObserver(showBuddy).observe(picker, { subtree: true, attributes: true, childList: true });
+  new MutationObserver(showBuddy).observe(picker, { subtree: true, attributeFilter: ["aria-pressed"], childList: true });
   showBuddy();
 
   // ---- 左上の「情報」: 場所と時刻を1行に、全画面と閉じるを1行に、クエストと野帳は縦に並べる（画面を埋めないように） ----

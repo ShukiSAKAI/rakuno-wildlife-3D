@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { homeAction, homePage } from "../src/shiori/shiori-home.js";
+import { createShioriNotes } from "../src/shiori/shiori-notes.js";
 
 const home = overrides => homePage({
   pending:0, reported:true, reportReady:false, greeting:"おかえり！", esc:String, ...overrides
@@ -30,4 +31,38 @@ test("今日の写真がなくても会話や野帳を開ける", () => {
   assert.match(menu, /class="sh-chat"/);
   assert.match(menu, /data-diary/);
   assert.doesNotMatch(menu, /<img|undefined|null/);
+});
+
+test("おすすめの写真、月、場所、撮影者と解説に同じ記録を使う", () => {
+  const rec = { id:73, name:"ツグミ", date:"2025-10-30", photo:"/photo-73.jpg", user:"observer", photoCredit:"credit" };
+  const api = {
+    walk:{ answers:{} }, photoAttrs:url => `src="${url}"`,
+    place:o => { assert.equal(o,rec); return "C8号館付近"; },
+    observationLink:o => "/record/"+o.id,
+    fieldGuide:{entry:(o,quest) => {
+      assert.equal(o,rec);
+      assert.equal(quest,false);
+      return `<button data-guide-id="${o.id}"></button>`;
+    }},
+  };
+  const menu = home({api,pick:{name:rec.name,rec}});
+  assert.match(menu,/src="\/photo-73.jpg"/);
+  assert.match(menu,/ツグミ/);
+  const {card} = createShioriNotes({api,esc:String});
+  const detail = card(rec);
+  assert.match(detail,/src="\/photo-73.jpg"/);
+  assert.match(detail,/10月 · C8号館付近/);
+  assert.match(detail,/observer · credit/);
+  assert.match(detail,/data-guide-id="73"/);
+  assert.match(detail,/href="\/record\/73"/);
+});
+
+test("位置をずらした記録に最寄りの施設を表示しない", () => {
+  const api = {walk:{answers:{}}, photoAttrs:()=>"", observationLink:()=>"", place:()=>assert.fail("場所を推測しない")};
+  const {card} = createShioriNotes({api,esc:String});
+  for(const flags of [{moved:true},{obscured:true}]) {
+    const html = card({name:"ツグミ",photo:"/a.jpg",...flags});
+    assert.match(html,/観察月不明 · 学内/);
+    assert.doesNotMatch(html,/undefined|Invalid Date/);
+  }
 });

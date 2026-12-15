@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cut } from "./tailoring.js";
 
 const items = (entries) => entries.map(([id, name]) => name ? { id, name } : { id, legacy: true });
 export const EXTRA_OUTFITS = items([
@@ -91,7 +92,15 @@ function addTrim(parent, paths, width, depth, material) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
   geometry.computeVertexNormals();
-  parent.add(new THREE.Mesh(geometry, material));
+  const trim = new THREE.Mesh(geometry, material);
+  parent.add(trim);
+  return trim;
+}
+
+// 模様の頂点は肩からの距離で描いている。前腕に縫い付けるときは肘を原点にする。
+function cuffTrim(arm, paths, width, depth, material) {
+  const elbow = arm.userData.elbow;
+  addTrim(elbow, paths, width, depth, material).position.y = -elbow.position.y;
 }
 
 const trimMat = (color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
@@ -130,10 +139,19 @@ function addAinuRobe(id, person, arms, { box, top, color }) {
     }
   }
   for (const arm of arms) {
-    arm.add(box(.177, .49, .175, top, 0, -.252, 0));
+    const elbow = arm.userData.elbow;
+    // 肘を丸く包み、曲げたときも二の腕と袖口の間に隙間を作らない。
+    arm.add(cut(top, [
+      [-.332,.055,.052,.85],[-.31,.08,.076,.93],[-.27,.088,.087],
+      [-.03,.092,.09],[.018,.082,.082],[.043,.054,.055],[.052,.012,.012],
+    ],-.14,.32));
+    elbow.add(cut(top, [
+      [-.228,.088,.087,.92],[-.223,.09,.088],[-.08,.09,.088],
+      [0,.087,.086],[.045,.072,.07,.92],[.063,.052,.05,.85],
+    ],-.105,.23));
     for (const side of [-1, 1]) {
-      addTrim(arm, [[[-.077, -.47], [.077, -.47]], squareCurl(0, -.407, .036)], width * .73, side * .090, border);
-      addTrim(arm, [[[-.073, -.454], [.073, -.454]]], .006, side * .092, thread);
+      cuffTrim(arm, [[[-.072, -.47], [.072, -.47]], squareCurl(0, -.407, .036)], width * .73, side * .090, border);
+      cuffTrim(arm, [[[-.073, -.454], [.073, -.454]]], .006, side * .092, thread);
     }
   }
 }
@@ -172,7 +190,7 @@ export function addAinuAccessory(id, person, arms, { box, lambert }) {
     const fabric = lambert("#242e42"), embroidery = trimMat("#edcda4");
     for (const arm of arms) {
       arm.add(box(.14, .115, .147, fabric, 0, -.533, 0), box(.10, .06, .019, fabric, 0, -.588, -.061));
-      addTrim(arm, [squareCurl(0, -.536, .037)], .006, -.076, embroidery);
+      cuffTrim(arm, [squareCurl(0, -.536, .037)], .006, -.076, embroidery);
     }
   } else if (id === "ainu-saranip") {
     const bag = new THREE.Group();
@@ -308,7 +326,15 @@ export function addCollectionOutfit(id, p, arms, { box, lambert, top, pants, col
     case "furisode":
       taper(.223, .3, .16, 1.029); crossed(); sash(.975, red); pattern(light, "flower");
       p.add(b(0, .99, .165, .255, .127, .127, red));
-      if (id === "furisode") for (const arm of arms) arm.add(b(0, -.475, 0, .233, .51, .185), b(0, -.706, 0, .237, .067, .191, light));
+      if (id === "furisode") for (const arm of arms) {
+        const elbow = arm.userData.elbow;
+        elbow.add(b(0, -.105, 0, .209, .273, .185));
+        const panel = new THREE.Group();
+        panel.position.set(Math.sign(arm.position.x)*.073, -.103, 0);
+        panel.add(b(0, -.16, 0, .083, .34, .177), b(0, -.333, 0, .087, .063, .181, light));
+        elbow.add(panel);
+        elbow.userData.hangingSleeve = panel;
+      }
       else cuffs(light, .197, .095);
       break;
     case "hakama":

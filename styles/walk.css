@@ -27,7 +27,24 @@ body.touch #detail { left: 0; right: 0; margin-inline: auto; width: min(100%, 48
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-radius: 12px 12px 0 0; overflow-y: auto; }
 body.touch #detail #d-photo { height: clamp(130px, 28dvh, 270px); }
 body.touch #detail #close { top: 15px; right: 17px; }
-#toast { background: rgb(35 57 42 / .95); line-height: 1.55; border-radius: 8px; }
+#toast {
+  background: linear-gradient(112deg, rgb(33 77 68 / .97), rgb(39 63 52 / .96));
+  color: #fffcf1; border: 1px solid rgb(255 250 224 / .4); border-inline-start: 4px solid #f2c771;
+  box-shadow: 0 3px 9px rgb(20 33 24 / .21); letter-spacing: .01em;
+  line-height: 1.55; border-radius: 6px; overflow-wrap: anywhere; text-wrap: balance;
+}
+/* 吹き出しの文字だけを拡大しても、地図や歯車の位置は変わらない。 */
+@media (orientation: portrait) {
+  body.touch #toast { top: calc((180px + env(safe-area-inset-top)) / var(--ui-zoom,1)); }
+}
+@media (orientation: landscape) {
+  body.touch #toast {
+    top: calc((63px + env(safe-area-inset-top)) / var(--ui-zoom,1));
+    left: calc(50% + (19px + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) / var(--ui-zoom,1));
+    word-break: keep-all;
+    max-width: min(380px, calc((100vw - 350px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--ui-zoom,1)));
+  }
+}
 body.touch:has(#detail:not([hidden])) #toast {
   top: calc(16px + env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: calc(100vw - 34px); max-height: 16dvh; overflow-y: auto; font-size: 13px;
@@ -107,7 +124,10 @@ body.touch #fieldbook .fb-head { margin-inline: -10px; padding-inline: 10px; }
 body.touch #fieldbook .fb-head .fb-menu { margin-left: 0; }
 body.touch #fieldbook .fb-today { grid-template-columns: minmax(52px, 26%) minmax(0, 1fr); }
 body.touch #fieldbook .fb-today img { width: 100%; height: auto; aspect-ratio: 1; }
-body.touch #toast, body.touch:has(#detail:not([hidden])) #toast { max-width: min(360px, calc(100% - 28px)); }
+@media (orientation: portrait) {
+  body.touch #toast { max-width: min(360px, calc(100% - 28px)); }
+}
+body.touch:has(#detail:not([hidden])) #toast { max-width: min(360px, calc(100% - 28px)); }
 body.touch #tutorial { max-width: calc(100% - 20px); }
 @media (min-width: 900px) and (min-height: 560px) {
   body:not(.touch) #tutorial:not(.folded) {
@@ -174,20 +194,38 @@ body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden]
 
 /* 散歩の操作。白樺の紙、布張りの表紙、クエストの黄色いしおり。 */
 :root {
-  --cloth: linear-gradient(125deg, #365640, var(--cover) 72%);
+  --cloth: linear-gradient(132deg, #34675c, #214539 82%);
   --meadow: linear-gradient(145deg, #497c43, #335f31);
-  --paper-rim: inset 0 1px 0 rgb(255 255 255 / .72), 0 2px 0 rgb(35 57 42 / .44), var(--shadow);
+  --paper-rim: inset 0 0 0 2px #fffdf3, inset 0 0 0 3px rgb(63 82 62 / .19),
+    0 2px 0 #b7b599, 0 3px 7px rgb(31 48 41 / .26);
+  --walk-paper: linear-gradient(155deg, #fffefa, #f8f2dc);
+  --walk-ink: #264a47;
 }
 body.touch #t-buttons button, body.touch #t-pause, body.touch #pick-toggle {
   box-shadow: var(--paper-rim);
   background-image: linear-gradient(160deg, rgb(255 255 255 / .2), transparent 70%);
+}
+body.touch #t-buttons :is(#t-hop,#t-jump,#t-chat,#t-view,#t-more,#t-auto,#t-web):not(.on),
+body.touch #t-pause, body.touch:not(.pick-open) #pick-toggle {
+  background: var(--walk-paper); color: var(--walk-ink);
+}
+body.touch #t-buttons :is(#t-hop,#t-jump,#t-chat,#t-view,#t-more,#t-auto):not(.on) .t-lab,
+body.touch:not(.pick-open) #pick-toggle small { color: inherit; font-weight: 700; }
+body.touch #t-buttons :is(#t-chat,#t-view):not(.on) .ic { color: #345d76; }
+body.touch #t-buttons #t-ride:not(.hidden-soft) {
+  color: #61321c; background: #ffecbf;
+  box-shadow: inset 0 0 0 2px #fff7de, inset 0 0 0 3px #deae68, 0 2px 0 #a4633a, var(--shadow);
+}
+body.touch #t-buttons #t-book .t-count, body.touch #t-buttons #t-quest .t-badge {
+  background: #253e39; border-color: #fff7df; color: white; font-variant-numeric: tabular-nums;
 }
 body.touch #t-buttons #t-book {
   background: var(--cloth); gap: 3px;
   box-shadow: inset 0 0 0 3px var(--cover), inset 0 0 0 4px rgb(246 247 243 / .26), 0 2px 0 var(--cover), var(--shadow);
 }
 body.touch #t-buttons #t-quest {
-  background: linear-gradient(145deg, #f6d776, var(--pencil)); color: var(--ink);
+  background: linear-gradient(145deg, #ffe9a6, #f4c76b); color: #492906;
+  box-shadow: inset 0 0 0 2px #fff0c2, inset 0 0 0 3px #c59843, 0 2px 0 #9c632a, var(--shadow);
 }
 body.touch #t-buttons #t-quest .t-badge { top: -5px; right: -6px; font-size: 11px; }
 body.touch #t-buttons button:has(.t-lab) { gap: 3px; }
@@ -197,9 +235,26 @@ body.touch #t-buttons #t-more.on, body.touch #t-buttons #t-auto.on { background:
 body.touch #t-pause .ic { width: 23px; height: 23px; }
 body.touch #hud #hud-toggle, body.touch #hud-season { min-height: 44px; }
 body.touch #hud-bar { background: var(--cloth); }
-body.touch #knob { background: radial-gradient(circle at 40% 30%, white, var(--paper) 60%, #d4dfcf); }
+body.touch #knob {
+  background: radial-gradient(circle at 38% 25%, #fffffb, #fcf6e7 65%, #e9ddbf);
+  box-shadow: inset 0 0 0 3px #fffaf0, inset 0 0 0 4px #d5ceb6, 0 2px 0 #aea88f, var(--shadow);
+}
+body.touch #stick {
+  border-color: rgb(255 249 222 / .8);
+  box-shadow: inset 0 1px 5px rgb(29 54 43 / .27), 0 1px 4px rgb(29 54 43 / .2);
+}
+body.touch #stick::before {
+  content: ""; position: absolute; inset: 4px; border-radius: 50%; pointer-events: none;
+  border: 1px dashed rgb(255 251 237 / .53);
+}
+body.touch #t-more-menu {
+  color: var(--walk-ink); background: #fffbef; border-top-color: #315d50;
+  box-shadow: 0 2px #d3c8ab, var(--win-shadow);
+}
 body.touch #t-more-menu label { gap: 5px; padding-block: 3px; min-height: 52px; }
-body.touch #t-more-menu label button { width: 44px; height: 44px; border: none; background: var(--pasture-pale); color: var(--pasture); }
+body.touch #t-more-menu label button { width: 44px; height: 44px; border: none; background: #e4eddb; color: #386041; border-radius: 50%; }
+body.touch #t-more-menu label:has(#t-home, #t-gesture) button:not(.on) { background: #fbe3cb; color: #904724; }
+body.touch #t-more-menu label:has(#t-call,#t-tour) button:not(.on) { background: #e2eef3; color: #305972; }
 body.touch #t-more-menu label button.on { background: var(--pasture); color: var(--paper); }
 body.touch #t-more-menu label:has(.on) { background: none; }
 #tutorial .tu-buttons button { min-height: 44px; min-width: 70px; }
@@ -212,27 +267,50 @@ body.touch #t-more-menu label:has(.on) { background: none; }
 
 /* 休憩中の目次。開いた項目の見出しを葉色でつなぎ、戻る操作は上端に残す。 */
 #start .card h1, .prep-head { background: var(--cloth); }
-#start .card h1 { justify-content: start; font-size: clamp(15px, 4.4vw, 18px); gap: 10px; }
+#start .card h1 {
+  justify-content: start; font-size: clamp(15px, 4.4vw, 18px); gap: 10px;
+  color: #fff8dd; background:
+    repeating-linear-gradient(105deg, #ffffff07 0 1px, transparent 1px 4px), var(--cloth);
+  border-bottom-color: #fff2cf8f;
+}
+@media (min-width: 365px) {
+  #start .card h1:lang(ja)::after {
+    content: ""; height: 42px; flex: 1 3 77px; margin-left: auto; max-width: 110px;
+    background: url("../assets/ui/birch-field.svg") no-repeat right bottom / contain;
+  }
+}
 #start .card h1 i { display: grid; place-items: center; flex: none; }
 #start .card h1 .ic { width: 25px; height: 25px; color: var(--hay-pale); }
 #start .card #play, #startup-avoid #startup-continue {
   background: var(--meadow); letter-spacing: .05em; box-shadow: inset 0 1px 0 #ffffff38, 0 3px 0 var(--cover);
 }
-#start .card { scroll-padding-top: 68px; }
+#start .card {
+  --paper: #fffbf1; --rule: #cfdbd1;
+  scroll-padding-top: 68px; background-color: var(--paper);
+  background-image: linear-gradient(90deg, #829e960a 1px, transparent 1px), linear-gradient(#829e960a 1px, transparent 1px);
+}
 #start .card #play {
   min-height: 48px; margin-bottom: 10px; position: sticky; top: 6px; z-index: 4;
-  box-shadow: 0 3px 0 var(--cover), 0 2px 0 9px var(--paper);
+  background: var(--cloth);
+  box-shadow: inset 0 0 0 3px #204e41, inset 0 0 0 4px #f9f0c556, 0 3px 0 var(--cover), 0 2px 0 9px var(--paper);
 }
 #start .card #play:focus-visible { outline-offset: 2px; }
 #start .card #play:focus:not(:focus-visible) { outline: none; }
 #start .card #play:active { box-shadow: 0 1px 0 var(--cover), 0 0 0 7px var(--paper); }
 #start .card #loading { text-wrap: pretty; margin: 8px 0 12px; line-height: 1.6; }
 #start .card .fold > summary { min-height: 54px; padding: 8px 4px; gap: 11px; font-weight: 700; }
-#start .card .fold > summary .ic { width: 34px; height: 34px; padding: 7px; background: var(--pasture-pale); color: var(--pasture); border-radius: 6px; box-sizing: border-box; flex: none; }
+#start .card .fold > summary .ic {
+  width: 34px; height: 34px; padding: 7px; flex: none; box-sizing: border-box;
+  color: #35604e; background: #e0eddd; border-radius: 50%;
+}
+#start .fold > summary :is([data-icon="outfit"],[data-icon="walk"]) .ic { color: #904724; background: #fbe3cb; }
+#start .fold > summary :is([data-icon="map"],[data-icon="online"]) .ic { color: #305972; background: #dfeef3; }
 #start .card .fold[open] > summary .ic { color: var(--paper); background: var(--pasture); }
 #start .card .fold[open] > summary { padding-inline: 4px; }
 #start .card .fold > summary::after { font-size: 17px; font-weight: 400; color: var(--pasture); }
 #start .card .fold > summary small { text-wrap: balance; }
+#start .play-map span:lang(ja) { margin-inline-end:.25em; }
+#start .card .set-tabs button { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 #start .card #fs-start, #start .card select, :is(#start,#startup-avoid) .set-tabs button,
 :is(#start,#startup-avoid) .set-pane .env-row button { min-height: 44px; }
 @media (max-width: 370px) {
@@ -240,14 +318,41 @@ body.touch #t-more-menu label:has(.on) { background: none; }
 }
 
 /* 写真の読み込み中やオフラインでも、表紙には紙の葉を残す。 */
+#fieldbook .fb-cover-green {
+  background-color: #214c40;
+  --cover-gold: #ffe2a0;
+}
 #fieldbook .fb-cover:not(.fb-cover-cow) {
   background-image: linear-gradient(115deg, rgb(255 255 255 / .06), transparent 54%, rgb(0 0 0 / .09)),
     repeating-linear-gradient(96deg, transparent 0 3px, rgb(255 255 255 / .023) 3px 4px);
 }
 #fieldbook .fb-cover .fb-close { min-width: 44px; min-height: 44px; top: 12px; right: 11px; }
 #fieldbook .fb-cover .fb-close .ic { width: 16px; height: 16px; }
-#fieldbook .fb-cover h3 { padding-right: 38px; }
-#fieldbook .fb-cover-photo { position: relative; box-shadow: 0 3px 0 rgb(0 0 0 / .18), var(--shadow); }
+#fieldbook .fb-cover h3 {
+  display: flex; align-items: center; gap: 8px; padding-right: 38px; border-bottom-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+@media (min-width: 350px) and (min-height: 570px) {
+  #fieldbook .fb-cover h3::after {
+    content: ""; margin-left: auto; flex: 0 1 60px; min-width: 32px; height: 28px;
+    background: url("../assets/ui/margin-sprig.svg") center right / contain no-repeat;
+  }
+}
+#fieldbook .fb-cover:not(.fb-cover-paper) h3::after { filter: brightness(1.25); }
+#fieldbook .fb-cover:not(.fb-cover-paper) .fb-close { color: #fff9e7; background: rgb(255 249 231 / .11); }
+#fieldbook .fb-cover:not(.fb-cover-paper) figcaption i { color: #fff8e3; }
+#fieldbook .fb-cover.fb-cover-green:not(:has(figure)) {
+  background-image: url("../assets/ui/birch-field.svg"), linear-gradient(140deg, #2c6152, #1b3a33);
+  background-position: center 64%;
+  background-size: calc(100% - 52px) auto, cover;
+  background-repeat: no-repeat;
+}
+#fieldbook .fb-cover-photo { position: relative; background: #fff9e8; box-shadow: 0 3px 0 rgb(0 0 0 / .18), var(--shadow); }
+#fieldbook .fb-cover-photo::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(135deg, #efdaaf 14px, transparent 15px) left top,
+    linear-gradient(-45deg, #efdaaf 14px, transparent 15px) right bottom;
+  background-repeat: no-repeat;
+}
 #fieldbook .fb-photo-wait {
   position: absolute; inset: 6px; display: grid; place-items: center; background: var(--pasture-pale); color: var(--pasture);
 }
@@ -255,8 +360,13 @@ body.touch #t-more-menu label:has(.on) { background: none; }
 #fieldbook .fb-cover-photo img { position: relative; opacity: 0; }
 #fieldbook .fb-cover-photo.printed img { opacity: 1; }
 #fieldbook .fb-cover-actions { gap: 12px; }
-#fieldbook .fb-cover-actions .fb-open-cover { flex: 1; color: var(--cover); background: var(--paper); border-color: var(--paper); font-size: 14px; }
-#fieldbook .fb-cover-paper .fb-open-cover { background: var(--cover); color: var(--paper); }
+#fieldbook .fb-cover-actions .fb-open-cover {
+  flex: 1; font-size: 14px;
+  background: #f8d382; border-color: #ffe5a8; color: #243e32; box-shadow: 0 2px #bc8f45;
+}
+#fieldbook .fb-cover-paper .fb-cover-actions .fb-open-cover {
+  background: #214c40; border-color: #214c40; color: #fff9e7; box-shadow: 0 2px #152f29;
+}
 #fieldbook .fb-cover-info summary { width: 44px; height: 44px; }
 body.touch #fieldbook .fb-head .fb-menu { margin-right: 4px; background: var(--pasture-pale); }
 body.touch #fieldbook .fb-head .fb-title-sec .ic { display:none; }
@@ -289,8 +399,9 @@ body.touch:lang(ms) #t-buttons #t-chat .t-lab { font-size: 9px; }
   body.touch #fieldbook .fb-cover figure { gap: 5px; }
   body.touch #fieldbook .fb-cover .fb-cover-photo { width: auto; max-width: 100%; align-self: center; }
   body.touch #fieldbook .fb-cover .fb-cover-photo img {
-    width: auto; height: clamp(74px, calc(100dvh - 226px), 168px); aspect-ratio: 16 / 10;
+    width: auto; height: clamp(64px, calc(91dvh - 220px - env(safe-area-inset-bottom)), 165px); aspect-ratio: 16 / 10;
   }
+  body.touch #fieldbook .fb-cover figure figcaption { margin-bottom: 0; }
   body.touch #fieldbook .fb-cover figcaption i { font-size: 15px; margin-top: 0; }
   body.touch #tutorial:not(.folded) { top: calc(65px + env(safe-area-inset-top)); max-height: calc(100dvh - 108px - env(safe-area-inset-bottom)); overflow-y: auto; }
 }
@@ -459,7 +570,7 @@ body.touch #t-buttons #t-web.on { color: var(--paper); background: var(--pasture
 
 /* 背の低い端末では、散歩開始時の通知を歯車とミニマップの下に置く。 */
 @media (orientation: portrait) and (max-height: 665px) {
-  body.touch #toast { top: calc(120px + env(safe-area-inset-top)); }
+  body.touch #toast { top: calc((130px + env(safe-area-inset-top)) / var(--ui-zoom,1)); }
 }
 
 /* 点検結果の見出しと閉じるボタンを残し、一覧だけをスクロールする。 */
@@ -489,10 +600,11 @@ body.touch:has(:is(#quest,#journal,#fieldbook):not([hidden])) #toast { top:calc(
 /* シオリさんの練習。目次は紙の窓、歩く間は今やることだけを表示する。 */
 #start #tut-again {
   display:flex; align-items:center; gap:8px; margin:8px 0; padding:7px 10px; width:100%; min-height:48px;
-  color:var(--cover); background:var(--pasture-pale); border:1px solid var(--rule); border-radius:6px;
+  color:var(--cover); background:linear-gradient(105deg,#e4eed7,#f1f6e9);
+  border:1px solid #becfb5; border-left:4px solid #63875d; border-radius:6px;
   font-size:14px; text-align:left; cursor:pointer;
 }
-#start #tut-again .sg-portrait { width:32px; height:32px; flex:none; }
+#start #tut-again .sg-portrait { width:36px; height:36px; flex:none; box-shadow:0 0 0 2px #fffaf1; }
 #start #tut-again small { margin-left:auto; color:var(--pasture); font-size:12px; }
 body.tour-mode #start #tut-again { display:none; }
 #walk-index {

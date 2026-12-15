@@ -23,8 +23,9 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
       <div class="sh-place"><i>${icon("leaf")}</i><div><strong>シオリさん</strong><small>白樺並木</small></div></div>
       <button type="button" class="sh-close" aria-label="散歩に戻る">${icon("close")}</button>
     </div>
-    <div class="sh-voice" aria-live="polite">${esc(greeting)}</div>
-    <button type="button" class="sh-chat" aria-label="シオリさんとおしゃべり"></button>
+    <button type="button" class="sh-chat" aria-label="シオリさんとおしゃべり" aria-describedby="sh-utterance">
+      <span class="sh-balloon"><span id="sh-utterance" class="sh-voice" aria-live="polite">${esc(greeting)}</span>${icon("talk")}</span>
+    </button>
     <div class="sh-rail sh-left">
       ${item('data-role="news"', "clock", "新着", "sky")}
       ${item('data-role="board"', "photo", "掲示板", "wood")}
@@ -37,7 +38,7 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
     </div>
     <div class="sh-actions">
       <button type="button" class="sh-pick" data-role="today" title="${esc(credit)}">
-        <i>${icon("leaf")}${photo ? `<img ${api.photoAttrs(esc(photo), "56px", "medium")} alt="">` : ""}</i>
+        <i>${icon("leaf")}${photo ? `<img ${api.photoAttrs(esc(photo), "68px", "medium")} alt="">` : ""}</i>
         <span><small>今日のおすすめ</small><strong translate="no">${esc(name || t("野帳を見てみよう"))}</strong></span>
       </button>
       <button type="button" class="sh-primary${pending || reportReady ? " sh-ready" : ""}" ${attr}>
