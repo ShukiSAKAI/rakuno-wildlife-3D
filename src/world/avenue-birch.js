@@ -241,9 +241,37 @@ function makeBirch(rand, variant, distant) {
   }
   const branches = geometry(limbs);
   branches.userData.leafyCount = leafyCount;
+  // 低い枝は、鳥が飛び移る木にだけ後で伸ばす。
+  branches.userData.spur = stem[4].clone().lerp(stem[5],.31);
   // 幹の曲がりに合わせ、上の方の枝の付け根を記録しておく。
   branches.userData.hook = stem[6 + Math.floor(count * .6)];
   return [geometry(trunk), branches, geometry(leaves)];
+}
+
+export function addPerchBranches(scene, pairs) {
+  if (!pairs.length) return;
+  const wood = buffers();
+  for (const {base,x,y,z} of pairs.flat()) {
+    const tip = new THREE.Vector3(x, y - .022, z);
+    const axis = tip.clone().sub(base).setY(0).normalize();
+    const side = new THREE.Vector3(-axis.z,0,axis.x);
+    const elbow = base.clone().lerp(tip,.42).addScaledVector(side,.09);
+    const seat = tip.clone().addScaledVector(axis,-.25);
+    const end = tip.clone().addScaledVector(axis,.24);
+    const bud = tip.clone().addScaledVector(axis,.56).addScaledVector(side,.13);
+    bud.y += .064;
+    woodPath(wood,[base,elbow,seat,end,bud],[.062,.043,.028,.021,.005],6,
+      ["#e5e0d5","#b8a897","#827365","#695544","#392c26"]);
+    const fork = elbow.clone().addScaledVector(axis,.25).addScaledVector(side,.32);
+    fork.y += .08;
+    woodPath(wood,[elbow,fork,fork.clone().addScaledVector(side,.24).addScaledVector(axis,.22)],
+      [.023,.012,.002],4,["#806b5d","#695544","#392c26"]);
+  }
+  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+  // 鳥の足元にある細い枝だけは、手前の幹や葉を透かすときも残す。
+  const branches = new THREE.Mesh(geometry(wood),mat);
+  branches.name = "avenue:perches";
+  scene.add(branches);
 }
 
 export function createBirchPlanter(seeded) {
@@ -258,11 +286,11 @@ export function createBirchPlanter(seeded) {
   const shapes = Array.from({ length: 4 }, (_, i) => [false, true].map((distant) =>
     makeBirch(seeded(923 + i), i, distant)));
   // 並木と散策路で同じ形・樹皮・葉を使い、配置と色のばらつきだけを別々に持つ。
-  return (scene, spots, heightAt, name, hooks) =>
-    plantBirches(scene, spots, heightAt, name, shapes, materials, name === "avenue" ? rand : seeded(910), hooks);
+  return (scene, spots, heightAt, name, hooks, seats) =>
+    plantBirches(scene, spots, heightAt, name, shapes, materials, name === "avenue" ? rand : seeded(910), hooks, seats);
 }
 
-function plantBirches(scene, spots, heightAt, name, shapes, materials, rand, hooks) {
+function plantBirches(scene, spots, heightAt, name, shapes, materials, rand, hooks, seats) {
   const colors = { spring: "#bada79", summer: "#78a44e", autumn: "#efc339" };
   const parts = ["trunk", "branches", "leaves"];
   const groups = [];
@@ -297,6 +325,7 @@ function plantBirches(scene, spots, heightAt, name, shapes, materials, rand, hoo
         scale.set(k, k * (0.94 + 0.12 * rand()), k * (0.91 + 0.18 * rand()));
         matrix.compose(position, rotation, scale);
         hooks?.push(shape[0][1].userData.hook.clone().applyMatrix4(matrix));
+        seats?.push(shape[0][1].userData.spur.clone().applyMatrix4(matrix));
         for (const level of meshes) for (const mesh of level) mesh.setMatrixAt(i, matrix);
         return { light: 0.88 + 0.24 * rand(), hue: (rand() - 0.5) * 0.036 };
       });

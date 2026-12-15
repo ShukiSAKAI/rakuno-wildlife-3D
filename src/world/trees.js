@@ -560,7 +560,8 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
   }
 
   const plantBirches = createBirchPlanter(seeded);
-  const updateBirchLeaves = plantBirches(scene, spots, heightAt, "avenue", hooks);
+  const seats = [];
+  const updateBirchLeaves = plantBirches(scene, spots, heightAt, "avenue", hooks, seats);
   const drifts = birchDrifts(spots, heightAt);
   scene.add(drifts);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
@@ -632,7 +633,7 @@ export function createBirchAvenue({ scene, osm, avenue, roadWidths, toXZ, height
     if (!bare) lilac.leaves.material.color.set(LILAC_LEAF[look]);
   }
 
-  return { update, plantBirches, hooks, spots, count: spots.length, mid: road[Math.floor(road.length / 2)] };
+  return { update, plantBirches, hooks, seats, spots, count: spots.length, mid: road[Math.floor(road.length / 2)] };
 }
 
 // ===============================================================

@@ -1,9 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { poseStride } from "../src/characters/stride.js";
+import { poseStride, poseCycling } from "../src/characters/stride.js";
 
 const rotation = () => ({ set(x) { this.x = x; } });
 const legs = () => [0,1].map(() => ({rotation:rotation(), userData:{knee:{rotation:rotation()}}}));
+
+test("自転車を一周分こぐ間、左右の靴底は水平で各ペダルの上にある", () => {
+  const pair = legs();
+  pair.forEach((leg, i) => {
+    leg.position = { x: i ? .105 : -.105 };
+    leg.userData.ankle = { rotation: rotation() };
+  });
+  for (let i = 0; i < 144; i++) {
+    const angle = i * Math.PI / 72;
+    poseCycling(pair, { seatZ: .22, y: .32, z: .05, radius: .16, angle });
+    for (const leg of pair) {
+      const hip = leg.rotation.x, shin = hip + leg.userData.knee.rotation.x;
+      const side = Math.sign(leg.position.x);
+      const soleY = .88 - .86 + .05 + .88 - .37*Math.cos(hip) - .39*Math.cos(shin) - .119;
+      const soleZ = .22 - .37*Math.sin(hip) - .39*Math.sin(shin) - .047;
+      assert.ok(Math.abs(shin + leg.userData.ankle.rotation.x) < 1e-8);
+      assert.ok(Math.abs(soleY - (.33 + side*.16*Math.cos(angle))) < .002);
+      assert.ok(Math.abs(soleZ - (.05 + side*.16*Math.sin(angle))) < .02);
+    }
+  }
+});
 
 // 長靴とスニーカーの外周断面を回転させ、左右の靴のいちばん低い点を調べる。
 function floor(pair, y, boot) {

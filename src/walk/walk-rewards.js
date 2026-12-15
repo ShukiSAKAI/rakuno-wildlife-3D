@@ -8,7 +8,7 @@ const goals = [
   { count:WALK_GOALS.tag, mode:"tag", label:"生き物収集鬼ごっこ", short:"鬼ごっこ",
     hint:"白樺並木の入口で、カケルさんに話しかけよう。" },
   { count:WALK_GOALS.hunt, mode:"hunt", label:"生き物争奪戦",
-    hint:"中央館のそばのハヤトさんが受付だよ。完走したら、集めた札から未登録の1種を選んで野帳に残せるよ。" },
+    hint:"中央館のそばのハヤトさんが受付だよ。完走したら、集めた札から未登録の1種を選んで野帳に残せるよ。野帳が10種になったら、白樺並木でシオリさんに「あの日の鳥」の話も聞いてみて。" },
   ...WALK_SKILLS.map(skill => skill.web
     ? { ...skill, label:"糸で移動", hint:"木や建物に糸をかけて、ひとっ飛び。" }
     : skill)

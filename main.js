@@ -17,7 +17,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle } from "./src/characters/models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle, seatRider } from "./src/characters/models.js";
 import { disposeModel } from "./src/characters/model-resources.js";
 import { playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
 import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
@@ -46,6 +46,9 @@ import { warmPhoto, showDetailPhoto } from "./src/walk/walk-photos.js";
 import { createWalkGuide } from "./src/walk/walk-guide.js";
 import { createTutorial } from "./src/walk/tutorial.js";
 import { createWildlife, WILD_TYPES } from "./src/observations/wildlife.js";
+import { wildlifeSites } from "./src/observations/wildlife-sites.js";
+import { branchPairs } from "./src/observations/birch-perches.js";
+import { addPerchBranches } from "./src/world/avenue-birch.js";
 import { createTag } from "./src/games/tag/tag.js";
 import { guideBox } from "./src/games/tag/tag-guides.js";
 import { photoWidth } from "./src/games/hunt/hunt-photos.js";
@@ -54,6 +57,7 @@ import { createWalkMotion } from "./src/walk/walk-motion.js";
 import { createPhoto, setupImageSave } from "./src/observations/photo.js";
 import { createQuiz } from "./src/observations/quiz.js";
 import { createShiori } from "./src/shiori/shiori.js";
+import { createBirchSky } from "./src/shiori/birch-sky.js";
 import { createShioriIntro } from "./src/shiori/shiori-intro.js";
 import { createShioriWalk, guidePhoto, NEAR_RADIUS, WALK_GOALS } from "./src/shiori/shiori-walk.js";
 import { createStamps } from "./src/observations/stamps.js";
@@ -1268,6 +1272,8 @@ const critters = [];
     }
 }
 // ---- 野生動物（鳥・ネズミ・ウサギ・昆虫・フクロウなど。wildlife.js） ----
+const campusWater = osm.water.map(w => w.pts.map(([lon,lat])=>toXZ(lon,lat)))
+  .filter(pts=>pts.some(([x,z])=>inCampus(x,z))).sort((a,b)=>b.length-a.length);
 const wildlife = (() => {
   const xs = campusPolys.flat().map((p) => p[0]), zs = campusPolys.flat().map((p) => p[1]);
   const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -1280,7 +1286,15 @@ const wildlife = (() => {
   };
   // 野生のエゾシカ（近づけば乗れる）
   for (let n = 0; n < 4; n++) { const s = spot(); if (s) addCow(s[0], s[1], Math.random() * Math.PI * 2, "deer"); }
-  return createWildlife({ scene, heightAt, spot, forceAll: new URLSearchParams(location.search).get("wild") === "all" });
+  const perches = branchPairs(birches.seats, HOME, avDir);
+  addPerchBranches(scene, perches);
+  const site = wildlifeSites({
+    pond:campusWater[0],inside:pointInPoly,toXZ,home:HOME,avenue:avDir,
+    grass:(x,z)=>veg.meadowAt(x,z)||greenAt(x,z),
+    clear:(x,z)=>inCampus(x,z)&&!blockedLawn(x,z)&&!insideBuilding(x,z),
+  });
+  return createWildlife({ scene, heightAt, spot, site, branchPairs:perches,
+    forceAll: new URLSearchParams(location.search).get("wild") === "all" });
 })();
 const followers = []; // ついてくる順
 let warnedFox = false;
@@ -2042,7 +2056,7 @@ const campusSpots = createCampusSpots({
   progressPreview: () => devProgressPreview,
   scene,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
-  waterPolys: osm.water.map((w) => w.pts.map(([lon, lat]) => toXZ(lon, lat))).filter((pts) => pts.some(([x, z]) => inCampus(x, z))),
+  waterPolys: campusWater,
   heightAt,
   isFree: (x, z) => !insideBuilding(x, z),
   occupied: quests.npcPositions().map(([x, z]) => [x, z]),
@@ -2729,7 +2743,9 @@ function walkCandidate(key, rows = markers.visible) {
   }
   return nearest;
 }
+const birchSky = createBirchSky({ scene, renderer, home: HOME, avenue: avDir, heightAt, env, birches });
 const shiori = createShiori({
+  birchStory: quests.birchStory, onGoList: quests.onGoList, lookUp: birchSky.start,
   walk: firstWalk, photoAttrs, observationLink, month: gameMonth, fieldGuide,
   place: o => whereIs(o.x, o.z).near,
   record: o => quests.recordWithShiori(o, whereIs(o.x, o.z).near),
@@ -2891,7 +2907,7 @@ function updatePicker() {
 updatePicker();
 
 const keys = {};
-let vy = 0, onGround = true, smoothCamY = null;
+let vy = 0, onGround = true, smoothCamY = null, ridePull = 0;
 const treeHooks = createTreeHooks(forest, birches, woodland);
 const walkMotion = createWalkMotion({
   THREE, scene, player, eye: EYE, buildingFootprints, treeHooks, groundAt, blockedAt,
@@ -4370,7 +4386,7 @@ function flyStep(dt) {
 
 const hintEl = document.getElementById("hint");
 const rideBtn = document.getElementById("t-ride");
-const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3(), seatLocal = new THREE.Vector3();
+const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3();
 const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカメラの向き（なめらかに追う）
 let elapsed = 0;
 
@@ -4621,6 +4637,13 @@ function tick() {
     return;
   }
   checkAudio();
+  if (birchSky.active) {
+    treeSight.value = 0;
+    net.update(dt, false);
+    birchSky.draw();
+    scheduleWalkFrame();
+    return;
+  }
   if (practice.drawMoment()) {
     scheduleWalkFrame();
     return;
@@ -4771,8 +4794,13 @@ function tick() {
     // 飛んでいるワシは、上り下りで機首を上下し、旋回で傾く
     const air = c === riding && flying();
     c.mesh.rotation.set(air ? flyPitch : 0, c.yaw, air ? flyBank : 0, "YXZ");
-    if (typeOf(c).fly) c.mesh.userData.flying = air || c.coming;
-    c.mesh.userData.animate(c.phase, amp, elapsed);
+    if (typeOf(c).fly) {
+      c.mesh.userData.flying = air || c.coming;
+      // 呼ばれて飛んでくるときも、風切羽の先が地面を突き抜けないようにする。
+      const lift = c.coming ? Math.min(1, Math.max(0, Math.hypot(player.x-c.x,player.z-c.z)-3)*.14) : 0;
+      c.mesh.position.y += lift;
+    }
+    c.mesh.userData.animate(c.phase, amp, elapsed, dt);
   }
   // 呼び寄せた動物は列になってついてくる。それ以外は、すみかのまわりをうろうろする
   const gap = riding ? 2.2 : 1.4;
@@ -4808,12 +4836,11 @@ function tick() {
   avatar.visible = viewMode !== 0;
   const mount = tag.playing ? tag.mount : riding?.mesh;
   raceFlight = THREE.MathUtils.damp(raceFlight, tag.mount ? 1 : 0, 6, dt);
+  const groundRide = riding && !tag.playing && viewMode === 1 && !typeOf(riding).fly && !typeOf(riding).bike;
+  ridePull = THREE.MathUtils.damp(ridePull, groundRide ? (innerWidth < innerHeight ? 1.29 : .77) : 0, 9, dt);
   if (mount) {
     // 乗っている動物の背中の上に、動物と同じ傾きで座る
-    mount.updateMatrixWorld();
-    avatar.position.copy(mount.localToWorld(seatLocal.set(0, mount.userData.saddleY - avatar.userData.seatOffset + 0.05, 0)));
-    avatar.rotation.copy(mount.rotation);
-    avatar.userData.animate(0, 0, mount.userData.halfWidth);
+    seatRider(avatar, mount);
   } else {
     avatar.rotation.set(0, bodyYaw, 0);
     avatar.position.set(player.x, footY, player.z);
@@ -4853,13 +4880,16 @@ function tick() {
     } else flyCamDir.copy(camDir);
     // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
     // ワシの両翼と着地先が見えるよう、離陸時だけ少し引いて上から追う。
-    const full = v.dist * zoom + 5 * raceFlight, lift = camLift(v, full) + 2.7 * raceFlight;
+    const pull = viewMode === 1 ? ridePull * Math.min(1,zoom) : 0;
+    const full = v.dist * zoom + 5 * raceFlight + pull, lift = camLift(v, full) + 2.7 * raceFlight + .32 * pull;
     const step = full > 40 ? 2 : 0.5;
     let d = 0.5;
     for (; d <= full; d += step) {
       const k = d / full;
       if (insideBuilding3D(camTarget.x - camDir.x * d, camTarget.y - camDir.y * d + lift * k, camTarget.z - camDir.z * d)) break;
     }
+    // 障害物のない所では乗り降りの間も 0.5 m 刻みに跳ねないようにする。
+    if (pull > .001 && d > full) d = (Math.floor((full-pull)/step)+1)*step+pull;
     d = Math.max(0.8, Math.min(full, d - 0.6));
     camera.position.copy(camTarget).addScaledVector(camDir, -d);
     camera.position.y += lift * (d / full);

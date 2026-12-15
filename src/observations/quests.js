@@ -20,6 +20,7 @@ import { rewardEntry } from "../walk/walk-rewards.js";
 import { openPhotoZoom } from "./photo-zoom.js";
 import { createProgress, stories, readable } from "./stories/progress.js";
 import { storyMenu } from "./stories/conversation.js";
+import { birchAccess, createBirchNotebook } from "./stories/birch.js";
 import { encounters } from "./encounters.js";
 import { activeTotal, limitActive } from "./quest-limit.js";
 import { firstMeeting, greetings, questLine, reception, conversationPhoto } from "./npc-dialogue.js";
@@ -113,6 +114,8 @@ const callName = (n) => n.def.call || (n.def.name.endsWith("先生") ? n.def.nam
 // roads: 道（[x, z] の点の列）の配列。toXZ(経度, 緯度) → [x, z]。home: 白樺並木の前（はじめの場所）
 export function createQuests({ scene, makePerson, makeDog, seasonalStyle, heightAt, obs, buildings, isFree, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null }) {
   const storyProgress = createProgress(localStorage, text => ui.showToast(text, 3000));
+  const birch = createBirchNotebook(localStorage);
+  const trialBirch = dev ? createBirchNotebook(null) : null;
   const meetings = encounters(localStorage, obs);
   function requestsFor(name) {
     return npcs.filter(n => unlocked(n) && current(n)?.name === name)
@@ -766,6 +769,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     persist();
     ui.showToast(`クエスト開始：${name}を探そう（${activeCount()}/${MAX_ACTIVE}）`);
   }
+  const storyRecords = () => obs.filter(o => !exclude.has(o.name) && !avoid.has(o.iconic) && visibleName(o.name));
   function storyEntry(n) {
     const id = n.def.id, story = stories[id];
     if (!story || getLanguage() !== "ja" || ui.walk?.event || progressBeforePreview) return null;
@@ -777,7 +781,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       const reserved = new Set(npcs.filter(x => x !== n).map(x => st(x).active).filter(Boolean));
       storyMenu({
         id, progress:storyProgress, reports:friendCount(n), close,
-        anchor:n.mesh.position, records:obs.filter(o => !exclude.has(o.name) && !avoid.has(o.iconic) && visibleName(o.name)),
+        anchor:n.mesh.position, records:storyRecords(),
         inBook:name => !!book[name] && !book[name].shown,
         current:() => ({season,name:s.active}),
         available:(o,active) => all.has(o.name) && inSeason(o,season) && JP.test(o.name) && !NOT_SPECIES.test(o.name) &&
@@ -2866,6 +2870,11 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   return {
     // 見に行くリスト（98・129）: 名札から入れる
     addToGoList(name, quiet = false) { return addGo(name, quiet); },
+    birchStory() {
+      const mode = birchAccess(speciesCount(), ui.walk?.event, dev, progressBeforePreview);
+      if (!mode || getLanguage() !== "ja") return null;
+      return {notebook:mode === "save" ? birch : trialBirch, preview:mode === "preview", records:storyRecords};
+    },
     onGoList: name => goList.includes(name),
     // 今のをもう一度見せて: sr（見せて）・sa（どうぞ）を受け取る
     onShowMe(m, fromName) {
@@ -2917,7 +2926,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     get walkEffects() { return useGrowth ? growth.state.effects : BASE; },
     get walkMobility() { return walkMobility(growth.state, useGrowth, dev); },
     // 進み具合（すべての季節の、見つけた生き物・受けているクエスト）を消す
-    reset() { save = {}; book = {}; storyProgress.reset(); growth = createGrowth(groupOf); persist(); for (const n of npcs) n.greeted = false; rebuild(); },
+    reset() {
+      save = {}; book = {}; storyProgress.reset(); birch.reset(); trialBirch?.reset();
+      growth = createGrowth(groupOf); persist();
+      for (const n of npcs) n.greeted = false;
+      rebuild();
+    },
     nearby(px, pz) {
       let best = null, bd = TALK_DIST;
       const returning = ui.returningToShiori?.();

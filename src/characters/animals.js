@@ -3,6 +3,15 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { lambert, box, rng } from "./parts.js";
 import { sharedPart, disposeModel } from "./model-resources.js";
+import { companion } from "./companion.js";
+export { seatRider } from "./companion-motion.js";
+
+export const makeCow = (seed = 1) => companion("cow", () => makeSimpleCow(seed), () => originalCow(seed));
+export const makeHorse = () => companion("horse", simpleHorse);
+export const makeBear = () => companion("bear", simpleBear);
+export const makeDeer = () => companion("deer", simpleDeer);
+export const makeWhiteTailedEagle = () => companion("ojiro", simpleWhiteTail);
+export const makeStellersSeaEagle = () => companion("oowashi", simpleSteller);
 
 // 白地に黒の斑模様。かたまりごとに楕円を重ねて、輪郭を不規則にする
 function holsteinTexture(seed) {
@@ -49,11 +58,12 @@ async function readCow(name) {
   g.scene.position.y -= new THREE.Box3().setFromObject(g.scene, true).min.y;
   cowModel = g;
 }
-const cowLoaded = readCow("cow-walk")
+let cowLoaded;
+const loadOriginalCow = () => cowLoaded ??= readCow("cow-walk")
   .catch(() => readCow("cow"))
   .catch((e) => console.warn("牛のモデルを読み込めませんでした。組み立ての牛を使います", e));
 
-export function makeCow(seed = 1) {
+function originalCow(seed) {
   const cow = new THREE.Group();
   const simple = cowModel ? null : makeSimpleCow(seed);
   if (simple) {
@@ -140,7 +150,15 @@ export function makeCow(seed = 1) {
       if (back) cow.userData.saddleY = 1.56 + (at(back).y - backY0) + (moveW > 0.05 ? (0.015 + 0.036 * r) * moveW : 0);
     };
   };
-  if (cowModel) attach(); else cowLoaded.then(attach);
+  if (cowModel) attach();
+  else {
+    let released = false;
+    cow.userData.cancelLoad = () => { released = true; };
+    loadOriginalCow().then(() => {
+      delete cow.userData.cancelLoad;
+      if (!released) attach();
+    });
+  }
   return cow;
 }
 
@@ -356,7 +374,7 @@ export function makeQuadruped(o) {
 }
 
 // 馬（体高 約1.6m。鹿毛＝茶色の体に黒いたてがみと尾）
-export function makeHorse() {
+function simpleHorse() {
   return makeQuadruped({
     color: "#7a4a2a", legColor: "#4a2c19", footColor: "#1e1e1e",
     r: 0.36, len: 1.25, sy: 1.08, bodyY: 1.25, legX: 0.19, legZ: 0.62, legR: 0.07,
@@ -374,7 +392,7 @@ export function makeHorse() {
 }
 
 // ヒグマ（四つ足で肩の高さ 約1.2m。肩の盛り上がりが目印）
-export function makeBear() {
+function simpleBear() {
   return makeQuadruped({
     color: "#4b3221", legColor: "#3a261a", footColor: "#241710",
     r: 0.52, len: 0.85, sx: 1.05, sy: 0.95, bodyY: 0.95, legX: 0.3, legZ: 0.42, legR: 0.15,
@@ -391,7 +409,7 @@ export function makeBear() {
 }
 
 // エゾシカ（オス。体高 約1.2m。おしりの白い毛と、枝分かれした角）
-export function makeDeer() {
+function simpleDeer() {
   return makeQuadruped({
     color: "#7b5f45", legColor: "#6a513b", footColor: "#1e1a16",
     r: 0.3, len: 0.95, sy: 1.05, bodyY: 1.15, legX: 0.15, legZ: 0.5, legR: 0.045,
@@ -607,10 +625,10 @@ function makeEagle(c) {
 }
 
 // オジロワシ: 茶色の体、淡い色の頭、白い尾、黄色いくちばし
-export const makeWhiteTailedEagle = () =>
+const simpleWhiteTail = () =>
   makeEagle({ body: "#5c4733", head: "#cdbf9f", tip: "#3a2c20", beak: "#e8c23a", beakR: 0.035 });
 // オオワシ: 黒褐色の体、肩ともも・尾が白、大きなオレンジ色のくちばし
-export const makeStellersSeaEagle = () =>
+const simpleSteller = () =>
   makeEagle({ body: "#2a2420", head: "#2e2824", tip: "#1c1816", beak: "#f09a1e", beakR: 0.05, shoulder: true, thighs: true });
 
 // 自転車（車輪の直径 約0.7m）。乗ると、進んだ分だけ車輪が回る。
@@ -653,14 +671,21 @@ export function makeBicycle() {
   const basket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.24), lambert("#c9a86a")); basket.position.set(0, 0.82, -0.62); g.add(basket);
   // ペダル（クランク）
   const crank = new THREE.Group(); crank.position.set(0, bb[1], bb[2]); g.add(crank);
+  const cycle = g.userData.cycle = { seatZ: seat[2], y: bb[1], z: bb[2], radius: .16, angle: 0 };
+  const pedals = [];
   for (const s of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.03), metal); arm.position.set(s * 0.09, s * 0.08, 0); crank.add(arm);
-    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.06), dark); pedal.position.set(s * 0.13, s * 0.16, 0); crank.add(pedal);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.08), dark);
+    pedal.position.set(s * 0.13, s * cycle.radius, 0);
+    crank.add(pedal); pedals.push(pedal);
   }
-  crank.rotation.x = Math.PI / 2; // ペダルを水平に（左右の足を同じ高さに置く）
   g.userData.animate = (phase) => {
-    for (const w of wheels) w.rotation.x = -phase * 0.9;
+    const distance = phase / 1.6; // 相棒は1m進むごとに位相が1.6増える
+    for (const w of wheels) w.rotation.x = -distance / .365;
+    cycle.angle = crank.rotation.x = Math.PI / 2 - distance * .92;
+    for (const pedal of pedals) pedal.rotation.x = -cycle.angle;
   };
+  g.userData.animate(0);
   g.userData.saddleY = 0.88;
   g.userData.halfWidth = 0.1;
   return g;

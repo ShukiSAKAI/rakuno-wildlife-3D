@@ -18,6 +18,7 @@ export function disposeModel(root) {
     collect(mat);
   }
   root.traverse(node => {
+    node.userData?.cancelLoad?.();
     // Sprite の板はライブラリが全員分を共有している。
     if (!node.isSprite) collect(node.geometry);
     collect(node.skeleton);

@@ -184,7 +184,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
           reply[arg] || "一緒に見てくれてありがとう。";
         const after = api.bookCount();
         const unlocked = walk.legacy ? "" :
-          before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！" :
+          before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！　そうだ、わたしの野帳の「あの日の鳥」も一緒に見てくれる？" :
           before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
         if (firstPage && walk.reported) {
           const src = document.querySelector("#shiori .sn-card img")?.currentSrc || first?.photo;

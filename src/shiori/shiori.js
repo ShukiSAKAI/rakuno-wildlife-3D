@@ -3,6 +3,7 @@
 //       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
 import { icon } from "../ui/icons.js";
 import { createShioriNotes } from "./shiori-notes.js";
+import { birchLabel, openBirchStory } from "./birch-story.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { REQUESTS, startRequest, isDone, requestText, rewardsUpTo, rewardLines } from "./shiori-requests.js";
 
@@ -45,7 +46,21 @@ export function createShiori(api) {
   const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>生き物好きの先輩</small>
     <button type="button" class="sh-close" aria-label="閉じる">×</button></div>`;
   // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
-  const paint = (inner) => { el.innerHTML = `${head}<div class="sh-body">${inner}</div>`; };
+  let endSky;
+  function leaveSky() {
+    if (!endSky) return;
+    endSky();
+    endSky = null;
+    document.body.classList.remove("birch-looking");
+  }
+  function lookUp() {
+    document.body.classList.add("birch-looking");
+    endSky = api.lookUp();
+  }
+  const paint = (inner) => {
+    leaveSky();
+    el.innerHTML = `${head}<div class="sh-body">${inner}</div>`;
+  };
   // よく使う4つを先に並べ、残りは「ほかにも聞く」で開く
   const MAIN = ["request", "today", "next", "recall", "review"];
   let moreOpen = false;
@@ -116,11 +131,13 @@ export function createShiori(api) {
         + `${note ? `<small class="sh-row-note${strong ? " strong" : ""}">${esc(note)}</small>` : ""}</button>`;
     };
     const pending = walk.pending().length;
+    const story = api.birchStory();
     const caption = walk.event ? "体験会で遊ぶ" : "シオリさんと歩く";
     const note = pending ? `${pending}種類を報告` : walk.reported ? "6つのお願い" : "野帳の一枚目";
     paint(`${greeting().map(P).join("")}
       <div class="sh-rows">
         <button type="button" class="sh-row sn-open" data-notes>${icon("leaf")}<span>${caption}</span><small>${esc(note)}</small></button>
+        ${story ? `<button type="button" class="sh-row sn-row" data-birch>${icon("bird")}<span>あの日の鳥</span><small>${birchLabel(story)}</small></button>` : ""}
         ${!walk.event ? `<button type="button" class="sh-row sh-tutorial">${icon("book")}<span>操作の練習</span><small>目次から選ぶ</small></button>` : ""}
         ${ROLES.filter(r => MAIN.includes(r[0]) && (r[0] !== "request" || walk.reported || walk.legacy) && !walk.event).map(row).join("")}
         <button type="button" class="sh-row sh-more-btn" aria-expanded="${moreOpen}">${icon("more")}<span class="sh-row-name">ほかにも聞く</span></button>
@@ -275,6 +292,10 @@ export function createShiori(api) {
     const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); fn(b); }; });
     on(".sh-close", () => close()); on(".sh-bye", () => close());
     on("[data-notes]", () => notes.page(walk.reported ? "list" : "first"));
+    on("[data-birch]", () => {
+      const story = api.birchStory();
+      if (story) openBirchStory({ api, el, paint, esc, wire, dayKey, story, lookUp });
+    });
     on("[data-desks]", () => notes.page("desks"));
     on("[data-replay]", () => { close(true); api.replay(); });
     on(".sh-back", () => { calShift = 0; renderMenu(); });
@@ -306,13 +327,14 @@ export function createShiori(api) {
     save.talks = (save.talks || 0) + 1;
     persist();
     calShift = 0; moreOpen = false;
-    if (walk.event || (!walk.legacy && !walk.reported)) notes.page("first");
+    if (walk.event || (!walk.legacy && !walk.reported && !api.birchStory())) notes.page("first");
     else renderMenu();
     resetSheet(el);
     el.hidden = false; // 出る動きは CSS の @starting-style
     api.panelOpened?.();
   }
   function close(keepFree = false) {
+    leaveSky();
     if (closeSheet(el) && keepFree !== true) api.panelClosed?.();
   }
   swipeToClose(el, ".sh-head", close);

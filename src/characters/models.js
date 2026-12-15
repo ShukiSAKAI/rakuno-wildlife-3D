@@ -6,7 +6,7 @@ import { finishClothes, sunHat, daypack, guideCape } from "./field-clothes.js";
 import { trousers, rainBoots, sneakers, shirt, sleeve, stitchParts } from "./tailoring.js";
 import { lambert, box, rng } from "./parts.js";
 export * from "./animals.js";
-import { poseStride } from "./stride.js";
+import { poseStride, poseCycling } from "./stride.js";
 import { sharedPart } from "./model-resources.js";
 import { rigPerson, applyGesture, gestureDone, faceTexture } from "./gestures.js";
 import { EXTRA_OUTFITS, EXTRA_HATS, EXTRA_HAIR, EXTRA_ACCESSORIES, addCollectionOutfit, addAinuHeadband, addAinuAccessory } from "./wardrobe-models.js";
@@ -608,6 +608,7 @@ export function makePerson(style = "junkan") {
   const black = lambert("#1d1d1d"), white = lambert("#f8f8f6"), dark = lambert("#2b2f36");
 
   const legs = [];
+  const hipInverse = new THREE.Quaternion();
   const sole = lambert("#35393f");
   for (const s of [-1, 1]) {
     const leg = new THREE.Group();
@@ -630,6 +631,11 @@ export function makePerson(style = "junkan") {
     // ひざ: 下半分の部品をまとめ、乗るときに太ももとすねを別々に曲げられるようにする
     const knee = new THREE.Group();
     knee.position.y = -0.37;
+    // 靴を足首にまとめる。自転車ではペダルと平行に保つ。
+    const ankle = new THREE.Group();
+    ankle.position.y = -.39;
+    for (const c of [...leg.children]) if (c.position.y < -.7) { c.position.y += .76; ankle.add(c); }
+    knee.add(ankle); leg.userData.ankle = ankle;
     for (const c of [...leg.children]) if (c.position.y < -0.37) { leg.remove(c); c.position.y += 0.37; knee.add(c); }
     leg.add(knee); leg.userData.knee = knee;
     p.add(leg); legs.push(leg);
@@ -1308,6 +1314,7 @@ export function makePerson(style = "junkan") {
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : [], faceMesh);
   for (const joint of [rig.upper, rig.head, ...arms, ...legs]) {
+    if (joint.userData.ankle) stitchParts(joint.userData.ankle);
     if (joint.userData.elbow) stitchParts(joint.userData.elbow);
     if (joint.userData.knee) stitchParts(joint.userData.knee);
     stitchParts(joint);
@@ -1364,20 +1371,52 @@ export function makePerson(style = "junkan") {
     rig.head.rotation.set(0, 0, 0);
 
     const breath = Math.sin(now * 2.1 + idleSeed);
-    if (rideHalfWidth) {
+    for (const leg of legs) leg.userData.ankle.rotation.x = 0;
+    if (rideHalfWidth && extra?.seatZ != null) {
+      poseCycling(legs, extra);
+      rig.upper.rotation.x = -.48;
+      rig.head.rotation.set(.41 + smoothLookX * .5, smoothLookY * .6, 0);
+      for (const a of arms) {
+        a.rotation.set(.76, 0, Math.sign(a.position.x) * .024);
+        a.userData.elbow.rotation.set(.75, 0, 0);
+      }
+    } else if (rideHalfWidth && extra?.bird) {
+      // ワシは肩の後ろに腰を下ろす。飛び立つ間は膝を高く、飛行中も靴を後ろへ引く。
+      const boarding = extra.boarding ?? 0;
+      const spread = .96 + .77*boarding;
+      for (const l of legs) {
+        const s = Math.sign(l.position.x);
+        l.rotation.set(.455,0,s*spread);
+        const {knee,ankle} = l.userData;
+        knee.rotation.set(-.49-.73*boarding,0,s*.057);
+        knee.quaternion.premultiply(hipInverse.copy(l.quaternion).invert());
+        ankle.rotation.x = .292 + .63*boarding;
+      }
+      for (const a of arms) {
+        a.rotation.set(.448,0,-Math.sign(a.position.x)*.072);
+        a.userData.elbow.rotation.set(.355,0,0);
+      }
+      rig.upper.rotation.set(-.16-extra.lean,0,0);
+      rig.head.rotation.set(smoothLookX*.5+extra.lean*.74,smoothLookY*.61,0);
+    } else if (rideHalfWidth) {
       // 脚は胴の両側へ斜め下に開き、少し前へ。腕は前に出して手綱を持つ形
-      const spread = Math.asin(Math.min(0.95, (rideHalfWidth + 0.1) / 0.36));
+      const spread = Math.asin(Math.min(.892, (rideHalfWidth - .072) / .37));
+      const press = extra?.press ?? 0;
       legs.forEach((l, i) => {
         const s = i ? 1 : -1;
-        l.rotation.set(0.3, 0, s * spread);
-        l.userData.knee?.rotation.set(-0.3, 0, -s * (spread - 0.25));
+        l.rotation.set(.49 + .38*press, 0, s * spread);
+        const {knee,ankle} = l.userData;
+        knee.rotation.set(.07 - .38*press, 0, s*.105);
+        knee.quaternion.premultiply(hipInverse.copy(l.quaternion).invert());
+        ankle.rotation.x = .36*press;
       });
       arms.forEach((a, i) => {
-        a.rotation.set(0.72 + breath * 0.02, 0, (i ? -1 : 1) * 0.16);
-        a.userData.elbow?.rotation.set(0.28, 0, 0);
+        a.rotation.set(.46 + breath*.02 + .103*press, 0, (i ? -1 : 1) * .105);
+        a.userData.elbow?.rotation.set(.48 - .15*press, 0, 0);
       });
-      rig.upper.rotation.x = -0.06 + breath * 0.018;
-      rig.head.rotation.set(smoothLookX * 0.5, smoothLookY * 0.6, 0);
+      const lean = extra?.lean ?? 0, sway = extra?.sway ?? 0;
+      rig.upper.rotation.set(-.135 - lean + breath*.018, 0, sway);
+      rig.head.rotation.set(smoothLookX*.5 + lean*.76, smoothLookY*.6, -sway*.62);
     } else {
       const runFactor = THREE.MathUtils.clamp((smoothAmp - 0.34) / 0.30, 0, 1);
       const groundWeight = 1 - smoothAir;

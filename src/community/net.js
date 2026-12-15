@@ -1,7 +1,7 @@
 // オンライン: 中継サーバー（server/）に WebSocket でつなぎ、他の人のアバターを表示する。
 // 送るもの: 自分の位置・向き・歩く速さ・乗っているか（1 秒に最大 8 回）、ジェスチャー、表示名と見た目。
 import * as THREE from "three";
-import { makePerson } from "../characters/models.js";
+import { makePerson, seatRider } from "../characters/models.js";
 import { disposeModel } from "../characters/model-resources.js";
 
 const SEND_HZ = 8;
@@ -238,7 +238,6 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     try { send({ t: "s", ...getMe() }); lastSend = performance.now(); } catch { /* まだ準備ができていない */ }
   }
 
-  const seat = new THREE.Vector3();
   return {
     get enabled() { return want; },
     setEnabled(on) {
@@ -283,6 +282,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
         const c = p.cur, s = p.s;
         // 遠くへ一気に動いた（ワープ）ときは補間しない
         if (Math.hypot(s.x - c.x, s.z - c.z) > 30) Object.assign(c, s);
+        const prevX = c.x, prevZ = c.z;
         c.x += (s.x - c.x) * k; c.y += (s.y - c.y) * k; c.z += (s.z - c.z) * k;
         let dy = s.yaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         c.yaw += dy * k;
@@ -293,13 +293,13 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
           // 動物を置き、その背中に座らせる（自分が乗っているときと同じ置き方）
           const m = p.mount.mesh;
           m.position.set(c.x, c.y, c.z);
-          m.rotation.set(c.rx, c.yaw, c.rz);
+          m.rotation.set(c.rx, c.yaw, c.rz, "YXZ");
           m.userData.flying = !!s.fly;
-          m.userData.animate?.(p.phase * 2, s.fly ? 0.3 : Math.min(0.5, (s.sp || 0) * 0.06), now / 1000);
-          m.updateMatrixWorld();
-          p.mesh.position.copy(m.localToWorld(seat.set(0, m.userData.saddleY - p.mesh.userData.seatOffset + 0.05, 0)));
-          p.mesh.rotation.copy(m.rotation);
-          p.mesh.userData.animate(0, 0, m.userData.halfWidth);
+          const flap = s.fly && c.rx > .06;
+          const advance = s.fly ? dt * (flap ? 9 : 2.5) : 1.6 * Math.hypot(c.x - prevX, c.z - prevZ);
+          p.mount.phase = (p.mount.phase ?? 0) + advance;
+          m.userData.animate?.(p.mount.phase, s.fly ? (flap ? .45 : .05) : Math.min(.5, (s.sp || 0) * .06), now / 1000, dt);
+          seatRider(p.mesh, m);
         } else {
           p.mesh.position.set(c.x, c.y, c.z);
           p.mesh.rotation.set(0, c.yaw, 0);

@@ -1,8 +1,11 @@
-// 野生動物（鳥・ネズミ・ウサギ・アライグマ・昆虫・フクロウなど）。外部の素材は使わず、単純な形を組み合わせて作る。
+// 野生動物。鳥と蝶の一部は専用モデルが届くまで、簡単な形で描く。
 // 季節で出る・出ないが変わるもの、めったに出ないもの（レア）、出すかどうかを選べるもの（外来種のアライグマ）がある。
 // 足元が原点、正面が -Z 方向（models.js と同じ）。
 import * as THREE from "three";
 import { makeQuadruped } from "../characters/models.js";
+import { settleBird, betweenBranches } from "./birch-perches.js";
+import { fieldModel } from "./wildlife-models.js";
+import { visitors, traceVisitor } from "./wildlife-sites.js";
 
 const lambert = (color) => new THREE.MeshLambertMaterial({ color });
 const sphere = (r, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
@@ -74,12 +77,15 @@ function makeBird(o) {
   // 小鳥は見つけやすいよう少し大きめ、大きな鳥（タカ・カモメ・フクロウ）は実物に近い大きさ
   inner.scale.setScalar(o.size < 0.3 ? o.size : o.size * 0.5);
   const seed = Math.random() * 10;
-  a.userData.animate = (phase, amp, t, flying) => {
+  a.userData.animate = (phase, amp, t, flying, perched = false) => {
+    hg.rotation.z = perched ? .33 * Math.max(0, Math.sin(t*1.7+seed)) ** 5 : 0;
+    for (const { w, s } of wings) w.rotation.y = perched ? -s * 1.45 : 0;
     if (flying) {
+      hg.rotation.y = 0;
       for (const { w, s } of wings) w.rotation.z = s * Math.sin(t * (o.size > 0.4 ? 5 : 18) + seed) * (o.glide ? 0.25 : 0.9);
       inner.position.y = 0;
     } else {
-      for (const { w, s } of wings) w.rotation.z = s * 0.05;
+      for (const { w, s } of wings) w.rotation.z = perched ? -s * .36 : s * .05;
       // ぴょこぴょこ歩く: 体は小さく上下し、頭を前後に振る
       const walking = amp > 0.01;
       inner.position.y = walking ? Math.abs(Math.sin(phase)) * o.size * 0.07 : 0;
@@ -331,24 +337,73 @@ function makePerch(h) {
   return g;
 }
 
+// 読み込み前・遠景用。蝶と水鳥は、翼を広げた鳥とは違う輪郭を残す。
+function makeFlutter(dark) {
+  const group = new THREE.Group();
+  group.add(sphere(.014,lambert("#483124"),0,0,0,.55,.61,3.3));
+  const paint=lambert(dark);
+  const wings=[-1,1].map(s=>{
+    const pivot=new THREE.Group();
+    pivot.add(sphere(.047,paint,s*.046,0,-.018,1,.074,.8),sphere(.037,paint,s*.036,0,.025,1,.084,.7));
+    group.add(pivot);
+    return pivot;
+  });
+  group.userData.animate = phase=>{
+    wings[1].rotation.z=.58+.65*Math.sin(phase);
+    wings[0].rotation.z=-wings[1].rotation.z;
+  };
+  return group;
+}
+
+function makeSwimmer() {
+  const group=new THREE.Group();
+  group.add(sphere(.13,lambert("#934b30"),0,.042,.025,1,.88,1.88),
+    sphere(.103,lambert("#346453"),0,.164,-.137),
+    sphere(.041,lambert("#ca633e"),0,.146,-.24,1,.55,1.6));
+  const wing=lambert("#df8734");
+  for (const side of [-1,1]) group.add(sphere(.064,wing,.072*side,.139,.097,.3,1.58,1.24));
+  group.userData.animate=phase=>{group.rotation.x=.035*Math.sin(phase);};
+  return group;
+}
+
+const butterflyColor={cabbage:"#fff9dc",peacock:"#ab422a",swallowtail:"#d8b551",maackii:"#205952"};
+function spawn(t) {
+  if (!t.asset) return t.make();
+  let basic;
+  if(t.make) basic=t.make();
+  else if(t.move==="flutter") basic=makeFlutter(butterflyColor[t.asset]);
+  else if(t.move==="swim") basic=makeSwimmer();
+  else if(t.move==="soar") basic=makeHawk();
+  else {
+    const crow=t.asset==="crow";
+    basic=makeBird({size:crow ? .68:.155,body:crow?"#292537":"#895635",wing:crow?"#1f202b":"#514947"});
+  }
+  return fieldModel(t,basic);
+}
+
 // ---- 種の一覧 ----
 // move: hop（飛び回り、ときどき降りて歩く小鳥）/ walk（歩く）/ perch（杭の上にとまる）/ soar（空で輪を描く）
 // seasons: 出る季節（なければ一年中）。chance: このセッションで出る確率（なければ必ず出る）
 // rarity: 表示用の出にくさ。flock: 群れでいる。flag: 設定で出す・出さないを選べる。group: 苦手な生き物の分類
 export const WILD_TYPES = {
+  ...visitors,
   shimaenaga: { name: "シマエナガ", sci: "Aegithalos caudatus japonicus", move: "hop", count: 7, flock: true,
+    asset:"snowtit",scale:2.35,
     note: "北海道にすむエナガの仲間。まっ白な顔で「雪の妖精」とも呼ばれます。群れで木から木へ移ります。",
     make: () => makeBird({ size: 0.15, body: "#f3f1ec", belly: "#fbfaf7", head: "#fbfaf7", wing: "#2a2422", tail: "#1e1a18", tailLen: 1.3, beakLen: 0.1, beakR: 0.04, flank: "#d9b8b0" }) },
   shijukara: { name: "シジュウカラ", sci: "Parus minor", move: "hop", count: 5,
+    asset:"shijukara",scale:2.05,
     note: "黒い頭と白いほお、胸の黒いネクタイが目印。「ツツピー」とよく通る声で鳴きます。",
     make: () => makeBird({ size: 0.15, body: "#7d8a6a", belly: "#eef0e6", head: "#1c1c1c", cheek: "#f8f8f4", wing: "#5d6a74", tail: "#3f4650", stripe: "#1c1c1c", beakLen: 0.12, beakR: 0.04 }) },
   gojukara: { name: "ゴジュウカラ", sci: "Sitta europaea", move: "hop", count: 4,
+    asset:"gojukara",scale:2.1,
     note: "青灰色の背中と、目を通る黒い線が目印。木の幹を頭を下にして下りられる、めずらしい鳥です。",
     make: () => makeBird({ size: 0.15, body: "#7d93a8", belly: "#f4f1ea", head: "#7d93a8", eyeStripe: "#151515", wing: "#6a8096", tail: "#5d7286", flank: "#c98a55", beakLen: 0.26, beakR: 0.04, tailLen: 0.35 }) },
   tsugumi: { name: "ツグミ", sci: "Turdus eunomus", move: "hop", count: 5, seasons: ["spring", "autumn", "winter"],
     note: "秋に大陸から渡ってくる冬鳥。胸を張って地面を跳ね、ぴたっと止まるのがくせです。",
     make: () => makeBird({ size: 0.26, body: "#6e5a46", belly: "#efe8da", head: "#4d4136", brow: "#f2ead8", wing: "#8a5636", tail: "#3e342c", spots: "#2b231d", beakLen: 0.18 }) },
   haitaka: { name: "ハイタカ", sci: "Accipiter nisus", move: "soar", count: 1, chance: 0.35, rarity: "レア", alt: 28,
+    asset:"sparrowhawk",scale:1.45,
     note: "小鳥をつかまえて食べる小さなタカ。林の上をすばやく飛びまわります。",
     make: makeHawk },
   ezofukuro: { name: "エゾフクロウ", sci: "Strix uralensis japonica", move: "perch", count: 1, chance: 0.12, rarity: "激レア",
@@ -378,16 +433,20 @@ export const WILD_TYPES = {
 };
 
 // ctx: { scene, heightAt, spot() → [x, z]（建物のない場所）, forceAll（全部出す: 動作確認用） }
-export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
+export function createWildlife({ scene, heightAt, spot, site, branchPairs = [], forceAll = false }) {
   const list = [];
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
   for (const [kind, t] of Object.entries(WILD_TYPES)) {
     if (!forceAll && t.chance !== undefined && Math.random() >= t.chance) continue;
     let base = null;
     for (let n = 0; n < t.count; n++) {
-      const s = t.flock && base ? [base[0] + (Math.random() - 0.5) * 10, base[1] + (Math.random() - 0.5) * 10] : spot();
+      const s = t.site ? site?.(t.site,n) : t.flock && base
+        ? [base[0] + (Math.random() - 0.5) * 10, base[1] + (Math.random() - 0.5) * 10]
+        : spot();
       if (!s) continue;
       base ||= s;
-      const mesh = t.make();
+      const mesh = spawn(t);
+      mesh.position.set(s[0],heightAt(s[0],s[1]),s[1]);
       let perch = null;
       if (t.move === "perch") { perch = makePerch(2.6); perch.position.set(s[0], heightAt(s[0], s[1]), s[1]); scene.add(perch); }
       scene.add(mesh);
@@ -395,8 +454,12 @@ export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
         phase: 0, wait: Math.random() * 3, fly: 0, flyFrom: null, ang: Math.random() * 6.28, seen: false });
     }
   }
+  const tits = list.filter(c => c.kind === "shijukara");
+  const perching = [tits[0],list.find(c => c.kind === "gojukara"),tits[1]];
+  branchPairs.forEach((points,i) => { if (perching[i]) settleBird(perching[i], points); });
   let season = "summer", flags = { raccoon: true }, avoid = new Set();
-  const shown = (c) => c.forced || (!c.t.seasons || c.t.seasons.includes(season)) && (!c.t.flag || flags[c.t.flag]) && !(c.t.group && avoid.has(c.t.group));
+  const shown = (c) => c.forced || (!c.t.seasons || c.t.seasons.includes(season)) && (!c.t.flag || flags[c.t.flag]) &&
+    !avoid.has(c.t.group || (c.t.move === "walk" ? "Mammalia" : "Aves"));
   function applyVisibility() {
     for (const c of list) {
       const v = shown(c);
@@ -409,8 +472,29 @@ export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
 
   function update(dt, px, pz, t) {
     for (const c of list) {
+      const near = Math.hypot(c.x-px,c.z-pz);
+      if(c.t.asset){
+        const limit = c.route ? 46 : c.t.move==="flutter" ? 36 : c.t.move==="swim" ? 120 : c.t.move==="hop" ? 65 : 350;
+        c.mesh.visible = shown(c) && (c.following || near < limit);
+        if (c.mesh.visible) c.mesh.userData.detail(near);
+      }
+      if (c.route) {
+        if (c.following) c.route = null;
+        else {
+          if (!c.mesh.visible && !c.route.seconds) continue;
+          const flying = betweenBranches(c,dt,near,still.matches);
+          c.mesh.position.set(c.x,c.cy,c.z);
+          c.mesh.rotation.y = c.yaw;
+          c.mesh.userData.animate(0,0,still.matches ? 0 : t,flying,!flying);
+          continue;
+        }
+      }
       if (!c.mesh.visible) continue;
-      if (Math.abs(c.x - px) > 350 || Math.abs(c.z - pz) > 350) continue;
+      if (near>350 && !c.following) continue;
+      if (c.t.move==="flutter" || c.t.move==="swim") {
+        traceVisitor(c,dt,t,heightAt,still.matches);
+        continue;
+      }
       const T = c.t, ground = heightAt(c.x, c.z);
       let m = 0, y = ground, flying = false;
       const bird = ["hop", "soar", "perch"].includes(T.move);
@@ -419,7 +503,12 @@ export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
         c.wasFollowing = false;
         c.vx = c.vz = 0; c.fy = undefined;
         if (T.move === "soar") { c.hx = c.x - Math.cos(c.ang) * 40; c.hz = c.z - Math.sin(c.ang) * 40; }
-        if (T.move === "hop") { c.st = "air"; c.cy = c.mesh.position.y; c.hx = c.x; c.hz = c.z; c.tx = c.x; c.tz = c.z; c.wait = 5 + Math.random() * 8; }
+        if (T.move === "hop") {
+          c.st = "air"; c.cy = c.mesh.position.y;
+          c.alt ??= 3; // 枝から直接呼ばれた個体は、まだ通常の飛行を始めていない
+          c.hx = c.tx = c.x; c.hz = c.tz = c.z;
+          c.wait = 5 + Math.random() * 8;
+        }
         if (c.perch) c.perch.position.set(c.hx, heightAt(c.hx, c.hz), c.hz);
       }
       if (c.following) {
@@ -458,7 +547,7 @@ export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
         // 空で大きな輪を描く
         c.ang += dt * (14 / 40);
         c.x = c.hx + Math.cos(c.ang) * 40; c.z = c.hz + Math.sin(c.ang) * 40;
-        c.yaw = -c.ang;
+        c.yaw = Math.PI-c.ang;
         y = heightAt(c.hx, c.hz) + T.alt + Math.sin(t * 0.3 + c.ang) * 3;
         flying = true; m = 1;
       } else if (T.move === "perch") {
@@ -467,7 +556,6 @@ export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
         if (Math.hypot(px - c.x, pz - c.z) < 30) { let d = want - c.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); c.yaw += d * Math.min(1, dt * 1.5); }
       } else if (T.move === "hop") {
         // 小鳥: ふだんは低く飛び回る（air）→ ときどき降りて（land）→ 地面をぴょこぴょこ歩く（ground）→ また飛ぶ
-        const near = Math.hypot(px - c.x, pz - c.z);
         if (c.st === undefined) { c.st = "air"; c.cy = ground + 2 + Math.random() * 3; c.alt = 3; c.wait = Math.random() * 10; }
         const pick = (r) => { c.tx = c.hx + (Math.random() - 0.5) * r * 2; c.tz = c.hz + (Math.random() - 0.5) * r * 2; };
         c.wait -= dt;
@@ -536,19 +624,24 @@ export function createWildlife({ scene, heightAt, spot, forceAll = false }) {
     // 画面でタップした動物（ray は THREE.Raycaster）
     pick(ray) {
       const vis = list.filter((c) => c.mesh.visible);
-      const hit = ray.intersectObjects(vis.map((c) => c.mesh), true)[0];
+      // 飛んでいる間に隠した足など、非表示の部品は選択から外す。
+      const hit = ray.intersectObjects(vis.map((c) => c.mesh), true).find(({object})=>{
+        for(let o=object;o;o=o.parent) if(!o.visible) return false;
+        return true;
+      });
       if (!hit) return null;
       return vis.find((c) => { for (let o = hit.object; o; o = o.parent) if (o === c.mesh) return true; return false; }) || null;
     },
     // 「るーるるるる」: r m 以内の鳥とけもの（虫はのぞく）
     callable(px, pz, r) {
-      return list.filter((c) => c.mesh.visible && Math.hypot(c.x - px, c.z - pz) < r);
+      return list.filter(c => !["flutter","swim"].includes(c.t.move) && shown(c) && Math.hypot(c.x-px,c.z-pz)<r);
     },
     // 開発者用: 好きな種を、そばに呼び出す（季節や出る確率に関係なく）
     summon(kind, x, z) {
       const t = WILD_TYPES[kind];
       if (!t) return null;
-      const mesh = t.make();
+      const mesh = spawn(t);
+      mesh.position.set(x,heightAt(x,z),z);
       let perch = null;
       if (t.move === "perch") { perch = makePerch(2.6); perch.position.set(x, heightAt(x, z), z); scene.add(perch); }
       scene.add(mesh);

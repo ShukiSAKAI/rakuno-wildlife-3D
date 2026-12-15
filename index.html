@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="styles/walk.css?v=20261214d" />
   <link rel="stylesheet" href="styles/fieldbook.css?v=20261213b" />
   <link rel="stylesheet" href="styles/shiori-walk.css?v=20261214f" />
+  <link rel="stylesheet" href="styles/birch-story.css?v=20261215a" />
   <link rel="stylesheet" href="styles/shiori-guide.css?v=20261214d" />
   <link rel="stylesheet" href="styles/tag.css?v=202612130220" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
@@ -39,11 +40,11 @@
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=20261215a",
-      "./src/characters/stride.js": "./src/characters/stride.js?v=20261215a",
-      "./src/characters/tailoring.js": "./src/characters/tailoring.js?v=20261215a",
+      "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=20261215g",
+      "./src/characters/stride.js": "./src/characters/stride.js?v=20261215e",
+      "./src/characters/tailoring.js": "./src/characters/tailoring.js?v=20261215e",
       "./src/characters/field-clothes.js": "./src/characters/field-clothes.js?v=20261215a",
-      "./src/characters/models.js": "./src/characters/models.js?v=20261215a",
+      "./src/characters/models.js": "./src/characters/models.js?v=20261215h",
       "./src/characters/wardrobe-models.js": "./src/characters/wardrobe-models.js?v=202612121026",
       "./src/audio/sounds.js": "./src/audio/sounds.js?v=202612132348",
       "./src/audio/bgm.js": "./src/audio/bgm.js?v=202612132348",
@@ -52,7 +53,7 @@
       "./src/world/winter-twigs.js": "./src/world/winter-twigs.js?v=20261215a",
       "./src/world/wayside.js": "./src/world/wayside.js?v=20261215a",
       "./src/world/water.js": "./src/world/water.js?v=20261215a",
-      "./src/world/sky.js": "./src/world/sky.js?v=20261215a",
+      "./src/world/sky.js": "./src/world/sky.js?v=20261215f",
       "./src/world/ground-light.js": "./src/world/ground-light.js?v=20261215a",
       "./src/world/foot-shade.js": "./src/world/foot-shade.js?v=20261215a",
       "./src/world/facade-paint.js": "./src/world/facade-paint.js?v=20261215a",
@@ -70,11 +71,15 @@
       "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=20261213b",
       "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=20261215a",
       "./src/characters/parts.js": "./src/characters/parts.js?v=20261213a",
-      "./src/characters/animals.js": "./src/characters/animals.js?v=20261215a",
+      "./src/characters/animals.js": "./src/characters/animals.js?v=20261215g",
+      "./src/characters/companion.js": "./src/characters/companion.js?v=20261215h",
+      "./src/characters/companion-rig.js": "./src/characters/companion-rig.js?v=20261215h",
+      "./src/characters/companion-motion.js": "./src/characters/companion-motion.js?v=20261215h",
       "./src/ui/device.js": "./src/ui/device.js?v=202612121026",
-      "./src/community/net.js": "./src/community/net.js?v=20261215a",
+      "./src/community/net.js": "./src/community/net.js?v=20261215g",
       "./src/community/chat.js": "./src/community/chat.js?v=202612121026",
-      "./src/observations/quests.js": "./src/observations/quests.js?v=20261215a",
+      "./src/observations/quests.js": "./src/observations/quests.js?v=20261215f",
+      "./src/observations/stories/birch.js": "./src/observations/stories/birch.js?v=20261215f",
       "./src/observations/stories/progress.js": "./src/observations/stories/progress.js?v=20261214r",
       "./src/observations/stories/conversation.js": "./src/observations/stories/conversation.js?v=20261214r",
       "./src/observations/stories/yuzu.js": "./src/observations/stories/yuzu.js?v=20261214q",
@@ -104,13 +109,16 @@
       "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=20261214r",
       "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261214j",
       "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261214k",
-      "./src/walk/walk-rewards.js": "./src/walk/walk-rewards.js?v=20261214k",
+      "./src/walk/walk-rewards.js": "./src/walk/walk-rewards.js?v=20261215f",
       "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=20261214k",
       "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=20261214g",
       "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=20261214f",
       "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=20261214g",
       "./src/characters/gestures.js": "./src/characters/gestures.js?v=20261215a",
-      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=202612121026",
+      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=20261215j",
+      "./src/observations/wildlife-models.js": "./src/observations/wildlife-models.js?v=20261215j",
+      "./src/observations/wildlife-sites.js": "./src/observations/wildlife-sites.js?v=20261215i",
+      "./src/observations/birch-perches.js": "./src/observations/birch-perches.js?v=20261215f",
       "./src/games/hunt/hunt-photos.js": "./src/games/hunt/hunt-photos.js?v=202612130101",
       "./src/games/hunt/hunt-match.js": "./src/games/hunt/hunt-match.js?v=202612122145",
       "./src/games/hunt/hunt-layout.js": "./src/games/hunt/hunt-layout.js?v=202612122100",
@@ -126,7 +134,7 @@
       "./src/games/tag/tag-scenes.js": "./src/games/tag/tag-scenes.js?v=202612122100",
       "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=202612132330",
       "./src/games/tag/tag-wind.js": "./src/games/tag/tag-wind.js?v=202612130101",
-      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=20261215a",
+      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=20261215g",
       "./src/games/tag/tag-sounds.js": "./src/games/tag/tag-sounds.js?v=202612132205",
       "./src/games/tag/tag-input.js": "./src/games/tag/tag-input.js?v=202612130101",
       "./src/games/tag/tag-controls.js": "./src/games/tag/tag-controls.js?v=202612122355",
@@ -155,15 +163,17 @@
       "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=20261215a",
       "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=20261215a",
       "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=202612131300",
-      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261214k",
+      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261215f",
       "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612131800",
       "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=202612131800",
-      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=202612132330",
+      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261215f",
+      "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=20261215i",
+      "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=20261215i",
       "./src/observations/stamps.js": "./src/observations/stamps.js?v=202612121026",
       "./src/observations/quest-limit.js": "./src/observations/quest-limit.js?v=202612121026",
       "./src/observations/trivia.js": "./src/observations/trivia.js?v=202612121026",
-      "./src/world/trees.js": "./src/world/trees.js?v=20261215a",
-      "./src/world/avenue-birch.js": "./src/world/avenue-birch.js?v=202612121910",
+      "./src/world/trees.js": "./src/world/trees.js?v=20261215f",
+      "./src/world/avenue-birch.js": "./src/world/avenue-birch.js?v=20261215i",
       "./src/world/campus-trees.js": "./src/world/campus-trees.js?v=202612121026",
       "./src/world/parking-lots.js": "./src/world/parking-lots.js?v=202612121026",
       "./src/world/parking.js": "./src/world/parking.js?v=20261215a",
@@ -624,7 +634,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261215d").catch((error) => {
+    import("./main.js?v=20261215i").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

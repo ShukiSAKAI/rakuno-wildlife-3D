@@ -1,3 +1,22 @@
+// 腰から足首までの距離で膝の角度を決める。左右のペダルは常に半回転ずれる。
+export function poseCycling(legs, cycle) {
+  const thigh = .37, shin = .39;
+  const rise = Math.cos(cycle.angle) * cycle.radius;
+  const reach = Math.sin(cycle.angle) * cycle.radius;
+  for (const leg of legs) {
+    const side = Math.sign(leg.position.x);
+    // 腰はサドルの7cm上。踏み面から足首まで12cm、靴の中央より6cm後ろ。
+    const down = .95 - (cycle.y + side * rise + .01 + .12);
+    const forward = cycle.seatZ - (cycle.z + side * reach + .06);
+    const cosine = (down*down + forward*forward - thigh*thigh - shin*shin) / (2*thigh*shin);
+    const bend = Math.acos(Math.max(-1, Math.min(1, cosine)));
+    const hip = Math.atan2(forward, down) + Math.atan2(shin*Math.sin(bend), thigh + shin*Math.cos(bend));
+    leg.rotation.set(hip, 0, 0);
+    leg.userData.knee.rotation.set(-bend, 0, 0);
+    leg.userData.ankle.rotation.x = bend - hip;
+  }
+}
+
 // 立ち姿の腰は 88 cm、ひざは地上 51 cm。靴のかかととつま先を結ぶ面で接地を測る。
 // 前に出した足はかかとから、後ろの足はつま先で地面を蹴る。
 function soleY(hip, knee) {

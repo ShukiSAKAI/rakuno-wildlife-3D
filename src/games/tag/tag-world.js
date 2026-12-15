@@ -3,7 +3,7 @@ import { createTagWind } from "./tag-wind.js";
 import { SAFE_RADIUS } from "./tag-npc.js";
 import * as THREE from "three";
 import { icon, monoMask } from "../../ui/icons.js";
-import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle } from "../../characters/models.js";
+import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle, seatRider } from "../../characters/models.js";
 import { disposeModel } from "../../characters/model-resources.js";
 import { nameLabel } from "../../community/net.js";
 import { traits, SKILLS } from "./tag-rules.js";
@@ -225,7 +225,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       THREE.MathUtils.damp(bird.rotation.z,bank,6,dt),"YXZ");
     const flap = climb > 3;
     bird.userData.phase += dt * (flap ? 9 : 2.5);
-    bird.userData.animate(bird.userData.phase, flap ? .45 : .05);
+    bird.userData.animate(bird.userData.phase, flap ? .45 : .05, undefined, dt);
     return bird;
   }
   function hideRacer(id) {
@@ -263,10 +263,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     body.visible = true;
     const bird = placeMount(p,dt);
     if (bird) {
-      body.position.set(0,bird.userData.saddleY-body.userData.seatOffset+.05,0)
-        .applyQuaternion(bird.quaternion).add(bird.position);
-      body.rotation.copy(bird.rotation);
-      body.userData.animate(0,0,bird.userData.halfWidth);
+      seatRider(body, bird);
     } else {
       body.position.set(p.x,p.y,p.z);
       body.rotation.set(0,p.yaw,0);

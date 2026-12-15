@@ -19,8 +19,8 @@ function distantRidges() {
   return map;
 }
 
-export function makeSky(mist) {
-  const clouds = new THREE.TextureLoader().load(new URL("../../assets/sky-light.png",import.meta.url).href);
+export function makeSky(mist, shared) {
+  const clouds = shared?.uCloud.value ?? new THREE.TextureLoader().load(new URL("../../assets/sky-light.png",import.meta.url).href);
   clouds.wrapS = THREE.RepeatWrapping;
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -32,7 +32,7 @@ export function makeSky(mist) {
       uOvercast: { value: 0 }, uTime: { value: 0 },
       uDrop: { value: 0 },
       uMist: { value: mist },
-      uCloud: { value: clouds }, uRanges: { value: distantRidges() },
+      uCloud: { value: clouds }, uRanges: { value: shared?.uRanges.value ?? distantRidges() },
     },
     vertexShader: `varying vec3 vDir;
       void main() {
