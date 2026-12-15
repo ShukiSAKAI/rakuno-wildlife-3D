@@ -6,6 +6,7 @@ export function photoSize(url, size) {
 // 先読みを近い数枚に絞る。表示中の写真は、離れても読み込みの取り消し対象にしない。
 export function createPhotoShelf(make = () => new Image()) {
   const cache = new Map();
+  const limit = 14;
   const ready = url => cache.get(url)?.image;
   function prepare(url, urgent = false) {
     if (!url) return Promise.resolve(null);
@@ -16,23 +17,31 @@ export function createPhotoShelf(make = () => new Image()) {
       if (urgent) old.request.fetchPriority = "high";
       return old.promise;
     }
-    for (const [key,item] of cache) {
-      if (cache.size < 14) break;
-      if (item.settled) cache.delete(key);
-    }
     if (!urgent && [...cache.values()].filter(e => !e.settled).length >= 3) return Promise.resolve(null);
+    if (cache.size >= limit) {
+      // 画面の img とは別の先読み用画像だけを整理する。通信が詰まったときも待ち続けない。
+      const entries = [...cache.values()];
+      const oldest = entries.find(e => e.settled) || entries.find(e => e.request.fetchPriority === "low") || entries[0];
+      if (oldest.settled) cache.delete(oldest.url);
+      else oldest.cancel();
+    }
     const request = make();
-    const item = {request};
+    const item = {request,url};
     cache.set(url, item);
     item.promise = new Promise(resolve => {
       function finish(ok) {
         if (item.settled) return;
         item.settled = true;
+        item.cancel = null;
         request.onload = request.onerror = null;
         if (ok) item.image = request;
         else if (cache.get(url) === item) cache.delete(url);
         resolve(item.image);
       }
+      item.cancel = () => {
+        finish(false);
+        request.removeAttribute("src");
+      };
       request.onload = () => {
         if (!request.decode) return finish(true);
         request.decode().then(() => finish(true), () => finish(request.naturalWidth > 0));

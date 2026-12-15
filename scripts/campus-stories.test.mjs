@@ -77,6 +77,21 @@ for (const [id,story] of Object.entries(stories)) {
   });
 }
 
+test("写真の更新後も同じ種類の公開写真を使って続きを遊べる",()=>{
+  const s=session("yuzu");
+  s.visit(); s.reply(); s.reply(); s.reply(); s.report();
+  s.visit(); s.reply(); s.reply();
+  s.records=records.filter(o=>o.id!==3).concat(plant(8,"ヤブニンジン"));
+  s.visit(); s.reply(); s.reply();
+  assert.equal(s.page.photos[0]?.name,"シロツメクサ");
+  s.reply(); s.report();
+  s.visit(); s.reply();
+  assert.deepEqual(s.page.photos.map(o=>o.id),[8,4]);
+  assert.match(s.page.note,/別の写真/);
+  s.reply();
+  assert.equal(s.reports,2);
+});
+
 test("報告数が足りないときは次の話を開けず、以前の報告も数える",()=>{
   const s=session("sora");
   s.visit(); s.reply(); s.reply(); s.reply();

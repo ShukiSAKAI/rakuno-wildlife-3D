@@ -31,10 +31,21 @@ export function selectTarget(kind, pool, previous, anchor) {
     .sort((a,b) => rank(a)-rank(b) || distance(a)-distance(b) || a.id-b.id)[0];
 }
 
+// 観察記録の更新で写真がなくなっても、公開中の同種の記録から探し直す。
+// 月を見比べた場合は、選んだ月も変えない。
+export function savedPhoto(answer, index, pool, matchMonth = false) {
+  if (!answer) return;
+  const name = answer.names?.[index] ?? (answer.ids.length === 1 ? answer.chosen : null);
+  const when = answer.months?.[index];
+  const fits = o => (!name || o.name === name) && (!matchMonth || !when || month(o) === when);
+  return pool.find(o => o.id === answer.ids[index] && fits(o)) ||
+    (name && pool.find(o => o.name === name && fits(o)));
+}
+
 export function album(id, index, past, pool, inBook) {
   const byId = key => pool.find(o => o.id === key);
   if (id === "shion" && index === 1) {
-    const last = byId(past[0].ids[0]);
+    const last = savedPhoto(past[0],0,pool);
     for (const name of new Set([last?.name,...trees])) {
       if (!name) continue;
       const a = last?.name === name && month(last) ? last : pool.find(o => o.name === name && month(o));
@@ -48,7 +59,7 @@ export function album(id, index, past, pool, inBook) {
     return bird ? [bird] : [];
   }
   if (index === 2) {
-    const pair = past[1].ids.map(byId).filter(Boolean);
+    const pair = past[1].ids.map((_,i) => savedPhoto(past[1],i,pool,id === "shion")).filter(Boolean);
     if (id === "yuzu") {
       const saved = pool.filter(o => eligible("plant",o) && inBook(o.name));
       const unique = new Map();
@@ -101,7 +112,8 @@ export function createProgress(storage, warn) {
     const episode = stories[id].episodes[index];
     const chosen = episode.choosePhoto ? photos[choice] : photos[0];
     if (!chosen || !episode.choices[choice]) return;
-    const answer = {ids:photos.map(o => o.id), pick:episode.choices[choice], chosen:chosen.name, month:month(chosen)};
+    const answer = {ids:photos.map(o => o.id), names:photos.map(o => o.name), months:photos.map(month),
+      pick:episode.choices[choice], chosen:chosen.name, month:month(chosen)};
     row.done.push(answer);
     row.work = null;
     save();

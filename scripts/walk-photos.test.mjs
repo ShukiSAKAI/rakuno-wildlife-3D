@@ -47,6 +47,20 @@ test("先読みは3件まで。表示中の写真を優先し、失敗したら�
   assert.ok(!shelf.ready("a"));
   assert.ok(shelf.ready("13"));
 });
+test("通信が遅くても連続で開いた写真を14枚までに抑え、同じ写真を読み直せる",async()=>{
+  const {requests,make}=images(), shelf=createPhotoShelf(make);
+  const pending=Array.from({length:50},(_,i)=>shelf.prepare(String(i),true));
+  assert.equal(requests.filter(img=>img.onload).length,14);
+  for(const img of requests) img.done();
+  const result=await Promise.all(pending);
+  assert.equal(result.filter(Boolean).length,14);
+  assert.equal(shelf.ready("49"),requests[49]);
+  assert.ok(!shelf.ready("0"));
+  const retry=shelf.prepare("0",true);
+  requests.at(-1).done();
+  assert.equal(await retry,requests[50]);
+});
+
 test("写真の大きさを切り替えても拡張子や引数は維持する",()=>{
   assert.equal(photoSize("/a/small.jpeg?q=1","medium"),"/a/medium.jpeg?q=1");
   assert.equal(photoSize("/b/medium.png","large"),"/b/large.png");

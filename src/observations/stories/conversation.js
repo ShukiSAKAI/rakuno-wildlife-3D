@@ -1,4 +1,4 @@
-import { stories, readable, selectTarget, album } from "./progress.js";
+import { stories, readable, selectTarget, album, savedPhoto } from "./progress.js";
 
 // ここでは会話と選択を進める。受注と報告は通常のクエストに任せる。
 export function storyMenu({id, progress, reports, show, close, records, available, accept, current, inBook, anchor}) {
@@ -38,18 +38,21 @@ export function storyMenu({id, progress, reports, show, close, records, availabl
       show({title:title(i),line:episode.end(result),note:replay ? "読み返し" : note},[["またね",close]]);
     };
     function decide(hint = false) {
-      const previous = photo(past[0]?.ids[0]);
+      const previous = savedPhoto(past[0],0,visible);
       let photos;
-      if (replay) photos = replay.ids.map(photo).filter(Boolean);
+      if (replay) photos = replay.ids.map((_,k) => savedPhoto(replay,k,visible,id === "shion" && i > 0)).filter(Boolean);
       else if (episode.hunt) {
         const found = photo(row.work.observed) || visible.find(o => o.name === row.work.name);
         photos = i === 1 ? [previous,found].filter(Boolean) : [found].filter(Boolean);
       } else photos = album(id,i,past,visible,inBook);
       if (photos.length < (i === 0 ? 1 : 2)) return unavailable();
+      const expected = replay?.ids ?? (episode.hunt ? (i ? [past[0].ids[0],row.work.observed] : [row.work.observed]) : past[i-1]?.ids);
+      const note = expected?.some((key,k) => photos[k]?.id !== key)
+        ? "前の写真が見られないので、別の写真を使っています" : "";
       const prompt = episode.hint && photos[0].id !== 324685554
         ? "この写真のシジュウカラ、どこにいるかな？　写真を大きくしてみて。" : text(episode.prompt);
       if (replay) {
-        display(prompt,[["前の答え「" + replay.pick + "」",()=>ending(replay)],back],photos);
+        show({line:prompt,title:title(i),photos,note},[["前の答え「" + replay.pick + "」",()=>ending(replay)],back]);
         return;
       }
       const choose = index => {
@@ -59,7 +62,7 @@ export function storyMenu({id, progress, reports, show, close, records, availabl
       const canHint = episode.hint && photos[0].id === 324685554;
       const choices = episode.choices.map((label,index) => [episode.photoLabel?.(photos[index]) ?? label,()=>choose(index)]);
       if (canHint && !hint) choices.push(["ヒント",()=>{progress.stage(id,"hint");decide(true);}]);
-      show({line:hint && canHint ? episode.hint : prompt,title:title(i),photos,needsPhotos:true},[...choices,later]);
+      show({line:hint && canHint ? episode.hint : prompt,title:title(i),photos,needsPhotos:true,note},[...choices,later]);
     }
     function task() {
       const active = current();
@@ -67,7 +70,7 @@ export function storyMenu({id, progress, reports, show, close, records, availabl
         display("前に引き受けたときと、記録の季節が違うみたい。元の設定に戻したら続けよう。",[back,later]);
         return;
       }
-      const previous = photo(past[0]?.ids[0]);
+      const previous = savedPhoto(past[0],0,visible);
       const candidates = visible.filter(o => available(o,active));
       if (i && !previous) return unavailable();
       const target = candidates.find(o => o.id === row.work.sample) || selectTarget(episode.hunt,candidates,previous,anchor);
