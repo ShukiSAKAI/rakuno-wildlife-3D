@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { createPanelOptions } from "./panel-options.js";
 
 export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapEl, inPanel }) {
   let aimed = null, panelDrag = null;
+  const options = createPanelOptions(reticle);
   // 表示中の読み物は、窓の外にマウスがあっても背景へホイールを渡さない。
   function readingPanel() {
     const dialog = document.querySelector("dialog[open]:not(.closing)");
@@ -12,6 +14,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || document.querySelector("#start:not(.hidden)");
   }
   function beginAim() {
+    options.close();
     const panel = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel();
     // 会話の中央は相手の顔。せりふを読みながら、すぐ下の返事を選べる位置から始める。
     const paper = panel?.querySelector(".npc-paper"), rect = panel?.getBoundingClientRect();
@@ -30,6 +33,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     moveAim(0, 0);
   }
   function scrollReading(e) {
+    if (options.scroll(e, aimed)) return;
     let node = document.elementFromPoint(aimed.x, aimed.y);
     const view = node?.closest(".ex-view, .zoom-stage, .maplibregl-canvas");
     if (view) {
@@ -62,6 +66,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
   }
   function clickReading() {
     const el = document.elementFromPoint(aimed.x, aimed.y);
+    if (options.click(el)) return;
     if (!el || el === canvas || el === document.body) return;
     if (el.matches(":disabled")) return;
     if (el.matches("input[type=range]")) {
@@ -71,9 +76,6 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     }
     if (el.matches("input,textarea,select")) {
       el.focus();
-      if (el.matches("select") && el.showPicker) {
-        try { el.showPicker(); return; } catch { /* キーボードでも選べる */ }
-      }
     } else if (document.activeElement?.matches("input,textarea,select")) document.activeElement.blur();
     if (el.closest(".ex-view, .zoom-stage, .maplibregl-canvas") && !el.closest(".ex-zoom")) {
       panelDrag = el;
@@ -97,8 +99,10 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     aimed.x = THREE.MathUtils.clamp(aimed.x + dx, 0, innerWidth-1);
     aimed.y = THREE.MathUtils.clamp(aimed.y + dy, 0, innerHeight-1);
     reticle.style.transform = `translate(${aimed.x}px,${aimed.y}px)`;
+    options.hover(aimed);
   }
   function stopAim() {
+    options.close();
     if (!aimed) return;
     panelDrag = null;
     aimed = null;
@@ -115,7 +119,9 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
   }, true);
   function releaseAim() { if (!inPanel()) stopAim(); }
   addEventListener("keyup", e => { if (!e.ctrlKey) releaseAim(); }, true);
-  addEventListener("blur", () => { panelDrag = null; releaseAim(); });
+  addEventListener("keydown", e => { if (aimed && inPanel()) options.key(e); }, true);
+  addEventListener("resize", options.close);
+  addEventListener("blur", () => { options.close(); panelDrag = null; releaseAim(); });
   document.addEventListener("fullscreenchange", releaseAim);
 
   return { beginAim, stopAim, clickReading, scrollReading, readingPanel, get position() { return aimed; } };

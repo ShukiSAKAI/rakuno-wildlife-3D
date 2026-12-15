@@ -101,6 +101,27 @@ body.touch.walk-auto-active #t-buttons { visibility: hidden; }
   visibility:visible !important; top:0; left:0; z-index:2147483646; background:var(--paper);
   box-shadow:0 0 0 2px var(--cover),0 0 0 8px #23392a55,0 0 0 10px var(--paper),0 0 0 11px var(--cover);
 }
+/* 固定中の照準のすぐ下。長い選択肢も画面の中で折り返す。 */
+#panel-options {
+  position:fixed; inset:0 auto auto 0; z-index:2147483645; box-sizing:border-box;
+  width:max-content; max-width:calc(100vw - 12px); overflow-y:auto; overscroll-behavior:contain;
+  padding:3px; background:var(--paper); color:var(--ink); border:1px solid var(--cover);
+  border-radius:8px; box-shadow:var(--win-shadow); font-size:16px; line-height:1.4;
+  text-align:left; font-variant-numeric:tabular-nums; scrollbar-color:var(--pasture) var(--paper);
+}
+#panel-options [role=option] {
+  padding:7px 12px; border-radius:5px; overflow-wrap:anywhere;
+}
+@media (max-height:700px) {
+  #panel-options [role=option] { padding-block:5px; }
+}
+#panel-options [aria-selected=true] { color:var(--pasture); font-weight:bold; box-shadow:inset 3px 0 var(--pasture); }
+#panel-options [aria-disabled=true] { opacity:.5; }
+#panel-options .active { color:white; background:var(--pasture); }
+#panel-options + #crosshair.choosing {
+  width:18px; height:18px; margin:-9px; background:transparent;
+  box-shadow:0 0 0 1px var(--cover), 0 0 0 4px var(--paper), 0 0 0 5px var(--cover);
+}
 #minimap { position: fixed; right: 12px; top: 12px; z-index: 5; border-radius: 10px; background: rgba(255,255,255,.85); }
 
 #detail { position: fixed; right: 12px; bottom: 40px; width: 300px; background: #fbfaf5; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.3); z-index: 10; }
