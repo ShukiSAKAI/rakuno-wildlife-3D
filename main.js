@@ -3095,8 +3095,10 @@ addEventListener("keyup", (e) => {
 // マウスのホイール: 3人称・引きのカメラの距離を変える。1人称で手前に回すと3人称に、3人称で寄りきると1人称に戻る（スマホのピンチと同じ）
 let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
-  if (!e.defaultPrevented && uiFree && pointer.position && controls.isLocked) return scrollReading(e);
-  if (tag?.busy || e.defaultPrevented || !startEl.classList.contains("hidden")) return;
+  // Ctrl＋ホイールはページ倍率だけを止め、ゲーム内の操作には渡す。
+  if (e.defaultPrevented && !e.ctrlKey) return;
+  if (uiFree && pointer.position && controls.isLocked) return scrollReading(e);
+  if (tag?.busy || !startEl.classList.contains("hidden")) return;
   if (uiFree || readingPanel() || document.querySelector("dialog[open]")) {
     return;
   }

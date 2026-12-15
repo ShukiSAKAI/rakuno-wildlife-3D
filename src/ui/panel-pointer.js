@@ -14,6 +14,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || document.querySelector("#start:not(.hidden)");
   }
   function beginAim() {
+    stopScroll();
     options.close();
     const panel = document.getElementById("photo-zoom").contains(reticle) ? null : readingPanel();
     // 会話の中央は相手の顔。せりふを読みながら、すぐ下の返事を選べる位置から始める。
@@ -40,6 +41,9 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       view.dispatchEvent(new WheelEvent("wheel", {bubbles:true, clientX:aimed.x, clientY:aimed.y, deltaY:e.deltaY, cancelable:true}));
       return;
     }
+    scrollByWheel(scrollTarget(node), e);
+  }
+  function scrollTarget(node) {
     const scrollable = el => el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY);
     while (node && node !== document.body && !scrollable(node)) node = node.parentElement;
     if (!node || node === document.body) {
@@ -47,8 +51,75 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       if (!panel) return;
       node = scrollable(panel) ? panel : [...panel.querySelectorAll("*")].find(scrollable);
     }
+    return node;
+  }
+  function scrollByWheel(node, e) {
     if (node) node.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1);
   }
+  let auto = null, consumedClick = false;
+  function stopScroll() {
+    if (!auto) return;
+    cancelAnimationFrame(auto.frame);
+    auto.marker.remove();
+    auto = null;
+  }
+  function advance(now) {
+    const {node, y, last} = auto;
+    if (!aimed || !inPanel() || !node.getClientRects().length || readingPanel() !== auto.panel) return stopScroll();
+    const dy = aimed.y - y;
+    const speed = Math.min(3600, Math.max(0, Math.abs(dy) - 8) ** 1.6 * 1.6);
+    auto.remainder += Math.sign(dy) * speed * Math.max(0, Math.min(50, now - last)) / 1000;
+    const pixels = Math.trunc(auto.remainder);
+    auto.remainder -= pixels;
+    node.scrollTop += pixels;
+    auto.last = now;
+    auto.frame = requestAnimationFrame(advance);
+  }
+  addEventListener("wheel", e => {
+    stopScroll();
+    // 固定を解除した窓では通常のスクロールもブラウザ側で止まっている。
+    if (e.ctrlKey && !document.pointerLockElement && e.target instanceof Element &&
+        !e.target.closest(".ex-view, .zoom-stage, .maplibregl-canvas") && readingPanel()) {
+      scrollByWheel(scrollTarget(e.target), e);
+    }
+  }, true);
+  addEventListener("mousedown", e => {
+    consumedClick = !!auto;
+    if (auto) {
+      stopScroll();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.button !== 1 || !aimed || !inPanel() || !document.pointerLockElement) return;
+    const hit = document.elementFromPoint(aimed.x, aimed.y);
+    if (hit?.closest(".ex-view, .zoom-stage, .maplibregl-canvas")) return;
+    const node = scrollTarget(hit);
+    if (!node) return;
+    consumedClick = true;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const marker = document.createElement("span");
+    marker.style.cssText = `position:fixed;pointer-events:none;z-index:2147483646;left:${aimed.x}px;top:${aimed.y}px;transform:translate(-50%,-50%);width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:#36584499;box-shadow:0 0 0 1px #365844`;
+    reticle.parentElement.append(marker);
+    auto = {node, marker, panel:readingPanel(), y:aimed.y, last:performance.now(), remainder:0, frame:requestAnimationFrame(advance)};
+  }, true);
+  for (const type of ["click", "auxclick"]) addEventListener(type, e => {
+    if (!consumedClick || !e.isTrusted || e.detail === 0) return;
+    consumedClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  addEventListener("blur", stopScroll);
+  addEventListener("resize", stopScroll);
+  addEventListener("keydown", e => {
+    if (!auto) return;
+    stopScroll();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
   function panelPointer(type) {
     if (panelDrag.matches("input[type=range]")) {
       const rect = panelDrag.getBoundingClientRect();
@@ -102,6 +173,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     options.hover(aimed);
   }
   function stopAim() {
+    stopScroll();
     options.close();
     if (!aimed) return;
     panelDrag = null;
