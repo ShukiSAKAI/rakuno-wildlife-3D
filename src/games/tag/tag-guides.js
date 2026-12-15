@@ -6,7 +6,7 @@ export function guideTargets(g, now) {
   if (prize && !prize.card.unavailable && !prize.card.claimed) {
     const {x, y, z, prize: points} = prize.card;
     const status = prize.open ? "解禁中" : "あと" + prize.seconds + "秒";
-    list.push({key:"tag-prize", kind:"prize", x, y, z, label:`注目の札 ＋${points}点\n${status}`});
+    list.push({key:"tag-prize", kind:"prize", x, y, z, label:`${prize.card.team==="gold" ? "金札" : prize.card.team==="red" ? "鬼の朱札" : "注目の札"} ＋${points}点\n${status}`});
   }
   if (g.run.timers.sense > now) {
     const chase = g.phase === "chase" && !g.hunt;

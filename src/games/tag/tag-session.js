@@ -1,4 +1,4 @@
-import { PRIZE, OLD_PRIZE } from "./tag-prize.js";
+import { RALLY, SET_REWARD, PRIZE, OLD_PRIZE } from "./tag-prize.js";
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
 import { canFly } from "./tag-flight.js";
@@ -16,12 +16,12 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, onMessage, fail }) {
+export function connectRoom({ relay, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  // 鬼ごっこの第8版は32人用の出発地点と分割通知に対応。争奪戦は従来のまま。
-  const v = fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
+  // 鬼ごっこの第9版で出発地点と役割別の札、試合時間を更新。争奪戦は従来のまま。
+  const v = trails && !hunt ? 9 : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
     prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const chunk = v>=8 ? 4 : 6, limit = v>=8 ? 32 : 16;
   const privateRoom = !!pass;
@@ -30,12 +30,16 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
     const slot = n => Number.isInteger(n) && n >= 0 && n < cardCount;
     if (!members?.has(id) || !slot(pick)) return false;
     if (effect === undefined) return extra === undefined;
+    if (v>=9) return effect==="rally" && Array.isArray(extra) && extra.length<=RALLY.count &&
+      extra.every(slot) && new Set([pick,...extra]).size===extra.length+1;
     return matchArea.id === "campus" && ["magnet","wind","sense"].includes(effect) && Array.isArray(extra) &&
       (effect === "magnet" ? extra.length >= 1 && extra.length <= (v >= 7 ? PRIZE : OLD_PRIZE).count : extra.length === 0) &&
       extra.every(slot) && new Set([pick, ...extra]).size === extra.length+1;
   }
   function validBonus(row) {
     const pts = row.prizePoints;
+    if (v>=9) return (pts===undefined || Number.isSafeInteger(pts) && pts>=0 && pts%RALLY.points===0) &&
+      (row.targetPoints===undefined || row.targetPoints===SET_REWARD.points) && (pts||0)+(row.targetPoints||0)<=row.points;
     return pts === undefined || (v >= 5 && matchArea.id === "campus" && Number.isSafeInteger(pts) &&
       pts >= 0 && pts <= row.points && pts % (hunt ? 12 : 30) === 0);
   }
@@ -111,7 +115,7 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
           new Set(m.players.map(p=>p.id)).size !== m.players.length ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
       if (v >= 6) {
-        if (!validFill(m.fill,m.areaId,m.rule,v) || ![0,1,2].includes(m.level) ||
+        if (!validFill(m.fill,m.areaId,m.rule,v) || !(v>=9?[0,1,2,3,4]:[0,1,2]).includes(m.level) ||
             (!privateRoom && (m.fill!==publicFill(m.areaId) || m.level!==1)) ||
             m.players.some(p=>p.bot!==undefined && typeof p.bot!=="boolean")) return lost("invalid");
         const humans=m.players.filter(p=>!p.bot);
@@ -119,7 +123,7 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
             m.players.length!==(m.t==="start" ? Math.max(humans.length,m.fill) : humans.length)) return lost("invalid");
       }
       if (v >= 4) {
-        if (!validDuration(m.duration) || (!privateRoom && m.duration!==defaultSeconds(m.areaId))) return lost("invalid");
+        if (!validDuration(m.duration,v) || (!privateRoom && m.duration!==defaultSeconds(m.areaId,v))) return lost("invalid");
         const times = matchTimes(m.rule,m.areaId,m.duration);
         if (m.t==="start" && Object.keys(times).some(k=>m[k]!==times[k])) return lost("invalid");
       }

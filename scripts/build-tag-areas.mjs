@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createTerrain } from "../src/world/terrain.js";
 import { ROAD_W } from "../src/world/road-surface.js";
 import { SPAWNS } from "../src/games/tag/tag-layout.js";
+import { walls } from "../server/src/npc-data.js";
 import { RECORDS } from "../src/games/hunt/hunt-layout.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
@@ -148,3 +149,48 @@ for (const [id,{x,z,radius,spawns,places}] of Object.entries(layouts)) {
 }
 writeFileSync(new URL("../src/games/tag/tag-areas-layout.js",import.meta.url),source+"};\n"+
   "// 追加の出発地点 [正面の札番号, 東, 高さ, 南, 向き]。\nexport const CAMPUS_EXTRA = "+table(extraStarts(layouts.campus,-390,100))+";\n");
+
+// 鬼ごっこの追加地点。旧版と争奪戦で使う配置表とは分ける。
+const roofs=walls.map(([h,...v])=>({y:h/10,pts:Array.from({length:v.length/2},(_,i)=>[v[2*i]/10,v[2*i+1]/10])}));
+function trails(id,{x,z,radius,places}) {
+  const extra=[], starts=[], wide=id==="campus";
+  const far=(a,b,rows,d)=>rows.every(([u,,v])=>(u-a)**2+(v-b)**2>d*d);
+  const add=(a,b,y,onRoof)=>{
+    if (Math.hypot(a-x,b-z)>radius-12 || !inCampus(a,b)) return;
+    if (!far(a,b,extra,onRoof?(wide?40:30):25) || !far(a,b,places,onRoof?10:25)) return;
+    extra.push([round(a),round(y),round(b),Number(!onRoof)]);
+  };
+  for (const {pts,y} of roofs) {
+    const a=pts.reduce((s,p)=>s+p[0],0)/pts.length, b=pts.reduce((s,p)=>s+p[1],0)/pts.length;
+    if (Math.hypot(a-x,b-z)>radius || y<heightAt(a,b)+2) continue;
+    for (const [u,v] of [[a,b],...pts.map(([i,j])=>[(a+i)/2,(b+j)/2])]) {
+      if ([[0,0],[3,0],[-3,0],[0,3],[0,-3]].every(([i,j])=>inside(u+i,v+j,pts)) &&
+          !roofs.some(r=>r.y>y && inside(u,v,r.pts))) add(u,v,y,true);
+    }
+  }
+  const roofCount=extra.length;
+  // 空き地の大きな隙間から埋め、畑の端にも札を残す。
+  const vacant=[];
+  for(let a=x-radius;a<x+radius;a+=19) for(let b=z-radius;b<z+radius;b+=19) {
+    if(Math.hypot(a-x,b-z)>radius-12 || !clear(a,b)) continue;
+    vacant.push({a,b,d:places.reduce((min,[u,,v])=>Math.min(min,(a-u)**2+(b-v)**2),Infinity)});
+  }
+  for (const {a,b} of vacant.sort((a,b)=>b.d-a.d)) {
+    if (extra.length>= (wide ? 340 : 125)) break;
+    add(a,b,heightAt(a,b),false);
+  }
+  for (const [a,,b,ground=1] of [...places,...extra]) {
+    if (!ground || !far(a,b,starts,wide?79:55)) continue;
+    for (let j=0;j<12;j++) {
+      const yaw=j*Math.PI/6,u=a+9*Math.sin(yaw),v=b+9*Math.cos(yaw);
+      if(Math.hypot(u-x,v-z)>radius-4 || ![0,.25,.5,.75,1].every(k=>clear(u+(a-u)*k,v+(b-v)*k))) continue;
+      starts.push([...point(u,v),+yaw.toFixed(6)]);
+      break;
+    }
+  }
+  console.log(id,extra.length,"枚追加、うち屋上",roofCount,"出発候補",starts.length);
+  return "{extra:"+table(extra)+",starts:"+table(starts)+"}";
+}
+writeFileSync(new URL("../src/games/tag/tag-trails-layout.js",import.meta.url),
+  "// scripts/build-tag-areas.mjs で生成。鬼ごっこの追加の札 [東, 高さ, 南, 地上] と出発候補。\nexport const TRAILS = {\n"+
+  Object.entries(layouts).map(([id,l])=>"  "+id+": "+trails(id,l)).join(",\n")+"\n};\n");

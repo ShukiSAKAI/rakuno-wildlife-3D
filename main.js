@@ -4433,7 +4433,7 @@ function updateEdgeArrows(list, match = false) {
   if (match && list.length) {
     bounds = layer.getBoundingClientRect();
     // 同じ画面でも飛行、鬼の交代、お題の表示で空いている位置が変わる。
-    for (const el of layer.querySelectorAll(".tag-score,#perf-readout,.tag-readout > div,.tag-map,.tag-map span,.tag-exit,.tag-skills button,.tag-stamina.overhead")) {
+    for (const el of layer.querySelectorAll(".tag-score,#perf-readout,.tag-readout > div,.tag-map,.tag-map span,.tag-exit,.tag-skills button,.tag-stamina.overhead,.tag-flash:not([hidden])")) {
       const box = el.getBoundingClientRect();
       if (box.width) avoid.push(box);
     }

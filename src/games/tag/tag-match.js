@@ -1,6 +1,9 @@
 // 中継と練習の共通ルール。得点や札の位置は各参加者の自己申告に頼らない。
 import { AREAS, getArea } from "./tag-areas.js";
 
+import { TRAILS } from "./tag-trails-layout.js";
+import { SAFE_RADIUS } from "./tag-npc.js";
+
 export const AREA = AREAS.central;
 export const TIMES = { prep: 3000, gather: 15000, chase: 105000 };
 export const SPECIAL_AT = specialAt(TIMES);
@@ -37,10 +40,11 @@ export function canPursue(oni, players, now, at) {
 }
 
 // 受付・入室では秒単位。試合の各段階はミリ秒単位で時計を合わせる。
-export function defaultSeconds(areaId) {
+export function defaultSeconds(areaId,version=8) {
+  if (version>=9) return 300;
   return areaId === "campus" ? 300 : areaId === "central" ? 120 : 180;
 }
-export const validDuration = seconds => Number.isInteger(seconds) && seconds >= 60 && seconds <= 900;
+export const validDuration = (seconds,version=8) => Number.isInteger(seconds) && seconds >= (version>=9 ? 300 : 60) && seconds <= 900;
 export function matchTimes(rule, areaId, duration = defaultSeconds(areaId)) {
   if (!validDuration(duration)) throw new RangeError("試合時間は60〜900秒です");
   const gather = rule === "hunt" ? duration * 1000 : TIMES.gather;
@@ -91,7 +95,7 @@ export function chooseOni(players, number, random = Math.random) {
 export function scoreRow(row) {
   const points = Math.floor(row.ms / 1000) * POINTS.second + row.catches * POINTS.catch
     + row.n * POINTS.card + row.unique * POINTS.species + (row.initial ? POINTS.initial : 0)
-    + (row.prizePoints || 0);
+    + (row.prizePoints || 0) + (row.targetPoints || 0);
   return { ...row, points };
 }
 
@@ -122,6 +126,7 @@ export function rankRows(rows, rule, reason) {
 // species は試合内の分類番号。重複する分類の置き方だけを中継と共有し、
 // 生き物の名前や写真は端末側にある学内の観察データから選ぶ。
 export function arenaSlots(seed,areaId="central",version=8) {
+  if (version>=9) return trailSlots(seed,areaId);
   const {spawns,places,limit,x,z}=getArea(areaId,"normal",version);
   const rand = randomSource(seed);
   const start = spawns.map(({x,z,yaw},i) => [x-9*Math.sin(yaw),places[i][1],z-9*Math.cos(yaw)]);
@@ -136,10 +141,60 @@ export function arenaSlots(seed,areaId="central",version=8) {
   return slots.map(([x,y,z],i) => ({x,y,z,species:types[i]}));
 }
 
-// 最大の洞察力は1.8倍。札に触れたときの足元を使い、別の階の札は拾えない。
+// 通常の札は足元の高さも見る。役割別の札は地面の円全体が対象。
 export function canPick(slot, pos, insight = 1.8, net = false) {
   // 最大32人分の札を毎フレーム調べるため、東西だけで範囲外と分かる札は距離を計算しない。
+  if (slot.team) return !pos.f && Math.hypot(slot.x-pos.x,slot.z-pos.z)<=SAFE_RADIUS;
   const radius=3.8*insight*(net && !slot.special && !slot.prize ? NET_SCALE : 1);
   const dx=slot.x-pos.x;
   return Math.abs(dx)<=radius && !pos.f && Math.abs(slot.y-pos.y)<=4.5 && Math.hypot(dx,slot.z-pos.z)<=radius;
+}
+
+// 先頭の2人は出会える距離から。大人数では小さな集団を別々の地区に置く。
+export function drawStarts(seed,areaId,total) {
+  const area=getArea(areaId);
+  const rand=randomSource(seed ^ 0x73c42);
+  const pool=shuffle(TRAILS[areaId]?.starts.map(([x,y,z,yaw])=>({x,y,z,yaw})) || [...area.spawns],rand);
+  const starts=[];
+  for(let i=0;i<total;i++) {
+    const group=i%4;
+    const d=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+    let best=Infinity, index=0;
+    for (const [k,p] of pool.entries()) {
+      const spacing=starts.reduce((min,q)=>Math.min(min,d(p,q)),Infinity);
+      const offset=group ? Math.abs(d(p,starts[i-group])-115) : 0;
+      const cost=offset+Math.max(0, (group ? 72 : 280)-spacing)*4;
+      if (cost<best) {best=cost;index=k;}
+      if (!cost) break;
+    }
+    starts.push(pool.splice(index,1)[0]);
+  }
+  return shuffle(starts,rand);
+}
+
+// 同じ乱数で、写真を持たない中継でも3種の札番号を再現できるようにする。
+function trailSlots(seed,id) {
+  const rand=randomSource(seed ^ 0x491da);
+  const places=[...getArea(id).places,...(TRAILS[id]?.extra || [])];
+  const slots=shuffle(places,rand).map(([x,y,z,ground=1],slot)=>({x,y,z,ground,slot}));
+  const pool=slots.filter(c=>c.ground);
+  // 各地に3種をひと組ずつ置く。隣り合う札だけで完成しないようにする。
+  const anchors=[];
+  for (let i=0;i<6;i++) {
+    const center=pool.find(c=>anchors.every(p=>Math.hypot(c.x-p.x,c.z-p.z)>(id==="campus"?260:65))) || pool[0];
+    anchors.push(center);
+    for (const target of shuffle([1,2,3],rand)) {
+      let best=Infinity,index=0;
+      pool.forEach((c,j)=>{
+        const cost=Math.abs(Math.hypot(c.x-center.x,c.z-center.z)-(id==="campus"?70:40));
+        if (cost<best) {best=cost;index=j;}
+      });
+      const c=pool.splice(index,1)[0];
+      c.species=-target;
+      c.target=target;
+    }
+  }
+  const ordinary=slots.filter(p=>!p.target),pairs=Math.floor(ordinary.length/5);
+  ordinary.forEach((c,i)=>{c.species=i<pairs ? i : i-pairs;});
+  return slots;
 }

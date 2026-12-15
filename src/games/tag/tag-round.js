@@ -2,9 +2,9 @@
 import { rankRows, scoreRow, returnLock, updateReturnLock } from "./tag-match.js";
 import { newRun, touching } from "./tag-rules.js";
 
-export function makeRound(players, onis, rule) {
+export function makeRound(players, onis, rule, duration) {
   const members = players.map(p => ({
-    ...p, it:onis.includes(p.id), initial:onis.includes(p.id), run:newRun(),
+    ...p, it:onis.includes(p.id), initial:onis.includes(p.id), run:newRun(duration),
     catches:0, escaped:0, since:0, shield:0,
   }));
 
@@ -28,6 +28,7 @@ export function makeRound(players, onis, rule) {
     const {id,run,it,initial,catches} = p;
     const ms = Math.floor(p.escaped + (it ? 0 : Math.max(0,at-p.since)));
     return scoreRow({id,ms,n:run.taken.size,unique:run.species.size,catches,initial,it,
+      ...(p.targetPoints ? {targetPoints:p.targetPoints} : {}),
       ...(p.prizePoints ? {prizePoints:p.prizePoints} : {})});
   }
   function standings(at,reason) {

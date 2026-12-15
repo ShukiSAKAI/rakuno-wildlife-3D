@@ -8,10 +8,13 @@ import { canPursue, hunterSkills } from "./tag-match.js";
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
 // 移動入力の強さ、相手の位置を見直す間隔、加速の長さ、飛び立つ距離、札を見回す時間。
+// 既存の通信で使う0〜2は維持。3は初めて、4は上級。
 const levels = [
   { pace:.68, reaction:.55, dash:.25, flight:220, look:3.5, evade:8, escape:0 },
   { pace:.86, reaction:.22, dash:.65, flight:155, look:2.3, evade:16, escape:6 },
   { pace:1, reaction:0, dash:1, flight:115, look:1.5, evade:39, escape:12 },
+  { pace:.39, reaction:1.35, dash:0, flight:Infinity, look:5, evade:3, escape:0, beginner:true },
+  { pace:.94, reaction:.1, dash:.84, flight:135, look:1.8, evade:27, escape:9 },
 ];
 
 function navigation({ groundAt, blockedAt }, center, area) {
@@ -236,6 +239,10 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
   function step(dt,time,{runners,hunters,gather,special,focus,at=0,pursuitEnabled=true,modern=true}) {
     sensing=run.timers.sense>time;
     // ハヤトは札を拾うと少し見回してから次へ向かう。立ち止まった分も試合時間に含める。
+    if (skill.beginner && run.taken.size!==seen) {
+      seen=run.taken.size;
+      lookingUntil=time+2.4+phase*.35;
+    }
     if (opponent.score && opponent.score.n!==seen) {
       seen=opponent.score.n;
       lookingUntil=time+skill.look;
@@ -272,7 +279,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     const range = rival ? dist(rival) : Infinity;
     // 増え鬼の終盤。全員で後ろを追わず、一部はワシで前方へ回り込む。
     // 進路は地上で見えていた相手の向きから予測し、隠れたら追跡をやめる。
-    const flank=large && hunting && !pursuitEnabled && phase<3 && skill!==levels[0] &&
+    const flank=large && hunting && !pursuitEnabled && phase<3 && !skill.beginner && skill!==levels[0] &&
       rival && !rival.h && !rival.f && !separate;
     const flightRange=flank ? 66+phase*13 : skill.flight;
     // 全員が守られている間も札は取りに行ける。札が消えたらその場で待たずに離れる。
@@ -282,7 +289,10 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     opponent.h = run.timers.hide>time ? 1 : 0;
     // すぐ次のタッチを優先し、余裕があれば両陣営とも特別な札を取りに行く。
     // 予告直後に全員が同じ動きにならないよう、出発のタイミングをずらす。
-    const rally = !mark && focus && (focus.open || focus.seconds<=12-phase*.6-8*skill.reaction) && range>32;
+    const rally = focus?.card.team
+      ? !skill.beginner && (focus.open || focus.seconds<9-phase*.55) &&
+        dist(focus.card)<(hunting ? Math.min(240,range*.9+15) : 410) && range>15
+      : !mark && focus && (focus.open || focus.seconds<=12-phase*.6-8*skill.reaction) && range>32;
     const takeSpecial = special && !run.taken.has(special.record.id) && dist(special)<Math.min(75,range*.85) && (!evade || range>22);
     const prize = !separate && (rally ? focus.card : takeSpecial ? special : null);
     const chase = hunting && !!rival && !prize && !separate;
@@ -331,14 +341,14 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     const waiting=prize && focus && !focus.open && dist(prize)<3 && !riding;
     // 追走中はダッシュを小刻みに使い、急襲は離れた相手に向けて出す。
     const pressing=large && pursuitEnabled && chase && !riding && !high && !path.length && range<75;
-    const pace=looking || waiting ? 0 : pressing ? Math.min(1,skill.pace+.1) : skill.pace;
-    const input = {x:x*pace,z:z*pace,yaw,now:time,windUntil:run.timers.wind,previewHook:false};
+    const pace=looking || waiting ? 0 : pressing && !skill.beginner ? Math.min(1,skill.pace+.1) : skill.pace;
+    const input = {cap:run.cap,x:x*pace,z:z*pace,yaw,now:time,windUntil:run.timers.wind,refill:run.timers.refill,previewHook:false};
     input.pursuit=pursuitEnabled && hunting && canPursue(opponent,runners,time,at);
     input.legacy = !modern;
     if (modern) input.jumps = run.jumps;
     if (modern && hunting) {
       Object.assign(input,hunterSkills(opponent,at,pursuitEnabled));
-      input.swoopTap = (skill !== levels[0] || (time+phase)%30 < 1) && chase && !riding && !high && !path.length && input.pursuit &&
+      input.swoopTap = !skill.beginner && (skill !== levels[0] || (time+phase)%30 < 1) && chase && !riding && !high && !path.length && input.pursuit &&
         !rival.h && !rival.f && !(at < rival.shield) && range > 4 && range < (large ? 18 : 9) - skill.reaction*5;
     }
     if (riding) input.flightTap=takeoff || land;

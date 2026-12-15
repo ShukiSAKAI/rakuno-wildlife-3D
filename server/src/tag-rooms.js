@@ -1,10 +1,10 @@
 // 鬼ごっこと生き物争奪戦。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
 import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick, pursuitAvailable,
-  matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../src/games/tag/tag-match.js";
+  drawStarts, matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../src/games/tag/tag-match.js";
 import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../src/games/tag/tag-flight.js";
 import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
-import { planPrizes, prizeNow, drawReward, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
+import { planPrizes, prizeNow, drawReward, activePrizes, nearestPrize, rallyReward, markTarget, RALLY, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
 import { botRoster, protectZone, publicFill, fillLimit, validFill } from "../../src/games/tag/tag-npc.js";
 import { newRun } from "../../src/games/tag/tag-rules.js";
 import { createPractice } from "../../src/games/tag/tag-practice.js";
@@ -53,7 +53,7 @@ function movement(m, p, now) {
     p.margin = Math.min(12, remaining);
   }
   // 隠密が切れてすぐに入り直したり、合図を送り続けて隠れ続けたりはできない。
-  if (p.hiddenSince != null && (!m.h || now - p.hiddenSince > 6500)) {
+  if (p.hiddenSince != null && (!m.h || now - p.hiddenSince > (p.room.v>=9 ? 6900 : 6500))) {
     p.hiddenSince = null;
     p.hideReady = now + 6500;
   }
@@ -77,6 +77,22 @@ function closeZone(room, now) {
 }
 
 function updateZone(room, p, pos, now) {
+  if (room.v>=9) {
+    const ms=now-room.started-TIMES.prep;
+    const live=activePrizes(room.plan,ms);
+    // 直前の移動からの線分も検査し、短い通信間隔で円の縁をかすめた時も保護する。
+    const a=p.pos;
+    if (a && now>a.at && now-a.at<=500) for(const f of live) {
+      if(f.card.team!=="gold") continue;
+      const dx=pos.x-a.x,dz=pos.z-a.z;
+      const k=Math.max(0,1-(ms-f.start)/(now-a.at),Math.min(1,((f.card.x-a.x)*dx+(f.card.z-a.z)*dz)/(dx*dx+dz*dz||1)));
+      if (protectZone(p,{x:a.x+dx*k,z:a.z+dz*k},f,now/1000)) p.nextTag=Math.max(p.nextTag,now);
+    }
+    if (p.inZone) p.nextTag=Math.max(p.nextTag,now);
+    protectZone(p,pos,live,now/1000);
+    if (p.inZone) p.nextTag=Math.max(p.nextTag,now);
+    return;
+  }
   // 同じ時刻の2通は取得の通知が先でも移動の通知が先でも同じ扱いにする。
   if (room.justTaken?.at === now) return leaveZone(p, pos, room.justTaken, now);
   const start = room.started + TIMES.prep;
@@ -117,17 +133,17 @@ function initBots(room, seed) {
   for (const [slot,c] of room.cards.entries()) {
     c.slot = slot;
     c.record = room.hunt ? {id:c.id, taxonId:c.taxonId, iconic:c.iconic} :
-      {id:slot, taxonId:c.species, iconic:groups[c.species % groups.length]};
+      {id:slot, taxonId:c.species, iconic:groups[Math.abs(c.species) % groups.length]};
   }
   const createBot = createPractice(npcTerrain, room.cards, seed, room.area, room.level);
   for (const p of room.bots) {
-    Object.assign(p, p.spawn, {f:0, h:0, run:newRun()});
+    Object.assign(p, p.spawn, {f:0, h:0, run:newRun(room.v>=9 ? room.duration : undefined)});
     p.brain = createBot(p, p.run);
   }
   room.lastStep = room.started + TIMES.prep;
 }
 
-function takeCard(room, p, pick) {
+function takeCard(room, p, pick, now) {
   const card = room.cards[pick];
   if (room.hunt) {
     if (!takeHunt(room.hunt, p.score, pick)) return false;
@@ -135,6 +151,7 @@ function takeCard(room, p, pick) {
     if (p.taken.has(pick)) return false;
     p.taken.add(pick);
     p.species.add(card.species);
+    if (room.v>=9) markTarget(p,card,now/1000);
   }
   p.run?.collect(card.record, card.special || (!room.hunt && !!card.prize));
   return true;
@@ -146,25 +163,28 @@ function collect(room, p, pick, now) {
   if (elapsed < 0) return;
   const card = room.cards[pick];
   const net = room.v >= 7 && p.it && now >= room.chaseAt;
-  if (!canPick(card, p.pos, p.run?.stats.insight, net)) return;
+  if (!canPick(card, p.pos, p.run?.stats.insight ?? (room.v>=9 ? 2.15 : 1.8), net)) return;
   const msg = { t: "pick", pick, id: p.id };
   if (card.prize) {
-    const current = prizeNow(room.plan, elapsed);
+    const current = room.v>=9 ? nearestPrize(activePrizes(room.plan,elapsed),{...p.pos,it:p.it}) : prizeNow(room.plan, elapsed);
     if (!current?.open || current.card !== card) return;
     const available = c => room.hunt ? c.active : !p.taken.has(c.slot);
-    const limits = room.v >= 7 ? PRIZE : OLD_PRIZE;
-    const reward = drawReward(room.cards, card, p.pos, available, random, limits);
-    if (!takeCard(room, p, pick)) return;
+    const limits = room.v>=9 ? RALLY : room.v >= 7 ? PRIZE : OLD_PRIZE;
+    const reward = room.v>=9 ? rallyReward(room.cards,card,p.pos,available) : drawReward(room.cards, card, p.pos, available, random, limits);
+    if (!takeCard(room, p, pick, now)) return;
+    if (card.team==="gold") {
+      for (const q of room.members) if (q.pos && canPick(card,q.pos)) leaveZone(q,q.pos,{card},now);
+    }
     card.claimed = true;
     if (room.zone) closeZone(room, now);
     if (!room.hunt) p.prizePoints = (p.prizePoints || 0) + card.prize;
-    for (const slot of reward.extra) takeCard(room, p, slot);
+    for (const slot of reward.extra) takeCard(room, p, slot, now);
     p.run?.reward(reward.effect, now / 1000, limits);
     return broadcast(room, { ...msg, ...reward });
   }
-  const special = !room.hunt && pick === room.cards.length - 1;
+  const special = room.v<9 && !room.hunt && pick === room.cards.length - 1;
   if (special && (room.plan || room.claimed || now < room.specialAt)) return;
-  if (!takeCard(room, p, pick)) return;
+  if (!takeCard(room, p, pick, now)) return;
   if (special) room.claimed = true;
   if (special || room.hunt) broadcast(room, msg);
   else if (!p.bot) send(p, msg);
@@ -296,14 +316,14 @@ export class TagRooms {
       if (p.joining) return;
       // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
       const invited = m?.t === "visit";
-      if (invited && (![7,8].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
+      if (invited && (![7,8,9].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
       if ((!invited && m?.t !== "join") || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
-      if (![2,3,4,5,6,7,8].includes(m.v) || (m.v===8 && m.rule==="hunt")) return this.leave(p, "update");
+      if (![2,3,4,5,6,7,8,9].includes(m.v) || (m.v>=8 && m.rule==="hunt")) return this.leave(p, "update");
       if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
         return this.leave(p, "invalid");
-      if (m.v >= 4 ? !validDuration(m.duration) || (!m.pass && m.duration !== defaultSeconds(m.areaId)) : m.duration !== undefined)
+      if (m.v >= 4 ? !validDuration(m.duration,m.v) || (!m.pass && m.duration !== defaultSeconds(m.areaId,m.v)) : m.duration !== undefined)
         return this.leave(p, "invalid");
-      if (m.v >= 6 ? !validFill(m.fill,m.areaId,m.rule,m.v) || ![0,1,2].includes(m.level) ||
+      if (m.v >= 6 ? !validFill(m.fill,m.areaId,m.rule,m.v) || !(m.v>=9 ? [0,1,2,3,4] : [0,1,2]).includes(m.level) ||
           (!m.pass && (m.fill !== publicFill(m.areaId) || m.level !== 1)) :
           m.fill !== undefined || m.level !== undefined) return this.leave(p, "invalid");
       if (!["normal", "grow", "hunt"].includes(m.rule) || !Number.isInteger(m.count) ||
@@ -426,10 +446,11 @@ export class TagRooms {
       }
     } else {
       room.cards = arenaSlots(seed, room.areaId, room.v);
-      room.cards.at(-1).special = true;
+      if (room.v<9) room.cards.at(-1).special = true;
+      const starts=room.v>=9 ? drawStarts(seed,room.areaId,room.members.length) : room.area.spawns;
       onis = chooseOni(room.members, oniCount(room, room.members.length), random);
       for (const [i,p] of room.members.entries()) {
-        if (room.v >= 3) p.spawn = { ...room.area.spawns[i], at:now + times.prep };
+        if (room.v >= 3) p.spawn = { ...starts[i], at:now + times.prep };
         p.initial = p.it = onis.includes(p.id);
         p.itSince = p.nextTag = room.chaseAt;
         p.catches = p.itMs = 0;
@@ -437,8 +458,8 @@ export class TagRooms {
         p.species = new Set();
       }
     }
-    if (room.v >= 5 && room.areaId === "campus")
-      room.plan = planPrizes({v:room.v,areaId:room.areaId, rule:room.rule, seed, duration:room.duration, cards:room.cards});
+    if (room.v>=9 || room.v >= 5 && room.areaId === "campus")
+      room.plan = planPrizes({v:room.v,areaId:room.areaId, rule:room.rule, seed, duration:room.duration, cards:room.cards,players:room.members});
     if (room.bots) initBots(room, seed);
     roster(room, { t: "start", seed, onis, ...times, cardCount:room.v >= 5 ? room.cards.length : undefined });
     if (room.bots || room.members.length > SMALL) room.batch = setInterval(() => {
@@ -457,7 +478,8 @@ export class TagRooms {
     if (now <= room.lastStep || now >= room.endAt || !this.rooms.has(room)) return;
     const dt = Math.min(.2, (now - room.lastStep) / 1000);
     room.lastStep = now;
-    const focus = room.plan && prizeNow(room.plan, now - room.started - TIMES.prep);
+    const live=room.v>=9 ? activePrizes(room.plan,now-room.started-TIMES.prep) : null;
+    const focus = !live && room.plan && prizeNow(room.plan, now - room.started - TIMES.prep);
     const special = !room.hunt && !room.plan && !room.claimed && now >= room.specialAt && room.cards.at(-1);
     const runners = [], hunters = [];
     for (const p of room.members) {
@@ -469,6 +491,7 @@ export class TagRooms {
     const pursuitEnabled=room.v>=7 && pursuitAvailable(room.rule,hunters.length,room.members.length);
     const state = {runners, hunters, gather:now < room.chaseAt, special, focus, at:now, modern:room.v>=7, pursuitEnabled};
     for (const p of room.bots) {
+      if (live) state.focus=nearestPrize(live,p);
       p.brain.step(dt, now / 1000, state);
       const {id,x,y,z,yaw,h,f} = p;
       recordMove(room, p, {t:"move",id,x,y,z,yaw,h,f}, now);
@@ -478,7 +501,8 @@ export class TagRooms {
       if (p.f) continue;
       const net = room.v >= 7 && !state.gather && p.it;
       const near = c => canPick(c, p.pos, p.run.stats.insight, net);
-      const priority = focus?.open && !focus.card.claimed ? focus.card : !room.claimed && special;
+      const target=live ? nearestPrize(live,p) : focus;
+      const priority = target?.open && !target.card.claimed ? target.card : !room.claimed && special;
       const card = priority && near(priority) ? priority : room.cards.find(c =>
         !c.special && !c.prize && (room.hunt ? c.active : !p.taken.has(c.slot)) && near(c));
       if (card) collect(room, p, card.slot, now);
@@ -534,7 +558,7 @@ export class TagRooms {
     const elapsed = Math.max(0, end - room.chaseAt);
     const rows = room.members.map(p => scoreRow({
       id: p.id, ms: elapsed - p.itMs - (p.it ? Math.max(0, end - p.itSince) : 0),
-      n: p.taken.size, unique: p.species.size, catches: p.catches, initial: p.initial, it: p.it, prizePoints:p.prizePoints,
+      n: p.taken.size, unique: p.species.size, catches: p.catches, initial: p.initial, it: p.it, prizePoints:p.prizePoints, targetPoints:p.targetPoints,
     }));
     return rankRows(rows, room.rule, reason);
   }

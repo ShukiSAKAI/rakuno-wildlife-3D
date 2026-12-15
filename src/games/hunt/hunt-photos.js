@@ -31,7 +31,7 @@ export function printPhoto(img,card,color) {
   const sw=img.naturalWidth*scale,sh=img.naturalHeight*scale;
   g.drawImage(img,(w-sw)/2,102-sh/2,sw,sh);
   g.restore();
-  const points=card.value+(card.prize ? "＋"+card.prize : "")+"点";
+  const points=card.target ? "目標"+card.target : card.value+(card.prize ? "＋"+card.prize : "")+"点";
   const badge=card.prize ? 95 : card.value>=10?65:54;
   const topic=card.topic && !card.prize;
   fill(w-10-badge,202,badge,36,7,topic?"#e0b43a":green);

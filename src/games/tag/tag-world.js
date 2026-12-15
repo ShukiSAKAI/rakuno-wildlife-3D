@@ -60,12 +60,12 @@ function oniLabel(name) {
   const w = Math.ceil(g.measureText(name).width) + 104;
   c.width = w; c.height = 104;
   g.strokeStyle = "#23392a"; g.lineWidth = 7; g.lineJoin = "round";
-  g.fillStyle = "#e0b43a";
+  g.fillStyle = "#a53421";
   g.beginPath(); g.roundRect(4,4,w-8,74,16); g.fill(); g.stroke();
   g.beginPath(); g.moveTo(w/2-22,75); g.lineTo(w/2,100); g.lineTo(w/2+22,75);
   g.stroke(); g.fill();
   g.fillStyle = "#23392a"; g.beginPath(); g.roundRect(12,12,62,58,10); g.fill();
-  g.font = font; g.textBaseline = "middle"; g.fillText(name,86,43);
+  g.fillStyle="#fffaf0"; g.font = font; g.textBaseline = "middle"; g.fillText(name,86,43);
   g.fillStyle = "#f6f7f3"; g.font = "bold 50px system-ui, sans-serif";
   g.textAlign = "center"; g.fillText("鬼",43,43);
 
@@ -128,10 +128,10 @@ function makeBeacon() {
 }
 
 // 判定と同じ半径を地面に沿って縁取る。予告する札が替わった時だけ頂点を更新。
-function safetyRing() {
+function safetyRing(red) {
   const segments=180, geo=new THREE.BufferGeometry(), colors=[], indices=[];
   const pos=new THREE.BufferAttribute(new Float32Array((segments+1)*4*3),3);
-  const ink=new THREE.Color(0x283b30), gold=new THREE.Color(0xffde72);
+  const ink=new THREE.Color(0x283b30), gold=new THREE.Color(red ? 0xff6951 : 0xffde72);
   for (let i=0;i<=segments;i++) {
     for (const color of [ink,gold,gold,ink]) colors.push(color.r,color.g,color.b);
     if (i<segments) for (let j=i*4;j<i*4+3;j++) indices.push(j,j+1,j+4,j+1,j+5,j+4);
@@ -162,25 +162,62 @@ function safetyRing() {
   return {mesh,show};
 }
 
+// 体を包む淡い光と足元から広がる輪。発動のたびに素材を作り直さない。
+function rewardGlow(root,reduced) {
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=128;
+  const ctx=canvas.getContext("2d"), light=ctx.createRadialGradient(64,64,0,64,64,64);
+  light.addColorStop(0,"#ffffff65");
+  light.addColorStop(.43,"#ffffffde");
+  light.addColorStop(1,"#ffffff00");
+  ctx.fillStyle=light; ctx.fillRect(0,0,128,128);
+  const aura=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(canvas),
+    transparent:true,depthWrite:false,depthTest:false,blending:THREE.AdditiveBlending}));
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.89,1,48),new THREE.MeshBasicMaterial({
+    transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;
+  aura.visible=ring.visible=false;
+  root.add(aura,ring);
+  let from=-Infinity;
+  return {
+    start(kind) {
+      from=performance.now()/1000;
+      const color=kind==="set" ? 0x66ffec : kind==="red" ? 0xff7752 : 0xffda57;
+      aura.material.color.setHex(color);
+      ring.material.color.setHex(color);
+    },
+    step(p,now) {
+      const t=Math.max(0,(now-from)/1.9);
+      aura.visible=t<1;
+      ring.visible=t<1 && !reduced.matches;
+      if (!aura.visible) return;
+      aura.position.set(p.x,p.y+1,p.z);
+      aura.scale.set(2.6,3.6,1);
+      aura.material.opacity=reduced.matches ? .4 : (.84+.12*Math.sin(12*t))*(1-t*t);
+      ring.position.set(p.x,p.y+.14+t*.35,p.z);
+      ring.scale.setScalar(.65+2.3*t);
+      ring.material.opacity=1-t;
+    }
+  };
+}
+
 export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, cardColor, hunt=false}) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const root = new THREE.Group();
   scene.add(root);
-  const beacon=cards.some(c=>c.prize) ? makeBeacon() : null;
-  if (beacon) root.add(beacon);
-  const ring=beacon && !hunt ? safetyRing() : null;
-  if (ring) root.add(ring.mesh);
+  const pillars=[];
+  const glow=rewardGlow(root,reduced);
   const mats = new Map(), sprites = [];
   for (const card of cards) {
     if (card.unavailable) continue;
     const skill = SKILLS[traits(card.record)[0]];
     const symbol = card.masked ? "book" : symbols[card.record.iconic] || "leaf";
-    const label = card.prize ? "＋"+card.prize+"点" : card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
+    const label = card.target ? "目標 "+card.target : card.team==="red" ? "朱札 ＋"+card.prize : card.prize ? "＋"+card.prize+"点" : card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
     const highlight = card.special || card.topic || card.prize;
-    const color = card.masked ? "#c6deae" : cardColor(card.record);
+    const color = card.target ? "#73dbca" : card.masked ? "#c6deae" : cardColor(card.record);
     const key = symbol + label + (highlight ? "-special" : color);
     if (!mats.has(key)) {
-      const mat=cardMaterial(label,symbol,highlight,color);
+      const mat=cardMaterial(label,symbol,card.team==="red" ? false : highlight,card.team==="red" ? "#ff7958" : color);
       // 解禁を待つ間にカメラが札を横切っても、札が画面いっぱいに広がらないようにする。
       if (card.prize) mat.sizeAttenuation=false;
       mats.set(key,mat);
@@ -284,27 +321,38 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     }
   }
   let focus = null, caption = null, nextLoad=0;
-  const photos=hunt ? createHuntPhotos((img,card)=>photoMaterial(img,card,cardColor(card.record))) : null;
-  function showCards(me,run,seconds,special,prize) {
+  const photos=createHuntPhotos((img,card)=>photoMaterial(img,card,cardColor(card.record)));
+  const targetCards=cards.filter(c=>c.target);
+  for (const card of targetCards) card.active=true;
+  function showCards(me,run,seconds,special,prize,live) {
+    glow.step(me,seconds);
     const target=prize?.card;
-    if (beacon) {
-      ring?.show(target,groundAt);
-      beacon.visible=!!target;
-      if (target) {
-        const {x,y,z}=target;
-        const d=Math.hypot(me.x-x,me.z-z,me.y-y);
-        beacon.position.set(x,y,z);
-        beacon.rotation.y=Math.atan2(camera.position.x-x,camera.position.z-z);
-        beacon.scale.set(3+Math.max(0,d-25)*.049,95+d*.21,1);
-        beacon.material.opacity=(prize.open ? 1 : .86)*THREE.MathUtils.smoothstep(d,5,38);
-      }
+    const shown=hunt ? (prize ? [prize] : []) : live.filter(f=>!f.card.claimed && (me.it || f.card.team==="gold"));
+    while(pillars.length<shown.length) {
+      const beacon=makeBeacon(),gold=hunt ? null : safetyRing(false),red=hunt ? null : safetyRing(true);
+      root.add(beacon);
+      if (gold) root.add(gold.mesh,red.mesh);
+      pillars.push({beacon,gold,red});
     }
+    pillars.forEach(({beacon,gold,red},i)=>{
+      const f=shown[i], card=f?.card, isRed=card?.team==="red";
+      const d=card ? Math.hypot(me.x-card.x,me.z-card.z) : Infinity;
+      gold?.show(!isRed && d<150 ? card : null,groundAt);
+      red?.show(isRed && d<150 ? card : null,groundAt);
+      beacon.visible=!!card && (hunt || me.it===isRed);
+      if (!beacon.visible) return;
+      beacon.material.color.setHex(isRed ? 0xff563f : 0xffffff);
+      beacon.position.set(card.x,card.y,card.z);
+      beacon.rotation.y=Math.atan2(camera.position.x-card.x,camera.position.z-card.z);
+      beacon.scale.set(3+Math.max(0,d-25)*.049,95+d*.21,1);
+      beacon.material.opacity=(f.open ? 1 : .86)*THREE.MathUtils.smoothstep(d,5,38);
+    });
     // スタート前にも読み始める。全域の札を一度に読み込まない。
     if (photos && seconds>=nextLoad) {
       nextLoad=seconds+.15;
       const distance=c=>(me.x-c.x)**2+(me.z-c.z)**2;
-      const nearby=cards.filter(c=>c.active && !c.masked && !c.prize && distance(c)<56**2);
-      if (target && !target.masked && distance(target)<100**2) nearby.push(target);
+      const nearby=(hunt ? cards : targetCards).filter(c=>c.active && !c.masked && !c.prize && distance(c)<56**2);
+      if (hunt && target && !target.masked && distance(target)<100**2) nearby.push(target);
       photos.prepare(nearby.sort((a,b)=>distance(a)-distance(b)));
     }
     const far = (hunt ? 75 : 35) * run.stats.insight;
@@ -312,7 +360,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     const pixel=2/(innerHeight*camera.projectionMatrix.elements[5]);
     const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
     for (const {card,sprite,base} of sprites) {
-      if (card.prize && card!==target && !card.claimed) { sprite.visible=false; continue; }
+      if (card.prize && !card.claimed && !shown.some(f=>f.card===card) || card.team==="red" && !me.it) { sprite.visible=false; continue; }
       if (card.claimed || (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special))) {
         if (sprite.visible) {
           card.picked ??= seconds;
@@ -386,7 +434,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
   }
   const pullFrom=new THREE.Vector3(), pullTo=new THREE.Vector3();
   return {
-    wind:createTagWind(root,reduced), showCards, place, placeMount, remove: hideRacer,
+    glow:glow.start, wind:createTagWind(root,reduced), showCards, place, placeMount, remove: hideRacer,
     dispose() {
       scene.remove(root);
       if (photos) {

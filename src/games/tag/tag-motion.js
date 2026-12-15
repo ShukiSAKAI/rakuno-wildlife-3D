@@ -10,7 +10,7 @@ const JUMP_COST = 13;
 const AIM_ANGLE = .43;
 const AIM_SLOPE = Math.tan(AIM_ANGLE);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const gain = n => clamp(n || 1, 1, 1.8);
+const gain = n => clamp(n || 1, 1, 2.15);
 const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 // 視線が建物の外周を横切る位置。手前の縁に糸を掛け、奥の縁で見下ろした先の死角を求める。
@@ -229,7 +229,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let boosting = false, gliding = false, diving = false;
   const flyable = canFly(center.id);
   let now = 0, flightEnd = 0, flightReady = 0;
-  let lastWind = 0;
+  let lastWind = 0, lastRefill = 0;
 
   // 自動で壁まで走ったときも体が半分埋まらないよう、進む先に肩幅の半分だけ余白を取る。
   // 離れるときは振り返った先だけ確かめるので、角に立っていても抜け出せる。
@@ -317,7 +317,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     airJump = 0;
     const { x = 0, z = 0, yaw = 0, pitch = 0 } = input;
     // 追撃はその場の走力だけに加算する。札で伸びた能力や飛行速度には残さない。
-    const speed = gain((stats.speed || 1) * (input.pursuit ? 1 + PURSUIT_BONUS/100 : 1));
+    const speed = Math.min(input.cap ?? 1.8,gain((stats.speed || 1) * (input.pursuit ? 1 + PURSUIT_BONUS/100 : 1)));
     jumps = input.jumps ?? 1;
     const air = gain(stats.air), web = gain(stats.web);
     const nextMax = 100 * gain(stats.stamina);
@@ -328,8 +328,10 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
     const previous = now;
     now = input.now ?? now + dt;
     const tailwind = input.windUntil > now;
-    if (tailwind && lastWind !== input.windUntil) {
+    // 長い追い風の途中で次の札を取っても、持久力は毎回回復する。
+    if (tailwind && (lastWind !== input.windUntil || lastRefill !== input.refill)) {
       lastWind=input.windUntil;
+      lastRefill=input.refill;
       energy=maxEnergy;
       tired=false;
       rest=0;

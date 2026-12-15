@@ -41,7 +41,84 @@ const north = { v: 3, areaId: "north" };
 const timed = { v: 4, areaId: "north", duration:180 };
 const mixed = {v:6, areaId:"central", duration:120, fill:4, level:1};
 
-test("全域の第8版だけ32人。NPCを31人補っても長い名前・鬼31人・順位が欠けない",async t=>{
+test("第9版は5分から。通常戦と増え鬼で5段階を受け付け、争奪戦とは分ける",async t=>{
+  const {join}=setup(t);
+  const opts={...mixed,v:9,duration:300};
+  for (const bad of [{duration:299},{duration:901},{level:-1},{level:5},{level:2.5},{rule:"hunt"}]) {
+    const p=await join("受付確認","学生",{...opts,...bad});
+    assert.ok(p.last("error"));
+  }
+  for (const rule of ["normal","grow"]) for (let level=0;level<5;level++) {
+    const p=await join("強さ確認","学生",{...opts,rule,level});
+    assert.equal(p.last("lobby").level,level);
+    p.close();
+  }
+});
+
+test("第9版の中継が役割と円の端、解禁時刻、3種達成、重複取得を判定する",async t=>{
+  const {games,join,tick}=setup(t);
+  const opts={...mixed,v:9,duration:300,fill:0};
+  const a=await join("色の試合","鬼",{...opts,want:true});
+  const b=await join("色の試合","逃走者",opts);
+  a.say({t:"start"});
+  const room=[...games.rooms][0];
+  const [oni,runner]=room.members;
+  assert.ok(oni.it && !runner.it);
+  const [gold,red]=room.plan.slice(0,2).map(e=>e.card);
+  const move=(peer,c,dx=0,extra={})=>peer.move(0,{x:c.x+dx,z:c.z,y:c.y,pick:c.slot,...extra});
+  tick(17999);
+  move(a,gold);
+  move(b,gold,19);
+  assert.equal(b.last("pick"),undefined);
+  assert.ok(runner.inZone);
+  tick(1);
+  move(a,gold);
+  assert.equal(a.last("pick"),undefined);
+  move(b,gold,19);
+  assert.equal(a.last("pick").effect,"rally");
+  assert.equal(runner.prizePoints,60);
+  assert.ok(!runner.inZone && runner.safeUntil>Date.now()/1000);
+  move(b,gold,19);
+  assert.equal(runner.prizePoints,60);
+  tick(5500);
+  move(b,red);
+  assert.equal(runner.prizePoints,60);
+  move(a,red,21);
+  assert.equal(oni.prizePoints,undefined);
+  move(a,red,19);
+  assert.equal(oni.prizePoints,60);
+  assert.equal(oni.inZone,false);
+  for(const i of [1,1,2,3,3]) {
+    tick(5000);
+    a.move(0,{x:red.x+19,y:red.y,z:red.z});
+    const c=room.cards.find(c=>c.target===i && !runner.taken.has(c.slot));
+    move(b,c);
+    assert.equal(runner.targetPoints, i===3 ? 80 : undefined);
+  }
+  games.finish(room,"time");
+  assert.equal(b.last("end").rows.find(r=>r.id===b.id).targetPoints,80);
+});
+
+test("第9版で31人補充し、金札と朱札が同時に現れても全員の成績が届く",async t=>{
+  const {games,join,tick}=setup(t);
+  const host=await join("全域確認","あ".repeat(16),{...mixed,v:9,areaId:"campus",duration:900,fill:32,level:4});
+  host.say({t:"start"});
+  const room=[...games.rooms][0];
+  assert.equal(room.bots.length,31);
+  assert.equal(room.plan.length,210);
+  tick(12000);
+  host.move(0,room.members[0].spawn);
+  tick(9000);
+  for(const p of room.members) {
+    p.targetPoints=80;
+    p.prizePoints=180;
+  }
+  games.finish(room,"time");
+  assert.equal(host.last("end").offset+host.last("end").rows.length,32);
+  assert.equal(host.last("error"),undefined);
+});
+
+test("全域の第8版も32人。NPCを31人補っても長い名前・鬼31人・順位が欠けない",async t=>{
   const {games,join,tick}=setup(t);
   const settings={...mixed,v:8,areaId:"campus",duration:300,fill:32,count:31};
   for (const bad of [{fill:33},{fill:31.5},{count:32},{areaId:"north",count:0},{v:7,count:0},{rule:"hunt",count:0}]) {

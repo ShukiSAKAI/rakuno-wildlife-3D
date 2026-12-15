@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { localRelay } from "./local-relay.mjs";
 import { connectRoom } from "../src/games/tag/tag-session.js";
 import { getArea } from "../src/games/tag/tag-areas.js";
-import { arenaSlots } from "../src/games/tag/tag-match.js";
+import { arenaSlots, drawStarts } from "../src/games/tag/tag-match.js";
 import { makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
 import { planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
 
@@ -33,12 +33,13 @@ async function waitFor(test, ms=10000) {
   }
 }
 
-async function play(rule,areaId) {
+async function play(rule,areaId,trails=false) {
+  const duration=trails ? 300 : 60;
   const url = "ws://127.0.0.1:"+(await relay.ready).port+"/ws";
   const group = [], size=getArea(areaId,rule).limit;
   for (let i=0; i<size; i++) {
     const p = { moves:new Set(), flights:new Set(), picks:[] };
-    p.room = connectRoom({relay:url, name:"野".repeat(16), pass:"試合-"+rule, rule, areaId:i?"central":areaId,
+    p.room = connectRoom({relay:url, trails, name:"野".repeat(16), pass:"試合-"+rule, rule, areaId:i?"central":areaId,
       duration:i?900:duration, prizes:true, fill:6, level:1,
       count:0, want:false, fail:e=>failures.push(e), onMessage:m=>{
         if (m.t==="move") { p.moves.add(m.id); p.flights.add(m.f); }
@@ -56,13 +57,13 @@ async function play(rule,areaId) {
   host.room.start();
   await waitFor(()=>group.every(p=>p.start));
   const {players,seed,prep} = host.start;
-  assert.equal(host.start.v,rule==="hunt"?7:8);
+  assert.equal(host.start.v,trails?9:rule==="hunt"?7:8);
   assert.ok(players.every(p=>!p.bot));
-  const {spawns} = getArea(areaId,rule);
+  const spawns=trails ? drawStarts(seed,areaId,size) : getArea(areaId,rule).spawns;
   const hunt = rule==="hunt" && makeHunt(seed,areaId);
-  const cards = hunt ? hunt.cards : arenaSlots(seed,areaId);
-  const plan = planPrizes({areaId,rule,seed,duration,cards});
-  const target = areaId==="campus" ? prizeNow(plan,5000).card : {...cards[0],slot:0};
+  const cards = hunt ? hunt.cards : arenaSlots(seed,areaId,host.start.v);
+  const plan = planPrizes({areaId,rule,seed,duration,cards,v:host.start.v,players});
+  const target = trails ? plan.find(f=>f.card.team==="gold").card : areaId==="campus" ? prizeNow(plan,5000).card : {...cards[0],slot:0};
   const depart = performance.now()+prep;
   for (const p of group) {
     assert.equal(p.start.areaId,areaId);
@@ -94,6 +95,7 @@ async function play(rule,areaId) {
     assert.equal(host.picks.length,1);
     const [pick] = host.picks;
     assert.equal(pick.pick,target.slot);
+    if (trails) assert.equal(pick.effect,"rally");
     const winner = host.end.rows.find(r=>r.id===pick.id);
     assert.equal(winner.n,1+(pick.extra?.length ?? 0));
     if (target.prize) {
@@ -152,9 +154,10 @@ async function withBots(rule,areaId,level) {
   } finally { clearInterval(interval); }
 }
 try {
-  await Promise.all([play("normal","campus"),play("hunt","campus"),
+  if (process.argv.includes("--trails")) await play("normal","campus",true);
+  else await Promise.all([play("normal","campus"),play("hunt","campus"),
     withBots("normal","central",1),withBots("normal","campus",1),withBots("grow","north",0),withBots("hunt","campus",2)]);
-  await play("grow","southwest");
+  if (!process.argv.includes("--trails")) await play("grow","southwest");
   assert.deepEqual(failures,[]);
   assert.ok(largest<=1024);
   console.log("最大",largest,"バイト、移動通知は全試合で",updates,"通");

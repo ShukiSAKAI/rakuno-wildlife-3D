@@ -45,6 +45,28 @@ export function mapCards({cards,me,hunt,taken,prize,radius,sense,focusPrize}) {
   return pins;
 }
 
+// 未発見の各種から最寄りの一枚。遠い札は地図の縁に寄せて方向を伝える。
+export function targetPins(cards,me,scale) {
+  const closest=new Map();
+  for (const c of cards) {
+    if (!c.target || me.targets?.has(c.target)) continue;
+    const p=mapOffset(me,c,scale), d=Math.hypot(p.x,p.y);
+    if (!(closest.get(c.target)?.d<=d)) closest.set(c.target,{...p,d,id:c.target});
+  }
+  const pins=[];
+  for (const p of [...closest.values()].sort((a,b)=>a.d-b.d)) {
+    const theta=Math.atan2(p.y,p.x);
+    const r=Math.min(half-24,Math.max(41,p.d));
+    for(const offset of [0,-.38,.38,-.76,.76]) {
+      const x=r*Math.cos(theta+offset),y=r*Math.sin(theta+offset);
+      if(pins.some(q=>Math.hypot(q.x-x,q.y-y)<37)) continue;
+      pins.push({x,y,id:p.id});
+      break;
+    }
+  }
+  return pins;
+}
+
 export function createTagMap(canvas,terrain,colors) {
   const g=canvas.getContext("2d");
   function paint(fill,stroke,line=3) {
@@ -54,7 +76,7 @@ export function createTagMap(canvas,terrain,colors) {
   function disk(x,y,r,fill,stroke,line) {
     g.beginPath(); g.arc(x,y,r,0,2*Math.PI); paint(fill,stroke,line);
   }
-  function draw({me,cards,others,run,hunt,phase,area,focusPrize},now,prize) {
+  function draw({me,cards,others,run,hunt,phase,area,focusPrize,live},now,prize) {
     const sense=run.timers.sense>now, hiding=run.timers.hide>now;
     const range=radarRange(sense,run.stats.sense,me.f);
     const radius=sense ? range*1.12 : me.f ? FLIGHT_SPEED*4 : hunt ? 110 : 68;
@@ -78,10 +100,12 @@ export function createTagMap(canvas,terrain,colors) {
       disk(p.x,p.y,area.radius*scale,null,paper,3);
       g.setLineDash([]);
     }
-    if (!hunt && focusPrize) {
-      const p=mapOffset(me,focusPrize.card,scale);
-      disk(p.x,p.y,SAFE_RADIUS*scale,"rgba(255,225,112,.23)",ink,6);
-      disk(p.x,p.y,SAFE_RADIUS*scale,null,gold,3);
+    if (!hunt) for (const {card} of live || []) {
+      const red=card.team==="red";
+      if (card.claimed || red && !me.it) continue;
+      const p=mapOffset(me,card,scale);
+      disk(p.x,p.y,SAFE_RADIUS*scale,red ? "#cb412b55" : "#ffe17044",ink,6);
+      disk(p.x,p.y,SAFE_RADIUS*scale,null,red ? "#ff6951" : gold,3);
     }
     // 札が密集したら、察知中の加点札と近いものを優先する。
     const pins=mapCards({me,cards,hunt,taken:run.taken,prize,radius,sense,focusPrize});
@@ -102,13 +126,18 @@ export function createTagMap(canvas,terrain,colors) {
       if (Math.hypot(p.x,p.y)>half-radius-4 || used.some(q=>
         (p.x-q.x)**2+(p.y-q.y)**2<(radius+q.radius+(q===used[0]?0:8))**2)) continue;
       used.push({...p,radius});
-      if (highlight) disk(p.x,p.y,radius+6,gold,ink,3);
+      if (highlight) disk(p.x,p.y,radius+6,card.team==="red" ? "#f06049" : card.target ? "#6fedd2" : gold,ink,3);
       if (label) {
         counts[card.index]++;
         disk(p.x,p.y,radius,colors[card.index],paper,2);
         g.fillStyle=card.index===1 ? ink : paper;
         g.fillText(label,p.x,p.y+1);
       } else disk(p.x,p.y,radius,category ? colors[card.index] : highlight ? gold : paper,ink,2);
+    }
+    if (!hunt) for (const p of targetPins(cards,me,scale)) {
+      disk(p.x,p.y,17,"#8cf3db",ink,3);
+      g.fillStyle=ink;
+      g.fillText(String(p.id),p.x,p.y+1);
     }
     for (const other of others.values()) {
       if (!other.detected) continue;
@@ -120,7 +149,7 @@ export function createTagMap(canvas,terrain,colors) {
       g.translate(p.x*k,d ? p.y*k : -23);
       if (phase==="chase" && other.it) {
         g.rotate(Math.PI/4);
-        g.beginPath(); g.rect(-12,-12,24,24); paint(gold,ink,5);
+        g.beginPath(); g.rect(-12,-12,24,24); paint("#f06049",ink,5);
       } else disk(0,0,12,ink,paper,4);
       g.restore();
     }

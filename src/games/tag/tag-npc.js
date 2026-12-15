@@ -21,7 +21,8 @@ export const GRACE_SECONDS=3;
 // 中継・練習とも位置は水平距離、時計は秒。範囲内にいた人だけ離脱後も保護する。
 export function protectZone(p,pos,focus,now) {
   const c=focus?.card, wasInZone=p.inZone;
-  p.inZone=!!(c && pos && Math.hypot(pos.x-c.x,pos.z-c.z)<=SAFE_RADIUS);
+  const inside=c=>!c.claimed && pos && Math.hypot(pos.x-c.x,pos.z-c.z)<=SAFE_RADIUS;
+  p.inZone=!!(Array.isArray(focus) ? focus.some(f=>f.card.team==="gold" && inside(f.card)) : c && pos && Math.hypot(pos.x-c.x,pos.z-c.z)<=SAFE_RADIUS);
   if ((wasInZone || p.inZone) && !p.it) p.safeUntil=now+GRACE_SECONDS;
   if (p.it) p.safeUntil=0;
   return p.inZone || p.safeUntil>now;

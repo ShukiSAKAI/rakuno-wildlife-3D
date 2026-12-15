@@ -30,17 +30,19 @@ export function traits(record) {
   return pairs[group] || ["insight", "sense"];
 }
 
-export function newRun() {
+export function newRun(duration) {
+  const scale=duration ? Math.sqrt(Math.max(300,duration)/300) : 1;
+  const jumpCards=duration ? [5,14,30].map(n=>Math.round(n*scale)) : JUMP_CARDS;
   const stats = Object.fromEntries(Object.keys(SKILLS).map(id => [id, 1]));
   let wingCards = 0;
   const points = Object.fromEntries(Object.keys(SKILLS).map(id => [id, 0]));
   const taken = new Set(), species = new Set();
-  const timers = { hide: 0, sense: 0, hideReady: 0, senseReady: 0, wind: 0 };
+  const timers = { hide: 0, sense: 0, hideReady: 0, senseReady: 0, wind: 0, refill: 0 };
   return {
-    stats, taken, timers, species,
+    stats, taken, timers, species, jumpCards, cap:duration ? 2.15 : 1.8,
     get wingCards() { return wingCards; },
     get jumps() {
-      const i = JUMP_CARDS.findIndex(n => wingCards < n);
+      const i = jumpCards.findIndex(n => wingCards < n);
       return 1 + (i < 0 ? JUMP_CARDS.length : i);
     },
     collect(record, special = false) {
@@ -54,11 +56,17 @@ export function newRun() {
       for (const id in stats) {
         // どの札でも少しずつ成長する。序盤ほど一枚の効果を大きくする。
         const value = points[id] + taken.size * .09;
-        stats[id] = 1 + .8 * value / (value + 6);
+        stats[id] = duration ? 1 + 1.15 * value / (value + 9*scale) : 1 + .8 * value / (value + 6);
       }
       return [...new Set(gains)].map(id => SKILLS[id]).join("・");
     },
     reward(effect, now, limits=PRIZE) {
+      if (effect==="rally") {
+        timers.refill++;
+        timers.wind=Math.max(timers.wind,now+limits.wind);
+        timers.senseReady=timers.sense=Math.max(timers.sense,now+limits.sense);
+        return;
+      }
       if (effect==="wind") timers.wind=now+limits.wind;
       // 発動中に手動で上書きして残り時間を短くしない。終了直後から通常の察知を使える。
       if (effect==="sense") timers.senseReady=timers.sense=now+limits.sense;
@@ -83,10 +91,10 @@ function speciesOf(record) {
 
 // 日々入れ替わる観察記録を、同じ分類の札が同じ場所にくるように割り当てる。
 // 写真を見比べられるよう、複数の記録がある分類から先に2枚ずつ確保する。
-export function makeField({ seed, records, groundAt, avoid = [], areaId }) {
+export function makeField({ seed, records, groundAt, avoid = [], areaId, v=8 }) {
   const area = areaId===undefined ? AREA : getArea(areaId);
   const spawns = area.spawns.map(p=>areaId===undefined ? {...p,y:groundAt(p.x,p.z)} : {...p});
-  const slots = arenaSlots(seed,areaId);
+  const slots = arenaSlots(seed,areaId,v);
   const rand = randomSource(seed ^ 0x39ae1);
   const pool = records.filter(o => o.photo && o.name && o.name !== "不明" && Number.isInteger(o.id)
     && !o.obscured && !o.private && !o.photoRestricted && !o.masked).sort((a,b)=>a.id-b.id);
@@ -101,8 +109,22 @@ export function makeField({ seed, records, groundAt, avoid = [], areaId }) {
   }
   const required = new Map();
   for (const s of slots) required.set(s.species,(required.get(s.species)||0)+1);
-  const available = [...groups.values()], pairs = available.filter(g=>g.length>=2);
+  const available = [...groups.values()];
   const assigned = new Map();
+  if (v>=9) {
+    // 対戦中は各端末の非表示設定にかかわらず、同じ種を同じ位置に割り当てる。
+    // 属や綱だけが分かる記録は出題しない。亜種まで分かる場合はその名前を使う。
+    const choices=shuffle(available.filter(g=>g.length>=6 && g[0].taxonId &&
+      /^[A-Z][a-z-]+ [a-z-]+(?: [a-z-]+)?$/.test(g[0].sci)),rand);
+    for (const id of [-1,-2,-3]) {
+      const at=choices.findIndex(g=>![...assigned.values()].some(other=>other[0].iconic===g[0].iconic));
+      const group=choices.splice(Math.max(0,at),1)[0];
+      if (!group) return {cards:[],spawns,complete:false};
+      assigned.set(id,group);
+    }
+  }
+  const targets=new Set(assigned.values());
+  const pairs=available.filter(g=>g.length>=2 && !targets.has(g));
   for (const [id,n] of required) if (n===2 && pairs.length) assigned.set(id,pairs.shift());
   const used = new Set(assigned.values());
   const rest = available.filter(g=>!used.has(g));
@@ -111,7 +133,7 @@ export function makeField({ seed, records, groundAt, avoid = [], areaId }) {
   for (const [slot,pos] of slots.entries()) {
     const record = assigned.get(pos.species)?.shift();
     if (!record) continue;
-    cards.push({...pos,slot,record,special:slot===slots.length-1,masked:avoid.includes(record.group ?? record.iconic)});
+    cards.push({...pos,slot,record,special:v<9 && slot===slots.length-1,masked:avoid.includes(record.group ?? record.iconic)});
   }
   return {spawns,cards,complete:cards.length===slots.length};
 }
