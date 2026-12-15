@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { disposeModel } from "../characters/model-resources.js";
+import { rigLegs } from "../characters/companion-rig.js";
+import { mammalMotion } from "./wildlife-motion.js";
 
-// 同じ種類の形と色を共有し、姿勢だけを一羽ずつ変える。近くの種類から読み込む。
+// 同じ種類の形と色を共有し、姿勢だけを個体ごとに変える。
 const cached = new Map();
 const retryAfter = new Map();
 const loader = new GLTFLoader();
@@ -34,6 +36,10 @@ function request(id) {
   return cached.get(id);
 }
 
+// 畳んだ翼の向きと、翼を広げたときの長さ。フクロウは肩が高く、風切羽が足元まで届く。
+const folded = {
+  ezofukuro:[.56,1.21,17], shimafukuro:[.56,1.70,13], tsugumi:[1.17,1.53,32],
+};
 function articulate(root,move,seed) {
   const insect = move==="flutter", water = move==="swim", soaring = move==="soar";
   const find = key => root.children.find(c=>c.name.endsWith(key));
@@ -48,7 +54,10 @@ function articulate(root,move,seed) {
     root.add(hinge);
     return {wing,hinge,side};
   });
-  let open,prev;
+  const owl=move==="perch", thrush=root.name==="tsugumi", gull=root.name==="kamome";
+  const legs=thrush ? [find("LegL"),find("LegR")] : [];
+  const wingShape=folded[root.name];
+  let open,prev,run=0;
   return (phase,amp,t,flying,perched) => {
     const dt=prev==null ? 1 : THREE.MathUtils.clamp(t-prev,0,.15);
     prev=t;
@@ -71,19 +80,47 @@ function articulate(root,move,seed) {
       return;
     }
     if(soaring) {
-      const strokes=Math.max(0,Math.cos(t*2.2+seed))**2;
-      const lift=.08+.39*strokes*Math.sin(27*t+seed);
+      const strokes=Math.max(0,Math.cos(t*(gull?1.15:2.2)+seed))**2;
+      const lift=.08+(gull?.54:.39)*strokes*Math.sin((gull?17:27)*t+seed);
       for(const {side,hinge} of joints) hinge.rotation.z=side*lift;
       tail.rotation.x=.049*Math.sin(time*1.75);
       return;
     }
-    const wingbeat=Math.sin(t*(root.name==="crow"?21:39)+seed);
+    const wingbeat=Math.sin(t*(wingShape?.[2]??(root.name==="crow"?21:39))+seed);
     for(const {wing,hinge,side} of joints){
-      wing.rotation.set(0,side*1.33*open,side*1.35*open,"YZX");
-      wing.scale.z=1+open*.46;
+      wing.rotation.set(0,side*(wingShape?.[0]??1.33)*open,side*(wingShape?Math.PI/2:1.35)*open,"YZX");
+      wing.scale.z=1+open*((wingShape?.[1]??1.46)-1);
+      if(wingShape) wing.scale.y=wing.scale.z;
+      // 止まり木から前傾しても、両翼の前縁はほぼ水平に保つ。
+      hinge.rotation.x=(owl ? .72 : thrush ? .23 : 0)*open;
       hinge.rotation.z=side*open*(.06+.84*wingbeat);
     }
     if(feet) feet.visible=open<.5;
+    if(owl) {
+      // 止まっている間は視線をしばらく固定してから、首だけで向きを変える。
+      const scan=THREE.MathUtils.smootherstep(Math.sin(.96*time),-.21,.21)-.5;
+      head.rotation.y=(1-open)*(1.38*scan+.105*Math.sin(1.63*time));
+      head.rotation.z=.19*glance*(1-open);
+      head.rotation.x=.58*open-(.095+.09*glance)*(1-open);
+      root.rotation.x=-.85*open;
+      tail.rotation.x=.16*open;
+      return;
+    }
+    if(thrush) {
+      // 地上を小走りに進んだあと、止まって胸を張る。
+      run=THREE.MathUtils.damp(run,amp>.01&&!flying?1:0,18,dt);
+      root.rotation.x=(.06-.27*run)*(1-open)-.38*open;
+      root.position.y=run*.004*(1-Math.cos(phase*2))*(1-open);
+      for (let i=0;i<legs.length;i++) {
+        const leg=legs[i], step=phase+i*Math.PI;
+        leg.visible=open<.5;
+        leg.rotation.x=-root.rotation.x-.34*run*Math.sin(step);
+        leg.position.y=.05+run*(.003+.011*Math.max(0,-Math.cos(step))-root.position.y);
+      }
+      head.rotation.x+=.15*run+.18*open;
+      tail.rotation.x=.21*run-.1*open;
+      return;
+    }
     const step = amp>.01 ? Math.abs(Math.sin(phase))*(1-open) : 0;
     root.position.y = step*.022;
     root.rotation.x = -open*.26+.064*step;
@@ -96,8 +133,12 @@ export function fieldModel(type, fallback, seed=Math.random()*9) {
   const wrapper = new THREE.Group();
   wrapper.add(fallback);
   const {asset,move,scale=1}=type;
-  let started=false;
+  let started=false,season="summer";
   wrapper.userData.animate=fallback.userData.animate;
+  wrapper.userData.setSeason=value=>{
+    season=value;
+    fallback.userData.setSeason?.(value);
+  };
   wrapper.userData.detail = distance => {
     if (started || (move==="soar" && distance>165 && !cached.has(asset))) return;
     const pending=request(asset);
@@ -107,9 +148,21 @@ export function fieldModel(type, fallback, seed=Math.random()*9) {
       if(!source) { started=false; return; }
       const model=source.clone();
       model.scale.setScalar(scale);
-      wrapper.userData.animate=articulate(model,move,seed);
+      if(move==="walk"){
+        rigLegs(model,true);
+        const motion=mammalMotion(model,seed);
+        motion.setSeason(season);
+        wrapper.userData.setSeason=motion.setSeason;
+        wrapper.userData.animate=motion.animate;
+      }else{
+        delete wrapper.userData.setSeason;
+        wrapper.userData.animate=articulate(model,move,seed);
+      }
       // シオリさんの回想は、散歩とは別の描画レイヤー。
-      model.traverse(obj=>{obj.layers.mask=wrapper.layers.mask;});
+      model.traverse(obj=>{
+        obj.layers.mask=wrapper.layers.mask;
+        if (obj.isMesh && (move==="walk" || move==="perch")) obj.castShadow=true;
+      });
       wrapper.remove(fallback);
       disposeModel(fallback);
       fallback=null;

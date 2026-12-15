@@ -73,8 +73,8 @@
       "./src/characters/parts.js": "./src/characters/parts.js?v=20261213a",
       "./src/characters/animals.js": "./src/characters/animals.js?v=20261215g",
       "./src/characters/companion.js": "./src/characters/companion.js?v=20261215h",
-      "./src/characters/companion-rig.js": "./src/characters/companion-rig.js?v=20261215h",
-      "./src/characters/companion-motion.js": "./src/characters/companion-motion.js?v=20261215h",
+      "./src/characters/companion-rig.js": "./src/characters/companion-rig.js?v=20261215k",
+      "./src/characters/companion-motion.js": "./src/characters/companion-motion.js?v=20261215k",
       "./src/ui/device.js": "./src/ui/device.js?v=202612121026",
       "./src/community/net.js": "./src/community/net.js?v=20261215g",
       "./src/community/chat.js": "./src/community/chat.js?v=202612121026",
@@ -115,8 +115,9 @@
       "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=20261214f",
       "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=20261214g",
       "./src/characters/gestures.js": "./src/characters/gestures.js?v=20261215a",
-      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=20261215j",
-      "./src/observations/wildlife-models.js": "./src/observations/wildlife-models.js?v=20261215j",
+      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=20261215k",
+      "./src/observations/wildlife-models.js": "./src/observations/wildlife-models.js?v=20261215k",
+      "./src/observations/wildlife-motion.js": "./src/observations/wildlife-motion.js?v=20261215k",
       "./src/observations/wildlife-sites.js": "./src/observations/wildlife-sites.js?v=20261215i",
       "./src/observations/birch-perches.js": "./src/observations/birch-perches.js?v=20261215f",
       "./src/games/hunt/hunt-photos.js": "./src/games/hunt/hunt-photos.js?v=202612130101",
@@ -634,7 +635,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261215i").catch((error) => {
+    import("./main.js?v=20261215k").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

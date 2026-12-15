@@ -17,7 +17,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { makeCow, makeHorse, makeBear, makeDeer, makeFox, makeTanuki, makeSquirrel, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle, seatRider } from "./src/characters/models.js";
+import { makeCow, makeHorse, makeBear, makeDeer, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle, seatRider } from "./src/characters/models.js";
 import { disposeModel } from "./src/characters/model-resources.js";
 import { playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
 import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
@@ -1250,27 +1250,6 @@ function whistle() {
   showToast(`ピューイ！ ${nameOf(buddy)}がやってくる`);
 }
 
-// ---- 呼び寄せる動物（キタキツネ・エゾタヌキ・エゾリス） ----
-const CRITTER_TYPES = {
-  fox: { name: "キタキツネ", make: makeFox, speed: 9, count: 7 },
-  tanuki: { name: "エゾタヌキ", make: makeTanuki, speed: 6, count: 5 },
-  squirrel: { name: "エゾリス", make: makeSquirrel, speed: 7, count: 6 },
-};
-const critters = [];
-{
-  // 大学の敷地の中で、建物のない所にばらまく
-  const xs = campusPolys.flat().map((p) => p[0]), zs = campusPolys.flat().map((p) => p[1]);
-  const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  for (const [kind, t] of Object.entries(CRITTER_TYPES))
-    for (let n = 0, tries = 0; n < t.count && tries < 500; tries++) {
-      const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
-      if (!inCampus(x, z) || insideBuilding(x, z)) continue;
-      const mesh = t.make();
-      scene.add(mesh);
-      critters.push({ kind, mesh, x, z, hx: x, hz: z, yaw: Math.random() * 6.28, phase: 0, following: false, tx: x, tz: z, wait: Math.random() * 4 });
-      n++;
-    }
-}
 // ---- 野生動物（鳥・ネズミ・ウサギ・昆虫・フクロウなど。wildlife.js） ----
 const campusWater = osm.water.map(w => w.pts.map(([lon,lat])=>toXZ(lon,lat)))
   .filter(pts=>pts.some(([x,z])=>inCampus(x,z))).sort((a,b)=>b.length-a.length);
@@ -1293,9 +1272,10 @@ const wildlife = (() => {
     grass:(x,z)=>veg.meadowAt(x,z)||greenAt(x,z),
     clear:(x,z)=>inCampus(x,z)&&!blockedLawn(x,z)&&!insideBuilding(x,z),
   });
-  return createWildlife({ scene, heightAt, spot, site, branchPairs:perches,
+  return createWildlife({ scene, heightAt, insideBuilding, spot, site, branchPairs:perches,
     forceAll: new URLSearchParams(location.search).get("wild") === "all" });
 })();
+const critters = wildlife.list.filter(c=>c.t.callSpeed);
 const followers = []; // ついてくる順
 let warnedFox = false;
 // 「るーるるるる」: 近くの動物が集まって後ろについてくる。ついてきているときにもう一度呼ぶと、解散する
@@ -1309,12 +1289,13 @@ function callCritters() {
     return;
   }
   // 60m 以内の動物（キツネたちと、野生の鳥・けもの）が、近い順に10匹まで来る。だれもいなければ、近いキツネたちを3匹
-  const all = [...critters, ...wildlife.callable(player.x, player.z, CALL_RANGE)]
+  const all = wildlife.callable(player.x, player.z, Infinity)
     .map((c) => ({ c, d: Math.hypot(c.x - player.x, c.z - player.z) })).sort((a, b) => a.d - b.d);
   const coming = all.filter((e) => e.d < CALL_RANGE).slice(0, CALL_MAX);
-  const pickUp = coming.length ? coming : all.filter((e) => !e.c.t).slice(0, 3);
+  const pickUp = coming.length ? coming : all.filter(e=>e.c.t.callSpeed).slice(0,3);
+  if (!pickUp.length) return showToast("近くに呼べる動物がいないみたい。");
   for (const { c } of pickUp) { c.following = true; followers.push(c); }
-  const names = [...new Set(followers.map((c) => c.t?.name ?? CRITTER_TYPES[c.kind].name))].join("・");
+  const names = [...new Set(followers.map(c=>c.t.name))].join("・");
   showToast(`るーるるるる… ${names}が ${followers.length} 匹ついてくる`);
   if (!warnedFox && followers.some((c) => c.kind === "fox")) {
     warnedFox = true;
@@ -4805,32 +4786,6 @@ function tick() {
   // 呼び寄せた動物は列になってついてくる。それ以外は、すみかのまわりをうろうろする
   const gap = riding ? 2.2 : 1.4;
   followers.forEach((c, i) => { [c.tx, c.tz] = trailPoint(gap * (i + 1) + (riding ? 1 : 0)); });
-  for (const c of critters) {
-    if (Math.abs(c.x - player.x) > 400 || Math.abs(c.z - player.z) > 400) continue; // 遠くの動物は止めておく
-    if (!c.following) {
-      c.wait -= dt;
-      if (c.wait < 0) {
-        c.wait = 3 + Math.random() * 6;
-        c.tx = c.hx + (Math.random() - 0.5) * 16; c.tz = c.hz + (Math.random() - 0.5) * 16;
-        if (insideBuilding(c.tx, c.tz)) { c.tx = c.x; c.tz = c.z; }
-      }
-    }
-    const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz);
-    let m = 0;
-    if (d > 0.05) {
-      const max = c.following ? CRITTER_TYPES[c.kind].speed * (d > 6 ? 1.6 : 1) : 1.2;
-      m = Math.min(d, Math.min(max, c.following ? d * 4 : max) * dt);
-      c.x += (dx / d) * m; c.z += (dz / d) * m;
-      if (m > 0.002) {
-        let a = Math.atan2(-dx, -dz) - c.yaw;
-        c.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 8);
-      }
-    }
-    c.phase += m * (c.kind === "squirrel" ? 9 : 5);
-    c.mesh.position.set(c.x, heightAt(c.x, c.z), c.z);
-    c.mesh.rotation.y = c.yaw;
-    c.mesh.userData.animate(c.phase, Math.min(0.6, (m / Math.max(dt, 1e-4)) * 0.15), elapsed);
-  }
   wildlife.update(dt, player.x, player.z, elapsed);
   walkPhase += moved * (speedNow > 5.5 ? 1.55 : 1.95);
   avatar.visible = viewMode !== 0;

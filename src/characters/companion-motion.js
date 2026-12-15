@@ -44,14 +44,45 @@ const point = () => ({z:0,y:0,toe:0,curl:0});
 
 // 各脚の三つの節の長さを維持。最初と最後の節の角度差を決めると、
 // その合成と中央の節で作る三角形から、足首を置くのに必要な角度が求まる。
-function legPose(leg,index,kind,cfg) {
+export function legSolver(leg,fore,unit=1) {
   const [,top,mid,low,foot] = leg.skeleton.bones;
   const a = mid.position, b = low.position, c = foot.position;
   const l1 = hypot(a.y,a.z), l2 = hypot(b.y,b.z), l3 = hypot(c.y,c.z);
   const alpha = atan2(a.z,-a.y), beta = atan2(b.z,-b.y), gamma = atan2(c.z,-c.y);
   const hipY = leg.position.y, hipZ = leg.position.z;
   const ankleY = hipY+a.y+b.y+c.y, ankleZ = hipZ+a.z+b.z+c.z;
-  const fore = index>=2, sign = fore ? 1 : -1;
+  const sign = fore ? 1 : -1;
+  return (rise,step,pedal,fold,bounce,pitch,moving,toeLength) => {
+    // 足首が下を向くときは爪先の長さを考慮して持ち上げる。
+    const y=ankleY+rise-bounce-sin(pedal)*exp(-rise*4.5/unit)*toeLength;
+    const z=ankleZ+step;
+    const height=hipY-(y*cos(pitch)+z*sin(pitch));
+    const dz=z*cos(pitch)-y*sin(pitch)-hipZ;
+    const curl=gamma-alpha+fold;
+    const ac=hypot(l1+l3*cos(curl),l3*sin(curl));
+    const target=hypot(height,dz);
+    const max=ac+l2;
+    // 肩甲骨の滑りを使い、伸び切る前から体に沿って脚の付け根を移動させる。
+    const gap=max-target;
+    const slide=(Math.sqrt(gap*gap+.004*unit*unit*moving)-gap)*.5;
+    const d=Math.max(Math.abs(ac-l2)+.001*unit,target-slide);
+    const angle=atan2(dz,height);
+    const upper=angle+sign*bend((ac*ac+d*d-l2*l2)/(2*ac*d))-atan2(l3*sin(curl),l1+l3*cos(curl));
+    const lower=angle-sign*bend((l2*l2+d*d-ac*ac)/(2*l2*d));
+    top.position.y=(d-target)*cos(angle);
+    top.position.z=(target-d)*sin(angle);
+    const x1=alpha-upper,x2=beta-lower,x3=gamma-upper-curl;
+    top.rotation.x=x1;
+    mid.rotation.x=x2-x1;
+    low.rotation.x=x3-x2;
+    foot.rotation.x=pedal-x3-pitch;
+  };
+}
+
+function legPose(leg,index,kind,cfg) {
+  const fore = index>=2;
+  const solve = legSolver(leg,fore);
+  const toeLength = kind==="bear" ? .314 : kind==="horse" ? .19 : .172;
   const walk=point(),trot=point(),dash=point();
   const trotAt = kind==="bear" ? [0,.5,.113,.613][index] : trotOrder[index];
   return (phase,moving,jog,run,distance,bounce,pitch) => {
@@ -66,30 +97,7 @@ function legPose(leg,index,kind,cfg) {
     const rise=cfg.lift*(.25*walk.y*w+.46*trot.y*t+.6*dash.y*r);
     const pedal=(.38*walk.toe*w+.59*trot.toe*t+.9*dash.toe*r)*(kind==="bear" ? .56:1);
     const fold=.4*walk.curl*w+.79*trot.curl*t+dash.curl*r;
-    // 足先が下を向くときに地面へ潜らない分だけ足首を上げる。
-    const toeLength = kind==="bear" ? .314 : kind==="horse" ? .19 : .172;
-    const y=ankleY+rise-bounce-sin(pedal)*exp(-rise*4.5)*toeLength;
-    const z=ankleZ+step;
-    const height=hipY-(y*cos(pitch)+z*sin(pitch));
-    const dz=z*cos(pitch)-y*sin(pitch)-hipZ;
-    const curl=gamma-alpha+fold;
-    const ac=hypot(l1+l3*cos(curl),l3*sin(curl));
-    const target=hypot(height,dz);
-    const max=ac+l2;
-    // 肩甲骨の滑りを使い、伸び切る前から体に沿って脚の付け根を移動させる。
-    const gap=max-target;
-    const slide=(Math.sqrt(gap*gap+.004*moving)-gap)*.5;
-    const d=Math.max(Math.abs(ac-l2)+.001,target-slide);
-    const angle=atan2(dz,height);
-    const upper=angle+sign*bend((ac*ac+d*d-l2*l2)/(2*ac*d))-atan2(l3*sin(curl),l1+l3*cos(curl));
-    const lower=angle-sign*bend((l2*l2+d*d-ac*ac)/(2*l2*d));
-    top.position.y=(d-target)*cos(angle);
-    top.position.z=(target-d)*sin(angle);
-    const x1=alpha-upper,x2=beta-lower,x3=gamma-upper-curl;
-    top.rotation.x=x1;
-    mid.rotation.x=x2-x1;
-    low.rotation.x=x3-x2;
-    foot.rotation.x=pedal-x3-pitch;
+    solve(rise,step,pedal,fold,bounce,pitch,moving,toeLength);
   };
 }
 
