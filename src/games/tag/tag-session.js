@@ -2,7 +2,7 @@ import { PRIZE, OLD_PRIZE } from "./tag-prize.js";
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
 import { canFly } from "./tag-flight.js";
-import { publicFill } from "./tag-npc.js";
+import { publicFill, validFill } from "./tag-npc.js";
 
 // 散歩の通信とは別の接続。合言葉は入室時の一通だけで送る。
 export function tagEndpoint(relay, origin, search = globalThis.location?.search) {
@@ -20,9 +20,10 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
   const socket = new WebSocket(tagEndpoint(relay, location.hostname));
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  // ワシと金札の条件をそろえるため、両方の試合で第7版を使う。
-  const v = fill !== undefined ? (oniPowers ? 7 : 6) :
+  // 鬼ごっこの第8版は32人用の出発地点と分割通知に対応。争奪戦は従来のまま。
+  const v = fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
     prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
+  const chunk = v>=8 ? 4 : 6, limit = v>=8 ? 32 : 16;
   const privateRoom = !!pass;
   let closed = false, partial, self, members, matchArea, cardCount;
   function validPick({id,pick,effect,extra}) {
@@ -84,8 +85,8 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
     if (m.t === "error") return lost(m.reason);
     // 分割された名簿と順位を順に戻し、全員分がそろうまでは画面を更新しない。
     if (m.t === "part") {
-      if (v < 3 || !["lobby","start","end"].includes(m.of) || !Array.isArray(m.items) || m.items.length !== 6 ||
-          m.offset !== (partial?.items.length ?? 0) || m.offset + m.items.length >= 16 ||
+      if (v < 3 || !["lobby","start","end"].includes(m.of) || !Array.isArray(m.items) || m.items.length !== chunk ||
+          m.offset !== (partial?.items.length ?? 0) || m.offset + m.items.length >= limit ||
           (partial && partial.of !== m.of)) return lost("invalid");
       partial ??= {of:m.of, items:[]};
       partial.items.push(...m.items);
@@ -94,14 +95,14 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
     if (partial || m.offset !== undefined) {
       const key = m.t === "end" ? "rows" : "players";
       if (partial?.of !== m.t || m.offset !== partial.items.length || !Array.isArray(m[key]) ||
-          !m[key].length || m[key].length > 6) return lost("invalid");
+          !m[key].length || m[key].length > chunk || m.offset + m[key].length > limit) return lost("invalid");
       m[key] = partial.items.concat(m[key]);
       delete m.offset;
       partial = null;
     }
     if (m.t === "lobby" || m.t === "start") {
       if (m.v !== v) return lost("update");
-      const area = v >= 3 && getArea(m.areaId);
+      const area = v >= 3 && getArea(m.areaId,m.rule,v);
       if (invited && m.t === "lobby" && m.players?.[0]?.id === m.self) return lost("missing");
       if (members || (v >= 3 && (!area || (!privateRoom && (areaId !== m.areaId || m.rule !== rule)))) ||
           (hunt ? m.rule!=="hunt" : !["normal","grow"].includes(m.rule)) ||
@@ -110,7 +111,7 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
           new Set(m.players.map(p=>p.id)).size !== m.players.length ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
       if (v >= 6) {
-        if (![0,2,3,4,5,6].includes(m.fill) || ![0,1,2].includes(m.level) ||
+        if (!validFill(m.fill,m.areaId,m.rule,v) || ![0,1,2].includes(m.level) ||
             (!privateRoom && (m.fill!==publicFill(m.areaId) || m.level!==1)) ||
             m.players.some(p=>p.bot!==undefined && typeof p.bot!=="boolean")) return lost("invalid");
         const humans=m.players.filter(p=>!p.bot);

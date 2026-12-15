@@ -1,4 +1,4 @@
-// 手元の中継で16人の試合とNPCを交えた試合を同時に開き、端末で名簿・位置・得点を復元する。
+// 手元の中継で最大32人の試合とNPCを交えた試合を同時に開き、端末で名簿・位置・得点を復元する。
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
@@ -35,8 +35,8 @@ async function waitFor(test, ms=10000) {
 
 async function play(rule,areaId) {
   const url = "ws://127.0.0.1:"+(await relay.ready).port+"/ws";
-  const group = [];
-  for (let i=0; i<16; i++) {
+  const group = [], size=getArea(areaId,rule).limit;
+  for (let i=0; i<size; i++) {
     const p = { moves:new Set(), flights:new Set(), picks:[] };
     p.room = connectRoom({relay:url, name:"野".repeat(16), pass:"試合-"+rule, rule, areaId:i?"central":areaId,
       duration:i?900:duration, prizes:true, fill:6, level:1,
@@ -51,14 +51,14 @@ async function play(rule,areaId) {
     if (i===0) await waitFor(()=>p.lobby);
   }
   const [host] = group;
-  await waitFor(()=>group.every(p=>p.lobby?.players.length===16));
+  await waitFor(()=>group.every(p=>p.lobby?.players.length===size));
   assert.ok(group.every(p=>p.lobby.duration===duration));
   host.room.start();
   await waitFor(()=>group.every(p=>p.start));
   const {players,seed,prep} = host.start;
-  assert.equal(host.start.v,7);
+  assert.equal(host.start.v,rule==="hunt"?7:8);
   assert.ok(players.every(p=>!p.bot));
-  const {spawns} = getArea(areaId);
+  const {spawns} = getArea(areaId,rule);
   const hunt = rule==="hunt" && makeHunt(seed,areaId);
   const cards = hunt ? hunt.cards : arenaSlots(seed,areaId);
   const plan = planPrizes({areaId,rule,seed,duration,cards});
@@ -79,18 +79,18 @@ async function play(rule,areaId) {
       const t = Math.min(1,Math.max(0,elapsed)*.035/Math.max(1,distance));
       const at = k=>origin[k]+t*(target[k]-origin[k]);
       const f = i && elapsed<3000 ? i%2+1 : 0;
-      // 全域では16人が予告中から同じ札を狙い、解禁後に誰かが取ってもしばらく試し続ける。
+      // 全域では全員が予告中から同じ札を狙い、解禁後に誰かが取ってもしばらく試し続ける。
       p.room.move(p===host || target.prize ?
         {x:at("x"),y:at("y"),z:at("z"),yaw:0,h:0,f,pick:t===1 && elapsed<30000 ? target.slot : undefined} :
         {...origin,h:0,f});
     }
   },125);
   try {
-    await waitFor(()=>group.every(p=>p.moves.size===15 && p.flights.size===3),10000);
-    console.log(rule, "16人の名簿、移動、ワシ2種を確認");
+    await waitFor(()=>group.every(p=>p.moves.size===size-1 && p.flights.size===3),10000);
+    console.log(rule, size+"人の名簿、移動、ワシ2種を確認");
     await waitFor(()=>group.every(p=>p.end),duration*1000+10000);
     assert.equal(host.end.reason,"time");
-    assert.equal(host.end.rows.length,16);
+    assert.equal(host.end.rows.length,size);
     assert.equal(host.picks.length,1);
     const [pick] = host.picks;
     assert.equal(pick.pick,target.slot);
@@ -105,7 +105,7 @@ async function play(rule,areaId) {
         for (const slot of [pick.pick,...pick.extra]) assert.ok(takeHunt(hunt,score,slot));
         assert.equal(winner.points,score.points);
       }
-      console.log(rule, "注目の札の取得者・効果・加点が16人で一致");
+      console.log(rule, "注目の札の取得者・効果・加点が全員一致");
     }
     for (const p of group) assert.deepEqual(p.end,host.end);
     console.log(rule, "全員の順位と取得数が一致");
@@ -113,7 +113,7 @@ async function play(rule,areaId) {
 }
 async function withBots(rule,areaId,level) {
   const url = "ws://127.0.0.1:"+(await relay.ready).port+"/ws";
-  const open=areaId==="central", fill=open?4:6;
+  const open=areaId==="central", fill=open?4:areaId==="campus" && rule==="normal"?32:6;
   const p={moves:new Set(),picks:[]};
   p.room=connectRoom({relay:url,name:"主催者",rule,areaId,level,fill,pass:open?"":"仲間と"+rule,
     duration:open?120:duration,count:0,want:false,fail:e=>failures.push(e),onMessage:m=>{
@@ -148,12 +148,13 @@ async function withBots(rule,areaId,level) {
       const n=p.picks.reduce((total,m)=>total+1+(m.extra?.length||0),0);
       assert.equal(p.end.rows.reduce((total,r)=>total+r.n,0),n);
     }
-    console.log(rule,"NPC5人の位置、取得、順位を確認");
+    console.log(rule,"NPC"+(fill-1)+"人の位置、取得、順位を確認");
   } finally { clearInterval(interval); }
 }
 try {
-  await Promise.all([play("normal","campus"),play("grow","southwest"),play("hunt","campus"),
+  await Promise.all([play("normal","campus"),play("hunt","campus"),
     withBots("normal","central",1),withBots("normal","campus",1),withBots("grow","north",0),withBots("hunt","campus",2)]);
+  await play("grow","southwest");
   assert.deepEqual(failures,[]);
   assert.ok(largest<=1024);
   console.log("最大",largest,"バイト、移動通知は全試合で",updates,"通");

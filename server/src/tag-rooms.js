@@ -5,7 +5,7 @@ import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../src/
 import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
 import { planPrizes, prizeNow, drawReward, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
-import { botRoster, protectZone, publicFill } from "../../src/games/tag/tag-npc.js";
+import { botRoster, protectZone, publicFill, fillLimit, validFill } from "../../src/games/tag/tag-npc.js";
 import { newRun } from "../../src/games/tag/tag-rules.js";
 import { createPractice } from "../../src/games/tag/tag-practice.js";
 import { npcTerrain } from "./npc-terrain.js";
@@ -20,7 +20,7 @@ const oniIds = room => room.members.filter(p => p.it).map(p => p.id);
 
 function oniCount(room, n) {
   if (room.rule === "hunt") return 0;
-  if (room.v >= 6) return pickCount(room.rule, room.count, n);
+  if (room.v >= 6) return pickCount(room.rule, room.count, n, room.v);
   // 旧版の人数設定は、待合室も試合中も従来どおり。
   return Math.min(n - 1, room.count || (room.rule === "normal" ? Math.ceil(n / 4) : 1));
 }
@@ -216,16 +216,17 @@ function contact(a, b, since, now) {
   return Math.hypot(x + t * dx, z + t * dz) <= 2.8;
 }
 
-// 同じ接続では送信順が保たれる。長い名簿・順位は先頭から6人ずつ分け、最後の通知で確定する。
-function packets(msg) {
+// 最終通知には最大31人の鬼の番号も入る。第8版では名簿・順位を4人ずつ送る。
+function packets(msg, version) {
+  const chunk=version>=8 ? 4 : SMALL;
   const key = msg.t === "end" ? "rows" : "players";
   const list = msg[key];
   const parts = [];
-  if (list?.length > SMALL) {
+  if (list?.length > chunk) {
     let offset = 0;
-    while (offset + SMALL < list.length) {
-      parts.push(JSON.stringify({ t:"part", of:msg.t, offset, items:list.slice(offset, offset + SMALL) }));
-      offset += SMALL;
+    while (offset + chunk < list.length) {
+      parts.push(JSON.stringify({ t:"part", of:msg.t, offset, items:list.slice(offset, offset + chunk) }));
+      offset += chunk;
     }
     msg = { ...msg, [key]:list.slice(offset), offset };
   }
@@ -240,10 +241,10 @@ function sendPackets(p, parts) {
   try { for (const raw of parts) p.ws.send(raw); } catch { /* 切断の通知で退出する */ }
 }
 function send(p, msg) {
-  sendPackets(p, packets(msg));
+  sendPackets(p, packets(msg,p.room?.v));
 }
 function broadcast(room, msg, except) {
-  const parts = packets(msg);
+  const parts = packets(msg,room.v);
   for (const p of room.members) if (p !== except) sendPackets(p, parts);
 }
 function roster(room, msg) {
@@ -252,7 +253,7 @@ function roster(room, msg) {
     fill:room.fill, level:room.level, rule:room.rule, self:p.id, players });
 }
 
-// 7人以上またはNPCがいる試合では、描画用の最新位置を100ミリ秒ごとに1通にまとめる。
+// 7人以上またはNPCがいる試合では、描画用の最新位置を100ミリ秒ごとに最大16人ずつまとめる。
 // 座標はセンチメートル、向きはミリラジアン。タッチと札の判定には元の精度・時刻を使う。
 function flushMoves(room) {
   const moves = [];
@@ -264,7 +265,7 @@ function flushMoves(room) {
     moves.push(entry);
     p.pending = null;
   }
-  if (moves.length) broadcast(room, {t:"moves", moves});
+  for (let i=0;i<moves.length;i+=16) broadcast(room, {t:"moves", moves:moves.slice(i,i+16)});
 }
 
 export class TagRooms {
@@ -295,19 +296,19 @@ export class TagRooms {
       if (p.joining) return;
       // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
       const invited = m?.t === "visit";
-      if (invited && (m.v !== 7 || !m.pass)) return this.leave(p, "invalid");
+      if (invited && (![7,8].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
       if ((!invited && m?.t !== "join") || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
-      if (![2,3,4,5,6,7].includes(m.v)) return this.leave(p, "update");
+      if (![2,3,4,5,6,7,8].includes(m.v) || (m.v===8 && m.rule==="hunt")) return this.leave(p, "update");
       if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
         return this.leave(p, "invalid");
       if (m.v >= 4 ? !validDuration(m.duration) || (!m.pass && m.duration !== defaultSeconds(m.areaId)) : m.duration !== undefined)
         return this.leave(p, "invalid");
-      if (m.v >= 6 ? ![0,2,3,4,5,6].includes(m.fill) || ![0,1,2].includes(m.level) ||
+      if (m.v >= 6 ? !validFill(m.fill,m.areaId,m.rule,m.v) || ![0,1,2].includes(m.level) ||
           (!m.pass && (m.fill !== publicFill(m.areaId) || m.level !== 1)) :
           m.fill !== undefined || m.level !== undefined) return this.leave(p, "invalid");
       if (!["normal", "grow", "hunt"].includes(m.rule) || !Number.isInteger(m.count) ||
-          m.count < 0 || m.count >= (m.v >= 7 ? getArea(m.areaId).limit : 3) ||
-          (m.fill && m.count >= 6) ||
+          m.count < 0 || m.count >= (m.v >= 7 ? getArea(m.areaId,m.rule,m.v).limit : 3) ||
+          (m.fill && m.count >= fillLimit(m.areaId,m.rule,m.v)) ||
           (m.rule === "hunt" && (m.count !== 0 || m.want !== false)) ||
           (!m.pass && m.count !== 0) || typeof m.want !== "boolean") return this.leave(p, "invalid");
       p.joining = true;
@@ -372,7 +373,7 @@ export class TagRooms {
     if (room?.endAt) return this.leave(p, "busy");
     if (room && room.members.length >= room.limit) return this.leave(p, "full");
     if (!room) {
-      const area = m.v >= 3 ? getArea(m.areaId) : m.rule === "hunt" ? HUNT_AREA : AREA;
+      const area = m.v >= 3 ? getArea(m.areaId,m.rule,m.v) : m.rule === "hunt" ? HUNT_AREA : AREA;
       const minimum = Math.max(2, m.count + 1);
       const fill = m.fill ? Math.max(minimum, m.fill) : m.fill;
       room = { key, v:m.v, areaId:m.areaId, area, duration:m.duration, limit:m.v >= 3 ? area.limit : SMALL, manual:m.v >= 3 && !!key,
@@ -424,7 +425,7 @@ export class TagRooms {
         p.spawn = { ...room.hunt.spawns[i], at: now + times.prep };
       }
     } else {
-      room.cards = arenaSlots(seed, room.areaId);
+      room.cards = arenaSlots(seed, room.areaId, room.v);
       room.cards.at(-1).special = true;
       onis = chooseOni(room.members, oniCount(room, room.members.length), random);
       for (const [i,p] of room.members.entries()) {
@@ -437,7 +438,7 @@ export class TagRooms {
       }
     }
     if (room.v >= 5 && room.areaId === "campus")
-      room.plan = planPrizes({areaId:room.areaId, rule:room.rule, seed, duration:room.duration, cards:room.cards});
+      room.plan = planPrizes({v:room.v,areaId:room.areaId, rule:room.rule, seed, duration:room.duration, cards:room.cards});
     if (room.bots) initBots(room, seed);
     roster(room, { t: "start", seed, onis, ...times, cardCount:room.v >= 5 ? room.cards.length : undefined });
     if (room.bots || room.members.length > SMALL) room.batch = setInterval(() => {

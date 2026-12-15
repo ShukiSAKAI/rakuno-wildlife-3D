@@ -13,17 +13,23 @@ const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const points = new Map(RECORDS.map(([id,x,y,z]) => [id,{x,y,z}]));
 const areas = Object.values(AREAS);
 
-test("中央館は6人、広い3会場は16人。鬼は4人ごとに1人、6人以下の増え鬼は1人から",()=>{
+test("学内全域だけ32人。最初の鬼は通常戦と増え鬼で分け、手動指定もできる",()=>{
   assert.deepEqual(Object.keys(AREAS),["central","southwest","north","campus"]);
   for (const area of areas) {
     assert.equal(getArea(area.id),area);
-    assert.equal(area.limit,area.id==="central"?6:16);
+    assert.equal(area.limit,area.id==="central"?6:area.id==="campus"?32:16);
     assert.equal(area.spawns.length,area.limit);
   }
   for (const key of ["toString","__proto__","constructor","",undefined,["north"],{},null]) assert.equal(getArea(key),undefined);
-  for (let n=2;n<=16;n++) {
-    assert.equal(pickCount("normal",0,n),Math.ceil(n/4));
-    assert.equal(pickCount("grow",0,n),n<=6 ? 1 : Math.ceil(n/4));
+  for (const [n,normal,grow] of [[6,2,1],[8,3,1],[12,4,1],[16,5,2],[24,8,2],[32,10,3]]) {
+    assert.equal(pickCount("normal",0,n),normal);
+    assert.equal(pickCount("grow",0,n),grow);
+  }
+  assert.equal(getArea("campus","normal",7).limit,16);
+  assert.equal(getArea("campus","hunt").limit,16);
+  for (let n=2;n<=32;n++) {
+    assert.equal(pickCount("normal",0,n,7),Math.ceil(n/4));
+    assert.equal(pickCount("grow",0,n,7),n<=6 ? 1 : Math.ceil(n/4));
     for (const rule of ["normal","grow"]) {
       assert.equal(pickCount(rule,1,n),1);
       assert.equal(pickCount(rule,2,n),Math.min(2,n-1));
@@ -84,7 +90,7 @@ test("鬼ごっこの中継と練習で札の座標と種類が一致。どの�
 });
 
 test("争奪戦で出るのはその会場内の観察地点だけ。補充分を含め、各分類の枚数は定員以上",()=>{
-  for (const area of areas) {
+  for (const area of areas.map(a=>getArea(a.id,"hunt"))) {
     const field=makeHunt(1,area.id);
     assert.deepEqual(field.spawns,area.spawns);
     assert.deepEqual(field,makeHunt(1,area.id));

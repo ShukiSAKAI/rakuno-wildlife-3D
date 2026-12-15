@@ -7,7 +7,7 @@ import { describeFinish, huntPoints } from "./tag-results.js";
 import { POINTS, GROW_BONUS, scoreRow, defaultSeconds, pickCount,
   JUMP_CARDS, SWOOP_DISTANCE, SWOOP_WAIT, WOLF_DISCOUNT, NET_SCALE, PURSUIT_RANGE, PURSUIT_BONUS } from "./tag-match.js";
 import { PRIZE } from "./tag-prize.js";
-import { SAFE_RADIUS, GRACE_SECONDS, publicFill } from "./tag-npc.js";
+import { SAFE_RADIUS, GRACE_SECONDS, publicFill, fillLimit } from "./tag-npc.js";
 import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
 import { durationLabel } from "./tag-scenes.js";
 import { AREAS, getArea } from "./tag-areas.js";
@@ -33,6 +33,10 @@ const ruleName = rule => rule === "hunt" ? "生き物争奪戦" : rule === "grow
 const levels = ["やさしい", "ふつう", "強い"];
 // 参加人数ごとのおすすめをまとめる。実際の試合と同じ計算で、NPCも人数に含める。
 function recommendations(rule, first, limit) {
+  if (limit>16) {
+    const sample=[first,...[8,16,24,limit].filter(n=>n>first)];
+    return sample.map(n=>`${n}人で鬼${pickCount(rule,0,n)}人`).join("、");
+  }
   const groups = [];
   for (let n = first; n <= limit; n++) {
     const count = pickCount(rule, 0, n);
@@ -215,15 +219,17 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
   keys.jump.append(jumpProgress);
   let rule = "normal", chosenCount = 0, want = false;
   const practice = {
-    normal:{fill:2, level:0, count:0}, grow:{fill:4, level:0, count:0}, hunt:{fill:2, level:0, count:0},
+    normal:{fill:2, level:null, count:0}, grow:{fill:4, level:null, count:0}, hunt:{fill:2, level:0, count:0},
   };
-  // 16人を選んでから中央館へ移っても、受付と実際の人数をそろえる。
+  // 強さを自分で選ぶまでは、少人数はやさしく、7人以上は標準にする。
+  const defaultLevel=n=>n>=7 ? 1 : 0;
   function practiceFor(rule, area) {
     const settings = practice[rule];
     const fill=Math.min(settings.fill, area.limit);
-    return {...settings, fill, count:settings.count < fill ? settings.count : 0};
+    return {...settings, fill, level:settings.level ?? defaultLevel(fill), count:settings.count < fill ? settings.count : 0};
   }
   const friendsRoom = {fill:0, level:1};
+  const privateFill=(area,rule)=>Math.min(friendsRoom.fill,fillLimit(area.id,rule));
   // 初回は従来の遊び場から。遊び直すときはゲームごとに直前の会場を覚えておく。
   const lastArea = { tag:"central", hunt:"campus" };
   const durations = new Map();
@@ -253,11 +259,11 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
   }
   function chooseArea(hunt, selected) {
     const back = () => menu("", "[data-areas]", hunt);
-    showPage("areas", Object.values(AREAS).map(a=>areaRow(a,
+    showPage("areas", Object.keys(AREAS).map(id=>getArea(id,hunt?"hunt":rule)).map(a=>areaRow(a,
       `data-area="${a.id}" aria-pressed="${selected===a.id}"`, `2〜${a.limit}人`)).join(""),
       '[aria-pressed="true"]', {title:"会場を選ぶ",label:"受付",back});
     for (const button of page.querySelectorAll("[data-area]")) {
-      const area=getArea(button.dataset.area);
+      const area=getArea(button.dataset.area,hunt?"hunt":rule);
       drawAreaPreview(button.querySelector("canvas"),terrain,area);
       button.onclick=()=>{
         lastArea[hunt?"hunt":"tag"]=area.id;
@@ -313,14 +319,14 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     showPage("bots", `
       <form class="tag-options tag-bots">
         <h3>${icon("person")}ひとりで練習　${ruleName(activeRule)}</h3>
-        <p>${area.label}は最大${area.limit}人。${area.id === "central" ? "ほかの会場では16人まで遊べます。" : ""}</p>
+        <p>${area.label}は最大${area.limit}人。${!hunt && area.id!=="campus" ? "学内全域では32人まで遊べます。" : ""}</p>
         ${select("solo-fill", "合計人数", sizes(area.limit), solo.fill)}
         <p id="tag-solo-team" aria-live="polite"></p>
         ${select("solo-level", "NPCの強さ", strength, solo.level)}
         ${hunt ? "" : select("solo-count", "最初の鬼", [[0,"おすすめ"]], solo.count)}
         <h3>${icon("lock")}友達と対戦（合言葉）</h3>
         <p>主催者が選んだ人数に足りないときだけ、NPCが加わります。選んだ人数を超えても、定員の${area.limit}人まで友達と遊べます。</p>
-        ${select("private-fill", "何人まで補う？", [[0,"人だけ"], ...sizes(6)], friendsRoom.fill)}
+        ${select("private-fill", "何人まで補う？", [[0,"人だけ"], ...sizes(fillLimit(area.id,activeRule))], privateFill(area,activeRule))}
         ${select("private-level", "NPCの強さ", strength, friendsRoom.level)}
         <h3>${icon("online")}みんなと対戦（公開）</h3>
         <p>${area.label}では${publicFill(area.id)}人に足りないときだけ「ふつう」のNPCが加わります。</p>
@@ -328,12 +334,16 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       </form>`, "#tag-solo-fill", {title:"対戦相手", label:"受付", back});
     const fill = page.querySelector("#tag-solo-fill");
     const team = page.querySelector("#tag-solo-team");
+    const level = page.querySelector("#tag-solo-level");
+    let chosenLevel=practice[activeRule].level;
+    level.onchange=()=>{chosenLevel=Number(level.value);};
     const count = page.querySelector("#tag-solo-count");
     const target = page.querySelector("#tag-private-fill");
     const strengthField = page.querySelector("#tag-private-level");
     function update() {
       strengthField.disabled = target.value === "0";
       const n = Number(fill.value);
+      if (chosenLevel==null) level.value=String(defaultLevel(n));
       put(team, `自分1人 ＋ NPC${n-1}人`);
       if (!count) return;
       count.options[0].textContent = `おすすめ（${pickCount(activeRule, 0, n)}人）`;
@@ -347,7 +357,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     page.querySelector("form").onsubmit = e => {
       e.preventDefault();
       practice[activeRule] = {
-        fill:Number(fill.value), level:Number(page.querySelector("#tag-solo-level").value),
+        fill:Number(fill.value), level:chosenLevel,
         count:Number(count?.value || 0),
       };
       friendsRoom.fill = Number(target.value);
@@ -357,7 +367,8 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
   }
 
   function menu(error = "", focus, hunt = false) {
-    const area=getArea(lastArea[hunt?"hunt":"tag"]);
+    const area=getArea(lastArea[hunt?"hunt":"tag"],hunt?"hunt":rule);
+    const fill=privateFill(area,hunt?"hunt":rule);
     const duration=durations.get(area.id) ?? defaultSeconds(area.id);
     const fly=canFly(area.id);
     const { access, remaining } = entry();
@@ -404,7 +415,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       <div class="tag-index">
         ${row('data-mode="solo"', "person", "ひとりで練習", "")}
         ${row('data-mode="public"', "online", "みんなと対戦", "公開・最大"+area.limit+"人・"+durationLabel(defaultSeconds(area.id)))}
-        ${row('data-mode="private"', "lock", "友達と対戦", "合言葉・"+(friendsRoom.fill ? friendsRoom.fill+"人まで補充" : "人だけ"))}
+        ${row('data-mode="private"', "lock", "友達と対戦", "合言葉・"+(fill ? fill+"人まで補充" : "人だけ"))}
       </div>
       <div class="tag-adjust">
         ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:""))}
@@ -431,7 +442,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       b.onclick = () => {
         const mode=b.dataset.mode;
         const activeRule = hunt ? "hunt" : rule;
-        const participants = mode === "solo" ? practiceFor(activeRule, area) : mode === "private" ? friendsRoom : {fill:publicFill(area.id), level:1};
+        const participants = mode === "solo" ? practiceFor(activeRule, area) : mode === "private" ? {...friendsRoom,fill} : {fill:publicFill(area.id), level:1};
         const options = {areaId:area.id, rule:activeRule, count:0, ...participants, want:!hunt && want,
           duration:mode==="public"?defaultSeconds(area.id):duration, bird};
         if (mode === "private") friends(options);
@@ -479,7 +490,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
         ${hunt ? huntHelp : `
         <p>鬼ごっこが始まってからも札は拾えます。鳥なら空中制御、クモなら糸の力が伸びます。</p>
         <p>最初の鬼は希望者を優先。希望者が多ければその中から、足りなければほかの人から抽選で選びます。ひとりで練習するときは自分で決められます。</p>
-        <p>最初の鬼の数を「おすすめ」にすると、NPCを含めて${recommendations(rule, 2, area.limit)}です。公開の部屋は「おすすめ」で、練習と友達の部屋では、逃げる人を1人以上残して鬼の人数を選べます。</p>
+        <p>最初の鬼の数を「おすすめ」にすると、NPCを含めた参加人数で決まります。${recommendations(rule, 2, area.limit)}です。公開の部屋は「おすすめ」で、練習と友達の部屋では、逃げる人を1人以上残して鬼の人数を選べます。</p>
         <p data-about="grow">全員が捕まったら最初の鬼に＋${GROW_BONUS.sweep}点、最後に捕まった人に＋${GROW_BONUS.last}点。時間切れなら逃げ切った人にそれぞれ＋${GROW_BONUS.escape}点です。</p>
         <div>
           <p>総得点が同じなら札が多い人が上位。枚数も同じなら同順位です。</p>
@@ -502,7 +513,8 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
 
   function friends(options) {
     const hunt = options.rule === "hunt";
-    const area = getArea(options.areaId);
+    const area = getArea(options.areaId,options.rule);
+    const fill=options.fill;
     const backToMenu = () => menu("", "[data-mode=private]", hunt);
     showPage("friends", `
       <form>
@@ -527,8 +539,8 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     const setting = page.querySelector("#tag-oni-count");
     function updateTarget() {
       const minimum = Math.max(2,options.count+1);
-      options.fill = friendsRoom.fill && minimum<=6 ? Math.max(minimum,friendsRoom.fill) : 0;
-      const adjusted = options.fill !== friendsRoom.fill;
+      options.fill = fill && minimum<=fillLimit(area.id,options.rule) ? Math.max(minimum,fill) : 0;
+      const adjusted = options.fill !== fill;
       put(page.querySelector("#tag-private-target"), !options.fill ? (adjusted ? "NPCの補充は合計6人までです。今回は人だけで遊びます。" : "人だけで遊びます。") :
         (adjusted ? `鬼が${options.count}人なので、` : "")+`「${levels[options.level]}」のNPCで合計${options.fill}人まで補います。`);
     }
@@ -558,7 +570,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
   }
 
   function lobby({ names, wait, privateRoom, rule:activeRule, areaId, duration, count, oniCount, minPlayers, host, wants = [], fill = 0, level = 1 }) {
-    const area=getArea(areaId);
+    const area=getArea(areaId,activeRule);
     const hunt = activeRule === "hunt";
     if (hunt) wants = [];
     if (names.length) lastArea[hunt?"hunt":"tag"]=areaId;
@@ -638,7 +650,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     if (text) put(el, text);
     if (el.hidden !== hidden) el.hidden = hidden;
   }
-  // 交代時は鬼の名前の札を広げる。自分が逃げ続けていても、鬼が替われば知らせる。
+  // 少人数なら鬼の名前を並べ、大人数なら鬼と逃走者の人数を知らせる。
   function showRole(s) {
     const chase = s.phase === "chase";
     const label = chase ? (s.it ? "あなたが鬼" : "あなたは逃げる") : (s.phase === "prep" ? "準備" : "収集");
@@ -648,16 +660,18 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     if (badge.hidden) badge.hidden = false;
     badge.classList.toggle("tag-reveal", chase && s.roleLeft > 0);
     const names = s.oniNames;
-    if (chase && s.oniId !== lastOni) {
+    const identity=s.rule==="normal" && names.length>5 ? (s.it ? "it" : "runner") : s.oniId;
+    if (chase && identity !== lastOni) {
       put(stamp, lastOni == null ? "開始" : s.rule === "grow" ? (names.length > lastSize ? "増加" : "変更") : "交代");
-      lastOni = s.oniId;
+      lastOni = identity;
       lastSize = names.length;
     }
     put(headline, chase ? label + "！" : "");
     let message = s.phase === "gather" ? "記録に近づいて集めよう"
       : touch ? "自動で走ります。なぞって方向転換" : "画面をクリックして視点を操作";
     const list = chase && names.length<=5 && (s.rule==="grow" || !s.it || names.length > 1);
-    if (chase) message = s.rule==="grow" ? `逃走${s.remaining}人　`+(list ? "鬼は " : `鬼${names.length}人`) : list ? "鬼は " : "相手を追ってタッチ！";
+    if (chase) message = s.rule==="grow" ? `逃走${s.remaining}人　`+(list ? "鬼は " : `鬼${names.length}人`)
+      : list ? "鬼は " : names.length>5 ? `鬼${names.length}人　逃走${s.remaining}人` : "相手を追ってタッチ！";
     put(tip, message);
     const full = list ? names.join("、") : "";
     if (oniName.title !== full) {

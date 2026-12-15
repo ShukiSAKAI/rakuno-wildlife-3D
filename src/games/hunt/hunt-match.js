@@ -32,7 +32,7 @@ function chooseTopic(cards,index,random) {
 export function makeHunt(seed,areaId) {
   const random = randomSource(seed);
   // 旧版は中央館から出発して全域を使う。会場を選んだ試合はその会場から出発する。
-  const area=areaId===undefined ? HUNT_AREA : getArea(areaId);
+  const area=areaId===undefined ? HUNT_AREA : getArea(areaId,"hunt");
   const spawns=(areaId===undefined ? AREAS.central : area).spawns.map(p=>({...p}));
   const spacing=areaId===undefined || area.id==="campus" ? 20 : 12;
   const cards = [], count = new Map(), deck = [];

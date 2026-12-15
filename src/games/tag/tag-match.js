@@ -61,9 +61,11 @@ export function updateReturnLock(p, distance, at) {
   if (lock.separated && at >= lock.until) p.returnLock = null;
 }
 
-export function pickCount(rule, count, players) {
-  // 少人数の増え鬼は一度捕まると決着が早い。広い会場の7人以上は通常戦と同じ。
-  const recommended=rule==="normal" || (rule==="grow" && players>=7) ? Math.ceil(players/4) : 1;
+export function pickCount(rule, count, players, version=8) {
+  // 中央館の少人数戦は従来通り。大人数では通常戦は約3割、増え鬼は連鎖を見込んで少なく始める。
+  const recommended=version<8 || players<=6
+    ? (rule==="normal" || (rule==="grow" && players>=7) ? Math.ceil(players/4) : 1)
+    : rule==="grow" ? Math.ceil(players/12) : Math.ceil(players*3/10);
   return Math.min(Math.max(0, players-1), count || recommended);
 }
 
@@ -119,8 +121,8 @@ export function rankRows(rows, rule, reason) {
 // 先頭は全員の出発地点の前。集合場所の近くの平地から特別な札の場所を1つ取り分ける。
 // species は試合内の分類番号。重複する分類の置き方だけを中継と共有し、
 // 生き物の名前や写真は端末側にある学内の観察データから選ぶ。
-export function arenaSlots(seed,areaId="central") {
-  const {spawns,places,limit,x,z}=getArea(areaId);
+export function arenaSlots(seed,areaId="central",version=8) {
+  const {spawns,places,limit,x,z}=getArea(areaId,"normal",version);
   const rand = randomSource(seed);
   const start = spawns.map(({x,z,yaw},i) => [x-9*Math.sin(yaw),places[i][1],z-9*Math.cos(yaw)]);
   const rest = shuffle(places.slice(limit),rand);
@@ -136,7 +138,7 @@ export function arenaSlots(seed,areaId="central") {
 
 // 最大の洞察力は1.8倍。札に触れたときの足元を使い、別の階の札は拾えない。
 export function canPick(slot, pos, insight = 1.8, net = false) {
-  // 16人分の札を毎フレーム調べるため、東西だけで範囲外と分かる札は距離を計算しない。
+  // 最大32人分の札を毎フレーム調べるため、東西だけで範囲外と分かる札は距離を計算しない。
   const radius=3.8*insight*(net && !slot.special && !slot.prize ? NET_SCALE : 1);
   const dx=slot.x-pos.x;
   return Math.abs(dx)<=radius && !pos.f && Math.abs(slot.y-pos.y)<=4.5 && Math.hypot(dx,slot.z-pos.z)<=radius;

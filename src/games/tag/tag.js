@@ -175,7 +175,7 @@ export function createTag(ctx) {
     } else if (m.t==="end") finish(m.rows,m.reason);
   }
   function start(m,solo) {
-    const area=getArea(m.areaId);
+    const area=getArea(m.areaId,m.rule);
     if (!area || m.players.length>area.limit) return menu("会場の設定を確認してください。");
     const hunt = m.rule==="hunt" ? huntRules.makeHunt(m.seed,m.areaId) : null;
     if (hunt) attachRecords(hunt.cards,ctx.records,ctx.avoid());
@@ -443,7 +443,8 @@ export function createTag(ctx) {
     // 自分の役が替わったときだけ専用の合図。別の組の交代は名札で知らせる。
     if (g.phase==="chase" && !clock.over && g.announcedIt!==oniId) {
       g.announcedIt=oniId;
-      g.roleUntil=now+2.2;
+      // 大人数の通常戦では、ほかの組の交代が続いても自分の案内を広げ続けない。
+      if (g.wasIt!==me.it || g.rule==="grow" || onis.length<=5) g.roleUntil=now+2.2;
       g.nextHud=0;
       if (g.wasIt!==me.it) sound.play(me.it ? "it" : "escape");
       g.wasIt=me.it;

@@ -105,16 +105,62 @@ function awayFromWall(ctx, player, yaw) {
   return best;
 }
 
+// 大人数では一部の鬼が遠くの逃走者を追い、残りも手近な相手を分担する。
+// 直近の追跡を覚え、同じ逃走者に集中しない。隠密や保護は毎フレーム再確認する。
+export function createPursuitPlan() {
+  const targets=new Map(), recent=new Map();
+  let next=0;
+  return (time,at,hunters,runners,controlled)=>{
+    if (time<next) return targets;
+    next=time+.75;
+    const previous=new Map(targets);
+    targets.clear();
+    const free=hunters.filter(h=>controlled.has(h.id) && !h.inZone &&
+      !(at<h.shield) && (!h.returnLock || h.returnLock.separated));
+    const open=runners.filter(p=>!p.h && !p.inZone && !(p.safeUntil>time) &&
+      !(at<p.shield) && (p.time===undefined || time-p.time<1));
+    for (const p of hunters) recent.set(p.id,time);
+    const assign=(h,p)=>{
+      targets.set(h.id,p.id);
+      free.splice(free.indexOf(h),1);
+      open.splice(open.indexOf(p),1);
+      recent.set(p.id,time);
+    };
+    // 飛んでいる間や距離を詰めている間は、少し近い相手が現れても追い続ける。
+    for (const h of [...free]) {
+      const p=open.find(p=>p.id===previous.get(h.id));
+      if (p && p.id!==h.returnLock?.id && (h.f || distance(h,p)<42)) assign(h,p);
+    }
+    // 初回も名簿の先頭（練習では必ず自分）を優先しない。
+    open.sort((a,b)=>(recent.get(a.id)??-1)-(recent.get(b.id)??-1) ||
+      distance(b,hunters[0])-distance(a,hunters[0]));
+    for (const p of open.slice(0,Math.ceil(free.length/3))) {
+      const h=nearest(p,free,h=>p.id!==h.returnLock?.id);
+      if (h) assign(h,p);
+    }
+    for (const h of [...free]) {
+      const p=nearest(h,open,p=>p.id!==h.returnLock?.id);
+      if (p) assign(h,p);
+    }
+    return targets;
+  };
+}
+
 // 中央館では経路を共有する。広い会場では各自の周囲だけを調べ、遠くの仲間の探索に干渉しない。
 export function createPractice(ctx, cards, seed, area=AREA, level=2) {
   let shared;
   const mapAt = p => area.radius<=145 ? (shared ??= navigation(ctx,area,area)) : navigation(ctx,p,area);
   const groundCards = cards.filter(c=>!c.special && !c.prize && !c.unavailable && c.y<=ctx.groundAt(c.x,c.z)+2);
   const seeds = randomSource(seed);
-  return (opponent,run) => runner(ctx,mapAt,groundCards,opponent,run,randomSource(seeds()*2**32),area,levels[level] ?? levels[2]);
+  const controlled=new Set(), plan=createPursuitPlan();
+  const targets=(time,at,hunters,runners)=>plan(time,at,hunters,runners,controlled);
+  return (opponent,run) => {
+    controlled.add(opponent.id);
+    return runner(ctx,mapAt,groundCards,opponent,run,randomSource(seeds()*2**32),area,levels[level] ?? levels[2],targets);
+  };
 }
 
-function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
+function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
   const player = {x:opponent.x,y:opponent.y+ctx.eye,z:opponent.z};
   let center, nav;
   function routes() {
@@ -162,6 +208,8 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
       if (skill===levels[0]) return nearest(player,cards,c=>c.active && c.index>=0 && c!==skip);
       return nextCard(cards,opponent,sensing,skip);
     }
+    // 同じ逃げ道を比べる間、見える鬼の顔ぶれは変わらない。
+    const threats=evade && hunters.filter(p=>visible(p,dist(p)));
     let best = null, score = -Infinity;
     function consider(c, bonus) {
       const d = dist(c);
@@ -172,7 +220,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
         const k = Math.min(1,15/d);
         const x = player.x+(c.x-player.x)*k, z = player.z+(c.z-player.z)*k;
         let safe = 60;
-        for (const p of hunters) if (visible(p,dist(p))) safe=Math.min(safe,Math.hypot(p.x-x,p.z-z));
+        for (const p of threats) safe=Math.min(safe,Math.hypot(p.x-x,p.z-z));
         value += 2*safe - escapeCost(x,z);
       }
       if (value>score) {best=c; score=value;}
@@ -210,13 +258,23 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     const hunting = !gather && hunters.some(p=>p.id===opponent.id);
     const lock = hunting && opponent.returnLock;
     const separate = lock && !lock.separated && runners.find(p=>p.id===lock.id);
-    const rival = gather ? null : nearest(player,hunting?runners:hunters,(p,d)=>
-      p.id!==lock?.id && !(hunting && (p.inZone || p.safeUntil>time)) && visible(p,d));
+    const large=modern && !opponent.score && runners.length+hunters.length>=7;
+    const assigned=hunting && large ? targets(time,at,hunters,runners).get(opponent.id) : null;
+    const available=(p,d)=>p.id!==lock?.id && !(hunting && (p.inZone || p.safeUntil>time ||
+      (large && (at<p.shield || (p.time!==undefined && time-p.time>=1))))) && visible(p,d);
+    const closest = gather ? null : nearest(player,hunting?runners:hunters,available);
+    const mark=assigned!=null && runners.find(p=>p.id===assigned && available(p,dist(p)));
+    const rival=mark && (!closest || dist(closest)>5) ? mark : closest;
     if (skill.reaction && (time>=checkAt || lastSeen?.id!==rival?.id)) {
       lastSeen=rival && {id:rival.id,x:rival.x,y:rival.y,z:rival.z};
       checkAt=time+skill.reaction;
     }
     const range = rival ? dist(rival) : Infinity;
+    // 増え鬼の終盤。全員で後ろを追わず、一部はワシで前方へ回り込む。
+    // 進路は地上で見えていた相手の向きから予測し、隠れたら追跡をやめる。
+    const flank=large && hunting && !pursuitEnabled && phase<3 && skill!==levels[0] &&
+      rival && !rival.h && !rival.f && !separate;
+    const flightRange=flank ? 66+phase*13 : skill.flight;
     // 全員が守られている間も札は取りに行ける。札が消えたらその場で待たずに離れる。
     const clearZone = hunting && !rival && runners.some(p=>(p.inZone || p.safeUntil>time) && dist(p)<25);
     const evade = !!separate || clearZone || (!hunting && range < skill.evade);
@@ -224,7 +282,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     opponent.h = run.timers.hide>time ? 1 : 0;
     // すぐ次のタッチを優先し、余裕があれば両陣営とも特別な札を取りに行く。
     // 予告直後に全員が同じ動きにならないよう、出発のタイミングをずらす。
-    const rally = focus && (focus.open || focus.seconds<=12-phase*.6-8*skill.reaction) && range>32;
+    const rally = !mark && focus && (focus.open || focus.seconds<=12-phase*.6-8*skill.reaction) && range>32;
     const takeSpecial = special && !run.taken.has(special.record.id) && dist(special)<Math.min(75,range*.85) && (!evade || range>22);
     const prize = !separate && (rally ? focus.card : takeSpecial ? special : null);
     const chase = hunting && !!rival && !prize && !separate;
@@ -233,7 +291,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
       refresh = time + (evade ? .6 : chase ? .65 : 1.8) + skill.reaction;
       prevHunt=hunting; prevRival=rival?.id; prevSpecial=prize; prevEvade=evade;
       goal = prize || (chase ? rival : seekCard(evade,separate ? [separate] : clearZone ? runners : hunters));
-      path = goal && !opponent.f && !(flyable && time>=flightReady && dist(goal)>skill.flight)
+      path = goal && !opponent.f && !(flyable && time>=flightReady && dist(goal)>flightRange)
         && !direct(ctx,player,goal) ? routes().pathTo(player,goal) : [];
     }
     while (path.length && dist(path.at(-1))<1.9) path.pop();
@@ -243,8 +301,13 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     const ready = flyable && !looking && !opponent.f && time>=flightReady;
     if (ready && flee && range<skill.escape && time-fleeAt>1.5+3*skill.reaction) escapeTo=escapeLanding(hunters);
     // 近くの札や相手には地上で向かう。飛行中は道に沿わず、着地の手前でワシを降りる。
-    const takeoff = ready && (!!escapeTo || (!!aim && dist(aim)>skill.flight));
-    const destination = escapeTo || aim;
+    const takeoff = ready && (!!escapeTo || (!!aim && dist(aim)>flightRange));
+    let destination = escapeTo || aim;
+    if (flank && chase && (takeoff || opponent.f) && range>12 && Number.isFinite(rival.yaw)) {
+      const lead=Math.min(48,range*.6);
+      const x=aim.x-lead*Math.sin(rival.yaw), z=aim.z-lead*Math.cos(rival.yaw);
+      if (Math.hypot(x-area.x,z-area.z)<area.radius-5 && !ctx.blockedAt(x,z,ctx.groundAt(x,z))) destination={x,z};
+    }
     const land = !!opponent.f && (!destination || dist(destination)<12);
     const riding = !!opponent.f || takeoff;
     const high = (chase || prize) && aim.y>player.y+1 && dist(aim)<55;
@@ -266,7 +329,9 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     const boost = (flee && time-fleeAt<2.1*skill.dash) || (contest && time-sprintAt<.6*skill.dash) ||
       ((chase && range>4 || prize) && (time+phase)%6<3*skill.dash);
     const waiting=prize && focus && !focus.open && dist(prize)<3 && !riding;
-    const pace=looking || waiting ? 0 : skill.pace;
+    // 追走中はダッシュを小刻みに使い、急襲は離れた相手に向けて出す。
+    const pressing=large && pursuitEnabled && chase && !riding && !high && !path.length && range<75;
+    const pace=looking || waiting ? 0 : pressing ? Math.min(1,skill.pace+.1) : skill.pace;
     const input = {x:x*pace,z:z*pace,yaw,now:time,windUntil:run.timers.wind,previewHook:false};
     input.pursuit=pursuitEnabled && hunting && canPursue(opponent,runners,time,at);
     input.legacy = !modern;
@@ -274,10 +339,10 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill) {
     if (modern && hunting) {
       Object.assign(input,hunterSkills(opponent,at,pursuitEnabled));
       input.swoopTap = (skill !== levels[0] || (time+phase)%30 < 1) && chase && !riding && !high && !path.length && input.pursuit &&
-        !rival.h && !rival.f && !(at < rival.shield) && range > 4 && range < 9 - skill.reaction*5;
+        !rival.h && !rival.f && !(at < rival.shield) && range > 4 && range < (large ? 18 : 9) - skill.reaction*5;
     }
     if (riding) input.flightTap=takeoff || land;
-    else if (!looking && !waiting) Object.assign(input,{pitch:.22,boost,web:high && time-threadStart<1.2,
+    else if (!looking && !waiting) Object.assign(input,{pitch:.22,boost:boost || (pressing && range>5 && (time+phase)%6<5*skill.dash),web:high && time-threadStart<1.2,
       jump:(high && (!modern || input.jumps<=1 || (time-threadStart)%.6<.3)) || (!evade && (!chase || skill===levels[2]) && (time+phase)%4<.25),glide:high});
     const state = motion.step(dt,input,run.stats);
     if (riding && !state.flying) {

@@ -3,7 +3,12 @@ const names=[
   "カケル","コハル","ハヤテ","ナギ","アオイ",
   "ミノリ","ソラ","カナタ","ツバキ","リク",
   "ホノカ","イツキ","スズ","ナツメ","ヒナタ",
+  "チハル","ツグミ","ミズキ","ケイ","アカネ","マコト","フウカ","アサヒ",
+  "シン","サツキ","フタバ","カエデ","アユム","トオル","サクラ","ユウ",
 ];
+// 人を待つ公開戦では従来の最低人数を保つ。合言葉なら全域の鬼ごっこで最大32人まで補える。
+export const fillLimit=(areaId,rule,v=8)=>v>=8 && areaId==="campus" && rule!=="hunt" ? 32 : 6;
+export const validFill=(n,areaId,rule,v)=>n===0 || (Number.isInteger(n) && n>=2 && n<=fillLimit(areaId,rule,v));
 export const publicFill=areaId=>areaId==="central" ? 4 : 6;
 export function botRoster(rule,n) {
   return names.slice(0,n).map((name,i)=>({

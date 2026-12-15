@@ -24,10 +24,10 @@ function nextSpot(pool, origins) {
   return {card:pool.splice(index,1)[0],gap:best};
 }
 
-export function planPrizes({areaId,rule,seed,duration=defaultSeconds(areaId),cards}) {
+export function planPrizes({areaId,rule,seed,v,duration=defaultSeconds(areaId),cards}) {
   if (areaId!=="campus") return [];
   const hunt = rule==="hunt";
-  const {spawns} = getArea(areaId);
+  const {spawns} = getArea(areaId,rule,v);
   // 鬼ごっこでは出発直後の札と、旧ルールの特別な札を抽選から除く。
   if (!hunt) {
     cards.forEach((card,i)=>{ card.slot=i; });

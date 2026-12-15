@@ -41,6 +41,27 @@ const north = { v: 3, areaId: "north" };
 const timed = { v: 4, areaId: "north", duration:180 };
 const mixed = {v:6, areaId:"central", duration:120, fill:4, level:1};
 
+test("全域の第8版だけ32人。NPCを31人補っても長い名前・鬼31人・順位が欠けない",async t=>{
+  const {games,join,tick}=setup(t);
+  const settings={...mixed,v:8,areaId:"campus",duration:300,fill:32,count:31};
+  for (const bad of [{fill:33},{fill:31.5},{count:32},{areaId:"north",count:0},{v:7,count:0},{rule:"hunt",count:0}]) {
+    const peer=await join("池の水面","案内",{...settings,...bad});
+    assert.ok(peer.last("error"));
+  }
+  const host=await join("池の水面","あ".repeat(16),settings);
+  assert.equal(host.last("lobby").oniCount,31);
+  host.say({t:"start"});
+  const room=[...games.rooms][0];
+  assert.equal(room.bots.length,31);
+  assert.equal(host.last("start").onis.length,31);
+  tick(3200);
+  assert.equal(host.messages.filter(m=>m.t==="moves").slice(-2).flatMap(m=>m.moves).length,31);
+  games.finish(room,"time");
+  assert.equal(host.last("end").offset+host.last("end").rows.length,32);
+  assert.equal(host.last("error"),undefined);
+  assert.equal(games.rooms.size,0);
+});
+
 for (const rule of ["normal","hunt"]) test(rule+"　招待は開いている部屋への参加だけ。主催を引き継がない",async t=>{
   const {games,join}=setup(t);
   const settings={...mixed,v:7,rule,fill:0};
@@ -619,7 +640,11 @@ test("新しい鬼ごっこは最初の移動も出発地点から検査し、�
 });
 
 // 実際の端末側の処理と中継をつなぎ、分割した通知の復元と1通の上限を両方向で確かめる。
-for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(rule+" 第"+v+"版の16人戦で全員に同じ名簿・移動・順位が届く", async t => {
+for (const rule of ["normal","grow","hunt"])
+for (const v of [3,4,5,6,rule==="hunt" ? 7 : 8])
+for (const size of v===8 ? [16,32] : [16])
+test(rule+" 第"+v+"版の"+size+"人戦で全員に同じ名簿・移動・順位が届く", async t => {
+  const areaId=size===32 ? "campus" : "north";
   const { games, Peer, join, tick } = setup(t);
   const original = globalThis.WebSocket;
   globalThis.location = {hostname:"localhost"};
@@ -641,10 +666,10 @@ for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(r
   };
   t.after(() => { globalThis.WebSocket = original; delete globalThis.location; });
   const clients = [], pass = "北の野鳥";
-  for (let i=0; i<16; i++) {
+  for (let i=0; i<size; i++) {
     const messages = [];
-    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":"north",duration:v>=4?(i?60:120):undefined, prizes:v>=5,
-      ...(v>=6 ? {fill:6,level:1,oniPowers:v===7} : {}),
+    const connection = connectRoom({relay:"ws://localhost/ws", rule, areaId:i?"central":areaId,duration:v>=4?(i?60:120):undefined, prizes:v>=5,
+      ...(v>=6 ? {fill:6,level:1,oniPowers:v>=7} : {}),
       pass, count:0, want:false, name:"鳥".repeat(16), fail:e=>failures.push(e), onMessage:m=>messages.push(m)});
     socket.onopen();
     await Promise.resolve();
@@ -652,8 +677,8 @@ for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(r
   }
   assert.deepEqual(failures, []);
   const {players} = clients[0].last("lobby");
-  assert.equal(players.length, 16);
-  assert.equal((await join(pass,"遅刻",{...(v>=6 ? mixed : v>=4 ? timed : north),v,rule})).last("error").reason, "full");
+  assert.equal(players.length, size);
+  assert.equal((await join(pass,"遅刻",{...(v>=6 ? mixed : v>=4 ? timed : north),v,rule,areaId})).last("error").reason, "full");
   clients[0].connection.start();
   const [room] = games.rooms;
   for (const [i,c] of clients.entries()) {
@@ -661,9 +686,9 @@ for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(r
     assert.equal(m.v, v);
     assert.deepEqual(m.players, players);
     assert.equal(m.self, players[i].id);
-    assert.equal(m.areaId, "north");
+    assert.equal(m.areaId, areaId);
     if (v>=4) assert.equal(m.duration,120);
-    assert.equal(m.onis.length, rule==="hunt" ? 0 : v>=6 ? pickCount(rule,0,16) : rule==="normal" ? 4 : 1);
+    assert.equal(m.onis.length, rule==="hunt" ? 0 : v>=6 ? pickCount(rule,0,size,v) : rule==="normal" ? 4 : 1);
   }
   tick(3000);
   const move = () => clients.forEach((c,i) => c.connection.move({...room.area.spawns[i],h:0,f:v>=4?i%3:undefined}));
@@ -674,7 +699,7 @@ for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(r
   tick(1);
   for (const c of clients) {
     const moves = c.messages.filter(m=>m.t==="move");
-    assert.equal(moves.length, 15);
+    assert.equal(moves.length, size-1);
     assert.ok(moves.every(m=>m.id!==c.last("start").self));
     for (const m of moves) {
       const index = players.findIndex(p=>p.id===m.id);
@@ -688,7 +713,7 @@ for (const v of [3,4,5,6,7]) for (const rule of ["normal","grow","hunt"]) test(r
   assert.deepEqual(failures, []);
   const end = clients[0].last("end");
   assert.equal(end.reason, "time");
-  assert.equal(end.rows.length, 16);
+  assert.equal(end.rows.length, size);
   for (const c of clients) assert.deepEqual(c.last("end"),end);
   assert.equal(games.rooms.size, 0);
   assert.equal(games.peers.size, 0);
@@ -705,7 +730,7 @@ for (const v of [5,7]) for (const rule of ["normal","grow","hunt"]) test(rule+" 
   const [room]=games.rooms;
   const m=a.last("start");
   const hunt=rule==="hunt" && makeHunt(m.seed,m.areaId);
-  const cards=hunt ? hunt.cards : arenaSlots(m.seed,m.areaId);
+  const cards=hunt ? hunt.cards : arenaSlots(m.seed,m.areaId,m.v);
   const plan=planPrizes({...m,cards});
   const target=prizeNow(plan,20000).card;
   const go=(p,card=target,props={})=>{

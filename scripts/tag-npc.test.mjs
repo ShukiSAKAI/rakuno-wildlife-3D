@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AREAS } from "../src/games/tag/tag-areas.js";
+import { AREAS, getArea } from "../src/games/tag/tag-areas.js";
 import { makeRound } from "../src/games/tag/tag-round.js";
 import { arenaSlots, pickCount } from "../src/games/tag/tag-match.js";
 import { makeHunt, newHuntScore } from "../src/games/hunt/hunt-match.js";
@@ -10,7 +10,8 @@ import { npcTerrain } from "../server/src/npc-terrain.js";
 
 for (const rule of ["normal","grow","hunt"]) {
   test(rule+"　ひとりで練習するときは各会場の定員まで別々のNPCが出発する",()=>{
-    for (const area of Object.values(AREAS)) {
+    for (const id of Object.keys(AREAS)) {
+      const area=getArea(id,rule);
       const n=area.limit;
       const players=[{id:"me",name:"自分"},...botRoster(rule,n-1)];
       assert.equal(players.length,n);

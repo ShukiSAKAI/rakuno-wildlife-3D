@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPractice } from "../src/games/tag/tag-practice.js";
+import { createPractice, createPursuitPlan } from "../src/games/tag/tag-practice.js";
 import { AREA, newRun } from "../src/games/tag/tag-rules.js";
 import { updateReturnLock, returnLock } from "../src/games/tag/tag-match.js";
 import { getArea } from "../src/games/tag/tag-areas.js";
@@ -9,6 +9,19 @@ const person = (id,x=0,z=0) => ({ id, x:AREA.x+x, y:0, z:AREA.z+z });
 const card = (id,x,z) => ({ ...person(id,x,z), record:{ id, iconic:"Aves", name:"トビ" } });
 const field = { eye:1.6, groundAt:()=>0, blockedAt:()=>false, buildingFootprints:[] };
 const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+
+test("大人数の鬼は近場と遠くに分かれ、隠密・安全地帯・保護中の相手や通信切れを追わない",()=>{
+  const plan=createPursuitPlan(), bots=new Set(["a","b","c"]);
+  const hunters=[person("a"),person("b",2),person("c",6),person("human")];
+  const runners=[person("near",12),person("second",16),person("third",19),person("far",130),
+    {...person("hidden",200),h:1},{...person("safe",220),safeUntil:20},
+    {...person("zone",240),inZone:true},{...person("left",260),time:1},{...person("shield",280),shield:12000}];
+  const targets=plan(10,10000,hunters,runners,bots);
+  assert.deepEqual(new Set(targets.values()),new Set(["near","second","far"]));
+  assert.ok(!targets.has("human"));
+  runners[3].h=1;
+  assert.ok(![...plan(11,11000,hunters,runners,bots).values()].includes("far"));
+});
 
 function advance(bot, state, frames, from = 0) {
   for (let i=0;i<frames;i++) bot.step(1/60,from+i/60,state);

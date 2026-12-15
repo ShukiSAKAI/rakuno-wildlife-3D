@@ -111,6 +111,33 @@ function firstPair(layout,a,b) {
 }
 firstPair(layouts.southwest,3,2);
 firstPair(layouts.north,4,5);
+// 学内全域の鬼ごっこ用。既存の札から逆算し、争奪戦と旧版の配置は変えない。
+// 17人目以降も同じ札へ走り込まず、人数が端数でも空いている方向から出発する。
+function extraStarts({spawns,places},cx,cz) {
+  const starts=spawns.slice(), extra=[];
+  const used=new Set(spawns.map((_,i)=>i));
+  const gap=(x,z,points)=>Math.min(...points.map(([a,,b])=>Math.hypot(x-a,z-b)));
+  while (starts.length<32) {
+    let choice, best=-Infinity;
+    for (const [i,[x,,z]] of places.entries()) {
+      if (used.has(i) || Math.hypot(x-cx,z-cz)>123) continue;
+      const yaw=Math.atan2(x-cx,z-cz), dx=Math.sin(yaw), dz=Math.cos(yaw);
+      const a=x+9*dx, b=z+9*dz;
+      const spacing=gap(a,b,starts);
+      if (spacing<17 || spacing<=best || gap(a,b,places)<8 || gap(x,z,starts)<13) continue;
+      let open=true;
+      for (let d=-4;d<=18;d+=2) if (!clear(a-d*dx,b-d*dz)) {open=false;break;}
+      if (!open) continue;
+      best=spacing;
+      choice=[i,...point(a,b),+yaw.toFixed(7)];
+    }
+    if (!choice) throw Error("学内全域の出発地点が足りません");
+    extra.push(choice);
+    used.add(choice[0]);
+    starts.push(choice.slice(1));
+  }
+  return extra;
+}
 const table=rows=>"[\n"+rows.map(r=>"    "+JSON.stringify(r)).join(",\n")+"\n  ]";
 const heights=SPAWNS.map(([x,z])=>round(heightAt(x,z)));
 let source="// scripts/build-tag-areas.mjs で生成。出発地点は [東, 高さ, 南, 向き]、札は [東, 高さ, 南]。\n"+
@@ -119,4 +146,5 @@ for (const [id,{x,z,radius,spawns,places}] of Object.entries(layouts)) {
   source+="  "+id+": {x:"+x+",z:"+z+",radius:"+radius+",spawns:"+table(spawns)+",places:"+table(places)+"},\n";
   console.log(id,spawns.length+"人",places.length+"枚");
 }
-writeFileSync(new URL("../src/games/tag/tag-areas-layout.js",import.meta.url),source+"};\n");
+writeFileSync(new URL("../src/games/tag/tag-areas-layout.js",import.meta.url),source+"};\n"+
+  "// 追加の出発地点 [正面の札番号, 東, 高さ, 南, 向き]。\nexport const CAMPUS_EXTRA = "+table(extraStarts(layouts.campus,-390,100))+";\n");
