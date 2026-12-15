@@ -1,0 +1,181 @@
+/* 白樺並木のホーム。背景とシオリさんは散歩と同じ画面に描く。 */
+body.sh-home-open > :not(#scene, #shiori, #crosshair, #photo-zoom, #shiori-guide, #toast) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body #shiori.sheet.sh-home {
+  inset: 0; width: 100%; height: 100%; margin: 0; max-height: none; max-width: none;
+  padding: 0; border: none; border-radius: 0; box-shadow: none; zoom: 1; overflow: hidden;
+  background: linear-gradient(#0b29225e, transparent 22%, transparent 45%, #172d258a);
+  color: #213d37;
+}
+.sh-hub {
+  --edge: max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --top: max(9px,env(safe-area-inset-top));
+  --foot: env(safe-area-inset-bottom,0px);
+  --deck: clamp(72px,11.5vh,94px);
+  --shadow-paper: 0 3px 0 #89775360,0 5px 10px #1720133b;
+  position: relative; width: min(100%,1100px); height: 100%; margin: auto;
+  font-feature-settings: "palt" 1; line-height: 1.35; container-type: size;
+}
+.sh-hub button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  cursor: pointer; margin: 0; padding: 0; color: inherit; font-weight: bold; font-size: 14px;
+  border: none; background: none; box-shadow: none; touch-action: manipulation; line-height: 1.35;
+}
+.sh-hub .ic { width: 24px; height: 24px; flex: none; }
+.sh-hub .sh-top {
+  position: absolute; inset: var(--top) var(--edge) auto;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sh-place { display: flex; align-items: center; gap: 8px; color: #fffef1; text-shadow: 0 1px 6px #0b211e,0 1px 3px #0b211e; }
+.sh-place strong { display: block; font-size: 18px; letter-spacing: .05em; }
+.sh-place small { font-size: 11px; font-weight: bold; }
+.sh-place i {
+  width: 43px; height: 43px; display: grid; place-items: center; border: 1px solid #fffbea;
+  background: #265b4a; color: #fff6cd; border-radius: 50%;
+  box-shadow: inset 0 0 0 3px #265b4a,inset 0 0 0 4px #cfe2b277,0 2px 5px #132b2055;
+}
+#shiori .sh-hub .sh-close {
+  width: 46px; height: 46px; border-radius: 50%; color: white; background: #183731be;
+  border: 1.5px solid #fffde4d1; box-shadow: 0 2px 6px #0a241f3a;
+}
+.sh-hub .sh-close .ic { width: 19px; height: 19px; }
+.sh-voice {
+  position: absolute; top: max(calc(var(--top) + 49px),8cqh); left: 0; right: 0;
+  width: max-content; max-width: min(92%,480px); margin: auto; padding: 10px 16px;
+  font-size: clamp(14px,2cqh,17px); line-height: 1.5; font-weight: bold; letter-spacing: .025em;
+  background: #fffdf5; border-radius: 14px; text-align: center; box-shadow: var(--shadow-paper); text-wrap: pretty;
+}
+.sh-voice::after {
+  content: ""; position: absolute; bottom: -6px; left: 50%; width: 14px; height: 14px;
+  background: inherit; border-radius: 0 0 3px; transform: translateX(-50%) rotate(45deg);
+}
+.sh-hub .sh-chat {
+  position: absolute; left: 50%; top: 18%; margin-left: max(-29%, -15cqh);
+  width: min(58%,30cqh); height: 42%; border-radius: 45%;
+}
+.sh-sky { --wash: #c8e7f3; --tint: #265f82; }
+.sh-teal { --wash: #bddedc; --tint: #236763; }
+.sh-lilac { --wash: #e2d8f4; --tint: #60577e; }
+.sh-wood { --wash: #e6d8be; --tint: #774c32; }
+.sh-fern { --wash: #d0e7bc; --tint: #336333; }
+.sh-rose { --wash: #f7d3d1; --tint: #943c52; }
+.sh-stone { --wash: #dadfdb; --tint: #2c4543; }
+.sh-gold { --wash: #ffe9a1; --tint: #725017; }
+.sh-hub .sh-choice { position: relative; flex-direction: column; font-size: 13px; isolation: isolate; line-height: 1.2; }
+.sh-paint { position: relative; display: grid; place-items: center; color: var(--tint); }
+.sh-paint .ic { filter: drop-shadow(0 1px 0 #fff8); }
+.sh-rail { position: absolute; top: 30%; display: flex; flex-direction: column; gap: clamp(8px,1.6cqh,20px); }
+.sh-left { left: max(var(--edge) - 5px, 2%); }
+.sh-right { right: max(var(--edge) - 5px, 2%); }
+.sh-rail .sh-choice { color: white; width: clamp(63px,12cqh,92px); gap: 4px; }
+.sh-rail .sh-choice span {
+  text-shadow: 0 1px 3px #071a19,1px 1px 1px #213627,-1px -1px 2px #1a342cee,1px -1px 1px #1a342cee,-1px 1px 1px #1a342cee;
+}
+.sh-rail .sh-paint {
+  width: clamp(44px,6.5cqh,58px); aspect-ratio: 1; background: linear-gradient(150deg,#fffffc 28%,var(--wash));
+  border: 2px solid #fffdf1; border-radius: 50%;
+  box-shadow: 0 2px 0 #fff9eb97,0 4px 7px #0c171440,inset 0 0 0 1px #74552623;
+}
+.sh-actions {
+  position: absolute; inset: auto 0 calc(var(--deck) + var(--foot) + clamp(14px,3cqh,28px));
+  display: flex; flex-direction: column; align-items: center; gap: clamp(10px,1.7cqh,16px);
+  width: min(90%,390px); margin: auto;
+}
+.sh-hub .sh-pick {
+  position: relative; justify-content: flex-start; text-align: left; width: max-content; min-width: min(220px,74%);
+  max-width: 92%; min-height: 51px; gap: 12px; padding: 6px 12px 6px 64px; font-size: 15px;
+  background: #fffcf0fa; border-radius: 7px 15px 15px 7px; box-shadow: 0 3px 8px #041a1940;
+}
+.sh-pick i {
+  position: absolute; display: grid; place-items: center; top: 0; left: -3px; height: 100%; aspect-ratio: 1.1;
+  transform: rotate(-6deg); border: 3px solid white; border-bottom-width: 6px; background: #e7f0d4;
+  box-shadow: 0 2px 5px #2720135e;
+}
+.sh-pick i::after { content: ""; position: absolute; top: -8px; width: 26px; height: 10px; background: #9fc9cbdf; }
+.sh-pick img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
+.sh-pick span { min-width: 0; }
+.sh-pick strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-pick small { display: block; font-size: 11px; color: #375e79; }
+.sh-pick::after, .sh-primary::after {
+  content: ""; height: 8px; width: 8px; transform: rotate(45deg); flex: none;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor;
+}
+.sh-pick::after { margin-left: auto; }
+.sh-hub .sh-primary {
+  position: relative; width: min(88%,314px); min-height: 66px; color: white; padding: 9px 14px;
+  font-size: 19px; gap: 13px; letter-spacing: .05em; background: linear-gradient(#357865,#265845);
+  border: 2px solid #fff3cd; border-radius: 14px;
+  box-shadow: 0 3px 0 #143a30,0 6px 13px #1d242657,inset 0 2px 0 #ffffff4f;
+}
+.sh-hub .sh-primary.sh-ready {
+  background: linear-gradient(#c85a2d,#ad4420); text-shadow: 0 1px 2px #7635179e;
+  box-shadow: 0 3px 0 #8e4228,0 6px 13px #1d242657,inset 0 2px 0 #ffffff4f;
+}
+.sh-primary::before { content: ""; position: absolute; inset: 4px; border: 1px dashed #ffdfacbe; border-radius: 9px; }
+.sh-primary small { display: block; font-size: 12px; color: #fff9df; }
+.sh-primary .ic { width: 28px; height: 28px; }
+.sh-deck {
+  position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: stretch; margin: auto;
+  width: min(100%,560px); height: calc(var(--deck) + var(--foot)); padding: 4px 3px var(--foot);
+  box-shadow: 0 -3px 8px #0c211b39; border-top: 3px solid #fdfbf2; color: #2c433e;
+  border-radius: 48% 48% 0 0/16px 16px 0 0; background: #fff9e9;
+}
+.sh-deck::after {
+  content: ""; position: absolute; inset: 4px 1px auto; height: 40px; pointer-events: none;
+  border-top: 1px dashed #d6caa5; border-radius: 50% 50% 0 0/16px 16px 0 0;
+}
+.sh-deck .sh-choice { flex: 1; min-width: 0; padding: 0 2px; overflow-wrap: anywhere; }
+.sh-deck .sh-choice + .sh-choice::after {
+  content: ""; position: absolute; left: 0; height: 50%; top: 25%; border-left: 1px dashed #d6ceb8;
+}
+.sh-deck .sh-paint::before {
+  content: ""; position: absolute; inset: auto -2px -1px auto; width: 84%; height: 79%;
+  border-radius: 64% 36% 61% 39%/45% 53% 47% 55%; transform: rotate(-15deg); background: var(--wash); z-index: -1;
+}
+.sh-pin {
+  background: #ffd964; border: 2px solid #fffceb; color: #443713; border-radius: 50%;
+  position: absolute; top: -3px; right: 13%; min-width: 18px; font: 700 12px/14px sans-serif; box-shadow: 0 2px 3px #54441e32;
+}
+.sh-hub button:focus-visible { outline: 3px solid #f2cc6e; outline-offset: -2px; }
+@media (hover: hover) {
+  .sh-hub button:not(.sh-chat):hover { filter: brightness(1.08) saturate(1.2); }
+  .sh-deck button:hover { background: #eae3cc66; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sh-hub button { transition: transform .14s ease; }
+  .sh-hub button:active { transform: translateY(2px) scale(.95); }
+}
+@container (max-width: 480px) {
+  .sh-hub .sh-choice { font-size: clamp(11px,3.1cqw,13px); }
+  .sh-rail .sh-choice { width: max(62px,18cqw); }
+}
+@container (max-height: 700px) {
+  .sh-place strong { font-size: 16px; }
+  .sh-place i { height: 36px; width: 36px; }
+  .sh-voice { font-size: 13px; padding: 7px 12px; top: max(52px, calc(var(--top) + 43px)); }
+  .sh-rail { gap: 6px; top: 27%; }
+  .sh-rail .sh-paint { width: 42px; }
+  .sh-actions { gap: 9px; bottom: calc(var(--deck) + var(--foot) + 13px); }
+  .sh-hub .sh-primary { min-height: 56px; font-size: 16px; padding-block: 8px; }
+  .sh-hub .sh-pick { min-height: 44px; padding-left: 54px; font-size: 14px; }
+}
+@container (max-height: 590px) {
+  .sh-rail { gap: 3px; top: 24%; }
+  .sh-rail .sh-paint { width: 38px; }
+  .sh-actions { gap: 7px; }
+  .sh-hub .sh-pick { min-width: min(60%,200px); max-width: 65%; }
+}
+@container (max-height: 510px) and (min-aspect-ratio: 5/4) {
+  .sh-voice { top: max(10px,var(--top)); max-width: 48%; }
+  .sh-hub .sh-chat { height: 30%; }
+  .sh-rail { top: max(64px,20%); }
+  .sh-rail .sh-choice { width: 66px; font-size: 11px; }
+  .sh-actions { width: min(50%,360px); bottom: calc(65px + var(--foot)); gap: 7px; }
+  .sh-hub .sh-primary { min-height: 48px; font-size: 15px; }
+  .sh-hub .sh-pick { min-width: 64%; max-width: 90%; }
+  .sh-deck { width: min(70%,470px); height: calc(56px + var(--foot)); }
+  .sh-deck .sh-choice { gap: 2px; font-size: 11px; }
+  .sh-deck .ic { width: 20px; height: 20px; }
+}

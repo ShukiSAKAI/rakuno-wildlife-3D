@@ -159,8 +159,8 @@ body:has(#shiori:not([hidden])) #toast { visibility:hidden; pointer-events:none;
 .edge-arrow.shiori path { fill:var(--hay); stroke:var(--paper); stroke-width:1.5; }
 .edge-arrow.shiori span { color:var(--paper); background:var(--cover); font-size:12px; padding:3px 6px; }
 body.shiori-no-buddy :is(#picker,#pick-toggle,.t-tour,#t-tour),
-body.shiori-first :is(#minimap,#t-book,#t-quest,#t-inat,#questlog) { visibility:hidden !important; pointer-events:none !important; }
-body.shiori-first :is(#side-buttons #pc-book,#side-buttons #pc-inat,#keyhint .walk-after-photo) { display:none !important; }
+body.shiori-first :is(#minimap,#t-book,#t-quest,#questlog) { visibility:hidden !important; pointer-events:none !important; }
+body.shiori-first :is(#side-buttons #pc-book,#keyhint .walk-after-photo) { display:none !important; }
 
 /* 歩きながら聞く説明は、必要な一言とその場で使う操作に絞る。 */
 #tutorial [hidden] { display:none; }

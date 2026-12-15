@@ -284,7 +284,25 @@ body.touch #showme .sm-buttons { flex-wrap: wrap; }
   background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 18px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 #exhibit .ex-cell .ic { width: 30px; height: 30px; }
 #exhibit .ex-cell:hover, #exhibit .ex-cell:focus-visible { background: rgba(255, 255, 255, .32); outline: none; }
-#exhibit .ex-empty { position: absolute; width: 600px; text-align: center; color: #fff; font-size: 22px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+#exhibit .ex-vacant { display: grid; place-items: center; overflow-y: auto; cursor: auto; touch-action: pan-y; }
+#exhibit .ex-empty {
+  display: grid; justify-items: center; gap: 8px; width: min(300px, 84%); padding: 22px 18px;
+  color: var(--cover); background: var(--paper); border-radius: 4px; box-shadow: var(--shadow);
+  font-size: 14px; text-align: center; line-height: 1.7; overflow-wrap: anywhere;
+}
+#exhibit .ex-empty b { font-size: 17px; }
+#exhibit .ex-empty .ic { width: 30px; height: 30px; color: var(--pasture); }
+#exhibit .ex-head { color: var(--cover); border: none; }
+#exhibit :is(.ex-make,.ex-post,.ex-back,.ex-close,.ex-tabs button) { min-height: 44px; }
+#exhibit .ex-close { width: 44px; border-radius: 6px; background: var(--pasture-pale); }
+#exhibit .ex-bar { padding: 10px 12px; }
+#exhibit .ex-make { justify-content: center; font-size: 14px; }
+#exhibit .ex-make:only-child { flex: 1; }
+@media (max-height: 460px) {
+  #exhibit .ex-empty { padding: 10px; gap: 2px; }
+  #exhibit .ex-empty .ic, #exhibit .ex-lead { display: none; }
+  #exhibit .ex-head, #exhibit .ex-bar { padding-block: 3px; }
+}
 #exhibit .ex-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 #exhibit .ex-zoom button { width: 40px; height: 40px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .92); box-shadow: 0 2px 6px rgba(0, 0, 0, .3); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 #exhibit .ex-zoom .ic { width: 16px; height: 16px; }

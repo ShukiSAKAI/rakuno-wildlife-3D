@@ -26,18 +26,26 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
   background-image: var(--note-grid); background-size: 20px 20px;
 }
 .tag-page p { margin: 12px 0; }
-.tag-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 14px; }
+.tag-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 12px; }
+#tag-panel[data-view="menu"] .tag-page { background-image: none; }
+#tag-panel .tag-rules input { position: absolute; opacity: 0; }
+#tag-panel .tag-rules label { position: relative; }
+#tag-panel .tag-rules label:has(input:focus-visible) { outline: 2px solid var(--pasture); outline-offset: 2px; }
 #tag-panel .tag-rules label {
   justify-content: center; min-height: 46px; cursor: pointer; font-size: 16px;
   border: 1px solid var(--rule); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--paper);
 }
 #tag-panel .tag-rules label:has(:checked) {
-  border-color: var(--pasture-pale); background: var(--pasture-pale); box-shadow: inset 0 3px var(--pasture);
+  border-color: var(--cover); background: var(--cover); color: var(--paper);
 }
 #tag-panel .tag-want { min-height: 46px; padding-inline: 5px; cursor: pointer; }
 #tag-panel :is([type=radio], [type=checkbox]) { width: 18px; height: 18px; margin: 0; accent-color: var(--pasture); cursor: pointer; }
 #tag-panel label:has(input:focus-visible) { outline: 2px solid var(--pasture); outline-offset: -2px; }
-.tag-intro { background: var(--pasture-pale); padding: 12px; display: grid; }
+.tag-intro, .tag-hunt-intro { background: var(--pasture-pale); padding: 10px 12px; line-height: 1.6; }
+.tag-intro { display: grid; border-radius: 0 0 6px 6px; }
+.tag-hunt-intro { margin-top: 14px; border-radius: 6px; }
+.tag-hunt-intro p { margin: 0; }
+.tag-hunt-intro small { display: block; margin-top: 5px; font-size: 12px; color: var(--pasture); }
 .tag-intro p { grid-area: 1 / 1; margin: 0; }
 /* 通常戦と増え鬼の説明のうち長い方に高さをそろえ、選択中の指の下で窓を動かさない。 */
 #tag-panel .tag-intro p[hidden] { display: block !important; visibility: hidden; }
@@ -55,7 +63,7 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-area small { display: block; line-height: 1.45; }
 .tag-area strong { color: var(--pasture); font-size: 13px; }
 #tag-panel [data-guide] { border-top: 1px solid var(--rule); }
-#tag-panel [data-bots] { margin-bottom: 12px; }
+
 #tag-panel :is([data-settings], [data-bots]) small { font-weight: 700; color: var(--pasture); }
 .tag-guide h3, .tag-options h3 {
   display: flex; align-items: center; gap: 8px; margin: 14px 0 6px;
@@ -84,8 +92,8 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 #tag-panel .tag-area[aria-pressed="true"] { background: var(--pasture-pale); box-shadow: inset 3px 0 var(--pasture); }
 #tag-panel [data-area] { padding-inline: 10px; }
 .tag-room-area { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; color: var(--cover); }
-.tag-index { border-top: 1px solid var(--rule); }
-#tag-panel .tag-index .tag-row:first-child { background: var(--pasture-pale); }
+#tag-panel .tag-index { margin: 4px 0 12px; }
+
 .tag-help summary { cursor: pointer; min-height: 44px; padding: 11px 4px; color: var(--pasture); font-weight: 700; }
 .tag-help p { margin: 0 0 8px; color: var(--ink-soft); }
 #tag-panel form { padding: 14px 0; border-bottom: 1px solid var(--rule); }
@@ -200,7 +208,7 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
   #tag-panel .tag-row:not([aria-disabled]):hover, #tag-panel .tag-index .tag-row:first-child:hover, #tag-panel .hunt-photos button:hover { background: var(--cover); color: var(--paper); }
   #tag-panel .tag-row:not([aria-disabled]):hover :is(.ic, small), #tag-panel [data-visit]:not([aria-disabled]):hover span { color: inherit; }
   #tag-panel .tag-join:hover { background: var(--cover); }
-  #tag-panel .tag-rules label:hover, #tag-panel .tag-want:hover { color: var(--pasture); }
+  #tag-panel .tag-rules label:not(:has(:checked)):hover, #tag-panel .tag-want:hover { color: var(--pasture); }
 }
 
 /* 役割と残り時間は左上。タッチでは両手の親指の側に技を分けて置く。 */
@@ -215,12 +223,15 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-score, .tag-readout > div, #tag-hud .tag-exit {
   color: var(--paper); border-radius: 6px; background: var(--float); box-shadow: var(--shadow);
 }
-.tag-score { width: min(246px, 100% - 58px); overflow: hidden; }
+.tag-score { width: min(246px, 100% - 58px); overflow: hidden; background: rgb(35 57 42 / .94); }
+.tag-clock { font-size: 19px; letter-spacing: .025em; font-variant-numeric: tabular-nums; }
+.tag-power { color: var(--pasture-pale); }
+.tag-power .tag-picks, .tag-power .tag-speed { white-space: nowrap; }
+.tag-power .tag-picks b { color: var(--paper); }
 .tag-top, .tag-picks, .tag-power, .tag-exit { display: flex; align-items: center; }
 .tag-top { justify-content: space-between; min-height: 37px; }
 .tag-role { display: grid; place-items: center; align-self: stretch; font-size: 14px; min-width: 110px; padding: 6px 5px; background: var(--pasture); }
 .tag-role.it, .tag-oni.it .tag-stamp { background: var(--pencil); color: var(--ink); }
-.tag-clock { font-size: 18px; }
 .tag-goal { min-width: 64px; padding-right: 8px; font-size: 14px; text-align: right; white-space: nowrap; }
 .tag-picks { gap: 2px; min-width: 40px; }
 .tag-picks .ic { width: 14px; height: 14px; }
@@ -434,7 +445,7 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 @media (orientation: portrait), (max-width: 600px) {
   #tag-hud .tag-score, #tag-hud .tag-readout { max-width: calc(100% - var(--map-d) - 8px); }
   #tag-hud .tag-oni { position: static; }
-  #tag-hud .tag-role { min-width: min(110px, 28vw); white-space: nowrap; }
+  #tag-hud .tag-role { min-width: min(104px, 27vw); white-space: nowrap; font-size: clamp(12px, 3.6vw, 14px); }
   #tag-hud .tag-reveal strong { font-size: clamp(14px, 4.4vw, 18px); }
   #tag-hud .tag-reveal > div { padding-inline: 7px; }
   #tag-hud .tag-goal { min-width: 50px; }
@@ -560,18 +571,52 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 }
 #tag-panel header button .ic { color: inherit; }
 #tag-panel header button:focus-visible { outline-color: var(--paper); }
-#tag-panel .tag-rules { margin-top: 6px; }
+
 #tag-panel .tag-row small { text-align: right; line-height: 1.45; }
 #tag-panel .tag-area small, #tag-panel .tag-find b small { text-align: left; }
-#tag-panel .tag-index .tag-row { padding-inline: 8px; }
-#tag-panel .tag-index .tag-row:first-child:not(:hover) {
-  background: linear-gradient(105deg,var(--pasture-pale),var(--paper));
-  border-left: 3px solid var(--pasture);
-  padding-left: 5px;
+#tag-panel [data-areas] { border-bottom: 0; margin: 3px 0; }
+#tag-panel [data-areas] strong { border-bottom: 1px solid currentColor; }
+#tag-panel [data-areas]:hover strong { color: inherit; }
+#tag-panel .tag-index .tag-row { padding-inline: 9px; min-height: 52px; }
+#tag-panel .tag-index .tag-row:first-child {
+  color: var(--paper); background: var(--pasture); border: 0; border-radius: 6px; padding-inline: 10px;
+}
+#tag-panel .tag-index .tag-row:first-child :is(.ic, small) { color: inherit; }
+#tag-panel .tag-index .tag-row:first-child:focus-visible { outline: 2px solid var(--cover); outline-offset: 2px; }
+#tag-panel .tag-adjust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+#tag-panel .tag-adjust .tag-row {
+  grid-template-columns: 19px 1fr; gap: 4px 7px; border: 1px solid var(--rule); border-radius: 6px;
+  padding: 9px; background: var(--paper); font-size: 14px; line-height: 1.45;
+}
+#tag-panel .tag-adjust .ic { width: 18px; height: 18px; }
+#tag-panel .tag-adjust .tag-row small { grid-column: 1 / -1; text-align: left; font-weight: 400; }
+#tag-panel [data-guide] { min-height: 48px; border-bottom: 0; }
+@media (hover:hover) {
+  #tag-panel .tag-adjust .tag-row:not([aria-disabled]):hover { background: var(--pasture-pale); color: var(--cover); }
+  #tag-panel .tag-index .tag-row:first-child:hover { background: var(--cover); }
 }
 #tag-panel .tag-join:not(:disabled):not(:hover) { background: var(--meadow); box-shadow: 0 2px 0 var(--cover); }
 @media (max-width: 370px) {
   #tag-panel .tag-index .tag-row { grid-template-columns: 24px minmax(0,1fr); row-gap: 1px; }
   #tag-panel .tag-index .tag-row > .ic { grid-row: span 2; }
   #tag-panel .tag-index .tag-row small { grid-column: 2; text-align: left; }
+}
+
+/* 横持ちでもルールと参加方法を一緒に読めるようにする。招待だけの受付は一列のまま。 */
+@media (min-width: 600px) and (max-height: 520px) {
+  body.touch #tag-panel[data-view="menu"] .tag-page:has(.tag-brief) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px;
+    align-items: start; padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));
+  }
+  .tag-page:has(.tag-brief) > p { grid-column: 1 / -1; }
+  .tag-brief { grid-row: span 2; }
+  #tag-panel .tag-brief .tag-want { min-height: 44px; }
+  #tag-panel .tag-brief .tag-intro { padding: 6px 8px; font-size: 13px; }
+  #tag-panel .tag-brief .tag-rules { padding-top: 8px; }
+  #tag-panel .tag-brief [data-areas] { grid-template-columns: 48px 1fr auto; padding-block: 2px; }
+  .tag-brief .tag-area canvas { width: 48px; height: 48px; }
+  #tag-panel .tag-index { margin: 8px 0; }
+  #tag-panel .tag-index .tag-row { min-height: 47px; padding-inline: 4px; gap: 5px; }
+  .tag-adjust { grid-column: 2; }
+  .tag-brief ~ [data-guide] { grid-column: 1 / -1; }
 }

@@ -46,7 +46,7 @@ body.touch #fieldbook .fb-actions button, body.touch #fieldbook .fb-summary-row 
 body.touch #exhibit .ex-own button, body.touch #exhibit .ex-confirm button { min-height: 36px; padding: 6px 10px; }
 body.touch #exhibit .ex-report { min-height: 36px; padding: 8px 4px; font-size: 12px; }
 body.touch #tour-quiz .tq-ext { display: inline-flex; align-items: center; }
-/* 右下の、形の似たボタン（クエストの本・視点のカメラ）に短い名前を付けて、野帳や写真と見分けられるようにする */
+/* 形の似たボタン（クエストの本・視点のカメラ）に短い名前を付けて、野帳や写真と見分けられるようにする */
 body.touch #t-buttons button:has(> .t-lab) { gap: 1px; }
 body.touch #t-buttons button:has(> .t-lab) .ic { margin: 0; width: 20px; height: 20px; }
 body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: 0; }
@@ -369,8 +369,6 @@ body:not(.touch) #minimap { width: clamp(132px, 19vh, 184px); height: auto; aspe
 #side-buttons button:not(#pc-book):hover { background: var(--pasture-pale); }
 #side-buttons #pc-book:hover { background: var(--pasture); }
 #side-buttons button .ic, #side-buttons #pc-book .ic { width: 20px; height: 20px; }
-#side-buttons #pc-inat { color: var(--pasture); }
-#side-buttons #pc-inat span { grid-column: span 2; }
 #side-buttons button kbd { justify-self: end; border-color: var(--faint-line); box-shadow: none; }
 body:not(.touch) #bottom-hud { gap: 5px; inset-inline: min(174px, 20vw); }
 body:not(.touch) #picker { gap: 2px; padding: 3px; border-radius: 8px; background: rgb(246 247 243 / .92); box-shadow: var(--shadow); }
@@ -407,7 +405,7 @@ body.touch #hud #filters-toggle { min-height: 40px; }
 body.touch #t-buttons button, body.touch #pick-toggle, body.touch #t-pause {
   box-shadow: 0 2px 0 rgb(35 57 42 / .42), var(--shadow); border: 1px solid var(--faint-line);
 }
-body.touch #t-buttons button:not(.on):not(#t-book, #t-quest, #t-inat, #t-stop, #t-ride),
+body.touch #t-buttons button:not(.on):not(#t-book, #t-quest, #t-stop, #t-ride),
 body.touch #t-pause, body.touch #pick-toggle { background: rgb(246 247 243 / .93); color: var(--cover); }
 body.touch #t-buttons #t-book { border: 2px solid var(--paper); background: var(--cover); }
 body.touch #t-buttons #t-quest { border: 2px solid var(--hay-pale); }
@@ -416,7 +414,7 @@ body.touch #knob { background: var(--paper); box-shadow: var(--shadow); }
 body.touch #t-more-menu {
   grid-template-columns: repeat(2, minmax(0,1fr)); width: min(292px, calc(100vw - 28px)); padding: 6px 10px;
   background: var(--paper); border: 0; border-top: 4px solid var(--cover); border-radius: 9px;
-  gap: 0 8px; box-shadow: var(--win-shadow); max-height: min(55dvh, calc(100dvh - 324px));
+  gap: 0 8px; box-shadow: var(--win-shadow); max-height: min(55dvh, calc(100dvh - 322px - env(safe-area-inset-bottom) - env(safe-area-inset-top)));
 }
 #t-more-menu label {
   display: flex; flex-direction: row; gap: 2px; min-height: 48px; border-bottom: 1px solid var(--faint-line); cursor: pointer;
@@ -447,7 +445,7 @@ body.touch #t-more-menu {
   body.touch #t-more-menu { right: calc(164px + env(safe-area-inset-right)); bottom: calc(42px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 70px); }
   body.touch #minimap { width: 88px; height: 88px; }
   body.touch #t-pause { top: calc(8px + env(safe-area-inset-top)); right: calc(110px + env(safe-area-inset-right)); }
-  body.touch #t-buttons { gap: 4px; grid-template-rows: repeat(4, 48px); bottom: calc(31px + env(safe-area-inset-bottom)); }
+  body.touch #t-buttons { gap: 4px; grid-template-rows: repeat(3, 48px); bottom: calc(31px + env(safe-area-inset-bottom)); }
   body.touch #t-buttons button, body.touch #t-buttons #t-book, body.touch #t-buttons #t-quest { width: 47px; height: 47px; }
   body.touch #t-buttons #t-book .ic { width: 20px; height: 20px; }
 }

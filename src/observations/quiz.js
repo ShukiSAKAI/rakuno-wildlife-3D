@@ -1,6 +1,7 @@
 // 生き物クイズ: NPC（問野 コトハ）に話しかけて始める写真当て3択クイズ。
 // 分類・問題数・出題範囲（大学すべて／野帳から復習）を選び、写真の拡大表示（クレジット付き）や、
 // 回答後の解説・全問復習・間違えた問題だけの解き直し・地図と iNaturalist リンクに対応する。
+import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
 import { DRAFT_NOTE, readNames, triviaOf } from "./trivia.js";
 
@@ -33,6 +34,8 @@ const largePhoto = (url) => (url ? url.replace(/\/small\.(jpe?g|png)/i, "/large.
 export function createQuiz(ctx) {
   const el = document.createElement("div");
   el.id = "tour-quiz";
+  el.className = "sheet";
+  swipeToClose(el, ".tq-head", close);
   el.hidden = true;
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "生き物クイズ");
@@ -194,6 +197,7 @@ export function createQuiz(ctx) {
     score = 0;
     isRetryWrong = retryWrong;
     render();
+    el.scrollTop = 0;
   }
 
   function renderSetup() {
@@ -205,19 +209,19 @@ export function createQuiz(ctx) {
     if (scope === "trivia" && !canTv) scope = "all";
     const curCands = candidatePool();
     const acc = stats.totalQ ? Math.round((stats.totalCorrect / stats.totalQ) * 100) : 0;
-    el.innerHTML = `<div class="tq-head"><b>${icon("quest")} ${esc(npcTitle)}の生き物クイズ</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
-      <p class="tq-intro">キャンパスの観察写真を見て、どの生き物かを当ててみよう。写真はタップすると大きく見られます。</p>
+    el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div><div class="tq-head"><b>${icon("quest")} ${esc(npcTitle)}の生き物クイズ</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
+      <p class="tq-intro">${scope === "trivia" ? "読んだ豆知識を手がかりに、生き物の名前を当てよう。" : "学内で撮られた写真から、生き物の名前を当てよう。"}</p>
       ${stats.played ? `<p class="tq-stats">${icon("medal")}<span>これまでの記録：通算 <b>${stats.totalCorrect}</b>/${stats.totalQ}問せいかい（${acc}%）・最高 <b>${stats.bestScore}/${stats.bestTotal}</b>問</span></p>` : ""}
       <div class="tq-setup">
         <div class="tq-opt-group">
           <span>出題する生き物</span>
           <div class="tq-opt-row">
-            <button type="button" data-scope="all" class="${scope === "all" ? "on" : ""}">大学すべての種（${allPool.length}）</button>
-            <button type="button" data-scope="book" class="${scope === "book" ? "on" : ""}" ${canBook ? "" : "disabled"}>野帳から復習（${bookList.length}）</button>
-            <button type="button" data-scope="trivia" class="${scope === "trivia" ? "on" : ""}" ${canTv ? "" : "disabled"}>豆知識から（${tvList.length}）</button>
+            <button type="button" data-scope="all" class="${scope === "all" ? "on" : ""}">学内の写真<small>${allPool.length}種類</small></button>
+            <button type="button" data-scope="book" class="${scope === "book" ? "on" : ""}" ${canBook ? "" : "disabled"}>野帳から<small>${bookList.length}種類</small></button>
+            <button type="button" data-scope="trivia" class="${scope === "trivia" ? "on" : ""}" ${canTv ? "" : "disabled"}>豆知識<small>${tvList.length}件</small></button>
           </div>
-          ${canTv ? "" : `<small class="tq-note">豆知識を3つ以上読むと「豆知識から」を選べます。読んだ豆知識の文から、どの生き物かを思い出します。</small>`}
-          ${canBook ? "" : `<small class="tq-note">野帳に写真付きの生き物を3種類以上集めると「野帳から復習」を選べます。</small>`}
+          ${canTv ? "" : `<small class="tq-note">豆知識は3件読むと選べます。</small>`}
+          ${canBook ? "" : `<small class="tq-note">野帳は写真付きで3種類集めると選べます。</small>`}
         </div>
         <div class="tq-opt-group">
           <span>分類</span>
@@ -236,25 +240,28 @@ export function createQuiz(ctx) {
         </div>
       </div>
       <div class="tq-buttons tq-start-row">
-        <button type="button" class="tq-end">やめる</button>
         <button type="button" class="tq-go" ${curCands.length ? "" : "disabled"}>${icon("play")} クイズをはじめる（${Math.min(count, curCands.length)}問）</button>
       </div>`;
     el.querySelectorAll(".tq-close, .tq-end").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); close(); }));
+    el.querySelectorAll(".tq-opt-row button").forEach(b => b.setAttribute("aria-pressed", String(b.classList.contains("on"))));
     el.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       scope = b.dataset.scope;
       if (!candidatePool().length) group = "all";
       renderSetup();
+      el.querySelector("[data-scope].on")?.focus({ preventScroll: true });
     }));
     el.querySelectorAll("[data-group]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       group = b.dataset.group;
       renderSetup();
+      el.querySelector("[data-group].on")?.focus({ preventScroll: true });
     }));
     el.querySelectorAll("[data-count]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       count = Number(b.dataset.count);
       renderSetup();
+      el.querySelector("[data-count].on")?.focus({ preventScroll: true });
     }));
     el.querySelector(".tq-go")?.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -266,7 +273,7 @@ export function createQuiz(ctx) {
     const q = questions[idx];
     const ok = q.picked === q.obs.name;
     const hintText = `${q.place}${q.month ? `・${q.month}月に記録` : ""}`;
-    el.innerHTML = `<div class="tq-head"><b>${icon("quest")} 生き物クイズ（${idx + 1} / ${questions.length}）</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
+    el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div><div class="tq-head"><b>${icon("quest")} 生き物クイズ（${idx + 1} / ${questions.length}）</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
       ${q.tv && q.picked === null ? `<p class="tq-hint">前に読んだ豆知識です。どの生き物のことだったかな？</p>
       <blockquote class="tq-trivia">${esc(q.tv.text)}${q.tv.status !== "checked" ? `<small>${esc(DRAFT_NOTE)}</small>` : ""}</blockquote>` : `<p class="tq-hint">この写真に写っているキャンパスの生き物はどれ？（手がかり：${esc(hintText)}）</p>
       <button type="button" class="tq-img-btn" data-zoom="${idx}" aria-label="写真を拡大して見る">
@@ -292,6 +299,7 @@ export function createQuiz(ctx) {
       q.picked = b.dataset.choice;
       if (q.picked === q.obs.name) score++;
       renderPlay();
+      el.querySelector(".tq-next")?.scrollIntoView({ block: "nearest" });
     }));
     el.querySelector(".tq-next")?.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -324,7 +332,7 @@ export function createQuiz(ctx) {
         </div>
       </li>`;
     }).join("");
-    el.innerHTML = `<div class="tq-head"><b>${icon("medal")} 生き物クイズの結果と復習</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
+    el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div><div class="tq-head"><b>${icon("medal")} 生き物クイズの結果と復習</b><button type="button" class="tq-close" aria-label="閉じる">×</button></div>
       <div class="tq-done">
         <strong>${questions.length}問中 ${score}問せいかい！</strong>
         <div class="tq-buttons tq-done-btns">
@@ -356,6 +364,7 @@ export function createQuiz(ctx) {
     pausedForMap = false;
     mode = "setup";
     render();
+    resetSheet(el);
     el.hidden = false;
     el.scrollTop = 0;
     ctx.panelOpened?.();
@@ -363,13 +372,12 @@ export function createQuiz(ctx) {
   function close() {
     closeZoom();
     pausedForMap = false;
-    if (el.hidden) return;
-    el.hidden = true;
-    ctx.panelClosed?.();
+    if (closeSheet(el)) ctx.panelClosed?.();
   }
   function resumeFromMap() {
     if (!pausedForMap) return;
     pausedForMap = false;
+    resetSheet(el);
     el.hidden = false;
     ctx.panelOpened?.();
   }

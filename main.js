@@ -1565,9 +1565,8 @@ document.getElementById("pc-settings").onclick = (e) => {
   e.stopPropagation();
   pause();
 };
-// 左下の iNaturalist の入口: 野帳の「記録してみよう」を開く
+// 記録の案内は野帳の中にまとめる。
 document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); quests.toggleBook(); };
-document.getElementById("pc-inat").onclick = (e) => { e.stopPropagation(); quests.openBookAt("join"); };
 document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
 function toggleChat(open = chatEl.hidden) {
@@ -2725,7 +2724,16 @@ function walkCandidate(key, rows = markers.visible) {
   return nearest;
 }
 const birchSky = createBirchSky({ scene, renderer, home: HOME, avenue: avDir, heightAt, env, birches });
+// 白樺並木の中ほどから本館の方を見る。散歩中のカメラとプレイヤーは動かさない。
+const shioriHome = { style:"shiori", mesh:{ position:new THREE.Vector3() } };
 const shiori = createShiori({
+  startHome() {
+    const [x, z] = toXZ(141.50736, 43.075905);
+    shioriHome.mesh.position.set(x, heightAt(x,z), z);
+    conversation.show(shioriHome, { home:true, pair:false, beat:"hello", familiar:true });
+  },
+  reactHome: () => conversation.reactHome(),
+  endHome: () => conversation.end(shioriHome),
   birchStory: quests.birchStory, onGoList: quests.onGoList, lookUp: birchSky.start,
   walk: firstWalk, photoAttrs, observationLink, month: gameMonth, fieldGuide,
   place: o => whereIs(o.x, o.z).near,
@@ -3342,7 +3350,6 @@ if (TOUCH) {
   document.getElementById("t-hop").onclick = jump;
   document.getElementById("t-stop").onclick = () => setAutoMove(0);
   document.getElementById("t-home").onclick = goHome;
-  document.getElementById("t-inat").onclick = () => quests.openBookAt("join");
   document.getElementById("t-photo").onclick = () => photo.openMenu();
   viewBtn.onclick = cycleView;
   document.getElementById("t-ride").onclick = interact;
@@ -4367,6 +4374,13 @@ function flyStep(dt) {
 
 const hintEl = document.getElementById("hint");
 const rideBtn = document.getElementById("t-ride");
+function showNearbyAction(verb, art) {
+  rideBtn.classList.toggle("hidden-soft", !verb);
+  if (!verb) return;
+  const label = t(verb);
+  if (rideBtn.getAttribute("aria-label") !== label) rideBtn.setAttribute("aria-label", label);
+  setHTML(rideBtn, `${art}<small class="t-lab" aria-hidden="true">${escapeHtml(label)}</small>`);
+}
 const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3();
 const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカメラの向き（なめらかに追う）
 let elapsed = 0;
@@ -4875,17 +4889,21 @@ function tick() {
     const spot = canTalk && !npc && campusSpots.nearby(player.x, player.z);
     const dr = canTalk && !npc && !spot && drone.nearby(player.x, feetY(), player.z);
     const near = board ? buddy : canTalk && !npc && !spot && !dr && nearestCow();
-    rideBtn.classList.toggle("hidden-soft", !riding && !near && !npc && !spot && !dr);
     const mobility = quests.walkMobility;
     const onFoot = !riding && !drone.active && !autoWalk && !obsPreview && !tag.busy;
     if (TOUCH) {
+      if (riding) showNearbyAction("降りる", icon("land"));
+      else if (npc) showNearbyAction("話す", icon("talk"));
+      else if (spot) showNearbyAction("読む", icon("book"));
+      else if (dr) showNearbyAction("飛ばす", icon("tour"));
+      else if (near) showNearbyAction("乗る", typeOf(near).icon);
+      else showNearbyAction(null);
       const f = !!flying();
       document.getElementById("t-jump").hidden = !f;
       document.getElementById("t-chat").hidden = f;
       const effects = quests.walkEffects;
       const hop = document.getElementById("t-hop"), web = document.getElementById("t-web");
       hop.hidden = !onFoot || (mobility.jumps === 1 && effects.jump === 1 && effects.gravity === 1);
-      hop.parentElement.classList.toggle("multi-jump", onFoot && mobility.jumps > 1);
       web.hidden = !onFoot || !mobility.web;
       if (walkMotion.hooked !== (web.getAttribute("aria-pressed") === "true")) {
         web.classList.toggle("on", walkMotion.hooked);
@@ -4897,7 +4915,6 @@ function tick() {
       if (jumpLabel.textContent !== name) jumpLabel.textContent = name;
       document.getElementById("walk-web-key").hidden = !onFoot || !mobility.web;
     }
-    setHTML(rideBtn, riding ? icon("land") : npc ? icon("talk") : spot ? icon("book") : dr ? icon("tour") : near ? typeOf(near).icon : icon("cow"));
     setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
       : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`
       : dr ? `${TOUCH ? icon("tour") : "E"} · ${escapeHtml(dr.name)}`
@@ -4912,7 +4929,7 @@ function tick() {
   // 窓の裏でも時計・通信・移動は続ける。画面を閉じた最初のフレームは必ず描く。
   const covered = startupEl.hidden && !tag.playing &&
     (!startEl.classList.contains("hidden") || quests.open || !bigmapEl.hidden ||
-      readingPhoto || tag.busy || quiz?.isOpen || campusSpots?.isOpen);
+      readingPhoto || tag.busy || quiz?.isOpen || shiori?.isOpen || campusSpots?.isOpen);
   if (!tag.playing && !covered) {
     // 静止中も仲間や目印を更新。移動中は方位の変化に追従する。
     const moving = mapX !== player.x || mapZ !== player.z || mapYaw !== yaw;

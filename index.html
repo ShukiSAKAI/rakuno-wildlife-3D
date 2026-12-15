@@ -22,20 +22,22 @@
   <link rel="stylesheet" href="styles/base.css?v=20261213a" />
   <link rel="stylesheet" href="styles/notebook.css?v=20261213a" />
   <link rel="stylesheet" href="styles/controls.css?v=20261214h" />
-  <link rel="stylesheet" href="styles/panels.css?v=20261213a" />
-  <link rel="stylesheet" href="styles/collection.css?v=20261213a" />
-  <link rel="stylesheet" href="styles/mobile.css?v=20261213a" />
-  <link rel="stylesheet" href="styles/overlays.css?v=20261215a" />
+  <link rel="stylesheet" href="styles/panels.css?v=20261215m" />
+  <link rel="stylesheet" href="styles/collection.css?v=20261215m" />
+  <link rel="stylesheet" href="styles/mobile.css?v=20261215m" />
+  <link rel="stylesheet" href="styles/overlays.css?v=20261215m" />
   <link rel="stylesheet" href="styles/encounters.css?v=20261214p" />
-  <link rel="stylesheet" href="styles/walk.css?v=20261214d" />
+  <link rel="stylesheet" href="styles/walk.css?v=20261215m" />
   <link rel="stylesheet" href="styles/fieldbook.css?v=20261213b" />
-  <link rel="stylesheet" href="styles/shiori-walk.css?v=20261214f" />
+  <link rel="stylesheet" href="styles/shiori-walk.css?v=20261215m" />
   <link rel="stylesheet" href="styles/birch-story.css?v=20261215a" />
   <link rel="stylesheet" href="styles/shiori-guide.css?v=20261214d" />
-  <link rel="stylesheet" href="styles/tag.css?v=202612130220" />
+  <link rel="stylesheet" href="styles/tag.css?v=20261215m" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
   <link rel="stylesheet" href="styles/npc-conversation.css?v=20261215b" />
   <link rel="stylesheet" href="styles/practice.css?v=20261214k" />
+  <link rel="stylesheet" href="styles/desk.css?v=20261215m" />
+  <link rel="stylesheet" href="styles/shiori-home.css?v=20261215n" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -88,7 +90,7 @@
       "./src/observations/encounters.js": "./src/observations/encounters.js?v=20261214r",
       "./src/observations/npc-dialogue.js": "./src/observations/npc-dialogue.js?v=20261214a",
       "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=20261214q",
-      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261215a",
+      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261215n",
       "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=20261214f",
       "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261213b",
       "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261213b",
@@ -147,14 +149,14 @@
       "./src/games/tag/tag-round.js": "./src/games/tag/tag-round.js?v=202612122355",
       "./src/games/tag/tag-layout.js": "./src/games/tag/tag-layout.js?v=202612121643",
       "./src/games/tag/tag-rules.js": "./src/games/tag/tag-rules.js?v=202612122355",
-      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=202612131300",
+      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=20261215m",
       "./src/games/tag/tag-session.js": "./src/games/tag/tag-session.js?v=202612131300",
       "./src/observations/photo.js": "./src/observations/photo.js?v=202612121026",
-      "./src/observations/quiz.js": "./src/observations/quiz.js?v=202612121026",
-      "./src/map/campus-spots.js": "./src/map/campus-spots.js?v=20261215a",
-      "./src/community/exhibition.js": "./src/community/exhibition.js?v=202612121026",
+      "./src/observations/quiz.js": "./src/observations/quiz.js?v=20261215m",
+      "./src/map/campus-spots.js": "./src/map/campus-spots.js?v=20261215m",
+      "./src/community/exhibition.js": "./src/community/exhibition.js?v=20261215m",
       "./src/map/drone.js": "./src/map/drone.js?v=202612121026",
-      "./src/locale/i18n.js": "./src/locale/i18n.js?v=20261214c",
+      "./src/locale/i18n.js": "./src/locale/i18n.js?v=20261215n",
       "./src/observations/badges.js": "./src/observations/badges.js?v=202612121026",
       "./src/observations/discover.js": "./src/observations/discover.js?v=20261214p",
       "./src/observations/glossary.js": "./src/observations/glossary.js?v=202612121026",
@@ -167,7 +169,8 @@
       "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261215f",
       "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612131800",
       "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=202612131800",
-      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261215f",
+      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261215n",
+      "./src/shiori/shiori-home.js": "./src/shiori/shiori-home.js?v=20261215n",
       "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=20261215i",
       "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=20261215i",
       "./src/observations/stamps.js": "./src/observations/stamps.js?v=202612121026",
@@ -307,12 +310,13 @@
           <li><b>左下のスティック</b>：歩く（端まで倒すと走る）</li>
           <li><b>画面をなぞる</b>：見回す</li>
           <li><b>画面を長押し</b>：押している間、忍び足でゆっくり進む</li>
-          <li><i class="ki" data-icon="play"></i>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける。右上に出る <i class="ki" data-icon="stop"></i> か、スティックを動かすと止まる。画面をなぞると、進む向きも変わる</li>
+          <li><i class="ki" data-icon="play"></i>（右下）：自動で進む。押すたびに、歩き続ける → 走り続ける。右側に出る <i class="ki" data-icon="stop"></i> か、スティックを動かすと止まる。画面をなぞると、進む向きも変わる</li>
           <li><b>2本指で広げる・狭める</b>：カメラを寄せる・引く（1人称と3人称も切り替わる）</li>
           <li><b>目印をタップ</b>すると写真が開きます。8m以内なら景色のタップでも開き、もう一度景色をタップすると閉じます。</li>
           <li><i class="ki" data-icon="menu"></i><b>情報</b>（左上）：押すと、場所・分類の切り替え・クエストなどを表示する。季節・月・時刻・天気は、その横にいつも出る</li>
           <li><i class="ki" data-icon="photo"></i><b>写真で表示</b>（情報の中）：目印の上に生き物の写真を浮かべる（最初はオン）</li>
-          <li><b>右下のボタン</b>　<i class="ki" data-icon="chat"></i> 会話、<i class="ki" data-icon="view"></i> 視点の切り替え、<i class="ki" data-icon="more"></i> ほか（はじめの場所に戻る・呼び寄せる・遊覧・しぐさ）</li>
+          <li><b>左下のボタン</b>　<i class="ki" data-icon="chat"></i> 会話、<i class="ki" data-icon="view"></i> 視点の切り替え</li>
+          <li><b>右下のボタン</b>　<i class="ki" data-icon="more"></i> ほか（戻る・呼び寄せる・遊覧・しぐさ・BGM・写真）</li>
           <li><i class="ki" data-icon="cow"></i>：動物のそばで押すと乗る（動物や、下の緑の案内をタップしても乗れる）。<i class="ki" data-icon="land"></i> で降りる</li>
           <li><i class="ki" data-icon="paw"></i><b>相棒</b>（左下）：押すと、相棒にする動物を選べる（牛・馬・ヒグマ・エゾシカ・オジロワシ・オオワシ）</li>
           <li><i class="ki" data-icon="jump"></i> 野帳に30種類登録すると二段、75種類で三段、150種類で四段まで跳べます。空中でもう一度「跳ぶ」を押しましょう。</li>
@@ -335,7 +339,7 @@
           <li>色の付いた目印をタップすると観察記録が開きます。左上の情報ボタンから分類を切り替えたり、写真を表示したりできます。</li>
           <li>ミニマップをタップすると全体図が開き、長押しで目印を置けます。「！」の人物をタップするとクエストを受けられます。</li>
           <li>相棒のボタンで動物を選ぶと、その動物を呼べます。動物か緑の案内をタップして乗り、右下のボタンで降ります。遊覧飛行のボタンで行き先を選べます。</li>
-          <li>右下の「…」からチャット、ジェスチャー、開始地点へ戻る操作ができます。設定と言語を変更するには、右上の歯車ボタンを使います。</li>
+          <li>会話は左の吹き出し、しぐさと開始地点への移動は右下の「ほか」から。設定と言語を変更するには、右上の歯車ボタンを使います。</li>
         </ul>
         <div class="keys pc-only" id="pc-keys" aria-label="PC の操作"></div>
       </details>
@@ -453,13 +457,13 @@
   <div id="stick" class="touch-only"><div id="knob"></div></div>
   <div id="t-buttons" class="touch-only">
     <button id="t-web" data-icon="spider" aria-label="木や校舎に糸を掛ける" aria-pressed="false" hidden><small class="t-lab" aria-hidden="true">糸</small></button>
-    <!-- 1段目の右: ふだんは「乗る」。自動で進んでいる間は「止まる」に入れ替える（ほかのボタンの場所は変えない） -->
-    <button id="t-ride" class="hidden-soft" data-icon="cow" aria-label="牛に乗る／降りる"></button>
+    <!-- 近くに応じて「話す」「読む」「乗る」。自動で進んでいる間は「止まる」に入れ替える（ほかのボタンの場所は変えない） -->
+    <button id="t-ride" class="hidden-soft" data-icon="cow" aria-label="乗る"></button>
     <button id="t-stop" data-icon="stop" aria-label="止まる（自動で進むのをやめる）" hidden><small class="t-lab" aria-hidden="true">停止</small></button>
     <button id="t-hop" data-icon="jump" aria-label="ジャンプ" hidden><small class="t-lab" aria-hidden="true">跳ぶ</small></button>
-    <!-- 2段目の左: ふだんは「チャット」。ワシで飛んでいる間は「上昇」に入れ替える -->
+    <!-- ワシで飛んでいる間は会話を隠し、ジャンプの位置に上昇を出す -->
     <button id="t-chat" data-icon="chat" aria-label="チャット"><small class="t-lab" aria-hidden="true">会話</small></button>
-    <button id="t-jump" data-icon="jump" aria-label="上昇（ワシで飛んでいるとき）" hidden></button>
+    <button id="t-jump" data-icon="jump" aria-label="上昇（ワシで飛んでいるとき）" hidden><small class="t-lab" aria-hidden="true">上昇</small></button>
     <button id="t-view" data-icon="view" aria-label="視点を切り替える"><small class="t-lab" aria-hidden="true">視点</small></button>
     <button id="t-auto" aria-label="自動で歩く" data-icon="play"><small class="t-lab" aria-hidden="true">自動</small></button>
     <button id="t-home" data-icon="here" aria-label="白樺並木の前（はじめの場所）に戻る"></button>
@@ -467,7 +471,6 @@
     <button id="t-run" data-icon="run" aria-label="走りっぱなし"></button>
     <button id="t-tour" data-icon="tour" aria-label="自動遊覧飛行"></button>
     <button id="t-gesture" data-icon="gesture" aria-label="ジェスチャー"></button>
-    <button id="t-inat" data-icon="leaf" aria-label="iNaturalist で記録してみよう"></button>
     <button id="t-photo" data-icon="camera" aria-label="写真を撮る（集合写真）"></button>
     <button id="t-bgm" data-icon="sound" aria-label="BGM をオン・オフする"></button>
   </div>
@@ -523,7 +526,6 @@
   <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
   <!-- PC: 左下に、設定とチャットのボタンを縦に並べる（ほかより少し大きく） -->
   <div id="side-buttons" class="pc-only">
-    <button type="button" id="pc-inat" title="iNaturalist で、キャンパスの生き物を本当に記録してみよう"><i data-icon="leaf"></i><span>記録する</span></button>
     <button type="button" id="pc-book" title="野帳（K キー）"><i data-icon="book"></i><span>野帳</span><kbd>K</kbd></button>
     <button type="button" id="pc-chat" title="チャット（Enter キー）"><i data-icon="chat"></i><span>チャット</span><kbd>Enter</kbd></button>
     <button type="button" id="pc-home" title="白樺並木の前（はじめの場所）に戻る（L キー）"><i data-icon="here"></i><span>戻る</span><kbd>L</kbd></button>
@@ -635,14 +637,14 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261215k").catch((error) => {
+    import("./main.js?v=20261215n").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
   <script type="module" src="src/ui/ui-motion.js?v=202612130220"></script>
-  <script type="module" src="src/ui/mobile-ui.js?v=20261214h"></script>
+  <script type="module" src="src/ui/mobile-ui.js?v=20261215m"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
   <script type="module" src="src/ui/licenses.js?v=202612121026"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->

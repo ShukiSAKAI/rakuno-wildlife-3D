@@ -2,6 +2,8 @@
 // 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
 //       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
 import { icon } from "../ui/icons.js";
+import { playShiori } from "../audio/sounds.js";
+import { homePage } from "./shiori-home.js";
 import { createShioriNotes } from "./shiori-notes.js";
 import { birchLabel, openBirchStory } from "./birch-story.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
@@ -43,7 +45,7 @@ export function createShiori(api) {
   let markAt = -1e9, markVal = null;
   let calShift = 0;
 
-  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><b>シオリさん</b><small>生き物好きの先輩</small>
+  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><span class="sg-portrait" aria-hidden="true"></span><div><small>生き物好きの先輩</small><b>シオリさん</b></div>
     <button type="button" class="sh-close" aria-label="閉じる">×</button></div>`;
   // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
   let endSky;
@@ -54,16 +56,24 @@ export function createShiori(api) {
     document.body.classList.remove("birch-looking");
   }
   function lookUp() {
+    leaveHome();
     document.body.classList.add("birch-looking");
     endSky = api.lookUp();
   }
-  const paint = (inner) => {
+  let inSession = false, atHome = false, version = 0, reply = 0;
+  function leaveHome() {
+    if (inSession) api.endHome();
+    inSession = false;
+    document.body.classList.remove("sh-home-open");
+  }
+  function paint(inner) {
     leaveSky();
+    version++;
+    atHome = false;
+    el.classList.remove("sh-home");
     el.innerHTML = `${head}<div class="sh-body">${inner}</div>`;
-  };
-  // よく使う4つを先に並べ、残りは「ほかにも聞く」で開く
-  const MAIN = ["request", "today", "next", "recall", "review"];
-  let moreOpen = false;
+    if (!el.hidden) el.querySelector(".sh-close").focus({ preventScroll: true });
+  }
   const back = `<div class="sh-buttons"><button type="button" class="sh-back">ほかの話を聞く</button><button type="button" class="sh-bye">またね</button></div>`;
   const P = (t) => `<p class="sh-line">${t}</p>`;
   const notes = createShioriNotes({ api, paint, esc, wire, back, close, report: () => {
@@ -98,54 +108,52 @@ export function createShiori(api) {
     ["reward", "gift", "もらったお礼"],
   ];
 
-  function greeting() {
-    if (walk.event) return ["ようこそ、体験会へ。一枚見つけたら、ここで遊びを選ぼう。"];
-    if (walk.active || !walk.legacy) return [notes.recall() || "一緒に、どんな生き物を探しに行こうか？"];
-    if (first) return [
-      "はじめまして。生き物を調べている、シオリです。困ったら、いつでもこの白樺並木の前に来てね。",
-    ];
+  function greeting(pending) {
+    if (pending) return "おかえり！　写真、見せてくれる？";
+    if ((api.bookCount?.() || 0) > save.count) return "野帳がにぎやかになったね！";
+    if (first && !walk.reported) return "こんにちは、シオリです。一緒に歩こう！";
     const h = api.hour?.() ?? 12;
-    const hello = h < 5 || h >= 19 ? "こんばんは。夜の散歩だね。" : h < 11 ? "おはよう。今日はどこを歩く？" : "こんにちは。今日はどこを歩く？";
-    return [hello];
+    return h < 5 || h >= 19 ? "こんばんは。夜の散歩だね。" :
+      h < 11 ? "おはよう。今日はどこを歩く？" : "次の講義まで、一緒に歩こうか。";
   }
-  // 目次の行の右に出す一言（聞く前に分かること）。報告できるものだけ強く出す
-  function preview(id) {
-    if (id === "request") {
-      if (!ready()) return ["練習のあとで"];
-      if (save.reqN >= REQUESTS.length) return ["全部かなえた"];
-      const mark = reqMark(), n = `${save.reqN + 1}/${REQUESTS.length}`;
-      return mark === "?" ? [`${n}・報告できる`, true] : mark === "!" ? [`${n}・新しいお願い`, true] : [`${n}・進めている`];
-    }
-    if (id === "today") return [api.todayPick?.()?.name || ""];
-    if (id === "next") return [api.nextStep?.() || ""];
-    if (id === "recall") return [save.recallDay === dayKey() ? "こたえた" : "今日の一問"];
-    if (id === "review") return [`野帳 ${api.bookCount?.() || 0}種類`];
-    if (id === "news") return [prev?.day ? `${api.newSince?.(prev.day) || 0}件` : ""];
-    if (id === "reward") { const n = rewardList().length; return [n ? `${n}こ` : ""]; }
-    return [""];
+
+  function chat() {
+    const remarks = [notes.recall(), "並木の先まで、歩いてみる？",
+      "ちょっと立ち止まって、枝の先も見てみて。",
+      walk.pending().length ? "どんな子に会えたか、教えてね。" : "今度はどんな子に会えるかな？"].filter(Boolean);
+    el.querySelector(".sh-voice").textContent = remarks[reply++ % remarks.length];
+    api.reactHome();
+    playShiori("reply");
   }
+
   function renderMenu() {
-    const row = ([id, ic, label]) => {
-      const [note, strong] = preview(id);
-      return `<button type="button" class="sh-row" data-role="${id}">${icon(ic)}<span class="sh-row-name">${label}</span>`
-        + `${note ? `<small class="sh-row-note${strong ? " strong" : ""}">${esc(note)}</small>` : ""}</button>`;
-    };
-    const pending = walk.pending().length;
-    const story = api.birchStory();
-    const caption = walk.event ? "体験会で遊ぶ" : "シオリさんと歩く";
-    const note = pending ? `${pending}種類を報告` : walk.reported ? "6つのお願い" : "野帳の一枚目";
-    paint(`${greeting().map(P).join("")}
-      <div class="sh-rows">
-        <button type="button" class="sh-row sn-open" data-notes>${icon("leaf")}<span>${caption}</span><small>${esc(note)}</small></button>
-        ${story ? `<button type="button" class="sh-row sn-row" data-birch>${icon("bird")}<span>あの日の鳥</span><small>${birchLabel(story)}</small></button>` : ""}
-        ${!walk.event ? `<button type="button" class="sh-row sh-tutorial">${icon("book")}<span>操作の練習</span><small>目次から選ぶ</small></button>` : ""}
-        ${ROLES.filter(r => MAIN.includes(r[0]) && (r[0] !== "request" || walk.reported || walk.legacy) && !walk.event).map(row).join("")}
-        <button type="button" class="sh-row sh-more-btn" aria-expanded="${moreOpen}">${icon("more")}<span class="sh-row-name">ほかにも聞く</span></button>
-        <div class="sh-more"${moreOpen ? "" : " hidden"}>
-          ${walk.seen && !walk.event ? `<button type="button" class="sh-row" data-desks>${icon("here")}対戦の受付まで案内して</button>` : ""}
-          <button type="button" class="sh-row" data-replay>${icon("play")}並木での出会いをもう一度</button>
-          ${ROLES.filter(r => !MAIN.includes(r[0]) && (!walk.event || r[0] === "inat")).map(row).join("")}</div>
-      </div>`);
+    leaveSky();
+    version++;
+    atHome = true;
+    if (!inSession) {
+      api.startHome();
+      inSession = true;
+      document.body.classList.add("sh-home-open");
+    }
+    const pending = walk.pending().length, story = api.birchStory();
+    const mark = reqMark();
+    el.classList.add("sh-home");
+    el.innerHTML = homePage({ pending, reportReady: !pending && mark === "?", reported: walk.reported,
+      story: story && birchLabel(story), desks: walk.legacy || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
+      greeting: greeting(pending), api, esc });
+    const photo = el.querySelector(".sh-pick img");
+    if (photo) photo.onerror = () => photo.remove();
+    wire();
+    if (!el.hidden) el.querySelector(".sh-primary").focus({ preventScroll:true });
+  }
+
+  function more() {
+    const rows = ROLES.filter(([id]) => ["next","review","help","inat"].includes(id))
+      .map(([id, ic, label]) => `<button type="button" class="sh-row" data-role="${id}">${icon(ic)}<span class="sh-row-name">${label}</span></button>`);
+    paint(`<h3 class="sh-title">ほかにも聞く</h3>
+      <div class="sh-rows">${rows.join("")}
+        <button type="button" class="sh-row" data-replay>${icon("play")}並木での出会いをもう一度</button>
+      </div>${back}`);
     wire();
   }
   async function renderRole(id) {
@@ -167,8 +175,9 @@ export function createShiori(api) {
     } else if (id === "board") {
       paint(P("掲示板を見てくるね…"));
       wire();
+      const request = version;
       const e = await api.boardLatest?.().catch(() => null);
-      if (el.hidden) return;
+      if (request !== version || el.hidden) return;
       body = e ? P(`酪農学園本館の白樺並木側の掲示板に、${esc(e.name)}さんの「${esc(e.title)}」が貼られているよ。`) + P("見に行って、気に入ったら反応を送ってみよう。")
         : P("掲示板のポスターを読みこめなかったよ。つながるときに、また聞いてね。");
       body += `<div class="sh-links"><button type="button" class="sh-board">${icon("photo")} 掲示板を開く</button></div>`;
@@ -185,7 +194,7 @@ export function createShiori(api) {
     } else if (id === "help") {
       const T = api.touch;
       body = `<dl class="sh-help">
-        <dt>クエスト</dt><dd>頭に「！」が出ている人に話しかけると、生き物探しを頼まれるよ。見つけたら、頼んだ人に報告しよう。${T ? "左上の「クエスト」" : "J キー"}で、受けているクエストを見られるよ。</dd>
+        <dt>クエスト</dt><dd>頭に「！」が出ている人に話しかけると、生き物探しを頼まれるよ。見つけたら、頼んだ人に報告しよう。${T ? "右下の「クエスト」" : "J キー"}で、受けているクエストを見られるよ。</dd>
         <dt>野帳</dt><dd>見た生き物が書きこまれる帳面だよ。${T ? "右下の「野帳」" : "K キー"}で開けるよ。</dd>
         <dt>遊覧飛行</dt><dd>${T ? "右下の「…」の中の飛行機のボタン" : "T キー"}で行き先を選ぶと、ワシに乗って空から見て回れるよ。</dd>
         <dt>戻る</dt><dd>迷ったら、${T ? "右下の「…」の中の「戻る」" : "L キー"}で、この白樺並木の前に戻れるよ。</dd>
@@ -290,7 +299,10 @@ export function createShiori(api) {
 
   function wire(role) {
     const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); fn(b); }; });
-    on(".sh-close", () => close()); on(".sh-bye", () => close());
+    on(".sh-close", dismiss); on(".sh-bye, [data-leave]", () => close());
+    on(".sh-chat", chat);
+    on("[data-more]", more);
+    on("[data-diary]", () => { close(true); api.openBook("diary"); });
     on("[data-notes]", () => notes.page(walk.reported ? "list" : "first"));
     on("[data-birch]", () => {
       const story = api.birchStory();
@@ -300,16 +312,12 @@ export function createShiori(api) {
     on("[data-replay]", () => { close(true); api.replay(); });
     on(".sh-back", () => { calShift = 0; renderMenu(); });
     on("[data-role]", (b) => renderRole(b.dataset.role));
-    on(".sh-tutorial", () => { close(true); api.startTutorial(); });
+    on(".sh-tutorial, [data-practice]", () => { close(true); api.startTutorial(); });
     on(".sh-open", (b) => { close(); api.openBook?.(b.dataset.book); });
     on(".sh-board", () => { close(); api.openBoard?.(); });
     on("[data-ans]", (b) => answer(b.dataset.ans));
     on(".sh-report", report);
-    on(".sh-more-btn", (b) => {
-      moreOpen = !moreOpen;
-      b.setAttribute("aria-expanded", String(moreOpen));
-      el.querySelector(".sh-more").hidden = !moreOpen;
-    });
+    if (!atHome && inSession) el.querySelector(".sh-close").setAttribute("aria-label", "シオリさんのホームに戻る");
     if (role === "review") {
       on(".cal-prev", () => { calShift--; renderRole("review"); });
       on(".cal-next", () => { calShift = Math.min(0, calShift + 1); renderRole("review"); });
@@ -326,14 +334,20 @@ export function createShiori(api) {
     if (first) prev = null;
     save.talks = (save.talks || 0) + 1;
     persist();
-    calShift = 0; moreOpen = false;
+    calShift = 0; reply = 0;
     if (walk.event || (!walk.legacy && !walk.reported && !api.birchStory())) notes.page("first");
     else renderMenu();
     resetSheet(el);
     el.hidden = false; // 出る動きは CSS の @starting-style
     api.panelOpened?.();
   }
+  function dismiss() {
+    if (!atHome && inSession) { calShift = 0; renderMenu(); }
+    else close();
+  }
   function close(keepFree = false) {
+    version++;
+    leaveHome();
     leaveSky();
     if (closeSheet(el) && keepFree !== true) api.panelClosed?.();
   }
@@ -360,7 +374,7 @@ export function createShiori(api) {
     get talks() { return save.talks || 0; },
     key(e) {
       if (el.hidden) return false;
-      if (e.code === "Escape") { close(); e.preventDefault(); }
+      if (e.code === "Escape") { if (!e.repeat) dismiss(); e.preventDefault(); }
       return true;
     },
   };

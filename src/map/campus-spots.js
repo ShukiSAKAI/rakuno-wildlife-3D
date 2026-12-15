@@ -2,6 +2,7 @@
 // 近づいて E キー（スマホは下の案内タップ）または 14m 以内で直接タップすると解説・掲示板の窓を開く。
 import * as THREE from "three";
 import { makeNoticeBoard } from "./notice-art.js";
+import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
 
 const READ_DIST = 5.0;
@@ -120,7 +121,7 @@ export function createCampusSpots(ctx) {
   };
 
   // ---- 掲示板（59）× 4か所（それぞれ別内容） ----
-  placeSpot({ id: "board-hall", kind: "board", short: "掲示板（新着）", title: "酪農学園ホール前 掲示板：今週の新着記録" }, findNearBuilding(byName("酪農学園ホール"), 5));
+  placeSpot({ id: "board-hall", kind: "board", short: "掲示板（新着）", title: "酪農学園ホール前 掲示板：新着の観察記録" }, findNearBuilding(byName("酪農学園ホール"), 5));
   placeSpot({ id: "board-kurosawa", kind: "board", short: "掲示板（季節）", title: "黒澤記念講堂前 掲示板：季節の開花・渡り鳥だより" }, findNearBuilding(byName("黒澤記念講堂"), 5));
   placeSpot({ id: "board-info1", kind: "board", short: "掲示板（案内）", title: "案内所（正門側） 掲示板：キャンパス散歩ガイド" }, findNearBuilding(infoOffices[0], 4));
   // 企画展（68）: 酪農学園本館の白樺並木側の入口あたり。場所と向きは main.js が決める
@@ -158,6 +159,7 @@ export function createCampusSpots(ctx) {
   // パネル（モーダル）
   const panel = document.createElement("div");
   panel.id = "spot-panel";
+  panel.className = "sheet";
   panel.hidden = true;
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "掲示板・解説看板");
@@ -165,42 +167,38 @@ export function createCampusSpots(ctx) {
   for (const ev of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) panel.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 
   function close() {
-    if (panel.hidden) return;
-    panel.hidden = true;
-    ctx.panelClosed?.();
+    if (closeSheet(panel)) ctx.panelClosed?.();
   }
+  swipeToClose(panel, ".sp-head", close);
 
   function renderSpotContent(spot) {
     const recommended = ctx.obs.filter((o) => ctx.recommendObservation?.(o) !== false);
     let inner = "";
     let pickList = [];
+    const records = (items, caption) => items.length ? `<p class="sp-invite">${icon("here")} 写真を選ぶと、記録された場所へ移動します。</p>
+      <ul class="sp-list">${items.map((o, i) => `<li><button type="button" class="sp-rec" data-i="${i}">
+        <span class="sp-thumb">${icon("photo")}<img ${ctx.photoAttrs(o.photo, "64px", "medium")} alt="" /></span>
+        <span><b>${esc(o.name)}</b><small>${esc(caption(o))}</small></span>
+      </button></li>`).join("")}</ul>` : "<p>今は表示できる記録がありません。</p>";
     if (spot.id === "board-hall") {
-      // 今週の新着記録（なければ最新の登録記録5件）
+      // 登録の新しい順。今週だけとは限らない。
       const recent = recommended.filter((o) => o.photo && o.added).sort((a, b) => (b.added > a.added ? 1 : -1)).slice(0, 5);
       pickList = recent;
-      inner = `<p>iNaturalist「酪農学園大学の生き物マップ」に最近登録された観察記録です。押すとその記録の場所へワープして見られます。</p>
-        <ul class="sp-list">${recent.map((o, i) => `<li><button type="button" class="sp-rec" data-i="${i}">
-          <img ${ctx.photoAttrs(o.photo, "64px", "medium")} alt="" />
-          <span><b>${esc(o.name)}</b><small>${esc(o.added)} 登録・${esc(o.user || "")}</small></span>
-        </button></li>`).join("")}</ul>`;
+      inner = records(recent, o => `${o.added} 登録${o.user ? "・" + o.user : ""}`)
+        + "<p class=\"sp-source\">iNaturalist「酪農学園大学の生き物マップ」より</p>";
     } else if (spot.id === "board-kurosawa") {
       const s = ctx.seasonNow?.() || "spring";
       const b = SEASON_BULLETINS[s] || SEASON_BULLETINS.spring;
       const seasonal = recommended.filter((o) => o.photo && b.months.includes(Number(o.date?.slice(5, 7)))).slice(0, 4);
       pickList = seasonal;
       inner = `<div class="sp-season"><h4>${icon("leaf")} ${esc(b.title)}</h4><p>${esc(b.lead)}</p><p class="sp-tip">${icon("star")} ${esc(b.tip)}</p></div>
-        <h4>この季節の代表的な記録</h4>
-        <ul class="sp-list">${seasonal.map((o, i) => `<li><button type="button" class="sp-rec" data-i="${i}">
-          <img ${ctx.photoAttrs(o.photo, "64px", "medium")} alt="" />
-          <span><b>${esc(o.name)}</b><small>${esc(o.date || "")}</small></span>
-        </button></li>`).join("")}</ul>`;
+        <h4>この季節の観察記録</h4>${records(seasonal, o => o.date || "")}`;
     } else if (spot.id === "board-info1") {
       const rState = riddleState();
-      inner = `<p>酪農学園大学 いきもの散歩へようこそ！初めての方は、次の順番で歩くのがおすすめです。</p>
-        <ol class="sp-steps">
-          <li><b>白樺並木コース</b>を歩いて、キャンパスの雰囲気と操作に慣れる</li>
-          <li>頭に「！」の出ている人から<b>生き物クエスト</b>を受けて野帳（図鑑）を埋める</li>
-          <li>酪農学園本館のそばの<b>問野 コトハ</b>（生き物クイズ）や、中央館のそばの<b>競野 ハヤト</b>（生き物争奪戦）に挑戦する</li>
+      inner = `<ol class="sp-steps">
+          <li><b>並木を歩く</b>白樺並木でシオリさんと一緒に、最初の一枚を探そう。</li>
+          <li><b>野帳に残す</b>「！」がついた人のお願いを聞こう。見つけたら、その人に報告してね。</li>
+          <li><b>遊びに挑戦する</b>酪農学園本館のコトハさんは生き物クイズ、中央館のハヤトさんは生き物争奪戦の受付だよ。</li>
         </ol>
         <div class="sp-riddle-box">
           <h4>${icon("search")} キャンパスのなぞ解き散歩（全4問）</h4>
@@ -209,8 +207,6 @@ export function createCampusSpots(ctx) {
           <button type="button" class="sp-riddle-start">${icon("play")} ${rState.active ? "なぞ解き散歩をやり直す" : "なぞ解き散歩をはじめる"}</button>
         </div>`;
     } else if (spot.id === "board-info2") {
-      const pastureObs = recommended.filter((o) => o.photo && o.name).slice(0, 3);
-      pickList = pastureObs;
       inner = `<div class="sp-manner">${icon("info")} <b>実際のキャンパスでの観察マナー</b>
           <ul>
             <li>野生動物（キタキツネ・エゾリス・野鳥など）に近づきすぎず、えさをあげない</li>
@@ -223,11 +219,15 @@ export function createCampusSpots(ctx) {
       inner = `<p class="sp-text">${esc(spot.body)}</p>${spot.caution ? `<p class="sp-caution">${icon("info")} <b>注意</b> ${esc(spot.caution)}</p>` : ""}`;
     }
 
-    panel.innerHTML = `<div class="sp-head"><b>${icon(spot.kind === "board" ? "book" : "info")} ${esc(spot.title)}</b><button type="button" class="sp-close" aria-label="閉じる">×</button></div>
-      <p class="draft-notice">${icon("info")} ※ この文章はテスト用の仮のものです。不自然な表現を含め、正式公開までに見直して修正します。</p>
-      <div class="sp-body">${inner}</div>
-      <div class="sp-buttons"><button type="button" class="sp-close-btn">閉じる</button></div>`;
-    panel.querySelectorAll(".sp-close, .sp-close-btn").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); close(); }));
+    const [place, topic] = spot.title.split("：");
+    const title = topic || place.replace(/(の| )?解説看板$/, "");
+    panel.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sp-head">${icon(spot.kind === "board" ? "book" : "info")}
+        <div><small>${esc(topic ? place : "キャンパスの解説看板")}</small><b>${esc(title)}</b></div>
+        <button type="button" class="sp-close" aria-label="閉じる">×</button></div>
+      <div class="sp-body">${inner}<p class="draft-notice">この案内文は仮のものです。公開までに内容を見直します。</p></div>`;
+    panel.querySelector(".sp-close").onclick = close;
+    panel.querySelectorAll(".sp-thumb img").forEach(img => { img.onerror = () => { img.hidden = true; }; });
     panel.querySelectorAll(".sp-rec").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       const o = pickList[Number(b.dataset.i)];
@@ -293,6 +293,7 @@ export function createCampusSpots(ctx) {
 
   function open(spot) {
     if (spot.id === "board-exhibit") { ctx.openExhibition?.(); return; }
+    resetSheet(panel);
     panel.dataset.spot = spot.id;
     renderSpotContent(spot);
     panel.hidden = false;
@@ -329,7 +330,7 @@ export function createCampusSpots(ctx) {
     },
     key(e) {
       if (panel.hidden) return false;
-      if (e.code === "Escape" || e.code === "Enter") { close(); e.preventDefault(); }
+      if (e.code === "Escape" || (e.code === "Enter" && !panel.contains(e.target))) { close(); e.preventDefault(); }
       return true;
     },
     close,

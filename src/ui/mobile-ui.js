@@ -106,9 +106,10 @@ if (TOUCH) {
   if (clockEl) new MutationObserver(syncHudBtn).observe(clockEl, { attributes: true, attributeFilter: ["data-season", "data-season-key", "data-short"] });
   syncHudBtn();
 
-  // ---- 相棒にする動物: 「…」メニューの中から開けるようにする ----
+  // ---- 相棒にする動物: スティックの上で選ぶ ----
   const picker = $("picker");
   const pickBtn = button("pick-toggle", icon("paw"), "相棒にする動物を選ぶ");
+  pickBtn.setAttribute("aria-controls", picker.id);
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
     const art = on?.firstChild;
@@ -149,7 +150,7 @@ if (TOUCH) {
       if (fs2 && bar && !$("hud-top")) { const row = document.createElement("div"); row.id = "hud-top"; bar.after(row); row.append(fs2); }
     }, 0);
   }
-  // ---- 右下のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
+  // ---- 散歩中のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
   const tb = $("t-buttons");
   if ($("t-run")) $("t-run").hidden = true;
   const questBtn = button("t-quest", `${icon("quest")}<small class="t-lab" aria-hidden="true">クエスト</small><span class="t-badge">0/5</span>`, "クエストを開く");
@@ -164,7 +165,7 @@ if (TOUCH) {
   new MutationObserver(syncQuestBadge).observe(hud, { childList: true, subtree: true, characterData: true });
   syncQuestBadge();
   const more = button("t-more", icon("more")+'<small class="t-lab" aria-hidden="true">ほか</small>', "そのほかの操作");
-  for (const el of [$("t-ride"), $("t-stop"), $("t-jump"), $("t-inat"), $("t-view"), $("t-chat"), questBtn, bookBtn, $("t-auto"), more]) {
+  for (const el of [$("t-ride"), $("t-stop"), $("t-jump"), $("t-view"), $("t-chat"), questBtn, bookBtn, $("t-auto"), more]) {
     if (el) tb.append(el);
   }
   const menu = document.createElement("div");

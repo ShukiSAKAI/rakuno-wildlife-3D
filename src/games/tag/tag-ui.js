@@ -54,8 +54,9 @@ function areaRow(area,attr,action) {
     <span><b>${area.label}</b><small>${scenery[area.id]}</small></span>
     <strong>${action}</strong></button>`;
 }
-const huntIntro = (save) => `<p>学内で生き物が見つかった場所を巡り、<b>鳥・昆虫・植物</b>の写真札をそろえて得点を競おう。</p>
-  <p>${save ? "最後まで遊ぶと、集めた生き物から1種を野帳に登録できます。" : "試合後は写真を見返せます。普段の野帳には記録しません。"}</p>`;
+const huntIntro = (save) => `<div class="tag-hunt-intro">
+  <p>学内の観察地点を巡り、<b>鳥・昆虫・植物</b>の写真札を1枚ずつそろえよう。</p>
+  <small>${save ? "完走すると、集めた中から1種類を野帳に残せます。" : "試合後は写真を見返せます。普段の野帳には記録しません。"}</small></div>`;
 const eagles = ["", "オオワシ", "オジロワシ"];
 const huntHelp = `<p>札は早い者勝ち。近づくと自動で拾います。鳥・昆虫・植物がそろったら1組完成。すぐに次の組を集めよう。</p>
   <dl class="tag-pairs hunt-pairs">
@@ -151,7 +152,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
         <span class="tag-goal"></span>
       </div>
       <div class="tag-power">
-        <span class="tag-picks">${icon("leaf")}<b class="tag-count"></b>件</span>
+        <span class="tag-picks">${icon("leaf")}<b class="tag-count"></b>枚</span>
         <div class="tag-stamina"><span>持久力</span><div role="meter" aria-label="持久力" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
         <b class="tag-speed"></b>
       </div>
@@ -387,25 +388,29 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     showPage("menu", `
       ${access==="event" ? "<p><b>体験会</b>　試合を終えて散歩に戻ると、体験会が終了します。</p>" : ""}
       ${error ? `<p class="tag-error" role="alert">${escape(error)}</p>` : ""}
+      <div class="tag-brief">
       ${hunt ? huntIntro(access === "full") : `
       <div class="tag-rules" role="radiogroup" aria-label="試合のルール">
         ${["normal", "grow"].map(id => `<label><input type="radio" name="tag-rule" data-rule="${id}" value="${id}"
           ${id === rule ? "checked" : ""}>${ruleName(id)}</label>`).join("")}
       </div>
       <div class="tag-intro" aria-live="polite">
-        <p data-about="normal">タッチで鬼を交代。逃げても、捕まえても、札を集めても得点に。<b>最高得点の人</b>が優勝！</p>
-        <p data-about="grow">捕まった人も鬼に。札と逃走、タッチにボーナスを加えた<b>総得点</b>で勝負！</p>
+        <p data-about="normal">タッチで<b>鬼を交代</b>。逃げた時間とタッチ、集めた札の合計点で勝負！</p>
+        <p data-about="grow">捕まった人も<b>鬼の仲間</b>に。札と逃走、タッチにボーナスを加えた総得点で勝負！</p>
       </div>
       <label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
-      ${row("data-guide","controls","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}
-      ${areaRow(area,"data-areas","会場変更")}
-      ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:"")+"　変更")}
-      ${row("data-bots", "online", "対戦相手", hunt ? "人数・強さ　変更" : "人数・強さ・最初の鬼　変更")}
+      ${areaRow(area,"data-areas","会場を選ぶ")}
+      </div>
       <div class="tag-index">
+        ${row('data-mode="solo"', "person", "ひとりで練習", "")}
         ${row('data-mode="public"', "online", "みんなと対戦", "公開・最大"+area.limit+"人・"+durationLabel(defaultSeconds(area.id)))}
         ${row('data-mode="private"', "lock", "友達と対戦", "合言葉・"+(friendsRoom.fill ? friendsRoom.fill+"人まで補充" : "人だけ"))}
-        ${row('data-mode="solo"', "person", "ひとりで練習", "")}
-      </div>`, focus || (hunt ? "[data-guide]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
+      </div>
+      <div class="tag-adjust">
+        ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:""))}
+        ${row("data-bots", "online", "対戦相手", hunt ? "人数・強さ" : "人数・強さ・鬼の数")}
+      </div>
+      ${row("data-guide","controls","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}`, focus || (hunt ? "[data-areas]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
     page.querySelector("[data-settings]").onclick=()=>settings(hunt,area,duration);
     page.querySelector("[data-bots]").onclick=()=>opponents(hunt ? "hunt" : rule, area);
     page.querySelector("[data-guide]").onclick=()=>guide(hunt,fly,area);
@@ -415,7 +420,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       if (!hunt) rule = value;
       for (const el of page.querySelectorAll("[data-about]")) el.hidden = el.dataset.about !== value;
       const solo = practiceFor(value, area);
-      put(page.querySelector("[data-mode=solo] small"), `合計${solo.fill}人・${levels[solo.level]}`);
+      put(page.querySelector("[data-mode=solo] small"), `${solo.fill}人・${levels[solo.level]}・${durationLabel(duration)}`);
     }
     selectRule(hunt ? "hunt" : rule);
     if (!hunt) {

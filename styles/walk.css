@@ -82,7 +82,7 @@ body.touch:has(#chat:not([hidden])) :is(#stick, #pick-toggle, #t-buttons, #botto
 
 /* 文字の設定で窓を拡大しても、画面の端にある操作を残す。
    固定位置の窓は、拡大前の vw ではなく親の幅と高さを上限にする。 */
-#fieldbook, #fieldbook:has(.fb-page-cover), #keyhelp, #licenses, #photo-panel, #invite, #tour-quiz {
+#fieldbook, #fieldbook:has(.fb-page-cover), #keyhelp, #licenses, #photo-panel, #invite {
   max-width: calc(100% - 16px); max-height: calc(100% - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 body:not(.touch) :is(#keyhelp, #journal, #quest.sheet, #shiori.sheet) { top: 8%; max-height: 84%; max-width: calc(100% - 24px); }
@@ -413,23 +413,7 @@ body:not(.touch).previewing:has(#detail.walk-detail:not([hidden])) #tutorial:not
 .gr-moves span { font-size: 13px; color: var(--ink-soft); }
 #keyhint #walk-web-key[hidden] { display: none; }
 #walk-jump-label { font-weight: inherit; }
-body.touch #t-buttons #t-web,
-body.touch #t-buttons.multi-jump :is(#t-ride, #t-stop) {
-  position: absolute; grid-area: auto; right: calc(100% + 10px); top: 1px;
-}
-body.touch #t-buttons.multi-jump :is(#t-ride, #t-stop) { top: 63px; }
 body.touch #t-buttons #t-web.on { color: var(--paper); background: var(--pasture); }
-/* 縦向きでは主人公の足元を空けるため、記録の葉を一つ上げて糸と跳ぶを右端の二列に収める。 */
-@media (orientation: portrait) {
-  body.touch #t-buttons.multi-jump #t-hop { grid-area: inat; }
-  body.touch #t-buttons.multi-jump #t-inat { position: absolute; grid-area: auto; top: -60px; right: 7px; }
-  body.touch #t-buttons.multi-jump #t-web { position: static; grid-area: act; }
-  body.touch #t-buttons.multi-jump:has(#t-web[hidden]) :is(#t-ride, #t-stop) { position: static; grid-area: act; }
-  body.touch:has(#t-buttons.multi-jump) #hint:not(:empty) { bottom: calc(243px + env(safe-area-inset-bottom)); }
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  body.touch #t-buttons.multi-jump :is(#t-ride, #t-stop) { top: 53px; }
-}
 
 /* 開発者メニュー。野帳の見出しと同じ行で開き、どのタブでも一番高いページに合わせる。 */
 #dev-menu .set-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 0; }

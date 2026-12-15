@@ -36,38 +36,62 @@ body.touch #t-run { display: none !important; }
 body.touch #t-buttons .hidden-soft { visibility: hidden; pointer-events: none; }
 body.touch #t-buttons {
   grid-template-columns: 54px 66px;
-  grid-template-rows: 54px 54px 66px 54px;
-  grid-template-areas:
-    "act inat"
-    "view quest"
-    "chat book"
-    "auto more";
+  grid-template-rows: 54px 66px 54px;
+  grid-template-areas: "tool quest" "jump book" "move more";
+  pointer-events: none;
   gap: 8px 12px;
   align-items: center; justify-items: center;
   right: calc(14px + env(safe-area-inset-right));
   bottom: calc(44px + env(safe-area-inset-bottom));
 }
-body.touch #t-ride, body.touch #t-stop, body.touch #t-hop { grid-area: act; }
-/* 話す・読む・乗り降り・自動移動の停止に使わないときだけジャンプを置く。 */
-body.touch #t-buttons:not(.multi-jump):has(#t-ride:not(.hidden-soft), #t-ride[hidden]) #t-hop { display: none; }
-body.touch #t-inat { grid-area: inat; }
-body.touch #t-view { grid-area: view; }
+/* 親指の位置は固定。糸とジャンプを覚えても、野帳・クエストを動かさない。 */
+body.touch #t-hop, body.touch #t-jump { grid-area: jump; }
+body.touch #t-web, body.touch #t-ride, body.touch #t-stop { grid-area: tool; }
+body.touch #t-buttons:has(#t-web:not([hidden])) :is(#t-ride, #t-stop) {
+  position: absolute; grid-area: tool; bottom: calc(100% + 7px);
+}
 body.touch #t-quest { grid-area: quest; }
-body.touch #t-chat, body.touch #t-jump { grid-area: chat; }
 body.touch #t-book { grid-area: book; }
-body.touch #t-auto { grid-area: auto; }
+body.touch #t-auto { grid-area: move; }
 body.touch #t-more { grid-area: more; }
+body.touch :is(#t-view, #t-chat) {
+  position: fixed; left: calc(20px + env(safe-area-inset-left)); bottom: calc(236px + env(safe-area-inset-bottom));
+}
+body.touch #t-chat { left: calc(80px + env(safe-area-inset-left)); }
+body.touch.pick-open #picker {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px;
+  border-radius: 10px; background: var(--paper); z-index: 8; box-shadow: var(--win-shadow);
+}
+body.touch #picker button { width: 60px; height: 56px; border-radius: 6px; background: transparent; }
+body.touch #picker button small { font-size: 10px; }
+body.touch #picker button.on { background: var(--pasture); }
+body.touch :is(#picker button.on, #pick-toggle) .ic { margin: 0; }
+body.touch #picker button.on .ic, body.touch.pick-open #pick-toggle .ic { filter: brightness(0) invert(1); }
+@media (max-width: 374px) {
+  body.touch #credits { padding-inline: 4px; font-size: 10px; gap: 4px; }
+  body.touch #credits-btn { padding-inline: 4px; font-size: 10px; }
+}
+body.touch.pick-open :is(#t-buttons, #hint) { visibility: hidden; }
+@media (max-width: 660px) and (orientation: portrait) {
+  body.touch #hint:not(:empty) {
+    bottom: calc(302px + env(safe-area-inset-bottom)); left: 50%;
+    max-width: calc(100vw - 36px);
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch #t-view { left: calc(80px + env(safe-area-inset-left)); bottom: calc(178px + env(safe-area-inset-bottom)); }
+  body.touch #t-chat { left: calc(136px + env(safe-area-inset-left)); bottom: calc(178px + env(safe-area-inset-bottom)); }
+  body.touch.pick-open #picker { grid-template-columns: repeat(4, 1fr); bottom: calc(169px + env(safe-area-inset-bottom)); }
+  body.touch #hint:not(:empty) { bottom: calc(48px + env(safe-area-inset-bottom)); left: 50%; max-width: calc(100vw - 344px); }
+}
 body.touch #t-buttons button {
+  pointer-events: auto;
   width: 52px; height: 52px;
   background: rgba(246, 247, 243, .88); color: var(--cover, #23392a);
   border: 1px solid rgba(35, 57, 42, .16);
   box-shadow: 0 3px 12px rgba(15, 28, 20, .26);
 }
 body.touch #t-buttons button .ic { width: 23px; height: 23px; }
-body.touch #t-buttons #t-inat {
-  background: rgba(235, 246, 232, .92); color: #2b6b38;
-  border: 1.5px solid rgba(43, 107, 56, .35);
-}
 body.touch #t-buttons #t-book {
   width: 66px; height: 66px; gap: 2px;
   background: rgba(35, 57, 42, .95); color: #fff;
@@ -93,13 +117,25 @@ body.touch #t-buttons #t-more {
   width: 54px; height: 54px;
 }
 body.touch #t-more-menu {
-  bottom: calc(312px + env(safe-area-inset-bottom));
+  bottom: calc(302px + env(safe-area-inset-bottom));
   right: calc(14px + env(safe-area-inset-right));
 }
-body.touch #t-more-menu #pick-toggle {
-  position: static; width: 52px; height: 52px; left: auto; bottom: auto;
-  box-shadow: none; border-radius: 50%;
+/* 小さな縦画面。練習のお誘いと「読む」の案内の間を空け、操作は44px以上を保つ。 */
+@media (orientation: portrait) and (max-height: 665px) {
+  body.touch #t-buttons {
+    grid-template-columns: 48px 54px; grid-template-rows: 46px 54px 46px; gap: 6px 10px;
+  }
+  body.touch #t-buttons :is(button, #t-more, #t-quest) { width: 46px; height: 46px; }
+  body.touch #t-buttons #t-book { width: 54px; height: 54px; }
+  body.touch #t-buttons #t-book .ic { width: 21px; height: 21px; }
+  body.touch #t-buttons #t-quest .t-lab { font-size: 10px; }
+  body.touch #pick-toggle { width: 46px; height: 46px; left: calc(12px + env(safe-area-inset-left)); }
+  body.touch #t-view { bottom: calc(176px + env(safe-area-inset-bottom)); left: calc(65px + env(safe-area-inset-left)); }
+  body.touch #t-chat { bottom: calc(176px + env(safe-area-inset-bottom)); left: calc(118px + env(safe-area-inset-left)); }
+  body.touch #t-more-menu, body.touch #hint:not(:empty) { bottom: calc(261px + env(safe-area-inset-bottom)); }
+  body.touch.pick-open #picker { left: calc(67px + env(safe-area-inset-left)); }
 }
+
 
 /* テキストボックス・一覧パネルが他のUI（#side-buttons・#stick・#minimap等）に被らないよう安全高さと内部スクロールを徹底 */
 body:not(.touch) #hud {
@@ -366,22 +402,22 @@ body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { 
 
 /* 189・190・195: 掲示板の学びのタブ */
 /* 野帳のタブと同じ形: 色の付いたタブと、選んだタブの色の帯。色はゲームで使っている色だけ */
-#exhibit .ex-boardtabs { display: flex; gap: 3px; flex: none; padding: 8px 10px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  border-bottom: 3px solid var(--bt-color, #3c7a4d); }
-#exhibit .ex-boardtabs::-webkit-scrollbar { display: none; }
-#exhibit .ex-boardtabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  padding: 9px 12px 7px; border: 0; border-radius: 8px 8px 0 0; background: var(--c); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
-  white-space: nowrap; cursor: pointer; opacity: .55; transform: translateY(3px); transition: opacity .15s, transform .15s; }
-#exhibit .ex-boardtabs button:hover { opacity: .8; }
-#exhibit .ex-boardtabs button.on { opacity: 1; transform: none; box-shadow: 0 -2px 6px rgba(0, 0, 0, .12); }
-#exhibit .ex-boardtabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-#exhibit .ex-boardtabs .ic { width: 16px; height: 16px; }
-#exhibit .ex-bt-exhibit { --c: #3c7a4d; } #exhibit .ex-bt-pairs { --c: #7a4fa3; } #exhibit .ex-bt-aliens { --c: #c7632a; } #exhibit .ex-bt-experts { --c: #23392a; }
-#exhibit:has(.ex-bt-exhibit.on) .ex-boardtabs { --bt-color: #3c7a4d; }
-#exhibit:has(.ex-bt-pairs.on) .ex-boardtabs { --bt-color: #7a4fa3; }
-#exhibit:has(.ex-bt-aliens.on) .ex-boardtabs { --bt-color: #c7632a; }
-#exhibit:has(.ex-bt-experts.on) .ex-boardtabs { --bt-color: #23392a; }
-@media (prefers-reduced-motion: reduce) { #exhibit .ex-boardtabs button { transition: none; } }
+#exhibit .ex-boardtabs {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; flex: none;
+  padding: 5px 12px 10px; border-bottom: 1px solid var(--rule);
+}
+#exhibit .ex-boardtabs button {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; border: 0; border-radius: 6px; font: inherit; font-size: 14px;
+  color: var(--cover); background: var(--pasture-pale); cursor: pointer;
+}
+#exhibit .ex-boardtabs button.on { background: var(--cover); color: var(--paper); font-weight: bold; }
+#exhibit .ex-boardtabs button:is(:hover,:focus-visible) { outline: 2px solid var(--pasture); outline-offset: -2px; }
+#exhibit .ex-boardtabs .ic { width: 17px; height: 17px; flex: none; }
+@media (max-width: 660px) {
+  #exhibit .ex-boardtabs { grid-template-columns: 1fr 1fr; }
+  #exhibit .ex-boardtabs button { font-size: 13px; padding: 3px; }
+}
 #exhibit .lb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 20px; }
 .lb-lead { margin: 0 0 12px; font-size: 14px; line-height: 1.6; }
 .lb-card { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }

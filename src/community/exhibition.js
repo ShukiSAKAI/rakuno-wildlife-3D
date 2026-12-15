@@ -157,16 +157,12 @@ export function createExhibition(ctx) {
   // ---- 掲示板（拡大・縮小・移動できるキャンバス） ----
   // 189・190・195: 掲示板の上のタブで、企画展と学びの掲示を切り替える
   let boardTab = "exhibit";
-  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist">${[["exhibit", "photo", "みんなの企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
-    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${icon(ic)} ${label}</button>`).join("")}</nav>`;
+  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist" aria-label="掲示板の種類">${[["exhibit", "photo", "みんなの企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
+    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`;
   // タブを押して描き直しても、タブの列の横の位置を保つ
-  let tabScroll = 0;
   function wireBoardTabs() {
-    const nav = panel.querySelector(".ex-boardtabs");
-    if (nav) { nav.scrollLeft = tabScroll; nav.onscroll = () => { tabScroll = nav.scrollLeft; }; }
     panel.querySelectorAll("[data-board]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
-      tabScroll = nav?.scrollLeft || 0;
       boardTab = b.dataset.board;
       if (boardTab !== "exhibit") await loadLearn();
       render();
@@ -198,21 +194,23 @@ export function createExhibition(ctx) {
       ${place ? "" : boardTabsHtml()}
       ${place ? `<div class="ex-placebar"><b>${place.kind === "new" ? "貼る場所を選んでください" : "動かす先を選んでください"}</b><span>点線のますを押します</span><button type="button" class="ex-cancel">やめる</button></div>`
         : `<div class="ex-bar">
-        <button type="button" class="ex-make"${n >= max ? " disabled" : ""}>${icon("plus")} ポスターを作る <small>${n}/${max}</small></button>
+        <button type="button" class="ex-make"${offline || n >= max ? " disabled" : ""}>${icon("plus")} ポスターを作る <small>${n}/${max}</small></button>
         ${n ? `<span class="ex-minelinks">自分のポスター ${mine().map((id, k) => `<button type="button" data-goto="${esc(id)}">${k + 1}</button>`).join("")}</span>` : ""}
         ${data?.dev ? `<span class="ex-devtag">開発者モード</span>` : ""}
       </div>
       <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。${max < (data?.max || 3) ? "シオリさんのお願いをかなえると、貼れる枚数がふえます。" : ""}</p>
-      ${offline ? `<p class="ex-offline">中継サーバーにつながらないので、前に読みこんだ展示を出しています。</p>` : ""}`}
-      <div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
+      ${offline && list.length ? `<p class="ex-offline">通信できないため、前に見た展示を表示しています。</p>` : ""}`}
+      ${!list.length && !place ? `<div class="ex-view ex-vacant">
+        <div class="ex-empty">${icon("photo")}<b>${offline ? "展示を読み込めませんでした" : "最初の一枚を飾ろう"}</b>
+          <span>${offline ? "通信が戻ったら、もう一度開いてね。ほかの話題は今も読めるよ。" : "野帳からお気に入りの生き物を選んで、みんなに紹介してみよう。"}</span></div>
+      </div>` : `<div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
         <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px">
           ${cells}
           ${list.map((e, i) => `<div class="ex-slot${place?.kind === "move" && place.id === e.id ? " moving" : ""}" style="${at(e.cell ?? i)}">${posterHtml(e, i)}</div>`).join("")}
-          ${!list.length && !place ? `<p class="ex-empty" style="left:${(C / 2 - 1) * CW}px;top:${(R / 2 - 0.5) * CH}px">まだポスターがありません。最初の1枚を貼ってみよう</p>` : ""}
         </div>
         <div class="ex-zoom"><button type="button" data-zoom="1.25" aria-label="拡大">${icon("plus")}</button><button type="button" data-zoom="0.8" aria-label="縮小">${icon("minus")}</button><button type="button" data-zoom="fit" aria-label="全体を見る">${icon("fullscreen")}</button></div>
-      </div>`;
-    setupView(list);
+      </div>`}`;
+    if (list.length || place) setupView(list);
     wire(list);
   }
   function setupView(list) {
@@ -492,7 +490,8 @@ export function createExhibition(ctx) {
 
   async function open() {
     mode = "board"; place = null;
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b></div><p class="ex-loading">読みこんでいます…</p>`;
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div><p class="ex-loading" role="status">読みこんでいます…</p>`;
+    panel.querySelector(".ex-close").onclick = close;
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
     await load(); if (!panel.hidden) render();
   }
