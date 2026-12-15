@@ -921,7 +921,8 @@ function pause() {
   closeWalkDetail();
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
   startEl.querySelector(".card").scrollTop = 0;
-  if (controls.isLocked) panelOpened();
+  // unlock の通知中は controls.isLocked がまだ true。固定が残るときだけ丸いカーソルを使う。
+  if (document.pointerLockElement === document.body) panelOpened();
   playBtn.focus({ preventScroll: true });
 }
 document.getElementById("return-to-title").onclick = () => {
@@ -994,10 +995,11 @@ controls.addEventListener("lock", () => {
   ctrlHint.hidden = true;
   photoEscapeAt = -Infinity;
   startEl.classList.add("hidden");
-  // 固定の完了より先に会話が開いた場合も、返事を選べるようにする。
-  if (!TOUCH && !pointer.position && (uiFree || document.body.classList.contains("npc-speaking")) && readingPanel()) {
-    uiFree = true;
-    beginAim();
+  // 再開時は一時停止の操作を終え、固定を待つ間に開いた会話にはカーソルを戻す。
+  if (!TOUCH && (uiFree || document.body.classList.contains("npc-speaking"))) {
+    uiFree = !!readingPanel();
+    if (!uiFree) stopAim();
+    else if (!pointer.position) beginAim();
   }
 });
 controls.addEventListener("unlock", () => {
