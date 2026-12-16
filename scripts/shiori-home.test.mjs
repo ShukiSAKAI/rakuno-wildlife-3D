@@ -7,6 +7,14 @@ const home = overrides => homePage({
   pending:0, reported:true, reportReady:false, greeting:"おかえり！", esc:String, ...overrides
 });
 
+test("季節の手紙が届いたら先輩から直接開ける。未解放なら新着を案内する", () => {
+  const letter=home({api:{seasonLetter:()=>"夏のお願い"}});
+  assert.match(letter,/data-season/);
+  assert.match(letter,/data-more[^>]*>[\s\S]*?相談/);
+  assert.doesNotMatch(letter,/data-role="news"/);
+  assert.match(home({api:{seasonLetter:()=>""}}),/data-role="news"/);
+});
+
 test("報告先を自動で決めず、写真、達成したお願い、散歩の順に案内する", () => {
   assert.equal(homeAction(2, true, true)[0], "data-notes");
   assert.equal(homeAction(0, true, true)[0], 'data-role="request"');

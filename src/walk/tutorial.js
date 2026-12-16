@@ -3,6 +3,7 @@
 import { playShiori } from "../audio/sounds.js";
 import { guideConfirm } from "./guide-confirm.js";
 import { practiceClock } from "./practice-rhythm.js";
+import { lessonPicture } from "../ui/trail-guide.js";
 const DONE_KEY = "tutorialDone";
 
 // api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), ctrlPicks()（Ctrl+クリックで詳細を開いた回数）, running(),
@@ -160,6 +161,10 @@ export function createTutorial(api) {
   $(".tu-help").onclick = () => hint($(".tu-tip").hidden);
 
   function instruction(s) {
+    if (paired && s.id === "look" && api.sawPhoto()) {
+      return T ? "写真を見つけたね。景色を指でなぞって、まわりも見てみよう。" :
+        "写真を見つけたね。マウスを動かして、まわりも見てみよう。";
+    }
     if (paired && (s.photo || s.id === "seek")) {
       if (s.photo && $(".tu-tip").hidden) {
         const label = api.hasGuide() ? "開き方を聞く" : "先輩のところへ";
@@ -179,7 +184,9 @@ export function createTutorial(api) {
     hint(false);
     showOptions(false);
     el.classList.toggle("tu-read",paired && !s.done);
-    $(".tu-tip").textContent = s.help || "";
+    const tip = $(".tu-tip");
+    tip.textContent = s.help || "";
+    if (paired && s.help) tip.insertAdjacentHTML("afterbegin", lessonPicture(s.id, T));
     $(".tu-help").hidden = !s.help || (paired && s.photo);
     state = s.start ? s.start() : {};
     $(".tu-count").textContent = `${i + 1} / ${list.length}`;
@@ -257,7 +264,7 @@ export function createTutorial(api) {
     if (paired && s.id==="notice" && elapsed>=4200) return next();
     glow();
     placeFold();
-    if (s.textMore || (paired && (s.photo || s.id === "seek"))) {
+    if (s.textMore || (paired && (s.photo || s.id === "seek" || s.id === "look"))) {
       const tx = instruction(s);
       if ($(".tu-text").textContent !== tx) { $(".tu-text").textContent = tx; updateKeys(); }
     }
@@ -322,7 +329,7 @@ export function createTutorial(api) {
         help: T ? "左下の丸から指を離して、景色の上で指を左右や上下に滑らせてね。" : "歩くキーから手を離して、マウスを左右や上下に動かしてね。",
         start: () => ({ yaw: api.yaw(), pitch: api.pitch() }),
         done: s => Math.abs(api.pitch() - s.pitch) > .23 || 1 - Math.cos(api.yaw() - s.yaw) > .065,
-        answer: () => "見回せたね。今度は、気になる写真を一枚見てみよう。" },
+        answer: () => api.sawPhoto() ? "見回せたね。さっきの一枚、覚えてる？" : "見回せたね。今度は、気になる写真を一枚見てみよう。" },
       { id: "seek", title: "印を探そう", done: () => api.nearPhoto(),
         help: "矢印の横の数字は写真までの距離だよ。数字が小さくなっていれば、そのままで大丈夫。ほかの写真に寄り道してもいいよ。",
         answer: () => "もう手が届くよ！　印には、ここで見つかった生き物の写真がついているの。" },

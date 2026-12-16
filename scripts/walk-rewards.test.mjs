@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 import { rewardProgress, rewardPage, rewardEntry } from "../src/walk/walk-rewards.js";
 import { createGrowth } from "../src/observations/growth.js";
 
+test("最初の写真を開いたら報告を案内する。報告前は登録数に含めない", () => {
+  assert.equal(rewardProgress({count:0}).text,"最初の一枚を見つけよう");
+  const ready=rewardProgress({count:0, firstSeen:true});
+  assert.equal(ready.text,"一枚目を報告しよう");
+  assert.equal(ready.next.count,1);
+  assert.equal(ready.steps[0].done,false);
+  assert.equal(rewardProgress({count:0, firstSeen:true, event:true}).text,"体験会で遊ぶ");
+});
+
 test("一括登録でも最新の種類数から次の目標を一つだけ示す", () => {
   for (const [count, target] of [[0,1],[1,5],[4,5],[5,10],[9,10],[10,30],[30,75],[75,100],[100,150],[149,150]]) {
     const {next, steps} = rewardProgress({count});

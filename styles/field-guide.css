@@ -1,0 +1,584 @@
+/* 白樺並木で撮った一枚に、手がかりを重ねた案内。絵だけで伝わらない部分は隣の短い見出しで補う。 */
+.trail-print {
+  position:relative; display:block; overflow:hidden; isolation:isolate;
+  border-radius:5px; background:var(--pasture-pale); aspect-ratio:1.6;
+  width:100%; color:var(--cover); font-style:normal;
+}
+.trail-print > img { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 30%; }
+.tp-book > img { opacity:.8; }
+.tp-book .trail-cover {
+  display:grid; place-items:center; position:absolute; top:8%; left:50%;
+  height:77%; aspect-ratio:.81; margin:auto; transform:translateX(-50%) rotate(-9deg);
+  border-radius:2px 5px 5px 2px; color:#f8ecd2; background:repeating-linear-gradient(84deg,#fff1 0 1px,transparent 1px 3px),#255144;
+  box-shadow:inset 3px 0 1px #0003,0 2px 0 #fefdeb,0 4px 0 #15352b,0 6px 8px #18342960;
+}
+.trail-cover::before { content:""; position:absolute; inset:4px 3px 4px 6px; border:1px solid #ece2b892; border-radius:2px; }
+.trail-cover .ic { width:45%; height:auto; aspect-ratio:1; margin-left:3px; }
+.tp-board > img { object-position:center 23%; }
+.tp-team > img,.tp-shiori > img,.tp-tag > img,.tp-hunt > img { object-position:center 11%; }
+#start .signposts { margin:0 0 13px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 9px; }
+#start .card .signposts button {
+  --place:#245442;
+  display:flex; align-items:center; gap:9px; margin:0;
+  border:1px solid #224e3d33; box-shadow:0 2px #bdc8b7,0 3px 4px #303d2910;
+  border-radius:8px; background:linear-gradient(110deg,#fffefa 48%,#edf1e4);
+  padding:4px; text-align:left; min-width:0; font:inherit; color:var(--place); cursor:pointer;
+}
+#start .signposts button[data-place="team"] { --place:#315979; background:linear-gradient(110deg,#fffefa,#e5f1f6); }
+#start .signposts button[data-place="shiori"] { --place:#75452b; background:linear-gradient(110deg,#fffefa,#f9e7d8); }
+#start .signposts button[data-place="board"] { --place:#644c27; background:linear-gradient(110deg,#fffefa,#f5ead2); }
+#start .signposts button .trail-print { flex:0 0 40%; width:40%; height:66px; }
+#start .signposts .trail-label { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:3px 4px; min-width:0; line-height:1.38; text-wrap:pretty; }
+#start .signposts .trail-label .ic { width:17px; height:17px; }
+#start .signposts .trail-label b { font-size:14px; color:inherit; }
+#start .signposts .trail-label small { grid-column:1/-1; color:#435750; font-size:12px; }
+#start .signposts .trail-label:lang(ja) { word-break:keep-all; overflow-wrap:anywhere; }
+#start .signposts button:hover:enabled { border-color:var(--place); }
+#start .signposts button:disabled { opacity:.58; cursor:default; box-shadow:none; }
+#start #loading { line-height:1.4; font-size:11px; }
+#start .card #play { margin-bottom:13px; }
+#start .card #fs-start { margin:-2px 0 12px; }
+#start .card .trail-tips summary {
+  display:flex; align-items:center; min-height:46px; gap:8px; color:var(--cover); padding:7px 5px;
+  font-size:14px; font-weight:700; cursor:pointer; border-bottom:1px solid var(--rule);
+}
+#start .trail-tips summary::after { content:"＋"; margin-left:auto; }
+#start .trail-tips summary::-webkit-details-marker { display:none; }
+#start .trail-tips details[open] > summary { background:var(--pasture-pale); }
+#start .trail-tips details[open] > summary::after { content:"−"; }
+#start .trail-tips .keys { margin:8px 0; line-height:1.65; }
+#start .trail-tips .keys li { margin-bottom:6px; }
+body.tour-mode #start :is(.signposts, #places-lock) { display:none; }
+#start .card #pc-keys { grid-template-columns:minmax(0,1fr); }
+#keyhelp .trail-steps { max-width:390px; }
+#keyhelp .kh-group, #pc-keys .kh-group { min-width:0; }
+#keyhelp .kh-group .k, #pc-keys .kh-group .k { max-width:44%; white-space:normal; }
+#keyhelp .kh-group kbd, #pc-keys .kh-group kbd { display:inline-block; }
+@media(max-width:830px) { #keyhelp .keys { grid-template-columns:minmax(0,1fr); } }
+#start .card .signposts .tp-team img { object-fit:cover; width:100%; }
+.trail-steps {
+  margin:6px 0 14px; padding:0; list-style:none;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px;
+  font-size:13px; text-align:center; line-height:1.46;
+}
+.trail-steps.trail-path { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.trail-steps > li { min-width:0; position:relative; padding:0; margin:0; overflow-wrap:anywhere; }
+.trail-steps b, .trail-steps small { display:block; color:var(--cover); font-size:inherit; margin:4px 0 0; text-wrap:balance; }
+.trail-steps small { color:var(--ink-soft); margin:1px 0 0; font-size:12px; }
+.trail-steps .trail-num {
+  display:grid; place-items:center; position:absolute; top:1px; left:1px;
+  width:20px; height:20px; color:white; background:var(--cover); border:1px solid #fff8;
+  font-size:12px; font-variant-numeric:tabular-nums; border-radius:4px; font-weight:700;
+}
+.trail-note:not([hidden]) { display:flex; align-items:flex-start; gap:7px; margin:9px 0; color:var(--ink-soft); font-size:13px; line-height:1.58; }
+.trail-note > .ic { width:20px; height:20px; flex:none; color:var(--cover); }
+.trail-print i:not(.ic) { pointer-events:none; font-style:normal; }
+.trail-marker,.trail-key,.trail-point,.trail-question,.trail-stick,.trail-swipe,.trail-keys {
+  position:absolute; display:grid; place-items:center; line-height:1; background:var(--cover);
+  color:white; right:6%; top:7%; border:1px solid #fcf8e7; box-shadow:0 2px 3px #0b281b66;
+}
+.trail-marker { width:29%; aspect-ratio:1; right:12%; top:14%; border-radius:2px; color:#fafae4; background:#528052; border-width:2px 2px 5px; }
+.trail-marker .ic { width:80%; height:80%; }
+.trail-marker::after { content:""; position:absolute; width:3px; top:110%; height:85%; background:#fff7dc; }
+.trail-print .trail-point { top:auto; bottom:10%; right:5%; background:var(--paper); color:var(--cover); border-radius:50%; width:25%; max-width:34px; aspect-ratio:1; transform:rotate(-32deg); }
+.trail-print .trail-point .ic, .trail-key .ic { width:80%; height:80%; }
+.trail-key,.trail-question { width:24%; aspect-ratio:1; border-radius:50%; font-size:16px; font-weight:700; }
+.trail-question { background:#f3c658; color:#493a20; }
+.trail-stick { width:32%; aspect-ratio:1; top:auto; bottom:9%; left:7%; border-radius:50%; background:#27433166; border-width:2px; }
+.trail-stick::before { content:""; position:absolute; left:38%; top:-5%; width:66%; aspect-ratio:1; background:#fffdfa; border-radius:50%; box-shadow:0 2px 4px #1c3f32a0; }
+.trail-swipe { top:48%; left:15%; width:70%; height:3px; background:white; border:0; }
+.trail-swipe::before,.trail-swipe::after { content:""; position:absolute; width:8px; height:8px; border:solid white; border-width:3px 3px 0 0; }
+.trail-swipe::before { left:0; transform:rotate(-135deg); }
+.trail-swipe::after { right:0; transform:rotate(45deg); }
+.trail-swipe .ic { padding:4px; position:absolute; width:29px; height:29px; border-radius:50%; background:var(--cover); }
+.trail-keys { font:700 12px/1.2 monospace; letter-spacing:.1em; border-radius:5px; padding:3px; top:auto; bottom:6%; }
+@media (max-width:530px) {
+  #start .card .signposts button { gap:6px; }
+  #start .signposts button .trail-print { flex-basis:42%; height:55px; }
+  #start .signposts .trail-label { grid-template-columns:minmax(0,1fr); }
+  #start .signposts .trail-label .ic { display:none; }
+  #start .signposts .trail-label b { font-size:13px; }
+  #start .signposts .trail-label small { font-size:11px; }
+  .trail-steps.trail-path { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; }
+  .trail-steps { font-size:12px; gap:6px; }
+  .trail-path .trail-print { max-height:90px; }
+  .trail-steps small { font-size:11px; }
+}
+@media (max-width:374px) {
+  #start .signposts button .trail-print { flex-basis:36%; height:46px; }
+  #start .signposts .trail-label b { font-size:12px; }
+}
+@media (max-width:350px) {
+  #start .signposts button .trail-print { flex-basis:100%; width:100%; height:58px; }
+  #start .card .signposts button { flex-direction:column; gap:2px; text-align:center; }
+}
+
+/* 借りた紙面の戻り先は左上の人物・場所で示す。 */
+#fieldbook[data-desk]:not([hidden]):has(> .fb-head) {
+  display:flex; flex-direction:column; width:min(580px,calc(100% - 24px));
+  border-radius:12px; height:auto; max-height:min(88dvh,88%,790px);
+  background:var(--binding); --binding:#395771;
+  box-shadow:0 2px #fffaea,0 5px 26px #0f251c5c,0 0 0 200vmax rgb(10 25 15 / .64);
+}
+#fieldbook[data-desk=board]:not([hidden]):has(.fb-head) { --binding:#62472f; }
+#fieldbook[data-desk=shiori]:not([hidden]):has(.fb-head) { --binding:var(--cover); }
+#fieldbook[data-desk] > .fb-head { padding-inline:4px; }
+#fieldbook[data-desk] > .fb-head b { flex:1; line-height:1.35; font-size:16px; padding-inline:5px; }
+#fieldbook[data-desk] .fb-owner {
+  display:inline-flex; align-items:center; gap:5px; color:inherit; background:#fff2;
+  font:inherit; font-size:13px; min-height:44px; padding:5px 7px; border:none; cursor:pointer; border-radius:6px;
+}
+#fieldbook[data-desk] .fb-owner .ic { width:16px; }
+#fieldbook[data-desk] > .fb-page:not(.fb-page-cover) {
+  flex:0 1 auto; padding:15px 18px 22px; border-radius:6px; background:var(--paper);
+}
+body.touch #fieldbook[data-desk]:not([hidden]):has(.fb-head) {
+  width:min(580px,calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  padding-bottom:calc(5px + env(safe-area-inset-bottom)); bottom:0; border-radius:12px 12px 0 0;
+}
+body.touch #fieldbook[data-desk] .fb-page:not(.fb-page-cover) { padding-inline:12px; }
+#shiori .sh-counsel .sh-row-name { flex:1; }
+#shiori .sh-counsel .sh-row-name small { display:block; max-width:none; text-align:left; }
+.trail-greeting { display:flex; gap:12px; align-items:center; margin:0 0 10px; }
+.trail-greeting .trail-print { flex:none; width:78px; height:60px; border:2px solid white; box-shadow:0 2px 4px #303a2538; transform:rotate(-3deg); }
+.trail-greeting h3 { font-size:16px; color:var(--cover); margin:0; }
+#exhibit .ex-boardtabs { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+#exhibit .ex-boardtabs button { background:#f4ecd7; border:1px solid #795f422e; font-weight:bold; font-size:13px; }
+#exhibit .ex-boardtabs button.on { background:#315e52; color:#fffdf4; }
+#exhibit .ex-boardtabs :is(.ex-bt-clubs,.ex-bt-new):not(.on) { background:#deedf3; color:#274c64; }
+#exhibit .ex-empty .trail-print { width:min(92%,193px); margin:auto; max-height:125px; }
+#exhibit .ex-empty { transform:rotate(-1deg); }
+#exhibit .ex-vacant { padding:12px 4px; }
+#online-list .ol-places { display:flex; gap:6px; margin-bottom:5px; }
+#online-list .ol-places button { display:flex; align-items:center; justify-content:center; gap:5px; border-radius:6px; font-weight:700; min-height:44px; flex:1; }
+#online-list .ol-places button[data-team-talk] { color:var(--paper); border:1px solid var(--sky); background:var(--sky); }
+#journal .j-first { padding-block:8px; }
+#journal .j-first .trail-path { max-width:550px; margin:0 auto 10px; }
+#journal .j-first button { min-height:44px; }
+@media (max-width:630px) {
+  #exhibit .ex-boardtabs { padding-inline:8px; gap:4px; }
+  #exhibit .ex-boardtabs button { padding:4px 1px; font-size:12px; min-height:52px; flex-direction:column; gap:2px; line-height:1.35; }
+  #fieldbook[data-desk] .fb-head b { font-size:14px; }
+}
+@media (max-height:500px) {
+  #exhibit .ex-empty .trail-print { display:none; }
+  #exhibit .ex-boardtabs { display:flex; flex-wrap:nowrap; overflow-x:auto; padding-block:2px; }
+  #exhibit .ex-boardtabs button { min-width:max-content; flex:auto; font-size:12px; min-height:44px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #fieldbook[data-desk] {
+    transition: translate .25s var(--settle),opacity .2s,display .15s allow-discrete;
+    translate:0; opacity:1;
+  }
+  #fieldbook[data-desk][hidden] { translate:0 20px; opacity:0; pointer-events:none; transition-duration:.15s; }
+  @starting-style { #fieldbook[data-desk]:not([hidden]) { translate:0 20px; opacity:0; } }
+}
+
+/* 例のマスは押せる盤と区別し、手順の絵の中だけで使う。 */
+.trail-bingo .tp-grid {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr));
+  gap:2px; padding:4px 19%; background:#ebdec7;
+}
+.tp-grid .mini-cell { display:grid; min-width:0; min-height:0; place-items:center; background:#fffdf6; border-radius:3px; }
+.tp-grid .ink { background:#3c705c; }
+.tp-grid .hit { background:#f7c448; }
+.tp-grid .hit .ic { width:14px; max-height:90%; }
+.trail-print .trail-glass { position:absolute; top:28%; left:13%; width:26%; aspect-ratio:1; border:2px solid white; border-radius:50%; box-shadow:0 0 0 1px #354833; }
+.trail-print .trail-glass:last-child { top:44%; left:66%; }
+.trail-compare .tp-field::before { position:absolute; content:""; inset:0; width:50%; border-right:4px solid white; }
+#fieldbook .fb-bingo-cell:not(.done) .fb-bingo-state {
+  display:grid; place-items:center; background:#e4efdd; color:#346138; padding:5px;
+  border-radius:50%; margin:0 auto 3px; width:32px; height:32px;
+}
+#fieldbook .fb-bingo-cell:not(.done) .fb-bingo-state .ic { width:21px; height:21px; }
+#fieldbook .fb-bingo-cell:not(.done) :is([data-topic$="-bird"],[data-topic^="water"]) { background:#deecf5; color:#31587a; }
+#fieldbook .fb-bingo-cell:not(.done) :is([data-topic="mammal"],[data-topic="insect"],[data-topic="pasture-life"],[data-topic="summer"]) { background:#f7e4cd; color:#78451d; }
+#fieldbook .fb-bingo-cell:not(.done) :is([data-topic="fungi"],[data-topic="spring"],[data-topic="research"]) { background:#eee6f2; color:#66467a; }
+body.touch #fieldbook:not([hidden]):has(> .fb-head) > .fb-head { margin-inline:0; padding-inline:4px; }
+#fieldbook .fb-head button:focus-visible { outline-offset:-2px; }
+#fieldbook .fb-page-walk .wx-first .wx-samples { justify-content:center; }
+#fieldbook .fb-page-walk .wx-first .wx-samples .wx-pic { min-width:0; }
+@media(max-height:580px) {
+  #fieldbook .fb-bingo-cell:not(.done) .fb-bingo-state { width:22px;height:22px;padding:1px; }
+  .trail-steps .trail-print { max-height:80px; }
+}
+
+/* 操作説明の札・指は、横に広い写真でも上と下が切れない大きさに。 */
+.trail-marker { width:auto; height:47%; }
+.trail-key, .trail-question { width:auto; height:38%; }
+#tag-panel .tag-lesson .trail-print i .ic { color:inherit; }
+#tag-panel .tag-lesson .trail-print .trail-swipe .ic { color:white; width:28px; height:28px; }
+#tag-panel .tag-lesson .trail-marker .ic { height:85%; width:85%; }
+
+#journal .j-directions {
+  width:100%; min-height:52px; padding:7px 5px; text-align:start; line-height:1.4;
+  display:grid; grid-template-columns:23px minmax(0,1fr) auto; align-items:center; gap:9px;
+  color:var(--cover); background:none; border:0; border-radius:0; border-bottom:1px dashed var(--rule);
+}
+#journal .j-directions > .ic { width:20px; height:20px; color:var(--pasture); }
+#journal .j-directions b,#journal .j-directions small { display:block; overflow-wrap:anywhere; }
+#journal .j-directions b { font-size:14px; }
+#journal .j-directions small { font-size:12px; margin-top:3px; color:var(--ink-soft); }
+#journal .j-directions .j-to { display:flex; gap:3px; color:var(--pasture); font-size:12px; align-items:center; }
+#journal .j-directions .j-to .ic { width:17px; height:17px; }
+#journal .j-hosts .j-directions { grid-template-columns:68px minmax(0,1fr) auto; min-height:65px; }
+#journal .j-hosts .trail-print { aspect-ratio:1.35; }
+#journal .j-hosts .trail-print img { object-position:50% 18%; }
+#journal .j-directions[aria-pressed="true"],#journal .j-near { border-radius:5px; background:var(--pasture-pale); }
+#journal .j-near { border:1px solid #b2c6aa; padding:9px 12px; margin-block:9px; }
+@media(min-width:700px) {
+  #journal .j-locations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:14px; }
+}
+@media (hover:hover) {
+  #journal .j-directions:enabled:hover { background:#ebf3e3; }
+}
+
+/* 入口の景色で散歩コースを選ぶ。四季は同じ場所を同じ向きで撮影。 */
+.trail-courses {
+  display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr));
+  flex-basis:100%; width:100%; margin:4px 0;
+}
+#start .trail-courses button {
+  display:grid; position:relative; grid-template-columns:62px minmax(0,1fr); align-items:center;
+  text-align:left; column-gap:6px; padding:5px 7px 5px 5px; white-space:normal;
+  min-height:64px; background:#fffdf8; border:1px solid var(--rule);
+}
+.trail-courses .trail-print { aspect-ratio:1.14; }
+.trail-courses button > i { display:none; position:absolute; left:2px; top:2px; color:var(--paper); border-radius:50%; background:var(--pasture); padding:3px; }
+.trail-courses button > i .ic { height:15px; width:15px; }
+.trail-courses button b,.trail-courses button small { display:block; font-size:14px; line-height:1.45; }
+.trail-courses button small { font-size:12px; font-weight:400; }
+#start .trail-courses [aria-pressed=true] {
+  background:var(--pasture-pale); color:var(--cover); border-color:var(--pasture);
+  box-shadow:inset 0 0 0 1px var(--pasture);
+}
+.trail-courses [aria-pressed=true] > i { display:flex; }
+#start .env-row:has(.trail-courses) :is(label,select)[hidden] { display:none; }
+:is(#start,#startup-avoid,#si-preferences) .set-tabs:has([data-pane="env"]) button { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; column-gap:6px; min-height:46px; }
+.set-tabs [data-pane] > .ic { height:18px; width:18px; flex:none; }
+#env-season .env-items:not([hidden]) {
+  display:grid; width:100%; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding:8px 0 2px;
+}
+#env-season .env-items [data-val="cycle:real"] { grid-column:1/-1; }
+#env-season .env-items :is([data-val=random],[data-val=real]) { grid-column:span 2; }
+#env-season .env-items button:has(.trail-print) {
+  display:grid; padding:3px; text-align:center; width:100%; gap:3px;
+  grid-template-columns:minmax(0,1fr); white-space:normal; line-height:1.5;
+}
+#env-season .trail-print { aspect-ratio:1.7; max-height:72px; }
+#env-season .env-items button .trail-print img { object-position:center; }
+@media(max-width:580px) {
+  :is(#start,#startup-avoid,#si-preferences) .set-tabs:has([data-pane=env]) button { flex-direction:column; font-size:13px; line-height:1.4; row-gap:4px; }
+  #start .trail-courses button { grid-template-columns:minmax(0,1fr); text-align:center; row-gap:5px; padding:4px; }
+  .trail-courses .trail-print { aspect-ratio:2.3; }
+}
+@media(max-width:360px) {
+  #env-season .env-items button { font-size:12px; }
+  :is(#start,#startup-avoid,#si-preferences) .set-tabs:has([data-pane=env]) button { font-size:12px; padding-inline:1px; }
+}
+
+#env-season .env-items button:has(.trail-print) { position:relative; }
+#env-season .env-items button.on:has(.trail-print)::before {
+  content:none;
+}
+#env-season .env-items button.on .trail-print::after {
+  content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 2px #fcf9ea;
+  border-radius:inherit;
+}
+#env-season .env-items button .trail-print > .ic {
+  position:absolute; display:none; top:2px; left:2px; width:21px; height:21px;
+  color:white; background:var(--pasture); border:1px solid white; border-radius:50%; padding:3px;
+}
+#env-season .env-items button.on .trail-print > .ic { display:block; z-index:1; }
+.set-pane .quest-beep {
+  display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px; min-height:46px;
+  margin-block:10px; background:var(--paper); border:1px solid var(--rule); border-radius:6px;
+  color:var(--cover); font:inherit; font-size:14px; text-align:left;
+}
+.set-pane .quest-beep b { margin-left:auto; font-size:12px; min-width:52px; text-align:center; }
+.set-pane .quest-beep[aria-pressed=true] { background:var(--pasture-pale); border-color:var(--pasture); }
+.set-pane .quest-beep[aria-pressed=true] b { background:var(--pasture); color:white; padding:4px; border-radius:4px; }
+#walk-auto-label, .tour-mode-row label { display:flex; min-height:44px; align-items:center; gap:7px; }
+#walk-auto-label > input, .tour-mode-row label > input { width:20px; height:20px; flex:none; accent-color:var(--pasture); }
+
+/* 先輩が足元で開く、歩き方と写真の見本。 */
+#shiori-intro .si-actions .ic { width:18px; height:18px; margin-right:5px; vertical-align:-3px; }
+.si-sample {
+  width:min(356px,calc(100% - 32px)); position:absolute; left:50%; translate:-50% 0;
+  bottom:calc(104px + env(safe-area-inset-bottom)); box-sizing:border-box; padding:10px;
+  border-radius:6px; background:#fffdf5; color:var(--cover); font-size:14px; line-height:1.47;
+  box-shadow:0 2px #d4cbb1,0 4px #fffdf5,0 6px #6d7b5d,0 8px 24px #16291c4a;
+}
+.si-sample::before { content:""; position:absolute; z-index:1; width:68px; height:15px; top:-7px; left:40%; transform:rotate(-2deg); background:repeating-linear-gradient(132deg,#dfca8bc9 0 5px,#eadbaeaf 5px 10px); }
+.si-sample .trail-steps { margin:0; }
+.si-sample .trail-print, .si-sample .wx-pic { height:80px; }
+.si-sample .trail-steps .trail-print { height:66px; }
+.si-sample .wx-credit { overflow-wrap:anywhere; margin:4px 0 0; text-align:center; }
+.si-sample .wx-credit a { color:var(--pasture); }
+.si-example { display:grid; grid-template-columns:1fr 1fr; gap:14px; text-align:center; }
+.si-example .trail-marker {
+  height:56%; box-sizing:border-box; top:9%; right:16%; background:#f7f4e8; border-color:#f7f4e8;
+}
+.si-example .trail-marker img { display:block; position:absolute; width:100%; height:100%; object-fit:contain; }
+.si-example .trail-marker::before {
+  content:""; position:absolute; top:calc(100% + 1px); width:24%; height:5px;
+  background:var(--si-tab); border-radius:1px; z-index:1;
+}
+.si-example .trail-print .trail-point { width:17%; right:6%; bottom:12%; }
+.si-example > span { min-width:0; overflow-wrap:anywhere; }
+.si-example b { display:block; margin:4px 0 0; }
+.si-example .si-found { position:relative; }
+.si-example .si-found::before { content:""; z-index:1; position:absolute; left:-12px; top:32%; width:7px; height:7px; border:solid var(--cover); border-width:2px 2px 0 0; transform:rotate(45deg); }
+.si-finding { display:flex; gap:12px; align-items:center; }
+.si-finding .trail-print { flex:0 0 44%; min-width:0; }
+.si-finding small { display:block; font-size:13px; }
+@media(max-height:740px) {
+  .si-sample { bottom:calc(84px + env(safe-area-inset-bottom)); padding:8px; }
+  .si-sample .trail-print, .si-sample .wx-pic { height:65px; }
+  .si-sample .trail-steps .trail-print { height:54px; }
+}
+#shiori-intro.si-wide .si-sample { left:21%; width:38%; bottom:calc(18px + env(safe-area-inset-bottom)); }
+@media(max-height:365px) and (orientation:landscape) {
+  .si-sample .trail-steps { font-size:11px; gap:4px; }
+  .si-sample .trail-steps .trail-print { height:42px; }
+  .si-sample .trail-print, .si-sample .wx-pic { height:52px; }
+  .si-sample .wx-credit { line-height:1.25; }
+}
+
+#tutorial.tu-paired .tu-tip:not([hidden]) { overflow:auto; max-height:19dvh; }
+#tutorial.tu-paired .tu-tip .trail-print { float:left; width:92px; margin:2px 10px 2px 0; }
+#walk-index .wi-body h3 {
+  padding:4px 10px 4px 4px; display:flex; align-items:center; gap:12px;
+  border-radius:6px; font-size:14px; background:linear-gradient(110deg,#f1ecd7,#e7eee2 65%);
+}
+#walk-index .wi-body h3 .trail-print { width:73px; flex:none; }
+#walk-index .wi-stamp progress { flex:1; margin-inline-start:7px; }
+.wx-milestone {
+  display:flex; gap:14px; margin:8px auto; align-items:center; border:1px solid #37503c33;
+  padding:7px; background:#fffdf7; color:var(--cover); font-size:13px; border-radius:8px;
+}
+.wx-milestone .trail-print { width:35%; flex-shrink:0; }
+.wx-milestone > div { flex:1; max-width:62%; min-width:0; }
+.wx-milestone strong { font-size:18px; }
+.wx-milestone progress, #walk-index progress {
+  display:block; accent-color:var(--pasture); width:100%; min-width:0; height:10px; margin-block:5px;
+}
+@media(max-height:380px) {
+  #tutorial.tu-paired .tu-tip .trail-print { width:69px; margin-right:8px; }
+  #shiori-intro.si-wide .si-sample { bottom:calc(12px + env(safe-area-inset-bottom)); }
+  #shiori-intro.si-wide .si-actions button { overflow-wrap:anywhere; }
+}
+
+#shiori .sh-counsel h4 {
+  margin:15px 0 0; padding:8px 10px 8px 14px; border-left:4px solid #7c9366;
+  border-radius:3px; text-align:left; font-size:14px; color:#375436; background:#e3ecd9;
+}
+#fieldbook .trail-advice {
+  display:flex; align-items:center; width:100%; text-align:left; min-height:48px;
+  font-size:14px; line-height:1.5; border:1px solid #99481d38; border-radius:8px;
+  background:linear-gradient(111deg,#f4ddc6,#fffdf6 74%); padding:5px; gap:11px; color:#653d2b;
+  margin:12px 0; cursor:pointer;
+}
+#fieldbook .trail-advice small { display:block; font-size:12px; }
+.trail-advice .trail-print { width:82px; height:59px; flex:none; }
+.trail-advice > .ic { margin:0 7px 0 auto; flex:none; rotate:180deg; }
+
+#tag-panel .tag-lesson .trail-marker .ic { color:inherit; }
+#fieldbook .fb-join > p { margin:10px 0; }
+#fieldbook .fb-join > details { margin:0; border-bottom:1px solid var(--rule,#cad5d8); }
+#fieldbook .fb-join > details > summary {
+  display:flex; gap:8px; align-items:center; min-height:48px; padding:6px 4px;
+  color:var(--cover); font-weight:700; cursor:pointer; list-style:none; line-height:1.5;
+}
+#fieldbook .fb-join > details > summary::-webkit-details-marker { display:none; }
+#fieldbook .fb-join > details > summary::after {
+  content:""; width:7px; height:7px; flex:none; margin:0 6px 3px auto;
+  border:solid var(--pasture); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+#fieldbook .fb-join > details[open] > summary::after { transform:rotate(-135deg); margin-block:3px 0; }
+#fieldbook .fb-join details[open] { padding-bottom:10px; }
+#fieldbook .fb-join .fb-links a { min-height:44px; }
+#fieldbook .fb-join .fb-tips summary { padding-block:10px; min-height:44px; }
+
+/* 横持ちの練習中は、通信状態を左上に戻して通知を操作ボタンの間に置く。 */
+@media (orientation:landscape) and (max-height:520px) {
+  body.touch:has(#tutorial.tu-paired:not([hidden],.folded),#walk-coach:not([hidden],.wc-small)) #hud > #perf-readout {
+    position:static;
+  }
+  body.touch:has(#tutorial.tu-paired:not([hidden],.folded),#walk-coach:not([hidden],.wc-small)) #toast {
+    left:calc(50% + 14px); transform:translateX(-50%); top:auto;
+    bottom:calc(31px + env(safe-area-inset-bottom));
+    max-width:min(340px,calc((100vw - 360px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--ui-zoom,1)));
+    font-size:13px;
+  }
+}
+
+/* 全体図。赤い矢印・集合旗・ヒントは印を絞ったままでも見える。 */
+#bigmap .bm-head { flex-wrap:wrap; gap:5px; padding-block:0; }
+#bigmap .bm-you { display:inline-flex; gap:4px; align-items:center; color:var(--ink-soft); font-size:12px; }
+#bigmap #bm-show-key, #bigmap #bm-key button {
+  display:flex; gap:7px; align-items:center; color:var(--cover); padding:7px;
+  border:0; border-radius:6px; cursor:pointer; font:inherit; font-size:14px; line-height:1.5; min-height:44px;
+}
+#bigmap #bm-show-key { font-size:13px; margin-left:auto; background:var(--pasture-pale); font-weight:700; }
+#bigmap #bm-show-key.bm-filtered { color:#fff; background:var(--pasture); }
+#bigmap #bm-show-key small { font-variant-numeric:tabular-nums; font-size:12px; }
+#bigmap #bigmap-close { flex:none; width:44px; height:44px; }
+#bigmap #bm-key:not([hidden]) {
+  display:flex; align-items:flex-start; justify-content:flex-end; position:absolute; inset:0;
+  z-index:5; background:rgb(17 34 25 / .43); padding:5px; border-radius:inherit;
+}
+#bigmap #bm-key .bm-legend {
+  width:min(340px,100%); flex:none; display:block; max-height:100%; overflow:auto; overscroll-behavior:contain;
+  background:var(--paper); padding:4px 12px 12px; border-radius:9px; color:var(--cover); font-size:14px;
+  border-top:4px solid var(--pasture); box-shadow:var(--win-shadow);
+}
+.bm-key-head, .bm-always { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+#bigmap #bm-key .bm-show-all { color:var(--pasture); background:none; text-decoration:underline; }
+#bigmap #bm-key [data-layer] {
+  border-top:1px dashed var(--rule); border-radius:0; width:100%; gap:12px;
+  text-align:left; padding-block:9px; font-weight:700; background:transparent;
+}
+#bigmap #bm-key [data-layer] > small, #bigmap #bm-key [data-layer] span small {
+  display:block; font-weight:400; font-size:12px; color:var(--ink-soft);
+}
+#bigmap #bm-key [data-layer] > i:first-child { width:14px; height:14px; margin:0; flex:none; }
+#bigmap #bm-key [data-layer] > .npc { scale:.83; }
+#bigmap #bm-key [data-layer] > i:last-child {
+  display:grid; place-items:center; margin:0 0 0 auto; color:white; background:var(--pasture);
+  width:23px; height:23px; border-radius:4px; flex:none;
+}
+#bigmap #bm-key [aria-pressed=false] > i:last-child { border:2px solid #708478; background:transparent; color:transparent; }
+#bigmap #bm-key [data-layer]:active { background:var(--pasture-pale); }
+#bigmap .bm-always { padding:12px 1px; border-top:1px solid var(--rule); font-size:12px; }
+#bigmap .bm-always span { display:flex; align-items:center; gap:3px; }
+#bigmap .bm-you .me, #bigmap .bm-legend .me {
+  display:inline-block; background:#d33; width:13px; height:15px; flex:none;
+  clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);
+}
+#bigmap #bm-key .bm-back { width:100%; justify-content:center; background:var(--pasture); color:white; font-weight:700; }
+body:not(.touch) #bigmap .bm-help { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 15px; font-size:12px; }
+@media(max-width:370px) {
+  #bigmap .bm-you { display:none; }
+  #bigmap .bm-head b { font-size:14px; }
+  #bigmap #bm-show-key { font-size:12px; }
+}
+@media(min-height:600px) {
+  body.touch #bigmap .bm-tools button { width:44px; height:44px; }
+  body.touch #bigmap :is(#bm-cal,#bm-bases-row) button { min-height:44px; }
+}
+#detail .detail-photo:has(#d-state:not([hidden])) { background:var(--pasture-pale); }
+#detail .detail-photo:has(#d-state:not([hidden])) > :is(img,span) { visibility:hidden; }
+#d-state:not([hidden]) {
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:8px; gap:8px; text-align:center; font-size:14px; color:var(--cover);
+}
+#d-state .ic { width:32px; height:32px; }
+#d-state #d-retry {
+  min-height:44px; padding:4px 16px; border-radius:6px; border:1px solid var(--pasture);
+  background:var(--paper); color:var(--cover); font:inherit; font-weight:700; cursor:pointer;
+}
+body.touch #hud > #online:not(:empty) { padding-inline:6px; line-height:1.5; font-size:12px; }
+body.touch #hud > #online .ol-count { white-space:nowrap; }
+
+/* 長い季節名でも地図の左に収める。天気は絵でも示せる。 */
+@media (max-width: 600px) {
+  html:not([lang="ja"]) body.touch #hud #hud-season { flex: none; font-size: 11px; padding-inline: 5px; }
+  html:not([lang="ja"]) body.touch #hud-now { padding-inline: 6px; gap: 5px; }
+  html:not([lang="ja"]) body.touch #hud-now > span:first-child,
+  html:not([lang="ja"]) body.touch #hud-now .hud-weather { display: none; }
+  body.touch #online .ol-count { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* 最初の一枚。出会い、報告、登録を同じ紙面でたどる。 */
+#fieldbook .fb-begin { margin: 14px auto 10px; max-width: 430px; padding-inline: 2px; }
+#fieldbook .fb-begin h3 { margin: .5em 0; font-size: 16px; }
+#fieldbook .fb-begin .fb-letter p { font-size: 14px; text-align: left; }
+#fieldbook .fb-begin .trail-steps { margin: 14px 0; line-height: 1.4; }
+#fieldbook .fb-steps-first li:first-child .trail-num { color: transparent; background: var(--pasture); }
+#fieldbook .fb-steps-first li:first-child .trail-num::after {
+  content: ""; position: absolute; inset: 3px auto auto 6px; height: 9px; width: 5px;
+  border: solid white; border-width: 0 2px 2px 0; transform: rotate(43deg);
+}
+#fieldbook .fb-steps-first li:nth-child(2) .trail-print { box-shadow: 0 0 0 2px var(--pasture); }
+#fieldbook .fb-begin .fb-first-next {
+  display:flex; margin:8px auto; align-items:center; justify-content:center; gap:7px; width:100%;
+  min-height:46px; padding:8px 12px; font-size:14px; font-weight:700; color:var(--paper);
+  border:1px solid var(--cover); background:linear-gradient(120deg, var(--pasture), var(--cover));
+  box-shadow:0 3px #193921; border-radius:6px;
+}
+#fieldbook .fb-first-next .ic { flex:none; width:20px; height:20px; }
+#d-meeting .d-bingo-mark {
+  display:inline-flex; align-items:center; gap:3px; vertical-align:middle; margin:3px 0 3px 7px;
+  padding:3px 7px; border-radius:4px; font-size:12px; background:#f9efd3; color:#664318; font-weight:700;
+}
+#d-meeting .d-bingo-mark .ic { width:15px; height:15px; flex:none; }
+
+/* 初めての人も、三本線から別のページに移れると分かるようにする。 */
+#fieldbook .fb-head button.fb-menu {
+  flex-direction:column;
+  gap:3px;
+  padding-inline:5px;
+  width:auto;
+  border:1px solid #f1f5dc66;
+}
+#fieldbook .fb-head .fb-menu b { font-size:12px; line-height:1.15; }
+#fieldbook .fb-head .fb-menu .ic { width:19px; height:17px; }
+#fieldbook.toc-open .fb-head button.fb-menu[aria-expanded="true"] { background:#eaf2da; color:var(--cover); }
+
+/* 目次は写真・次の散歩・成長の順。ページの色と小見出しで束を分ける。 */
+#fieldbook nav.fb-sections .fb-chapter {
+  --tab-ink:#345a35; --tab-paper:#dfebd6;
+  display:flex; flex-direction:column; gap:1px; flex:none; min-width:0;
+}
+#fieldbook nav.fb-sections [data-chapter=next] { --tab-ink:#32586c; --tab-paper:#deecf2; }
+#fieldbook nav.fb-sections [data-chapter=growth] { --tab-ink:#74492c; --tab-paper:#f4e3cd; }
+.fb-chapter-title {
+  display:flex; align-items:center; gap:8px; margin:8px 10px 4px;
+  font-weight:700; font-size:12px; line-height:1.35; color:var(--tab-ink);
+}
+.fb-chapter-title::after { content:""; flex:1; height:1px; background:currentColor; opacity:.29; }
+#fieldbook nav.fb-sections .fb-chapter .fb-sec {
+  gap:8px; min-height:44px; padding-block:6px; white-space:normal; overflow-wrap:anywhere;
+}
+#fieldbook nav.fb-sections .fb-chapter .fb-sec .ic {
+  width:27px; height:27px; padding:5px; box-sizing:border-box; border-radius:50%;
+  background:var(--tab-paper); color:var(--tab-ink);
+}
+#fieldbook nav.fb-sections .fb-chapter .fb-sec .fb-sec-name { overflow:visible; }
+@media (max-height: 720px) {
+  body:not(.touch) #fieldbook nav.fb-sections:has(.fb-chapter)::before { content:none; }
+  #fieldbook nav.fb-sections .fb-chapter-title { margin-block:5px 2px; }
+}
+@media (min-width: 540px) and (max-height: 520px) {
+  #fieldbook.toc-open nav.fb-sections {
+    width:100%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px; align-content:start;
+  }
+  #fieldbook.toc-open nav.fb-sections > .wc-inline { grid-column:1/-1; }
+  #fieldbook.toc-open nav.fb-sections .fb-chapter .fb-sec { padding-inline:5px; gap:4px; }
+  #fieldbook.toc-open nav.fb-sections .fb-chapter-title { margin-inline:5px; }
+}
+
+/* 見本は端末を切り替えずに見比べられる。 */
+#start .card #input-mode { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin:0 0 12px; }
+#start .card #input-mode button, #start .card #apply-input {
+  min-width:0; min-height:44px; padding:6px; margin:0; text-wrap:balance;
+  font:inherit; font-weight:700; font-size:13px; line-height:1.45;
+  background:var(--paper); color:var(--cover); border:1px solid #92a690; border-radius:6px;
+  cursor:pointer;
+}
+#start .card #input-mode button[aria-pressed=true] {
+  color:var(--paper); background:var(--pasture); border-color:var(--pasture);
+  box-shadow:inset 0 -3px #24382966;
+}
+#start #input-choice:not([hidden]) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px;
+  padding:10px; margin:0 0 12px; background:#fbecd9; border-radius:6px;
+}
+#start #input-choice p { flex:2 0 155px; margin:0; color:#67452a; font-size:13px; line-height:1.6; }
+#start .card #apply-input { flex:1 0 143px; border-color:#936744; color:#6a482b; }
+#start .card #pc-keys:not([hidden]) { display:grid; gap:12px; margin:0 0 18px; font-size:13px; }
+#start .card :is(#touch-keys,#pc-keys,#input-choice)[hidden] { display:none; }
+#start .pause-foot button { min-height:44px; }
+#start .card #settings-language-choice { font-size:16px; }

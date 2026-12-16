@@ -3,6 +3,13 @@ export function photoSize(url, size) {
   return url?.replace(/\/(small|medium|large)\.(?=jpe?g|png|webp)/i, "/" + size + ".") || "";
 }
 
+// 同じ一枚を先に通常の img で表示すると、描画の許可が付かない応答が再利用されることがある。
+// 3D の札同士だけで同じキャッシュを使い、出典や写真そのものの URL は変えない。
+export function canvasPhoto(url) {
+  return /^https:\/\/inaturalist-open-data\.s3\.amazonaws\.com\/photos\/\d+\/small\.\w+$/i.test(url)
+    ? url+"?view=card" : url;
+}
+
 // 先読みを近い数枚に絞る。表示中の写真は、離れても読み込みの取り消し対象にしない。
 export function createPhotoShelf(make = () => new Image()) {
   const cache = new Map();
@@ -75,21 +82,29 @@ export function showWalkPhoto(el, url, size = "medium", fallback = url) {
 }
 
 // すでに描いた印の画像を一時的に重ねる。写真を続けて開いても前の一枚は残さない。
-export function showDetailPhoto(el, url, preview, size = "medium") {
+export function showDetailPhoto(el, url, preview, size = "medium", onState = () => {}) {
   el.parentElement.querySelector(".d-preview")?.remove();
   el.onload = el.onerror = null;
   el.removeAttribute("src");
-  if (!url) { pending.delete(el); return; }
-  if (preview?.naturalWidth && preview.getAttribute("src") === url) {
+  if (!url) { pending.delete(el); onState("empty"); return; }
+  const matched = preview?.naturalWidth && preview.getAttribute("src") === canvasPhoto(url);
+  if (matched) {
     preview.className = "d-preview";
     preview.alt = "";
     el.after(preview);
-    el.onload = () => { if (el.naturalWidth) preview.remove(); };
   }
+  onState(matched ? "preview" : "loading");
+  el.onload = () => {
+    if (!el.naturalWidth) return;
+    if (matched) preview.remove();
+    onState("ready");
+  };
   el.onerror = () => {
-    if (el.getAttribute("src") === url) return;
-    el.onerror = null;
+    if (el.getAttribute("src") === url) {
+      if (!matched) onState("failed");
+      return;
+    }
     el.src = url;
   };
-  showWalkPhoto(el, url, size, preview?.naturalWidth ? photoSize(url, "medium") : url);
+  showWalkPhoto(el, url, size, matched ? photoSize(url, "medium") : url);
 }

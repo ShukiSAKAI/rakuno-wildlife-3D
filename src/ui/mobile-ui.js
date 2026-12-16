@@ -4,7 +4,13 @@
 // あわせて、全画面表示（Android）と、ホーム画面に追加して開く案内（iPhone）を用意する。
 import { TOUCH } from "./device.js";
 import { icon } from "./icons.js";
+import { getLanguage } from "../locale/i18n.js";
 const $ = (id) => document.getElementById(id);
+const pocketLabels = {
+  ja:["相棒","野帳"], en:["Buddy","Book"], "zh-Hans":["伙伴","图鉴"], "zh-Hant":["夥伴","圖鑑"],
+  ms:["Rakan","Buku"], ko:["친구","수첩"], es:["Socio","Diario"],
+};
+const pocketLabel = i => (pocketLabels[getLanguage()] || pocketLabels.ja)[i];
 
 // ホーム画面から開いているか（このときはブラウザの上下のバーが出ない）
 const STANDALONE = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
@@ -95,7 +101,7 @@ if (TOUCH) {
     if (short !== lastShort) {
       lastShort = short;
       const [month, time, w, wName] = short.split("|");
-      status.innerHTML = short ? `<span>${month}</span><span>${time}</span><span>${icon(w)}${wName}</span>` : "";
+      status.innerHTML = short ? `<span>${month}</span><span>${time}</span><span>${icon(w)}<span class="hud-weather">${wName}</span></span>` : "";
     }
   };
   hud.prepend(hudBar);
@@ -118,7 +124,7 @@ if (TOUCH) {
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
     const art = on?.querySelector(".buddy-face");
-    pickBtn.innerHTML = (art?.outerHTML || icon("paw")) + "<small>相棒</small>";
+    pickBtn.innerHTML = (art?.outerHTML || icon("paw")) + `<small translate="no">${pocketLabel(0)}</small>`;
   };
   // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
   let pickTapAt = 0, pickTimer = 0;
@@ -162,7 +168,11 @@ if (TOUCH) {
   if ($("t-run")) $("t-run").hidden = true;
   const questBtn = button("t-quest", `${icon("quest")}<small class="t-lab" aria-hidden="true">クエスト</small><span class="t-badge">0/5</span>`, "クエストを開く");
   questBtn.onclick = () => $("journal-btn")?.click();
-  const bookBtn = button("t-book", `${icon("book")}<small>野帳</small>`, "野帳を開く");
+  const bookBtn = button("t-book", `${icon("book")}<small translate="no">${pocketLabel(1)}</small>`, "野帳を開く");
+  document.addEventListener("languagechange", () => {
+    showBuddy();
+    bookBtn.querySelector("small").textContent = pocketLabel(1);
+  });
   bookBtn.onclick = () => $("book-btn")?.click();
   const syncQuestBadge = () => {
     const m = $("journal-btn")?.textContent?.match(/\d+\s*\/\s*\d+/);

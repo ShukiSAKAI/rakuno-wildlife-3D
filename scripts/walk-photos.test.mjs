@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhotoShelf, warmPhoto, showWalkPhoto, photoSize, showDetailPhoto } from "../src/walk/walk-photos.js";
+import { createPhotoShelf, warmPhoto, showWalkPhoto, photoSize, showDetailPhoto, canvasPhoto } from "../src/walk/walk-photos.js";
+
+test("写真札には通常表示と別のキャッシュを使い、ローカル素材や署名つきのURLは変更しない",()=>{
+  const url="https://inaturalist-open-data.s3.amazonaws.com/photos/17/small.jpg";
+  assert.notEqual(canvasPhoto(url),url);
+  assert.equal(canvasPhoto(canvasPhoto(url)),canvasPhoto(url));
+  assert.equal(canvasPhoto("/small.jpg"),"/small.jpg");
+  assert.equal(canvasPhoto(url+"?token=1"),url+"?token=1");
+});
 
 function images() {
   const requests=[];
@@ -122,4 +130,31 @@ test("全画面の記録は印から大きな写真に切り替え、次の記�
   requests.at(-1).done();
   await warmPhoto(next,"large");
   assert.ok(!el.src);
+});
+
+test("印の画像が別の記録なら表示せず、失敗を伝えて再試行できる",()=>{
+  const {make}=images(), el=make(), wrong=make(), states=[];
+  el.parentElement={querySelector:()=>null};
+  wrong.src="/other/small.jpg";
+  wrong.done();
+  const show=()=>showDetailPhoto(el,"/retry/small.jpg",wrong,"small",s=>states.push(s));
+  show();
+  el.onerror();
+  show();
+  el.done();
+  assert.deepEqual(states,["loading","failed","loading","ready"]);
+});
+
+test("印が表示できているときは拡大画像が届かなくてもエラーで覆わない",()=>{
+  const {make}=images(), el=make(), preview=make(), states=[];
+  let layer;
+  el.parentElement={querySelector:()=>layer};
+  el.after=img=>{layer=img;};
+  preview.src="/preview/small.jpg";
+  preview.done();
+  showDetailPhoto(el,preview.src,preview,"medium",s=>states.push(s));
+  el.onerror();
+  el.onerror();
+  assert.equal(layer,preview);
+  assert.deepEqual(states,["preview"]);
 });

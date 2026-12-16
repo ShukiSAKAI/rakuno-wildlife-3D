@@ -1,6 +1,7 @@
 import { WALK_GOALS } from "../shiori/shiori-walk.js";
 import { WALK_SKILLS } from "../observations/growth.js";
 import { icon } from "../ui/icons.js";
+import { t } from "../locale/i18n.js";
 
 // 目標の数は対戦の参加条件と散歩の技で共用する。招待は常時解放に含めない。
 const goals = [
@@ -14,14 +15,15 @@ const goals = [
     : skill)
 ];
 
-export function rewardProgress({count, tag, hunt, event}) {
+export function rewardProgress({count, tag, hunt, event, firstSeen}) {
   const access = {tag, hunt};
   const steps = goals.map(goal => ({
     ...goal, done:count >= goal.count, playable:!!access[goal.mode]
   }));
   const next = event ? null : steps.find(step => !step.done && !step.playable);
   const text = event ? "体験会で遊ぶ" : !next ? "すべての目標を達成！"
-    : count === 0 ? "最初の一枚を見つけよう" : `あと${next.count-count}種で${next.short || next.label}`;
+    : count === 0 ? (firstSeen ? "一枚目を報告しよう" : "最初の一枚を見つけよう")
+    : t("あと{n}種で{goal}", { n:next.count-count, goal:t(next.short || next.label) });
   return { steps, next, text };
 }
 
@@ -32,11 +34,11 @@ export function rewardPage(status) {
     ? "体験会では写真を一枚見ると、鬼ごっこと争奪戦で遊べるよ。下の数字はふだんの散歩の目標だよ。"
     : "頭に「！」が出ている人からクエストを受けよう。探していた生き物を見つけてその人に報告すると、野帳に登録できるよ。";
   return `<div class="wr-page">
-    <div class="wr-intro"><div><b>野帳に${status.count}種</b><strong>${text}</strong></div></div>
+    <div class="wr-intro"><div><b>${t("野帳に{n}種",{n:status.count})}</b><strong>${text}</strong></div></div>
     <p>${intro}</p>
     <p class="wr-online">${icon("online")}<span>「みんなと一緒に歩く」をオンにすると、オンラインで散歩できるよ。友だちと対戦するときは同じ合言葉で。ひとりでも練習できるよ。</span></p>
     <ol>${steps.map(step => `<li class="${step.done ? "wr-done" : ""}" ${step===next ? 'aria-current="step"' : ""}>
-      <i>${step.done ? icon("check") : ""}</i><b>${step.count}種</b>
+      <i>${step.done ? icon("check") : ""}</i><b>${t("{n}種",{n:step.count})}</b>
       <div><b>${step.label}</b>${step===next ? "<em>次の目標</em>" : ""}
       ${step.done ? '<span class="wr-read">達成</span>' : step.playable ? '<span class="wr-read">遊べるよ</span>' : ""}
       ${step.hint ? `<small>${step.hint}</small>` : ""}</div></li>`).join("")}</ol>

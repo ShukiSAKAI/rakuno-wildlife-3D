@@ -81,7 +81,8 @@ export function resumePosition(id, index, s, touch=false) {
       if (!s.book && (index===3 || index===8)) return index-1;
       break;
     case "field":
-      if (!s.book && index===2) return 1;
+      if (s.recordGuide) return 3;
+      if (index>=2) return s.book==="go" ? 2 : 1;
       break;
     case "quest":
       if (index===2 && !s.journal) return 1;
@@ -111,7 +112,7 @@ export function heldPracticeInput(id, index, s) {
 }
 
 export function safeForMoment(s) {
-  return !(s.detail || s.zoom || s.ask || s.book || s.journal || s.map || s.desk ||
+  return !(s.detail || s.zoom || s.ask || s.book || s.recordGuide || s.journal || s.map || s.desk ||
     s.flying || s.touring || s.playing || s.hooked || s.airborne || s.quick || s.gestures ||
     s.portrait || s.help || s.tourMenu || s.spot || s.chat || s.filters);
 }

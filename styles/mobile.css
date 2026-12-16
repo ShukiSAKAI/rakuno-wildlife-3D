@@ -178,14 +178,14 @@ body.touch #tutorial:not(.folded) {
   bottom: auto;
   width: min(340px, calc(100vw - 24px));
 }
-body.touch:has(#tutorial:not([hidden]):not(.folded)) #toast {
+body.touch:has(#tutorial:not([hidden]):where(:not(.folded))) #toast {
   top: auto;
   left: calc(14px + env(safe-area-inset-left));
   transform: none;
   max-width: calc(100vw - 172px);
   bottom: calc(188px + env(safe-area-inset-bottom));
 }
-body:not(.touch):has(#tutorial:not([hidden]):not(.folded)) #toast {
+body:not(.touch):has(#tutorial:not([hidden]):where(:not(.folded))) #toast {
   top: 16%;
 }
 /* 起動画面（#startup）の控えめなバージョン表示 */

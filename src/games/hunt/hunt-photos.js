@@ -1,6 +1,7 @@
 import { canShowPhoto } from "../tag/tag-review.js";
 
 // 9mでは野帳の一枚を幅146pxで見せる。近くても小さな画面の高さの1/4以内。
+import {canvasPhoto} from "../../walk/walk-photos.js";
 export function photoWidth(distance,width,height) {
   // 縦持ちでは上のお題表と頭の間に収める。
   const fraction = width>=height ? .25 : height<=620 ? .17 : .19;
@@ -86,7 +87,7 @@ export function createHuntPhotos(draw, {limit=16, parallel=3, image=()=>new Imag
     img.decoding="async";
     img.onload=()=>finish(true);
     img.onerror=()=>finish(false);
-    img.src=card.record.photo;
+    img.src=canvasPhoto(card.record.photo);
   }
   return {
     prepare(nearby) {

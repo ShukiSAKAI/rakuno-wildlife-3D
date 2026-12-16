@@ -3,23 +3,33 @@
 import * as THREE from "three";
 import { makePerson, seatRider } from "../characters/models.js";
 import { disposeModel } from "../characters/model-resources.js";
+import { cleanTitle, TITLES } from "../exploration/records.js";
+import { GROUP_TEXT_MAX, groupText, groupAudience } from "./group-text.js";
 
 const SEND_HZ = 8;
 
 // 名前の札（アバターの頭の上）
-export function nameLabel(text) {
+export function nameLabel(text, title = "") {
   const c = document.createElement("canvas");
   const g = c.getContext("2d");
   g.font = "bold 32px system-ui, sans-serif";
-  const w = Math.ceil(g.measureText(text).width) + 28;
-  c.width = w; c.height = 48;
+  const nameWidth = g.measureText(text).width;
+  g.font = "bold 22px system-ui, sans-serif";
+  const w = Math.ceil(Math.max(nameWidth,g.measureText(title).width)) + 28;
+  const dy = title ? 28 : 0;
+  c.width = w; c.height = 48 + dy;
+  g.fillStyle = "rgba(20,40,70,.78)"; g.beginPath(); g.roundRect(0, 0, w, c.height, 14); g.fill();
+  g.textAlign="center";g.textBaseline="middle";
+  if (title) {
+    g.font = "bold 22px system-ui, sans-serif";
+    g.fillStyle="#ffe6ac";g.fillText(title,w/2,20);
+  }
   g.font = "bold 32px system-ui, sans-serif";
-  g.fillStyle = "rgba(20,40,70,.78)"; g.beginPath(); g.roundRect(0, 0, w, 48, 14); g.fill();
-  g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(text, 14, 26);
+  g.fillStyle = "#fff"; g.fillText(text,w/2,26 + dy);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  s.scale.set(w / 110, 48 / 110, 1);
-  s.position.y = 2.35;
+  s.scale.set(w / 110, c.height / 110, 1);
+  s.position.y = 2.35 + dy/220;
   s.userData.nameTag = true; // 名前のタグ（写真で消せるように）
   return s;
 }
@@ -42,7 +52,20 @@ function peerKey(fresh = false) {
   } catch { return null; }
 }
 
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMount, onInvite, onInviteFailed, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass }) {
+// 展示を管理する鍵は中継ごとに別にする。散歩の名札や班の識別には使わない。
+function galleryKey(url) {
+  try {
+    const name="walk-gallery:"+new URL(url).origin;
+    let key=localStorage.getItem(name);
+    if (!/^[a-f0-9]{32}$/.test(key)) {
+      key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+      localStorage.setItem(name,key);
+    }
+    return key;
+  } catch { return null; }
+}
+
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGroupChat, makeMount, onInvite, onInviteFailed, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass, onWalk, mood = () => 0 }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let isDev = false; // 中継サーバーが開発者の合言葉を確かめた
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
@@ -58,7 +81,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
   } catch { /* 使えないブラウザでは、つないだときに追い出された側が作り直す */ }
   let group = new Set();        // 同じグループの人の id（自分は入れない）
   let groupKey = null;
+  let groupChat = false;
   let meetings = [];
+  let supportsWalk = false, parts = "";
   const groupBook = new Map();  // 種名 → 記録した人の id と表示名
   const pins = new Map();        // id → { x, z }（グループの人の目印）
   const teamQuests = new Map();  // id → [{ n: 生き物, r: 頼んだ人 }]（グループの人が受けているクエスト）
@@ -69,15 +94,15 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
   const status = (s) => onStatus?.(s);
   const count = () => onCount?.(ws && ws.readyState === 1 ? peers.size + 1 : 0);
 
-  function addPeer({ id, name, style, s, g = null }) {
+  function addPeer({ id, name, style, s, g = null, mood = 0, title = "" }) {
     removePeer(id);
     const mesh = makePerson(style);
-    const label = nameLabel(name);
+    const label = nameLabel(name,TITLES[cleanTitle(title)]);
     mesh.add(label);
     mesh.visible = !!s;
     scene.add(mesh);
     const p = { mesh, label, name, style, s, cur: s ? { ...s } : null, phase: 0, g }; // g: 入っているグループ（ほかの人のグループも見えるように）
-    peers.set(id, p);
+    peers.set(id, {...p,mood,title});
     count();
   }
   function removePeer(id) {
@@ -93,10 +118,12 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
   function setGroup(ids, key = null) {
     group = new Set(ids.filter((id) => id !== myId));
     if (key !== groupKey) {
+      const old=groupKey;
+      groupKey=key;
       groupBook.clear();
       meetings = [];
+      onWalk?.({event:"group",g:key,old});
     }
-    groupKey = key;
     for (const id of [...pins.keys()]) if (!group.has(id)) pins.delete(id);
     for (const id of [...teamQuests.keys()]) if (!group.has(id)) teamQuests.delete(id);
     onGroup?.([...group]);
@@ -138,7 +165,21 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     }
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.t === "welcome") {
+    if (m.t === "walkPart") {
+      if (typeof m.part!=="string" || m.part.length>420) { parts=""; return; }
+      parts=(m.first ? "" : parts)+m.part;
+      if (parts.length>32000) { parts=""; return; }
+      if (!m.last) return;
+      const data=parts; parts="";
+      try { m={...JSON.parse(data),t:"walk"}; } catch { return; }
+    }
+    if (m.t === "walk") {
+      if (!["state","change"].includes(m.event) || (groupKey && m.g===groupKey)) onWalk?.(m);
+    } else if (m.t === "mood") {
+      if (peers.has(m.id)) { peers.get(m.id).mood=m.value; onGroups?.(); }
+    } else if (m.t === "welcome") {
+      supportsWalk=m.walks===1;
+      groupChat=m.groupChat===1;
       myId = m.id; retry = 0;
       clearPeers();
       for (const p of m.peers) addPeer(p);
@@ -155,7 +196,14 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       for (const move of m.list) if (move?.t === "s") movePeer(move);
     } else if (m.t === "g") peers.get(m.id)?.mesh.userData.playGesture(m.g);
     else if (m.t === "c") { const p = peers.get(m.id); if (p) onChat?.(p.name, m.c, p.mesh); }
-    else if (m.t === "inv") { if (peers.has(m.from)) onInvite?.(m.from, peers.get(m.from).name); }
+    else if (m.t === "gc" || m.t === "gcError") {
+      if (!groupChat || !groupKey || m.g !== groupKey) return;
+      if (m.t === "gcError") onGroupChat?.(m);
+      else if ((m.id === myId || group.has(m.id)) && groupText(m.text) && [...m.text].length <= GROUP_TEXT_MAX) {
+        onGroupChat?.({...m, mine:m.id === myId});
+      }
+    }
+    else if (m.t === "inv") { if (mood()!==2 && peers.has(m.from)) onInvite?.(m.from, peers.get(m.from).name); }
     else if (m.t === "gm" && typeof m.g === "string" && Array.isArray(m.members)) {
       // だれとだれがグループか（自分のグループ以外も）
       for (const [id, p] of peers) {
@@ -163,7 +211,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       }
       onGroups?.();
     } else if (m.t === "devok") { isDev = true; onGroups?.(); }
-    else if (m.t === "ivx") onInviteFailed?.(peers.get(m.from)?.name || "", !!m.full);
+    else if (m.t === "ivx") onInviteFailed?.(peers.get(m.from)?.name || "", !!m.full, !!m.busy);
     else if (m.t === "dec") onDecline?.(peers.get(m.id)?.name || "相手");
     else if (m.t === "grp") {
       setGroup(m.members || [], m.g || null);
@@ -193,7 +241,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     }
     else if (m.t === "p") {
       const p = peers.get(m.id);
-      if (p && (p.name !== m.name || p.style !== m.style)) addPeer({ id: m.id, name: m.name, style: m.style, s: p.s, g: p.g });
+      const title=cleanTitle(m.title);
+      if (p && (p.name !== m.name || p.style !== m.style || p.title!==title))
+        addPeer({id:m.id, name:m.name,style:m.style,s:p.s,g:p.g,mood:p.mood,title});
     }
   }
 
@@ -202,10 +252,13 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     // 再試行のたびに散歩中の表示を「接続中」に戻さない。
     if (!retry) status("connecting");
     const q = new URLSearchParams({ name: profile.name, style: profile.style, batch: "1" });
+    q.set("mood",String(mood()));
+    if (profile.title) q.set("title",profile.title);
     if (key) q.set("k", key);
     try { ws = new WebSocket(`${url}?${q}`); } catch { scheduleRetry(); return; }
     ws.onmessage = onMessage;
     ws.onclose = (e) => {
+      supportsWalk=false; groupChat=false; parts="";
       isDev = false;
       if (e.reason === "kicked") { want = false; onKicked?.(); } // 開発者に外された: つなぎ直さない
       if (e.reason === "replaced") key = peerKey(true); // 同じ合言葉の別の画面がつないだ: こちらは新しい合言葉でつなぎ直す
@@ -247,12 +300,21 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
       if (!want && ws) ws.close();
       if (!want) { retry = 0; status(url ? "off" : "unavailable"); }
     },
-    setProfile(name, style) {
-      profile = { name, style };
-      send({ t: "p", name, style });
+    setProfile(name, style, title = profile.title) {
+      profile = { name, style, title:cleanTitle(title) };
+      send({ t: "p", ...profile });
     },
     sendGesture(id) { send({ t: "g", id }); },
     sendChat(id) { send({ t: "c", id }); },
+    get supportsGroupChat() { return groupChat; },
+    sendGroupChat(value, seq) {
+      const text = groupText(value);
+      if (!text || [...text].length > GROUP_TEXT_MAX || !groupChat || !groupKey || !myId ||
+          !group.size || !want || ws?.readyState !== 1) return false;
+      const body = JSON.stringify({t:"gc", g:groupKey, seq, text, to:groupAudience([myId, ...group])});
+      if (new TextEncoder().encode(body).length > 1024) return false;
+      try { ws.send(body); return true; } catch { return false; }
+    },
     samplePing() {
       if (!this.online || document.hidden) return null;
       const now = performance.now();
@@ -310,6 +372,23 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, makeMo
     // ミニマップなどに使う他の人の位置（[x, z, 名前, 見た目, id, 同じグループか]）
     positions() { return [...peers.entries()].filter(([, p]) => p.cur).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
     // グループ
+    get supportsWalk() { return supportsWalk && this.online; },
+    get groupKey() { return groupKey; },
+    walk(cmd) {
+      if (!this.supportsWalk) return false;
+      const body={...cmd,t:"walk",g:groupKey};
+      if (["gallery","publish","submit","withdraw","expiry"].includes(cmd.action)) {
+        const owner=galleryKey(url);
+        if (!owner && cmd.action==="submit") return false;
+        if (owner) body.owner=owner;
+      }
+      if (new TextEncoder().encode(JSON.stringify(body)).length>1024) return false;
+      if (["find","note","reserve"].includes(cmd.action)) sendState();
+      send(body);
+      return true;
+    },
+    moodOf(id) { return id===myId ? mood() : peers.get(id)?.mood || 0; },
+    nameOf(id) { return id===myId ? profile.name : peers.get(id)?.name || ""; },
     invite(id) { send({ t: "inv", to: id }); },
     accept(id) { send({ t: "acc", from: id }); },
     decline(id) { send({ t: "dec", from: id }); },

@@ -38,8 +38,11 @@ import { ROAD_W } from "./src/world/road-surface.js";
 import { parkingLots } from "./src/world/parking-lots.js";
 import { createParking } from "./src/world/parking.js";
 import { GESTURES, GESTURE_KEYS } from "./src/characters/gestures.js";
+import { DEFAULT_BUILDING_H, PASS_H, CENTRAL_ROOF_OPENING, pointInPoly, buildingParts, buildingHeight, buildingSpace } from "./src/world/building-space.js";
 import { createNet, nameLabel } from "./src/community/net.js";
-import { CHAT_CATEGORIES, phraseText, showBubble } from "./src/community/chat.js";
+import { createStitching } from "./src/characters/embroidery.js";
+import { phraseText, showBubble } from "./src/community/chat.js";
+import { createChatPanel } from "./src/community/chat-panel.js";
 import { createQuests, npcDisplayName, photoAttrs, withSan } from "./src/observations/quests.js";
 import { createConversationView } from "./src/characters/conversation-view.js";
 import { warmPhoto, showDetailPhoto } from "./src/walk/walk-photos.js";
@@ -66,11 +69,16 @@ import { createExhibition } from "./src/community/exhibition.js";
 import { createDrone } from "./src/map/drone.js";
 import { icon, iconsReady } from "./src/ui/icons.js";
 import { createBigMap, BASEMAPS } from "./src/map/bigmap-gl.js";
+import { setupMapKey } from "./src/map/map-key.js";
 import { createMarkers } from "./src/observations/markers.js";
+import { photoSource } from "./src/exploration/elements.js";
+import { pictureRights } from "./src/exploration/records.js";
 import { photoEdgeDistance } from "./src/observations/marker-photo.js";
 import { createMinimap } from "./src/map/minimap.js";
 import { createSocial } from "./src/community/social.js";
 import { toggleKeyHelp } from "./src/ui/keyhelp.js";
+import { chooseCourse, seasonPrint, scenePrint } from "./src/ui/trail-guide.js";
+import { installPaperFeedback } from "./src/ui/paper-feedback.js";
 import { guideConfirm } from "./src/walk/guide-confirm.js";
 import { createQuickWheel } from "./src/ui/quickwheel.js";
 import { createAvatarEditor, unlocksAt } from "./src/characters/avatar-editor.js";
@@ -98,9 +106,6 @@ const EYE = 1.6;              // 目の高さ (m)
 let tag = null, tagSaved = null, raceFlight = 0;
 const WALK = 4.5, RUN = 12;   // 速さ (m/s)
 const SNEAK_SPEED_FACTOR = 0.35;
-const DEFAULT_BUILDING_H = 9; // 高さ情報が無い建物の高さ (m)
-const ROOF_H = 3.5;           // 屋根だけの建物（ひさし・車寄せ）の屋根の高さ (m)
-const PASS_H = 2.2;           // 建物の下がこの高さ以上あいていれば通れる (m)
 const RIDE_REACH = 7;         // この距離まで近づけば、乗るボタン（E キー）で動物に乗れる (m)
 const TAP_RIDE = 12;          // 動物をタップ・クリックして乗れる距離 (m)
 // 視点: 1人称 → 3人称（すぐ後ろ）→ 引き（離れて見下ろす）→ 上空
@@ -330,14 +335,6 @@ function makeLabel(text) {
   s.renderOrder = 10;
   return s;
 }
-function pointInPoly(x, z, pts) {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, zi] = pts[i], [xj, zj] = pts[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
 // 大学の敷地（iNaturalist の place の範囲）
 const campusPolys = (boundary.type === "Polygon" ? [boundary.coordinates] : boundary.coordinates)
   .map((poly) => poly[0].map(([lon, lat]) => toXZ(lon, lat)));
@@ -347,18 +344,7 @@ const inCampus = (x, z) => campusPolys.some((p) => pointInPoly(x, z, p));
 const buildingGeos = [];
 const finish = createBuildingFinish(heightAt);
 const architecture = buildingMaterials(env.skyLight);
-// 建物が「部分」（building:part）に分けて描かれていれば、外形は描かずに部分だけを描く（OSM の 3D 建物の決まり）
-// 部分が外形の 9 割以上を覆っているときだけ外形を省く（一部しか描かれていない建物が欠けないように）
-const polyArea = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
-const partCenters = osm.buildings.filter((b) => b.part).map((b) => {
-  const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
-  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length, polyArea(pts), b.height || 0];
-});
-const hasParts = (pts) => {
-  const covered = partCenters.filter(([x, z]) => pointInPoly(x, z, pts)).reduce((s, c) => s + c[2], 0);
-  return covered >= polyArea(pts) * 0.9;
-};
-const partsMaxH = (pts) => Math.max(0, ...partCenters.filter(([x, z]) => pointInPoly(x, z, pts)).map((c) => c[3]));
+const {hasParts,partsMaxH}=buildingParts(osm,toXZ);
 // 大学公式の施設写真をもとに、中央館の連続窓と本館の独立した窓を描き分ける。
 // https://www.rakuno.ac.jp/outline/initiatives/facility.html
 const landmarkFacades = {
@@ -369,7 +355,6 @@ const facadeMaterial = architecture.landmarks;
 const windowPanels = new Map();
 const mainHall = osm.buildings.find((building) => building.name === "酪農学園本館" && !building.part);
 const mainHallOutline = mainHall?.pts.map(([lon, lat]) => toXZ(lon, lat));
-const CENTRAL_ROOF_OPENING = 3.2;
 const facesRoute12 = (nx, nz) => nx < -0.45 && nz < -0.55;
 
 function addCentralEntranceAndSign(front, base, height) {
@@ -509,7 +494,7 @@ for (const b of osm.buildings) {
   const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
   if (pts.length < 4) continue;
   // 外形を省く建物も、名前と位置（ラベル・「〇〇付近」・スタート地点）には使う
-  if (!b.part && partCenters.length && hasParts(pts)) {
+  if (!b.part && hasParts(pts)) {
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
     const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name, kind: b.kind, solid: false };
     fp.cx = (fp.minX + fp.maxX) / 2; fp.cz = (fp.minZ + fp.maxZ) / 2;
@@ -525,11 +510,7 @@ for (const b of osm.buildings) {
     continue;
   }
   const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-  // 屋根だけの建物（ひさし・車寄せ）は高さ約3.5mの薄い板、渡り廊下などは minHeight の高さから上だけを描く
-  const roofOnly = b.kind === "roof";
-  const totalHeight = b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
-  const h = b.name === "中央館" ? totalHeight - CENTRAL_ROOF_OPENING : totalHeight;
-  const minH = roofOnly ? Math.max(b.minHeight || 0, h - 0.4) : Math.min(b.minHeight || 0, h - 0.5);
+  const {roofOnly,totalHeight,h,minH}=buildingHeight(b);
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 3.8), bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
   let base = Infinity, highest = -Infinity;
@@ -579,38 +560,9 @@ for (const [name, panels] of windowPanels) {
 }
 windowPanels.clear();
 
-// 当たり判定用に 50m 四方の区画へ振り分け
-const CELL = 50, cells = new Map();
-const cellKey = (i, j) => i * 100000 + j;
-for (const f of buildingFootprints.filter((f) => f.solid))
-  for (let i = Math.floor(f.minX / CELL); i <= Math.floor(f.maxX / CELL); i++)
-    for (let j = Math.floor(f.minZ / CELL); j <= Math.floor(f.maxZ / CELL); j++) {
-      const k = cellKey(i, j);
-      if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(f);
-    }
-// 建物の下をくぐる道（OSM の tunnel=building_passage）に沿った幅 3m ほどは通れる
-const passages = osm.roads.filter((r) => r.tunnel === "building_passage").map((r) => r.pts.map(([lon, lat]) => toXZ(lon, lat)));
-function nearPassage(x, z) {
-  for (const p of passages)
-    for (let i = 0; i < p.length - 1; i++) {
-      const [ax, az] = p[i], [bx, bz] = p[i + 1];
-      const L = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L));
-      if (Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) < 1.6) return true;
-    }
-  return false;
-}
-const insideBuilding = (x, z) =>
-  (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
-    (f) => x > f.minX - 0.3 && x < f.maxX + 0.3 && z > f.minZ - 0.3 && z < f.maxZ + 0.3 && pointInPoly(x, z, f.pts)
-  ) && !(passages.length && nearPassage(x, z));
+const {insideBuilding,buildingsAt,nearPassage,cellAt}=buildingSpace(osm,toXZ,buildingFootprints);
 // ---- 屋上も地面として扱う ----
 const STEP = 0.6; // この高さまでの段差は上れる (m)
-const buildingsAt = (x, z) =>
-  (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).filter(
-    (f) => x > f.minX - 0.3 && x < f.maxX + 0.3 && z > f.minZ - 0.3 && z < f.maxZ + 0.3 && pointInPoly(x, z, f.pts)
-  );
 // 足元の高さ feetY から見た地面: 標高と、足元より下にある屋上のうち高いほう
 function groundAt(x, z, feetY = -Infinity) {
   let g = heightAt(x, z);
@@ -622,10 +574,10 @@ function groundAt(x, z, feetY = -Infinity) {
 }
 // 足元が feetY のとき (x, z) へ進めないか（屋上より低い所で建物の壁にぶつかる）
 const blockedAt = (x, z, feetY) =>
-  buildingsAt(x, z).some((f) => roofHeight(f, x, z) > feetY + STEP) && !(passages.length && nearPassage(x, z));
+  buildingsAt(x, z).some((f) => roofHeight(f, x, z) > feetY + STEP) && !nearPassage(x, z);
 // 点 (x, y, z) が建物の中か（高さも見る）
 const insideBuilding3D = (x, y, z) =>
-  (cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some(
+  cellAt(x,z).some(
     (f) => x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && y < roofHeight(f,x,z) + 0.3 && pointInPoly(x, z, f.pts)
   );
 
@@ -811,11 +763,6 @@ const minimap = createMinimap({
 // スマホ・タブレット（指で操作する端末）はタッチ操作にする。PC でも URL に ?touch=1 を付ければ試せる
 // 判定は device.js（タッチ画面つきの PC は PC の操作にする。スタート画面で切り替えられる）
 document.body.classList.toggle("touch", TOUCH);
-// スタート画面の「操作の方法」。選び直すとページを読み直す
-for (const b of document.querySelectorAll("#input-mode button")) {
-  b.classList.toggle("on", (b.dataset.mode === "touch") === TOUCH);
-  b.onclick = (e) => { e.stopPropagation(); if ((b.dataset.mode === "touch") !== TOUCH) setInputMode(b.dataset.mode); };
-}
 
 // 「顔の向き」はカメラと別に持つ（head）。カメラは視点に合わせて、毎フレーム head から位置と向きを決める
 const firstWalk = createShioriWalk({
@@ -924,6 +871,7 @@ function pause() {
   document.getElementById("keyhelp").hidden = true;
   closeWalkDetail();
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
+  updateSignposts();
   startEl.querySelector(".card").scrollTop = 0;
   // unlock の通知中は controls.isLocked がまだ true。固定が残るときだけ丸いカーソルを使う。
   if (document.pointerLockElement === document.body) panelOpened();
@@ -1095,7 +1043,8 @@ for (const id of AVATAR_KEYS) {
   const b = document.createElement("button");
   b.type = "button"; b.dataset.style = id;
   b.title = `${st.group} ${st.name}（${st.outfit}）`;
-  b.innerHTML = `<span class="sw" style="background:${st.swatch}"></span><span>${st.name}<small>${st.outfit}</small></span>`;
+  b.innerHTML = `<img loading="lazy" decoding="async" src="assets/ui/outfit-${id}.webp" width="152" height="220" alt="">
+    <span>${st.name}<small>${st.outfit}</small></span>`;
   b.onclick = (e) => { e.stopPropagation(); setAvatarStyle(id); };
   avatarPickerEl.append(b);
 }
@@ -1456,7 +1405,9 @@ for (const [key, tabs] of Object.entries(ENV_UI)) {
     box.className = "env-items"; box.dataset.tab = t.id;
     for (const [val, label] of Object.entries(t.items)) {
       const b = document.createElement("button");
-      b.type = "button"; b.dataset.val = val; b.innerHTML = label;
+      b.type = "button"; b.dataset.val = val;
+      const card = key === "season" ? seasonPrint(val) : "";
+      b.innerHTML = card ? card + "<span>" + label + "</span>" : label;
       b.onclick = (e) => { e.stopPropagation(); chooseEnv(key, val); };
       box.append(b);
     }
@@ -1469,12 +1420,14 @@ function syncEnvButtons() {
     const row = document.getElementById(`env-${key}`), v = envValue(key);
     for (const tb of row.querySelectorAll(".env-tab")) {
       tb.classList.toggle("open", tb.dataset.tab === envTab[key]);
+      tb.setAttribute("aria-pressed", String(tb.dataset.tab === envTab[key]));
       // 選んでいるもののあるタブに印
       tb.classList.toggle("has", !!row.querySelector(`.env-items[data-tab="${tb.dataset.tab}"] [data-val="${v}"]`));
     }
     for (const box of row.querySelectorAll(".env-items")) box.hidden = box.dataset.tab !== envTab[key];
     for (const b of row.querySelectorAll(".env-items button")) {
       b.classList.toggle("on", b.dataset.val === v);
+      b.setAttribute("aria-pressed", String(b.dataset.val === v));
       if (key === "weather" && b.dataset.val === "snow") b.classList.toggle("off", env.season !== "winter");
     }
   }
@@ -1537,44 +1490,26 @@ function panelClosed() {
   if (!controls.isLocked && startEl.classList.contains("hidden")) requestWalkLock();
 }
 
-// ---- チャット（定型文だけ） ----
+// ---- 班の会話と、全員へのあいさつ ----
 const chatEl = document.getElementById("chat");
 const chatLogEl = document.getElementById("chatlog");
-let chatTab = 0, lastChatAt = 0;
-function renderChat() {
-  const cat = CHAT_CATEGORIES[chatTab];
-  chatEl.innerHTML = `<header><b>${icon("chat")} チャット</b><button type="button" class="chat-close" aria-label="閉じる">×</button></header>
-    <div class="tabs">${CHAT_CATEGORIES.map((c, i) => `<button type="button" data-tab="${i}" aria-pressed="${i === chatTab}" class="${i === chatTab ? "on" : ""}">${icon(c.icon)} ${c.name}</button>`).join("")}</div>
-    <div class="phrases">${cat.phrases.map(([id, text], i) => `<button type="button" data-id="${id}"><kbd>${i + 1}</kbd>${text}</button>`).join("")}</div>
-    <p class="help"><kbd>1</kbd>〜<kbd>${cat.phrases.length}</kbd> で送る　<kbd>←</kbd><kbd>→</kbd> 種類を切り替え　<kbd>Enter</kbd> / <kbd>Esc</kbd> 閉じる</p>`;
-}
-chatEl.addEventListener("click", (e) => {
-  e.stopPropagation();
-  const b = e.target.closest("button");
-  if (!b) return;
-  if (b.classList.contains("chat-close")) toggleChat(false);
-  else if (b.dataset.tab) {
-    chatTab = Number(b.dataset.tab);
-    renderChat();
-    chatEl.querySelector(".tabs .on").focus({ preventScroll: true });
-  }
-  else if (b.dataset.id) sendChat(Number(b.dataset.id));
+let lastChatAt = -Infinity;
+const chat = createChatPanel({
+  el: chatEl, net: () => net, sendPublic: sendChat,
+  openTeam: () => quests.notebook.show("team"),
+  opened() { toggleGestures(false); panelOpened(); },
+  closed: panelClosed,
 });
+const toggleChat = chat.toggle;
 // PC の左下のボタン: 設定（一時停止の画面を開く。Esc と同じ）とチャット（Enter と同じ）
 document.getElementById("pc-settings").onclick = (e) => {
   e.stopPropagation();
   pause();
 };
-// 記録の案内は野帳の中にまとめる。
+// 散歩中の近道。野帳は自分の記録、会話は班に合わせて開く。
 document.getElementById("pc-book").onclick = (e) => { e.stopPropagation(); quests.toggleBook(); };
 document.getElementById("pc-home").onclick = (e) => { e.stopPropagation(); goHome(); };
 document.getElementById("pc-chat").onclick = (e) => { e.stopPropagation(); toggleChat(true); };
-function toggleChat(open = chatEl.hidden) {
-  if (open) { toggleGestures(false); renderChat(); }
-  chatEl.hidden = !open;
-  document.getElementById("t-chat")?.classList.toggle("on", open);
-  if (open) panelOpened(); else panelClosed();
-}
 // スマホ: チャットの記録は、右端の設定ボタン（その下にたたんだチュートリアルがあれば、さらにその下）に出す
 function placeChatLog() {
   let bottom = 0;
@@ -1613,20 +1548,6 @@ function sendChat(id) {
   if (!net.online) showToast("オンラインではないので、自分の画面にだけ出ます");
   toggleChat(false);
 }
-// チャットを開いているときのキー。処理したら true
-function chatKey(e) {
-  if (chatEl.hidden) return false;
-  const cat = CHAT_CATEGORIES[chatTab];
-  const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"].indexOf(e.code);
-  if (n >= 0 && n < cat.phrases.length) sendChat(cat.phrases[n][0]);
-  else if (e.code === "ArrowRight" || (e.code === "Tab" && !e.shiftKey)) { chatTab = (chatTab + 1) % CHAT_CATEGORIES.length; renderChat(); }
-  else if (e.code === "ArrowLeft" || (e.code === "Tab" && e.shiftKey)) { chatTab = (chatTab + CHAT_CATEGORIES.length - 1) % CHAT_CATEGORIES.length; renderChat(); }
-  else if (e.code === "Enter" || e.code === "Escape") toggleChat(false);
-  else return true; // ほかのキー（歩くなど）は、開いている間は効かせない
-  e.preventDefault();
-  return true;
-}
-
 // ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
 const helpConfirm = guideConfirm(document.querySelector("#keyhelp header"),false);
 function showKeyHelp() {
@@ -1652,7 +1573,11 @@ function setupQuestDifficulty() {
   // 近づくと音で知らせる（あたたかい・つめたい）の切りかえ
   const beep = document.createElement("button");
   beep.type = "button"; beep.className = "quest-beep";
-  const sync = () => { beep.textContent = `近づくと音で知らせる：${quests.beep ? "オン" : "オフ"}`; beep.classList.toggle("on", quests.beep); };
+  const sync = () => {
+    beep.setAttribute("aria-pressed", String(quests.beep));
+    beep.innerHTML = icon(quests.beep ? "sound" : "mute") + "<span>近づくと音で知らせる</span>" +
+      `<b>${quests.beep ? "オン" : "オフ"}</b>`;
+  };
   beep.onclick = (e) => { e.stopPropagation(); quests.setBeep(!quests.beep); sync(); };
   sync(); row.after(beep);
 }
@@ -1699,7 +1624,7 @@ function photoPrepare(o) {
   if (!o.m) { hide(markers.balls); hide(markers.poles); for (const sp of markers.activePhotos.values()) hide(sp); }
   if (!o.n) scene.traverse((x) => { if (x.userData?.nameTag) hide(x); });
   if (o.s) {
-    const tag = nameLabel(myName());
+    const tag = nameLabel(myName(),quests.notebook.outfit.title());
     avatar.add(tag);
     undo.push(() => { avatar.remove(tag); tag.material.map?.dispose(); tag.material.dispose(); });
   }
@@ -1829,6 +1754,8 @@ try {
 const recommendObservation = (o) => !avoidGroups.includes(o.group);
 const fieldGuide = createShioriGuide(allObs, await guideEntries, recommendObservation);
 const conversation = createConversationView({ renderer, world: scene, player, getAvatar: () => avatar, insideBuilding, markers });
+let chosenThread=null, profileTitle="";
+const stitching=createStitching();
 const quests = createQuests({
   scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
@@ -1861,18 +1788,50 @@ const quests = createQuests({
         else tag.open(n.def.id === "taikai" ? "hunt" : "tag");
         return;
       }
-      if (n.def.game === "guide") {
-        if (firstWalk.seen || repeatedPhoto) {
-          if (repeatPractice && repeatedPhoto) practice.finishFirst(true);
-          tutorial.stop();
-        }
-        walkGoal = null;
-        refreshShioriPosters();
-        shiori.open();
-        return;
-      }
+      if (n.def.game === "guide") return speakWithShiori();
       if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
     },
+    net:()=>net, place:(x,z)=>whereIs(x,z), position:()=>player,season:()=>env.season,
+    withBuddy:()=>firstWalk.buddy && !!buddy && (riding===buddy || Math.hypot(player.x-buddy.x,player.z-buddy.z)<=12),
+    setStitch:(thread,title,preview)=>{
+      chosenThread=thread;
+      if (!preview && title!==profileTitle){
+        profileTitle=title;net.setProfile(myName(),avatar.userData.style,title);
+      }
+    },
+    canShowWalk:()=>isWalkPhoto() && !firstWalk.event && !tutorial.running && startEl.classList.contains("hidden"),
+    refreshPins:()=>bigmap.refresh(),
+    openShiori: speakWithShiori,
+    journalGoal: () => walkGoal?.fromJournal ? walkGoal.npc : null,
+    guidePerson(id, label) {
+      if (practice.goal || walkGoal?.practice) {
+        showToast("今は練習の矢印をたどろう。");
+        return;
+      }
+      const p = quests.npcPosById(id);
+      if (!p) return;
+      if (walkGoal?.npc === id && walkGoal.fromJournal) {
+        walkGoal = null;
+        return showToast("道案内を終えました");
+      }
+      if (Math.hypot(p.x-player.x, p.z-player.z) <= 3) {
+        walkGoal = null;
+        return showToast(`すぐそばだよ。${label}`);
+      }
+      walkGoal = {npc:id, label, fromJournal:true};
+      showToast(`矢印の先へ。${label}`);
+    },
+    openBoard: () => exhibition.open(),
+    openGroupChat: () => toggleChat(true),
+    openOnlineSettings:()=>{
+      if (TOUCH) document.getElementById("t-pause").click();
+      else pause();
+      onlineHome.open=true;
+      onlineChk.focus({preventScroll:true});
+      onlineHome.scrollIntoView({block:"nearest"});
+    },
+    openMap:(range)=>{ searchRange=range; toggleBigMap(true); },
+    pickFlag:cb=>pickOnBigMap("班で集まる所を選んでください",(x,z)=>{cb(x,z); toggleBigMap(false);quests.notebook.show("team");}),
     teamReported: (name) => { if (!devProgressPreview) try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
     groupBook: () => {
       try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook(), online: new Set(net.groupIds) }; }
@@ -2023,6 +1982,8 @@ const exhibitSpot = (() => {
   return null;
 })();
 const exhibition = createExhibition({
+  openClubs:()=>quests.notebook.show("clubs"),
+  openRecent:()=>quests.openBookAt("new"),
   relay: new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws",
   obs: allObs, dev: DEV,
   showDetail: (o) => showDetail(o), myName: () => myName(),
@@ -2103,11 +2064,16 @@ const onlineNote = document.getElementById("online-note");
 let lastSpeed = 0;
 // オンラインの人の一覧・グループ・目印（social.js）。net より先に作り、net はあとで受け取る
 const social = createSocial({
+  touch:TOUCH,
+  groupChat:()=>toggleChat(true),
+  meetingFlag:()=>quests.notebook.flag,
+  groupPage:(path="team")=>quests.notebook.show(path),
   scene, camera, heightAt, buildingFootprints, net: () => net, player: () => player, myName: () => myName(),
   showToast: (...a) => showToast(...a), onPinsChanged: () => bigmap.refresh(),
 });
 const { whereIs, renderOnlineList, toggleOnlineList, allPins, placePin, updateBeacons } = social;
 const net = createNet({
+  onWalk:m=>quests.notebook.receive(m), mood:()=>quests.notebook.mood,
   url: RELAY_URL, scene,
   // 動物に乗っているときは、動物の位置・向き・傾きと種類を送る（相手の画面で動物も出すため）
   getMe: () => tagSaved ? tagSaved.walk : riding
@@ -2117,9 +2083,10 @@ const net = createNet({
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
   onInvite: (id, name) => { if (!tag?.busy) social.showInvite(id, name); },
   // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
-  onInviteFailed: (name, full) => showToast(full ? "グループが満員（8人）なので、入れませんでした" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
+  onInviteFailed: (name, full, busy) => showToast(busy ? "今はひとりで散歩中です" : full ? "この班は満員です。ほかの班を選んでください" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => { social.groupChanged(ids); recordsChanged(); quests.refreshGroupBook(); },
+  onGroup: (ids) => { chat.changed(); social.groupChanged(ids); recordsChanged(); quests.refreshGroupBook(); },
+  onGroupChat: chat.receive,
   onMeetings: renderOnlineList,
   onGroups: renderOnlineList, // ほかの人のグループが変わった
   // 開発者モードの端末は、中継サーバーに合言葉を送る（サーバーが確かめたら、一覧に「外す」が出る）
@@ -2152,6 +2119,7 @@ onlineChk.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userD
 nameInput.onchange = () => { startupName.value = nameInput.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
 startupName.oninput = () => { nameInput.value = startupName.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
 net.setProfile(myName(), avatar.userData.style);
+quests.notebook.outfit.apply();
 net.setEnabled(onlineChk.checked);
 net.setQuests(quests.activeList()); // クエストを作ったときは、まだ net がなかったので、受けているクエストを送り直す
 addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
@@ -2180,6 +2148,7 @@ const toLonLat = (x, z) => [x / MX + LON0, -z / MY + LAT0];
 // 野帳の種のページから「地図で記録の場所を見る」: { name, recs }。地図を閉じたら消す
 let mapSpecies = null;
 const bmSpeciesEl = document.getElementById("bm-species");
+let searchRange=null;
 const bigmap = createBigMap({
   container: document.getElementById("bigmap-gl"),
   toLonLat, fromLonLat: (lon, lat) => toXZ(lon, lat), mPerDegX: MX, mPerDegY: MY,
@@ -2195,7 +2164,7 @@ const bigmap = createBigMap({
     npcs: quests.npcPositions(),
     peers: net.positions().map(([x, z, name]) => ({ x, z, name })),
     pins: allPins(),
-    targets: quests.targets(),
+    targets: searchRange ? [searchRange,...quests.targets()] : quests.targets(),
     species: mapSpecies,
     obs: mapObs(),
     trail: walkTrailOn ? walkTrail : [],
@@ -2204,6 +2173,7 @@ const bigmap = createBigMap({
   onPin: (x, z, tol) => placePin(x, z, tol),
   onError: (m) => { showToast(`全体図を開けませんでした（${m}）。通信を確かめてください`, 3500); toggleBigMap(false); },
 });
+const mapKey = setupMapKey(bigmapEl,bigmap);
 // 全体図に出す生き物の記録（場所と分類の色だけ）。絞り込み（分類・季節・月）が変わったときだけ作り直す
 let mapObsFrom = null, mapObsMonth = -1, mapObsList = [];
 let bmMonth = 0, bmPlayTimer = 0;
@@ -2231,6 +2201,7 @@ function stopCalPlay() {
 bmCalPlay?.addEventListener("click", (e) => {
   e.stopPropagation();
   if (bmPlayTimer) { stopCalPlay(); return; }
+  mapKey.showRecords();
   if (bmMonth <= 0) bmMonth = 1;
   bmCalAll?.classList.remove("on");
   if (bmCalRange) bmCalRange.value = String(bmMonth);
@@ -2246,6 +2217,7 @@ bmCalPlay?.addEventListener("click", (e) => {
 });
 bmCalAll?.addEventListener("click", (e) => {
   e.stopPropagation();
+  mapKey.showRecords();
   stopCalPlay();
   bmMonth = 0;
   bmCalAll.classList.add("on");
@@ -2253,6 +2225,7 @@ bmCalAll?.addEventListener("click", (e) => {
 });
 bmCalRange?.addEventListener("input", (e) => {
   e.stopPropagation();
+  mapKey.showRecords();
   stopCalPlay();
   bmMonth = Number(bmCalRange.value) || 1;
   bmCalAll?.classList.remove("on");
@@ -2277,8 +2250,10 @@ function toggleBigMap(open = bigmapEl.hidden) {
     updateCalLabel();
     sizeBigMap();
     panelOpened();
-    bigmap.open().then((ok) => { if (ok) { if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
+    bigmap.open().then((ok) => { if (ok) { if (searchRange) bigmap.centerOn(searchRange.x,searchRange.z,16); else if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
   } else {
+    searchRange=null;
+    mapKey.close();
     stopCalPlay();
     bmMonth = 0;
     bmCalAll?.classList.add("on");
@@ -2367,8 +2342,9 @@ async function openShareCard(o, name) {
   g.fillStyle = "#fff"; g.font = font(28, true); g.fillText("酪農学園大学 いきもの散歩", M, 54);
   // 写真（右下に切れないよう、写真の枠の中に収め、クレジットは写真のすぐ下の別の行に書く）
   const px = M, py = 108, pw = W - M * 2, ph = 560;
+  const rights = pictureRights(o);
   let drawn = false;
-  if (o.photo && !o.photoRestricted) {
+  if (rights) {
     try {
       // 前に表示したときの写真は、画像に描けない形でブラウザに残っていることがあるので、取り込み用に取り直す
       const r = await fetch(o.photo.replace(/\/(small|square|thumb)\./, "/medium."), { mode: "cors", cache: "reload" });
@@ -2376,9 +2352,9 @@ async function openShareCard(o, name) {
       const blobUrl = URL.createObjectURL(await r.blob());
       const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = blobUrl; });
       setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
-      const sc = Math.max(pw / img.width, ph / img.height), dw = img.width * sc, dh = img.height * sc;
-      g.save(); g.beginPath(); g.roundRect(px, py, pw, ph, 10); g.clip();
-      g.drawImage(img, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh); g.restore();
+      const sc = Math.min(pw / img.width, ph / img.height), dw = img.width * sc, dh = img.height * sc;
+      g.fillStyle = "#e8ede3"; g.beginPath(); g.roundRect(px, py, pw, ph, 10); g.fill();
+      g.drawImage(img, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh);
       drawn = true;
     } catch { /* 読めなければ札にする */ }
   }
@@ -2392,7 +2368,15 @@ async function openShareCard(o, name) {
   }
   let y = py + ph + 30;
   g.fillStyle = "#3a4a40"; g.font = font(19);
-  y = wrap(drawn ? `写真：${o.photoCredit || o.user || "不明"}（iNaturalist）` : `観察：${o.user || "不明"}さん（iNaturalist）`, M, y, W - M * 2, 26);
+  if (drawn) {
+    // 画像だけを保存しても、元の写真と利用条件をたどれるようにする。
+    y = wrap(`写真　${rights.author}（${rights.label}）`, M, y, W - M * 2, 26);
+    g.font = font(17);
+    y = wrap(`https://www.inaturalist.org/photos/${o.photo.split("/").at(-2)}`, M, y, W - M * 2, 23);
+    y = wrap(rights.url, M, y, W - M * 2, 23);
+  } else {
+    y = wrap(`観察　${o.user || "不明"}さん（iNaturalist）`, M, y, W - M * 2, 26);
+  }
   y += 24;
   g.fillStyle = "#1c1d1b"; g.font = font(44, true); g.fillText(speciesName(o, name), M, y + 20); y += 56;
   if (o.sci) { g.fillStyle = "#55635a"; g.font = `italic ${font(22)}`; g.fillText(o.sci, M, y + 6); y += 40; }
@@ -2597,7 +2581,7 @@ function gpsNearbyHint(x, z) {
   if (!best) return;
   gpsHinted.add(best.name);
   gpsHintAt = Date.now();
-  showToast(`この辺りで${speciesName(best)}が見つかっています。探してみよう（採らない・近づきすぎない）。見つけたら野帳の「見に行く」に記録のしかたがあります`, 6000);
+  showToast(`この辺りで${speciesName(best)}の記録があります。近づきすぎずに探してね。記録のしかたはシオリさんの「相談」へ。`, 6000);
 }
 function closeGpsDialog() {
   if (!gpsDialogEl || gpsDialogEl.hidden) return;
@@ -2667,6 +2651,7 @@ bmGpsBtn?.addEventListener("click", (e) => {
 
 // ---- 生き物クイズ（問野 コトハに話しかけて始める） ----
 const quiz = createQuiz({
+  onRecognize:o=>quests.notebook.study.correct(o),
   progressPreview: () => devProgressPreview,
   obs: allObs,
   groups: GROUPS,
@@ -2768,6 +2753,9 @@ const shiori = createShiori({
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
   openBook: (sec) => quests.openBookAt(sec),
+  openStudy: (path) => quests.notebook.show(path),
+  seasonLetter:()=>quests.notebook.seasons.allowed()?quests.notebook.seasons.info():"",
+  openLetter:()=>quests.notebook.show("letters"),
   openBoard: () => exhibition.open(),
   todayPick: () => quests.todayPick(),
   newSince: (day) => allObs.filter((o) => o.added && o.added > day).length,
@@ -2865,6 +2853,7 @@ document.getElementById("bm-pin").onclick = (e) => {
 // 全体図を開いているときのキー（＋／− で拡大縮小）。処理したら true
 function bigMapKey(e) {
   if (bigmapEl.hidden) return false;
+  if (mapKey.handle(e)) return true;
   if (e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+") { bigmap.zoomIn(); return true; }
   if (e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-") { bigmap.zoomOut(); return true; }
   return false;
@@ -3027,14 +3016,15 @@ addEventListener("keydown", (e) => {
   if (quiz.key(e)) return;
   if (shiori.key(e)) return;
   if (quests.key(e)) return;
-  if (chatKey(e)) return;
+  if (chat.key(e)) return;
+  if (e.code === "Escape" && !tourMenu.hidden) { e.preventDefault(); toggleTourMenu(false); return; }
   // 「閉じる」のある窓が開いているときの Enter は、その窓を閉じるだけ（チャットは、もう一度 Enter を押したときに開く）
   if (e.code === "Enter" && !e.repeat) {
     if (!detail.hidden) { dismissDetail(); e.preventDefault(); return; }
     const open = DISMISSABLE.find((d) => d.el() !== chatEl && d.open());
     if (open) { open.close(); e.preventDefault(); return; }
   }
-  if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { toggleChat(true); return; }
+  if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { e.preventDefault(); toggleChat(true); return; }
   if (e.code === "KeyH" && !e.repeat) { showKeyHelp(); return; }
   if (bigMapKey(e)) return;
   if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
@@ -3126,19 +3116,29 @@ function hideToast() {
   clearTimeout(toastTimer); toastEl.hidden = true; toastNow = null;
   const now = Date.now();
   while (toastQueue.length && now - toastQueue[0].queued > 8000) toastQueue.shift();
-  if (toastQueue.length) { const n = toastQueue.shift(); setTimeout(() => { if (!toastNow) putToast(n.text, n.ms); }, 150); }
+  if (toastQueue.length) setTimeout(() => {
+    if (toastNow || !toastQueue.length) return;
+    const n = toastQueue.shift();
+    putToast(n.text, n.ms, n.slot);
+  }, 150);
 }
-function putToast(text, ms) {
+function putToast(text, ms, slot) {
   toastEl.textContent = text; toastEl.hidden = false;
-  toastNow = { text, prio: toastPrio(ms), at: Date.now() };
+  toastNow = { text, prio: toastPrio(ms), at: Date.now(), slot };
   clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms);
 }
-function showToast(text, ms = 1800) {
+function showToast(text, ms = 1800, slot) {
   const tx = t(text), prio = toastPrio(ms);
+  // 招待直後に数人が合流しても、前の人数を順番に読み上げない。
+  if (slot) {
+    const pending = toastQueue.findIndex(n => n.slot === slot);
+    if (pending >= 0) toastQueue.splice(pending, 1);
+    if (toastNow?.slot === slot) { putToast(tx, ms, slot); return; }
+  }
   if (toastNow?.text === tx || toastQueue.some((q) => q.text === tx)) return;
   const busy = toastNow && !toastEl.hidden && (Date.now() - toastNow.at < 1200 || toastNow.prio > prio);
-  if (!busy) { putToast(tx, ms); return; }
-  toastQueue.push({ text: tx, ms, prio, queued: Date.now() });
+  if (!busy) { putToast(tx, ms, slot); return; }
+  toastQueue.push({ text: tx, ms, prio, slot, queued: Date.now() });
   toastQueue.sort((x, y) => y.prio - x.prio || x.queued - y.queued);
   if (toastQueue.length > 4) toastQueue.pop();
 }
@@ -3568,6 +3568,7 @@ function pickAt(px, py) {
 
 // 詳細パネル
 const detail = document.getElementById("detail");
+new MutationObserver(()=>{ if (detail.hidden) quests.notebook.detailClosed(); }).observe(detail,{attributes:true,attributeFilter:["hidden"]});
 function closeWalkDetail() {
   if (detail.classList.contains("walk-detail")) detail.hidden = true;
 }
@@ -3619,7 +3620,7 @@ function cautionOf(name) {
 function isWalkPhoto() {
   return !tag.busy && !obsPreview && !quests.open && !exhibition.isOpen && bigmapEl.hidden && !shiori.isOpen;
 }
-function showMeeting(o, first, found, history) {
+function showMeeting(o, first, found, history, bingoMark) {
   const box = document.getElementById("d-meeting");
   const registered = quests.inBook(o.name);
   const requests = quests.requestsFor(o.name);
@@ -3630,6 +3631,14 @@ function showMeeting(o, first, found, history) {
   label.textContent = found ? "お願いの生き物を発見！" : first ? "初めての出会い" :
     registered ? "野帳に登録済み" : quests.met(o.name) ? "出会い済み・野帳は未登録" : "野帳は未登録";
   box.append(label);
+  if (bingoMark) {
+    const stamp = document.createElement("span");
+    stamp.className = "d-bingo-mark";
+    stamp.innerHTML = icon("star");
+    stamp.append(bingoMark.lines ? t("ビンゴ {n}列達成",{n:bingoMark.lines})
+      : t("ビンゴ「{title}」",{title:t(bingoMark.title)}));
+    box.append(stamp);
+  }
   if (requests.length && (target || history || !registered || requests.some(r => r.state === "found"))) {
     const more = document.createElement("details");
     more.innerHTML = "<summary>関連するお願いを見る</summary>";
@@ -3672,6 +3681,7 @@ function showDetail(o, history = false) {
   detail.getAnimations().forEach(a => { if (a.id === "meeting") a.cancel(); });
   walkMotion.release();
   detailObservation = o;
+  quests.notebook.detail(o,walking && !firstWalk.event,Math.hypot(o.x-player.x,o.z-player.z));
   detailShown++;
   if (walking) {
     const places = o.moved || o.obscured ? [] : shioriPlaces(o);
@@ -3696,7 +3706,16 @@ function showDetail(o, history = false) {
   const fullScreen = TOUCH && walkDetail;
   // 全画面では印の写真を先に見せ、拡大用の写真が届いたら差し替える。
   const dPhoto = document.getElementById("d-photo");
-  showDetailPhoto(dPhoto, o.photo, markers.preview(o.id), fullScreen && !o.photoRestricted ? "large" : "medium");
+  const state = document.getElementById("d-state"), retry = document.getElementById("d-retry");
+  const loadPhoto = () => showDetailPhoto(dPhoto, o.photo, markers.preview(o.id),
+    fullScreen && !o.photoRestricted ? "large" : "medium", step => {
+      state.hidden = step !== "loading" && step !== "failed";
+      retry.hidden = step !== "failed";
+      dPhoto.setAttribute("aria-busy", String(step === "loading"));
+      if (!state.hidden) state.querySelector("span").textContent = t(step === "loading" ? "写真を読み込み中" : "写真を読み込めませんでした");
+    });
+  retry.onclick = e => { e.stopPropagation(); loadPhoto(); };
+  loadPhoto();
   if (!fullScreen && o.photo && !o.photoRestricted) warmPhoto(o.photo, "large");
   dPhoto.parentElement.hidden = !o.photo;
   updateDetailLanguage(o);
@@ -3715,11 +3734,11 @@ function showDetail(o, history = false) {
   if (history) { showMeeting(o, false, false, true); return; }
   if (quests.bookOpen) return;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
-  const found = !firstWalk.event && quests.onDetail(o, player.x, player.z, walking && !!o.photo);
+  const {found,bingoMark} = firstWalk.event ? {} : quests.onDetail(o, player.x, player.z, walking && !!o.photo);
   if (walking && !firstWalk.event && o.name && o.photo) {
     const near = Math.hypot(o.x-player.x, o.z-player.z) <= NEAR_RADIUS;
     const first = (near || found) && !quests.inBook(o.name) && quests.remember(o);
-    showMeeting(o, first, found, false);
+    showMeeting(o, first, found, false, bingoMark);
   }
 }
 
@@ -3738,15 +3757,19 @@ function updateDetailLanguage(o) {
   document.getElementById("d-sci").textContent = isScientific ? "" : scientific;
   document.getElementById("d-name-ja").textContent = japanese || "—";
   document.getElementById("d-name-en").textContent = english || "—";
-  document.getElementById("d-credit-label").textContent = o.photo
-    ? `${t("写真")} `
-    : o.photoRestricted ? t("写真は撮影者の権利保護のため、iNaturalist でご覧ください") : "";
-  // 利用条件に関わる撮影者名とライセンスは、提供元の表記をそのまま表示する。
-  document.getElementById("d-credit-source").textContent = o.photo ? o.photoCredit || "" : "";
+  document.getElementById("d-credit-label").textContent = !o.photo && o.photoRestricted
+    ? t("写真は撮影者の権利保護のため、iNaturalist でご覧ください") : "";
+  document.getElementById("d-credit-source").innerHTML = photoSource(o, t("写真"));
   const grade = { research: "研究用", needs_id: "要同定", casual: "カジュアル" }[o.grade] || o.grade || "不明";
   const observed = Date.parse(o.date);
   const date = Number.isFinite(observed) ? new Intl.DateTimeFormat(getLanguage(), { dateStyle: "medium", timeZone: "UTC" }).format(observed) : t("不明");
-  document.getElementById("d-meta").textContent = `${t(GROUPS[o.group][0])} · ${t("観察日")} ${date} · ${o.user} · ${t(grade)}`;
+  const observer = document.createElement("span");
+  observer.translate = false;
+  observer.textContent = o.user || t("不明");
+  document.getElementById("d-meta").replaceChildren(
+    `${t(GROUPS[o.group][0])} · ${t("観察日")} ${date}`,
+    document.createElement("br"), `${t("観察者")} `, observer, ` · ${t(grade)}`,
+  );
 }
 
 // ---------------------------------------------------------------
@@ -4029,6 +4052,7 @@ const walkCourses = {
   ]),
 };
 const walkCourseChoice = document.getElementById("walk-course");
+const syncCourse = chooseCourse(walkCourseChoice, walkCourses);
 const walkAutoChoice = document.getElementById("walk-auto");
 const walkGuide = document.getElementById("walk-guide");
 const walkGuideIntro = document.getElementById("walk-guide-intro");
@@ -4056,6 +4080,7 @@ function stopAutoWalk() {
   document.body.classList.remove("walk-auto-active");
 }
 walkCourseChoice.addEventListener("change", () => {
+  syncCourse();
   stopAutoWalk();
   walkIndex = 0;
   walkAutoChoice.disabled = !currentWalkCourse();
@@ -4073,6 +4098,7 @@ function reachWalkStop(course) {
     : t("{name}を巡り終えました。", { name: t(course.name) }), 4200);
   if (!next) {
     walkCourseChoice.value = "";
+    syncCourse();
     walkAutoChoice.checked = false;
     walkAutoChoice.disabled = true;
     walkIndex = 0;
@@ -4104,6 +4130,7 @@ function applyTourMode(on) {
   tourBannerEl.hidden = !tourMode;
   if (tourMode && !walkCourseChoice.value) {
     walkCourseChoice.value = "birches";
+    syncCourse();
     walkIndex = 0;
     walkAutoChoice.disabled = false;
   }
@@ -4250,11 +4277,24 @@ document.body.append(tourMenu);
 function toggleTourMenu(open = tourMenu.hidden) {
   tourMenu.hidden = !open;
   if (!open) { panelClosed(); return; }
-  const stops = [...tourStops].sort((a, b) => a.name.localeCompare(b.name, "ja"));
-  tourMenu.innerHTML = `<div class="tm-head"><b>${icon("tour")} 遊覧飛行の行き先</b><button type="button" class="tm-close" aria-label="閉じる">×</button></div>
-    <p class="tm-help">ワシに乗って、高さ ${TOUR_ALT}m を飛びます。乗っていなければ、相棒をワシにして乗せます。行き先に着いたら着陸します。</p>
-    <div class="tm-main"><button type="button" data-go="loop">${icon("tour")} 大学をぐるっと巡る</button><button type="button" data-go="map">${icon("map")} 地図で行き先を選ぶ</button></div>
-    <div class="tm-list">${stops.map((f) => `<button type="button" data-go="${escapeHtml(f.name)}">${escapeHtml(f.name)}</button>`).join("")}</div>`;
+  // 同じ名前の案内所が各地にある。名前で探し直さず、選んだ場所の座標に向かう。
+  const directions = ["北","北東","東","南東","南","南西","西","北西"];
+  const stops = tourStops.map((f) => {
+    const x = f.cx - player.x, z = f.cz - player.z;
+    const direction = directions[(Math.round(Math.atan2(x,-z) * 4 / Math.PI) + 8) % 8];
+    return {f, direction, distance:Math.round(Math.hypot(x,z))};
+  }).sort((a,b) => a.distance-b.distance);
+  tourMenu.innerHTML = `<div class="tm-head"><b>${icon("tour")} 遊覧飛行の行き先</b><button type="button" class="tm-close" aria-label="閉じる">${icon("close")}</button></div>
+    <div class="tm-body">
+    <p class="tm-help">${t("ワシと一緒に高さ{h}mへ。行き先を決めると、着いた所で降りるよ。",{h:TOUR_ALT})}</p>
+    <div class="tm-main">
+      <button type="button" data-go="loop">${scenePrint("campus")}<span>${icon("tour")} 大学をぐるっと巡る</span></button>
+      <button type="button" data-go="map">${scenePrint("forest")}<span>${icon("map")} 地図で行き先を選ぶ</span></button>
+    </div>
+    <h3>建物から選ぶ<small>近い順</small></h3>
+    <div class="tm-list">${stops.map(({f,direction,distance},i) =>
+      `<button type="button" data-go="stop" data-stop="${i}"><span>${escapeHtml(placeName(f.name))}</span>
+        <small><b>${distance ? t(direction) : ""}</b> ${distance} m</small></button>`).join("")}</div></div>`;
   tourMenu.querySelector(".tm-close").onclick = (e) => { e.stopPropagation(); toggleTourMenu(false); };
   tourMenu.querySelectorAll("[data-go]").forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
@@ -4262,7 +4302,7 @@ function toggleTourMenu(open = tourMenu.hidden) {
     tourMenu.hidden = true;
     if (go === "loop") { panelClosed(); startTour(null); return; }
     if (go === "map") { pickOnBigMap("遊覧飛行の行き先をタップしてください", (x, z, name) => { toggleBigMap(false); const near = whereIs(x, z).near; startTour({ x, z, name: name || (near.endsWith("付近") ? near : "地図で選んだ場所") }); }); return; }
-    const f = tourStops.find((s) => s.name === go);
+    const f = stops[Number(b.dataset.stop)]?.f;
     panelClosed();
     if (f) startTour({ x: f.cx, z: f.cz, name: f.name });
   }));
@@ -4537,6 +4577,8 @@ function clearTagInput() {
   setAutoMove(0);
 }
 tag = createTag({
+  bankFinds:(finds,area,hunt)=>quests.notebook.visits.finish(finds,area,hunt),
+  walkAfter:()=>quests.notebook.show("visit"),
   scene, camera, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
   treeHooks,
   terrain: minimap.terrain,
@@ -4816,6 +4858,7 @@ function tick() {
   walkPhase += moved * (speedNow > 5.5 ? 1.55 : 1.95);
   avatar.visible = viewMode !== 0;
   const mount = tag.playing ? tag.mount : riding?.mesh;
+  stitching.update(avatar,riding===buddy && !tag.playing ? mount:null,tag.playing?null:chosenThread);
   raceFlight = THREE.MathUtils.damp(raceFlight, tag.mount ? 1 : 0, 6, dt);
   const groundRide = riding && !tag.playing && viewMode === 1 && !typeOf(riding).fly && !typeOf(riding).bike;
   ridePull = THREE.MathUtils.damp(ridePull, groundRide ? (innerWidth < innerHeight ? 1.29 : .77) : 0, 9, dt);
@@ -5375,6 +5418,7 @@ if (DEV) {
     e.stopPropagation();
     devProgressPreview = !devProgressPreview;
     quests.setDevProgressPreview(devProgressPreview);
+    quests.notebook.outfit.apply();
     campusSpots.setDevProgressPreview(devProgressPreview);
     e.currentTarget.setAttribute("aria-pressed", String(devProgressPreview));
     refreshDevMenu();
@@ -5446,6 +5490,8 @@ const tutorial = createTutorial({
 });
 const intro = createShioriIntro({
   scene, renderer, home: HOME, avenue: avDir, heightAt, light: nearGlow, toXZ,
+  firstPhoto,
+  photoColor: o => GROUPS[o.group]?.[1],
   winter: () => env.season === "winter",
   lightScene(position, sky, dt) {
     camera.position.copy(position);
@@ -5508,6 +5554,42 @@ const intro = createShioriIntro({
     if (!replay && accept) tutorial.start(false, true);
   },
 });
+// 並木で声をかけた時と同じく、本人の進み具合を確かめる。散歩の現在地は変えない。
+function speakWithShiori() {
+  if (firstWalk.seen || repeatedPhoto) {
+    if (repeatPractice && repeatedPhoto) practice.finishFirst(true);
+    tutorial.stop();
+  }
+  walkGoal = null;
+  refreshShioriPosters();
+  shiori.open();
+}
+
+installPaperFeedback();
+const destinations = startEl.querySelector(".signposts");
+function updateSignposts() {
+  const locked = !firstWalk.map;
+  for (const b of destinations.querySelectorAll("[data-place]")) {
+    b.disabled = locked && ["book","team"].includes(b.dataset.place);
+  }
+  $id("places-lock").hidden = !locked;
+}
+destinations.addEventListener("click", event => {
+  const button = event.target.closest("[data-place]");
+  if (!button || button.disabled || playBtn.disabled || tag.busy) return;
+  event.stopPropagation();
+  const open = {
+    book: () => quests.openBookAt("cover"),
+    shiori: speakWithShiori,
+    team: () => quests.notebook.show("team"),
+    board: () => exhibition.open(),
+  }[button.dataset.place];
+  if (!open) return;
+  startEl.classList.add("hidden");
+  if (TOUCH) touchPlaying = true;
+  else if (!controls.isLocked) photoCursor = true;
+  open();
+});
 const tutorialAgain = document.getElementById("tut-again");
 const helpSummary = $id("help-summary");
 const helpFold = helpSummary.closest("details");
@@ -5517,12 +5599,14 @@ startEl.addEventListener("click",e=>{
   if (!helpFold.open) return;
   const summary = e.target.closest("details.fold > summary");
   const play = e.target.closest("#play");
-  if (!summary && !play) return;
+  const place = e.target.closest(".signposts button, #tut-again");
+  if (!summary && !play && !place) return;
   e.preventDefault();
   e.stopPropagation();
   foldConfirm.ask(()=>{
     helpFold.open=false;
     if (play) playBtn.click();
+    else if (place) place.click();
     else if (summary!==helpSummary) summary.click();
   },"help");
   helpSummary.scrollIntoView({block:"nearest"});
@@ -5578,7 +5662,9 @@ const practice = createWalkGuide({
       gestures:!gestureEl.hidden, portrait:photo.panelOpen, help:!$id('keyhelp').hidden,
       tourMenu:!tourMenu.hidden, touring:!!tour, followers:followers.length,
       map:!bigmapEl.hidden, filters:document.body.classList.contains("filters-open"),
-      book: field.hidden ? "" : (field.querySelector(".fb-sec.on")?.dataset.sec || "cover"),
+      // 掲示板・班・相談は野帳の窓を借りるが、開いても野帳の練習は進めない。
+      book: field.hidden || field.dataset.desk ? "" : (field.querySelector(".fb-sec.on")?.dataset.sec || "cover"),
+      recordGuide: !field.hidden && !!field.querySelector(".fb-page-join"),
       bookPhoto: !field.hidden && !!field.querySelector(".fb-card[data-name]"),
       species,
       count:quests.bookCount(), done:quests.doneTotal(), journal:!$id("journal").hidden, offering:quests.offeringQuest,
@@ -5688,6 +5774,7 @@ function leaveTitle() {
   startupEl.hidden = true;
   startEl.inert = false;
   playBtn.disabled = tutorialAgain.disabled = false;
+  updateSignposts();
   const fullscreenStart = document.getElementById("fs-start");
   if (fullscreenStart) fullscreenStart.disabled = false;
   startEl.classList.add("hidden");

@@ -1,5 +1,6 @@
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
+import { notebookPath, pictureSteps, scenePrint, photoMark } from "../ui/trail-guide.js";
 import { journalDays, seasonalEntries } from "./fieldbook.js";
 import { observationDay } from "../games/tag/tag-review.js";
 
@@ -23,7 +24,7 @@ const shiori = line => `<div class="fb-letter"><img src="assets/shiori-guide.png
 const pageButton = (delta, label, disabled = false) =>
   `<button type="button" data-turn="${delta}" ${disabled ? "disabled" : ""}>${label}</button>`;
 
-export function createFieldbookPages({ esc, photoAttrs, record, visible, calendar, saved }) {
+export function createFieldbookPages({ esc, photoAttrs, record, visible, calendar, saved, walk }) {
   function card(name, {lead = false, note = ""} = {}) {
     const o = record(name);
     const displayName = speciesName(o, name);
@@ -36,11 +37,26 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
   }
 
   const days = book => journalDays(book, visible, name => !!record(name)?.photo);
-  function diary(groups, index) {
-    if (!groups.length) return `<div class="fb-begin">
+  function firstPage() {
+    const first = !walk?.legacy && !walk?.reported && !walk?.event && walk?.photo?.("first");
+    const welcome = !walk?.legacy && !walk?.reported;
+    const path = first ? pictureSteps([
+      [scenePrint("walk",photoMark()), "写真を開いた", esc(speciesName(first,first.name))],
+      [scenePrint("shiori"), "写真を見せる", "気づいたことを話す"],
+      [scenePrint("book"), "野帳に登録", "写真図鑑に残る"],
+    ],"fb-steps-first") : notebookPath();
+    const prompt = first ? "この一枚、どこが気になった？ 一緒に野帳を開こう。" :
+      welcome ? "白樺並木で待ってるよ。見つけた写真を私に見せてね。" : "お願いを受けて、見つけた一枚を頼んだ人に見せよう。";
+    return `<div class="fb-begin">
       <h3>最初の一枚を、ここに。</h3>
-      ${shiori("白樺並木で待ってるよ。見つけた写真を私に見せてね。")}
-      <p>自分で報告した生き物が、登録した日ごとに並びます。</p></div>`;
+      ${shiori(prompt)}
+      ${walk?.event ? "" : path}
+      <button type="button" class="fb-first-next" data-first-desk="${welcome?"shiori":"journal"}">
+        ${icon(welcome?"talk":"quest")} ${first?"シオリさんに写真を見せる":welcome?"シオリさんに聞く":"クエストを開く"}
+      </button></div>`;
+  }
+  function diary(groups, index) {
+    if (!groups.length) return firstPage();
     const {day, names:[lead, ...others]} = groups[index];
     return `<div class="fb-pager">
       ${pageButton(-1, "前へ", index === 0)}
@@ -85,5 +101,5 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
     return `<div class="fb-year"><b>学内で観察された月</b><ol>${list.join("")}</ol>
       <p class="fb-caution">緑の月に観察記録があります。今年も同じ場所で出会えるとは限りません。</p></div>`;
   }
-  return {card, days, diary, season, monthStrip};
+  return {card, days, diary, season, monthStrip, firstPage};
 }

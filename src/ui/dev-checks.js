@@ -29,18 +29,25 @@ export function createDevChecks({ quests, exhibition, escapeHtml }) {
   async function checkTextSizes() {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const sizes = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]], rows = [];
+    const pages = ["cover", "diary", "zukan", "season", "study", "go", "bingo", "rank", "stamp", "join", "new"];
+    const paths = ["team","study/week","study/ten","letters","clubs"];
     for (const [label, v] of sizes) {
       document.documentElement.style.setProperty("--ui-zoom", String(v));
-      for (const sec of ["cover", "diary", "zukan", "season", "go", "bingo", "new", "rank", "stamp", "join", "group"]) {
-        quests.openBookAt(sec); await wait(250);
+      for (const sec of [...pages,...paths]) {
+        if (paths.includes(sec)) quests.notebook.show(sec);
+        else quests.openBookAt(sec);
+        await wait(250);
         const book = document.getElementById("fieldbook");
+        const owner = book.dataset.desk ? book.getAttribute("aria-label") : "野帳";
         const f = overflowsIn(book);
-        if (f.length) rows.push(`${label}・野帳「${sec}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
+        if (f.length) rows.push(`${label}・${owner}「${sec}」　${f.length}か所（${f.slice(0, 3).join("、")}）`);
       }
-      quests.toggleBook();
+      quests.close();
       exhibition.open(); await wait(400);
       const ex = document.getElementById("exhibit");
       for (const id of [...ex.querySelectorAll("[data-board]")].map((b) => b.dataset.board)) {
+        // この2枚は別の窓を開く。上の一覧で、それぞれの紙面を点検済み。
+        if (id === "clubs" || id === "new") continue;
         const tab = ex.querySelector(`[data-board="${id}"]`); if (!tab) continue;
         const name = tab.textContent.trim();
         tab.click(); await wait(500);
@@ -50,7 +57,7 @@ export function createDevChecks({ quests, exhibition, escapeHtml }) {
       exhibition.close();
     }
     return `${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
-      <small>野帳の8つのページと掲示板の各タブを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`;
+      <small>野帳、先輩への相談、掲示板、班のしおりを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`;
   }
   // 開発者用の結果の窓（点検の結果・バッジの段階の表など）
   function showDevReport(title, html) {

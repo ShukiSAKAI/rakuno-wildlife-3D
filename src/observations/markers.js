@@ -1,45 +1,21 @@
 // 生き物の目印: 観察記録の玉と棒、写真モード（近くの目印の上に写真を浮かべる）、分類の絞り込みボタン。
 // main.js から分けたもの。main.js の中の名前は ctx で受け取る（player は、あとで作られるので関数で受け取る）
 import * as THREE from "three";
+import {exteriorMarker} from "../world/building-space.js";
+import {canvasPhoto} from "../walk/walk-photos.js";
+import {displayRecord} from "../exploration/records.js";
 import { icon, ICONS } from "../ui/icons.js";
 import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit } from "./marker-photo.js";
 
 export function createMarkers(ctx) {
   const { scene, camera, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, showToast, player, onRebuild } = ctx;
   const [ex0, ez0, ex1, ez1] = ctx.bounds;
-  // 建物の中にある記録は、目印をタップできないので、いちばん近い外壁の外（2m）へずらす。
-  // そこもほかの建物の中なら、まわりを少しずつ広げて空いている所を探す（地図の点・クエストの距離もこの位置で測る）
-  function outsideBuildings(x, z) {
-    if (!insideBuilding(x, z)) return [x, z, false];
-    const f = buildingsAt(x, z)[0];
-    if (f) {
-      let best = null, bd = Infinity;
-      for (let i = 0, j = f.pts.length - 1; i < f.pts.length; j = i++) {
-        const [ax, az] = f.pts[j], [bx, bz] = f.pts[i];
-        const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz || 1;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
-        const px = ax + t * dx, pz = az + t * dz, d = Math.hypot(px - x, pz - z);
-        if (d < bd) { bd = d; best = [px, pz]; }
-      }
-      if (best) {
-        const ux = (best[0] - x) / (bd || 1), uz = (best[1] - z) / (bd || 1);
-        const nx = best[0] + ux * 2, nz = best[1] + uz * 2;
-        if (bd > 0 && !insideBuilding(nx, nz)) return [nx, nz, true];
-      }
-    }
-    for (let r = 2; r <= 60; r += 2) {
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r;
-        if (!insideBuilding(nx, nz)) return [nx, nz, true];
-      }
-    }
-    return [x, z, false];
-  }
+  const outsideBuildings=exteriorMarker(insideBuilding,buildingsAt);
   const allObs = obsData.observations
     .filter((o) => !o.obscured)
     .map((o) => {
       const [x, z, moved] = outsideBuildings(...toXZ(o.lng, o.lat));
-      return { ...o, x, z, moved, group: groupOf(o.iconic) };
+      return { ...displayRecord(o), x, z, moved, group: groupOf(o.iconic) };
     })
     .filter((o) => o.x > ex0 && o.x < ex1 && o.z > ez0 && o.z < ez1);
   const hiddenCount = obsData.observations.length - allObs.length;
@@ -152,7 +128,7 @@ export function createMarkers(ctx) {
       img.onerror = () => resolve();
     });
     cache.set(o.id, entry);
-    img.src = o.photo;
+    img.src = canvasPhoto(o.photo);
     for (const [id, old] of cache) {
       if (cache.size <= PHOTO.cache) break;
       if (activePhotos.has(id)) continue;

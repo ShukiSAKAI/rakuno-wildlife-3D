@@ -389,46 +389,20 @@ export function createAvatarEditor(api) {
   });
   function showExamples(windowEl, motionButton) {
     if (windowEl.childElementCount) return;
-    let thumbnailRenderer;
-    try {
-      thumbnailRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    } catch { windowEl.hidden = true; return; }
-    const stage = new THREE.Scene();
-    stage.add(new THREE.HemisphereLight("#ffffff", "#a89c86", 2.5));
-    const light = new THREE.DirectionalLight("#ffffff", 2);
-    light.position.set(-2, 4, -3);
-    stage.add(light);
-    const view = new THREE.OrthographicCamera(-0.86, 0.86, 1.12, -1.12, 0.1, 12);
-    view.position.set(0, 1.27, -4);
-    view.lookAt(0, 1.02, 0);
-    thumbnailRenderer.setSize(144, 188);
+    // 設定と同じ見本を使う。小さな一覧のために別の描画画面を開かない。
     const strip = document.createElement("div");
     strip.className = "startup-outfit-strip";
     const cards = document.createElement("div");
     cards.className = "startup-outfit-cards";
-    try {
-      for (const id of ["junkan", "kankyo", "jui", "shoku", "kango"]) {
-        const avatar = makePerson(id);
-        avatar.rotation.y = Math.PI / 10;
-        stage.add(avatar);
-        try {
-          thumbnailRenderer.render(stage, view);
-          const card = document.createElement("figure");
-          const picture = new Image(144, 188);
-          picture.src = thumbnailRenderer.domElement.toDataURL();
-          picture.alt = t(AVATAR_STYLES[id].outfit);
-          const caption = document.createElement("figcaption");
-          caption.textContent = t(AVATAR_STYLES[id].name);
-          card.append(picture, caption);
-          cards.append(card);
-        } finally {
-          stage.remove(avatar);
-          disposeModel(avatar);
-        }
-      }
-    } finally {
-      thumbnailRenderer.dispose();
-      thumbnailRenderer.forceContextLoss();
+    for (const [id, style] of Object.entries(AVATAR_STYLES)) {
+      const card = document.createElement("figure");
+      const picture = new Image(152, 220);
+      picture.src = "assets/ui/outfit-" + id + ".webp";
+      picture.alt = t(style.outfit);
+      const caption = document.createElement("figcaption");
+      caption.textContent = t(style.name);
+      card.append(picture, caption);
+      cards.append(card);
     }
     const repeated = cards.cloneNode(true);
     repeated.setAttribute("aria-hidden", "true");

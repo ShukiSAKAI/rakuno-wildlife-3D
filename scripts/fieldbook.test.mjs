@@ -50,6 +50,22 @@ test("観察記録がない月から年をまたいで次の月に移れる。�
   assert.match(pages.diary(pages.days(book),1),/日付不明/);
 });
 
+test("最初に見た写真は先輩に見せる。体験会と通常の依頼で案内を分ける", () => {
+  const walk={photo:id=>id==="first" ? {name:"シラカンバ"} : null};
+  const pages=createFieldbookPages({esc:s=>s, walk});
+  const entry=pages.diary([],0);
+  assert.match(entry,/fb-steps-first/);
+  assert.match(entry,/シラカンバ/);
+  assert.match(entry,/data-first-desk="shiori"/);
+  assert.match(entry,/シオリさんに写真を見せる/);
+  walk.event=true;
+  assert.doesNotMatch(pages.firstPage(),/写真を見せる|気づいたことを話す|クエストを開く/);
+  walk.event=false;
+  walk.legacy=true;
+  assert.match(pages.firstPage(),/data-first-desk="journal"/);
+  assert.match(pages.firstPage(),/お願いを受ける/);
+});
+
 test("古い記録は日付を補わず最後にまとめ、空でも開ける", () => {
   for (const value of [0, -1, null, undefined, "2026", Infinity, 1e30]) assert.equal(registrationDay(value), "");
   assert.deepEqual(journalDays({}), []);

@@ -3,6 +3,7 @@
 // 建物と看板・自分・クエストの人・オンラインの人・目印・ヒントの円・野帳から選んだ種の記録を重ねる。
 // MapLibre は重いので、全体図を初めて開いたときに読み込む。
 import { getLanguage, placeName, t } from "../locale/i18n.js";
+import { applyMapKey } from "./map-key.js";
 const ML_VER = "5.24.1";
 const ML_JS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/maplibre-gl.js`;
 const ML_CSS = `https://cdn.jsdelivr.net/npm/maplibre-gl@${ML_VER}/dist/maplibre-gl.css`;
@@ -97,6 +98,8 @@ function badgeImage(fill, ch) {
 // }
 export function createBigMap(opts) {
   let map = null, ready = null, timer = 0, basemap = "osm";
+  let opened = 0, layersReady = false;
+  const hiddenLayers = new Set();
   let placePopup = null;
   const visibleBasemap = () => getLanguage() === "ja" ? basemap : "gsi-photo";
   const buildingData = () => fc(opts.buildings.map((b) => ({
@@ -296,6 +299,8 @@ export function createBigMap(opts) {
     map.on("touchend", cancel);
     map.on("touchcancel", cancel);
     map.on("movestart", (e) => { if (e.originalEvent?.type !== "touchstart") cancel(); });
+    layersReady = true;
+    for (const name of hiddenLayers) applyMapKey(map, name, false);
   }
 
   const flagIds = new Set();
@@ -306,7 +311,7 @@ export function createBigMap(opts) {
   }
   let lastObs = null;
   function update() {
-    if (!map) return;
+    if (!layersReady) return;
     const s = opts.state(), L = opts.toLonLat;
     // 記録は数が多いので、絞り込みが変わったときだけ描き直す
     if (s.obs !== lastObs) {
@@ -327,17 +332,30 @@ export function createBigMap(opts) {
   const api = {
     // 開く（初めてのときは MapLibre を読み込む）
     async open() {
+      const attempt = ++opened;
       try {
         ready ||= init();
         await ready;
-      } catch (e) { ready = null; opts.onError?.(e.message); return false; }
+      } catch (e) {
+        ready = null;
+        if (attempt === opened) opts.onError?.(e.message);
+        return false;
+      }
+      if (attempt !== opened) return false;
       map.resize();
       update();
       clearInterval(timer);
       timer = setInterval(update, 250);
       return true;
     },
-    close() { clearInterval(timer); timer = 0; },
+    close() { opened++; clearInterval(timer); timer = 0; placePopup?.remove(); },
+    showLayer(name,visible) {
+      if (visible) hiddenLayers.delete(name);
+      else hiddenLayers.add(name);
+      if (!layersReady) return;
+      placePopup?.remove();
+      applyMapKey(map,name,visible);
+    },
     showAll() { map?.fitBounds(opts.bounds, { padding: 10, duration: 0, bearing: 0 }); },
     centerOn(x, z, zoom = 18) { map?.easeTo({ center: opts.toLonLat(x, z), zoom: Math.max(map.getZoom(), zoom) }); },
     // 点がすべて入るように寄せる
@@ -352,7 +370,7 @@ export function createBigMap(opts) {
     get basemap() { return visibleBasemap(); },
     setBasemap(id) {
       basemap = id;
-      if (map) for (const b of BASEMAPS) map.setLayoutProperty(`bm-${b.id}`, "visibility", b.id === visibleBasemap() ? "visible" : "none");
+      if (layersReady) updateLanguage();
     },
     refresh: update,
     // 次の1回のタップで場所を選ぶ: cb(x, z, 建物の名前)

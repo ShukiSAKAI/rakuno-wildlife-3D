@@ -2,6 +2,8 @@
 // iNaturalist（観察記録）・OpenStreetMap（建物・道・水域・林）・国土地理院（標高）を取得し data/ に保存する。
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import {pickCampusPhoto,publicLocation} from "./pick-campus-photo.mjs";
+import {getPublicJSON} from "./public-record-queue.mjs";
 
 const PROJECT_ID = 265479; // 酪農学園大学の生き物マップ
 const PLACE_ID = 224150;   // Rakuno Gakuen University
@@ -20,7 +22,7 @@ async function getJSON(url, opts = {}) {
 }
 
 // ---------- 1. 場所（大学の範囲） ----------
-const place = (await getJSON(`https://api.inaturalist.org/v1/places/${PLACE_ID}`)).results[0];
+const place = (await getPublicJSON(`https://api.inaturalist.org/v1/places/${PLACE_ID}`)).results[0];
 const bb = place.bounding_box_geojson.coordinates[0];
 const lons = bb.map((c) => c[0]), lats = bb.map((c) => c[1]);
 const M = 0.004; // 周囲に少し余白
@@ -43,11 +45,11 @@ let idAbove = 0;
 for (;;) {
   const url = `https://api.inaturalist.org/v1/observations?project_id=${PROJECT_ID}` +
     `&per_page=200&order_by=id&order=asc&id_above=${idAbove}&locale=ja`;
-  const d = await getJSON(url);
+  const d = await getPublicJSON(url);
   if (!d.results.length) break;
   for (const o of d.results) {
     idAbove = o.id;
-    if (!o.location) continue;
+    if (!o.location || !publicLocation(o)) continue;
     if (isDead(o) || excluded.has(o.id)) { skippedDead++; continue; }
     const [lat, lng] = o.location.split(",").map(Number);
     const t = o.taxon || {};
@@ -55,9 +57,6 @@ for (;;) {
     const below = ["subspecies", "variety", "form", "infrahybrid"].includes(t.rank);
     const spId = t.rank === "species" ? t.id : below ? t.min_species_taxon_id : null;
     if (spId) speciesIds.add(spId);
-    // 写真は CC ライセンス（license_code あり）のものだけ使う。null は「全権利保持」なので表示しない
-    const p = (o.photos || []).find((x) => x.license_code && !x.hidden);
-    const anyPhoto = (o.photos || []).length > 0;
     obs.push({
       id: o.id,
       lat, lng,
@@ -69,16 +68,13 @@ for (;;) {
       iconic: t.iconic_taxon_name || "Unknown",
       date: o.observed_on || "",
       added: (o.created_at || "").slice(0, 10),   // iNaturalist に登録された日（野帳の「今週の新着」に使う）
-      photo: p ? p.url.replace("square", "small") : null,
-      photoCredit: p ? p.attribution : null,        // 例: "(c) 名前, some rights reserved (CC BY-NC)"
-      photoRestricted: !p && anyPhoto,              // 写真はあるが使えないライセンス
+      ...pickCampusPhoto(o),
       user: o.user?.login || "",
       grade: o.quality_grade,
       ...(o.captive ? { captive: true } : {}), // 182: 植えたもの・飼っているもの
     });
   }
   console.log("observations", obs.length, "/", d.total_results, "（死骸などで外した記録", skippedDead, "件）");
-  await sleep(1100); // API への負荷を抑える（1秒1リクエスト程度）
 }
 
 // ---------- 2b. 北海道全体の記録数（173: 見つけやすさの印） ----------
@@ -95,17 +91,15 @@ const HOKKAIDO = 13078;
     const counts = {};
     for (let i = 0; i < ids.length; i += 200) {
       const part = ids.slice(i, i + 200);
-      const d = await getJSON(`https://api.inaturalist.org/v1/observations/species_counts?place_id=${HOKKAIDO}&per_page=500&taxon_id=${part.join(",")}`);
+      const d = await getPublicJSON(`https://api.inaturalist.org/v1/observations/species_counts?place_id=${HOKKAIDO}&per_page=500&taxon_id=${part.join(",")}`);
       for (const r of d.results) if (part.includes(r.taxon.id)) counts[r.taxon.id] = r.count;
-      await sleep(1100);
     }
     for (const id of ids) counts[id] ??= 0;
     // 220: なかま（iconic taxon）ごとの北海道の記録数。大学で記録の少ないなかまを見つけるのに使う
     const groups = {};
     for (const g of ["Plantae", "Aves", "Insecta", "Arachnida", "Mollusca", "Fungi", "Amphibia", "Reptilia", "Mammalia", "Actinopterygii"]) {
-      const d = await getJSON(`https://api.inaturalist.org/v1/observations?place_id=${HOKKAIDO}&iconic_taxa=${g}&per_page=0`);
+      const d = await getPublicJSON(`https://api.inaturalist.org/v1/observations?place_id=${HOKKAIDO}&iconic_taxa=${g}&per_page=0`);
       groups[g] = d.total_results;
-      await sleep(1100);
     }
     await writeFile(file, JSON.stringify({ fetched: new Date().toISOString(), place: HOKKAIDO, counts, groups }));
     console.log("hokkaido-counts.json", Object.keys(counts).length, "種");

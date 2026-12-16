@@ -9,15 +9,11 @@ Thumbs.db
 node_modules/
 .wrangler/
 
-# 手元だけで使う計画メモ（GitHub には送らない）
-docs/ROADMAP.md
-docs/HANDOFF.md
-docs/IDEAS.md
+# docs の新しい資料は手元だけで使う。既に管理中の共有文書は引き続き Git が追跡する。
+/docs/
 
 # シオリさんの原稿は、共有を許可されたファイルだけを個別に追加する
 /.shiori-drafts/
-/docs/SHIORI-NOTES.md
-/docs/superpowers/specs/2026-12-13-shiori-field-guide-design.md
 /.superpowers/
 
 # ICOOON MONO の元の素材（再配布が禁止されているので、GitHub には送らない。scripts/build-icooon.mjs で使う）

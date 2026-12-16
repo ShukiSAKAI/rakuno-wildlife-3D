@@ -1,5 +1,6 @@
 // 生き物収集鬼ごっこと生き物争奪戦。部屋と試合の状態は呼び出し側が持ち、操作だけを返す。
 import { icon } from "../../ui/icons.js";
+import {canvasPhoto} from "../../walk/walk-photos.js";
 import { closeSheet, resetSheet, swipeToClose } from "../../ui/sheet.js";
 import { bindTagControls } from "./tag-controls.js";
 import { openFieldnotes, showHuntPhotos } from "./tag-fieldnotes.js";
@@ -13,6 +14,8 @@ import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
 import { durationLabel } from "./tag-scenes.js";
 import { AREAS, getArea } from "./tag-areas.js";
 import { drawAreaPreview } from "./tag-map.js";
+import { gameGoal, firstPlay, mapKey } from "./tag-primer.js";
+import { notebookPath } from "../../ui/trail-guide.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -60,9 +63,6 @@ function areaRow(area,attr,action) {
     <span><b>${area.label}</b><small>${scenery[area.id]}</small></span>
     <strong>${action}</strong></button>`;
 }
-const huntIntro = (save) => `<div class="tag-hunt-intro">
-  <p>学内の観察地点を巡り、<b>鳥・昆虫・植物</b>の写真札を1枚ずつそろえよう。</p>
-  <small>${save ? "完走すると、集めた中から1種類を野帳に残せます。" : "試合後は写真を見返せます。普段の野帳には記録しません。"}</small></div>`;
 const eagles = ["", "オオワシ", "オジロワシ"];
 const huntHelp = `<p>札は早い者勝ち。近づくと自動で拾います。鳥・昆虫・植物がそろったら1組完成。すぐに次の組を集めよう。</p>
   <dl class="tag-pairs hunt-pairs">
@@ -382,6 +382,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     const nav = hunt ? {title:ruleName("hunt")} : null;
     if (access === "locked") {
       showPage("menu", `
+        ${notebookPath()}
         <p>まずは近くの生き物の写真を一枚開いて、並木のシオリさんに話しかけてみよう。</p>
         ${row("data-walk","walk","写真を探しに行く","散歩に戻る")}`, "[data-walk]", nav);
       page.querySelector("[data-walk]").onclick = leave;
@@ -390,6 +391,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     if (access === "invite") {
       showPage("menu", `
         ${error ? `<p class="tag-error" role="alert">${escape(error)}</p>` : ""}
+        ${hunt ? gameGoal(true,false) : firstPlay(false,touch,true)}
         <p>野帳にあと<b>${remaining}種類</b>。そろったら、ひとりで練習したり、部屋を開いたりできるよ。</p>
         <p>友達が開いた部屋には、今すぐ参加できます。試合の記録は普段の野帳に残りません。</p>
         ${hunt ? "" : `<label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
@@ -407,16 +409,14 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       ${access==="event" ? "<p><b>体験会</b>　試合を終えて散歩に戻ると、体験会が終了します。</p>" : ""}
       ${error ? `<p class="tag-error" role="alert">${escape(error)}</p>` : ""}
       <div class="tag-brief">
-      ${hunt ? huntIntro(access === "full") : `
+      ${hunt ? gameGoal(true, access === "full") : `
       <div class="tag-rules" role="radiogroup" aria-label="試合のルール">
         ${["normal", "grow"].map(id => `<label><input type="radio" name="tag-rule" data-rule="${id}" value="${id}"
           ${id === rule ? "checked" : ""}>${ruleName(id)}</label>`).join("")}
       </div>
-      <div class="tag-intro" aria-live="polite">
-        <p data-about="normal">タッチで<b>鬼を交代</b>。逃げた時間とタッチ、集めた札の合計点で勝負！</p>
-        <p data-about="grow">捕まった人も<b>鬼の仲間</b>に。札と逃走、タッチにボーナスを加えた総得点で勝負！</p>
-      </div>
+      ${gameGoal(false,false)}
       <label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
+      ${row("data-guide","controls","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}
       ${areaRow(area,"data-areas","会場を選ぶ")}
       </div>
       <div class="tag-index">
@@ -427,8 +427,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       <div class="tag-adjust">
         ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:""))}
         ${row("data-bots", "online", "対戦相手", hunt ? "人数・強さ" : "人数・強さ・鬼の数")}
-      </div>
-      ${row("data-guide","controls","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}`, focus || (hunt ? "[data-areas]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
+      </div>`, focus || (hunt ? "[data-areas]" : "[data-rule]:checked"), hunt ? {title:ruleName("hunt")} : null);
     page.querySelector("[data-settings]").onclick=()=>settings(hunt,area,duration);
     page.querySelector("[data-bots]").onclick=()=>opponents(hunt ? "hunt" : rule, area);
     page.querySelector("[data-guide]").onclick=()=>guide(hunt,fly,area);
@@ -464,21 +463,28 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     const instruction = (symbol,key,text) => `<div>${icon(symbol)}<dt>${key}</dt><dd>${text}</dd></div>`;
     showPage("guide", `
       <div class="tag-guide">
+        ${firstPlay(hunt,touch,entry().access === "invite")}
         <h3>${touch?"スマホ":"パソコン"}で走ってみよう</h3>
         <p>${hunt?"鳥・昆虫・植物の写真札を1枚ずつ集めてひと組。":"最初の15秒はみんなで札集め。そのあと鬼ごっこが始まります。"}<b>札は近づくだけで取れます。</b></p>
         <dl>
           ${instruction("person",touch?"なぞる":"W A S D",touch?"向いた方に自動で走ります。景色をなぞって方向転換。":"キーで移動。景色をクリックし、マウスで方向転換。")}
           ${instruction("run",touch?"ダッシュ":"右クリック<br>または Shift",touch?"長押しで加速。指を動かすと曲がれます。":"押している間は加速。離すと持久力が戻ります。")}
           ${instruction("spider",touch?"糸":"左クリック<br>または F",touch?"緑の「糸」で正面の枝や屋上へ。木や建物を直接タップしても掛けられます。「離す」か景色をタップすると離れます。":"建物や木に向き、糸が緑になったら長押し。離すと勢いで飛びます。")}
+        </dl>
+        <details class="tag-fold"><summary>${icon("jump")}ジャンプ・空中の操作・隠れ方</summary>
+        <dl>
           ${fly?instruction("eagle",touch?"ワシ":"E",`最大${FLIGHT_SECONDS}秒飛行。もう一度押すと降ります。飛行中は地図が広がります。${hunt?"札を取るときは降りましょう。":"札を取るときやタッチするときは降りましょう。"}再使用は${FLIGHT_WAIT}秒後です。`):""}
           ${instruction("jump",touch?"跳ぶ":"Space",(hunt?"鳥と昆虫の札を合わせて"+JUMP_CARDS.join("、")+"枚で二段、三段、四段に成長。":"鳥と昆虫の札でジャンプが育ちます。5分戦は5、14、30枚で二段、三段、四段。長い試合では必要な枚数も増えます。")+"空中で押し直すともう一度ジャンプ。長押しで滑空します。")}
           ${instruction("land",touch?"急降下":"C","上空から一気に降ります。")}
           ${instruction("leaf",touch?"隠密":"Q","相手の視界と地図から隠れます。4m以内では見つかります。")}
           ${instruction("search",touch?"察知":"R","白い矢印で一番近い相手の方向と距離が分かります。"+(hunt?"地図の金の輪は加点札です。":"鬼は逃走者を、逃走者は鬼を探せます。")+"隠れた相手は近くで見つかります。")}
         </dl>
-        <p>地図は進む方が上。自分は矢印、${hunt ? "相手は黒い丸。鳥・虫・植の印が集める札です。" : "鬼は黄色いひし形、逃げる人は黒い丸。白い点はまだ拾っていない札です。"}</p>
+        </details>
+        <h3>地図の見方</h3>
+        ${mapKey(hunt)}
+        <p>進む方が上。${hunt ? "「鳥・虫・植」の印を目指そう。察知中は金の輪が加点の目印です。" : "朱色のひし形が鬼。水色の番号は目標の写真札です。"}</p>
         <p>ダッシュや糸を休むと持久力が戻ります。試合をやめるときは${touch?"「退出」":"Escキー"}を押します。</p>
-        ${hunt ? "" : `<h3>鬼だけの能力</h3>
+        ${hunt ? "" : `<details class="tag-fold"><summary>${icon("run")}鬼だけの能力</summary>
         <p>最初の15秒が終わると、鬼は急襲を使えます。ほかの能力は自動で働き、逃げる側に戻ると効果が切れます。</p>
         <p><b>クモの捕獲網</b>　普通の札を拾える半径が${NET_SCALE}倍に。追いかけながら道の両側の札を集めよう。金札や朱札の円、タッチの届く距離は変わりません。</p>
         <p><b>ハヤブサの追撃</b>　逃げる人が${PURSUIT_RANGE}m以内にいると、走力が最大${PURSUIT_BONUS}％上がります。隠密や保護が効いている人、すぐにはタッチし返せない相手は追撃の対象外です。</p>
@@ -486,11 +492,12 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
         <p><b>ヒグマの底力</b>　捕まえられずに20秒たつと走る速さが6％、40秒で12％上がります。タッチに成功すると元に戻ります。</p>
         <p><b>オオタカの急襲</b>　${touch?"「急襲」":"Vキー"}で正面へ最大${SWOOP_DISTANCE}m踏み込みます。次に使えるのは${SWOOP_WAIT}秒後。交代直後や安全地帯では使えません。</p>
         ${rule==="grow" ? "<p>鬼が逃げる人より多くなると、追撃、底力、急襲はお休みです。</p>" : ""}
-        ${fly ? "<p>ワシに乗っている間は鬼の能力を使えません。飛行中の人も追撃の対象外です。</p>" : ""}`}
-        <h3>対戦相手の選び方</h3>
+        ${fly ? "<p>ワシに乗っている間は鬼の能力を使えません。飛行中の人も追撃の対象外です。</p>" : ""}</details>`}
+        <details class="tag-fold"><summary>${icon("online")}対戦相手の選び方</summary>
         <p>受付の「対戦相手」で、自分を含めた合計人数と、ゲームが動かす相手（NPC）の強さを選べます。慣れるまでは「${hunt?"やさしい":"はじめて"}」がおすすめです。</p>
         <p>公開の部屋では人が集まるのを待ち、${publicFill(area.id)}人に足りない分だけ「ふつう」のNPCが加わります。</p>
-        <h3>${hunt?"生き物争奪戦":ruleName(rule)}の得点とルール</h3>
+        </details>
+        <details class="tag-fold"><summary>${icon("medal")}${hunt?"生き物争奪戦":ruleName(rule)}の得点とルール</summary>
         ${!hunt ? `<p><b>金札と朱札</b>　逃げる人は金札、鬼は朱札。30秒ごとに場所が変わります。10秒の予告が終わったら、先に半径${SAFE_RADIUS}mの円に入った人に＋${RALLY.points}点。円の中で待っていても取れます。ワシからは降りてね。</p>
         <p>持久力が全快し、追い風が${RALLY.wind}秒、気配察知が${RALLY.sense}秒続きます。さらに近くの札を最大${RALLY.count}枚引き寄せます。</p>
         <p>金の円では予告中からタッチ禁止。逃走者は円を出たあとや金札が消えたあとも${GRACE_SECONDS}秒間守られます。朱色の円ではタッチできます。</p>
@@ -513,6 +520,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
         </div>
         <p>タッチした人とされた人は3秒間、次のタッチをお休み。${rule==="normal"?"直前に自分を捕まえた人には、6秒たち、一度8m以上離れてからタッチできます。":""}</p>
         <p>札の位置は試合用です。集めた記録は試合後に見返せますが、野帳には残りません。</p>`}
+        </details>
       </div>
       ${row("data-menu","back","受付に戻る","")}`, ".tag-return", {title:"初めての操作",label:"受付",back});
     for (const el of page.querySelectorAll("[data-about]")) el.hidden=el.dataset.about!==rule;
@@ -853,7 +861,8 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       </section>
       ${finds.length ? `<p class="tag-revisit" role="status">${note}</p>
         <div class="hunt-photos" role="group" aria-label="集めた生き物の観察記録"></div>
-        ${row("data-finds", "book", "集めた生き物を見る", finds.length+"種類")}`
+        ${row("data-finds", "book", "集めた生き物を見る", finds.length+"種類")}
+        ${data.walkAfter ? row("data-after-match", "walk", "一種を選んで寄り道", "散歩へ戻る") : ""}`
         : !me.n ? "<p>次は生き物の札に近づいて、能力を伸ばしてみよう。</p>" : ""}
       <details class="tag-help tag-standings" ${rows.length <= 4 ? "open" : ""}>
         <summary>みんなの成績</summary>
@@ -887,6 +896,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     }
     if (finds.length) {
       page.querySelector("[data-finds]").onclick = () => review();
+      page.querySelector("[data-after-match]")?.addEventListener("click",()=>{ leave();data.walkAfter(); });
       showHuntPhotos(page.querySelector(".hunt-photos"), finds, escape, review);
     }
     page.querySelector("[data-back]").onclick = back;
@@ -924,7 +934,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
         img.crossOrigin="anonymous";
         img.alt=label;
         img.onerror=()=>img.remove();
-        img.src=card.record.photo;
+        img.src=canvasPhoto(card.record.photo);
         item.append(img);
       }
       goals.append(item);

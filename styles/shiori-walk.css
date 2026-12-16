@@ -258,7 +258,13 @@ body.touch #walk-coach.wc-more .wc-actions { margin-top:5px; }
 /* 閉じる前に、読んでいた窓の中で確認する。 */
 #shiori-intro .si-foot:has(.guide-confirm) { width:min(440px,calc(100% - 24px)); }
 #shiori-intro:has(.guide-confirm) :is(.si-actions,.si-cover) { pointer-events:none; }
-:is(#tutorial,#walk-coach,#keyhelp header,#walk-index,#shiori-intro .si-foot):has(> .guide-confirm) > :not(.guide-confirm) { display:none; }
+:is(#tutorial,#walk-coach,#keyhelp header,#walk-index,#shiori-intro .si-foot):has(> .guide-confirm) > :not(.guide-confirm,#crosshair) { display:none; }
+/* 目次内の照準は画面座標で描く。移動量ゼロの transform も固定位置の基準を窓内に変える。 */
+body:not(.touch) #walk-index:has(> #crosshair) {
+  transform:none;
+  transition-property:opacity;
+}
+#walk-index > #crosshair { zoom:calc(1 / var(--ui-zoom, 1)); }
 .guide-confirm { grid-column:1/-1; width:100%; padding:7px 0 3px; font-size:14px; line-height:1.5; color:var(--cover); }
 .guide-confirm > div { display:flex; gap:8px; margin-top:8px; }
 body :is(#tutorial,#walk-coach,#walk-index,#start,#keyhelp,#shiori-intro) .guide-confirm button {
@@ -299,7 +305,7 @@ body :is(#tutorial,#walk-coach,#walk-index,#start,#keyhelp,#shiori-intro) .guide
     inset:16px auto auto 50%; transform:translateX(-50%);
     width:min(402px, calc(100vw - 530px)); max-height:40vh;
   }
-  body:not(.touch):has(#tutorial.tu-paired:not([hidden]):not(.folded)) #toast {
+  body:not(.touch):has(#tutorial:where(.tu-paired:not([hidden]):not(.folded))) #toast {
     top:auto; bottom:29%; max-width:min(380px, calc(100vw - 750px));
   }
 }

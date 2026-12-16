@@ -7,6 +7,8 @@ import { walkLessons, lessonLock, nextWalkLesson } from "./walk-lessons.js";
 import { guideConfirm } from "./guide-confirm.js";
 import { heldPracticeInput, lessonPosition, practiceClock, resumePosition, safeForMoment } from "./practice-rhythm.js";
 import { createPracticeMoment, stepReply } from "./practice-feedback.js";
+import { scenePrint } from "../ui/trail-guide.js";
+import { t } from "../locale/i18n.js";
 
 export function createWalkGuide(api) {
   const T = api.touch, chapters = walkLessons(T), $ = sel => document.querySelector(sel);
@@ -14,6 +16,7 @@ export function createWalkGuide(api) {
   const moment = createPracticeMoment(api), clock = practiceClock();
   const headings = {basics:"散歩の基本", buddy:"相棒と出かける", places:"構内を歩いて探す",
     tag:"みんなで遊ぶ", field:"散歩をもっと楽しむ", jump:"野帳のごほうび"};
+  const scenes = {basics:"walk", buddy:"buddy", places:"board", tag:"team", field:"forest", jump:"book"};
   const storeKey = "walkPractice1-" + (T ? "touch" : "pc");
   const ledger = { done:{}, at:{}, offered:{}, bookVersion:2 };
   try {
@@ -230,6 +233,8 @@ export function createWalkGuide(api) {
     }
     const before=i,s=snapshot();
     if (i!==before) return enter(i);
+    // 設定やシオリさんの「相談」から記録のページに直接来ても、そのまま読める。
+    if (current.id==="field" && s.recordGuide && i<2) return enter(2);
     const step=current.steps[i];
     if (s.reportedJob && i>=3) return finish();
     if (waitRelease) {
@@ -291,6 +296,9 @@ export function createWalkGuide(api) {
       else if (i===2 || i===3) text="「対戦相手」で強さを選べるよ。まずは「ひとりで練習」で、札を1枚取ってみよう。";
       return inlineGuide($("#tag-panel .tag-page"),text,focus && $("#tag-panel "+focus));
     }
+    if (s.recordGuide && id==="field") {
+      return inlineGuide($("#fieldbook .fb-page-join"),current.steps.at(-1).text,$("#fieldbook .fb-close"));
+    }
     if (s.book && (id==="book" || id==="field")) {
       const book=$("#fieldbook");
       if (s.book==="cover" && !s.species) {
@@ -299,6 +307,9 @@ export function createWalkGuide(api) {
       } else if (s.species && focus!==".fb-back") {
         text="「戻る」で一覧に戻ろう。";
         focus=".fb-back";
+      } else if (id==="field" && i===2 && s.book!=="go") {
+        text="「見に行く」を開こう。";
+        focus=".fb-sec-go";
       } else if (id==="book" && (i===2 || i===3) && s.book!=="diary" && !s.species) {
         text="「散歩日記」に戻ってみよう。";
         focus=".fb-sec-diary";
@@ -309,12 +320,12 @@ export function createWalkGuide(api) {
         const title=tab?.querySelector(".fb-sec-name")?.textContent;
         if (book.classList.contains("toc-open") && tab) {
           const opened=highlight!==tab;
-          inlineGuide(book.querySelector(".fb-sections"),"「"+title+"」を選んでね。",tab);
+          inlineGuide(book.querySelector(".fb-sections"),t("「{name}」を選んでね。",{name:title}),tab);
           if (opened) tab.scrollIntoView({block:"nearest"});
           return;
         }
         if (menuButton?.getClientRects().length) {
-          text="左上の三本線から「"+title+"」を開こう。";
+          text=title ? t("左上の目次から「{name}」を開こう。",{name:title}) : t("左上の目次を開こう。");
           focus=".fb-menu";
         } else text="左の目次から選んでね。"+text;
       }
@@ -380,12 +391,13 @@ export function createWalkGuide(api) {
       "まずは並木で写真を一枚見つけて、わたしに見せてね。次は野帳の開き方から一緒に練習しよう。";
     menu.innerHTML = `<header><span class="sg-portrait" aria-hidden="true"></span><h2 id="wi-title">シオリさんと練習</h2>
       <button type="button" class="wi-close" aria-label="閉じる">${icon("close")}</button></header>
-      <div class="wi-body"><p class="wi-stamp">${icon("leaf")} 練習の達成　${count} / ${chapters.length}</p><p>${intro}</p>
+      <div class="wi-body"><p class="wi-stamp">${icon("leaf")} 練習の達成　${count} / ${chapters.length}
+        <progress aria-hidden="true" value="${count}" max="${chapters.length}"></progress></p><p>${intro}</p>
       ${chapters.map(c=>{
         const lock = lessonLock(c.id,status);
         const index=ledger.at[c.id];
         const note = lock || (Number.isInteger(index) ? (c.id==="basics" ? "続きから" : "続き "+(index+1)+"/"+c.steps.length) : achieved(c.id) ? icon("check")+" もう一度" : "始める");
-        const heading = headings[c.id] ? `<h3>${headings[c.id]}</h3>` : "";
+        const heading = headings[c.id] ? `<h3>${scenePrint(scenes[c.id])}${headings[c.id]}</h3>` : "";
         return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
       }).join("")}</div>`;
     menu.querySelector(".wi-close").onclick=askCloseIndex;

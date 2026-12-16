@@ -223,9 +223,10 @@ export function createTag(ctx) {
     const finds=reviewFinds(cards,run.taken,ctx.records);
     ctx.prepareFinds?.(finds);
     if (hunt) for (const f of finds) f.lineage=cards.find(c=>c.id===f.record.id).lineage;
+    const saved=entry().access==="full" && ["time","caught"].includes(reason) && ctx.bankFinds?.(finds,area.id,!!hunt);
     endTimer=setTimeout(()=>{
       stop(); screen="result"; ctx.panel();
-      ui.result({rule,area,duration,rows:data,reason,stats:run.summary(),finds,
+      ui.result({rule,area,duration,rows:data,reason,stats:run.summary(),finds,walkAfter:saved?ctx.walkAfter:null,
         ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})});
     },1550);
     sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");

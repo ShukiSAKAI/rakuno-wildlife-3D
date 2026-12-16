@@ -4,6 +4,8 @@
   "type": "module",
   "description": "いきもの散歩のオンライン中継サーバー（Cloudflare Workers + Durable Objects）",
   "scripts": {
+    "check:chat": "node --test group-chat.test.mjs && node check-chat.mjs",
+    "check:walk": "node ../scripts/build-walk-records.mjs --check && node --test walk-parties.test.mjs && node check-walk.mjs && node check-walk.mjs --teams",
     "check:tag": "node --test tag-rooms.test.mjs && node check-tag.mjs",
     "check:60": "node check-capacity.mjs",
     "dev": "wrangler dev",

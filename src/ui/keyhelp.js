@@ -1,4 +1,6 @@
 // PC の操作説明（スタート画面の「操作の一覧」と、H キーで出す早見表に同じものを出す）。main.js から分けたもの
+import { movementGuide, buddyGuide, notebookPath, signposts } from "./trail-guide.js";
+import { TOUCH, setInputMode } from "./device.js";
 const K = (...ks) => ks.map((k) => `<kbd>${k}</kbd>`).join("");
 const KEY_HELP = [
   ["歩く・見る", [
@@ -35,7 +37,7 @@ const KEY_HELP = [
     [K("J"), "クエストの確認"],
     [K("K"), "野帳（クエストで見つけた生き物）"],
     [K("O"), "オンラインの人の一覧と居場所"],
-    [K("Enter"), "チャット（定型文）→ 数字で送る"],
+    [K("Enter"), "班の会話を開く・文章を送る。全員へのあいさつは数字で選ぶ"],
     [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
     [K("Y"), "写真を撮る（グループでは集合写真）"],
     [K("B"), "アバターの見た目を切り替え"],
@@ -46,8 +48,40 @@ const KEY_HELP = [
     [K("Esc"), "野帳や写真を閉じる。散歩中は一時停止して設定を開く"],
   ]],
 ];
-const keyHelpHtml = KEY_HELP.map(([title, rows]) => `<section class="kh-group"><h3>${title}</h3>${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`).join("");
+document.querySelector("#start .signposts").innerHTML = signposts();
+document.getElementById("play-map-steps").innerHTML = notebookPath();
+document.getElementById("finger-guide").innerHTML = movementGuide(true);
+document.getElementById("buddy-guide").innerHTML = buddyGuide(true);
+const keyHelpHtml = KEY_HELP.map(([title, rows]) => {
+  const figures = title === "歩く・見る" ? movementGuide(false) : title === "動物と遊ぶ" ? buddyGuide(false) : "";
+  return `<section class="kh-group"><h3>${title}</h3>${figures}${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`;
+}).join("");
 document.getElementById("pc-keys").innerHTML = keyHelpHtml;
+
+// 操作の一覧は見比べるだけで散歩が途切れないようにする。
+// 切り替えを確定したときだけ、設定を保存してページを読み直す。
+const current = TOUCH ? "touch" : "pc";
+const examples = document.getElementById("input-mode");
+const apply = document.getElementById("apply-input");
+function showExample(mode) {
+  for (const b of examples.querySelectorAll("button")) {
+    const selected = mode === b.dataset.mode;
+    b.setAttribute("aria-pressed", String(selected));
+    document.getElementById(b.getAttribute("aria-controls")).hidden = !selected;
+  }
+  document.getElementById("input-choice").hidden = mode === current;
+  apply.textContent = mode === "touch" ? "タッチ操作に変更" : "キーボードとマウスに変更";
+  apply.onclick = () => { if (mode !== current) setInputMode(mode); };
+}
+examples.addEventListener("click", e => {
+  const b = e.target.closest("button[data-mode]");
+  if (b) showExample(b.dataset.mode);
+});
+examples.closest("details").addEventListener("toggle", e => {
+  if (!e.currentTarget.open) showExample(current);
+});
+showExample(current);
+
 const keyHelpEl = document.getElementById("keyhelp");
 keyHelpEl.innerHTML = `<header><b>操作の一覧</b><button type="button" aria-label="閉じる">×</button></header><div class="keys">${keyHelpHtml}</div>`;
 export const toggleKeyHelp = () => {

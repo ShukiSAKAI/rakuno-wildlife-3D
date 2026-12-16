@@ -1,0 +1,52 @@
+/* 表紙の縁は紙を重ねたまま、手前のラベルと絵だけを指に合わせる。
+   個別の位置や向きを transform で指定しているボタンには scale を重ねる。 */
+:root { --press-release: cubic-bezier(.2,1.52,.43,1); }
+:where(button, summary, [role="button"]) { -webkit-tap-highlight-color: transparent; }
+:is(button, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--sky); outline-offset: 2px;
+}
+:is(button, summary, [role="button"]):disabled { cursor: default; }
+:is(button,summary,[role="button"]):not(:disabled,[aria-disabled=true]):active {
+  outline: 2px solid rgb(61 107 53 / .34);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :where(body) :is(button,summary,[role="button"]):where(:not(:disabled,[aria-disabled=true],.name-tag)) {
+    transition: scale .23s var(--press-release), transform .17s var(--press-release), opacity .15s;
+  }
+  :is(button,summary,[role="button"]):not(:disabled,[aria-disabled=true],.name-tag):active {
+    scale: .973;
+    transition-duration: .066s;
+    transition-timing-function:ease-out;
+  }
+  /* 道具や写真など、既に沈む動きのあるものは重ねない。 */
+  :is(#tag-hud, #tag-panel, #shiori, #shiori-intro, #quest.npc-talk, #shiori-guide, .wx) button:active {
+    scale:none;
+  }
+  :is(#start .card, #startup, #pc-actions, #picker, #gestures, #bigmap, #journal, #chat,
+      #t-more-menu, #walk-index, #wardrobe, #fieldbook, #exhibit, #practice-moment, #shiori) :is(button,summary) > .ic,
+  .signposts .trail-print > img { transition: transform .26s var(--press-release); }
+  :is(#start .card, #startup, #pc-actions, #picker, #gestures, #bigmap, #journal, #chat,
+      #t-more-menu, #walk-index, #wardrobe, #fieldbook, #exhibit, #practice-moment, #shiori) :is(button,summary):active > .ic {
+    transform: translateY(1px) scale(.9); transition-duration:.08s;
+  }
+  #start .card :is(#play,.signposts button,.fold > summary,#tut-again),
+  :is(#chat, #exhibit, #shiori, #tag-panel, #journal, #fieldbook) :is(.primary,.wx-main,.sh-big,.gc-submit) {
+    transition: transform .22s var(--press-release), opacity .15s;
+  }
+  #start .card :is(#play,.signposts button,.fold > summary,#tut-again):not(:disabled):active,
+  :is(#chat, #exhibit, #shiori, #tag-panel, #journal, #fieldbook) :is(.primary,.wx-main,.sh-big,.gc-submit):not(:disabled):active {
+    scale:none;
+    transform:translateY(2px) scale(.994);
+    transition-duration:.075s;
+    box-shadow:inset 0 1px 3px #0c241a30;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    .signposts button:enabled:is(:hover,:focus-visible) img { transform:scale(1.055); }
+    :is(#start .card, #picker, #journal, #chat, #bigmap, #fieldbook, #exhibit, #shiori)
+       :is(button:enabled,summary):is(:hover,:focus-visible):not(:active) > .ic { transform:translateY(-1px) rotate(-5deg); }
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  button, summary, [role="button"] { transition-duration: 0s !important; }
+}

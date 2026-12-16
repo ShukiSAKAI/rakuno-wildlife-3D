@@ -130,7 +130,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
       html += reportSummary(written) + line("さっきの一枚、散歩日記に残っているかな？　一緒に開いてみよう。") +
         row("practice","野帳を開く","散歩日記へ","book");
     } else if (id === "list") {
-      if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "野帳を開く", "camera");
+      if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "シオリさんに聞く", "camera");
       html += reportSummary(written) + list();
     } else if (!first) {
       html += line("白い幹の黒い模様、見つけられそう？　ほかに気になるものがあったら、その写真を見せてね。") +

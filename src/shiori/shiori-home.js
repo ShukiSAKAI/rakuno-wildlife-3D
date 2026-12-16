@@ -27,7 +27,7 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
       <span class="sh-balloon"><span id="sh-utterance" class="sh-voice" aria-live="polite">${esc(greeting)}</span>${icon("talk")}</span>
     </button>
     <div class="sh-rail sh-left">
-      ${item('data-role="news"', "clock", "新着", "sky")}
+      ${api?.seasonLetter?.() ? item('data-season', "leaf", "季節のお願い", "fern") : item('data-role="news"', "clock", "新着", "sky")}
       ${item('data-role="board"', "photo", "掲示板", "wood")}
       ${item('data-role="recall"', "search", "一問クイズ", "teal")}
     </div>
@@ -50,7 +50,7 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
       ${item('data-role="request"', "quest", "お願い", "gold", "", mark)}
       ${story ? item("data-birch", "bird", "あの日の鳥", "lilac", story) : item('data-role="review"', "chart", "ふりかえり", "teal")}
       ${item("data-diary", "book", "野帳", "teal")}
-      ${item("data-more", "menu", "もっと", "stone")}
+      ${item("data-more", "talk", "相談", "stone")}
     </div>
   </div>`;
 }

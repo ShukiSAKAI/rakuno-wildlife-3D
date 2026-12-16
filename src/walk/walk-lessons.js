@@ -130,9 +130,10 @@ export function walkLessons(touch) {
     game("tag","生き物収集鬼ごっこ","カケルさん","鬼はタッチ、逃げる人は距離を取ろう。どちらも札で得点できるよ。","札に近づくと自動で取れるよ。"),
     game("hunt","生き物争奪戦","ハヤトさん","鳥・昆虫・植物の写真を1枚ずつ集めると1組だよ。","写真に近づいて先に取ろう。"),
     chapter("field","見に行く前の準備","leaf",[
-      step("野帳から始めよう",openBook,s=>!!s.book,"#t-book"),
-      section("join","記録","自分で見つけたときの残し方を見よう。"),
-      step("現地で見つけたら","写真と場所、日付を残すと見返せるよ。過去の記録も参考にしてね。読み終えたら野帳を閉じよう。",s=>!s.book,".fb-close")
+      step("野帳から始めよう",openBook,s=>!!s.book || s.recordGuide,"#t-book"),
+      section("go","見に行く","次の散歩で探したい子を思い出してみて。"),
+      step("記録のしかたを聞こう","「シオリさんに聞く」を押してみよう。",s=>s.recordGuide,".go-join"),
+      step("現地で見つけたら","写真と場所、日付を残すと見返せるよ。読み終えたら右上の × で閉じよう。",s=>!s.recordGuide && !s.book,".fb-close")
     ]),
     chapter("wildlife","動物を呼ぶ・見送る","call",[
       step("どんな動物が来るかな",key("R を押すと近くの動物がついてくるよ。","「ほか」の「呼び寄せる」を押すと、近くの動物がついてくるよ。"),s=>s.followers>0,"#t-more,#t-call"),

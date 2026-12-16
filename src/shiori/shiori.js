@@ -5,6 +5,7 @@ import { icon } from "../ui/icons.js";
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { playShiori } from "../audio/sounds.js";
 import { homePage } from "./shiori-home.js";
+import { scenePrint, notebookPath } from "../ui/trail-guide.js";
 import { createShioriNotes } from "./shiori-notes.js";
 import { birchLabel, openBirchStory } from "./birch-story.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
@@ -151,10 +152,21 @@ export function createShiori(api) {
     return id === "inat" && getLanguage() !== "ja" ? t("記録のしかた") : label;
   }
   function more() {
-    const rows = ROLES.filter(([id]) => ["next","review","help","inat"].includes(id))
-      .map(([id, ic, label]) => `<button type="button" class="sh-row" data-role="${id}"><i class="sh-print">${icon(ic)}</i><span class="sh-row-name">${roleName(id, label)}</span></button>`);
-    paint(`<h3 class="sh-title">ほかにも聞く</h3>
-      <div class="sh-rows">${rows.join("")}
+    const topic = key => {
+      const [id,ic,label] = ROLES.find(([id])=>id===key);
+      return `<button type="button" class="sh-row" data-role="${id}"><i class="sh-print">${icon(ic)}</i><span class="sh-row-name">${roleName(id, label)}</span></button>`;
+    };
+    const count = api.bookCount();
+    paint(`<div class="trail-greeting">${scenePrint("shiori")}<h3>今日は何を知りたい？</h3></div>
+      <div class="sh-rows sh-counsel">
+        ${topic("next")}
+        <button type="button" class="sh-row" data-study="study/week"><i class="sh-print">${icon("compass")}</i><span class="sh-row-name">今週の分野<small>探したい仲間を選ぶ</small></span></button>
+        ${api.seasonLetter?.() ? `<button type="button" class="sh-row sh-open-letter"><i class="sh-print">${icon("leaf")}</i><span class="sh-row-name">季節のお願い<small>${esc(api.seasonLetter())}</small></span></button>` : ""}
+        <h4>見つけたら</h4>
+        ${topic("inat")}${topic("news")}${topic("review")}
+        <button type="button" class="sh-row" data-study="study/ten"><i class="sh-print">${icon("grad")}</i><span class="sh-row-name">十種でめぐる学内案内<small>${count >= 150 ? "自分で選んだ十種で案内を作る" : "野帳に150種類で作れます"}</small></span></button>
+        <h4>もう一度聞く</h4>
+        ${topic("help")}
         <button type="button" class="sh-row" data-replay><i class="sh-print">${icon("play")}</i>並木での出会いをもう一度</button>
       </div>${back}`);
     wire();
@@ -176,8 +188,8 @@ export function createShiori(api) {
       body = !since ? P("次に来たとき、そのあいだに新しく届いた記録を教えるね。")
         : n ? P(`前に会った日（${esc(since)}）から、新しく ${n}件の記録が届いているよ。`)
         : P(`前に会った日（${esc(since)}）から、新しい記録はまだ届いていないみたい。`);
-      body += P("新しい記録は、野帳の「新着」でも見られるよ。")
-        + `<div class="sh-links"><button type="button" class="sh-open" data-book="new">${icon("clock")} 野帳の「新着」を開く</button></div>`;
+      body += P("学内の新しい記録は、掲示板で見られるよ。")
+        + `<div class="sh-links"><button type="button" class="sh-open" data-book="new">${icon("clock")} 今週の記録を見る</button></div>`;
     } else if (id === "board") {
       paint(P("掲示板を見てくるね…"));
       wire();
@@ -199,9 +211,9 @@ export function createShiori(api) {
         + (api.calendarHtml?.(calShift) || "");
     } else if (id === "help") {
       const T = api.touch;
-      body = `<dl class="sh-help">
+      body = notebookPath()+`<dl class="sh-help">
         <dt>クエスト</dt><dd>頭に「！」が出ている人に話しかけると、生き物探しを頼まれるよ。見つけたら、頼んだ人に報告しよう。${T ? "右下の「クエスト」" : "J キー"}で、受けているクエストを見られるよ。</dd>
-        <dt>野帳</dt><dd>見た生き物が書きこまれる帳面だよ。${T ? "右下の「野帳」" : "K キー"}で開けるよ。</dd>
+        <dt>野帳</dt><dd>報告した生き物が写真図鑑に残るよ。${T ? "右下の「野帳」" : "K キー"}で開けるよ。</dd>
         <dt>遊覧飛行</dt><dd>${T ? "右下の「…」の中の飛行機のボタン" : "T キー"}で行き先を選ぶと、ワシに乗って空から見て回れるよ。</dd>
         <dt>戻る</dt><dd>迷ったら、${T ? "右下の「…」の中の「戻る」" : "L キー"}で、この白樺並木の前に戻れるよ。</dd>
         <dt>掲示板</dt><dd>本館の白樺並木側にある掲示板では、みんなのポスターを見たり、自分のポスターを貼ったりできるよ。</dd>
@@ -209,10 +221,11 @@ export function createShiori(api) {
     } else if (id === "inat") {
       body = P("このゲームの生き物の記録は、iNaturalist（みんなで生き物の写真を記録して、名前を確かめあうサイト）から来ているよ。")
         + P("キャンパスで見つけた生き物を撮って iNaturalist に出すと、いつかこのキャンパスにも名札が立つかもしれないね。")
-        + P("出しかたは、野帳の「記録」に書いてあるよ。")
-        + `<div class="sh-links"><button type="button" class="sh-open" data-book="join">${icon("leaf")} 野帳の「記録」を開く</button></div>`;
+        + `<div class="sh-links"><button type="button" class="sh-open" data-book="join">${icon("leaf")} 記録のしかたを見る</button></div>`;
     } else if (id === "request") {
       body = requestHtml();
+      const letter=api.seasonLetter?.();
+      if (letter) body+=`<div class="sh-links"><button type="button" class="sh-open-letter">${icon("leaf")} ${esc(letter)}</button></div>`;
     } else if (id === "reward") {
       const lines = rewardList();
       body = (save.veteran ? P("前から歩いてくれているから、お礼は先に全部わたしてあるよ。") : "")
@@ -335,8 +348,10 @@ export function createShiori(api) {
     on(".sh-back", () => { calShift = 0; renderMenu(); });
     on("[data-role]", (b) => renderRole(b.dataset.role));
     on(".sh-tutorial, [data-practice]", () => { close(true); api.startTutorial(); });
-    on(".sh-open", (b) => { close(); api.openBook?.(b.dataset.book); });
-    on(".sh-board", () => { close(); api.openBoard?.(); });
+    on(".sh-open", (b) => { close(true); api.openBook?.(b.dataset.book); });
+    on(".sh-open-letter, [data-season]",()=>{close(true);api.openLetter?.();});
+    on("[data-study]", b=>{close(true);api.openStudy(b.dataset.study);});
+    on(".sh-board", () => { close(true); api.openBoard?.(); });
     on("[data-ans]", (b) => answer(b.dataset.ans));
     on(".sh-report", report);
     if (!atHome && inSession) el.querySelector(".sh-close").setAttribute("aria-label", "シオリさんのホームに戻る");

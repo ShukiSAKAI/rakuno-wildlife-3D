@@ -123,6 +123,7 @@ export function finishClothes(p, outfit, top, arms) {
 }
 
 export function daypack(p, olive) {
+  p.userData.daypack = true;
   const cloth = lambert(olive ? "#977953" : "#bd723e");
   const band = lambert("#654734"), trim = lambert("#ead4a0");
   p.add(cut(cloth,[

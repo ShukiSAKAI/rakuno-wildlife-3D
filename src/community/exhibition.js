@@ -7,6 +7,7 @@
 import { icon } from "../ui/icons.js";
 import { speciesName } from "../locale/i18n.js";
 import { loadLearn, learnHtml, LEARN_TABS, openPhotoViewer } from "./learnboard.js";
+import { scenePrint } from "../ui/trail-guide.js";
 
 // ---- 言葉（このゲームはバーチャル。見ているのは、だれかが実際にキャンパスで撮った記録の写真） ----
 export const REACTIONS = [
@@ -157,15 +158,24 @@ export function createExhibition(ctx) {
   // ---- 掲示板（拡大・縮小・移動できるキャンバス） ----
   // 189・190・195: 掲示板の上のタブで、企画展と学びの掲示を切り替える
   let boardTab = "exhibit";
-  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist" aria-label="掲示板の種類">${[["exhibit", "photo", "みんなの企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
+  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist" aria-label="掲示板の種類">${[["exhibit", "photo", "みんなの企画展"], ["clubs","together","部室・観察会"], ["new","clock","今週の記録"], ...LEARN_TABS].map(([id, ic, label]) =>
     `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`;
-  // タブを押して描き直しても、タブの列の横の位置を保つ
+  // 掲示作品の読み込み中も、ほかの読み物をすぐに開ける。
+  let opening = 0;
   function wireBoardTabs() {
     panel.querySelectorAll("[data-board]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
+      if (b.dataset.board==="clubs" || b.dataset.board==="new") {
+        const openPage = b.dataset.board==="clubs" ? ctx.openClubs : ctx.openRecent;
+        close(true);
+        openPage();
+        return;
+      }
+      const current = ++opening;
       boardTab = b.dataset.board;
       if (boardTab !== "exhibit") await loadLearn();
-      render();
+      else if (!data) await load();
+      if (!panel.hidden && current === opening) render();
     }));
   }
   function renderLearn() {
@@ -201,7 +211,7 @@ export function createExhibition(ctx) {
       <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。${max < (data?.max || 3) ? "シオリさんのお願いをかなえると、貼れる枚数がふえます。" : ""}</p>
       ${offline && list.length ? `<p class="ex-offline">通信できないため、前に見た展示を表示しています。</p>` : ""}`}
       ${!list.length && !place ? `<div class="ex-view ex-vacant">
-        <div class="ex-empty">${icon("photo")}<b>${offline ? "展示を読み込めませんでした" : "最初の一枚を飾ろう"}</b>
+        <div class="ex-empty">${scenePrint("board")}<b>${offline ? "展示を読み込めませんでした" : "最初の一枚を飾ろう"}</b>
           <span>${offline ? "通信が戻ったら、もう一度開いてね。ほかの話題は今も読めるよ。" : "野帳からお気に入りの生き物を選んで、みんなに紹介してみよう。"}</span></div>
       </div>` : `<div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
         <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px">
@@ -489,13 +499,22 @@ export function createExhibition(ctx) {
   }
 
   async function open() {
+    const current = ++opening;
     mode = "board"; place = null;
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div><p class="ex-loading" role="status">読みこんでいます…</p>`;
+    boardTab = "exhibit";
+    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>${boardTabsHtml()}<p class="ex-loading" role="status">読みこんでいます…</p>`;
     panel.querySelector(".ex-close").onclick = close;
+    wireBoardTabs();
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
-    await load(); if (!panel.hidden) render();
+    await load(); if (!panel.hidden && current === opening) render();
   }
-  function close() { if (panel.hidden) return; panel.hidden = true; place = null; ctx.panelClosed?.(); }
+  function close(keepFree = false) {
+    if (panel.hidden) return;
+    opening++;
+    panel.hidden = true;
+    place = null;
+    if (keepFree !== true) ctx.panelClosed?.();
+  }
   // 遊び始めたとき: 自分のポスターへの反応が増えていたら知らせる
   async function checkNews() {
     await load();

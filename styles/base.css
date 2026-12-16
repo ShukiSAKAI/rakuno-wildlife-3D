@@ -49,7 +49,7 @@ html:lang(ja) .localized-controls, html:not(:lang(ja)) .japanese-controls { disp
   background: #fff; padding: 6px 8px; font-size: 13px; cursor: pointer; line-height: 1.25; color: #1d2a22; }
 #avatar-picker button small { display: block; font-size: 10px; color: #777; }
 #avatar-picker button.on { border-color: #3c7a4d; background: #eef5ee; }
-#avatar-picker .sw { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+#avatar-picker button img { width:46px; height:68px; object-fit:contain; flex:none; }
 #play { width: 100%; padding: 12px; font-size: 16px; border: 0; border-radius: 8px; background: #3c7a4d; color: #fff; cursor: pointer; }
 #play:disabled { background: #9ab; cursor: wait; }
 #loading { font-size: 12px; color: #777; margin: 8px 0 0; text-align: center; }

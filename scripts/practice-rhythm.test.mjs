@@ -47,7 +47,7 @@ test("先に依頼の生き物を見ても、依頼の写真を確認する練�
 });
 
 test("写真や会話の最中、飛行中、試合中には対面の演出を始めない",()=>{
-  for (const key of ["detail","zoom","ask","book","journal","map","spot","chat","flying","touring",
+  for (const key of ["detail","zoom","ask","book","recordGuide","journal","map","spot","chat","flying","touring",
     "playing","desk","hooked","airborne","quick","gestures","portrait","help","tourMenu","filters"])
     assert.equal(safeForMoment({[key]:true}),false,key);
   assert.ok(safeForMoment({airborne:false,detail:false}));
@@ -59,6 +59,9 @@ test("再開時に閉じている窓を、閉じる操作の実績として扱�
     assert.equal(resumePosition(id,at,{}),expected,id);
   }
   assert.equal(resumePosition("book",8,{book:"rank"}),8);
+  assert.equal(resumePosition("field",3,{}),1);
+  assert.equal(resumePosition("field",3,{book:"go"}),2);
+  assert.equal(resumePosition("field",2,{recordGuide:true}),3);
   assert.equal(resumePosition("map",7,{hudOpen:true}),6);
   assert.equal(resumePosition("map",8,{},true),7);
   assert.equal(resumePosition("flight",1,{flying:true}),2);

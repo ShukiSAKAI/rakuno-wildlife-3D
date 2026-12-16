@@ -31,6 +31,21 @@ test("目次は両端末で共通の練習に戻れる。早見表はPCだけ", 
     }
   }
 });
+
+test("現地の準備は見に行くリストから先輩に聞く。別の窓を開くだけでは達成しない", () => {
+  for (const touch of [false,true]) {
+    const [open,list,ask,finish]=lesson("field",touch);
+    assert.ok(!open.check({book:"",recordGuide:false}));
+    assert.ok(open.check({book:"cover"}));
+    assert.equal(list.focus,".fb-sec-go");
+    assert.ok(list.check({book:"go"}));
+    assert.equal(ask.focus,".go-join");
+    assert.ok(!ask.check({book:"go"}));
+    assert.ok(ask.check({recordGuide:true}));
+    assert.ok(!finish.check({recordGuide:true}));
+    assert.ok(finish.check({book:"",recordGuide:false}));
+  }
+});
 test("報告と登録数による段階を守る。旧版の人は相棒と対戦を練習できる", () => {
   assert.equal(lessonLock("basics",{}),"");
   assert.ok(lessonLock("book",{}));

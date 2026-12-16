@@ -1,6 +1,11 @@
 // 並木で最初に声をかける場面。散歩中のカメラと人の位置は変えない。
 import * as THREE from "three";
 import { icon } from "../ui/icons.js";
+import { scenePrint, movementGuide, photoMark } from "../ui/trail-guide.js";
+import { photoLicense } from "../exploration/records.js";
+import { credit, photo, esc } from "../exploration/elements.js";
+import { warmPhoto } from "../walk/walk-photos.js";
+import { speciesName } from "../locale/i18n.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { makePerson, makeShiori } from "../characters/models.js";
 import { disposeModel } from "../characters/model-resources.js";
@@ -22,7 +27,7 @@ const meeting = [
 ];
 const preparation = [
   { id: "controls" }, { id: "clothes" }, { id: "settings" },
-  { id: "photos", text: "そうだ、歩いてると、小さな写真の印が見えるよ。", reply: "先輩が撮った写真ですか？" },
+  { id: "photos", text: "そうだ、道ばたにこんな印があるよ。近くで開くと、生き物の写真が見られるの。", reply: "先輩が撮った写真ですか？" },
   { id: "campus", text: "この大学で生き物を見つけた人たちが撮ったの。\n印のところで、どんなふうに見つけたのかなって想像するの、楽しいよ。", reply: "わたしも一枚、探してみたいです" },
   { id: "walk" },
 ];
@@ -69,6 +74,7 @@ export function createShioriIntro(api) {
     <div class="si-actions"></div></div>
     <div class="si-page" hidden><small>入学した日　白樺並木</small>
       <strong>白い幹の向こうに、鳥が一羽。</strong><span>名前</span></div>
+    <div class="si-sample" hidden></div>
     <div class="si-cover" hidden><b>わたしの野帳</b>
       <label>名前<input maxlength="16" autocomplete="off" placeholder="呼び名（空欄でもOK）"></label></div>
     <div class="si-foot"><button class="si-back">戻る</button>
@@ -79,6 +85,45 @@ export function createShioriIntro(api) {
   const talk = $(".si-talk"), text = $("p"), actions = $(".si-actions");
   const next = $(".si-next"), back = $(".si-back"), skip = $(".si-skip"), nick = $("input");
   const cover = $(".si-cover"), note = $(".si-page");
+  const sample = $(".si-sample");
+  function showSample(step) {
+    if (step === "campus" && sample.querySelector(".si-example")) return;
+    sample.hidden = !["controls","photos","campus"].includes(step);
+    if (sample.hidden) return sample.replaceChildren();
+    const touch = api.mode === "touch";
+    if (step === "controls") {
+      sample.innerHTML = movementGuide(touch);
+      return;
+    }
+    // 支度で外した分類や、権利・公開範囲を確認できない写真は使わない。
+    const o = api.firstPhoto?.();
+    const sign = scenePrint("walk",photoMark());
+    const fallback = () => {
+      sample.innerHTML = `<div class="si-finding">${sign}<div><b>写真の印</b>
+        <small>${touch ? "近くまで歩いてタップ" : "近くまで歩いてクリック"}</small></div></div>`;
+    };
+    fallback();
+    if (!photoLicense(o)) return;
+    const page = sample.firstElementChild;
+    // 起動時に先読みした同じ写真を使う。通信が遅くても散歩は始められる。
+    warmPhoto(o.photo,"medium",true).then(ready => {
+      if (!ready || page !== sample.firstElementChild || !el.open) return;
+      sample.innerHTML = `<div class="si-example">
+        <span>${sign}<b>${touch ? "印をタップ" : "印をクリック"}</b></span>
+        <span class="si-found">${photo(o,{large:true})}<b>${esc(speciesName(o))}</b></span>
+        </div>${credit(o)}`;
+      // 並木の札と開いた写真を対応させる。見本用の別画像や切り抜きは作らない。
+      const small = ready.cloneNode();
+      small.alt = "";
+      small.onerror = sample.querySelector(".wx-pic").onerror = e => {
+        if (sample.contains(e.target)) fallback();
+      };
+      const marker = sample.querySelector(".trail-marker");
+      marker.style.setProperty("--si-tab", api.photoColor?.(o) || "var(--pasture)");
+      marker.replaceChildren(small);
+      fit();
+    });
+  }
   const confirm = guideConfirm($(".si-foot"),api.mode==="touch");
   const leaveAlone = () => confirm.ask(()=>close(false),"alone");
   const arrival = createArrival(api, el, () => {
@@ -149,11 +194,17 @@ export function createShioriIntro(api) {
     talk.style.left = left + "px";
     talk.style.top = (wide ? top : Math.max(top, lift * h - talk.offsetHeight - Math.min(46, h * .054))) + "px";
     talk.style.setProperty("--tail", THREE.MathUtils.clamp(fraction * w - left, 30, tw - 32) + "px");
+    // 横向きの小画面や文字の拡大時は、重なる見本よりも会話と返事の操作を優先する。
+    if (!sample.hidden) {
+      const edge = wide ? talk.offsetTop + talk.offsetHeight + 12 : (lift + .17) * h;
+      sample.style.visibility = sample.offsetTop < edge ? "hidden" : "";
+    }
   }
   const resize = new ResizeObserver(fit);
-  function button(label, action, primary = true) {
+  function button(label, action, primary = true, symbol = "") {
     const b = document.createElement("button");
     b.textContent = label;
+    if (symbol) b.insertAdjacentHTML("afterbegin",icon(symbol));
     b.classList.toggle("si-primary", primary);
     b.onclick = action;
     actions.append(b);
@@ -184,6 +235,7 @@ export function createShioriIntro(api) {
     // 選択後に画面を戻っても、入力中の呼び名は残しておく。
     cover.hidden = id !== "gift";
     note.hidden = !page.note;
+    showSample(id);
     actions.replaceChildren();
     next.hidden = !!page.reply || id === "controls";
     back.hidden = !i;
@@ -199,17 +251,17 @@ export function createShioriIntro(api) {
     } else if (id === "controls") {
       line = (name ? name + "さん、" : "") + "よろしくね。\n歩き方から、一つずつ試してみよう。";
       for (const [mode,label] of [["touch","タッチ"],["pc","キーボードとマウス"]]) {
-        button(label, () => { if (api.useControls(mode)) advance(); }, api.mode === mode);
+        button(label, () => { if (api.useControls(mode)) advance(); }, api.mode === mode, mode==="touch"?"point":"controls");
       }
     } else if (id === "clothes") {
       line = outfit ? outfit + "、似合ってるね。\nこれで並木を歩いてみようか。" :
         "野帳がすっぽり入るから、このかばん、気に入ってるの。\nきみも散歩の服、選んでみる？";
-      button(outfit ? "もう一度着替える" : "着替えてみる", dress, !outfit);
+      button(outfit ? "もう一度着替える" : "着替えてみる", dress, !outfit, "hanger");
       if (!outfit) { next.textContent = "このまま行く"; next.classList.remove("si-primary"); }
     } else if (id === "settings") {
       line = "苦手な生き物や音の大きさ、友達と歩く設定はここだよ。\n" +
         (api.mode === "touch" ? "あとで右上の歯車からも変えられるよ。" : "あとで Esc キーからも変えられるよ。");
-      button(settingsSeen ? "設定を見直す" : "散歩の設定を開く", () => { settingsSeen = true; openSettings(); }, false);
+      button(settingsSeen ? "設定を見直す" : "散歩の設定を開く", () => { settingsSeen = true; openSettings(); }, false, "settings");
       next.textContent = "支度できた！";
     } else if (id === "walk") {
       line = "あの白い木まで行ってみよう。\n近くで見ると、どんな模様があるかな？";
@@ -260,7 +312,7 @@ export function createShioriIntro(api) {
       if (!e.repeat) arrival.end();
       return;
     }
-    if (e.isComposing || e.keyCode === 229 || e.target.closest("button")) return;
+    if (e.isComposing || e.keyCode === 229 || e.target.closest("button,a")) return;
     if (e.repeat && e.target !== nick) { e.preventDefault(); return; }
     if (e.target === nick && e.key !== "Enter") return;
     if (["Enter", "Space", "KeyZ"].includes(e.code)) {
@@ -305,6 +357,7 @@ export function createShioriIntro(api) {
       show(resume ? pages.findIndex(p => p.id === "clothes") : 0);
       resize.observe(el);
       resize.observe(talk);
+      resize.observe(sample);
     },
     render(dt) {
       if (preferences.open || wardrobe.open) return;

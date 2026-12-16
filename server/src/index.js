@@ -3,6 +3,9 @@
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
 import { TagRooms } from "./tag-rooms.js";
+import { WalkParties } from "./walk-parties.js";
+import { deliverGroupChat } from "./group-chat.js";
+import { cleanTitle } from "../../src/exploration/records.js";
 
 // つないでよいページ（Origin）。手元で試すときの localhost も許す
 const ALLOWED_ORIGINS = [/^https:\/\/shukisakai\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
@@ -14,10 +17,10 @@ const MAX_MSGS_PER_SEC = 20;   // 1 人が 1 秒に送れる数の上限（超�
 const STYLES = ["junkan", "shoku", "kankyo", "joho", "jui", "kango"];
 const GESTURES = ["bow", "wave", "joy", "angry", "sad", "point", "lie", "come"];
 const MOUNTS = ["cow", "horse", "bear", "deer", "ojiro", "oowashi"]; // 乗れる動物
-// チャットは定型文の番号だけを受け付ける（自由な文章は送れない）。1 人 1.5 秒に 1 回まで
+// 全員へのあいさつは定型文の番号だけ。班の自由文は別の宛先・制限で扱う。
 const CHAT_IDS = 100, CHAT_GAP_MS = 1500;
 // グループ: 誘われた人が受けると、同じグループになる。誘いは 60 秒で無効。1 グループ 8 人まで
-const INVITE_MS = 60000, MAX_GROUP = 8;
+const INVITE_MS = 60000;
 const KICK_MS = 60 * 60 * 1000; // 開発者に外された人が入れない時間（1 時間）
 // つなぎ直しても同じ番号にするための合言葉（タブごとに作る 32 文字の 16 進数）。番号は合言葉のハッシュの先頭 16 文字で、合言葉そのものは保存も中継もしない
 const PEER_KEY = /^[0-9a-f]{32}$/;
@@ -150,6 +153,7 @@ function cleanState(m) {
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.walks = new WalkParties(this,ctx.storage.sql);
     // 「ping」には部屋を起こさずに「pong」と返す（つながりを保つだけの通信を安くする）
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS group_book (
@@ -372,13 +376,14 @@ export class Room extends DurableObject {
   // グループの全員に、いまの顔ぶれと、それぞれの目印を知らせる
   announceGroup(group, except, joining) {
     const ms = this.members(group, except);
-    if (ms.length < 2) {
+    const walk = this.walks.sync(group,ms);
+    if (ms.length < 2 && !walk) {
       for (const { ws, a } of ms) {
         a.group = null; ws.serializeAttachment(a);
         this.sendTo(ws, { t: "grp", members: [] });
       }
       this.broadcast({ t: "gm", g: group, members: [] });
-      this.ctx.storage.sql.exec("DELETE FROM group_book WHERE group_id = ?", group);
+      if (!this.walks.get(group)) this.ctx.storage.sql.exec("DELETE FROM group_book WHERE group_id = ?", group);
       return;
     }
     const members = ms.map(({ a }) => a.id);
@@ -387,6 +392,7 @@ export class Room extends DurableObject {
     for (const { ws } of ms) this.sendTo(ws, { t: "grp", g: group, members, pins, quests });
     this.broadcast({ t: "gm", g: group, members }); // だれとだれがグループかを、全員に知らせる
     this.announceMeetings(group, ms);
+    if (walk) this.walks.notify(group,walk,ms);
     if (joining) {
       const list = this.ctx.storage.sql.exec(
         "SELECT species AS n, player_id AS id, name FROM group_book WHERE group_id = ?", group,
@@ -415,6 +421,7 @@ export class Room extends DurableObject {
   leaveGroup(ws, a) {
     const g = a.group;
     if (!g) return;
+    this.walks.depart(a);
     a.group = null; ws.serializeAttachment(a);
     this.sendTo(ws, { t: "grp", members: [] });
     this.announceGroup(g);
@@ -452,7 +459,7 @@ export class Room extends DurableObject {
     let carry = {};
     for (const old of this.peers().filter((p) => p.a.id === id)) {
       const { group, pin, s, qs, attendance } = old.a;
-      carry = { group: group || null, pin: pin || null, s: s || null, qs, attendance };
+      carry = { group: group || null, pin: pin || null, s: s || null, qs, attendance, chatAfter:old.a.chatAfter };
       old.ws.serializeAttachment({ ...old.a, replaced: true, group: null });
       try { old.ws.close(1000, "replaced"); } catch { /* すでに閉じている */ }
     }
@@ -464,7 +471,10 @@ export class Room extends DurableObject {
       style: cleanStyle(url.searchParams.get("style")),
       s: carry.s || null,      // 最後に届いた位置と姿勢
       chatAt: 0,               // 最後にチャットを送った時刻
-      group: carry.group || null, // 入っているグループ（なければ null）
+      chatAfter: carry.chatAfter || 0,
+      group: carry.group || this.walks.resume(id),
+      mood: [0,1,2].includes(Number(url.searchParams.get("mood"))) ? Number(url.searchParams.get("mood")) : 0,
+      title: cleanTitle(url.searchParams.get("title")),
       pin: carry.pin || null,  // 地図に置いた目印 { x, z }（1 人 1 つ。グループの人にだけ届ける）
       win: Date.now(), n: 0,
       ban,                     // 外されたときに、つなぎ直しを止める目印   // 送りすぎの判定（1 秒ごとの数）
@@ -474,11 +484,11 @@ export class Room extends DurableObject {
     const group = a.group;
     server.serializeAttachment(a);
     server.send(JSON.stringify({
-      t: "welcome", id: a.id,
-      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null })),
+      t: "welcome", id: a.id, walks: 1, groupChat: 1,
+      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null, mood:o.mood || 0, title:cleanTitle(o.title) })),
     }));
-    this.broadcast({ t: "join", id: a.id, name: a.name, style: a.style }, server);
-    if (group) this.announceGroup(group);
+    this.broadcast({ t: "join", id: a.id, name: a.name, style: a.style, mood:a.mood, title:a.title }, server);
+    if (group) this.announceGroup(group,undefined,server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -492,11 +502,26 @@ export class Room extends DurableObject {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== "string") return;
-    if (m.t === "s") {
+    if (m.t === "walk") {
+      if (m.owner!==undefined) {
+        if (!["gallery","publish","submit","withdraw","expiry"].includes(m.action) ||
+            typeof m.owner!=="string" || !/^[a-f0-9]{32}$/.test(m.owner)) return;
+        ws.serializeAttachment(a);
+        const owner=await sha256hex("walk-art:"+m.owner);
+        const latest=ws.deserializeAttachment();
+        if (!latest || latest.replaced || latest.id!==a.id) return;
+        this.walks.handle(ws,latest,m,now,owner);
+        ws.serializeAttachment(latest);
+        return;
+      }
+      this.walks.handle(ws,a,m,now);
+    } else if (m.t === "s") {
       a.s = cleanState(m);
       this.queueMove(ws, { t: "s", id: a.id, ...a.s });
     } else if (m.t === "g" && GESTURES.includes(m.id)) {
       this.broadcast({ t: "g", id: a.id, g: m.id }, ws);
+    } else if (m.t === "gc") {
+      deliverGroupChat(this, ws, a, m, now);
     } else if (m.t === "c" && Number.isInteger(m.id) && m.id >= 0 && m.id < CHAT_IDS) {
       if (now - a.chatAt >= CHAT_GAP_MS) {
         a.chatAt = now;
@@ -505,7 +530,8 @@ export class Room extends DurableObject {
     } else if (m.t === "inv" && typeof m.to === "string") {
       // グループに誘う
       const o = this.byId(m.to);
-      if (o && o.ws !== ws && !(a.group && a.group === o.a.group)) {
+      if (o?.a.mood===2 || a.mood===2) this.sendTo(ws,{t:"ivx",from:m.to,busy:true});
+      else if (o && o.ws !== ws && !(a.group && a.group === o.a.group)) {
         this.ctx.storage.sql.exec("DELETE FROM invites WHERE at < ?", now - INVITE_MS);
         this.ctx.storage.sql.exec("INSERT OR REPLACE INTO invites (from_id, to_id, at) VALUES (?, ?, ?)", a.id, o.a.id, now);
         this.sendTo(o.ws, { t: "inv", from: a.id, name: a.name });
@@ -513,10 +539,10 @@ export class Room extends DurableObject {
     } else if (m.t === "acc" && typeof m.from === "string") {
       // 誘いを受ける（誘った人が 60 秒以内に自分を誘っていたときだけ）
       const o = this.byId(m.from);
-      const ok = o && this.takeInvite(m.from, a.id, now);
+      const ok = o && o.a.mood!==2 && a.mood!==2 && this.takeInvite(m.from, a.id, now);
       // 誘った人のグループに入る。誘った人がグループに入っていなければ、受けた人の今のグループに誘った人を入れる（受けた人のグループを解散させない）
       const g = ok && (o.a.group || a.group || crypto.randomUUID().slice(0, 8));
-      if (ok && this.members(g).length < MAX_GROUP) {
+      if (ok && this.members(g).length < this.walks.capacity(g)) {
         if (a.group && a.group !== g) { ws.serializeAttachment(a); this.leaveGroup(ws, a); }
         o.a.group = g; o.ws.serializeAttachment(o.a);
         a.group = g; ws.serializeAttachment(a);
@@ -527,7 +553,15 @@ export class Room extends DurableObject {
       if (o && this.takeInvite(m.from, a.id, now)) this.sendTo(o.ws, { t: "dec", id: a.id });
     } else if (m.t === "dev" && typeof m.p === "string" && m.p.length <= 200) {
       // 開発者の合言葉。合っていれば、この接続を開発者として扱う（ほかの人を外せる）
-      if (!a.dev && (await sha256hex(m.p)) === DEV_HASH) { a.dev = true; this.sendTo(ws, { t: "devok" }); }
+      if (!a.dev && (await sha256hex(m.p)) === DEV_HASH) {
+        // 確認中に脱退や接続の置き換えがあっても、以前の所属を上書きしない。
+        const current = ws.deserializeAttachment();
+        if (current && !current.replaced && current.id === a.id) {
+          ws.serializeAttachment({ ...current, dev: true });
+          this.sendTo(ws, { t: "devok" });
+        }
+      }
+      return;
     } else if (m.t === "kick" && typeof m.id === "string") {
       // 開発者だけ: 放置している人などを、部屋から外す
       const o = a.dev && this.byId(m.id);
@@ -583,7 +617,8 @@ export class Room extends DurableObject {
       for (const o of this.members(a.group)) if (o.ws !== ws && (!msg.to || o.a.id === msg.to)) this.sendTo(o.ws, msg);
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
-      this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style }, ws);
+      a.title=cleanTitle(m.title);
+      this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style, title:a.title }, ws);
     }
     ws.serializeAttachment(a);
   }
@@ -594,7 +629,7 @@ export class Room extends DurableObject {
     try { ws.close(1000, "bye"); } catch { /* すでに閉じている */ }
     if (a && !a.replaced) {
       this.broadcast({ t: "leave", id: a.id }, ws);
-      if (a.group) this.announceGroup(a.group, ws);
+      if (a.group) { this.walks.disconnect(a); this.announceGroup(a.group, ws); }
     }
   }
 

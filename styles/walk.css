@@ -20,6 +20,7 @@
 #detail #d-name { color: var(--cover); line-height: 1.35; }
 #detail #d-sci { font: italic 16px/1.4 Georgia, serif; color: var(--ink-soft); }
 #detail #d-credit { margin: 4px; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+#detail #d-credit-source a { display: inline-block; color: var(--ink); padding: 6px 2px; text-decoration: underline; text-underline-offset: 3px; }
 #detail .d-body a:not([hidden]) { display: block; border-top: 1px solid var(--rule); padding: 10px 0; font-size: 13px; }
 #detail #close { z-index: 1; width: 40px; height: 40px; top: 10px; right: 10px; border-radius: 6px; background: var(--cover); color: var(--paper); }
 body:not(.touch) #detail { width: min(340px, 42vw); max-height: calc(100dvh - 100px); bottom: 52px; }
@@ -28,6 +29,7 @@ body.touch #detail { left: 0; right: 0; margin-inline: auto; width: min(100%, 48
 body.touch #detail #d-photo { height: clamp(130px, 28dvh, 270px); }
 body.touch #detail #close { top: 15px; right: 17px; }
 #toast {
+  height:fit-content;
   background: linear-gradient(112deg, rgb(33 77 68 / .97), rgb(39 63 52 / .96));
   color: #fffcf1; border: 1px solid rgb(255 250 224 / .4); border-inline-start: 4px solid #f2c771;
   box-shadow: 0 3px 9px rgb(20 33 24 / .21); letter-spacing: .01em;
@@ -387,7 +389,7 @@ body.touch #fieldbook .fb-head .fb-title-sec .ic { display:none; }
 @keyframes ink-settle { from { transform: rotate(-10deg) scale(.87); opacity: .65; } }
 
 body.touch:has(#t-more-menu:not([hidden])) #hint { visibility: hidden; }
-body.touch:has(#tutorial:not([hidden]):not(.folded)) #toast { bottom: calc(241px + env(safe-area-inset-bottom)); }
+body.touch:has(#tutorial:not([hidden]):where(:not(.folded))) #toast { bottom: calc(241px + env(safe-area-inset-bottom)); }
 body.touch #t-buttons #t-stop .ic { width: 17px; height: 17px; }
 body.touch #t-buttons #t-stop { color: white; }
 body.touch #t-buttons .t-lab { max-width: 100%; }
@@ -494,11 +496,11 @@ body.touch #detail.walk-detail #d-photo {
 }
 body.touch #detail.walk-detail #d-credit {
   grid-column: 1 / -1; margin: 0 var(--record-right) 12px var(--record-left);
-  padding: 8px 0; border-bottom: 1px solid var(--rule);
+  padding: 4px 0; border-bottom: 1px solid var(--rule); font-size: 12px;
 }
 body.touch #detail.walk-detail #d-sci:empty { display: none; }
 body.touch #detail.walk-detail #d-common-names { font-size: 14px; gap: 6px; }
-body.touch #detail.walk-detail #d-meta { font-size: 14px; line-height: 1.6; color: var(--ink); }
+body.touch #detail.walk-detail #d-meta { font-size: 14px; line-height: 1.6; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
 /* 和名・英名と観察日を続けて読めるように、案内は記録の下へ。 */
 body.touch #detail.walk-detail :is(#d-guide, #d-note, #d-link, #d-taxon) { order: 1; }
 body.touch #detail.walk-detail #d-guide .sg-ask { margin: 0; }
@@ -595,6 +597,8 @@ body.touch #t-buttons #t-web.on { color: var(--paper); background: var(--pasture
 .dev-badges dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* 発見の知らせで報告文や野帳を隠さない。 */
+/* 練習中でも開いた紙面を優先し、通知の下のボタンを押せるようにする。 */
+body:has(:is(#quest,#journal,#fieldbook):not([hidden])) #toast { pointer-events:none; }
 body:not(.touch):has(:is(#quest,#journal,#fieldbook):not([hidden])) #toast { top:auto; bottom:6px; max-width:min(760px,96vw); font-size:13px; }
 body.touch:has(:is(#quest,#journal,#fieldbook):not([hidden])) #toast { top:calc(5px + env(safe-area-inset-top)); bottom:auto; }
 /* シオリさんの練習。目次は紙の窓、歩く間は今やることだけを表示する。 */

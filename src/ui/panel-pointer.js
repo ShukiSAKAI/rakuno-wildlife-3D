@@ -23,6 +23,9 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if (panel?.id === "practice-moment") {
       const button = panel.querySelector(".pm-ok").getBoundingClientRect();
       aimed = { x:button.left + 24, y:button.top + button.height/2 };
+    } else if (panel === chatEl) {
+      // 開いた瞬間に班のメッセージが隠れないよう、見出しの左端から始める。
+      aimed = {x:rect.left + 24, y:rect.top + 24};
     } else if (reply) {
       // 開くアニメーションの移動量は含めない。文字を避け、主な返事の左端に合わせる。
       const left = paper.offsetLeft - paper.offsetWidth / 2;
@@ -153,7 +156,12 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       panelPointer("pointerdown");
     } else {
       const action = el.closest("button, a, label, summary, input, [role=button]");
-      if (action) action.click();
+      // 写真の見比べなど、押した位置そのものが入力になるボタンだけ照準の座標を渡す。
+      if(action?.hasAttribute("data-point-pick")){
+        if(!action.matches(":disabled")) action.dispatchEvent(new MouseEvent("click",{
+          bubbles:true,cancelable:true,clientX:aimed.x,clientY:aimed.y,view:window,detail:1,
+        }));
+      } else if (action) action.click();
       else el.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
     }
   }

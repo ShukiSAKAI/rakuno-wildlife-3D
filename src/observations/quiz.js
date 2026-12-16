@@ -297,7 +297,10 @@ export function createQuiz(ctx) {
       e.stopPropagation();
       if (q.picked !== null) return;
       q.picked = b.dataset.choice;
-      if (q.picked === q.obs.name) score++;
+      if (q.picked === q.obs.name) {
+        score++;
+        if (!q.tv) ctx.onRecognize?.(q.obs);
+      }
       renderPlay();
       el.querySelector(".tq-next")?.scrollIntoView({ block: "nearest" });
     }));
