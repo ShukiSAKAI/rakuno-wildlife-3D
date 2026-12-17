@@ -24,7 +24,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FOLDER = createHash("sha1").update(guidePreview ? ROOT + ":shiori" : ROOT).digest("hex").slice(0, 8);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png",
-  ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".dat": "application/octet-stream", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
+  ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".dat": "application/octet-stream", ".mp4": "video/mp4", ".webp": "image/webp", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
 // 見せない場所（先頭の名前）。"." で始まる名前（.git・.dev-token など）も見せない
 const HIDDEN = new Set(["icon-src", "server", "node_modules", "promo", "scripts"]);
 

@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 // 生き物の目印: 観察記録の玉と棒、写真モード（近くの目印の上に写真を浮かべる）、分類の絞り込みボタン。
 // main.js から分けたもの。main.js の中の名前は ctx で受け取る（player は、あとで作られるので関数で受け取る）
 import * as THREE from "three";
@@ -222,7 +223,7 @@ export function createMarkers(ctx) {
   photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
   filtersEl.prepend(photoBtn);
 
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduce = motionPreference;
   const previous = new Set(), changed = new Set();
   let bounceObs = null, bounceAt = -9, lastPulseT = 0;
   const pm = new THREE.Matrix4(), forward = new THREE.Vector3(), relative = new THREE.Vector3();
@@ -335,6 +336,5 @@ export function createMarkers(ctx) {
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
     preview: id => activePhotos.get(id)?.userData.entry.preview,
-    initialPhotosReady: () => Promise.all([...activePhotos.values()].map(sp => sp.userData.entry.ready)),
   };
 }

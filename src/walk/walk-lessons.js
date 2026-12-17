@@ -40,7 +40,7 @@ export function walkLessons(touch) {
     s=>s.spot === id, "#t-ride", id);
   const game = (id,title,person,aim,rules) => chapter(id,title,id === "tag" ? "run" : "leaf",[
     step("受付へ行こう", person+"が受付だよ。"+talk,s=>s.desk === id, "#t-ride", id),
-    step("まずはひとりで",aim + " 受付の「初めての操作」を開こう。",s=>s.desk === id && (s.controls || s.solo), "[data-guide]",id),
+    step("まずはひとりで",aim + " 受付で写真の「遊び方を見る」を押してみよう。",s=>s.desk === id && (s.controls || s.solo), "[data-guide]",id),
     step("札を取ってみよう", rules + " 受付に戻り「ひとりで練習」を選んでね。",s=>s.solo && s.desk === id && s.picked, '[data-mode="solo"]',id),
     step("結果を見返そう",id === "tag" ? "最後に、集めた写真と得点の内訳を見てみよう。" : "完走すると、集めた未登録の生き物から1種類を野帳に残せるよ。",s=>s.desk === id && s.result, "",id),
     step("散歩に戻ろう","試合を終えたら、受付を閉じよう。友達とは合言葉を決めて同じ部屋に入れるよ。",s=>!s.desk)

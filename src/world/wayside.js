@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import { addGrassSway } from "./look.js";
 
@@ -63,7 +64,7 @@ export function createWayside({ scene, heightAt, greenAt, meadowAt, blocked, sma
   addGrassSway(material,.3);
   const sway = material.onBeforeCompile;
   const reach = small ? 21 : 31;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   const drift = { value: false };
   material.onBeforeCompile = shader => {
     sway(shader);

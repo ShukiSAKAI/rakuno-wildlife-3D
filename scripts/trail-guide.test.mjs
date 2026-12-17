@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {signposts, scenePrint, seasonPrint, notebookPath, buddyGuide, lessonPicture, movementGuide} from "../src/ui/trail-guide.js";
 import {firstPlay, gameGoal} from "../src/games/tag/tag-primer.js";
 import {guideText} from "../src/locale/guide-text.js";
+import {walkText} from "../src/locale/walk-text.js";
 
 const images = html => Array.from(html.matchAll(/<img\b[^>]*?\bsrc="([^"]+)"/g), match=>match[1]);
 
@@ -57,7 +58,7 @@ test("鬼の交代と増え鬼はタッチ後の絵が異なり、争奪戦は�
 
 test("新しい案内の6言語で、人数や残りの種類数を表す変数を落とさない",()=>{
   const slots = s => (s.match(/\{\w+\}/g)||[]).sort();
-  for(const [text,values] of Object.entries(guideText)) {
+  for(const [text,values] of Object.entries({...guideText,...walkText})) {
     assert.equal(values.length,6,text);
     for(const value of values) {
       assert.ok(value.trim().length,text);

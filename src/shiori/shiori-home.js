@@ -37,7 +37,7 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
       ${desks ? item("data-desks", "together", "対戦案内", "teal") : item('data-role="next"', "compass", "ヒント", "sky")}
     </div>
     <div class="sh-actions">
-      <button type="button" class="sh-pick" data-role="today" title="${esc(credit)}">
+      <button type="button" class="sh-pick" data-role="today" data-keep-original title="${esc(credit)}">
         <i>${icon("leaf")}${photo ? `<img ${api.photoAttrs(esc(photo), "68px", "medium")} alt="">` : ""}</i>
         <span><small>今日のおすすめ</small><strong translate="no">${esc(name || t("野帳を見てみよう"))}</strong></span>
       </button>

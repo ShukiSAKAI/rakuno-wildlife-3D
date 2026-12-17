@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import { makePerson, makeDog, makeShiori } from "./models.js";
 import { disposeModel } from "./model-resources.js";
@@ -10,7 +11,7 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
   key.position.set(2, 3, 4);
   rim.position.set(-3, 4, -2);
   scene.add(key, rim, new THREE.HemisphereLight(0xfffef8, 0xdbdac2, 1.8));
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   const smooth = THREE.MathUtils.smoothstep;
   let cast = null;
 

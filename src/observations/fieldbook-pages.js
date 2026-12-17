@@ -1,7 +1,9 @@
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
 import { notebookPath, pictureSteps, scenePrint, photoMark } from "../ui/trail-guide.js";
-import { journalDays, seasonalEntries } from "./fieldbook.js";
+import { journalDays, seasonalEntries, seasonIdeas, monthPhoto } from "./fieldbook.js";
+import { weekPhotos } from "../community/campus-week.js";
+import { pageOf } from "./book-reader.js";
 import { observationDay } from "../games/tag/tag-review.js";
 
 export function dayLabel(day) {
@@ -25,12 +27,13 @@ const pageButton = (delta, label, disabled = false) =>
   `<button type="button" data-turn="${delta}" ${disabled ? "disabled" : ""}>${label}</button>`;
 
 export function createFieldbookPages({ esc, photoAttrs, record, visible, calendar, saved, walk }) {
-  function card(name, {lead = false, note = ""} = {}) {
-    const o = record(name);
+  function card(name, {lead = false, note = "", fresh = false, month} = {}) {
+    const o = month ? monthPhoto(calendar.get(name),month) : record(name);
     const displayName = speciesName(o, name);
     const sizes = lead ? "(max-width: 460px) 86vw, 380px" : "(max-width: 460px) 44vw, 184px";
     return `<button type="button" class="fb-card fb-print${lead ? " fb-lead" : ""}" data-name="${esc(name)}">
-      <span class="fb-frame">${icon("photo")}${o?.photo ? `<img data-preview="${esc(o.photo)}" ${photoAttrs(o.photo, sizes, lead ? "large" : "medium")} alt="" ${lead ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>
+      <span class="fb-frame">${icon("photo")}${o?.photo ? `<img decoding="async" data-preview="${esc(o.photo)}" ${photoAttrs(o.photo, sizes, lead ? "large" : "medium")} alt="" ${lead ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>
+      ${fresh?`<span class="fb-fresh">新着</span>`:""}
       ${saved(name) ? `<span class="fb-saved" role="img" aria-label="見に行くリストに登録済み">${icon("check")}</span>` : ""}
       <b>${esc(displayName)}</b>${lead && o?.sci && o.sci !== displayName ? `<i lang="la">${esc(o.sci)}</i>` : ""}
       ${note ? `<small>${esc(note)}</small>` : ""}</button>`;
@@ -55,21 +58,22 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
         ${icon(welcome?"talk":"quest")} ${first?"シオリさんに写真を見せる":welcome?"シオリさんに聞く":"クエストを開く"}
       </button></div>`;
   }
-  function diary(groups, index) {
+  function diary(groups, index, page=0) {
     if (!groups.length) return firstPage();
     const {day, names:[lead, ...others]} = groups[index];
+    const rest = pageOf(others,page);
     return `<div class="fb-pager">
       ${pageButton(-1, "前へ", index === 0)}
-      <div aria-live="polite"><small>野帳に登録した日</small><b>${dayLabel(day)}</b></div>
+      <div aria-live="polite"><small>ゲームの中で登録した日</small><b>${dayLabel(day)}</b></div>
       ${pageButton(1, "次へ", index === groups.length-1)}
       </div>
       ${card(lead, {lead:true})}
       ${others.length ? `<h4 class="fb-rule">${day ? "同じ日に登録した仲間" : "ほかの日付不明の仲間"}</h4>
-        <div class="fb-grid">${others.map(name => card(name)).join("")}</div>` : ""}
+        <div class="fb-grid">${rest.rows.map(name => card(name)).join("")}</div>${rest.pager}` : ""}
       <p class="fb-rule fb-folio">${index + 1} / ${groups.length}${getLanguage()==="ja" ? " ページ" : ""}</p>`;
   }
 
-  function season(book, month) {
+  function season(book, month, page=0) {
     const entries = seasonalEntries(calendar, book, month, visible);
     const total = entries.reduce((n, e) => n + e.count, 0);
     const months = Array.from({length:12}, (_, i) => i + 1);
@@ -79,16 +83,23 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
       <div><small>学内で観察された月</small>
         <select aria-label="観察月">${months.map(m => `<option value="${m}" ${m === month ? "selected" : ""}>${monthLabel(m)}</option>`).join("")}</select>
       </div>${pageButton(1, "翌月")}</div>`;
+    const suggestions=entries.length<3 ? seasonIdeas(calendar,book,month,visible) : [];
+    const ideas=suggestions.length ? `<section class="fb-next-month">
+      <h4>${icon("search")} ${label}の学内写真から、次の一枚を探そう</h4>
+      ${weekPhotos(suggestions)}
+      <p class="fb-caution">まだ野帳にない仲間です。写真を開いて、いつ観察されたか確かめてみよう。</p>
+      </section>` : "";
     if (!total) {
       const next = months.map(n => (month + n - 1) % 12 + 1).find(m => seasonalEntries(calendar, book, m, visible).length);
       return pager + `<div class="fb-begin"><p>${t("野帳の生き物には、{m}の学内の観察記録がありません。", {m: label})}</p>
         ${next ? `<button type="button" data-month="${next}">${t("{m}の記録を見る", {m: monthLabel(next)})}</button>`
-          : `<button type="button" data-to-diary>${icon("book")} 散歩日記へ</button>`}</div>`;
+          : `<button type="button" data-to-diary>${icon("book")} 散歩日記へ</button>`}</div>${ideas}`;
     }
+    const slice=pageOf(entries,page);
     return pager + `<div class="fb-season-count" aria-live="polite"><b>${t("{season}の記録", {season: label})}</b><span>${t("{count}種類", {count: entries.length})} · ${t("{n}件の記録", {n: total})}</span></div>
       ${shiori("次の散歩では、どの子を探してみたい？")}
       <p class="fb-caution">過去の同じ月の記録です。件数は生き物の数や見つけやすさを表すものではありません。</p>
-      <div class="fb-grid">${entries.map(({name,count}) => card(name, {note:t("{n}件の記録", {n:count})})).join("")}</div>`;
+      <div class="fb-grid">${slice.rows.map(({name,count}) => card(name, {month,note:t("{n}件の記録", {n:count})})).join("")}</div>${slice.pager}${ideas}`;
   }
 
   function monthStrip(name) {

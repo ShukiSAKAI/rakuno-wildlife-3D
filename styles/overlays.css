@@ -117,9 +117,7 @@ body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1
   body:not(.touch) #fieldbook .fb-head .fb-title-book { display: inline; }
   body:not(.touch) #fieldbook nav.fb-sections { display: flex; flex-direction: column; gap: 2px; grid-column: 1; grid-row: 2; align-self: start;
     position: sticky; top: 52px; margin: 8px 0 0; padding: 0; border: 0; box-shadow: none; }
-  /* ページの左の端の線（そのページの色）。選んだ耳がこの線につながる。色は quests.js が --page-color に入れる */
-  body:not(.touch) #fieldbook:has(> nav.fb-sections) > .fb-page { grid-column: 2; grid-row: 2; min-width: 0; align-self: stretch;
-    border-left: 3px solid var(--page-color, var(--cover)); }
+  body:not(.touch) #fieldbook:has(> nav.fb-sections) > .fb-page { grid-column: 2; grid-row: 2; min-width: 0; align-self: stretch; }
   body:not(.touch) #fieldbook nav.fb-sections .fb-sec { border-radius: 6px 0 0 6px !important; margin-right: 6px; }
   body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on { margin-right: 0; }
   body:not(.touch) #fieldbook nav.fb-sections .fb-sec.on { animation: fb-ear .18s ease-out; }
@@ -226,7 +224,9 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
 #startup .startup-lead { margin: 0; font-size: 13px; line-height: 1.7; font-weight: 400; text-wrap: balance; }
 #startup-language { font-size: 13px; margin: 22px auto 12px; }
 #startup #language-choice { min-height: 42px; background: #fff9ea; color: var(--cover); border: 0; border-radius: 6px; }
-#startup-progress { height: 4px; width: min(230px, 90%); margin-block: 26px; }
+#startup-progress { height: 5px; width: min(230px, 90%); margin: 11px auto 6px; }
+#startup-phase { font-size: 13px; line-height: 22px; min-height: 22px; color: #e3efdc; margin-bottom: 12px; }
+#startup:has(#startup-next:not([hidden]),#startup-progress[hidden]) #startup-phase { display:none; }
 #startup-progress::-webkit-progress-value { transition: none; }
 #startup-next:not([hidden]) ~ .ver-pill { margin-top: 8px; }
 #startup:has(#startup-next:not([hidden])) #startup-progress { display: none; }
@@ -236,6 +236,10 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
   box-shadow: inset 0 1px #fff0c0, 0 3px 0 #c6954c, var(--shadow);
 }
 #startup :is(#startup-next, #startup-retry):hover { background: #ffe3a6; }
+#startup #startup-message { font-size:15px; margin:8px auto 14px; line-height:1.7; text-wrap:pretty; }
+#startup #startup-detail { width:100%; min-width:0; opacity:1; font-size:13px; }
+#startup-detail summary { display:list-item; line-height:44px; text-align:center; cursor:pointer; }
+#startup-detail p { margin:0; padding:6px 9px; color:#f0f5eb; background:#0002; font:12px/1.5 monospace; white-space:pre-wrap; }
 #startup .ver-pill { min-height: 36px; border: 0; font-size: 11px; font-weight: 400; background: transparent; text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 699px) and (min-height: 540px) {
   .startup-content:has(#startup-avoid[hidden]) { width: min(94%, 358px); padding: 19px 22px 14px 36px; }
@@ -261,6 +265,13 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
   padding: 17px 20px; margin: 0; background: var(--cover); color: var(--paper);
   border-bottom: 1px dashed rgb(246 247 243 / .5); box-shadow: 0 3px 0 var(--cover); z-index: 1;
 }
+.prep-head { padding: 6px 12px; gap: 8px; }
+#startup-avoid .prep-head #startup-back {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  background: #ffffff18; color: var(--paper); min-height: 44px; padding: 0 8px; border: 0; box-shadow: none;
+}
+#startup-back .ic { width: 18px; height: 18px; }
+.prep-head h2 { flex: 1; overflow-wrap: anywhere; line-height: 1.35; }
 .prep-head h2, #start .card h1 { font-size: 18px; letter-spacing: .05em; }
 #prep-page { font-size: 12px; white-space: nowrap; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
 #startup [data-startup-step]:not([hidden]) { padding: 18px; overscroll-behavior: contain; scrollbar-gutter: auto; min-width: 0; grid-template-columns: minmax(0, 1fr); }

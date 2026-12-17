@@ -3,7 +3,8 @@ import { showWalkPhoto } from "../walk/walk-photos.js";
 const dialog = document.querySelector("#photo-zoom");
 const source = document.querySelector("#d-photo");
 const stage = dialog.querySelector(".zoom-stage"), image = stage.querySelector("img");
-const [close, minus, reset, plus] = dialog.querySelectorAll("button");
+const close = dialog.querySelector("[autofocus]");
+const [minus, reset, plus] = dialog.querySelectorAll("footer button");
 const fingers = new Map();
 let scale = 1, x = 0, y = 0;
 const clamp = (n, range) => Math.max(-range, Math.min(range, n));
@@ -44,7 +45,7 @@ source.onkeydown = e => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); source.click(); }
 };
 new ResizeObserver(fit).observe(stage);
-close.onclick = () => dialog.close();
+close.onclick = dialog.querySelector(".zoom-back").onclick = () => dialog.close();
 dialog.addEventListener("keydown", e => {
   if (e.code !== "Backspace" && e.code !== "Escape") return;
   e.preventDefault();

@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import { rippleMap } from "./ground-textures.js";
 
@@ -108,7 +109,7 @@ export function addGroundLight({ surfaces, campus, footprints, forest, birches, 
   const { map, bounds, lampMap, underLeaves } = makeShadeMap(campus, footprints, forest, birches, woodland, lamps, small);
   const weather = new THREE.Vector2(), noise = rippleMap();
   const cast = new THREE.Vector4(), sunDir = new THREE.Vector3(), drift = new THREE.Vector3();
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   // 同じ地図を道にも使い、路肩や交差点に陰の切れ目を作らない。
   function shade({ material }, finish, bays) {
     const previous = material.onBeforeCompile, key = material.customProgramCacheKey();

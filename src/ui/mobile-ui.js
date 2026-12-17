@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion.js";
 // スマホ・タブレット（タッチ操作）の画面を整理する。
 // 画面の部品が重なって見にくいので、ふだんは表示を減らし、ボタンで開け閉めする。
 // ボタンは main.js が付けた働きをそのまま使い、置き場所を移して折りたたむだけにする。
@@ -115,12 +116,9 @@ if (TOUCH) {
   // ---- 相棒にする動物: スティックの上で選ぶ ----
   const picker = $("picker");
   const pickBtn = button("pick-toggle", icon("paw"), "相棒にする動物を選ぶ");
-  pickBtn.setAttribute("aria-controls", picker.id);
-  const showPicker = open => {
-    document.body.classList.toggle("pick-open", open);
-    pickBtn.setAttribute("aria-expanded", String(open));
-  };
-  showPicker(false);
+  pickBtn.setAttribute("aria-controls", "walk-desk");
+  pickBtn.setAttribute("aria-haspopup", "dialog");
+  pickBtn.setAttribute("aria-expanded", "false");
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
     const art = on?.querySelector(".buddy-face");
@@ -132,23 +130,15 @@ if (TOUCH) {
     const now = performance.now();
     if (now - pickTapAt < 400) {
       clearTimeout(pickTimer); pickTapAt = 0;
-      showPicker(false);
       dispatchEvent(new CustomEvent("call-buddy"));
       return;
     }
     pickTapAt = now;
-    clearTimeout(closeTimer);
-    pickTimer = setTimeout(() => showPicker(!document.body.classList.contains("pick-open")), 260);
+    pickTimer = setTimeout(() => {
+      pickTapAt=0;
+      dispatchEvent(new CustomEvent("prepare-buddy"));
+    }, 320);
   };
-  // 動物を選んだら、選んだことが見えるように少し待ってから閉じる。選ぶ・呼ぶ処理は main.js のボタンが行う。
-  // main.js のボタンは「押された」知らせを外へ伝えないので、ボタンに届く前（capture）に受け取る
-  let closeTimer = 0;
-  picker.addEventListener("click", e => {
-    if (!e.target.closest("button")) return;
-    clearTimeout(closeTimer);
-    setTimeout(showBuddy, 0);
-    closeTimer = setTimeout(() => showPicker(false), 300);
-  }, true);
   new MutationObserver(showBuddy).observe(picker, { subtree: true, attributeFilter: ["aria-pressed"], childList: true });
   showBuddy();
 
@@ -204,7 +194,7 @@ if (TOUCH) {
   document.body.append(menu, pickBtn);
   const toggleMore = (open) => {
     menu.hidden = !open;
-    if (open && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (open && !motionPreference.matches) {
       [...menu.children].forEach((row,i)=>row.animate(
         [{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"translateY(0)"}],
         {duration:165,delay:20*Math.floor(i/2),fill:"backwards",easing:"ease-out"}));

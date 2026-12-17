@@ -2,10 +2,10 @@ import { openPhotoZoom } from "../observations/photo-zoom.js";
 import { photoSize } from "../walk/walk-photos.js";
 import { makeArchive,bingoPhoto,mediaOf } from "./records.js";
 import { MOODS, isIndex, NEAR,mergeWalk } from "./party.js";
-import {rangeFor,searchAreas} from "./bingo.js";
+import {rangeFor,searchAreas,completed} from "./bingo.js";
 import { loadNotes, saveNotes } from "./storage.js";
 import { createPlay } from "./play.js";
-import { classicBar, renderBingo, souvenirs } from "./bingo-page.js";
+import { renderBingo, souvenirs } from "./bingo-page.js";
 import { teamAction, teamPage, notifyLetters, shareAction } from "./group-page.js";
 import { row, button, empty, setWhen } from "./elements.js";
 import { createStudy } from "./study.js";
@@ -60,7 +60,8 @@ export function createNotebook(env) {
   const ctx={...env,ui,state,archive,save,send,notice,go,refresh,person,read,bookOpen,
     net:ui.net,place:p=>ui.place?.(p.x,p.z)?.near || "学内", canOpen:()=>!env.preview() && ui.canShowWalk(),
     route:"",value:null,live:null,level:0,hint:false,gallery:[],detailId:0,revealed:new Set(),peeked:new Set(),
-    openMap:range=>{env.close();ui.openMap(range);}};
+    openMap:range=>ui.openMap(range,env.putBookAside()),
+    showOnMap:(species,items)=>ui.showOnMap(species,items,env.putBookAside())};
   const play=ctx.play=createPlay(ctx);
   const study=ctx.study=createStudy(ctx);
   const outfit=ctx.outfit=createOutfit(ctx);
@@ -72,6 +73,7 @@ export function createNotebook(env) {
     if (env.canOpen && !env.canOpen(sections[path.split("/")[0]],path)) return;
     if(path!=="study/ten")ctx.replace=null;
     if (ctx.route==="bingo/collision" && path!=="bingo/collision") play.resetCollision();
+    env.beforeRoute?.(path,v);
     ctx.route=path;
     ctx.value=path==="letters" && v===undefined ? ui.season() : v;
     clubs.prepare(path);
@@ -118,7 +120,7 @@ export function createNotebook(env) {
     const rec=archive.item(state.mine?.goal);
     const zone=round?.zone || (rec && !play.team() && ctx.hint ? rangeFor(rec) : null);
     if (!zone) return;
-    env.close();ui.openMap({x:zone[0],z:zone[1],r:115});
+    ctx.openMap({x:zone[0],z:zone[1],r:115});
   }
   function click(b,e) {
     const {wx:cmd,v}=b.dataset;
@@ -127,14 +129,12 @@ export function createNotebook(env) {
     if (cmd==="groupChat") {
       if (!ctx.net()?.groupSize) return notice("班に仲間が加わると、会話を始められます。");
       if (!ctx.net()?.supportsGroupChat) return notice("班の会話は中継の更新後に使えます。");
-      env.close(true);
-      return ui.openGroupChat();
+      return ui.openGroupChat(env.putBookAside());
     }
     if (cmd==="close") return env.close();
     if (cmd==="onlineSettings") {
       if (env.preview()) return notice("見本を閉じてから、散歩のメニューで設定できます。");
-      env.close();
-      return ui.openOnlineSettings();
+      return ui.openOnlineSettings(env.putBookAside());
     }
     if (cmd==="zoom" || cmd==="enlarge") {
       const o=archive.item(Number(v));
@@ -146,7 +146,7 @@ export function createNotebook(env) {
       const o=archive.item(Number(v));
       if (!o) return;
       if (cmd==="saveGo") return env.addGo(o.name);
-      env.close();ui.showOnMap(o.name,[o]);return;
+      ctx.showOnMap(o.name,[o]);return;
     }
     if (cmd==="range") return showRange();
     if (cmd==="areaHint") {
@@ -299,6 +299,12 @@ export function createNotebook(env) {
   return {
     setMood, get mood(){return state.mood;},
     get route(){return ctx.route;},
+    snapshot:()=>({route:ctx.route,value:ctx.value}),
+    restore(saved) {
+      ctx.route=saved.route;
+      ctx.value=saved.value;
+      if (ctx.route) clubs.prepare(ctx.route);
+    },
     progressLinks: () => '<section class="wx">'+
       row("go","study/growth","分野別の成長帳","集めた・比べた・見分けた","chart")+
       row("go","study/outfit","野帳と旅の装い","表紙の柄・肩書き・刺繍","outfit")+
@@ -311,7 +317,10 @@ export function createNotebook(env) {
     reset(){const previous=ctx.route;ctx.route="";ctx.value=null;return !!previous;},
     content,receive,observe,study,seasons,visits,outfit,
     report(o){visits.report(o);outfit.report(o);outfit.milestone(o);},
-    classic:()=>classicBar(ctx),
+    bingoSummary() {
+      const r=play.current();
+      return r?.card && r.mode!=="pair" ? { done:r.card.photos.filter(Boolean).length,lines:completed(r.card).length } : null;
+    },
     bingoRecord:saved=>bingoPhoto(saved,archive.item(saved?.o)),
     diary:()=>state.souvenirs.length || state.stamps.length ? '<section class="wx">'+row("go","souvenirs","散歩の記念切手","ビンゴと試合のあとに集めた写真","gift",state.souvenirs.length+state.stamps.length+"枚")+"</section>":"",
     detail(o,walking,dist) { ctx.detailId=walking&&dist<=NEAR ? o.id : 0; paintShare(); },

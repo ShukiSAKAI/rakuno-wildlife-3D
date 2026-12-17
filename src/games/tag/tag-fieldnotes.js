@@ -100,7 +100,7 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
     showPage("finds", `<p role="status">${intro}</p>
       <div class="tag-index">${finds.map(({record:r, picks}, i) =>
         `<button type="button" class="tag-row tag-find" data-find="${i}">
-          ${photo(r, escape)}<span><b>${name(r)}</b><small>${group(r)}　写真 ${credit(r)}</small></span>
+          ${photo(r, escape)}<span><b>${name(r)}</b><small translate="no">${group(r)}　写真 ${credit(r)}</small></span>
           <small>${picks.length}枚${journal ? `<b>${status(finds[i])}</b>` : ""}</small></button>`).join("")}</div>`,
       `[data-find="${focus}"]`, { title:"集めた生き物", label:"試合結果", back:toResult });
     page.scrollTop = scroll;
@@ -124,12 +124,12 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
       <h3>${name(r)} <small>${group(r)}${r.grade === "needs_id" ? "（種類は確認中）" : ""}</small></h3>
       ${r.sci && r.sci !== r.name ? `<i>${escape(r.sci)}</i>` : ""}
       ${classification ? `<p class="hunt-lineage">分類　${classification}</p>` : ""}
-      <figure>${photo(r, escape, true)}<figcaption>写真 ${credit(r)}${huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</figcaption></figure>
+      <figure>${photo(r, escape, true)}<figcaption translate="no">写真 ${credit(r)}${huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</figcaption></figure>
       ${picks.length > 1 ? `<div class="tag-compare">
         <button type="button" data-prev>前の札</button>
         <span>${pos+1} / ${picks.length}枚</span>
         <button type="button" data-next>次の札</button></div>` : ""}
-      <p>${date}${place ? `　<b>${escape(place)}</b>` : ""}${!huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</p>
+      <p data-keep-original>${date}${place ? `　<b>${escape(place)}</b>` : ""}${!huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</p>
       ${huntVisit?.has && huntVisit.add ? `<button type="button" class="tag-row" data-visit>
         ${icon("walk")}<b>見に行くリスト</b><span aria-live="polite">追加する</span></button>
         <p class="tag-error" role="alert" hidden>リストに保存できませんでした。もう一度お試しください。</p>` : ""}

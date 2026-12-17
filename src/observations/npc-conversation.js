@@ -44,6 +44,7 @@ function storyPaper(scroll, {storyEntry, story}) {
     button.querySelector("b").textContent = o.name;
     const [date,credit] = button.querySelectorAll("small");
     date.textContent = o.date || "";
+    credit.translate = false;
     credit.textContent = [o.user,o.photoCredit].filter(Boolean).join(" · ");
     function load() {
       button.disabled = true;
@@ -105,7 +106,7 @@ export function createNpcConversation(el, view, close) {
         <div class="npc-scroll">
           ${card ? `<div class="q-target">
             <button type="button" class="npc-photo">
-              <img alt=""><span><small class="npc-label"></small><b></b><span class="npc-caption"></span><small class="npc-zoom">写真を大きく見る</small></span>
+              <img alt=""><span><small class="npc-label"></small><b></b><span class="npc-caption" data-keep-original></span><small class="npc-zoom">写真を大きく見る</small></span>
             </button>
           </div>` : ""}
           ${warning || ""}

@@ -1,6 +1,7 @@
+import { motionPreference } from "./motion.js";
 // キーボードとゲーム内の丸いカーソルには :active が届かない。押す時に読み上げや入力を待たせない。
 export function installPaperFeedback() {
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduce = motionPreference;
   const moving = new WeakMap();
   document.addEventListener("click", event => {
     if (reduce.matches || event.detail !== 0 && event.isTrusted) return;

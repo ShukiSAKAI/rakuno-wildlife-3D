@@ -8,6 +8,24 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
   const buttons = [...document.querySelectorAll("#pc-chat, #t-chat")];
   const field = () => el.querySelector("#gc-input");
   const log = () => el.querySelector(".gc-history");
+  let returnTo=null;
+  const trail=[];
+  function rememberChannel() {
+    trail.push({ privateMode,tab });
+    if(trail.length>24)trail.shift();
+  }
+  function previous(){
+    const before=trail.pop();
+    if(before) {
+      privateMode=before.privateMode && inGroup();
+      tab=before.tab;
+      render();
+      return;
+    }
+    const back=returnTo;
+    toggle(false);
+    back?.();
+  }
   let tab = 0, privateMode = false, muted = false, unread = 0, group = null, audience = "";
   let draft = "", pending = null, seq = 0, timeout, cooling, until = 0, checkAudience = false;
   let saved = "";
@@ -156,6 +174,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     if (privateMode) unread=0;
     el.classList.toggle("gc-private",privateMode);
     el.innerHTML=`<header>
+      <button type="button" class="paper-prev chat-prev">${icon("back")} 戻る</button>
       <div class="gc-where">${inGroup() ? `
         <button type="button" data-channel="group" aria-pressed="${privateMode}">${icon("lock")} 班だけ <small class="gc-unread"></small></button>
         <button type="button" data-channel="public" aria-pressed="${!privateMode}">${icon("gesture")} 全員にあいさつ</button>` :
@@ -215,14 +234,18 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     updateButtons();
   }
 
-  function toggle(show=el.hidden) {
+  function toggle(show=el.hidden,back) {
     if (show) {
+      returnTo=typeof back==="function"?back:null;
+      trail.length=0;
       privateMode=inGroup();
       el.hidden=false;
       render();
       opened();
       if (privateMode) focus();
     } else if (!el.hidden) {
+      returnTo=null;
+      trail.length=0;
       field()?.blur();
       el.hidden=true;
       el.replaceChildren();
@@ -285,6 +308,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     e.stopPropagation();
     const b=e.target.closest("button");
     if (!b || b.disabled) return;
+    if (b.classList.contains("chat-prev")) return previous();
     if (b.classList.contains("chat-close")) return toggle(false);
     if (b.classList.contains("gc-latest")) return toLatest();
     if (b.classList.contains("gc-restore") && saved && active()) {
@@ -295,7 +319,12 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
       focus();
       return;
     }
-    if (b.classList.contains("gc-join")) { toggle(false); openTeam(); return; }
+    if (b.classList.contains("gc-join")) {
+      const origin=returnTo, history=trail.slice();
+      toggle(false);
+      openTeam(()=>{toggle(true,origin);trail.push(...history);});
+      return;
+    }
     if (b.dataset.channel && inGroup()) {
       if (b.dataset.channel==="group" && privateMode) {
         const reading=unread>0;
@@ -303,11 +332,15 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
         if (!reading) focus();
         return;
       }
+      if(privateMode === (b.dataset.channel==="group")) return;
+      rememberChannel();
       privateMode=b.dataset.channel==="group";
       render();
       if (privateMode) focus();
       else el.querySelector('[data-channel="public"]').focus({preventScroll:true});
     } else if (!privateMode && b.dataset.tab) {
+      if(tab===Number(b.dataset.tab))return;
+      rememberChannel();
       tab=Number(b.dataset.tab);
       render();
       el.querySelector(".tabs .on").focus({preventScroll:true});
@@ -320,14 +353,15 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     if (e.key==="Escape" || e.key==="Enter") {
       e.preventDefault();
       if (e.repeat) return;
-      if (e.key==="Escape" || (!field().value && !pending)) toggle(false);
+      if (e.key==="Escape") previous();
+      else if (!field().value && !pending) toggle(false);
       else send();
     }
   });
   function key(e) {
     if (el.hidden) return false;
     if (e.isComposing || composing || e.keyCode===229) return true;
-    if (e.key==="Escape") toggle(false);
+    if (e.key==="Escape") previous();
     else if (e.target.closest?.("#chat button") && (e.key==="Enter" || e.key===" ")) return true;
     else if (privateMode) {
       if (e.key==="Enter") focus();
@@ -338,6 +372,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
       if (n>=0 && n<phrases.length) sendPublic(phrases[n][0]);
       else if (e.key==="ArrowRight" || e.key==="ArrowLeft") {
         const count=CHAT_CATEGORIES.length;
+        rememberChannel();
         tab=(tab+count+(e.key==="ArrowRight"?1:-1))%count;
         render();
       } else if (e.key==="Enter") toggle(false);

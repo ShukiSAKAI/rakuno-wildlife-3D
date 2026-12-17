@@ -8,7 +8,7 @@ import { homePage } from "./shiori-home.js";
 import { scenePrint, notebookPath } from "../ui/trail-guide.js";
 import { createShioriNotes } from "./shiori-notes.js";
 import { birchLabel, openBirchStory } from "./birch-story.js";
-import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
+import { closeSheet, resetSheet, swipeToClose, readingPlace } from "../ui/sheet.js";
 import { REQUESTS, startRequest, isDone, requestText, rewardsUpTo, rewardLines } from "./shiori-requests.js";
 
 const SAVE_KEY = "shiori";
@@ -47,7 +47,8 @@ export function createShiori(api) {
   let markAt = -1e9, markVal = null;
   let calShift = 0;
 
-  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head"><span class="sg-portrait" aria-hidden="true"></span><div><small>生き物好きの先輩</small><b>シオリさん</b></div>
+  const previousButton = `<button type="button" class="paper-prev sh-prev" aria-label="前の画面に戻る">${icon("back")} 戻る</button>`;
+  const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head">${previousButton}<span class="sg-portrait" aria-hidden="true"></span><div><small>生き物好きの先輩</small><b>シオリさん</b></div>
     <button type="button" class="sh-close" aria-label="閉じる">${icon("close")}</button></div>`;
   // 下から出るシート（sheet.js）: つまみと見出しは動かさず、中身（.sh-body）だけを縦にスクロールする
   let endSky;
@@ -68,6 +69,44 @@ export function createShiori(api) {
     inSession = false;
     document.body.classList.remove("sh-home-open");
   }
+  // 戻るときは表示だけを復元し、話しかけた回数やお願いの報告は数え直さない。
+  let entrance = null, redraw = null;
+  const visits = [];
+  function here() {
+    const current = redraw, calendar = calShift;
+    const place=readingPlace(el.querySelector(".sh-body"));
+    return () => {
+      calShift = calendar;
+      const after = current?.();
+      const restore = () => place(el.querySelector(".sh-body"));
+      if (after?.then) after.then(restore);
+      else restore();
+    };
+  }
+  function follow(next) {
+    if (redraw) visits.push(here());
+    if (visits.length > 32) visits.shift();
+    next();
+  }
+  function elsewhere(action) {
+    const hereAgain = here(), path = visits.slice(), back = entrance, home = inSession;
+    close(true);
+    action(() => {
+      resetSheet(el);
+      entrance=back;
+      visits.splice(0,visits.length,...path);
+      if (home) enterHome();
+      el.hidden=false;
+      hereAgain();
+      api.panelOpened?.();
+    });
+  }
+  function enterHome() {
+    if (inSession) return;
+    api.startHome();
+    inSession = true;
+    document.body.classList.add("sh-home-open");
+  }
   function paint(inner) {
     leaveSky();
     version++;
@@ -78,7 +117,7 @@ export function createShiori(api) {
   }
   const back = `<div class="sh-buttons"><button type="button" class="sh-back">ほかの話を聞く</button><button type="button" class="sh-bye">またね</button></div>`;
   const P = (t) => `<p class="sh-line">${t}</p>`;
-  const notes = createShioriNotes({ api, paint, esc, wire, back, close, report: () => {
+  const notes = createShioriNotes({ api, paint, esc, wire, back, close, follow, elsewhere, report: () => {
     const written = [];
     walk.report(o => {
       const result = api.record(o);
@@ -132,11 +171,7 @@ export function createShiori(api) {
     leaveSky();
     version++;
     atHome = true;
-    if (!inSession) {
-      api.startHome();
-      inSession = true;
-      document.body.classList.add("sh-home-open");
-    }
+    enterHome();
     const pending = walk.pending().length, story = api.birchStory();
     const mark = reqMark();
     el.classList.add("sh-home");
@@ -144,7 +179,8 @@ export function createShiori(api) {
       story: story && birchLabel(story), desks: walk.freeStart || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
       greeting: greeting(pending), api, esc });
 
-    wire();
+    el.querySelector(".sh-top").insertAdjacentHTML("afterbegin",previousButton);
+    wire(null,renderMenu);
     if (!el.hidden) el.querySelector(".sh-primary").focus({ preventScroll:true });
   }
 
@@ -169,7 +205,7 @@ export function createShiori(api) {
         ${topic("help")}
         <button type="button" class="sh-row" data-replay><i class="sh-print">${icon("play")}</i>並木での出会いをもう一度</button>
       </div>${back}`);
-    wire();
+    wire(null,more);
   }
   async function renderRole(id) {
     let body = "";
@@ -192,7 +228,7 @@ export function createShiori(api) {
         + `<div class="sh-links"><button type="button" class="sh-open" data-book="new">${icon("clock")} 今週の記録を見る</button></div>`;
     } else if (id === "board") {
       paint(P("掲示板を見てくるね…"));
-      wire();
+      wire(id);
       const request = version;
       const e = await api.boardLatest?.().catch(() => null);
       if (request !== version || el.hidden) return;
@@ -317,9 +353,11 @@ export function createShiori(api) {
     wire("recall");
   }
 
-  function wire(role) {
+  function wire(role, revisit) {
+    redraw = revisit || (role ? () => renderRole(role) : null);
     const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); fn(b); }; });
-    on(".sh-close", dismiss); on(".sh-bye, [data-leave]", () => close());
+    on(".sh-prev", dismiss);
+    on(".sh-close", () => close()); on(".sh-bye, [data-leave]", () => close());
     on(".sh-chat", chat);
     // 小さい画像だけが届かなければ同じ写真の別サイズを試す。
     for (const img of el.querySelectorAll(".sn-card img, .sh-pick img")) {
@@ -336,32 +374,33 @@ export function createShiori(api) {
         img.replaceWith(missing);
       };
     }
-    on("[data-more]", more);
-    on("[data-diary]", () => { close(true); api.openBook("diary"); });
-    on("[data-notes]", () => notes.page(walk.reported ? "list" : "first"));
+    on("[data-more]", () => follow(more));
+    on("[data-diary]", () => elsewhere(back => api.openBook("diary",back)));
+    on("[data-notes]", () => follow(() => notes.page(walk.reported ? "list" : "first")));
     on("[data-birch]", () => {
       const story = api.birchStory();
-      if (story) openBirchStory({ api, el, paint, esc, wire, dayKey, story, lookUp });
+      if (story) follow(() => openBirchStory({ api, el, paint, esc, wire, dayKey, story, lookUp }));
     });
-    on("[data-desks]", () => notes.page("desks"));
+    on("[data-desks]", () => follow(() => notes.page("desks")));
     on("[data-replay]", () => { close(true); api.replay(); });
-    on(".sh-back", () => { calShift = 0; renderMenu(); });
-    on("[data-role]", (b) => renderRole(b.dataset.role));
-    on(".sh-tutorial, [data-practice]", () => { close(true); api.startTutorial(); });
-    on(".sh-open", (b) => { close(true); api.openBook?.(b.dataset.book); });
-    on(".sh-open-letter, [data-season]",()=>{close(true);api.openLetter?.();});
-    on("[data-study]", b=>{close(true);api.openStudy(b.dataset.study);});
-    on(".sh-board", () => { close(true); api.openBoard?.(); });
+    on(".sh-back", () => { visits.length=0; calShift = 0; renderMenu(); });
+    on("[data-role]", b => follow(() => renderRole(b.dataset.role)));
+    on(".sh-tutorial, [data-practice]", () => elsewhere(api.startTutorial));
+    on(".sh-open", b => elsewhere(back => api.openBook(b.dataset.book,back)));
+    on(".sh-open-letter, [data-season]", () => elsewhere(api.openLetter));
+    on("[data-study]", b => elsewhere(back => api.openStudy(b.dataset.study,back)));
+    on(".sh-board", () => elsewhere(api.openBoard));
     on("[data-ans]", (b) => answer(b.dataset.ans));
     on(".sh-report", report);
-    if (!atHome && inSession) el.querySelector(".sh-close").setAttribute("aria-label", "シオリさんのホームに戻る");
     if (role === "review") {
       on(".cal-prev", () => { calShift--; renderRole("review"); });
       on(".cal-next", () => { calShift = Math.min(0, calShift + 1); renderRole("review"); });
     }
   }
 
-  function open() {
+  function open(from = null) {
+    entrance=typeof from === "function" ? from : null;
+    visits.length=0;
     // 前に会ったときの様子を覚えておき、今日の様子で上書きする（同じ日に何度話しても、比べる相手は前の日）
     const today = dayKey();
     if (save.day !== today) { save.prev = save.day ? { day: save.day, count: save.count } : null; save.day = today; }
@@ -379,10 +418,16 @@ export function createShiori(api) {
     api.panelOpened?.();
   }
   function dismiss() {
-    if (!atHome && inSession) { calShift = 0; renderMenu(); }
-    else close();
+    if (el.classList.contains("closing")) return;
+    const prior=visits.pop();
+    if (prior) return prior();
+    const from=entrance;
+    close(!!from);
+    from?.();
   }
   function close(keepFree = false) {
+    visits.length=0;
+    entrance=redraw=null;
     version++;
     leaveHome();
     leaveSky();
@@ -407,10 +452,10 @@ export function createShiori(api) {
     },
     rewards,
     get reqN() { return save.reqN; },
-    get isOpen() { return !el.hidden; },
+    get isOpen() { return !el.hidden && !el.classList.contains("closing"); },
     get talks() { return save.talks || 0; },
     key(e) {
-      if (el.hidden) return false;
+      if (el.hidden || el.classList.contains("closing")) return false;
       if (e.code === "Escape") { if (!e.repeat) dismiss(); e.preventDefault(); }
       return true;
     },

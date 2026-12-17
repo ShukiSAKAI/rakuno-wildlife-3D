@@ -18,26 +18,26 @@
   <!-- 書体: BIZ UDPゴシック（読み間違えにくいように作られた書体。Google Fonts から読み込む。読めないときは端末の書体で表示する） -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="styles/base.css?v=20261217campus" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="styles/base.css?v=20261218walk" />
   <link rel="stylesheet" href="styles/notebook.css?v=20261217ui7" />
   <link rel="stylesheet" href="styles/controls.css?v=20261217campus" />
   <link rel="stylesheet" href="styles/panels.css?v=20261215m" />
   <link rel="stylesheet" href="styles/collection.css?v=20261215m" />
   <link rel="stylesheet" href="styles/mobile.css?v=20261217campus" />
-  <link rel="stylesheet" href="styles/overlays.css?v=20261215u" />
+  <link rel="stylesheet" href="styles/overlays.css?v=20261218walk" />
   <link rel="stylesheet" href="styles/encounters.css?v=20261214p" />
   <link rel="stylesheet" href="styles/walk.css?v=20261217ui7" />
-  <link rel="stylesheet" href="styles/fieldbook.css?v=20261213b" />
-  <link rel="stylesheet" href="styles/shiori-walk.css?v=20261217ui8" />
+  <link rel="stylesheet" href="styles/fieldbook.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/shiori-walk.css?v=20261218walk" />
   <link rel="stylesheet" href="styles/birch-story.css?v=20261215a" />
   <link rel="stylesheet" href="styles/shiori-guide.css?v=20261214d" />
-  <link rel="stylesheet" href="styles/tag.css?v=20261217lobby" />
+  <link rel="stylesheet" href="styles/tag.css?v=20261218walk" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
-  <link rel="stylesheet" href="styles/npc-conversation.css?v=20261215b" />
+  <link rel="stylesheet" href="styles/npc-conversation.css?v=20261218walk" />
   <link rel="stylesheet" href="styles/practice.css?v=20261214k" />
   <link rel="stylesheet" href="styles/desk.css?v=20261215u" />
-  <link rel="stylesheet" href="styles/shiori-home.css?v=20261215u" />
+  <link rel="stylesheet" href="styles/shiori-home.css?v=20261218walk" />
   <link rel="stylesheet" href="styles/companions.css?v=20261215u" />
   <link rel="stylesheet" href="styles/exploration.css?v=20261217ui7" />
   <link rel="stylesheet" href="styles/conversation.css?v=20261217ui7" />
@@ -45,45 +45,62 @@
   <link rel="stylesheet" href="styles/online.css?v=20261217lobby" />
   <link rel="stylesheet" href="styles/match-hud.css?v=20261217lobby" />
   <link rel="stylesheet" href="styles/paper-buttons.css?v=20261217ui7" />
+  <link rel="stylesheet" href="styles/paper.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/reader.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/observer.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/play-guide.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/walk-desk.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/reading.css?v=20261218walk" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=20261215g",
+      "./src/community/campus-week.js": "./src/community/campus-week.js?v=20261218walk",
+      "./src/games/tag/practice-record.js": "./src/games/tag/practice-record.js?v=20261218walk",
+      "./src/observations/book-reader.js": "./src/observations/book-reader.js?v=20261218walk",
+      "./src/ui/desk-controls.js": "./src/ui/desk-controls.js?v=20261218walk",
+      "./src/ui/motion.js": "./src/ui/motion.js?v=20261218walk",
+      "./src/ui/reading-settings.js": "./src/ui/reading-settings.js?v=20261218walk",
+      "./src/ui/walk-desk.js": "./src/ui/walk-desk.js?v=20261218walk",
+      "./src/ui/walk-manual.js": "./src/ui/walk-manual.js?v=20261218walk",
+      "./src/locale/translations.js": "./src/locale/translations.js?v=20261218walk",
+      "./src/locale/walk-text.js": "./src/locale/walk-text.js?v=20261218walk",
+      "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=20261218walk",
       "./src/characters/stride.js": "./src/characters/stride.js?v=20261215e",
       "./src/characters/tailoring.js": "./src/characters/tailoring.js?v=20261215e",
       "./src/characters/embroidery.js": "./src/characters/embroidery.js?v=20261217ui7",
-      "./src/exploration/bingo-page.js": "./src/exploration/bingo-page.js?v=20261217ui7",
+      "./src/exploration/bingo-page.js": "./src/exploration/bingo-page.js?v=20261218walk",
       "./src/exploration/bingo.js": "./src/exploration/bingo.js?v=20261217ui7",
-      "./src/exploration/clubs.js": "./src/exploration/clubs.js?v=20261217ui7",
+      "./src/exploration/clubs.js": "./src/exploration/clubs.js?v=20261218walk",
       "./src/exploration/collections.js": "./src/exploration/collections.js?v=20261217ui7",
       "./src/exploration/compare.js": "./src/exploration/compare.js?v=20261217ui7",
-      "./src/exploration/elements.js": "./src/exploration/elements.js?v=20261217ui7",
-      "./src/exploration/group-page.js": "./src/exploration/group-page.js?v=20261217ui7",
+      "./src/exploration/elements.js": "./src/exploration/elements.js?v=20261218walk",
+      "./src/exploration/group-page.js": "./src/exploration/group-page.js?v=20261218walk",
       "./src/exploration/guide.js": "./src/exploration/guide.js?v=20261217ui7",
-      "./src/exploration/notebook.js": "./src/exploration/notebook.js?v=20261217campus",
-      "./src/exploration/organizations.js": "./src/exploration/organizations.js?v=20261217ui7",
+      "./src/exploration/notebook.js": "./src/exploration/notebook.js?v=20261218walk",
+      "./src/exploration/organizations.js": "./src/exploration/organizations.js?v=20261218walk",
       "./src/exploration/outfit.js": "./src/exploration/outfit.js?v=20261217ui7",
       "./src/exploration/party.js": "./src/exploration/party.js?v=20261217campus",
-      "./src/exploration/play.js": "./src/exploration/play.js?v=20261217ui7",
+      "./src/exploration/play.js": "./src/exploration/play.js?v=20261218walk",
       "./src/exploration/records.js": "./src/exploration/records.js?v=20261217ui7",
-      "./src/exploration/seasons.js": "./src/exploration/seasons.js?v=20261217class1",
+      "./src/exploration/seasons.js": "./src/exploration/seasons.js?v=20261218walk",
       "./src/exploration/storage.js": "./src/exploration/storage.js?v=20261217campus",
-      "./src/exploration/study.js": "./src/exploration/study.js?v=20261217ui7",
-      "./src/exploration/visits.js": "./src/exploration/visits.js?v=20261217ui7",
-      "./src/world/building-space.js": "./src/world/building-space.js?v=20261217ui7",
+      "./src/exploration/study.js": "./src/exploration/study.js?v=20261218walk",
+      "./src/exploration/visits.js": "./src/exploration/visits.js?v=20261218walk",
+      "./src/world/building-space.js": "./src/world/building-space.js?v=20261218walk",
       "./src/characters/field-clothes.js": "./src/characters/field-clothes.js?v=20261217ui7",
-      "./src/characters/models.js": "./src/characters/models.js?v=20261216sleeves",
+      "./src/characters/models.js": "./src/characters/models.js?v=20261218walk",
       "./src/characters/wardrobe-models.js": "./src/characters/wardrobe-models.js?v=20261216sleeves",
       "./src/audio/sounds.js": "./src/audio/sounds.js?v=202612132348",
       "./src/audio/bgm.js": "./src/audio/bgm.js?v=202612132348",
       "./src/shiori/shiori-music.js": "./src/shiori/shiori-music.js?v=202612132205",
       "./src/world/grove-batches.js": "./src/world/grove-batches.js?v=20261215a",
       "./src/world/winter-twigs.js": "./src/world/winter-twigs.js?v=20261215a",
-      "./src/world/wayside.js": "./src/world/wayside.js?v=20261215a",
+      "./src/world/wayside.js": "./src/world/wayside.js?v=20261218walk",
       "./src/world/water.js": "./src/world/water.js?v=20261215a",
       "./src/world/sky.js": "./src/world/sky.js?v=20261215f",
-      "./src/world/ground-light.js": "./src/world/ground-light.js?v=20261215a",
+      "./src/world/ground-light.js": "./src/world/ground-light.js?v=20261218walk",
       "./src/world/foot-shade.js": "./src/world/foot-shade.js?v=20261215a",
       "./src/world/facade-paint.js": "./src/world/facade-paint.js?v=20261215a",
       "./src/world/farm-roof.js": "./src/world/farm-roof.js?v=20261215a",
@@ -96,10 +113,10 @@
       "./src/world/snowprints.js": "./src/world/snowprints.js?v=202612121026",
       "./src/world/snow-trail.js": "./src/world/snow-trail.js?v=202612121026",
       "./src/world/ground.js": "./src/world/ground.js?v=20261215a",
-      "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=20261217campus",
+      "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=20261218walk",
       "./src/ui/panel-options.js": "./src/ui/panel-options.js?v=20261215r",
-      "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=20261217ui7",
-      "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=20261215a",
+      "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=20261218walk",
+      "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=20261218walk",
       "./src/characters/parts.js": "./src/characters/parts.js?v=20261213a",
       "./src/characters/animals.js": "./src/characters/animals.js?v=20261215g",
       "./src/characters/animal-coat.js": "./src/characters/animal-coat.js?v=20261215u",
@@ -109,15 +126,16 @@
       "./src/ui/device.js": "./src/ui/device.js?v=202612121026",
       "./src/community/contacts.js": "./src/community/contacts.js?v=20261217campus",
       "./src/community/spectator.js": "./src/community/spectator.js?v=20261217campus",
-      "./src/community/portraits.js": "./src/community/portraits.js?v=20261217lobby",
-      "./src/community/hall.js": "./src/community/hall.js?v=20261217lobby",
+      "./src/community/observer-card.js": "./src/community/observer-card.js?v=20261218walk",
+      "./src/community/portraits.js": "./src/community/portraits.js?v=20261218walk",
+      "./src/community/hall.js": "./src/community/hall.js?v=20261218walk",
       "./src/community/room-rules.js": "./src/community/room-rules.js?v=20261217campus",
-      "./src/community/activity.js": "./src/community/activity.js?v=20261217lobby",
-      "./src/community/net.js": "./src/community/net.js?v=20261217lobby",
+      "./src/community/activity.js": "./src/community/activity.js?v=20261218walk",
+      "./src/community/net.js": "./src/community/net.js?v=20261218walk",
       "./src/community/chat.js": "./src/community/chat.js?v=20261217ui7",
-      "./src/community/chat-panel.js": "./src/community/chat-panel.js?v=20261217ui7",
+      "./src/community/chat-panel.js": "./src/community/chat-panel.js?v=20261218walk",
       "./src/community/group-text.js": "./src/community/group-text.js?v=20261217ui7",
-      "./src/observations/quests.js": "./src/observations/quests.js?v=20261217campus",
+      "./src/observations/quests.js": "./src/observations/quests.js?v=20261218walk",
       "./src/observations/stories/birch.js": "./src/observations/stories/birch.js?v=20261215f",
       "./src/observations/stories/progress.js": "./src/observations/stories/progress.js?v=20261214r",
       "./src/observations/stories/conversation.js": "./src/observations/stories/conversation.js?v=20261214r",
@@ -126,38 +144,39 @@
       "./src/observations/stories/sora.js": "./src/observations/stories/sora.js?v=20261214q",
       "./src/observations/encounters.js": "./src/observations/encounters.js?v=20261214r",
       "./src/observations/npc-dialogue.js": "./src/observations/npc-dialogue.js?v=20261214a",
-      "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=20261214q",
-      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261215u",
+      "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=20261218walk",
+      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261218walk",
       "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=20261214f",
-      "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261213b",
-      "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261217class1",
-      "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=20261214m",
+      "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261218walk",
+      "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261218walk",
+      "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=20261218walk",
       "./src/walk/walk-motion.js": "./src/walk/walk-motion.js?v=202612131430",
       "./src/observations/growth.js": "./src/observations/growth.js?v=20261214k",
       "./src/ui/icons.js": "./src/ui/icons.js?v=202612130220",
       "./src/map/map-key.js": "./src/map/map-key.js?v=20261217ui7",
       "./src/map/notice-art.js": "./src/map/notice-art.js?v=20261215a",
-      "./src/map/bigmap-gl.js": "./src/map/bigmap-gl.js?v=20261217ui7",
-      "./src/observations/markers.js": "./src/observations/markers.js?v=20261217ui7",
+      "./src/map/bigmap-gl.js": "./src/map/bigmap-gl.js?v=20261218walk",
+      "./src/observations/markers.js": "./src/observations/markers.js?v=20261218walk",
       "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612131920",
       "./src/map/minimap.js": "./src/map/minimap.js?v=202612121850",
-      "./src/community/social.js": "./src/community/social.js?v=20261217lobby",
-      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261217campus",
+      "./src/community/social.js": "./src/community/social.js?v=20261218walk",
+      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261218walk",
+      "./src/ui/play-guide.js": "./src/ui/play-guide.js?v=20261218walk",
       "./src/ui/trail-guide.js": "./src/ui/trail-guide.js?v=20261217ui7",
-      "./src/ui/paper-feedback.js": "./src/ui/paper-feedback.js?v=20261217ui7",
+      "./src/ui/paper-feedback.js": "./src/ui/paper-feedback.js?v=20261218walk",
       "./src/ui/quickwheel.js": "./src/ui/quickwheel.js?v=202612121026",
-      "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=20261217ui7",
+      "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=20261218walk",
       "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612121026",
       "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=20261217ui7",
-      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261217ui7",
-      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261217ui7",
+      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=20261218walk",
+      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=20261218walk",
       "./src/walk/walk-rewards.js": "./src/walk/walk-rewards.js?v=20261217ui7",
-      "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=20261217ui7",
+      "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=20261218walk",
       "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=20261217ui7",
       "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=20261214f",
       "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=20261217ui7",
       "./src/characters/gestures.js": "./src/characters/gestures.js?v=20261215a",
-      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=20261215k",
+      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=20261218walk",
       "./src/observations/wildlife-models.js": "./src/observations/wildlife-models.js?v=20261215u",
       "./src/observations/wildlife-motion.js": "./src/observations/wildlife-motion.js?v=20261215k",
       "./src/observations/wildlife-sites.js": "./src/observations/wildlife-sites.js?v=20261215i",
@@ -176,14 +195,14 @@
       "./src/games/tag/tag-flight.js": "./src/games/tag/tag-flight.js?v=20261215q",
       "./src/games/tag/tag-results.js": "./src/games/tag/tag-results.js?v=20261215q",
       "./src/games/tag/tag-scenes.js": "./src/games/tag/tag-scenes.js?v=20261217lobby",
-      "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=20261217lobby",
+      "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=20261218walk",
       "./src/games/tag/tag-wind.js": "./src/games/tag/tag-wind.js?v=20261215q",
-      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=20261217lobby",
+      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=20261218walk",
       "./src/games/tag/tag-sounds.js": "./src/games/tag/tag-sounds.js?v=20261215q",
       "./src/games/tag/tag-input.js": "./src/games/tag/tag-input.js?v=20261215q",
       "./src/games/tag/tag-controls.js": "./src/games/tag/tag-controls.js?v=20261215q",
       "./src/games/tag/tag-review.js": "./src/games/tag/tag-review.js?v=20261215q",
-      "./src/games/tag/tag-fieldnotes.js": "./src/games/tag/tag-fieldnotes.js?v=20261215q",
+      "./src/games/tag/tag-fieldnotes.js": "./src/games/tag/tag-fieldnotes.js?v=20261218walk",
       "./src/games/tag/tag-motion.js": "./src/games/tag/tag-motion.js?v=20261215q",
       "./src/games/tag/tag-practice.js": "./src/games/tag/tag-practice.js?v=20261215q",
       "./src/games/tag/tag-trails-layout.js": "./src/games/tag/tag-trails-layout.js?v=20261215q",
@@ -191,31 +210,31 @@
       "./src/games/tag/tag-round.js": "./src/games/tag/tag-round.js?v=20261215q",
       "./src/games/tag/tag-layout.js": "./src/games/tag/tag-layout.js?v=20261215q",
       "./src/games/tag/tag-rules.js": "./src/games/tag/tag-rules.js?v=20261215q",
-      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=20261217lobby",
+      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=20261218walk",
       "./src/games/tag/tag-session.js": "./src/games/tag/tag-session.js?v=20261217campus",
-      "./src/observations/photo.js": "./src/observations/photo.js?v=20261217campus",
-      "./src/observations/quiz.js": "./src/observations/quiz.js?v=20261217ui7",
-      "./src/map/campus-spots.js": "./src/map/campus-spots.js?v=20261215m",
-      "./src/community/exhibition.js": "./src/community/exhibition.js?v=20261217ui7",
+      "./src/observations/photo.js": "./src/observations/photo.js?v=20261218walk",
+      "./src/observations/quiz.js": "./src/observations/quiz.js?v=20261218walk",
+      "./src/map/campus-spots.js": "./src/map/campus-spots.js?v=20261218walk",
+      "./src/community/exhibition.js": "./src/community/exhibition.js?v=20261218walk",
       "./src/map/drone.js": "./src/map/drone.js?v=202612121026",
-      "./src/locale/guide-text.js": "./src/locale/guide-text.js?v=20261217ui7",
-      "./src/locale/i18n.js": "./src/locale/i18n.js?v=20261217ui7",
+      "./src/locale/guide-text.js": "./src/locale/guide-text.js?v=20261218walk",
+      "./src/locale/i18n.js": "./src/locale/i18n.js?v=20261218walk",
       "./src/observations/badges.js": "./src/observations/badges.js?v=202612121026",
-      "./src/observations/discover.js": "./src/observations/discover.js?v=20261214p",
+      "./src/observations/discover.js": "./src/observations/discover.js?v=20261218walk",
       "./src/observations/glossary.js": "./src/observations/glossary.js?v=202612121026",
-      "./src/community/learnboard.js": "./src/community/learnboard.js?v=202612121026",
-      "./src/ui/sheet.js": "./src/ui/sheet.js?v=202612121026",
+      "./src/community/learnboard.js": "./src/community/learnboard.js?v=20261218walk",
+      "./src/ui/sheet.js": "./src/ui/sheet.js?v=20261218walk",
       "./src/shiori/shiori-requests.js": "./src/shiori/shiori-requests.js?v=202612130220",
-      "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=20261217ui7",
+      "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=20261218walk",
       "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=20261215a",
       "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=20261217class1",
-      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261217class1",
+      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261218walk",
       "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612131800",
-      "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=20261215u",
-      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261217class1",
-      "./src/shiori/shiori-home.js": "./src/shiori/shiori-home.js?v=20261217ui7",
-      "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=20261215i",
-      "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=20261215i",
+      "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=20261218walk",
+      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261218walk",
+      "./src/shiori/shiori-home.js": "./src/shiori/shiori-home.js?v=20261218walk",
+      "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=20261218walk",
+      "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=20261218walk",
       "./src/observations/stamps.js": "./src/observations/stamps.js?v=202612121026",
       "./src/observations/quest-limit.js": "./src/observations/quest-limit.js?v=202612121026",
       "./src/observations/trivia.js": "./src/observations/trivia.js?v=202612121026",
@@ -229,16 +248,33 @@
       "./src/world/sports.js": "./src/world/sports.js?v=20261215a",
       "./src/world/terrain-paint.js": "./src/world/terrain-paint.js?v=20261215a",
       "./src/world/surfaces.js": "./src/world/surfaces.js?v=20261215a",
-      "./src/world/map-paint.js": "./src/world/map-paint.js?v=20261215a",
+      "./src/world/map-paint.js": "./src/world/map-paint.js?v=20261218walk",
       "./src/world/ground-textures.js": "./src/world/ground-textures.js?v=20261215a",
       "./src/world/terrain.js": "./src/world/terrain.js?v=202612121026",
       "./src/world/view-culling.js": "./src/world/view-culling.js?v=20261214c",
-      "./src/world/woodland.js": "./src/world/woodland.js?v=20261215a",
+      "./src/world/woodland.js": "./src/world/woodland.js?v=20261218walk",
       "./src/world/graphics.js": "./src/world/graphics.js?v=20261214e",
       "./src/ui/graphics-controls.js": "./src/ui/graphics-controls.js?v=20261214e",
       "./src/locale/i18n-ko-es.js": "./src/locale/i18n-ko-es.js?v=202612131430"
     } }
   </script>
+  <link rel="modulepreload" href="./main.js?v=20261218walk" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js" crossorigin />
+  <link rel="preload" href="data/osm.json?v=20261218walk" as="fetch" crossorigin />
+  <link rel="preload" href="data/dem.json?v=20261218walk" as="fetch" crossorigin />
+  <link rel="preload" href="data/observations.json?v=20261218walk" as="fetch" crossorigin />
+  <!-- 必ず使う分岐の入口だけを本体と並行で読み、深い参照の順番待ちを減らす。 -->
+  <link rel="modulepreload" href="./src/exploration/notebook.js?v=20261218walk" />
+  <link rel="modulepreload" href="./src/games/tag/tag.js?v=20261218walk" />
+  <link rel="modulepreload" href="./src/characters/animals.js?v=20261215g" />
+  <link rel="modulepreload" href="./src/observations/quests.js?v=20261218walk" />
+  <link rel="modulepreload" href="./src/games/hunt/hunt-layout.js?v=20261217ui7" />
+  <link rel="modulepreload" href="./src/observations/wildlife.js?v=20261218walk" />
+  <link rel="modulepreload" href="./src/community/social.js?v=20261218walk" />
+  <!-- 森の大きな2本は、地図・本体を先に通して空いた回線で受け取る。 -->
+  <link rel="preload" href="./assets/models/woodland/elm-tree.glb" as="fetch" crossorigin fetchpriority="low" />
+  <link rel="preload" href="./assets/models/woodland/magnolia-tree.glb" as="fetch" crossorigin fetchpriority="low" />
 </head>
 <body>
   <section id="startup" aria-labelledby="startup-title">
@@ -259,14 +295,16 @@
           <option value="es" lang="es" translate="no">Español</option>
         </select>
       </label>
-      <progress id="startup-progress" value="0" max="4" aria-label="読み込みの進捗"></progress>
+      <progress id="startup-progress" value="0" max="5" aria-label="読み込みの進捗" aria-describedby="startup-phase"></progress>
+      <span id="startup-phase">地図と観察記録を開いています</span>
       <p id="startup-message" role="status" hidden></p>
-      <p id="startup-detail" hidden></p>
       <button type="button" id="startup-retry" hidden>再読み込み</button>
+      <details id="startup-detail" hidden><summary>エラーの詳細</summary><p translate="no"></p></details>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
       <button type="button" class="ver-pill" aria-label="バージョンと更新履歴を見る"><span translate="no">v0.10.0</span> 更新履歴</button>
       <form id="startup-avoid" hidden>
         <header class="prep-head">
+          <button type="button" class="paper-prev" id="startup-back"><i data-icon="back"></i>戻る</button>
           <h2 id="startup-step-title">散歩の準備</h2>
           <span id="prep-page" translate="no"></span>
         </header>
@@ -290,7 +328,6 @@
         </div>
         <div data-startup-step="2" id="startup-settings-slot" hidden></div>
         <div class="startup-step-actions">
-          <button type="button" id="startup-back" hidden>戻る</button>
           <button type="submit" id="startup-continue">次へ</button>
         </div>
       </form>
@@ -298,19 +335,17 @@
   </section>
   <div id="start" inert>
     <div class="card">
-      <h1><i data-icon="compass"></i>酪農学園大学 いきもの散歩</h1>
+      <h1><button class="paper-prev" type="button" data-continue><i data-icon="back"></i>戻る</button><i data-icon="compass"></i><span>酪農学園大学 いきもの散歩</span><button type="button" data-continue aria-label="閉じる"><i data-icon="close"></i></button></h1>
       <p id="resume-line" class="resume-line" hidden></p>
       <button id="play" disabled>散歩をはじめる</button>
       <nav class="signposts" aria-label="散歩の案内"></nav>
       <p id="places-lock" class="trail-note" hidden><i data-icon="lock"></i>写真を一枚開くと、野帳と班が使えます。</p>
       <p id="loading"></p>
       <button type="button" id="tut-again" disabled><span class="sg-portrait" aria-hidden="true"></span><b>シオリさんと練習</b><small>目次・続きから</small></button>
-      <details class="fold" id="outfit-fold">
-      <summary><i data-icon="outfit"></i>着替え</summary>
-      <h2 class="pick-title">アバター（学類のおすすめ）を選ぶ</h2>
-      <div id="avatar-picker" aria-label="アバターの見た目を選ぶ"></div>
-      <button type="button" id="wardrobe-btn" class="wardrobe-btn"><i data-icon="hanger"></i> 着替える（服・帽子・小物・色）</button>
-      </details>
+      <div class="desk-launch">
+        <button type="button" id="walk-prepare" aria-haspopup="dialog"><i data-icon="outfit"></i><span>散歩の支度<small>相棒・着替え</small></span></button>
+        <button type="button" id="walk-help" aria-haspopup="dialog"><i data-icon="controls"></i><span>遊び方と設定<small>操作・見え方</small></span></button>
+      </div>
       <details class="fold">
       <summary><i data-icon="online"></i>みんなと一緒に歩く（オンライン）</summary>
       <div class="online-row online-start">
@@ -345,7 +380,7 @@
       </details>
       <!-- 操作の一覧と細かい設定は、ふだんは畳んでおく -->
       <details class="fold">
-        <summary id="help-summary"><i data-icon="controls"></i>操作の一覧</summary>
+        <summary id="help-summary"><i data-icon="controls"></i>操作の一覧と端末の切り替え</summary>
         <h2 class="pick-title" id="input-title">操作の見本</h2>
         <div id="input-mode" role="group" aria-labelledby="input-title">
           <button type="button" data-mode="pc" aria-controls="pc-keys">キーボードとマウス</button>
@@ -439,10 +474,30 @@
         </div>
         <h2 class="pick-title">音と見え方</h2>
         <div class="ui-prefs">
-          <label>BGM の音量 <input type="range" id="pref-bgm" min="0" max="100" step="5" /><output></output></label>
-          <label>効果音の音量 <input type="range" id="pref-sfx" min="0" max="100" step="5" /><output></output></label>
-          <label>画面の明るさ <input type="range" id="pref-bright" min="60" max="160" step="5" /><output></output></label>
+          <label>BGM の音量 <input type="range" id="pref-bgm" data-reading="bgm" min="0" max="100" step="5" /><output></output></label>
+          <label>効果音の音量 <input type="range" id="pref-sfx" data-reading="sfx" min="0" max="100" step="5" /><output></output></label>
+          <label>画面の明るさ <input type="range" id="pref-bright" data-reading="bright" min="60" max="160" step="5" /><output></output></label>
           <div class="pref-row"><span>文字の大きさ</span><span class="env-row" id="pref-text"></span></div>
+        </div>
+        <h2 class="pick-title">画面と操作</h2>
+        <div class="reading-prefs">
+          <label>画面の表示倍率<input data-reading="scale" type="range" min="90" max="120" step="5"><output></output></label>
+          <label><input data-reading="reduceMotion" type="checkbox">画面の動きを減らす</label>
+          <label><input data-reading="alwaysCover" type="checkbox">野帳を毎回表紙から開く</label>
+          <label><input data-reading="showNames" type="checkbox">ほかの人の名前を表示する</label>
+          <label><input data-reading="walkPerf" id="walk-perf" type="checkbox">散歩中の FPS と通信時間を表示</label>
+          <label><input data-reading="matchPerf" type="checkbox" id="match-perf">試合中の FPS と通信時間を表示</label>
+          <small>FPS は1秒間に描く画面の枚数、Ping は通信の往復にかかる時間です。</small>
+        </div>
+        <div class="pc-only reading-prefs">
+          <h2 class="pick-title">メニューのカーソル</h2>
+          <div class="reading-switch">
+            <button type="button" data-reading="cursor" value="arrow">矢印</button>
+            <button type="button" data-reading="cursor" value="circle">丸い照準</button>
+          </div>
+          <label>速さ<input type="range" data-reading="cursorSpeed" min="50" max="250" step="5"><output></output></label>
+          <label>大きさ<input type="range" data-reading="cursorSize" min="75" max="175" step="5"><output></output></label>
+          <small>ゲーム内のカーソルだけを調整します。散歩中の視点の速さは変わりません。</small>
         </div>
         <section id="graphics" aria-labelledby="gfx-title">
           <h2 class="pick-title"><span id="gfx-title">画質</span>
@@ -461,7 +516,6 @@
             <span>画質の詳細</span><small translate="no"></small>
           </button>
           <div id="gfx-details" hidden>
-            <label><span>試合中も FPS と通信時間を表示</span><input type="checkbox" id="match-perf" /></label>
             <label class="gfx-scale"><span id="gfx-scale-name">3D解像度</span>
               <input id="gfx-scale" type="range" min="35" max="100" step="5" aria-labelledby="gfx-scale-name" />
               <output for="gfx-scale" translate="no"></output>
@@ -478,6 +532,11 @@
             <label><span>光のにじみ</span><input type="checkbox" id="gfx-bloom" /></label>
           </div>
         </section>
+        <button id="reset-reading" type="button">音と見え方の設定を初期値に戻す</button>
+        <div id="reset-check" hidden>
+          <p>音・表示・カーソル・画質を元に戻しますか？　野帳やクエストの記録は残ります。</p>
+          <div class="reading-switch"><button type="button" id="keep-reading">戻さない</button><button type="button" id="restore-reading">初期値に戻す</button></div>
+        </div>
         </div>
         <div class="set-pane" data-pane="quest" hidden>
         <h2 class="pick-title">クエストの難しさ</h2>
@@ -552,12 +611,13 @@
   <div id="quest" hidden role="dialog" aria-label="クエスト"></div>
   <div id="journal" hidden role="dialog" aria-label="クエストの確認"></div>
   <div id="bigmap" hidden role="dialog" aria-label="全体図">
-    <div class="bm-head"><b data-icon="map"> 全体図</b>
+    <div class="bm-head"><button type="button" id="bm-prev" class="paper-prev"><i data-icon="back"></i>戻る</button><b data-icon="map"> 全体図</b>
       <span class="bm-you"><i class="me" aria-hidden="true"></i>あなた</span>
       <button type="button" id="bm-show-key" aria-controls="bm-key" aria-expanded="false"><i data-icon="search" aria-hidden="true"></i>地図の印<small>4/4</small></button>
       <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
     <div class="bm-wrap">
       <div id="bigmap-gl"></div>
+      <div id="bm-state" role="status" hidden><span></span><button type="button" hidden>もう一度読み込む</button></div>
       <p class="bm-pin-help">
         <span data-icon="here" aria-hidden="true"></span>
         <span class="pc-only">右クリックで目印を置く</span>
@@ -603,12 +663,12 @@
         <button type="button" class="bm-back">地図に戻る</button>
       </div>
     </div>
-    <p class="bm-help"><span><kbd>＋</kbd><kbd>−</kbd> 拡大縮小</span><span>ドラッグで移動</span><span><kbd>Ctrl</kbd> ドラッグで回転</span><span><kbd>Esc</kbd> 閉じる</span></p>
+    <p class="bm-help"><span><kbd>＋</kbd><kbd>−</kbd> 拡大縮小</span><span>ドラッグで移動</span><span><kbd>Ctrl</kbd> ドラッグで回転</span><span><kbd>Esc</kbd> 戻る</span></p>
   </div>
   <div id="chatlog" aria-live="polite"></div>
   <div id="online-shade" hidden></div>
   <section id="online-list" class="sheet" role="dialog" aria-modal="true" aria-label="オンライン一覧" hidden></section>
-  <div id="keyhelp" class="pc-only" hidden aria-label="操作の早見表"></div>
+
   <!-- PC: 左下に、設定とチャットのボタンを縦に並べる（ほかより少し大きく） -->
   <div id="side-buttons" class="pc-only">
     <button type="button" id="pc-book" title="野帳（K キー）"><i data-icon="book"></i><span>野帳</span><kbd>K</kbd></button>
@@ -625,10 +685,12 @@
   <dialog id="photo-zoom" aria-label="写真">
     <div class="zoom-stage"><img alt="" draggable="false" /></div>
     <button type="button" aria-label="閉じる" autofocus>×</button>
+    <button type="button" class="zoom-back paper-prev"><i data-icon="back"></i>戻る</button>
     <footer><button type="button" aria-label="縮小">−</button><button type="button">100%</button><button type="button" aria-label="拡大">＋</button></footer>
   </dialog>
   <div id="detail" role="dialog" aria-labelledby="d-name" hidden>
-    <button id="close" aria-label="閉じる">×</button>
+    <div class="detail-head"><button type="button" class="detail-back paper-prev"><i data-icon="back"></i>戻る</button>
+      <button id="close" aria-label="閉じる">×</button></div>
     <div class="detail-photo">
       <img id="d-photo" alt="" role="button" tabindex="0" aria-label="拡大" aria-haspopup="dialog" />
       <span data-icon="fullscreen" aria-hidden="true"></span>
@@ -658,8 +720,8 @@
   </div>
 
   <footer id="credits">
-    地図 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> ほか
-    <button type="button" id="credits-btn" data-icon="book"> 出典・ライセンス</button>
+    <span>地図 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" translate="no">OpenStreetMap contributors</a></span>
+    <button type="button" id="credits-btn" data-icon="book" aria-label="出典・ライセンス"><span>出典・ライセンス</span><span class="compact-source">出典</span></button>
   </footer>
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
@@ -701,11 +763,13 @@
       message.hidden = retry.hidden = startup.hidden = false;
       startup.scrollTop = 0;
       retry.focus();
-      // 原因を調べられるように、エラーの内容を小さく出す（見せられた人が、そのまま画面を撮って送れる）
+      // 先に対処方法を案内する。調査用の表示にはリンクの接続先や引数を含めない。
       if (error) {
         const e = error.cause && !error.message ? error.cause : error;
-        const lines = String(e.stack || "").split("\n").slice(0, 3).map((l) => l.replace(/https?:\/\/[^/]+\/[^/]+\//, "")).join(" / ");
-        detail.textContent = `${e.name || "Error"}: ${e.message || e} ${lines}`.slice(0, 400);
+        const info = e.stack || `${e.name || "Error"}: ${e.message || e}`;
+        detail.querySelector("p").textContent = String(info).split("\n").slice(0, 3).map(line =>
+          line.replace(/https?:\/\/[^\s)]+/g, link => link.split(/[?#]/)[0].split("/").at(-1))
+        ).join("\n").slice(0, 400);
         detail.hidden = false;
       }
       if (document.pointerLockElement) document.exitPointerLock();
@@ -727,16 +791,16 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261217lobby").catch((error) => {
+    import("./main.js?v=20261218walk").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="src/ui/ui-motion.js?v=202612130220"></script>
-  <script type="module" src="src/ui/mobile-ui.js?v=20261217ui7"></script>
+  <script type="module" src="src/ui/ui-motion.js?v=20261218walk"></script>
+  <script type="module" src="src/ui/mobile-ui.js?v=20261218walk"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="src/ui/licenses.js?v=202612121026"></script>
+  <script type="module" src="src/ui/licenses.js?v=20261218walk"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->
   <script type="module" src="src/ui/changelog.js?v=20261215u"></script>
 </body>

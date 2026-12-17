@@ -35,7 +35,7 @@ export function openPhotoViewer(root, obs, name, onPick) {
     box.innerHTML = `<div class="lb-v-inner">
       <div class="lb-v-head"><b>${esc(speciesName(o, name))}</b><span>${i + 1} / ${list.length}</span><button type="button" class="lb-v-close" aria-label="閉じる">×</button></div>
       <img class="lb-v-img" src="${esc(o.photo.replace("/small.", "/large."))}" alt="${esc(speciesName(o, name))}" />
-      <p class="lb-v-credit">${esc(creditText(o))}${o.date ? `・${esc(o.date)} 観察` : ""}</p>
+      <p class="lb-v-credit" translate="no">${esc(creditText(o))}${o.date ? `・${esc(o.date)} 観察` : ""}</p>
       <div class="lb-v-buttons">
         <button type="button" class="lb-v-prev" ${list.length > 1 ? "" : "disabled"} aria-label="前の写真">前へ</button>
         <button type="button" class="lb-v-pick" ${chosen ? "disabled" : ""}>${chosen ? `${icon("check")} 掲示板に出している写真` : "掲示板にこの写真を出す"}</button>
@@ -72,7 +72,7 @@ export function learnHtml(kind, obs) {
     return `<figure class="lb-pic">${o?.photo
       ? `<button type="button" class="lb-zoom" data-lb="${esc(name)}" aria-label="${esc(speciesName(o, name))}の写真を大きく見る"><img src="${esc(o.photo)}" alt="" loading="lazy" /></button>`
       : `<span class="lb-nophoto">${icon("photo")}</span>`}<figcaption>${esc(o ? speciesName(o, name) : name)}</figcaption>
-      ${o?.photo ? `<small class="lb-credit">${esc(creditText(o))}</small>` : ""}</figure>`;
+      ${o?.photo ? `<small class="lb-credit" translate="no">${esc(creditText(o))}</small>` : ""}</figure>`;
   };
   const note = (e) => `${e.status === "draft" ? `<small class="lb-draft">${DRAFT}</small>` : ""}${e.source ? `<small class="lb-src">出典：${esc(e.source)}</small>` : ""}`;
   if (kind === "pairs") return `<p class="lb-lead">キャンパスで、よく取りちがえる生き物の組です。写真を見くらべて、どこがちがうか探してみましょう。</p>

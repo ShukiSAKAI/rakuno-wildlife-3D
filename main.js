@@ -1,3 +1,5 @@
+import { readPreferences, setupReadingSettings } from "./src/ui/reading-settings.js";
+import { motionPreference } from "./src/ui/motion.js";
 import { buildingMaterials, createBuildingFinish } from "./src/world/building-finish.js";
 import { roofHeight } from "./src/world/farm-roof.js";
 import { addGroundLight } from "./src/world/ground-light.js";
@@ -27,7 +29,7 @@ import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAuto
 import { createVegetation, classifyFields, PLANT_KINDS } from "./src/world/vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps } from "./src/world/trees.js";
 import { createWaterSurfaces } from "./src/world/water.js";
-import { createWoodland } from "./src/world/woodland.js";
+import { createWoodland, loadWoodlandModels } from "./src/world/woodland.js";
 import { createViewCulling, createViewFrustum } from "./src/world/view-culling.js";
 import { createGraphics, limitScenery } from "./src/world/graphics.js";
 import { setupGraphicsControls } from "./src/ui/graphics-controls.js";
@@ -65,6 +67,7 @@ import { createShioriIntro } from "./src/shiori/shiori-intro.js";
 import { createShioriWalk, guidePhoto, NEAR_RADIUS, WALK_GOALS } from "./src/shiori/shiori-walk.js";
 import { createStamps } from "./src/observations/stamps.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./src/map/campus-spots.js";
+import { campusWeek } from "./src/community/campus-week.js";
 import { createExhibition } from "./src/community/exhibition.js";
 import { createDrone } from "./src/map/drone.js";
 import { icon, iconsReady } from "./src/ui/icons.js";
@@ -77,7 +80,8 @@ import { photoEdgeDistance } from "./src/observations/marker-photo.js";
 import { createMinimap } from "./src/map/minimap.js";
 import { createSpectator } from "./src/community/spectator.js";
 import { createSocial } from "./src/community/social.js";
-import { toggleKeyHelp } from "./src/ui/keyhelp.js";
+import "./src/ui/keyhelp.js";
+import {createWalkDesk} from "./src/ui/walk-desk.js";
 import { chooseCourse, seasonPrint, scenePrint } from "./src/ui/trail-guide.js";
 import { installPaperFeedback } from "./src/ui/paper-feedback.js";
 import { guideConfirm } from "./src/walk/guide-confirm.js";
@@ -90,10 +94,11 @@ import { createDiscovery } from "./src/observations/discover.js";
 import { loadTrivia } from "./src/observations/trivia.js";
 loadTrivia(); // 豆知識（読めなくてもゲームは続ける）
 // 開発者モード（devmode.js）: 合言葉の URL を開いた端末だけ、鍵付きのものをすべて使える
+const $id = (id) => document.getElementById(id);
 const DEV = await initDevMode();
 let devProgressPreview = false;
 // ---- 音と見え方の設定（BGM・効果音の音量、画面の明るさ、文字の大きさ）。この端末に覚えておく ----
-const uiPrefs = (() => { try { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto", ...JSON.parse(localStorage.getItem("uiPrefs") || "{}") }; } catch { return { bgm: 100, sfx: 100, bright: 100, text: 1, gfx: "auto" }; } })();
+const uiPrefs = readPreferences();
 let graphics = createGraphics(uiPrefs.gfx, uiPrefs.customGraphics, TOUCH);
 
 const saveUiPrefs = () => { try { localStorage.setItem("uiPrefs", JSON.stringify(uiPrefs)); } catch { /* 保存できなくても続ける */ } };
@@ -154,22 +159,38 @@ async function loadRequiredData(path, label) {
     });
   }
 }
-const [obsData, osm, dem, boundary] = await Promise.all(
+// 位置の計算を待たずに、独立したデータと木のモデルの転送を進める。
+const optionalData = (name, fallback) => fetch(withV("data/" + name + ".json"), { signal: AbortSignal.timeout(8000) })
+  .then(r => r.ok ? r.json() : fallback).catch(() => fallback);
+let forestAssets = loadWoodlandModels().catch(error => ({error}));
+const canopyReady = optionalData("canopy", null);
+const campusData = Promise.all(
   [
     ["data/observations.json", "生き物の観察データ"], ["data/osm.json", "地図データ"],
     ["data/dem.json", "標高データ"], ["data/boundary.json", "キャンパスの境界データ"],
-  ].map(([path, label]) => loadRequiredData(path, label))
+  ].map(([path, label]) => loadRequiredData(path, label)).concat(optionalData("landcover", { polys: [] }), optionalData("quests", { npcs: [] }))
 );
-// 牧草地・畑などの区画（空中写真を見てなぞったもの）。無くても動くようにする
-const hints = await fetch(withV("data/landcover.json"), { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : { polys: [] })).catch(() => ({ polys: [] }));
+// 表示に必要なデータが届く間に、3Dの描画環境を準備する。
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: !TOUCH || graphics.mode === "high" });
+} catch (cause) {
+  campusData.catch(() => {});
+  throw Object.assign(new Error("WebGL 2", { cause }), {
+    startupMessage: "3D描画を開始できませんでした。WebGL 2に対応したブラウザで開き直してください。",
+  });
+}
+const [obsData, osm, dem, boundary, hints, questConfig] = await campusData;
 // 区画の形は OSM の土地利用に合わせ、種類だけを空中写真でなぞった区画から決める
 const land = { polys: classifyFields(osm.fields, hints.polys) };
-// 生き物クエストの設定（NPC と、クエストに出す生き物）
-const questConfig = await fetch(withV("data/quests.json"), { signal: AbortSignal.timeout(10000) }).then((r) => (r.ok ? r.json() : { npcs: [] })).catch(() => ({ npcs: [] }));
 const startupProgress = document.getElementById("startup-progress");
-startupProgress.value = 1;
-// シーンの組み立てでメインスレッドを使う前に、データ読み込み完了を画面に反映する。
-await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+// 読み込みが速い端末でも、重い工程の合間に画面と入力を更新できるようにする。
+function nextStage(value, label) {
+  startupProgress.value = value;
+  document.getElementById("startup-phase").textContent = label;
+  return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+await nextStage(1, "道と建物を描いています");
 // OSM の階数から出した高さ（1階 3.5m）が実物と合わない建物は、ここで直す (m)
 const HEIGHT_OVERRIDES = { 中央館: 39 };
 for (const b of osm.buildings) if (HEIGHT_OVERRIDES[b.name] && !b.part) b.height = HEIGHT_OVERRIDES[b.name];
@@ -183,20 +204,20 @@ const toXZ = (lon, lat) => [(lon - LON0) * MX, -(lat - LAT0) * MY];
 // ---------------------------------------------------------------
 // シーン
 // ---------------------------------------------------------------
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ antialias: !TOUCH || graphics.mode === "high" });
-} catch (cause) {
-  throw Object.assign(new Error("WebGL 2", { cause }), {
-    startupMessage: "3D描画を開始できませんでした。WebGL 2に対応したブラウザで開き直してください。",
-  });
-}
-let composer = null;
-let resolutionPending = false, resizePending = false;
+let composer = null, composerRatio = 0, readingTarget = null;
+let scenePass, outputPass;
+const needsBloom = () => !TOUCH && graphics.settings.bloom;
+const readingRatio = full => Math.min(full, Math.sqrt(480000 / (innerWidth*innerHeight)));
+let resolutionPending = false, resizePending = false, readingBackground = false;
 function setRenderResolution() {
-  const ratio = graphics.pixelRatio(innerWidth, innerHeight, devicePixelRatio, TOUCH);
+  const full = graphics.pixelRatio(innerWidth, innerHeight, devicePixelRatio, TOUCH);
+  // にじみを使う環境では、解像度を落とすのは画面転送前の景色だけ。
+  const ratio = readingBackground && !needsBloom() ? readingRatio(full) : full;
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-  if (composer && graphics.settings.bloom) composer.setPixelRatio(ratio);
+  if (composer && needsBloom() && composerRatio !== full) {
+    composer.setPixelRatio(full);
+    composerRatio = full;
+  }
 }
 setRenderResolution();
 renderer.setSize(innerWidth, innerHeight);
@@ -304,6 +325,48 @@ const surfaceAt = heightAt;
 const landLook = () => (env.settings.season === "all" ? "summer" : env.settings.season);
 const surfaces = createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook, small: TOUCH });
 const { groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas } = surfaces;
+
+// 地面の絵を縮め、芝を置かない区画だけ透明にする。縁の半透明の部分も葉の色はそのまま。
+// 草地（地面のシェーダーと同じ判定。ground.js の grassMask）なら、その色（線形）を返す
+let greenPixels = null, greenSize = 0;
+function readGreen() {
+  greenSize = TOUCH ? 1024 : 2048;
+  const c = document.createElement("canvas");
+  c.width = c.height = greenSize;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(groundTex.image, 0, 0, greenSize, greenSize);
+  // 塗りの境目まで黒くすると、縁の草だけ黒ずんで一列に並んで見える。
+  g.globalCompositeOperation = "destination-out";
+  g.lineWidth = 3;
+  for (const f of land.polys) {
+    if (!PLANT_KINDS.includes(f.kind)) continue;
+    g.beginPath();
+    f.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
+    g.closePath(); g.fill(); g.stroke();
+  }
+  // 地面と別に描く道は、草がはみ出さないように帯より広く除く。
+  g.lineCap = g.lineJoin = "round";
+  for (const r of osm.roads) {
+    g.lineWidth = (((ROAD_W[r.kind] || 2.2) * 1.04 + 0.8) / (gx1 - gx0)) * greenSize;
+    g.beginPath();
+    r.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
+    g.stroke();
+  }
+  greenPixels = g.getImageData(0, 0, greenSize, greenSize).data;
+}
+readGreen();
+const srgbToLinear = new Float32Array(256).map((_, v) => ((v / 255) <= 0.04045 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4));
+const greenRgb = [0, 0, 0];
+const greenAt = (x, z) => {
+  const i = Math.floor(((x - gx0) / (gx1 - gx0)) * greenSize), j = Math.floor(((z - gz0) / (gz1 - gz0)) * greenSize);
+  if (i < 0 || j < 0 || i >= greenSize || j >= greenSize) return null;
+  const o = (j * greenSize + i) * 4;
+  if (greenPixels[o + 3] < 128) return null;
+  const r = srgbToLinear[greenPixels[o]], g = srgbToLinear[greenPixels[o + 1]], b = srgbToLinear[greenPixels[o + 2]];
+  if (grassMask(r, g, b) < 0.5) return null;
+  greenRgb[0] = r; greenRgb[1] = g; greenRgb[2] = b;
+  return greenRgb;
+};
 
 // --- 建物 ---
 const buildingFootprints = []; // 当たり判定用
@@ -612,35 +675,48 @@ lamps.update(env.hour);
 
 // 牧草地・畑・デントコーン畑などの作物と草（自分のまわりだけに置く）。地面の色は季節で塗り直す
 // 作物や草を置かない所（道とその両側 1m、建物、林、水）。2m 四方のます目に塗っておき、すぐ引けるようにする
-const makeBlocked = (woods) => {
+const makeBlocked = () => {
   const RES = 2;
   const W = Math.ceil((gx1 - gx0) / RES), H = Math.ceil((gz1 - gz0) / RES);
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
-  const g = c.getContext("2d");
+  const g = c.getContext("2d", { willReadFrequently: true });
   const path = (pts) => { g.beginPath(); pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"]((x - gx0) / RES, (z - gz0) / RES); }); };
   g.fillStyle = g.strokeStyle = "#000"; g.lineCap = g.lineJoin = "round";
-  for (const f of [...(woods ? osm.woods : []), ...osm.water, ...osm.buildings, ...grounds, ...parkingLots]) { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); }
+  const fill = f => { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); };
+  for (const f of [...osm.water, ...osm.buildings, ...grounds, ...parkingLots]) fill(f);
   for (const r of osm.roads) { path(r.pts); g.lineWidth = ((ROAD_W[r.kind] || 2.2) + 2) / RES; g.stroke(); }
-  const a = g.getImageData(0, 0, W, H).data;
-  return (x, z) => {
+  // 道や建物は一度だけ描く。1画素に「常に除外」「林だけ除外」の2種類の判定を収める。
+  const cells = new Uint8Array(W * H);
+  function mark(mask) {
+    const rgba = g.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < cells.length; ++i) if (rgba[i * 4 + 3]) cells[i] |= mask;
+  }
+  mark(1);
+  for (const wood of osm.woods) fill(wood);
+  mark(2);
+  c.width = c.height = 1;
+  return mask => (x, z) => {
     const i = Math.floor((x - gx0) / RES), j = Math.floor((z - gz0) / RES);
-    return i < 0 || j < 0 || i >= W || j >= H || a[(j * W + i) * 4 + 3] > 0;
+    return i < 0 || j < 0 || i >= W || j >= H || (cells[j * W + i] & mask) !== 0;
   };
 };
-const blocked = makeBlocked(true);
-// 芝の短い草は、林の中（キャンパスでは木の多い芝生が林として登録されている）にも置く
-const blockedLawn = makeBlocked(false);
-const canopy = await fetch(withV("data/canopy.json"), { signal: AbortSignal.timeout(8000) })
-  .then((r) => r.ok ? r.json() : null).catch(() => null);
+// 芝の短い草だけは林の中にも置く。
+const blockedMask = makeBlocked();
+const blocked = blockedMask(2), blockedLawn = blockedMask(1);
+await nextStage(2, "木や草を植えています");
+const canopy = await canopyReady;
 // 衛星データを取得できなかったときだけ、仮の混交林を描く。
 const coverAt = coniferLookup(canopy, toXZ);
 const isConifer = coverAt ?? ((x, z) => Math.sin(x / 23) + Math.cos(z / 31) > 0.6);
 const woodland = await createWoodland({
+  forestAssets,
   scene, osm, toXZ, heightAt, pointInPoly, blocked: blockedLawn, touch: TOUCH, inCampus,
   avenue: AVENUE, plantBirches: birches.plantBirches, canopy: coverAt ? canopy : null, fields: land.polys, isConifer,
 })
   .catch((error) => { console.warn("森のモデルを読み込めなかったので、従来の木を表示します。", error); return null; });
+// モデルから木の部品を取り出したので、読み込みに使った元のシーンは手放す。
+forestAssets = null;
 const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, isConifer, replaced: woodland?.replaces });
 const groundLight = addGroundLight({
   surfaces, campus: campusPolys, footprints: buildingFootprints, forest, birches, woodland, lamps, small: TOUCH,
@@ -653,47 +729,6 @@ const updateBirches = () => {
   waters.update(env.settings.season, env.weather);
 };
 updateBirches();
-// 地面の絵を縮め、芝を置かない区画だけ透明にする。縁の半透明の部分も葉の色はそのまま。
-// 草地（地面のシェーダーと同じ判定。ground.js の grassMask）なら、その色（線形）を返す
-let greenPixels = null, greenSize = 0;
-function readGreen() {
-  greenSize = TOUCH ? 1024 : 2048;
-  const c = document.createElement("canvas");
-  c.width = c.height = greenSize;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.drawImage(groundTex.image, 0, 0, greenSize, greenSize);
-  // 塗りの境目まで黒くすると、縁の草だけ黒ずんで一列に並んで見える。
-  g.globalCompositeOperation = "destination-out";
-  g.lineWidth = 3;
-  for (const f of land.polys) {
-    if (!PLANT_KINDS.includes(f.kind)) continue;
-    g.beginPath();
-    f.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
-    g.closePath(); g.fill(); g.stroke();
-  }
-  // 地面と別に描く道は、草がはみ出さないように帯より広く除く。
-  g.lineCap = g.lineJoin = "round";
-  for (const r of osm.roads) {
-    g.lineWidth = (((ROAD_W[r.kind] || 2.2) * 1.04 + 0.8) / (gx1 - gx0)) * greenSize;
-    g.beginPath();
-    r.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
-    g.stroke();
-  }
-  greenPixels = g.getImageData(0, 0, greenSize, greenSize).data;
-}
-readGreen();
-const srgbToLinear = new Float32Array(256).map((_, v) => ((v / 255) <= 0.04045 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4));
-const greenRgb = [0, 0, 0];
-const greenAt = (x, z) => {
-  const i = Math.floor(((x - gx0) / (gx1 - gx0)) * greenSize), j = Math.floor(((z - gz0) / (gz1 - gz0)) * greenSize);
-  if (i < 0 || j < 0 || i >= greenSize || j >= greenSize) return null;
-  const o = (j * greenSize + i) * 4;
-  if (greenPixels[o + 3] < 128) return null;
-  const r = srgbToLinear[greenPixels[o]], g = srgbToLinear[greenPixels[o + 1]], b = srgbToLinear[greenPixels[o + 2]];
-  if (grassMask(r, g, b) < 0.5) return null;
-  greenRgb[0] = r; greenRgb[1] = g; greenRgb[2] = b;
-  return greenRgb;
-};
 const veg = createVegetation({
   scene, heightAt: surfaceAt, blocked, blockedLawn: (x, z) => blockedLawn(x, z) || woodland?.sasaAt(x, z), greenAt,
   polys: land.polys.map((f) => ({ kind: f.kind, pts: f.pts.map(([lon, lat]) => toXZ(lon, lat)) })),
@@ -707,7 +742,20 @@ const wayside = createWayside({
 });
 let prints;
 const cullSurfaces = createViewCulling([groundMesh, roadMesh, pathMesh, buildingMesh]);
+// このあと人物や写真の準備をする間に、見えている地面・建物・樹木の描画プログラムを並列で用意する。
+if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+  const sample = new THREE.Group(), materials = new Set();
+  scene.traverseVisible(object => {
+    if (!object.isMesh || materials.has(object.material)) return;
+    materials.add(object.material);
+    // compile の走査にだけ使う。add で親を付け替えたり、形状を複製したりしない。
+    sample.children.push(object);
+  });
+  renderer.compile(sample, camera, scene);
+}
+await nextStage(3, "散歩の支度をしています");
 const npcView = createViewFrustum();
+const shadowReach = () => sun.castShadow ? sun.shadow.camera.right * 2 + 40 : 0;
 const footShade = addFootShade(scene, heightAt, groundAt);
 // カメラの行列が確定した後、描画リストを作る前に更新する。撮影時も同じ範囲を使う。
 scene.onBeforeRender = (_renderer, scene, camera) => {
@@ -718,7 +766,7 @@ scene.onBeforeRender = (_renderer, scene, camera) => {
   wayside(camera, landLook(), !graphics.settings.grass);
   footShade(camera, sun);
   surfaces.setFlatCrops(!graphics.settings.grass);
-  const shadowRadius = sun.castShadow ? sun.shadow.camera.right * 2 + 40 : 0;
+  const shadowRadius = shadowReach();
   const frustum = cullSurfaces(camera, scene.fog?.far ?? camera.far, sun.target.position, shadowRadius);
   forest.cull(frustum, sun.target.position, shadowRadius);
   woodland?.cull(frustum, sun.target.position, shadowRadius);
@@ -791,30 +839,18 @@ function checkAudio() {
   }
   if (show === audioResume.hidden) audioResume.hidden = !show;
 }
-// 音と見え方の設定のつまみ
-{
-  const TEXT_SIZES = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]];
-  const apply = () => {
+setupReadingSettings(uiPrefs, {
+  save: saveUiPrefs,
+  sound() {
     bgm.setLevel(uiPrefs.bgm / 100);
     setSfxVolume(uiPrefs.sfx / 100);
     renderer.toneMappingExposure = 1.05 * (uiPrefs.bright / 100);
-    document.documentElement.style.setProperty("--ui-zoom", String(uiPrefs.text));
-  };
-  for (const [key, id] of [["bgm", "pref-bgm"], ["sfx", "pref-sfx"], ["bright", "pref-bright"]]) {
-    const input = document.getElementById(id), out = input.nextElementSibling;
-    input.value = uiPrefs[key]; out.textContent = `${uiPrefs[key]}%`;
-    input.addEventListener("input", () => { uiPrefs[key] = Number(input.value); out.textContent = `${input.value}%`; apply(); saveUiPrefs(); });
-  }
-  const textRow = document.getElementById("pref-text");
-  for (const [label, v] of TEXT_SIZES) {
-    const b = document.createElement("button");
-    b.type = "button"; b.textContent = label; b.dataset.v = v;
-    b.onclick = (e) => { e.stopPropagation(); uiPrefs.text = v; apply(); saveUiPrefs(); for (const c of textRow.children) c.classList.toggle("on", Number(c.dataset.v) === v); };
-    b.classList.toggle("on", uiPrefs.text === v);
-    textRow.append(b);
-  }
-  apply();
-}
+  },
+  resetGraphics() {
+    graphics = createGraphics("auto", null, TOUCH);
+    applyGraphics();
+  },
+});
 for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
 try {
   const saved = localStorage.getItem("rakuno-bgm-choice");
@@ -864,14 +900,15 @@ let viewMode = 1, lastGroundView = 1, zoom = 1; // はじめは3人称（自分�
 let gestureViewBack = null; // 1人称のままジェスチャーを始めたとき、終わったら1人称に戻す
 const isBird = () => viewMode === 3;
 // 一時停止で開いたときは、戻るボタンを見出しのすぐ下に出す（下まで送らずに押せるように）
+let pauseOrigin = null;
 function pause() {
+  pauseOrigin=null;
   clearWalkLock();
   cancelWalkActions();
   photoCursor = ctrlFree = false;
   ctrlHint.hidden = true;
-  helpConfirm.reset();
-  document.getElementById("keyhelp").hidden = true;
   closeWalkDetail();
+  startEl.classList.add("paused");
   startEl.classList.remove("hidden"); playBtn.textContent = "散歩をつづける";
   updateSignposts();
   startEl.querySelector(".card").scrollTop = 0;
@@ -925,7 +962,21 @@ function requestWalkLock() {
   } catch { failed(); }
 }
 let exhibitNewsChecked = false;
+function previousPause(){
+  const back=pauseOrigin;
+  if(!back)return playBtn.click();
+  pauseOrigin=null;
+  startEl.classList.add("hidden");
+  if(TOUCH)touchPlaying=true;
+  back();
+}
+startEl.querySelector(".paper-prev").onclick=()=>helpFold.open ? foldConfirm.ask(()=>{
+  helpFold.open=false;
+  previousPause();
+},"help") : previousPause();
+startEl.querySelector("h1 [aria-label]").onclick=()=>playBtn.click();
 playBtn.onclick = () => {
+  pauseOrigin=null;
   bgm.start();
   if (!walkAutoChoice.checked && firstWalk.first && !tutorial.running) {
     startEl.classList.add("hidden");
@@ -1018,14 +1069,6 @@ const savedStyle = (() => { try { return localStorage.getItem("avatarStyle"); } 
 const firstOutfit = encodeLook(AVATAR_KEYS[0], { outfit: 0, top: 1, pants: 0, hairC: 1 });
 let avatar = makePerson(savedStyle || (firstWalk.first ? firstOutfit : AVATAR_KEYS[0]));
 scene.add(avatar);
-const avatarPickerEl = document.getElementById("avatar-picker");
-function updateAvatarChoices(base) {
-    for (const button of avatarPickerEl.children) {
-      const selected = button.dataset.style === base;
-      button.classList.toggle("on", selected);
-      button.setAttribute("aria-pressed", String(selected));
-    }
-}
 function setAvatarStyle(id, announce = false) {
   const { base } = decodeLook(id);
   const old = avatar;
@@ -1036,21 +1079,9 @@ function setAvatarStyle(id, announce = false) {
   disposeModel(old);
   scene.add(avatar);
   try { localStorage.setItem("avatarStyle", id); } catch { /* 保存できなくても続ける */ }
-  updateAvatarChoices(base);
   if (announce) showToast(`アバター: ${AVATAR_STYLES[base].name}`);
   net.setProfile(myName(), id); // オンラインの相手にも見た目の変更を知らせる
 }
-for (const id of AVATAR_KEYS) {
-  const st = AVATAR_STYLES[id];
-  const b = document.createElement("button");
-  b.type = "button"; b.dataset.style = id;
-  b.title = `${st.group} ${st.name}（${st.outfit}）`;
-  b.innerHTML = `<img loading="lazy" decoding="async" src="assets/ui/outfit-${id}.webp" width="152" height="220" alt="">
-    <span>${st.name}<small>${st.outfit}</small></span>`;
-  b.onclick = (e) => { e.stopPropagation(); setAvatarStyle(id); };
-  avatarPickerEl.append(b);
-}
-updateAvatarChoices(avatar.userData.base);
 const cycleAvatar = () => setAvatarStyle(AVATAR_KEYS[(AVATAR_KEYS.indexOf(avatar.userData.base) + 1) % AVATAR_KEYS.length], true);
 let bodyYaw = yawOf(), walkPhase = 0;
 
@@ -1061,7 +1092,7 @@ const MOUNT_TYPES = {
   bear: { name: "ヒグマ", icon: icon("bear"), make: makeBear, walk: 5, run: 16 },
   deer: { name: "エゾシカ", icon: icon("deer"), make: makeDeer, walk: 6, run: 18 },
   // ワシは乗ると空を飛ぶ（遊覧飛行）。walk は巡航、run は Shift を押したときの速さ
-  ojiro: { name: "オジロワシ", icon: icon("eagle"), make: makeWhiteTailedEagle, walk: 14, run: 40, fly: true },
+  ojiro: { name: "オジロワシ", icon: icon("eagle"), make: makeWhiteTailedEagle, walk: 16, run: 45, fly: true },
   oowashi: { name: "オオワシ", icon: icon("eagle"), make: makeStellersSeaEagle, walk: 16, run: 45, fly: true },
   // 自転車: 乗っている間に相棒を呼ぶ操作（Q キー・相棒のボタンを2回）をすると、ベルが鳴る
   bike: { name: "自転車", icon: icon("bike"), make: makeBicycle, walk: 9, run: 18, bike: true },
@@ -1171,6 +1202,7 @@ function setBuddyKind(kind, quiet = false) {
   scene.remove(buddy.mesh);
   disposeModel(buddy.mesh);
   buddy.kind = kind;
+  if(net.online && net.fields.look)net.publish();
   buddy.mesh = MOUNT_TYPES[kind].make();
   scene.add(buddy.mesh);
   if (wasFlying) buddy.mesh.userData.flying = true;
@@ -1326,7 +1358,7 @@ function saveEnv() {
   try { localStorage.setItem("envSettings", JSON.stringify({ time: env.settings.time, seasonPref, cycleStart, weatherPref, records: recordPref })); } catch { /* 保存できなくても続ける */ }
 }
 // 季節が変わったときに作り直すもの
-const reduceMotionMq = matchMedia("(prefers-reduced-motion: reduce)");
+const reduceMotionMq = motionPreference;
 // 季節が変わる瞬間（151）: 新しい季節の色の帯が、画面の手前（下）から奥（上）へ流れる
 const SWEEP_COLOR = { spring: "rgba(240, 170, 190, .45)", summer: "rgba(90, 170, 80, .42)", autumn: "rgba(214, 120, 40, .45)", winter: "rgba(235, 242, 250, .6)" };
 function seasonSweep(s) {
@@ -1498,7 +1530,7 @@ const chatLogEl = document.getElementById("chatlog");
 let lastChatAt = -Infinity;
 const chat = createChatPanel({
   el: chatEl, net: () => net, sendPublic: sendChat,
-  openTeam: () => quests.notebook.show("team"),
+  openTeam: back => quests.from(back,()=>quests.notebook.show("team")),
   opened() { toggleGestures(false); panelOpened(); },
   closed: panelClosed,
 });
@@ -1550,16 +1582,8 @@ function sendChat(id) {
   if (!net.online) showToast("オンラインではないので、自分の画面にだけ出ます");
   toggleChat(false);
 }
-// ---- PC の操作説明は keyhelp.js（H キーで toggleKeyHelp） ----
-const helpConfirm = guideConfirm(document.querySelector("#keyhelp header"),false);
-function showKeyHelp() {
-  if (TOUCH) return;
-  if (document.getElementById("keyhelp").hidden) {
-    toggleKeyHelp();
-    panelOpened();
-  } else helpConfirm.ask(() => { toggleKeyHelp(); panelClosed(); },"help");
-}
-document.querySelector("#keyhelp button").onclick = showKeyHelp;
+// H キーと設定から同じ案内へ。PC とタッチの手順は自由に見比べられる。
+function showKeyHelp() { if (!TOUCH) walkDesk.open("help"); }
 
 // ---- クエストの難しさ（設定画面）と、「かんたん」のときに対象の目印に立てる光の柱 ----
 function setupQuestDifficulty() {
@@ -1772,12 +1796,21 @@ try {
   if (Array.isArray(saved)) avoidGroups = saved;
 } catch { /* 保存済みの設定が読めない場合は選択なしで始める */ }
 const recommendObservation = (o) => !avoidGroups.includes(o.group);
+let lastBulletin, bulletinId;
+function weeklyRecords() {
+  const key=Math.floor((Date.now()+32400000)/86400000)+"-"+avoidGroups.join(".");
+  if (bulletinId!==key) {
+    lastBulletin=campusWeek(allObs,recommendObservation);
+    bulletinId=key;
+  }
+  return lastBulletin;
+}
 const fieldGuide = createShioriGuide(allObs, await guideEntries, recommendObservation);
 const conversation = createConversationView({ renderer, world: scene, player, getAvatar: () => avatar, insideBuilding, markers });
 let chosenThread=null, profileTitle="";
 const stitching=createStitching();
 const quests = createQuests({
-  scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, heightAt, obs: allObs,
+  scene, makePerson: (style) => (style === "shiori" ? makeShiori() : makePerson(style)), makeDog, seasonalStyle, initialSeason: env.season, heightAt, obs: allObs,
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
   // 林・畑・牧草地・池（NPC を建物のまわり以外にも置くため）。大学の敷地の中だけに置く
   areas: {
@@ -1802,14 +1835,14 @@ const quests = createQuests({
     returningToShiori: () => ["notice","return","shiori"].includes(tutorial.step) && (repeatPractice || firstWalk.seen && !firstWalk.reported),
     firstCover: () => practice.training("book") && firstWalk.photo("first"),
     conversation,
-    openGame: (n) => {
+    openGame: (n, back) => {
       if (n.def.game === "tag" || n.def.id === "taikai") {
         if (tag.busy || obsPreview || riding || drone.active || autoWalk) showToast("散歩に戻ってから話しかけてね");
-        else tag.open(n.def.id === "taikai" ? "hunt" : "tag");
+        else tag.open(n.def.id === "taikai" ? "hunt" : "tag", back);
         return;
       }
-      if (n.def.game === "guide") return speakWithShiori();
-      if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def)); return; }
+      if (n.def.game === "guide") return speakWithShiori(back);
+      if (n.def.game === "quiz") { quiz.open(npcDisplayName(n.def),back); return; }
     },
     net:()=>net, place:(x,z)=>whereIs(x,z), position:()=>player,season:()=>env.season,
     withBuddy:()=>firstWalk.buddy && !!buddy && (riding===buddy || Math.hypot(player.x-buddy.x,player.z-buddy.z)<=12),
@@ -1842,22 +1875,23 @@ const quests = createQuests({
       showToast(`矢印の先へ。${label}`);
     },
     openBoard: () => exhibition.open(),
-    openGroupChat: () => toggleChat(true),
-    openOnlineSettings:()=>{
+    openGroupChat: back => toggleChat(true,back),
+    openOnlineSettings:back=>{
       if (TOUCH) document.getElementById("t-pause").click();
       else pause();
+      pauseOrigin=back;
       onlineHome.open=true;
       onlineChk.focus({preventScroll:true});
       onlineHome.scrollIntoView({block:"nearest"});
     },
-    openMap:(range)=>{ searchRange=range; toggleBigMap(true); },
-    pickFlag:cb=>pickOnBigMap("班で集まる所を選んでください",(x,z)=>{cb(x,z); toggleBigMap(false);quests.notebook.show("team");}),
+    openMap:(range,back)=>{ searchRange=range; toggleBigMap(true,back); },
+    pickFlag:(cb,back)=>pickOnBigMap("班で集まる所を選んでください",(x,z)=>{cb(x,z); closeMapToOrigin();},back),
     teamReported: (name) => { if (!devProgressPreview) try { net.addGroupBook(name); } catch { /* net がまだないときは何もしない */ } },
     groupBook: () => {
       try { return { active: net.groupSize > 0, ready: net.groupBookReady, self: net.myId, entries: net.groupBook(), online: new Set(net.groupIds) }; }
       catch { return null; }
     },
-    showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o, history) => showDetail(o, history), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+    showToast, showBubble, openPanel: panelOpened, closePanel: panelClosed, unlocksAt, showDetail: (o, history) => showDetail(o, history), groupName: (o) => GROUPS[o.group]?.[0] || "", showOnMap: showSpeciesOnMap,
     makeSummaryCard: () => openSummaryCard(),
     makeShareCard: (o, name) => openShareCard(o, name),
     // 見つけた瞬間の演出（discover.js）: 記念カードのスタンプと、新しい種が野帳に入った知らせ
@@ -1865,11 +1899,13 @@ const quests = createQuests({
     // シオリさんにはまとめて報告するため、成長と写真をその会話の中で見せる。
     onNewSpecies: ev => ev.b.npc === "shiori" ? discovery.syncCount(true) : discovery.celebrate(ev),
     todayPick: () => todayPick,
+    alwaysCover: () => uiPrefs.alwaysCover,
     bookOwner: () => myName(),
     recommendObservation,
     warpToObs: (o) => warpToObs(o),
     sendTeam: (m) => { try { net.sendTeam(m); } catch { /* net がまだないときは何もしない */ } },
-    seasonBulletin: () => SEASON_BULLETINS[env.season] || SEASON_BULLETINS.spring,
+    weeklyRecords,
+    seasonBulletin: () => SEASON_BULLETINS[weeklyRecords().season],
     // グループで一緒にクエスト（net はあとで作られるので、使うときに取りに行く）
     // （クエストは net より先に作るので、まだ net がないときは何もしない。net を作ったあとで送り直す）
     questsChanged: (list) => { try { net.setQuests(devProgressPreview ? [] : list); } catch { /* まだ net がない */ } },
@@ -2002,11 +2038,15 @@ const exhibitSpot = (() => {
   return null;
 })();
 const exhibition = createExhibition({
-  openClubs:()=>quests.notebook.show("clubs"),
-  openRecent:()=>quests.openBookAt("new"),
+  openClubs:back=>quests.from(back,()=>quests.notebook.show("clubs")),
+  openEvent:back=>quests.from(back,()=>quests.notebook.show("bingo/new/event")),
+  weeklyRecords,
+  openRecent:back=>quests.from(back,()=>quests.openBookAt("new")),
+  openBook:back=>quests.from(back,()=>quests.toggleBook()),
+  openQuiz:back=>quiz.open("問野 コトハ",back),
   relay: new URLSearchParams(location.search).get("relay") || "wss://rakuno-campus-relay.parus-exuvia.workers.dev/ws",
   obs: allObs, dev: DEV,
-  showDetail: (o) => showDetail(o), myName: () => myName(),
+  showDetail: (o) => showDetail(o,true), myName: () => myName(),
   showToast: (...a) => showToast(...a), panelOpened: () => panelOpened(), panelClosed: () => panelClosed(),
   // 貼れる枚数はシオリさんのお願いでふえる（シオリさんの準備ができる前は上限まで）
   posterLimit: () => { try { return shiori.rewards().posters; } catch { return 3; } },
@@ -2023,7 +2063,7 @@ const campusSpots = createCampusSpots({
   occupied: quests.npcPositions().map(([x, z]) => [x, z]),
   home: HOME,
   obs: allObs,
-  seasonNow: () => env.season,
+  seasonNow: realSeason,
   photoAttrs,
   showDetail: (o) => showDetail(o),
   warpToObs: (o, backLabel) => warpToObs(o, backLabel),
@@ -2087,7 +2127,10 @@ const renderSpectator=createSpectator({scene,renderer,heightAt,blockedAt,prepare
 const social = createSocial({
   renderer,
   panelOpened, panelClosed, mood:()=>quests.notebook.mood,
-  photo:()=>photo.openMenu(), photoInvite:()=>photo.invitation, replyPhoto:answer=>photo.reply(answer), game:mode=>tag.open(mode),
+  photo:back=>photo.openMenu(back), photoInvite:()=>photo.invitation, replyPhoto:answer=>photo.reply(answer), game:(mode,returnTo)=>tag.open(mode,returnTo),
+  book:quests,guide:fieldGuide,gesture:playGesture,allowed:recommendObservation,
+  buddy:()=>firstWalk.buddy && buddy?MOUNT_KEYS.indexOf(buddy.kind):undefined,
+  buddies:MOUNT_KEYS.map(k=>MOUNT_TYPES[k].name),
   relay:RELAY_URL,records:allObs,access:mode=>firstWalk.access(mode),
   busy:()=>tag.busy || readingPanel() && social.listEl.hidden || !startEl.classList.contains("hidden"),
   train:(config,bird)=>tag.train(config,bird),
@@ -2098,20 +2141,16 @@ const social = createSocial({
   enable:()=>{if(!onlineChk.disabled){onlineChk.checked=true;onlineChk.onchange();}},
   canConnect:()=>!onlineChk.disabled,
   touch:TOUCH,
-  groupChat:()=>toggleChat(true),
+  groupChat:back=>toggleChat(true,back),
   meetingFlag:()=>quests.notebook.flag,
-  groupPage:(path="team")=>quests.notebook.show(path),
+  groupPage:(path="team",back)=>quests.from(back,()=>quests.notebook.show(path)),
   scene, camera, heightAt, buildingFootprints, net: () => net, player: () => player, myName: () => myName(),
   showToast: (...a) => showToast(...a), onPinsChanged: () => bigmap.refresh(),
 });
 const { whereIs, renderOnlineList, toggleOnlineList, allPins, placePin, updateBeacons } = social;
 const gameDesks=quests.gameDesks();
 const net = createNet({
-  profileExtras:options=>({
-    count:options.count?quests.bookCount():undefined,
-    favorite:options.favorite?quests.chosenCoverId():undefined,
-    badges:options.badges?Object.values(quests.badgeLevels()).filter(n=>n>0).length:undefined,
-  }),
+  profileExtras:social.extras, showNames:()=>uiPrefs.showNames,
   onNotice:text=>showToast(text,3000),
   crowded:(x,z)=>gameDesks.some(([a,b])=>Math.hypot(player.x-a,player.z-b)<7 && Math.hypot(x-a,z-b)<3.2),
   onWalk:m=>quests.notebook.receive(m), mood:()=>quests.notebook.mood,
@@ -2122,9 +2161,10 @@ const net = createNet({
     // 歩いているときは自分の足元の位置（アバターは画面の描き直しのたびに動くので、裏のタブでは古いままのことがある）
     : { x: player.x, y: player.y - eyeH(), z: player.z, yaw: bodyYaw, sp: lastSpeed, ride: null },
   makeMount: (kind) => (kind === "cow" ? makeCow(11) : MOUNT_TYPES[kind]?.make()),
-  onInvite: (id, name) => { if (!tag?.busy) social.showInvite(id, name); },
+  onInvite: (...args) => { if (!tag?.busy) social.showInvite(...args); },
   // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
-  onInviteFailed: (name, full, busy) => showToast(busy ? "今はひとりで散歩中です" : full ? "この班は満員です。ほかの班を選んでください" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
+  onInviteSent:(id,kind)=>social.inviteSent(id,kind),
+  onInviteFailed: (name, full, busy) => showToast(busy ? "今はお誘いを受けられないようです" : full ? "この班は満員です。ほかの班を選んでください" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
   onGroup: (ids) => { photo.groupChanged(ids); chat.changed(); social.groupChanged(ids); recordsChanged(); quests.refreshGroupBook(); },
   onGroupChat: chat.receive,
@@ -2213,7 +2253,11 @@ const bigmap = createBigMap({
     gps: gpsPos,
   }),
   onPin: (x, z, tol) => placePin(x, z, tol),
-  onError: (m) => { showToast(`全体図を開けませんでした（${m}）。通信を確かめてください`, 3500); toggleBigMap(false); },
+  onError: () => {
+    mapStatus.hidden=false;
+    mapStatus.firstElementChild.textContent="地図を読み込めませんでした。通信を確かめてください。";
+    mapStatus.lastElementChild.hidden=false;
+  },
 });
 const mapKey = setupMapKey(bigmapEl,bigmap);
 // 全体図に出す生き物の記録（場所と分類の色だけ）。絞り込み（分類・季節・月）が変わったときだけ作り直す
@@ -2283,36 +2327,69 @@ function sizeBigMap() {
   const available = innerHeight - bigmapEl.offsetHeight - 32;
   el.style.height = `${Math.max(145, Math.min(width, available))}px`;
 }
-function toggleBigMap(open = bigmapEl.hidden) {
-  if (open && !firstWalk.map) { showToast("近くの写真を一枚開くと、野帳と地図が使えるよ"); return; }
+let mapOrigin=null;
+const mapStatus=$id("bm-state");
+function loadMap(next) {
+  mapStatus.hidden=false;
+  mapStatus.firstElementChild.textContent="学内の地図を開いています…";
+  mapStatus.lastElementChild.hidden=true;
+  mapStatus.lastElementChild.onclick=()=>loadMap(next);
+  bigmap.open().then(ok=>{
+    if (!ok || bigmapEl.hidden) return;
+    mapStatus.hidden=true;
+    next();
+  });
+}
+function closeMapToOrigin(){
+  const back=mapOrigin;
+  toggleBigMap(false,null,true);
+  back?.();
+}
+function previousMap(){
+  if (!$id("bm-key").hidden) return mapKey.close();
+  if (bigmap.closePopup()) return;
+  if (!bmModeEl.hidden && !mapOrigin) return bmModeEl.querySelector(".bm-mode-cancel").click();
+  closeMapToOrigin();
+}
+function toggleBigMap(open = bigmapEl.hidden,from=null,back=false) {
+  if (open && !firstWalk.map) { showToast("近くの写真を一枚開くと、野帳と地図が使えるよ"); from?.();return; }
   if (open === !bigmapEl.hidden) return;
   bigmapEl.hidden = !open;
+  mapOrigin = open ? from : null;
   if (open) {
     mapObs();
     updateCalLabel();
     sizeBigMap();
     panelOpened();
-    bigmap.open().then((ok) => { if (ok) { if (searchRange) bigmap.centerOn(searchRange.x,searchRange.z,16); else if (mapSpecies) bigmap.fit(mapSpecies.recs); else bigmap.showAll(); } });
+    loadMap(()=>{
+      if (searchRange) bigmap.centerOn(searchRange.x,searchRange.z,16);
+      else if (mapSpecies) bigmap.fit(mapSpecies.recs);
+      else bigmap.showAll();
+    });
   } else {
     searchRange=null;
+    mapStatus.hidden=true;
+    mapStatus.lastElementChild.onclick=null;
+    $id("bm-pin").classList.remove("on");
     mapKey.close();
     stopCalPlay();
     bmMonth = 0;
     bmCalAll?.classList.add("on");
     bigmap.cancelPick(); document.getElementById("bm-mode").hidden = true; bigmap.close(); mapSpecies = null; bmSpeciesEl.hidden = true; panelClosed();
-    quiz.resumeFromMap();
+    quiz.resumeFromMap(back);
   }
 }
-function showSpeciesOnMap(name, recs) {
+function showSpeciesOnMap(name, recs, back) {
   mapSpecies = { name, recs };
   bmSpeciesEl.innerHTML = `${icon("here")} ${escapeHtml(t("{name}の記録（{count}件）を緑の点で表示しています", {
     name: speciesName(recs[0], name), count: recs.length,
   }))}`;
   bmSpeciesEl.hidden = false;
-  if (bigmapEl.hidden) toggleBigMap(true);
+  if (bigmapEl.hidden) toggleBigMap(true,back);
   else { bigmap.refresh(); bigmap.fit(recs); }
 }
 addEventListener("resize", () => { if (!bigmapEl.hidden) sizeBigMap(); });
+$id("bm-prev").onclick = previousMap;
 document.getElementById("bigmap-close").onclick = (e) => { e.stopPropagation(); toggleBigMap(false); };
 document.getElementById("minimap").addEventListener("click", (e) => { e.stopPropagation(); toggleBigMap(true); });
 bigmapEl.addEventListener("click", (e) => e.stopPropagation());
@@ -2486,7 +2563,7 @@ function openSummaryCard() {
   const stats = [
     ["見つけた種", `${sum.found} / ${sum.total} 種`],
     ["歩いた距離", `${Math.round(walkDist)} m`],
-    ["観察ビンゴ", `${bingo.done} / 9 マス（${bingo.lines}列）`],
+    ["写真ビンゴ", bingo ? `${bingo.done} / 9 マス（${bingo.lines}列）` : "遊び方を選んで始めよう"],
     ["今回の観察", `${walkSpots.length} か所`],
   ];
   const cardW = (W - 72 - 36) / 4;
@@ -2698,7 +2775,7 @@ const quiz = createQuiz({
   obs: allObs,
   groups: GROUPS,
   whereIs,
-  showOnMap: (name, recs) => showSpeciesOnMap(name, recs),
+  showOnMap: showSpeciesOnMap,
   bookNames: () => quests.bookNames(),
   photoAttrs,
   showToast: (...a) => showToast(...a),
@@ -2786,19 +2863,19 @@ const shiori = createShiori({
     const npc = quests.friendOf(id);
     return npc && { id, call:withSan(npc.call) };
   },
-  game(mode) { tag.open(mode); },
+  game(mode,back) { tag.open(mode,back); },
   exit: finishCampusEvent,
   touch: TOUCH,
   hour: () => env.hour,
-  startTutorial: () => practice.openIndex(),
+  startTutorial: back => practice.openIndex({returnTo:back,leave(){}}),
   firstReport: report => !firstWalk.classMode && practice.firstReport(report),
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
-  openBook: (sec) => quests.openBookAt(sec),
-  openStudy: (path) => quests.notebook.show(path),
+  openBook: (sec,back) => quests.from(back,()=>quests.openBookAt(sec)),
+  openStudy: (path,back) => quests.from(back,()=>quests.notebook.show(path)),
   seasonLetter:()=>quests.notebook.seasons.allowed()?quests.notebook.seasons.info():"",
-  openLetter:()=>quests.notebook.show("letters"),
-  openBoard: () => exhibition.open(),
+  openLetter:back=>quests.from(back,()=>quests.notebook.show("letters")),
+  openBoard: back=>exhibition.open(back),
   todayPick: () => quests.todayPick(),
   newSince: (day) => allObs.filter((o) => o.added && o.added > day).length,
   boardLatest: () => exhibition.latest(),
@@ -2877,19 +2954,26 @@ syncMapLanguage();
 document.addEventListener("languagechange", syncMapLanguage);
 // ---- 全体図で場所を選ぶ（目印を置く・遊覧飛行の行き先）。message を出して、次の1回のタップで cb(x, z, 建物の名前) ----
 const bmModeEl = document.getElementById("bm-mode");
-function pickOnBigMap(message, cb) {
-  if (bigmapEl.hidden) toggleBigMap(true);
+function pickOnBigMap(message, cb, from) {
+  if (bigmapEl.hidden) toggleBigMap(true,from);
+  if (bigmapEl.hidden) return;
   bmModeEl.innerHTML = `${icon("here")} ${escapeHtml(message)}<button type="button" class="bm-mode-cancel">やめる</button>`;
   bmModeEl.hidden = false;
   document.getElementById("bm-pin")?.classList.add("on");
   const done = () => { bmModeEl.hidden = true; document.getElementById("bm-pin")?.classList.remove("on"); };
-  bmModeEl.querySelector(".bm-mode-cancel").onclick = (e) => { e.stopPropagation(); bigmap.cancelPick(); done(); };
-  bigmap.open().then((ok) => { if (ok) bigmap.pick((x, z, name) => { done(); cb(x, z, name); }); });
+  bmModeEl.querySelector(".bm-mode-cancel").onclick = (e) => {
+    e.stopPropagation();
+    bigmap.cancelPick(); done();
+    if(from)closeMapToOrigin();
+  };
+  loadMap(()=>{
+    if(!bmModeEl.hidden)bigmap.pick((x,z,name)=>{done();cb(x,z,name);});
+  });
 }
 // 目印のボタン: 押してから、置きたい場所をタップ（もう一度押すとやめる）
 document.getElementById("bm-pin").onclick = (e) => {
   e.stopPropagation();
-  if (bigmap.picking) { bigmap.cancelPick(); bmModeEl.hidden = true; e.currentTarget.classList.remove("on"); return; }
+  if (!bmModeEl.hidden) return bmModeEl.querySelector(".bm-mode-cancel").click();
   pickOnBigMap("目印を置きたい場所をタップしてください（もう一度置くと移動、同じ所で消える）", (x, z) => placePin(x, z, 15));
 };
 // 全体図を開いているときのキー（＋／− で拡大縮小）。処理したら true
@@ -3004,7 +3088,11 @@ addEventListener("blur", cancelWalkActions);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelWalkActions(); });
 addEventListener("keydown", (e) => {
   if (tag?.busy) { tag.key(e); return; }
-  if (!social.listEl.hidden) { social.key(e); return; }
+  if (!social.listEl.hidden && !social.listEl.classList.contains("closing")) { social.key(e); return; }
+  if (photo.panelOpen) {
+    if(e.code==="Escape"){e.preventDefault();if(!e.repeat)photo.previous();}
+    return;
+  }
   if (e.code === "Backspace" && !e.altKey && !e.ctrlKey && !e.metaKey &&
       !e.target.closest?.("input,textarea,select,[contenteditable]") && startEl.classList.contains("hidden")) {
     if (!detail.hidden || quests.open) {
@@ -3029,18 +3117,15 @@ addEventListener("keydown", (e) => {
   if (e.target.closest?.("input, textarea, select")) return;
   // 窓の中では、Enter やスペースを押したときに選んだ項目をそのまま操作する。
   if (!startEl.classList.contains("hidden")) {
-    if (e.code === "Escape" && !e.repeat && controls.isLocked && !document.querySelector("dialog[open]")) {
+    if (e.code === "Escape" && !e.repeat && (controls.isLocked || startEl.classList.contains("paused")) && !document.querySelector("dialog[open]")) {
       e.preventDefault();
-      playBtn.click();
+      startEl.querySelector(".paper-prev").click();
     }
     return;
   }
   if ((e.key === "Enter" || e.key === " ") && !controls.isLocked &&
       e.target.closest?.("button, summary, a[href]")) return;
-  if (!document.getElementById("keyhelp").hidden) {
-    if (!e.repeat && ["KeyH", "Escape", "Enter"].includes(e.code)) showKeyHelp();
-    return;
-  }
+  if (walkDesk.active) return;
   if (summaryCardEl && !summaryCardEl.hidden) {
     if (e.code === "Escape" || e.code === "Enter") { closeSummaryCard(); e.preventDefault(); }
     return;
@@ -3056,6 +3141,11 @@ addEventListener("keydown", (e) => {
   }
   if (drone.key(e, keys)) return;
   if (campusSpots.key(e)) return;
+  if (e.code==="Escape" && exhibition.isOpen && !document.querySelector("dialog[open]")) {
+    if(!e.repeat) exhibition.back();
+    e.preventDefault();
+    return;
+  }
   if (quiz.key(e)) return;
   if (shiori.key(e)) return;
   if (quests.key(e)) return;
@@ -3070,9 +3160,9 @@ addEventListener("keydown", (e) => {
   if (e.code === "Enter" && !e.repeat && startEl.classList.contains("hidden")) { e.preventDefault(); toggleChat(true); return; }
   if (e.code === "KeyH" && !e.repeat) { showKeyHelp(); return; }
   if (bigMapKey(e)) return;
-  if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
+  if (e.code === "KeyN" && !e.repeat) { if(bigmapEl.hidden) toggleBigMap(true);else closeMapToOrigin();return; }
   if (e.code === "KeyO" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !readingPanel()) { e.preventDefault(); toggleOnlineList(true); return; }
-  if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
+  if (e.code === "Escape" && !bigmapEl.hidden) { previousMap(); return; }
   if (e.code === "Escape" && !gestureEl.hidden) { toggleGestures(false); return; }
   if (e.code === "Escape" && controls.isLocked && escapeRequested && !uiFree) {
     e.preventDefault();
@@ -3130,7 +3220,11 @@ let wheelSwitchAt = 0;
 addEventListener("wheel", (e) => {
   // Ctrl＋ホイールはページ倍率だけを止め、ゲーム内の操作には渡す。
   if (e.defaultPrevented && !e.ctrlKey) return;
-  if (uiFree && pointer.position && controls.isLocked) return scrollReading(e);
+  if (uiFree && pointer.position && controls.isLocked) {
+    // ブラウザが固定前の位置を動かすと、照準を合わせた場所と二か所が同時に動く。
+    if (e.cancelable) e.preventDefault();
+    return scrollReading(e);
+  }
   if (tag?.busy || !startEl.classList.contains("hidden")) return;
   if (uiFree || readingPanel() || document.querySelector("dialog[open]")) {
     return;
@@ -3151,7 +3245,7 @@ addEventListener("wheel", (e) => {
   }
   if (e.deltaY < 0 && zoom <= ZOOM_MIN + 0.001 && viewMode === 1) { setView(0); wheelSwitchAt = now; return; }
   zoom = Math.max(ZOOM_MIN, Math.min(zoomMax(), zoom * (e.deltaY > 0 ? 1.15 : 0.87)));
-}, { passive: true });
+}, { passive: false });
 
 // 画面下の短い知らせ
 // （知らせの変数は、起動の途中で知らせが出ても使えるように、上の「苦手な生き物」の前で宣言している）
@@ -3425,7 +3519,7 @@ let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
 const reticle = document.getElementById("crosshair");
-const pointer = createPanelPointer({ canvas: renderer.domElement, reticle, chatEl, gestureEl, bigmapEl, inPanel: () => uiFree });
+const pointer = createPanelPointer({ canvas: renderer.domElement, reticle, chatEl, gestureEl, bigmapEl, prefs: uiPrefs, inPanel: () => uiFree });
 const { beginAim, stopAim, clickReading, scrollReading, readingPanel } = pointer;
 function freeCursor() {
   stopAim();
@@ -3457,14 +3551,25 @@ function pickWithAim() {
 document.addEventListener("beforetoggle", e => {
   const dialog = e.target;
   if (e.newState !== "open" || !(dialog instanceof HTMLDialogElement) || !controls.isLocked) return;
-  const parent = reticle.closest("dialog[open]");
+  const parent = reticle.closest("dialog[open]") && reticle.parentNode;
+  const layer = document.createElement("div");
+  layer.className = "dialog-pointer-layer";
+  // 窓の変形・スクロールの外に描く。選択肢も照準と同じ座標系を使う。
+  if (layer.showPopover) layer.popover = "manual";
   uiFree = true;
-  dialog.append(reticle);
-  queueMicrotask(() => { if (dialog.open && controls.isLocked) beginAim(); });
+  dialog.append(layer);
+  layer.append(reticle);
+  queueMicrotask(() => {
+    if (!dialog.open || !layer.isConnected) return;
+    layer.style.zoom = 1 / (dialog.currentCSSZoom || 1);
+    layer.showPopover?.();
+    if (controls.isLocked && layer.contains(reticle)) beginAim();
+  });
   dialog.addEventListener("close", () => {
+    layer.remove();
     // シオリの窓は close イベントより先に中身を空にする。外れた照準も元へ戻す。
-    if (reticle.isConnected && reticle.parentNode !== dialog) return;
-    (parent?.open ? parent : document.body).append(reticle);
+    if (reticle.parentNode !== layer && reticle.isConnected) return;
+    (parent?.closest("dialog[open]") ? parent : document.body).append(reticle);
     panelClosed();
     if (uiFree && controls.isLocked) beginAim();
   }, { once:true });
@@ -3497,7 +3602,7 @@ addEventListener("mousedown", (e) => {
   // チャットなどの一覧を開いている（または閉じた直後でマウスが固定されていない）ときに画面をクリックしたら、一覧を閉じて歩行に戻る
   if (!ctrlFree && e.target === renderer.domElement && startEl.classList.contains("hidden")) {
     if (photoCursor) closeWalkDetail();
-    if (!document.getElementById("keyhelp").hidden) { showKeyHelp(); return; }
+    if (walkDesk.active) return;
     if (!chatEl.hidden) toggleChat(false);
     if (!gestureEl.hidden) toggleGestures(false);
     if (quests.open) quests.close();
@@ -3532,7 +3637,6 @@ function clickAction() {
 }
 // 画面上の点 (px) にある目印の詳細を出す。タッチではタップした所、PC では画面中央か Ctrl+クリックした所
 const proj = new THREE.Vector3();
-const INVITE_NEAR = 15; // 他の人を誘える距離 (m)
 function pickAt(px, py) {
   if (autoWalk) return false;
   ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
@@ -3564,26 +3668,11 @@ function pickAt(px, py) {
       return true;
     }
   }
-  // オンラインの他の人: 近くでタップ（クリック）すると、グループに誘うか選べる
-  {
-    let best = null, bd = 48;
-    for (const [x, z, name, , id, inGroup] of net.positions()) {
-      proj.set(x, heightAt(x, z) + 1.0, z).project(camera);
-      if (proj.z > 1) continue;
-      const d = Math.hypot((proj.x + 1) / 2 * innerWidth - px, (1 - proj.y) / 2 * innerHeight - py);
-      if (d < bd) { bd = d; best = { x, z, name, id, inGroup }; }
-    }
-    if (best) {
-      const d = Math.hypot(best.x - player.x, best.z - player.z);
-      if (best.inGroup) showToast(`${withSan(best.name)}は、もう同じグループです`, 1800);
-      else if (d > INVITE_NEAR) showToast(`${withSan(best.name)}を誘うには、もう少し近づこう（あと${Math.ceil(d - INVITE_NEAR)}m）`, 2000);
-      else social.askInvite(best.id, best.name);
-      return true;
-    }
-  }
   const cards = [...markers.activePhotos.values()].filter(sp => sp.visible && sp.material.opacity > 0.2);
   const hit = ray.intersectObjects([markers.balls, ...cards], false)[0];
   if (hit) { const o = hit.object.isSprite ? hit.object.userData.obs : markers.visible[hit.instanceId]; markers.bounce(o); showDetail(o); return true; }
+  const peer=net.peerAt(camera,px,py,TOUCH);
+  if(peer){social.openPerson(peer);return true;}
   // 直接押したものを優先。PCでは、写真の下の支点だけでなく四辺にも余白をとる。
   let best = null, bd = TOUCH ? 28 : 42;
   for (const o of markers.visible) {
@@ -3625,7 +3714,7 @@ function resumeAfterDetail() {
   // 固定にクリックが必要な環境では、再試行の案内を表示する。
   requestWalkLock();
 }
-document.getElementById("close").onclick = dismissDetail;
+detail.querySelector(".detail-back").onclick = document.getElementById("close").onclick = dismissDetail;
 let detailShown = 0; // 詳細を開いた回数
 // 167: 「見た」（写真と名前を見る）と「野帳に書いた」（頼まれて報告する）を言い分ける。はじめの2回だけ知らせる
 let seenTips = Number(localStorage.getItem("seenTips")) || 0;
@@ -3663,7 +3752,7 @@ function cautionOf(name) {
 function isWalkPhoto() {
   return !tag.busy && !obsPreview && !quests.open && !exhibition.isOpen && bigmapEl.hidden && !shiori.isOpen;
 }
-function showMeeting(o, first, found, history, bingoMark) {
+function showMeeting(o, first, found, history) {
   const box = document.getElementById("d-meeting");
   const registered = quests.inBook(o.name);
   const requests = quests.requestsFor(o.name);
@@ -3674,14 +3763,6 @@ function showMeeting(o, first, found, history, bingoMark) {
   label.textContent = found ? "お願いの生き物を発見！" : first ? "初めての出会い" :
     registered ? "野帳に登録済み" : quests.met(o.name) ? "出会い済み・野帳は未登録" : "野帳は未登録";
   box.append(label);
-  if (bingoMark) {
-    const stamp = document.createElement("span");
-    stamp.className = "d-bingo-mark";
-    stamp.innerHTML = icon("star");
-    stamp.append(bingoMark.lines ? t("ビンゴ {n}列達成",{n:bingoMark.lines})
-      : t("ビンゴ「{title}」",{title:t(bingoMark.title)}));
-    box.append(stamp);
-  }
   if (requests.length && (target || history || !registered || requests.some(r => r.state === "found"))) {
     const more = document.createElement("details");
     more.innerHTML = "<summary>関連するお願いを見る</summary>";
@@ -3777,11 +3858,11 @@ function showDetail(o, history = false) {
   if (history) { showMeeting(o, false, false, true); return; }
   if (quests.bookOpen) return;
   if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
-  const {found,bingoMark} = firstWalk.event ? {} : quests.onDetail(o, player.x, player.z, walking && !!o.photo);
+  const {found} = firstWalk.event ? {} : quests.onDetail(o, player.x, player.z, walking && !!o.photo);
   if (walking && !firstWalk.event && o.name && o.photo) {
     const near = Math.hypot(o.x-player.x, o.z-player.z) <= NEAR_RADIUS;
     const first = (near || found) && !quests.inBook(o.name) && quests.remember(o);
-    showMeeting(o, first, found, false, bingoMark);
+    showMeeting(o, first, found, false);
   }
 }
 
@@ -3792,7 +3873,7 @@ function observationLink(o) {
 function updateDetailLanguage(o) {
   const { primary, isScientific, japanese, english, scientific } = observationNames(o);
   const ask = document.getElementById("d-guide");
-  ask.innerHTML = isWalkPhoto() ? fieldGuide.entry(o, false) : "";
+  ask.innerHTML = isWalkPhoto() || quests.bookOpen || exhibition.isOpen ? fieldGuide.entry(o, false) : "";
   ask.hidden = !ask.firstElementChild;
   const heading = document.getElementById("d-name");
   heading.textContent = primary;
@@ -3813,6 +3894,11 @@ function updateDetailLanguage(o) {
     `${t(GROUPS[o.group][0])} · ${t("観察日")} ${date}`,
     document.createElement("br"), `${t("観察者")} `, observer, ` · ${t(grade)}`,
   );
+  if (!o.moved && !o.obscured && !o.private && !o.masked && (!o.geoprivacy || o.geoprivacy==="open")
+      && Number.isFinite(o.x) && Number.isFinite(o.z)) {
+    const near = whereIs(o.x,o.z).near;
+    if (near!==OUTSKIRT) document.getElementById("d-meta").append(document.createElement("br"), t(near));
+  }
 }
 
 // ---------------------------------------------------------------
@@ -3822,21 +3908,19 @@ const hereEl = document.getElementById("here");
 let nearestObs = [];
 let lastWarm = 0, lastWalkPhoto = null;
 const perfReadout = document.getElementById("perf-readout");
-const matchPerf = document.getElementById("match-perf");
-matchPerf.checked = !!uiPrefs.matchPerf;
-matchPerf.onchange = () => {
-  uiPrefs.matchPerf = matchPerf.checked;
-  saveUiPrefs();
-  perfReadout.hidden = readoutInMatch && !matchPerf.checked;
-};
+function syncPerformanceReadout() {
+  perfReadout.hidden = !(readoutInMatch ? uiPrefs.matchPerf : uiPrefs.walkPerf);
+}
+document.addEventListener("reading-settings",syncPerformanceReadout);
 const walkReadoutAnchor = document.getElementById("online");
 let readoutStart = 0, readoutFrames = 0, readoutInMatch = false;
+syncPerformanceReadout();
 function updateReadout(now, covered) {
   if (readoutInMatch !== tag.playing) {
     readoutInMatch = tag.playing;
     const anchor = readoutInMatch ? document.querySelector("#tag-hud .tag-score") : walkReadoutAnchor;
     anchor.after(perfReadout);
-    perfReadout.hidden = readoutInMatch && !matchPerf.checked;
+    syncPerformanceReadout();
     readoutStart = 0;
   }
   if (perfReadout.hidden || covered || !startupEl.hidden || document.hidden) { readoutStart = 0; return; }
@@ -3867,7 +3951,7 @@ const NAME_TAG = { far: 16, near: 9, max: 4 }; // 見え始める距離・はっ
 const nameTagLayer = Object.assign(document.createElement("div"), { id: "name-tags" });
 nameTagLayer.setAttribute("aria-hidden", "true"); // 同じ名前は写真を開いたときの説明で読める
 document.body.append(nameTagLayer);
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const reduceMotion = motionPreference;
 const nameTags = new Map(); // 観察 id → { el, a }
 const tagPos = new THREE.Vector3();
 const tagObstacles = document.querySelectorAll("#t-buttons button, #stick, #picker, #pick-toggle, #side-buttons button, #keyhint, #minimap, #filters-toggle, #filters, #hud-bar, #t-pause");
@@ -4617,7 +4701,7 @@ function checkLegend() {
   legendEl.onclick = () => { legendEl.hidden = true; };
 }
 // 鬼ごっこ中の移動は試合の部屋だけに伝える。散歩側の仲間には受付前の位置で待つ。
-function clearTagInput() {
+function clearPanelInput() {
   walkMotion.release();
   resetLookInput();
   for (const code in keys) keys[code] = false;
@@ -4664,7 +4748,7 @@ tag = createTag({
   recordHunt: o => quests.recordHunt(o.name, whereIs(o.x, o.z).near),
   groupName: o => GROUPS[o.group]?.[0] || "その他", observationLink,
   panel() {
-    clearTagInput();
+    clearPanelInput();
     detail.hidden = true;
     document.body.classList.add("tag-active");
     document.body.classList.remove("tag-playing");
@@ -4672,7 +4756,7 @@ tag = createTag({
   },
   close() {
     document.body.classList.remove("tag-active", "tag-playing");
-    clearTagInput();
+    clearPanelInput();
     panelClosed();
   },
   enter(spawn) {
@@ -4724,6 +4808,13 @@ function tick() {
   if (renderer.getContext().isContextLost()) return;
   if (startupEl.dataset.failed) return; // 支度へ移るときにも読み込みバーは隠れる
   // 解像度の変更は描画面を消す。完成した一枚を表示するまで待ち、次の描画の直前に反映する。
+  // 読み物の背後だけピクセル数を減らす。カメラや時間は止めず、閉じたフレームで解像度を戻す。
+  const reading = startupEl.hidden && !tag.playing && !conversation.active && !intro.open &&
+    (quests.open || !social.listEl.hidden || !bigmapEl.hidden || !startEl.classList.contains("hidden") || walkDesk.active);
+  if (reading !== readingBackground) {
+    readingBackground = reading;
+    resolutionPending = true;
+  }
   if (resolutionPending || resizePending) {
     setRenderResolution();
     if (resizePending) {
@@ -5024,7 +5115,11 @@ function tick() {
       if (jumpLabel.textContent !== name) jumpLabel.textContent = name;
       document.getElementById("walk-web-key").hidden = !onFoot || !mobility.web;
     }
-    setHTML(hintEl, npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
+    const aim=pointer.position;
+    const who=!TOUCH && net.online && uiPrefs.showNames && !npc && !spot && !riding && !uiFree &&
+      net.peerAt(camera,aim?.x??innerWidth/2,aim?.y??innerHeight/2);
+    setHTML(hintEl, who ? `${icon("person")} ${escapeHtml(net.nameOf(who))} ・ クリックで観察者カード`
+      : npc ? `${TOUCH ? icon("talk") : "E"} · ${escapeHtml(t("{name}に話しかける", { name: getLanguage() === "ja" ? npc.call || withSan(npc.name) : npc.name }))}`
       : spot ? `${TOUCH ? icon("book") : "E"} · ${escapeHtml(spot.name)}を読む`
       : dr ? `${TOUCH ? icon("tour") : "E"} · ${escapeHtml(dr.name)}`
       : riding && TOUCH && !(flying() && altitude() > 1) ? "" // スマホで地上を乗っているときは、降りるボタンだけにする
@@ -5069,14 +5164,13 @@ function tick() {
     markers.pulse(player.x, player.z, now / 1000, !isBird() && !drone.active);
     updateTalkRing(performance.now() / 1000);
     // 影を描くときは、画面の外から影を落とす人も残す。
-    const cullPeople = !sun.castShadow && (graphics.settings.target60 || graphics.settings.distance < 900);
-    if (cullPeople) camera.updateMatrixWorld();
-    quests.update(dt, player.x, player.z, performance.now() / 1000, cullPeople ? npcView(camera, scene.fog.far) : null);
+    camera.updateMatrixWorld();
+    quests.update(dt, player.x, player.z, now / 1000, npcView(camera, scene.fog.far), sun.target.position, shadowReach());
     updateNameTags(dt);
   }
   net.update(dt, !tag.playing);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
-  if (now - lastClock > 1000) { updateClock(); net.activity(tag.activity||social.hall.status||""); social.hall.tick(now); renderOnlineList(); lastClock = now; }
+  if (now - lastClock > 1000) { updateClock(); net.activity(tag.activity||social.hall.status||""); social.hall.tick(now); social.refreshCard(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (!smileReady && !conversation.active && (tutorial.running || practice.active)) {
     conversation.smilePortrait();
@@ -5084,7 +5178,7 @@ function tick() {
   }
   if (conversation.active) conversation.draw();
   else if (!renderSpectator(social.hall.tracking,dt)) {
-    if (!TOUCH && graphics.settings.bloom) renderWithBloom();
+    if (needsBloom()) renderWithBloom();
     else renderer.render(scene, camera);
   }
   if (tag.playing) tag.placeMeter(camera, avatar.position);
@@ -5103,14 +5197,28 @@ function tick() {
 function renderWithBloom() {
   if (!composer) {
     composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
+    composerRatio = renderer.getPixelRatio();
+    scenePass = new RenderPass(scene, camera);
+    outputPass = new OutputPass();
+    composer.addPass(scenePass);
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.22, 0.35, 1.3));
-    composer.addPass(new OutputPass());
+    composer.addPass(outputPass);
   }
   // 最後の画面転送だけでなく、景色とにじみの描画回数も合わせて数える。
   renderer.info.autoReset = false;
   renderer.info.reset();
-  composer.render();
+  if (readingBackground) {
+    // 通常の描画先へ直接切り替えると、全材質の色変換の再作成で初めて窓を開いた瞬間に止まる。
+    // 散歩と同じ色変換を使い、窓の後ろの景色は小さな一枚に描く。にじみの処理は通さない。
+    readingTarget ??= composer.readBuffer.clone();
+    const ratio = readingRatio(composerRatio);
+    readingTarget.setSize(Math.max(1, Math.floor(innerWidth * ratio)), Math.max(1, Math.floor(innerHeight * ratio)));
+    const previous = renderer.getRenderTarget();
+    scenePass.render(renderer, null, readingTarget);
+    outputPass.renderToScreen = true;
+    outputPass.render(renderer, null, readingTarget);
+    renderer.setRenderTarget(previous);
+  } else composer.render();
   renderer.info.autoReset = true;
 }
 addEventListener("resize", () => {
@@ -5189,16 +5297,11 @@ hintEl.addEventListener("click", (e) => e.stopPropagation());
 
 // ---- 開いた一覧は、関係ない所をタップ（クリック）すると閉じる ----
 // el: 一覧、open(): 開いているか、close(): 閉じる、keep: 押しても閉じない所（開け閉めのボタンなど）
-const $id = (id) => document.getElementById(id);
 const DISMISSABLE = [
   { el: () => $id("exhibit"), open: () => exhibition.isOpen, close: () => exhibition.close(), keep: "#exhibit, #detail" },
   { el: () => $id("photo-panel"), open: () => photo.panelOpen, close: () => photo.close(), keep: "#photo-panel, #t-photo" },
   { el: () => chatEl, open: () => !chatEl.hidden, close: () => toggleChat(false), keep: "#t-chat, #pc-chat" },
   { el: () => gestureEl, open: () => !gestureEl.hidden, close: () => toggleGestures(false), keep: "#t-gesture, #t-more-menu" },
-  { el: () => $id("picker"), open: () => document.body.classList.contains("pick-open"), close: () => {
-    document.body.classList.remove("pick-open");
-    $id("pick-toggle")?.setAttribute("aria-expanded", "false");
-  }, keep: "#pick-toggle" },
   { el: () => $id("t-more-menu"), open: () => $id("t-more-menu") && !$id("t-more-menu").hidden, close: () => $id("t-more").click(), keep: "#t-more" },
   { el: () => social.listEl, open: () => !social.listEl.hidden, close: () => toggleOnlineList(false), keep: "#online" },
   { el: () => $id("tour-menu"), open: () => !$id("tour-menu").hidden, close: () => toggleTourMenu(false), keep: "#t-tour, #t-more-menu" },
@@ -5217,7 +5320,7 @@ document.addEventListener("pointerdown", (e) => {
   const t = e.target;
   if (!(t instanceof Element) || controls.isLocked) return;
   // 着替え・チュートリアル・誘いの知らせの中は、どの一覧も閉じない
-  if (t.closest("#wardrobe, #tutorial, #walk-coach, #walk-index, #invite, #start, #photo-zoom, #shiori-guide")) return;
+  if (t.closest("#walk-desk, #wardrobe, #tutorial, #walk-coach, #walk-index, #invite, #start, #photo-zoom, #shiori-guide")) return;
   for (const d of DISMISSABLE) {
     const el = d.el();
     if (!el || !d.open() || el.contains(t) || t.closest(d.keep)) continue;
@@ -5461,7 +5564,6 @@ if (DEV) {
     let result;
     try { result = await checkTextSizes(); }
     finally {
-      document.documentElement.style.setProperty("--ui-zoom", String(uiPrefs.text));
       button.disabled = false;
       note.textContent = "4段階";
     }
@@ -5480,7 +5582,51 @@ if (DEV) {
     refreshDevMenu();
   };
 }
-document.getElementById("wardrobe-btn").onclick = (e) => { e.stopPropagation(); wardrobe.open(); };
+const walkDesk=createWalkDesk({
+  touch:TOUCH, mounts:MOUNT_TYPES, styles:AVATAR_STYLES, prefs:uiPrefs,
+  buddy:()=>buddy.kind, outfit:()=>avatar.userData.base, canRide:()=>firstWalk.buddy, riding:()=>!!riding,
+  onOpen(){
+    clearPanelInput();
+    $id("pick-toggle")?.setAttribute("aria-expanded","true");
+    panelOpened();
+  },
+  onClose(resume){
+    $id("pick-toggle")?.setAttribute("aria-expanded","false");
+    if(resume&&!startEl.classList.contains("hidden"))playBtn.click();
+    panelClosed();
+  },
+  pick(kind){
+    if(!firstWalk.buddy)return "シオリさんの紹介を待とう。";
+    if(riding===buddy&&flying()&&!MOUNT_TYPES[kind].fly)return "着陸してから選び直そう。";
+    setBuddyKind(kind,!riding);
+    if(!riding)whistle();
+  },
+  dress:style=>wardrobe.open(style),
+  learn:(returnTo,leave)=>practice.openIndex({returnTo,leave}),
+  center:element=>pointer.centerOn(element),
+  adjust(key,value) {
+    const preset=key==="gfx"?"pref-gfx":key==="text"?"pref-text":"";
+    if(preset){
+      const match=Array.from($id(preset).children).find(b=>b.dataset.v===String(value));
+      match?.click();
+    }else{
+      const field=document.querySelector('[data-reading="'+key+'"]');
+      if(!field)return;
+      if(key==="cursor"){
+        document.querySelector('[data-reading="cursor"][value="'+value+'"]')?.click();
+      }else {
+        if(field.type==="checkbox")field.checked=value;
+        else field.value=key==="scale"?Math.round(value*100):value;
+        field.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+    }
+  }
+});
+$id("walk-prepare").onclick=()=>walkDesk.open("mount");
+$id("walk-help").onclick=()=>walkDesk.open("help");
+addEventListener("prepare-buddy",()=>{
+  if(!readingPanel() && !tag?.busy && startEl.classList.contains("hidden"))walkDesk.open("mount");
+});
 const tutorial = createTutorial({
   progressPreview: () => devProgressPreview,
   touch: TOUCH,
@@ -5488,7 +5634,7 @@ const tutorial = createTutorial({
   yaw: () => yawOf(),
   pitch: () => euler.setFromQuaternion(head.quaternion).x,
   paused: () => !startEl.classList.contains("hidden") || tag.busy || shiori.isOpen || quests.open ||
-    !$id("keyhelp").hidden || !bigmapEl.hidden || !!document.querySelector("dialog[open]"),
+    walkDesk.active || !bigmapEl.hidden || !!document.querySelector("dialog[open]"),
   sneaking: () => sneak,
   detailOpen: () => !detail.hidden,
   ctrlPicks: () => ctrlPickCount,
@@ -5584,7 +5730,7 @@ const intro = createShioriIntro({
     avoidHome.insertBefore(avoidField, avoidAnchor);
     restoreStartupControls();
   },
-  clearInput() { clearTagInput(); runLock = false; },
+  clearInput() { clearPanelInput(); runLock = false; },
   prepare() {
     const restore = photoPrepare({});
     const savedPosition = camera.position.clone();
@@ -5611,14 +5757,14 @@ const intro = createShioriIntro({
   },
 });
 // 並木で声をかけた時と同じく、本人の進み具合を確かめる。散歩の現在地は変えない。
-function speakWithShiori() {
+function speakWithShiori(back) {
   if (firstWalk.seen || repeatedPhoto) {
     if (repeatPractice && repeatedPhoto) practice.finishFirst(true);
     tutorial.stop();
   }
   walkGoal = null;
   refreshShioriPosters();
-  shiori.open();
+  shiori.open(back);
 }
 
 installPaperFeedback();
@@ -5634,11 +5780,19 @@ destinations.addEventListener("click", event => {
   const button = event.target.closest("[data-place]");
   if (!button || button.disabled || playBtn.disabled || tag.busy) return;
   event.stopPropagation();
+  const card=startEl.querySelector(".card");
+  const top=card.scrollTop, origin=pauseOrigin;
+  const back=()=>{
+    pause();
+    pauseOrigin=origin;
+    card.scrollTop=top;
+    button.focus({preventScroll:true});
+  };
   const open = {
-    book: () => quests.openBookAt("cover"),
-    shiori: speakWithShiori,
-    team: () => quests.notebook.show("team"),
-    board: () => exhibition.open(),
+    book: () => quests.from(back,()=>quests.openBookAt("cover")),
+    shiori: () => speakWithShiori(back),
+    team: () => quests.from(back,()=>quests.notebook.show("team")),
+    board: () => exhibition.open(back),
   }[button.dataset.place];
   if (!open) return;
   startEl.classList.add("hidden");
@@ -5655,7 +5809,7 @@ startEl.addEventListener("click",e=>{
   if (!helpFold.open) return;
   const summary = e.target.closest("details.fold > summary");
   const play = e.target.closest("#play");
-  const place = e.target.closest(".signposts button, #tut-again");
+  const place = e.target.closest(".signposts button, #tut-again, .desk-launch button");
   if (!summary && !play && !place) return;
   e.preventDefault();
   e.stopPropagation();
@@ -5690,7 +5844,7 @@ const practice = createWalkGuide({
   busy: () => !startEl.classList.contains("hidden") || intro.open || tutorial.running || shiori.isOpen ||
     autoWalk || drone.active || obsPreview || wardrobe.isOpen || document.hidden || discovery.pending,
   panel: () => quests.open || !bigmapEl.hidden || campusSpots.isOpen || exhibition.isOpen || tag.busy ||
-    !$id("keyhelp").hidden || !tourMenu.hidden || quiz.isOpen || !social.listEl.hidden || photo.panelOpen || !!document.querySelector("dialog[open]"),
+    walkDesk.active || !tourMenu.hidden || quiz.isOpen || !social.listEl.hidden || photo.panelOpen || !!document.querySelector("dialog[open]"),
   paused: () => !startEl.classList.contains("hidden"),
   openPanel:()=>panelOpened(), closePanel:panelClosed, play:()=>playBtn.click(),
   first(step) {
@@ -5715,7 +5869,7 @@ const practice = createWalkGuide({
       calls:buddyCalls, coming:buddy.coming, closeBuddy:boardingBuddy(), kind:buddy.kind, eagle:!!typeOf(buddy).fly, flying:!!flying(),
       riding:!!riding, onBuddy:riding===buddy, hooked:walkMotion.hooked,
       hudOpen:!document.body.classList.contains('hud-min'), month:bmMonth, quick:quick.open,
-      gestures:!gestureEl.hidden, portrait:photo.panelOpen, help:!$id('keyhelp').hidden,
+      gestures:!gestureEl.hidden, portrait:photo.panelOpen, help:walkDesk.help,
       tourMenu:!tourMenu.hidden, touring:!!tour, followers:followers.length,
       map:!bigmapEl.hidden, filters:document.body.classList.contains("filters-open"),
       // 掲示板・班・相談は野帳の窓を借りるが、開いても野帳の練習は進めない。
@@ -5753,7 +5907,7 @@ const avoidField = document.getElementById("startup-avoid-groups").closest("fiel
 const avoidHome = avoidField.parentElement;
 const avoidAnchor = avoidField.nextSibling;
 // 準備画面に移す前に、再開ボタンの下に設定の入口を置く。
-document.getElementById("outfit-fold").before(settings);
+startEl.querySelector(".desk-launch").after(settings);
 for (const fold of startEl.querySelectorAll("details.fold")) {
   fold.name = "pause-menu";
   fold.addEventListener("toggle", () => {
@@ -5780,14 +5934,21 @@ function showStartupStep(step) {
   document.getElementById("prep-page").textContent = `0${step + 1} / 03`;
   startupEl.setAttribute("aria-labelledby", title.id);
   title.tabIndex = -1;
-  startupBack.hidden = step === 0;
   startupContinue.textContent = step === 2 ? "散歩をはじめる" : "次へ";
   startupEl.scrollTop = 0;
-  title.focus();
+  title.focus({preventScroll:true});
 }
+const titleItems = [];
 function openStartupSetup(step = 0) {
-  titleTour.stop();
-  for (const child of startupAvoid.parentElement.children) child.hidden = child !== startupAvoid;
+  titleTour.suspend();
+  // タイトルに戻っても再読み込みしない。入力した名前と準備中の設定はこのまま使える。
+  for (const child of startupAvoid.parentElement.children) {
+    if (child !== startupAvoid && !child.hidden) {
+      titleItems.push(child);
+      child.hidden = true;
+    }
+  }
+  startupAvoid.hidden = false;
   settingsWasOpen = settings.open;
   document.getElementById("startup-settings-slot").append(settings);
   document.getElementById("startup-online-slot").append(onlineRow);
@@ -5803,7 +5964,24 @@ startupNext.onclick = () => {
   leaveTitle();
   playBtn.click();
 };
-startupBack.onclick = () => showStartupStep(startupStep - 1);
+function previousSetup() {
+  if (startupStep > 0) return showStartupStep(startupStep - 1);
+  restoreStartupControls();
+  startupAvoid.hidden = true;
+  for (const child of titleItems.splice(0)) child.hidden = false;
+  startupNext.hidden = false;
+  $id("title-motion").hidden = false;
+  startupEl.setAttribute("aria-labelledby","startup-title");
+  startupEl.scrollTop = 0;
+  startupNext.focus({preventScroll:true});
+}
+startupBack.onclick = previousSetup;
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || e.defaultPrevented || e.repeat || e.isComposing || startupEl.hidden ||
+      startupAvoid.hidden || document.querySelector("dialog[open]")) return;
+  e.preventDefault();
+  previousSetup();
+});
 startupAvoid.onsubmit = (event) => {
   event.preventDefault();
   const mode = startupAvoid.elements.controls.value;
@@ -5821,6 +5999,7 @@ function restoreStartupControls() {
   settings.open = settingsWasOpen;
 }
 function finishStartup() {
+  titleTour.stop();
   restoreStartupControls();
   leaveTitle();
   playBtn.click();
@@ -5845,8 +6024,8 @@ function checkStartupFrame() {
   stableFrames = startupFrame && now - startupFrame <= 50 ? stableFrames + 1 : 0;
   startupFrame = now;
   // 複数フレームを実際に描き、初回のシェーダーやテクスチャの準備が落ち着くまで待つ。
-  if (stableFrames < 8) {
-    if (now - startupSince < 2000) return;
+  if (stableFrames < 4) {
+    if (now - startupSince < (reducedStartupResolution ? 400 : 1200)) return;
     // 高解像度の画面で描画が重いときは、開始前に一度だけ描画解像度を下げて試す。
     if (!reducedStartupResolution && graphics.reduceAtStartup(renderer.getPixelRatio())) {
       resolutionPending = true;
@@ -5896,25 +6075,20 @@ document.addEventListener("languagechange", () => {
   updateClock();
 });
 
-startupProgress.value = 2;
 updatePhotos();
-// 外部の観察写真やフォントの応答が遅い場合も、スタート画面で待ち続けない。
+// 写真の転送と最初の描画を並行する。画面外の写真やフォントは開始の条件にしない。
 const firstImage = !firstWalk.seen && !firstWalk.freeStart ? firstPhoto() : null;
-const openingPhotos = [quests.prepareCover()];
+quests.prepareCover();
 if (firstImage && !firstImage.photoRestricted) {
-  openingPhotos.push(warmPhoto(firstImage.photo, "medium", true));
+  warmPhoto(firstImage.photo, "medium", true);
   warmPhoto(firstImage.photo, "large");
 }
-let assetTimeout;
-await Promise.all([
-  iconsReady.then(() => startupEl.classList.add("icons-ready")),
-  speciesNamesReady,
-  Promise.race([
-    Promise.all([...openingPhotos, markers.initialPhotosReady(), document.fonts?.ready]),
-    new Promise((resolve) => { assetTimeout = setTimeout(resolve, 5000); }),
-  ]).finally(() => clearTimeout(assetTimeout)),
-]);
-startupProgress.value = 3;
+iconsReady.then(() => startupEl.classList.add("icons-ready"));
+// 和名の取得が遅くても散歩に進める。次に名前を表示するときから読み込めた分を使う。
+let dataTimer;
+await Promise.race([speciesNamesReady, new Promise(resolve => { dataTimer = setTimeout(resolve, 350); })]);
+clearTimeout(dataTimer);
+await nextStage(4, "景色を仕上げています");
 renderer.domElement.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
   if (walkFrame !== null) cancelAnimationFrame(walkFrame);

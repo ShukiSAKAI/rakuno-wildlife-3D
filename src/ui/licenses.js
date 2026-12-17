@@ -1,6 +1,6 @@
 // 出典・ライセンスの一覧。下のバーの「出典・ライセンス」ボタンで開く。
 // 下のバーには全部が収まらないので、ここにまとめる。アイコンの一覧は icons.js から自動で作る。
-import { ICONS } from "./icons.js";
+import { ICONS, icon } from "./icons.js";
 
 const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
 const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY 4.0");
@@ -20,7 +20,7 @@ const ITEMS = [
   ["牧草地・畑・運動施設・駐車場", `${link("https://maps.gsi.go.jp/development/ichiran.html", "国土地理院")}の空中写真を参考に作成。柵の高さや出入口の位置、駐車台数はゲーム用に調整しています。`],
   ["アイコン", `${link("https://www.streamlinehq.com/", "Streamline")}（${CC_BY}）。${link("https://iconify.design/", "Iconify")} から取り出し、色と大きさを変えて使っています。`],
   ["森の樹木モデル", `Forest Trees and Woodland Plants と Silver Fir Mature（${CC0}）。散策路の景色に合わせて、高さ・幅・色と季節ごとの表示を調整しています。`],
-  ["森の樹木モデル", `${link("https://vinish.dev/free-3d-models/broadleaf-trees", "Elm Tree と Magnolia Tree")}、作者 vinish.dev（${CC_BY}）。高さ・幅・色を変え、季節に合わせて葉を切り替えています。`],
+  ["森の樹木モデル", `${link("https://vinish.dev/free-3d-models/broadleaf-trees", "Elm Tree と Magnolia Tree")}、作者 vinish.dev（${CC_BY}）。高さ・幅・色を変え、季節に合わせて葉を切り替えています。描画に使わない幹の凹凸用の画像と接線データを省きました。`],
   ["動物・生き物の絵", `${link("https://icooon-mono.com/", "ICOOON MONO")}（© TopeconHeroes、${link("https://icooon-mono.com/license/", "利用規約")}）。小さな画像にして、色を変えて使っています（素材の再配布にならないよう、このページから元の素材は取り出せない形にしています）。`],
   ["書体", `BIZ UDPゴシック（株式会社タイプバンク・株式会社モリサワ、${link("https://openfontlicense.org/", "SIL Open Font License 1.1")}）。${link("https://fonts.google.com/specimen/BIZ+UDPGothic", "Google Fonts")} から読み込み`],
   ["3D の表示", `${link("https://threejs.org/", "three.js")}（MIT License）`],
@@ -34,18 +34,32 @@ const SETS = {
 const el = document.getElementById("licenses");
 const btn = document.getElementById("credits-btn");
 if (el && btn) {
-  const icons = Object.entries(ICONS).map(([name, [w, h, body, src]]) => {
+  const close = () => { el.hidden=true; btn.focus({preventScroll:true}); };
+  function build(){
+    const icons = Object.entries(ICONS).map(([name, [w, h, body, src]]) => {
     const [set, id] = src.split(":");
     return `<li title="${src}"><svg class="ic" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg><span>${id}<small>${SETS[set] || set}</small></span></li>`;
   }).join("");
-  el.innerHTML = `<div class="li-head"><b>出典・ライセンス</b><button type="button" class="li-close" aria-label="閉じる">×</button></div>
-    <dl>${ITEMS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    <h3>使っているアイコン（Streamline、${CC_BY}）</h3>
+  el.innerHTML = `<div class="li-head"><button type="button" class="paper-prev">${icon("back")} 戻る</button><b>出典・ライセンス</b><button type="button" class="li-close" aria-label="閉じる">×</button></div>
+    <dl data-keep-original>${ITEMS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <h3 data-keep-original>使っているアイコン（Streamline、${CC_BY}）</h3>
     <ul class="li-icons">${icons}</ul>`;
-  const close = () => { el.hidden = true; };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); el.hidden = !el.hidden; });
-  el.querySelector(".li-close").addEventListener("click", close);
+    el.querySelector(".li-close").onclick=close;
+    el.querySelector(".paper-prev").onclick=close;
+  }
+  btn.addEventListener("click", e=>{
+    e.stopPropagation();
+    if(!el.hidden)return close();
+    if(!el.firstElementChild)build();
+    el.hidden=false;
+    el.scrollTop=0;
+  });
   // 画面の操作（歩く・見回す）に、この画面でのクリックやスクロールが伝わらないようにする
   for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) close(); });
+  addEventListener("keydown", e=>{
+    if (e.key==="Escape" && !el.hidden) {
+      e.preventDefault();e.stopImmediatePropagation();
+      if (!e.repeat) close();
+    }
+  },true);
 }

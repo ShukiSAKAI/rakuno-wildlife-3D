@@ -45,7 +45,8 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
   function drawMapCanvas(pixels, opts = {}) {
     const c = opts.canvas || document.createElement("canvas");
     if (c.width !== pixels || c.height !== pixels) c.width = c.height = pixels;
-    const g = c.getContext("2d");
+    // 地面だけは芝の色を別の画布で読み出す。先にCPU上で用意し、描画装置との往復を避ける。
+    const g = c.getContext("2d", { willReadFrequently: !!opts.surface });
     // 季節の切り替えでは同じ画布を塗り直す。解像度で林床のまだら模様や畝の配置を変えない。
     const size = opts.surface ? 4096 : pixels;
     g.save();

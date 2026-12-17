@@ -1,3 +1,4 @@
+import { motionPreference } from "../../ui/motion.js";
 // 試合中だけ使う札・範囲の目印と参加者。散歩の観察マーカーは変更しない。
 import { createTagWind } from "./tag-wind.js";
 import { SAFE_RADIUS } from "./tag-npc.js";
@@ -204,7 +205,7 @@ function rewardGlow(root,reduced) {
 }
 
 export function createTagWorld({scene, camera, cards, groundAt, player, blockedAt, touch, area, cardColor, hunt=false}) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   const root = new THREE.Group();
   scene.add(root);
   const pillars=[];

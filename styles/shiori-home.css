@@ -178,10 +178,12 @@ body #shiori.sheet.sh-home {
   .sh-hub button:active { transform: translateY(2px) scale(.96); }
 }
 @container (min-width: 705px) and (min-height: 540px) {
-  .sh-rail .sh-choice { width: 130px; flex-direction: row; justify-content: flex-start; }
+  .sh-rail .sh-choice { width: 146px; flex-direction: row; justify-content: flex-start; }
   .sh-right .sh-choice { flex-direction: row-reverse; }
+  .sh-left .sh-choice span { margin-left:-7px; }
+  .sh-right .sh-choice span { margin-right:-7px; }
   .sh-rail .sh-choice span {
-    margin: 0 -7px; min-width: 0; flex: 1; padding: 9px 8px; white-space: normal;
+    margin: 0; min-width: 0; flex: 1; padding: 9px 6px; white-space: normal;
     border-radius: 6px; font-size: 14px; z-index: -1;
   }
   .sh-rail .sh-paint { flex: none; }

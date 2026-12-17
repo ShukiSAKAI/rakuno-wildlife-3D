@@ -379,3 +379,25 @@ test("班のどの遊びも一人で続きを始めて保存できる",()=>{
     if(mode==="race")assert.equal(copy.play.current().scores.length,2);
   }
 });
+
+test("盤を始める前は写真を開いても自動で進まない。自分で置いた写真だけを展示の候補にする",()=>{
+  const {ctx,play}=controller();
+  const kept=[],bird=observed("bird");
+  ctx.keepBingoPhoto=o=>kept.push(o.id);
+  ctx.state.seen[bird.id]=Date.now();
+  assert.equal(play.offer(bird),false);
+  assert.equal(play.current(),null);
+  assert.deepEqual(kept,[]);
+  const r=fixtures();
+  r.card=blankCard(["bird",...Array(8).fill("plant")]);
+  const plant=observed("plant");
+  ctx.state.seen[plant.id]=Date.now();
+  put(r.card,1,plant,"a");
+  ctx.live={round:myRound(r,"b",byId)};
+  play.receive(null,ctx.live);
+  assert.deepEqual(kept,[]);
+  const before=structuredClone(ctx.live);
+  assert.ok(put(r.card,0,bird,"b"));
+  play.receive(before,ctx.live);
+  assert.deepEqual(kept,[bird.id]);
+});

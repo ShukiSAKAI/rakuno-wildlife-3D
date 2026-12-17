@@ -6,8 +6,9 @@ import { disposeModel } from "../characters/model-resources.js";
 import { cleanTitle, TITLES } from "../exploration/records.js";
 import { GROUP_TEXT_MAX, groupText, groupAudience } from "./group-text.js";
 
+import { MOODS } from "../exploration/party.js";
 import { createContacts } from "./contacts.js";
-import { ACTIVITIES, AWAY, RECRUIT, CALL_TIME, shareOptions,profileExtras as cleanExtras } from "./activity.js";
+import { ACTIVITIES, AWAY, RECRUIT, PURPOSES, CALL_TIME, shareOptions,profileExtras as cleanExtras } from "./activity.js";
 const SEND_HZ = 8;
 
 // 名前の札（アバターの頭の上）
@@ -67,7 +68,7 @@ function galleryKey(url) {
   } catch { return null; }
 }
 
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGroupChat, makeMount, crowded=()=>false, onInvite, onInviteFailed, profileExtras=()=>({}), onNotice, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass, onWalk, mood = () => 0 }) {
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGroupChat, makeMount, crowded=()=>false, showNames=()=>true, onInvite, onInviteSent, onInviteFailed, profileExtras=()=>({}), onNotice, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass, onWalk, mood = () => 0 }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let isDev = false; // 中継サーバーが開発者の合言葉を確かめた
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
@@ -83,7 +84,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
   } catch { /* 使えないブラウザでは、つないだときに追い出された側が作り直す */ }
   let group = new Set();        // 同じグループの人の id（自分は入れない）
   let groupKey = null;
-  let lastActivity="",walking=true;
+  let lastActivity="",lastProfile="",walking=true;
   let options=shareOptions();
   try{ options=shareOptions(JSON.parse(localStorage.getItem("online-fields"))); }catch{}
   const visibleLook=()=>options.look?profile.style:"junkan";
@@ -93,17 +94,70 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     return options.look?p:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,sp:p.sp,ride:null};
   };
   function publish(){
-    send({t:"p",name:profile.name,style:visibleLook(),title:visibleTitle(),extras:cleanExtras(profileExtras(options))});
+    if(!myId || ws?.readyState!==1)return;
+    const raw=JSON.stringify({t:"p",name:profile.name,style:visibleLook(),title:visibleTitle(),extras:cleanExtras(profileExtras(options))});
+    if(raw===lastProfile || new TextEncoder().encode(raw).length>1024)return;
+    ws.send(raw);
+    lastProfile=raw;
   }
-  const calls=new Map(),recent=new Map();
+  const calls=new Map(),recent=new Map(), muted=new Set(), blocked=new Set();
+  let cards=false, labelsAt=-1e4;
+  const foot=new THREE.Vector3(), top=new THREE.Vector3();
+  function peerAt(camera,x,y,touch=false){
+    let best, distance=Infinity;
+    for(const [id,p] of peers){
+      if(!p.mesh.visible || !p.cur || p.away || blocked.has(id))continue;
+      foot.copy(p.mesh.position);
+      if(foot.distanceToSquared(camera.position)>50**2)continue;
+      top.copy(foot);top.y+=2.05;
+      foot.project(camera);top.project(camera);
+      if(foot.z< -1 || foot.z>1 || top.z>1 || top.z< -1)continue;
+      const w=innerWidth/2,h=innerHeight/2;
+      const dy=h*(foot.y-top.y),dx=w*(top.x-foot.x);
+      const u=x-w*(1+foot.x),v=y-h*(1-foot.y);
+      const t=Math.min(1,Math.max(0,(u*dx+v*dy)/(dx*dx+dy*dy||1)));
+      const d=Math.hypot(u-t*dx,v-t*dy);
+      if(d<Math.max(touch?24:14,Math.min(70,Math.abs(dy)*.22)) && d<distance){
+        distance=d;best=id;
+      }
+    }
+    return best;
+  }
   const contacts=createContacts({url,send:m=>send(m),nameOf:id=>peers.get(id)?.name,notice:s=>onNotice?.(s),refresh:()=>onGroups?.()});
   function updateLabel(id){
     const p=peers.get(id);
     if(!p)return;
+    const band=p.band??0;
+    const line=band===2 ? (RECRUIT[calls.get(id)?.value] || p.activity || MOODS[p.mood]) : "";
+    const name=band===3?"班":p.name;
+    if(p.printed===name+"|"+line)return;
+    p.printed=name+"|"+line;
     p.mesh.remove(p.label);
     p.label.material.map.dispose();p.label.material.dispose();
-    p.label=nameLabel(p.name,RECRUIT[calls.get(id)?.value]||p.activity||TITLES[cleanTitle(p.title)]);
+    p.label=nameLabel(name,line);
+    p.label.visible=band>0;
+    if(band===3)p.label.scale.multiplyScalar(1.4);
     p.mesh.add(p.label);
+  }
+  // 距離で名札を間引く。毎フレーム全員分の文字を描かない。
+  function updateLabels(now){
+    if(now-labelsAt<220 || !peers.size)return;
+    labelsAt=now;
+    const here=getMe(), names=showNames(), near=[];
+    for(const [id,p] of peers){
+      if(!p.cur)continue;
+      const d=(p.cur.x-here.x)**2+(p.cur.z-here.z)**2;
+      const mate=group.has(id);
+      if(names && !p.away && !blocked.has(id) && (d<32**2 || mate && d<85**2)){
+        near.push({id,p,d,mate});
+      }else {p.band=0;p.label.visible=false;}
+    }
+    near.sort((a,b)=>a.d-b.d);
+    near.forEach(({id,p,d,mate},i)=>{
+      const band=d<10**2 && i<5 ? 2 : d<32**2 && i<10 ? 1 : mate ? 3 : 0;
+      if(band && band!==p.band){p.band=band;updateLabel(id);}
+      p.band=band;p.label.visible=!!band;
+    });
   }
   let groupChat = false;
   let meetings = [];
@@ -127,7 +181,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     scene.add(mesh);
     const p = { mesh, label, name, style, s, cur: s ? { ...s } : null, phase: 0, g }; // g: 入っているグループ（ほかの人のグループも見えるように）
     peers.set(id, {...p,mood,title,extras:cleanExtras(extras),activity,away:AWAY.includes(activity)});
-    if(calls.has(id))updateLabel(id);
+    labelsAt=-1e4;
     count();
   }
   function removePeer(id) {
@@ -194,6 +248,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     }
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
+    if(blocked.has(m.from) && m.t==="inv" ||
+      blocked.has(m.id) && (["g","c","gc","inv","sr","cs","sa","qf","cf","gp","gs","dec"].includes(m.t) || m.t==="friend" && m.state==="incoming") ||
+      muted.has(m.id) && ["g","c","gc"].includes(m.t))return;
     if (m.t === "walkPart") {
       if (typeof m.part!=="string" || m.part.length>420) { parts=""; return; }
       parts=(m.first ? "" : parts)+m.part;
@@ -219,11 +276,11 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
         updateLabel(m.id);onGroups?.();
       }
     } else if (m.t === "mood") {
-      if (peers.has(m.id)) { peers.get(m.id).mood=m.value; onGroups?.(); }
+      if (peers.has(m.id)) { peers.get(m.id).mood=m.value; updateLabel(m.id);onGroups?.(); }
     } else if (m.t === "welcome") {
       supportsWalk=m.walks===1;
-      groupChat=m.groupChat===1;
-      myId = m.id; retry = 0;lastActivity="";
+      groupChat=m.groupChat===1;cards=m.cards===1;
+      myId = m.id; retry = 0;lastActivity=lastProfile="";
       clearPeers();
       for (const p of m.peers) addPeer(p);
       status("online"); count();contacts.connected();publish();
@@ -246,7 +303,14 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
         onGroupChat?.({...m, mine:m.id === myId});
       }
     }
-    else if (m.t === "inv") { if (mood()!==2 && peers.has(m.from)) onInvite?.(m.from, peers.get(m.from).name); }
+    else if(m.t==="invited" && peers.has(m.id) && Number.isInteger(m.purpose) && PURPOSES[m.purpose])
+      onInviteSent?.(m.id,m.purpose);
+    else if(m.t==="inviteWait")onNotice?.("お誘いは3秒以上あけてください。同じ相手には1分後に送れます。");
+    else if (m.t === "inv") {
+      const purpose=m.purpose??0;
+      if(mood()!==2 && peers.has(m.from) && Number.isInteger(purpose) && PURPOSES[purpose])
+        onInvite?.(m.from, peers.get(m.from).name,purpose,m.same===true,m.room,m.game);
+    }
     else if (m.t === "gm" && typeof m.g === "string" && Array.isArray(m.members)) {
       // だれとだれがグループか（自分のグループ以外も）
       for (const [id, p] of peers) {
@@ -370,6 +434,17 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
     get fields(){return options;},
     get style(){return profile.style;},
+    get publicTitle(){return TITLES[cleanTitle(visibleTitle())]||"";},
+    get supportsCards(){return cards && this.online;},
+    peerAt, publish,
+    isMuted:id=>muted.has(id), isBlocked:id=>blocked.has(id),
+    silence(id,block=false){
+      if(!peers.has(id))return;
+      const set=block?blocked:muted;
+      if(set.has(id))set.delete(id);else set.add(id);
+      if(block && set.has(id) && contacts.request(id)==="incoming")contacts.act("decline",id);
+      labelsAt=-1e4;onGroups?.();
+    },
     get publicStyle(){return visibleLook();},
     extrasOf(id){return peers.get(id)?.extras||{};},
     setFields(next){
@@ -389,6 +464,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     update(dt, showPeers = true) {
       const now = performance.now();
       walking=showPeers;
+      if(showPeers)updateLabels(now);
       if (showPeers && ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
         const me = visibleState();
         const key = [me.x.toFixed(1), me.y.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(2), me.sp > 0.3, me.ride, me.fly, (me.rx || 0).toFixed(2)].join();
@@ -399,9 +475,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
         }
       }
       const k = 1 - Math.exp(-dt * 10);
-      for (const p of peers.values()) {
+      for (const [id,p] of peers) {
         if (!p.s || !p.cur) continue;
-        const visible=showPeers && !p.away && !crowded(p.s.x,p.s.z);
+        const visible=showPeers && !p.away && !blocked.has(id) && !crowded(p.s.x,p.s.z);
         p.mesh.visible = visible;
         if (p.mount) p.mount.mesh.visible = visible;
         if (!visible) continue;
@@ -439,7 +515,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     roster() { return [...peers].map(([id,p])=>[p.cur?.x,p.cur?.z,p.name,p.style,id,group.has(id)]); },
     titleOf(id) {return TITLES[cleanTitle(peers.get(id)?.title)]||"";},
     activityOf(id) {return peers.get(id)?.activity||"";},
-    positions() { return [...peers.entries()].filter(([, p]) => p.cur && !p.away).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
+    positions() { return [...peers.entries()].filter(([id, p]) => p.cur && !p.away && !blocked.has(id)).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
     // グループ
     get supportsWalk() { return supportsWalk && this.online; },
     contacts,
@@ -462,7 +538,11 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     },
     moodOf(id) { return id===myId ? mood() : peers.get(id)?.mood || 0; },
     nameOf(id) { return id===myId ? profile.name : peers.get(id)?.name || ""; },
-    invite(id) { send({ t: "inv", to: id }); },
+    invite(id,purpose=0,room) {
+      if(blocked.has(id) || !peers.has(id) || !this.online || purpose && !cards)return false;
+      if(purpose===3 && !room?.id)return false;
+      send({t:"inv",to:id,purpose,...(purpose===3?{room:room.id,game:room.game}:{})});return true;
+    },
     accept(id) { send({ t: "acc", from: id }); },
     decline(id) { send({ t: "dec", from: id }); },
     leaveGroup() { send({ t: "lg" }); },
@@ -479,7 +559,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     inGroup(id) { return group.has(id); },
     // 目印（1 人 1 つ）。null で消す。グループの人には、その人の目印が見える
     setPin(p) { myPin = p ? { x: p.x, z: p.z } : null; send({ t: "pin", ...(myPin || { x: null, z: null }) }); },
-    groupPins() { return [...pins.entries()].map(([id, p]) => ({ ...p, id, name: peers.get(id)?.name || "?" })); },
+    groupPins() { return [...pins.entries()].filter(([id]) => !blocked.has(id)).map(([id, p]) => ({ ...p, id, name: peers.get(id)?.name || "?" })); },
     // グループで一緒にクエスト: 自分が受けているクエストを知らせる／グループの人のクエスト／見つけた場所を知らせる
     setQuests(list) { myQuests = list.slice(0, 5); send({ t: "qs", list: myQuests }); },
     teamQuests() { return [...teamQuests.entries()].filter(([, l]) => l.length).map(([id, list]) => ({ id, name: peers.get(id)?.name || "?", list })); },

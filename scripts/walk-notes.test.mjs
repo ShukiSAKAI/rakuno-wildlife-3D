@@ -144,7 +144,9 @@ test("写真ごとに利用条件を判定する。位置の秘匿、権利不�
   const unknown={...a,name:"不明",photoCredit:"no rights reserved",user:"<bird> & sky"};
   const source=photoSource(unknown,"Photo");
   assert.equal(credit(unknown),"");
-  assert.match(source,/>Photo<\/a> &lt;bird&gt; &amp; sky/);
+  assert.match(source,/>Photo<\/a> <bdi translate="no">&lt;bird&gt; &amp; sky<\/bdi>/);
+  const named=credit({...a,photoCredit:"(c) 木と鳥, some rights reserved (CC BY-NC)"});
+  assert.match(named,/<bdi translate="no">木と鳥<\/bdi>/);
   assert.match(source,/publicdomain\/zero\/1.0\/">CC0/);
   assert.doesNotMatch(source,/no rights reserved|\/observations\//);
   let hide=false;

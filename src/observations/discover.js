@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 // 見つけた瞬間の演出（IDEAS 115・122・138・139）。
 // 新しい種が野帳に入ると、記念カード（写真・名前・日付・場所・時間帯）がめくれて出て、
 // 小さくなりながら野帳のボタンへ飛び込み、ボタンがはずんで数字が1つ増える。
@@ -10,7 +11,7 @@ import { rewardProgress } from "../walk/walk-rewards.js";
 import { DRAFT_NOTE, markRead, triviaOf } from "./trivia.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const reduceMotion = motionPreference;
 // 開いていると演出を待つ窓
 // 生き物の詳細（#detail）は画面の端の小さな窓で、開いたまま歩くことも多いので、待たない
 const BLOCKING = "#tag-hud:not([hidden]), [role=dialog]:not([hidden]), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";

@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion.js";
 // 注視点の経度・緯度・地面からの高さと、そこから見たカメラの位置（東・上・南、m）。
 // 白樺並木では道路の中央を通り、空撮では中央館を目印にする。
 const scenes = [
@@ -13,7 +14,7 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     const [x, z] = toXZ(lon, lat);
     return { ...path, x, y: heightAt(x, z) + h, z };
   });
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   let paused = reduced.matches, shot = 0, time = 0, last = 0, restoreLabels;
   let dirty = true;
   const refresh = () => { dirty = true; last = 0; };
@@ -96,7 +97,8 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     shot = (shot + 1) % shots.length;
   }
 
-  function stop() {
+  function suspend() {
+    refresh();
     clearStill();
     restoreLabels?.();
     restoreLabels = null;
@@ -106,6 +108,9 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     camera.updateProjectionMatrix();
     camera.position.copy(original.position);
     camera.quaternion.copy(original.quaternion);
+  }
+  function stop() {
+    suspend();
     button.hidden = true;
     button.onclick = null;
     window.removeEventListener("resize", refresh);
@@ -114,5 +119,5 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     reduced.removeEventListener("change", onMotionChange);
     document.removeEventListener("languagechange", syncButton);
   }
-  return { render, stop };
+  return { render, suspend, stop };
 }

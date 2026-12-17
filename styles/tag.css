@@ -564,49 +564,8 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 #tag-panel [data-areas] { border-bottom: 0; margin: 3px 0; }
 #tag-panel [data-areas] strong { border-bottom: 1px solid currentColor; }
 #tag-panel [data-areas]:hover strong { color: inherit; }
-#tag-panel .tag-index .tag-row { padding-inline: 9px; min-height: 52px; }
-#tag-panel .tag-index .tag-row:first-child {
-  color: var(--paper); background: var(--pasture); border: 0; border-radius: 6px; padding-inline: 10px;
-}
-#tag-panel .tag-index .tag-row:first-child :is(.ic, small) { color: inherit; }
-#tag-panel .tag-index .tag-row:first-child:focus-visible { outline: 2px solid var(--cover); outline-offset: 2px; }
-#tag-panel .tag-adjust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-#tag-panel .tag-adjust .tag-row {
-  grid-template-columns: 19px 1fr; gap: 4px 7px; border: 1px solid var(--rule); border-radius: 6px;
-  padding: 9px; background: var(--paper); font-size: 14px; line-height: 1.45;
-}
-#tag-panel .tag-adjust .ic { width: 18px; height: 18px; }
-#tag-panel .tag-adjust .tag-row small { grid-column: 1 / -1; text-align: left; font-weight: 400; }
 #tag-panel [data-guide] { min-height: 48px; border-bottom: 0; }
-@media (hover:hover) {
-  #tag-panel .tag-adjust .tag-row:not([aria-disabled]):hover { background: var(--pasture-pale); color: var(--cover); }
-  #tag-panel .tag-index .tag-row:first-child:hover { background: var(--cover); }
-}
 #tag-panel .tag-join:not(:disabled):not(:hover) { background: var(--meadow); box-shadow: 0 2px 0 var(--cover); }
-@media (max-width: 370px) {
-  #tag-panel .tag-index .tag-row { grid-template-columns: 24px minmax(0,1fr); row-gap: 1px; }
-  #tag-panel .tag-index .tag-row > .ic { grid-row: span 2; }
-  #tag-panel .tag-index .tag-row small { grid-column: 2; text-align: left; }
-}
-
-/* 横持ちでもルールと参加方法を一緒に読めるようにする。招待だけの受付は一列のまま。 */
-@media (min-width: 600px) and (max-height: 520px) {
-  body.touch #tag-panel[data-view="menu"] .tag-page:has(.tag-brief) {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px;
-    align-items: start; padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));
-  }
-  .tag-page:has(.tag-brief) > p { grid-column: 1 / -1; }
-  .tag-brief { grid-row: span 2; }
-  #tag-panel .tag-brief .tag-want { min-height: 44px; }
-  #tag-panel .tag-brief .tag-intro { padding: 6px 8px; font-size: 13px; }
-  #tag-panel .tag-brief .tag-rules { padding-top: 8px; }
-  #tag-panel .tag-brief [data-areas] { grid-template-columns: 48px 1fr auto; padding-block: 2px; }
-  .tag-brief .tag-area canvas { width: 48px; height: 48px; }
-  #tag-panel .tag-index { margin: 8px 0; }
-  #tag-panel .tag-index .tag-row { min-height: 47px; padding-inline: 4px; gap: 5px; }
-  .tag-adjust { grid-column: 2; }
-}
-
 /* 写真は秒読みとフィールドの札に置き、走り出したら枚数だけ残す。 */
 .tag-goal-preview:not(:empty){display:flex;justify-content:center;gap:6px;margin:6px auto 12px}
 .tag-goal-preview .no-photo{padding-top:25px}
@@ -634,81 +593,8 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 @media (max-height:540px) and (orientation:landscape) {
   #tag-hud .tag-flash { top:4%; font-size:18px; padding:5px 12px; }
 }
-/* 受付で会場と遊び方を選ぶ。対戦中の画面とは色やレイアウトを分ける。 */
-#tag-panel[data-view="menu"] {
-  --desk-ink: #315f53;
-  --desk-wash: #e5efe1;
-  --desk-cover: #244f45;
-}
-#tag-panel[data-view="menu"]:has(.tag-hunt-intro) {
-  --desk-ink: #386479;
-  --desk-wash: #e0eef0;
-  --desk-cover: #274f62;
-}
-#tag-panel[data-view="menu"] header {
-  background: linear-gradient(120deg,var(--desk-ink),var(--desk-cover));
-  box-shadow: 0 3px 0 var(--desk-cover); color: #fffbee;
-}
-#tag-panel[data-view="menu"] header > .ic {
-  color: #ffedbc; width: 26px; height: 26px;
-}
+#tag-panel { --desk-ink:#315466; --desk-wash:#e0eef0; --desk-cover:#274f62; }
 #tag-panel[data-view="menu"] .tag-page { background: var(--paper-ruled); }
-#tag-panel .tag-brief .tag-rules label {
-  font-weight: bold; background: #efe9d9; color: #56665e;
-}
-#tag-panel .tag-brief .tag-rules label:has(:checked) {
-  background: var(--desk-ink); border-color: var(--desk-ink); color: #fffaf0;
-}
-#tag-panel .tag-brief :is(.tag-intro,.tag-hunt-intro) {
-  color: var(--ink); background: var(--desk-wash);
-}
-#tag-panel .tag-brief .tag-want { font-size: 14px; }
-#tag-panel .tag-brief input[type="checkbox"] { accent-color: var(--desk-ink); }
-#tag-panel .tag-brief .tag-area {
-  position: relative; padding: 7px 10px 7px 8px; border-radius: 6px;
-  background: #fffef9; box-shadow: 0 2px #e1d6bd,0 3px 5px #5d57441a;
-  border: 1px solid #e5dfcc; margin: 5px 0 14px;
-}
-#tag-panel .tag-brief .tag-area canvas {
-  padding: 2px 2px 5px; background: #fff; transform: rotate(-3deg); border-radius: 1px;
-  box-shadow: 0 1px 4px #4f3a204c;
-}
-#tag-panel .tag-brief .tag-area::before {
-  content: ""; position: absolute; z-index: 1; top: 2px; left: 24px;
-  width: 29px; height: 9px; background: #a3c6bedd; transform: rotate(-6deg);
-}
-#tag-panel .tag-brief .tag-area b { color: var(--desk-ink); font-size: 16px; }
-#tag-panel .tag-brief .tag-area strong {
-  padding: 7px; background: var(--desk-wash); color: var(--desk-ink); border: none;
-  border-radius: 5px; text-decoration: none;
-}
-#tag-panel[data-view="menu"] .tag-index .tag-row { border-radius: 0; color: var(--desk-cover); }
-#tag-panel[data-view="menu"] .tag-index .tag-row:first-child {
-  position: relative; background: var(--desk-ink); color: #fffefa; border-radius: 7px;
-  box-shadow: 0 2px var(--desk-cover);
-}
-#tag-panel[data-view="menu"] .tag-index .tag-row:first-child::after {
-  content: ""; position: absolute; inset: 4px;
-  border: 1px dashed #ffffee6b; border-radius: 4px; pointer-events: none;
-}
-#tag-panel[data-view="menu"] .tag-index .tag-row:not(:first-child) .ic { color: var(--desk-ink); }
-#tag-panel[data-view="menu"] .tag-adjust .tag-row { background: #fffcf5; border-color: #d4ccb6; }
-#tag-panel[data-view="menu"] .tag-adjust .ic { color: var(--clay); }
-#tag-panel[data-view="menu"] [data-guide] {
-  color: var(--blue-ink); background: var(--blue-wash); padding-inline: 10px; border: none; border-radius: 6px;
-}
-#tag-panel[data-view="menu"] [data-guide] :is(.ic,small) { color: inherit; }
-@media (hover:hover) {
-  #tag-panel .tag-brief .tag-area:hover, #tag-panel[data-view="menu"] .tag-index .tag-row:not(:first-child):hover,
-  #tag-panel[data-view="menu"] .tag-adjust .tag-row:hover { background: var(--desk-wash); }
-  #tag-panel[data-view="menu"] .tag-index .tag-row:first-child:hover { background: var(--desk-cover); }
-}
-@media (max-height: 685px), (max-width: 360px) {
-  #tag-panel .tag-brief .tag-area { padding: 5px; gap: 7px; grid-template-columns: 49px minmax(0,1fr) auto; margin-block: 3px 10px; }
-  #tag-panel .tag-brief .tag-area canvas { width: 49px; height: 49px; }
-  #tag-panel .tag-brief .tag-area strong { padding: 6px; font-size: 12px; }
-  #tag-panel .tag-brief .tag-area b { font-size: 14px; }
-}
 
 /* 受付の図解。タッチした二人を左から右へ追う。 */
 .tag-sketch, .tag-sketch > span { display:flex; align-items:center; justify-content:center; }
@@ -729,12 +615,6 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 .hunt-sketch > span:nth-of-type(1) { color:#32567b; }
 .hunt-sketch > span:nth-of-type(2) { color:#845220; }
 .hunt-sketch > b { padding:4px 8px; border-left:1px solid #426c7280; }
-#tag-panel .tag-brief [data-guide] {
-  margin:3px 0; min-height:44px; padding:6px 9px; color:var(--desk-ink);
-  font-size:14px; border-block:none; background:#fffaf3; border-radius:5px;
-}
-#tag-panel .tag-brief [data-guide] .ic { color:inherit; }
-#tag-panel .tag-brief [data-guide] small { text-decoration:underline; text-underline-offset:3px; }
 .tag-map-key { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin:10px 0; font-size:13px; font-weight:bold; }
 .tag-map-key span { display:inline-flex; gap:6px; align-items:center; }
 .tag-map-key i { flex:none; border:2px solid var(--cover); width:12px; height:12px; border-radius:50%; }

@@ -348,6 +348,11 @@ export function createBigMap(opts) {
       timer = setInterval(update, 250);
       return true;
     },
+    closePopup() {
+      if (!placePopup?.isOpen()) return false;
+      placePopup.remove();
+      return true;
+    },
     close() { opened++; clearInterval(timer); timer = 0; placePopup?.remove(); },
     showLayer(name,visible) {
       if (visible) hiddenLayers.delete(name);

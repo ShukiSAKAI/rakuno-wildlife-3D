@@ -592,6 +592,79 @@ function stylizeLowPoly(root) {
   });
 }
 
+// この形は全員同じ。色、表情、手足の位置は一人ずつ変える。
+let headShape, faceShape, earShape, noseShape;
+const hairShapes = [];
+// 帽子の有無で2通りの生え際とつやを用意する。
+function hairCapGeometry(underHat) {
+  const id = underHat ? 1 : 0;
+  if (hairShapes[id]) return hairShapes[id];
+  const r = underHat ? 0.137 : 0.141;
+  const shape = new THREE.SphereGeometry(r, 64, 24, 0, Math.PI * 2, 0, Math.PI * 0.68);
+  const sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const pos = shape.attributes.position;
+  const locks = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ang = Math.atan2(x, -z); // 0=正面おでこ, ±π/2=耳の横, ±π=後頭部
+    const absA = Math.abs(ang);
+    const theta = Math.acos(Math.max(-1, Math.min(1, y / r))); // 0=頭頂, π/2=赤道, 0.68π=下端
+    // 方位角ごとの生え際ライン: 突出した凹みやガタつきをなくし、直線でもない柔らかな1本のカーブにする
+    let maxTh;
+    if (absA < 0.88) {
+      const w = sm(0.66, 0.88, absA);
+      if (underHat) {
+        // 帽子着用時: おでこは広くすっきり開け、こめかみ外縁でのみ自然にもみあげ側へつなぐ
+        maxTh = (0.355 + 0.080 * w) * Math.PI;
+      } else {
+        // 帽子なし: 目の上をなだらかに横切り、中央がほんのり丸く・わずかに自然な流れのある前髪
+        const softCenter = 0.014 * Math.exp(-Math.pow(ang / 0.52, 2));
+        const gentleFlow = 0.008 * Math.sin(ang * 1.8) * (1 - w);
+        const fringeTh = (0.410 + softCenter + gentleFlow) * Math.PI;
+        maxTh = fringeTh * (1 - w) + 0.435 * Math.PI * w;
+      }
+    } else if (absA < 1.44) {
+      // こめかみ〜耳の前（もみあげ）: 尖りすぎない柔らかなカーブで耳のすぐ前へ沿わせる
+      const u = (absA - 0.88) / (1.44 - 0.88);
+      const sideburn = Math.sin(u * Math.PI);
+      maxTh = (0.435 + 0.050 * u + 0.052 * sideburn) * Math.PI;
+    } else {
+      // 耳の後ろ〜後頭部のえりあし: 丸く首すじを包む
+      const b = Math.min(1, (absA - 1.44) / (Math.PI - 1.44));
+      maxTh = (0.485 + 0.210 * Math.sin(b * Math.PI * 0.5)) * Math.PI;
+    }
+    const tNorm = theta / (Math.PI * 0.68);
+    // 束ごとの陰を薄く描く。生え際を暗く、丸い頭頂にはやわらかなつやを残す。
+    const line = ang - .34 * Math.sin(tNorm*3.1);
+    const band = Math.exp(-(((tNorm - .54 + .05*Math.sin(line*3))/.17)**2));
+    const striation = Math.sin(13*line) * .055 + Math.cos(21*line+.6) * .036;
+    const hairValue = .76 + .28 * (1-tNorm) + .29 * band + striation * Math.sin(tNorm*2.4);
+    locks.setXYZ(i,hairValue+.04*band,hairValue,hairValue*.99);
+    const newTh = tNorm * maxTh;
+    // 帽子着用時は頭頂を抑え、帽子なしの前髪はペタッとならないようわずかにふっくら立体感を出す
+    const hatPinch = underHat && newTh < Math.PI * 0.34 ? 0.962 : 1.0;
+    const bangsPuff = !underHat && absA < 0.84 ? 1.0 + 0.024 * Math.sin(tNorm * Math.PI) * (1 - sm(0.55, 0.84, absA)) : 1.0;
+    const edgeTuck = tNorm > 0.90 ? 1.0 - 0.014 * ((tNorm - 0.90) / 0.10) : 1.0;
+    const rr = r * hatPinch * bangsPuff * edgeTuck;
+    const sinT = Math.sin(newTh), cosT = Math.cos(newTh);
+    x = rr * sinT * Math.sin(ang);
+    y = rr * cosT;
+    z = -rr * sinT * Math.cos(ang);
+    // 卵型ヘッド(sculptHeadGeo)と同じあご方向の絞りも合わせて隙間ゼロにフィット
+    const yn = y / 0.135;
+    if (yn < 0) {
+      const chin = Math.pow(-yn, 1.5);
+      x *= 1.0 + 0.03 * Math.sin(-yn * Math.PI) - 0.11 * chin;
+      z *= 1.0 - 0.07 * chin;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  shape.setAttribute("color",locks);
+  shape.computeVertexNormals();
+  hairShapes[id] = sharedPart(shape);
+  return shape;
+}
+
 export function makePerson(style = "junkan") {
   const { base, look } = decodeLook(style);
   const outfit = OUTFITS[look.outfit].id, hatId = HATS[look.hat].id, accId = ACCESSORIES[look.acc].id, hairStyle = HAIRSTYLES[look.hair].id;
@@ -655,13 +728,13 @@ export function makePerson(style = "junkan") {
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 12), skin);
   neck.position.set(0, 1.52, 0);
   p.add(neck);                                                       // 丸い首
-  const headGeo = sculptHeadGeo(new THREE.SphereGeometry(0.132, 24, 18));
+  const headGeo = headShape ??= sharedPart(sculptHeadGeo(new THREE.SphereGeometry(0.132, 24, 18)));
   const head = new THREE.Mesh(headGeo, skin);
   head.position.y = 1.65; head.scale.set(1.03, 1.04, 1.0);
   p.add(head);
   // 丸い耳: 目の中心(y=1.656)より明確に下・鼻(y=1.635)と同じ高さでわずかに後ろに配置
   for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), skin);
+    const ear = new THREE.Mesh(earShape ??= sharedPart(new THREE.SphereGeometry(0.027, 10, 8)), skin);
     ear.position.set(s * 0.134, 1.634, 0.012);
     ear.scale.set(0.62, 1.05, 0.85);
     p.add(ear);
@@ -670,75 +743,9 @@ export function makePerson(style = "junkan") {
     const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat);
     m.position.y = y; m.scale.set(1.03, 1.02, 1.0); return m;
   };
-  // 頭と一体化した1枚の連続曲面ヘア（なだらかな前髪＋こめかみ＋もみあげ＋えりあし）
   const makeHairCap = (underHat = false) => {
-    const r = underHat ? 0.137 : 0.141;
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(r, 64, 24, 0, Math.PI * 2, 0, Math.PI * 0.68),
-      hair,
-    );
-    const sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-    const pos = cap.geometry.attributes.position;
-    const locks = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
-    for (let i = 0; i < pos.count; i++) {
-      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const ang = Math.atan2(x, -z); // 0=正面おでこ, ±π/2=耳の横, ±π=後頭部
-      const absA = Math.abs(ang);
-      const theta = Math.acos(Math.max(-1, Math.min(1, y / r))); // 0=頭頂, π/2=赤道, 0.68π=下端
-      // 方位角ごとの生え際ライン: 突出した凹みやガタつきをなくし、直線でもない柔らかな1本のカーブにする
-      let maxTh;
-      if (absA < 0.88) {
-        const w = sm(0.66, 0.88, absA);
-        if (underHat) {
-          // 帽子着用時: おでこは広くすっきり開け、こめかみ外縁でのみ自然にもみあげ側へつなぐ
-          maxTh = (0.355 + 0.080 * w) * Math.PI;
-        } else {
-          // 帽子なし: 目の上をなだらかに横切り、中央がほんのり丸く・わずかに自然な流れのある前髪
-          const softCenter = 0.014 * Math.exp(-Math.pow(ang / 0.52, 2));
-          const gentleFlow = 0.008 * Math.sin(ang * 1.8) * (1 - w);
-          const fringeTh = (0.410 + softCenter + gentleFlow) * Math.PI;
-          maxTh = fringeTh * (1 - w) + 0.435 * Math.PI * w;
-        }
-      } else if (absA < 1.44) {
-        // こめかみ〜耳の前（もみあげ）: 尖りすぎない柔らかなカーブで耳のすぐ前へ沿わせる
-        const u = (absA - 0.88) / (1.44 - 0.88);
-        const sideburn = Math.sin(u * Math.PI);
-        maxTh = (0.435 + 0.050 * u + 0.052 * sideburn) * Math.PI;
-      } else {
-        // 耳の後ろ〜後頭部のえりあし: 丸く首すじを包む
-        const b = Math.min(1, (absA - 1.44) / (Math.PI - 1.44));
-        maxTh = (0.485 + 0.210 * Math.sin(b * Math.PI * 0.5)) * Math.PI;
-      }
-      const tNorm = theta / (Math.PI * 0.68);
-      // 束ごとの陰を薄く描く。生え際を暗く、丸い頭頂にはやわらかなつやを残す。
-      const line = ang - .34 * Math.sin(tNorm*3.1);
-      const band = Math.exp(-(((tNorm - .54 + .05*Math.sin(line*3))/.17)**2));
-      const striation = Math.sin(13*line) * .055 + Math.cos(21*line+.6) * .036;
-      const hairValue = .76 + .28 * (1-tNorm) + .29 * band + striation * Math.sin(tNorm*2.4);
-      locks.setXYZ(i,hairValue+.04*band,hairValue,hairValue*.99);
-      const newTh = tNorm * maxTh;
-      // 帽子着用時は頭頂を抑え、帽子なしの前髪はペタッとならないようわずかにふっくら立体感を出す
-      const hatPinch = underHat && newTh < Math.PI * 0.34 ? 0.962 : 1.0;
-      const bangsPuff = !underHat && absA < 0.84 ? 1.0 + 0.024 * Math.sin(tNorm * Math.PI) * (1 - sm(0.55, 0.84, absA)) : 1.0;
-      const edgeTuck = tNorm > 0.90 ? 1.0 - 0.014 * ((tNorm - 0.90) / 0.10) : 1.0;
-      const rr = r * hatPinch * bangsPuff * edgeTuck;
-      const sinT = Math.sin(newTh), cosT = Math.cos(newTh);
-      x = rr * sinT * Math.sin(ang);
-      y = rr * cosT;
-      z = -rr * sinT * Math.cos(ang);
-      // 卵型ヘッド(sculptHeadGeo)と同じあご方向の絞りも合わせて隙間ゼロにフィット
-      const yn = y / 0.135;
-      if (yn < 0) {
-        const chin = Math.pow(-yn, 1.5);
-        x *= 1.0 + 0.03 * Math.sin(-yn * Math.PI) - 0.11 * chin;
-        z *= 1.0 - 0.07 * chin;
-      }
-      pos.setXYZ(i, x, y, z);
-    }
-    cap.geometry.setAttribute("color",locks);
-    cap.material = hair.clone();
+    const cap = new THREE.Mesh(hairCapGeometry(underHat), hair.clone());
     cap.material.vertexColors = true;
-    cap.geometry.computeVertexNormals();
     cap.position.y = 1.652;
     cap.scale.set(1.03, 1.04, 1.0);
     return cap;
@@ -1273,7 +1280,7 @@ export function makePerson(style = "junkan") {
   // 衣装で胴の形が変わっても、頭には同じ表情を付ける。
   let faceMesh;
   {
-    const faceGeo = sculptHeadGeo(new THREE.SphereGeometry(0.1348, 24, 18, Math.PI * 1.5 - 1.01, 2.02, Math.PI * 0.28, Math.PI * 0.46));
+    const faceGeo = faceShape ??= sharedPart(sculptHeadGeo(new THREE.SphereGeometry(0.1348, 24, 18, Math.PI * 1.5 - 1.01, 2.02, Math.PI * 0.28, Math.PI * 0.46)));
     const faceMat = new THREE.MeshLambertMaterial({
       map: faceTexture("normal"),
       transparent: true,
@@ -1290,7 +1297,7 @@ export function makePerson(style = "junkan") {
     // ちょこんと上品な小さな丸い鼻（マスク着用時は突き抜け防止のため出さない）
     if (accId !== "mask") {
       const noseCol = new THREE.Color(SKIN_COLORS[look.skin].c).lerp(new THREE.Color("#e07866"), 0.28);
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 10, 8), lambert(noseCol));
+      const nose = new THREE.Mesh(noseShape ??= sharedPart(new THREE.SphereGeometry(0.0115, 10, 8)), lambert(noseCol));
       nose.position.set(0, 1.637, -0.134);
       nose.scale.set(1.15, 0.80, 0.62);
       p.add(nose);

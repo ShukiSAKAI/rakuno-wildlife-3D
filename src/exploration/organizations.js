@@ -2,7 +2,7 @@
 // 予定・連絡先・写真・寄稿は一組として確認し、写真が取り下げられたら該当するページも閉じる。
 import {approvedPhoto,validDay} from "./records.js";
 const text=(v,max=160)=>typeof v==="string" && v.trim().length>0 && v.length<=max;
-// 原稿本文は端末に残さない。部室の予定や連絡先だけを直したときは読んだ位置を保つ。
+// 原稿本文は端末に残さない。団体の予定や連絡先だけを直したときは読んだ位置を保つ。
 export function edition(article){
   const value=article.items?[article.title,article.items.map(i=>[i.id,i.media,i.look])]:
     [article.id,article.media,article.prompt,article.choices,article.author,article.answer,article.research];

@@ -2,6 +2,8 @@
 // 野帳のバッジでまだ取っていないものは、鍵を付けて選べないようにする（何のバッジで着られるかを出す）。
 // 見本の3D は、画面を開いている間だけ描き、閉じたら片付ける（スマホで重くならないように）
 import * as THREE from "three";
+import { motionPreference } from "../ui/motion.js";
+import { disposeModel, isolatePreviewParts } from "./model-resources.js";
 import { icon } from "../ui/icons.js";
 import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
 import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
@@ -32,7 +34,7 @@ export function createAvatarEditor(api) {
 
   let base = "junkan", look = null, openedStyle = "", tab = 0;
   let renderer = null, scene = null, camera = null, model = null, raf = 0;
-  let previewResize = null, rotateAfter = 0;
+  let previewResize = null, rotateAfter = 0, dirty = false;
   const holdRotation = () => { rotateAfter = performance.now() + PREVIEW_IDLE_MS; };
   for (const t of ["click", "pointerdown", "pointermove", "pointerup", "keydown", "wheel", "scroll"]) {
     el.addEventListener(t, holdRotation, { capture: true, passive: true });
@@ -61,6 +63,7 @@ export function createAvatarEditor(api) {
       camera.lookAt(0, expanded ? 1.02 : 1.09, 0);
       camera.zoom = Math.min(expanded ? 1.16 : 1, camera.aspect / .47);
       camera.updateProjectionMatrix();
+      dirty = true;
     };
     resize();
     previewResize = new ResizeObserver(resize);
@@ -71,7 +74,7 @@ export function createAvatarEditor(api) {
     canvas.addEventListener("pointerdown", (e) => {
       if (drag || e.button !== 0) return;
       drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, moved: false };
-      canvas.setPointerCapture(e.pointerId);
+      if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!drag || e.pointerId !== drag.id || !model) return;
@@ -79,21 +82,33 @@ export function createAvatarEditor(api) {
       drag.moved = true;
       model.rotation.y += (e.clientX - drag.x) * 0.012;
       drag.x = e.clientX;
+      dirty = true;
     });
-    canvas.addEventListener("pointerup", (e) => {
-      if (drag?.id === e.pointerId && !drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7) togglePreview();
-    });
-    canvas.addEventListener("lostpointercapture", (e) => {
+    const release = e => {
       if (drag?.id !== e.pointerId) return;
+      const tap = !drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7;
       drag = null;
+      if (tap && e.type === "pointerup") togglePreview();
       holdRotation();
-    });
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      if (model) { if (!drag && performance.now() >= rotateAfter) model.rotation.y += 0.012; model.userData.animate?.(0, 0); }
-      renderer.render(scene, camera);
     };
-    loop();
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, release);
+    let last = 0;
+    const loop = now => {
+      raf = requestAnimationFrame(loop);
+      if (!model) return;
+      const spin = !motionPreference.matches && !drag && now >= rotateAfter && !el.querySelector("dialog[open]");
+      if (!spin) last = 0;
+      if (spin && (!last || now - last >= 32)) {
+        model.rotation.y += (last ? Math.min(64, now - last) : 16) * .00072;
+        last = now;
+        dirty = true;
+      }
+      if (dirty) {
+        renderer.render(scene, camera);
+        dirty = false;
+      }
+    };
+    raf = requestAnimationFrame(loop);
   }
   function stopPreview() {
     cancelAnimationFrame(raf);
@@ -103,14 +118,17 @@ export function createAvatarEditor(api) {
     renderer?.dispose(); renderer?.forceContextLoss?.();
     renderer = scene = camera = null;
   }
-  function disposeModel(m) { m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
   function updatePreview() {
     if (!scene) return;
     const r = model ? model.rotation.y : Math.PI / 9;
     if (model) { scene.remove(model); disposeModel(model); }
     model = makePerson(encodeLook(base, look));
     model.rotation.y = r;
+    model.userData.animate?.(0, 0, 0, { lookYaw:0 });
+    model.userData.rig?.setFace("normal");
+    isolatePreviewParts(model);
     scene.add(model);
+    dirty = true;
   }
   function togglePreview() {
     const expanded = el.classList.toggle("wd-expanded");
@@ -188,6 +206,7 @@ export function createAvatarEditor(api) {
   }
   function render() {
     el.innerHTML = `<div class="wd-head">
+        <button type="button" class="wd-back">${icon("back")}戻る</button>
         <b id="wd-title">${icon("hanger")} 着替え</b><span>${esc(t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) }))}</span>
         <button type="button" class="wd-ok primary">決定</button>
         <button type="button" class="wd-close" aria-label="閉じる" autofocus>×</button>
@@ -233,6 +252,7 @@ export function createAvatarEditor(api) {
           </div>
         </form>
       </dialog>`;
+    el.querySelector(".wd-back").onclick = requestClose;
     el.querySelector(".wd-close").onclick = requestClose;
     el.querySelector(".wd-base").onchange = (e) => {
       ({ base, look } = decodeLook(e.target.value));
@@ -336,10 +356,12 @@ export function createAvatarEditor(api) {
     draw();
     dialog.showModal();
   }
-  function open() {
+  function open(preview) {
     if (el.open) return;
     ({ base, look } = decodeLook(api.getStyle()));
     openedStyle = encodeLook(base, look);
+    if (typeof preview==="string" && Object.hasOwn(AVATAR_STYLES,preview))
+      ({ base, look }=decodeLook(preview));
     el.classList.remove("wd-expanded");
     render();
     el.showModal();

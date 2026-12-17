@@ -162,7 +162,7 @@ export function createSeasons(ctx) {
     if (cmd==="se-search"){ctx.goalIndex=Number(v);return go("letters/choose",key);}
     if (cmd==="se-map"){
       const items=pickFrom(key,Number(v),l).filter(ctx.available);
-      if (items.length) {ctx.close();ctx.ui.showOnMap(LETTERS[key].label[Number(v)],items);}
+      if (items.length) {ctx.showOnMap(LETTERS[key].label[Number(v)],items);}
       return;
     }
     if (cmd==="se-front"){l.front=Number(v);save();return refresh();}

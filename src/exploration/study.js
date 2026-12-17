@@ -174,7 +174,7 @@ export function createStudy(ctx) {
     if (cmd==="giver"){
       const r=ctx.offerings().find(r=>r.id===v);
       if (!r) return notice("今はこのお願いを紹介できません。");
-      ctx.close();return ctx.ui.openMap({x:r.x,z:r.z,r:20});
+      return ctx.openMap({x:r.x,z:r.z,r:20});
     }
     if (["editPage","cancelPage","addPage","upPage","readPage"].includes(cmd))return guide.action(cmd,v);
     if(cmd==="fresh"){

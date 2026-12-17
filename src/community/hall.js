@@ -26,7 +26,7 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
   const rooms=new Map(), muted=new Set();
   let focusId, lastStyle, nextLook=0, nextCount=0, count=0;
   let resume, lostAt=0, retry, keep;
-  let ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
+  let invitedGame="",invitation="",ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
   let deadline, timer, pendingPeople=[], messages=[], live=[], target, interested=false;
   let snapshot=[], caught, inGame=null;
   function say(text){
@@ -196,13 +196,15 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
     <strong>${state(r)}${r.password?" ・ 合言葉あり":""}</strong></span>`;
   function postcard(r) {
     const open=recruiting(r), status=state(r);
-    const subtitle=esc(r.host)+"　·　"+venue(r)+"　·　"+r.config.duration/60+"分";
+    const place=r.area || (r.config.areas.length===1?r.config.areas[0]:"");
+    const photo=places.includes(place)?`assets/ui/venue-${places.indexOf(place)}.webp`:"assets/ui/guide-campus.webp";
+    const roomCaption=`${esc(r.host)} ・ ${venue(r)} ・ ${r.config.duration/60}分`;
     const stack=(r.looks||[]).slice(0,3).map(face).join("");
-    return button("room-"+r.id,`<span class="hr-photo-wrap">${picture(r)}
-      <b>${esc(CALLS[r.config.call])}</b>${r.password?'<em>'+icon("lock")+'合言葉</em>':""}</span>
-      <span class="hr-caption"><span><strong>${title(r)}</strong><em data-rule="${r.config.rule}">${RULES[r.config.rule]}</em></span>
-      <small>主催　${subtitle}</small><span><span class="hr-stack">${stack}</span><b>${r.total} / ${r.limit}人</b>
-      <span class="hr-visit">${open?"部屋を見る":status}</span></span></span>`,"","hr-postcard"+(open?"":" closed"));
+    return button("room-"+r.id,`<span class="hall-view"><img loading="lazy" src="${photo}" alt="">${picture(r)}</span>
+      <span class="hall-caption"><b>${title(r)}${r.password?icon("lock"):""}</b>
+      <strong>${RULES[r.config.rule]} ・ ${esc(CALLS[r.config.call])}</strong>
+      <small>${roomCaption}</small></span><span class="hall-attend"><span class="hr-stack">${stack}</span>
+      <b>${r.total} / ${r.limit}人</b><small>${open?"参加する":status}</small></span>`,"","hall-room"+(open?"":" closed"));
   }
   function featured(){
     if(current || !ready)return "";
@@ -257,14 +259,15 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
       const r=rooms.get(joinId);
       if(joinId && !r) return {heading:"部屋に参加",body:"<p>この部屋の募集は終了しました。</p>",foot:main("directory","部屋一覧へ")};
       return {heading:"部屋に参加",body:`<form class="hr-form" data-room="${esc(joinId)}">${r?`<div class="hr-card">${card(r)}</div>`:
-        `<label>部屋番号<input name="number" type="text" inputmode="numeric" maxlength="6" placeholder="6桁"></label>
-        ${select("game","遊び",[["tag","鬼ごっこ"],["hunt","生き物争奪戦"]],game(filter))}`}${!r||r.password?passField:""}</form>`,
+        `<label>部屋番号<input name="number" type="text" inputmode="numeric" maxlength="6" placeholder="6桁" value="${esc(invitation)}"></label>
+        ${select("game","遊び",[["tag","鬼ごっこ"],["hunt","生き物争奪戦"]],invitedGame||game(filter))}`}${!r||r.password?passField:""}</form>`,
         foot:main("joinRoom",r?.phase==="play"?"次の試合を待つ":"待機室に入る")};
     }
     const shown=[...rooms.values()].filter(r=>!filter||r.config.rule===filter).sort((a,b)=>Number(recruiting(b))-Number(recruiting(a)));
+    const count=shown.filter(recruiting).length;
     return {body:`<div class="hr-filter">${[["","すべて"],...Object.entries(RULES)].map(([id,name])=>button("rule-"+id,name,"",filter===id?"ol-main":"")).join("")}</div>
-      <h3>募集中　${shown.filter(recruiting).length}部屋</h3>
-      <div class="hr-posts">${shown.map(postcard).join("")||'<p class="hr-empty">今は募集中の部屋がありません。部屋を作って、散歩しながら待てます。</p>'}</div>`,
+      ${count?`<h3>${icon("online")} 募集中の部屋　${count}</h3>`:""}
+      <div class="hr-posts">${shown.map(postcard).join("")||`<p class="hr-quiet">${filter&&rooms.size?"このルールの部屋はありません。「すべて」でほかの部屋を見られます。":"部屋を作って仲間を待つか、ひとりで練習してみよう。"}</p>`}</div>`,
       foot:button("number","番号で参加","lock")+main("create","部屋を作る","online")};
   }
   function waiting(){
@@ -356,7 +359,7 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
     else if(op==="directory")return back();
     else if(op==="rule") filter=val;
     else if(op==="create") page="create";
-    else if(op==="number" || op==="room"){joinId=val||"";page="join";}
+    else if(op==="number" || op==="room"){invitedGame=invitation="";joinId=val||"";page="join";}
     else if(op==="save"){
       const rule=get("rule"), areas=get("venue")?[get("venue")]:places.filter(id=>!formData.getAll("ban").includes(id));
       if(!["full","event"].includes(ctx.access(game(rule))))return warn("受付で野帳の解放条件を確認してください。");
@@ -403,6 +406,12 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
   }
   return {connect,act,back,say,gameTalk,view:()=>lostAt?{body:"通信が切れたので、待機室につなぎ直しています。最大60秒間、席を残します。",foot:button("walk","散歩へ")}:current?waiting():directory(),
     tick,syncLook,featured,
+    get invitable(){return current?.phase==="open" && !current.locked && current.total<current.limit?{id:current.id,game:game(current.config.rule)}:null;},
+    invitation(id,mode){
+      if(current || !/^[1-9]\d{5}$/.test(id))return;
+      invitedGame=mode==="hunt"?"hunt":"tag";
+      invitation=id;joinId=rooms.has(id)?id:"";page="join";refresh();
+    },
     get section(){return page||current?.id||"directory";},
     get count(){return count;},
     get here(){return !!current;},get detail(){return !!page;},
@@ -414,6 +423,7 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
     get status(){return current && (page==="live"?"観戦中":RULES[current.config.rule]+"・待機中");},
     training:value=>send("training",{value}),
     hide(){
+      invitedGame=invitation="";
       if(page==="live")stopWatch();
       page="";
       if(!current) this.disconnect();

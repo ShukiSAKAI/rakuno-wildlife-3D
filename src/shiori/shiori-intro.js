@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 // 並木で最初に声をかける場面。散歩中のカメラと人の位置は変えない。
 import * as THREE from "three";
 import { icon } from "../ui/icons.js";
@@ -64,11 +65,11 @@ export function createShioriIntro(api) {
   camera.position.y = heightAt(camera.position.x, camera.position.z) + 1.62;
   dir.y = .06;
   camera.lookAt(camera.position.clone().add(dir).addScaledVector(right, -.30));
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   const el = document.createElement("dialog");
   el.id = "shiori-intro";
   el.setAttribute("aria-label", "白樺並木のシオリさん");
-  el.innerHTML = `<div class="si-talk">
+  el.innerHTML = `<button type="button" class="si-back paper-prev">${icon("back")}戻る</button><div class="si-talk">
     <div class="si-name">${icon("leaf")}シオリ</div>
     <p aria-live="polite" tabindex="-1"></p>
     <div class="si-actions"></div></div>
@@ -77,7 +78,7 @@ export function createShioriIntro(api) {
     <div class="si-sample" hidden></div>
     <div class="si-cover" hidden><b>わたしの野帳</b>
       <label>名前<input maxlength="16" autocomplete="off" placeholder="呼び名（空欄でもOK）"></label></div>
-    <div class="si-foot"><button class="si-back">戻る</button>
+    <div class="si-foot">
       <span class="si-count"></span><button class="si-next"></button>
       <button class="si-skip">支度をとばす</button></div>`;
   document.body.append(el);
@@ -137,7 +138,7 @@ export function createShioriIntro(api) {
   preferences.className = "sheet";
   preferences.setAttribute("aria-label", "散歩の設定");
   preferences.innerHTML = `<div class="sheet-grip"></div>
-    <header>${icon("settings")}散歩の設定<button>完了</button></header><div class="si-options"></div>`;
+    <header><button type="button" class="paper-prev">${icon("back")}戻る</button>散歩の設定<button type="button">完了</button></header><div class="si-options"></div>`;
   document.body.append(preferences);
   function closeSettings() {
     closeSheet(preferences, () => {
@@ -147,7 +148,7 @@ export function createShioriIntro(api) {
       show(index);
     });
   }
-  preferences.querySelector("button").onclick = closeSettings;
+  preferences.querySelectorAll("header button").forEach(button => { button.onclick = closeSettings; });
   preferences.oncancel = e => { e.preventDefault(); closeSettings(); };
   preferences.addEventListener("keydown", e => e.stopPropagation());
   swipeToClose(preferences, "header", closeSettings);
@@ -299,6 +300,7 @@ export function createShioriIntro(api) {
     e.preventDefault();
     if (arrival.active) arrival.end();
     else if (confirm.open) confirm.reset();
+    else if (index > 0) show(index - 1);
     else if (replay) close(false);
     else leaveAlone();
   };

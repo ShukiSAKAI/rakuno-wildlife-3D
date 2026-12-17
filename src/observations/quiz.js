@@ -119,7 +119,7 @@ export function createQuiz(ctx) {
     const credit = obs.photoCredit ? `写真 ${obs.photoCredit}（iNaturalist）` : "写真（iNaturalist）";
     zoomEl.innerHTML = `<button type="button" class="qz-close" aria-label="拡大を閉じる">×</button>
       <img src="${esc(largePhoto(obs.photo))}" alt="${esc(obs.name || "観察写真")}" />
-      <p class="qz-credit">${esc(credit)}</p>`;
+      <p class="qz-credit" translate="no">${esc(credit)}</p>`;
     zoomEl.hidden = false;
   }
   zoomEl.addEventListener("click", (e) => {
@@ -248,19 +248,19 @@ export function createQuiz(ctx) {
       e.stopPropagation();
       scope = b.dataset.scope;
       if (!candidatePool().length) group = "all";
-      renderSetup();
+      render();
       el.querySelector("[data-scope].on")?.focus({ preventScroll: true });
     }));
     el.querySelectorAll("[data-group]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       group = b.dataset.group;
-      renderSetup();
+      render();
       el.querySelector("[data-group].on")?.focus({ preventScroll: true });
     }));
     el.querySelectorAll("[data-count]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       count = Number(b.dataset.count);
-      renderSetup();
+      render();
       el.querySelector("[data-count].on")?.focus({ preventScroll: true });
     }));
     el.querySelector(".tq-go")?.addEventListener("click", (e) => {
@@ -301,7 +301,7 @@ export function createQuiz(ctx) {
         score++;
         if (!q.tv) ctx.onRecognize?.(q.obs);
       }
-      renderPlay();
+      render();
       el.querySelector(".tq-next")?.scrollIntoView({ block: "nearest" });
     }));
     el.querySelector(".tq-next")?.addEventListener("click", (e) => {
@@ -360,9 +360,28 @@ export function createQuiz(ctx) {
     if (mode === "setup") renderSetup();
     else if (mode === "play") renderPlay();
     else renderResult();
+    const head=el.querySelector(".tq-head");
+    if(head) {
+      const b=document.createElement("button");
+      b.className="paper-prev";
+      b.type="button";
+      b.innerHTML=icon("back")+" 戻る";
+      b.onclick=back;
+      head.prepend(b);
+    }
   }
 
-  function open(name) {
+  let previous;
+  function back() {
+    if (!zoomEl.hidden) { closeZoom();return; }
+    if(mode!=="setup"){mode="setup";render();el.scrollTop=0;return;}
+    if(!previous) return close();
+    const again=previous;
+    previous=null;
+    closeSheet(el,again);
+  }
+  function open(name,from) {
+    previous=typeof from==="function" ? from:null;
     if (name) npcTitle = name;
     pausedForMap = false;
     mode = "setup";
@@ -377,9 +396,10 @@ export function createQuiz(ctx) {
     pausedForMap = false;
     if (closeSheet(el)) ctx.panelClosed?.();
   }
-  function resumeFromMap() {
+  function resumeFromMap(back=true) {
     if (!pausedForMap) return;
     pausedForMap = false;
+    if(!back)return;
     resetSheet(el);
     el.hidden = false;
     ctx.panelOpened?.();
@@ -390,7 +410,7 @@ export function createQuiz(ctx) {
       return true;
     }
     if (!el.hidden) {
-      if (e.code === "Escape") { close(); e.preventDefault(); }
+      if (e.code === "Escape") { back(); e.preventDefault(); }
       return true;
     }
     return false;

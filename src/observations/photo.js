@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 // 集合写真は班で招待に応じた人だけが参加。画像は各端末で描き、送るのは構図と設定だけ。
 import * as THREE from "three";
 import { icon } from "../ui/icons.js";
@@ -111,8 +112,18 @@ export function createPhoto(ctx) {
 
   const inGroup = () => { try { return ctx.net().groupSize > 0; } catch { return false; } };
   const send = (m) => { if (inGroup()) try { ctx.net().sendTeam(m); } catch { /* つながっていないときは自分だけ */ } };
+  let returnTo=null;
+  function previous() {
+    const back=returnTo;
+    close();
+    back?.();
+  }
   function show(html) {
     panel.innerHTML = html;
+    const head=panel.querySelector(".ph-head");
+    head.insertAdjacentHTML("afterbegin",`<button type="button" class="paper-prev">${icon("back")} 戻る</button>`);
+    if(!head.querySelector(".ph-close"))head.insertAdjacentHTML("beforeend",`<button type="button" class="ph-close" aria-label="閉じる">${icon("close")}</button>`);
+    head.querySelector(".paper-prev").onclick=previous;
     panel.scrollTop=0;
     panel.querySelectorAll(".ph-close").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); close(); }));
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
@@ -120,16 +131,18 @@ export function createPhoto(ctx) {
   // 窓を閉じる。撮る前にやめたら、ほかの人にも知らせる
   function close() {
     if (panel.hidden) return;
+    returnTo=null;
     panel.hidden = true; ctx.panelClosed?.();
     if (asking){asking=false;reply(false);}
     if (mine && !counting) {mine=false;if(shotId)send({t:"gp",s:"end",shot:shotId});shotId="";guests.clear();}
   }
 
   // しぐさを選ぶ窓（撮る人）
-  function openMenu() {
+  function openMenu(back) {
     if(remote?.accepted){ctx.showToast("集合写真の撮影中です。",2400);return;}
     if(remote)return reply(true);
     if (counting) return;
+    returnTo=typeof back==="function" ? back : null;
     const g = inGroup() && ctx.net().moodOf(ctx.net().myId)!==2;
     mine=true;shotId="";guests.clear();
     show(`<div class="ph-head">${icon("camera")} <b>${g ? "集合写真を撮る" : "記念写真を撮る"}</b><button type="button" class="ph-close">閉じる</button></div>
@@ -253,13 +266,15 @@ export function createPhoto(ctx) {
       g.font = "24px sans-serif"; g.textAlign = "right";
       if(shot.date) g.fillText(`${shot.place}　${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`, W - 24, H + band / 2,W*.50);
       const url = c.toDataURL("image/jpeg", 0.9);
+      const origin=returnTo;
+      returnTo=fromName?null:()=>openMenu(origin);
       show(`<div class="ph-head">${icon("camera")} <b>${fromName ? `${esc(ctx.withSan(fromName))}が撮った写真` : "写真が撮れたよ！"}</b></div>
         <img class="ph-img" src="${url}" alt="撮った写真" />
         <p class="ph-note">${fromName ? "この写真を保存できます。" : ""}スマホは「写真に保存」を押し、出てきた画面で「画像を保存」を選ぶと、カメラロールに入ります。</p>
         <div class="ph-buttons"><button type="button" class="ph-close">閉じる</button><a class="ph-save" href="${url}" download="ikimono-sanpo-${Date.now()}.jpg">${icon("photo")} 画像を保存</a></div>`);
       setupImageSave(panel.querySelector(".ph-save"));
       // 撮れた手応え（142）: 画面が一瞬白く光り、写真が少し傾いて置かれる
-      if (!fromName && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (!fromName && !motionPreference.matches) {
         const flash = Object.assign(document.createElement("div"), { className: "ph-flash" });
         document.body.append(flash);
         setTimeout(() => flash.remove(), 450);
@@ -333,5 +348,5 @@ export function createPhoto(ctx) {
     }
   }
 
-  return { openMenu, onTeam, close, reply,groupChanged,get invitation(){return remote&&!remote.accepted?remote:null;},get panelOpen() { return !panel.hidden; } };
+  return { openMenu, onTeam, close, previous, reply,groupChanged,get invitation(){return remote&&!remote.accepted?remote:null;},get panelOpen() { return !panel.hidden; } };
 }

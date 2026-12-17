@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import { icon } from "../ui/icons.js";
 import { playShiori } from "../audio/sounds.js";
 import { practiceClock } from "./practice-rhythm.js";
@@ -78,7 +79,7 @@ export function createPracticeMoment(api) {
   const inputs = ["keydown","pointerdown","mousedown","click","touchstart"];
   const get = sel => stage.querySelector(sel);
   const print = get(".pm-print"), img = get("img");
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   const ok = get(".pm-ok"), road = get(".pm-road"), scroll = get(".pm-scroll");
   let active = false, first, flight, leaving, pending;
   function showRoad() {

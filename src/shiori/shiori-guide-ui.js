@@ -93,7 +93,7 @@ function credits(photos) {
   if (names.every(c => !c)) return "";
   const same = new Set(names).size === 1;
   const list = same ? [names[0]] : names.map((name,i) => name && speciesName(photos[i]) + "　" + name);
-  return list.filter(Boolean).map(s => `<div>${esc(t("写真"))}　${esc(s)}</div>`).join("");
+  return list.filter(Boolean).map(s => `<div translate="no">${esc(t("写真"))}　${esc(s)}</div>`).join("");
 }
 
 function monthStrip(months) {
@@ -172,18 +172,17 @@ export function createShioriGuide(observations, { published, local }, canShow) {
     if (!entries.length || sheet.open) return;
     origin = trigger;
     const preview = trigger.closest(".sn-card")?.querySelector("img");
-    const backLabel = trigger.classList.contains("sg-preview") ? "閉じる" : quest ? "クエストに戻る" : "写真に戻る";
     const options = entries.map(({ topic }, i) => {
       const [ic, label] = labels[topic];
       return `<button type="button" aria-pressed="${i === 0}">${icon(ic)}${esc(t(quest && topic === "records" ? "写真" : label))}</button>`;
     });
     sheet.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>
-      <div class="sg-head"><h2 id="sg-title">${icon("talk")}${esc(t("シオリさんに聞く"))}</h2>
-        <button type="button" class="sg-back">${icon("back")}${esc(t(backLabel))}</button></div>
+      <div class="sg-head"><button type="button" class="sg-back paper-prev">${icon("back")}${esc(t("戻る"))}</button><h2 id="sg-title">${icon("talk")}${esc(t("シオリさんに聞く"))}</h2>
+        <button type="button" class="sg-close" aria-label="閉じる">${icon("close")}</button></div>
       ${options.length > 1 ? `<div class="sg-topics" role="group" aria-labelledby="sg-title">${options.join("")}</div>` : ""}
       <div class="sg-body" tabindex="0" aria-live="polite"></div>`;
     const back = sheet.querySelector(".sg-back");
-    back.onclick = close;
+    sheet.querySelector(".sg-close").onclick = close;
     const body = sheet.querySelector(".sg-body");
     const buttons = sheet.querySelectorAll(".sg-topics button");
     // 見出しが上下しないよう、話題を同じマスに重ねる。写真は選んだときだけ読み込む。
@@ -212,7 +211,10 @@ export function createShioriGuide(observations, { published, local }, canShow) {
       body.append(panel);
       return panel;
     });
+    let active=0;
+    const visited=[];
     function show(i) {
+      active=i;
       buttons.forEach((btn, j) => btn.setAttribute("aria-pressed", String(i === j)));
       panels.forEach((panel, j) => { panel.inert = i !== j; });
       const row = entries[i];
@@ -222,8 +224,17 @@ export function createShioriGuide(observations, { published, local }, canShow) {
       body.scrollTop = 0;
     }
     buttons.forEach((button,i) => { button.onclick = () => {
-      if (button.getAttribute("aria-pressed") !== "true") show(i);
+      if (i===active) return;
+      visited.push([active,body.scrollTop]);
+      if(visited.length>32)visited.shift();
+      show(i);
     }; });
+    back.onclick=()=>{
+      const prior=visited.pop();
+      if (!prior) return close();
+      show(prior[0]);
+      body.scrollTop=prior[1];
+    };
     show(0);
     resetSheet(sheet);
     sheet.hidden = false;
@@ -260,7 +271,7 @@ export function createShioriGuide(observations, { published, local }, canShow) {
   bind(document.getElementById("detail"));
   bind(document.getElementById("quest"), true);
   bind(document.getElementById("journal"), true);
-  sheet.addEventListener("cancel", e => { e.preventDefault(); close(); });
+  sheet.addEventListener("cancel", e => { e.preventDefault(); sheet.querySelector(".sg-back")?.click(); });
   sheet.addEventListener("keydown", e => {
     if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
     const pager = sheet.querySelector(".sg-panel:not([inert]) .sg-pager");

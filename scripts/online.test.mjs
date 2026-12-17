@@ -26,3 +26,24 @@ test('6種類の気分札と、旧版で招待を断った設定を保持する'
     assert.equal(saved.mood,MOODS[mood]?mood:0);
   }
 });
+
+test("見せる写真や種類数は初期状態で非公開。受け取るのは種類ごとに上限のある番号だけ",()=>{
+  const fields=shareOptions();
+  for (const key of ["count","favorite","skills","since","badges"]) assert.equal(fields[key],false);
+  const extras=profileExtras({hello:2,scene:0,buddy:6,private:"メモ",x:50,photos:[[1,2],[1,3],["2",1]],
+    pins:[[0,5],[1,0],[20,6]],skills:[[10,13,4,0],[11,4,0,0],[0,-1,0,0]],since:202612});
+  assert.deepEqual(extras,{hello:2,scene:0,buddy:6,photos:[[1,2]],pins:[[0,5]],skills:[[10,13,4,0]],since:202612});
+  for (const since of [202613,202600,"202612","2026-12-01",1.1,-1,null]) {
+    assert.deepEqual(profileExtras({photos:[[1,2],[2,3],[3,4],[4,5]],since,pins:[[1,2,3]],skills:[[1,0,0,0,1]]}),{});
+  }
+});
+
+test("すべて公開したときのプロフィール通知も送受信の上限に収まる",()=>{
+  const extras=profileExtras({favorite:2147483647,count:10000,badges:10000,
+    photos:[0,1,2].map(i=>[2147483647-i,2147483647]),pins:[[1,5],[3,5],[5,5]],
+    skills:Array.from({length:11},(_,i)=>[i,10000,10000,10000]),
+    scene:3,pose:2,color:3,pattern:2,field:11,hello:8,buddy:6,since:202612});
+  assert.equal(extras.skills.length,11);
+  const data={t:"p",id:"1".repeat(16),name:"林".repeat(16),style:"kankyo~abc123abc123",title:"a".repeat(25),extras};
+  assert.ok(Buffer.byteLength(JSON.stringify(data))<=1024);
+});

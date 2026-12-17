@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import { icon } from "../ui/icons.js";
 import { playShiori } from "../audio/sounds.js";
 import { showWalkPhoto, warmPhoto } from "../walk/walk-photos.js";
@@ -76,7 +77,7 @@ export function openBirchStory({api, el, paint, esc, wire, dayKey, story, lookUp
       return `<figure><button type="button" class="birch-photo" data-photo="${key}">
         <img alt="${esc(o.name)}" hidden><span></span></button>
         <figcaption><b>${esc(o.name)}</b> <time>${esc(o.date)}</time>
-        <small>${esc([o.user,o.photoCredit].filter(Boolean).join(" · "))}</small></figcaption></figure>`;
+        <small translate="no">${esc([o.user,o.photoCredit].filter(Boolean).join(" · "))}</small></figcaption></figure>`;
     }).join("")}</div>` + (visible.some(k => !album[k].original) ? note("前の写真に代えて、同じ種類の別の記録を開いています。") : "");
   }
   const oldPage = name => `<section class="birch-leaf"><h4>入学した日</h4><p>${firstLine}</p>
@@ -142,7 +143,7 @@ export function openBirchStory({api, el, paint, esc, wire, dayKey, story, lookUp
     } else if (step === "sky") {
       title = "物語のなかの夏の並木";
       html = line("……あっ、あの枝の向こう。きみにも見える？") +
-        (matchMedia("(prefers-reduced-motion: reduce)").matches ? "" : '<button type="button" data-again>もう一度見上げる</button>');
+        (motionPreference.matches ? "" : '<button type="button" data-again>もう一度見上げる</button>');
       advance = primary("学内の写真で確かめる");
     } else if (step === "today") {
       html = line("あの細い翼！　写真のチゴハヤブサにそっくりだったね。今日は、ふたりで見た鳥の名前を書こう。") +

@@ -1,3 +1,4 @@
+import { photoLicense, validDay } from "../exploration/records.js";
 import { hiddenRecord, observationDay } from "../games/tag/tag-review.js";
 
 // 野帳に残るのは初回の登録時刻。学内の観察日や端末のタイムゾーンと混ぜない。
@@ -54,6 +55,36 @@ export function seasonalEntries(calendar, book, month, visible = () => true) {
     if (count && book[name] && visible(name)) entries.push({name, count});
   }
   return entries.sort((a,b) => b.count - a.count || a.name.localeCompare(b.name, "ja"));
+}
+
+// 月別の写真はその月の学内記録だけ。同じ種類の別の月の代表写真を流用しない。
+export function monthPhoto(entry,month,now=Date.now()){
+  if(!entry?.counts[month-1])return;
+  let latest;
+  for(const o of entry.records){
+    if(+o.date?.slice?.(5,7)!==month || !validDay(o.date,now) || !photoLicense(o))continue;
+    if(!latest || o.date>latest.date || (o.date===latest.date && o.id>latest.id))latest=o;
+  }
+  return latest;
+}
+
+export function seasonIdeas(calendar,book,month,visible=()=>true,now=Date.now()){
+  const choices=[];
+  for(const [name,entry] of calendar){
+    if(book[name] || !entry.counts[month-1] || !visible(name))continue;
+    const o=monthPhoto(entry,month,now);
+    if(o)choices.push(o);
+  }
+  choices.sort((a,b)=>b.date.localeCompare(a.date) || b.id-a.id);
+  // まず分類の違う仲間を一枚ずつ。足りないときだけ同じ仲間の写真も使う。
+  const groups=new Set(), result=[], rest=[];
+  for(const o of choices){
+    const group=o.iconic || o.group;
+    if(groups.has(group))rest.push(o);
+    else {groups.add(group);result.push(o);}
+    if(result.length===3)break;
+  }
+  return result.concat(rest).slice(0,3);
 }
 
 export function fieldbookRecord(records, id) {

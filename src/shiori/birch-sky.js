@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import { makeSky } from "../world/sky.js";
 import { fieldModel } from "../observations/wildlife-models.js";
@@ -58,7 +59,7 @@ export function createBirchSky({scene, renderer, home, avenue, heightAt, env, bi
   const [dx,dz] = avenue;
   const camera = new THREE.PerspectiveCamera(48,1,.15,5000);
   camera.layers.set(STORY);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = motionPreference;
   const x = home.x - dx*24, z = home.z - dz*24;
   let view, active = false, startAt;
   function prepare() {

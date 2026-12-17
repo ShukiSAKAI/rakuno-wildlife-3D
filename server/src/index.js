@@ -2,7 +2,7 @@
 // 散歩はキャンパス全体で位置を共有する。鬼ごっこと争奪戦は試合ごとに部屋を分ける。
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
-import { ACTIVITIES, AWAY, RECRUIT, CALL_TIME, profileExtras, cleanStyle } from "../../src/community/activity.js";
+import { ACTIVITIES, AWAY, RECRUIT, PURPOSES, CALL_TIME, profileExtras, cleanStyle } from "../../src/community/activity.js";
 import { TagRooms } from "./tag-rooms.js";
 import { MOODS, isIndex } from "../../src/exploration/party.js";
 import { setupFriends, restoreFriends, friendAction } from "./walk-friends.js";
@@ -114,12 +114,12 @@ const cleanText = (s, n = 40) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>
 const cleanQuests = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map((q) => ({ n: cleanText(q?.n), r: cleanText(q?.r, 20), lv: Math.max(0, Math.min(20, Math.floor(Number(q?.lv) || 0))), h: !!q?.h })).filter((q) => q.n);
 // グループの人にだけ届ける知らせの中身（決まった項目だけを、長さと数を制限して通す）
 const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
-const photoId=v=>typeof v==="string" && /^[a-f0-9]{8,16}$/.test(v);
+const shortId=v=>typeof v==="string" && /^[a-f0-9]{8,16}$/.test(v);
 const TEAM_MSG = {
   qd: (m) => { const n = cleanText(m.n); return n ? { n } : null; },
   // 集合写真: gp（s: open 準備中 / go 3・2・1 / end やめた、ges: しぐさ）、gs（撮ったときのカメラの位置 3つ・向き 4つ・画角）
   gp: (m) => {
-    if (!["open","go","end","yes","no"].includes(m.s) || !photoId(m.shot))return null;
+    if (!["open","go","end","yes","no"].includes(m.s) || !shortId(m.shot))return null;
     const to=cleanText(m.to,16);
     if(["yes","no"].includes(m.s) && !to)return null;
     return {s:m.s,shot:m.shot,to,ges:cleanText(m.ges,12),delay:[5,10].includes(m.delay)?m.delay:3};
@@ -128,8 +128,8 @@ const TEAM_MSG = {
     const c = Array.isArray(m.c) && m.c.length === 7 && m.c.every((v) => Number.isFinite(v) && Math.abs(v) < 20000) ? m.c : null;
     const f = Number.isFinite(m.f) && m.f >= 10 && m.f <= 120 ? m.f : null;
     const o = typeof m.o === "string" ? m.o.replace(/[^aphukmbnsqwd]/g, "").slice(0, 12) : "bmns"; // 写すもの
-    const ids=Array.isArray(m.ids) && m.ids.length<=8 && m.ids.every(photoId) ? m.ids : null;
-    if(!photoId(m.shot)||!ids?.length || new Set(ids).size!==ids.length)return null;
+    const ids=Array.isArray(m.ids) && m.ids.length<=8 && m.ids.every(shortId) ? m.ids : null;
+    if(!shortId(m.shot)||!ids?.length || new Set(ids).size!==ids.length)return null;
     return c && f ? { c, f, o, shot:m.shot,ids,line:["row","pair","arc"].includes(m.line)?m.line:"",format:["original","wide","tall","square"].includes(m.format)?m.format:undefined,frame:m.frame!==false } : null;
   },
   // 今のをもう一度見せて: sr（見せて）/ sa（どうぞ。o: 記録の番号）。to の人にだけ届ける
@@ -178,11 +178,15 @@ export class Room extends DurableObject {
       dev INTEGER NOT NULL DEFAULT 0, pick INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
       ip TEXT NOT NULL DEFAULT ''
     )`);
-    // グループの誘い（誘った人の番号 → 誘った相手と時刻）。つなぎ直したり部屋が眠ったりしても 60 秒は残す
     // 開発者に外された人（番号、または接続元の住所と名前の組み合わせのハッシュ）と、入れない期限
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kicks (who TEXT PRIMARY KEY, until INTEGER NOT NULL)`);
     setupFriends(ctx.storage.sql);
-    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS invites (from_id TEXT PRIMARY KEY, to_id TEXT NOT NULL, at INTEGER NOT NULL)`);
+    // 複数人を順に誘えるよう、送り手と相手の組ごとに管理する。
+    // 招待文、部屋番号や合言葉は保存しない。再接続しても連投は制限する。
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS walk_invites (
+      from_id TEXT NOT NULL, to_id TEXT NOT NULL, at INTEGER NOT NULL,
+      can_join INTEGER NOT NULL, PRIMARY KEY(from_id, to_id)
+    )`);
     // 前の形の表（一人1枚）に残っている展示は、空いたますに移してから消す
     try {
       const rows = ctx.storage.sql.exec("SELECT * FROM exhibits ORDER BY pick DESC, at DESC").toArray();
@@ -376,12 +380,35 @@ export class Room extends DurableObject {
   }
 
   byId(id) { return this.peers().find((p) => p.a.id === id); }
-  // from が to を 60 秒以内に誘っていれば、その誘いを使い終わりにして true を返す
+  // 班に加わる権利は一度限り。返事の後も1分間は同じ相手への再送を止める。
   takeInvite(from, to, now) {
-    const row = this.ctx.storage.sql.exec("SELECT at FROM invites WHERE from_id = ? AND to_id = ?", from, to).toArray()[0];
-    if (!row) return false;
-    this.ctx.storage.sql.exec("DELETE FROM invites WHERE from_id = ?", from);
-    return now - row.at < INVITE_MS;
+    return this.ctx.storage.sql.exec(`UPDATE walk_invites SET can_join = 0
+      WHERE from_id = ? AND to_id = ? AND can_join = 1 AND at > ? RETURNING at`,
+      from, to, now - INVITE_MS).toArray().length === 1;
+  }
+  invite(ws, a, m, now) {
+    const purpose = m.purpose === undefined ? 0 : m.purpose;
+    if (!isIndex(purpose, PURPOSES) || !shortId(m.to) || m.to === a.id) return;
+    const game = purpose === 3;
+    if (game && (!["tag","hunt"].includes(m.game) || typeof m.room !== "string" || !/^[1-9]\d{5}$/.test(m.room))) return;
+    const other = this.byId(m.to);
+    if (!other) return;
+    const peer = other.a;
+    const same = !!a.group && a.group === peer.group;
+    if (same && !purpose) return;
+    if (peer.mood===2 || a.mood===2 || AWAY.includes(peer.activity) || AWAY.includes(a.activity))
+      return this.sendTo(ws,{t:"ivx",from:m.to,busy:true});
+    const sql = this.ctx.storage.sql, cutoff = now - INVITE_MS;
+    const recent = sql.exec("SELECT to_id, at FROM walk_invites WHERE from_id = ? AND at > ?",a.id,cutoff).toArray();
+    if (recent.length >= 8 || recent.some(row=>row.to_id===peer.id || now-row.at<3000))
+      return this.sendTo(ws,{t:"inviteWait",id:peer.id});
+    // 同時に届いた招待でも、班への参加は一つの組ごとに確かめる。
+    sql.exec("DELETE FROM walk_invites WHERE at <= ?",cutoff);
+    sql.exec("INSERT INTO walk_invites (from_id, to_id, at, can_join) VALUES (?, ?, ?, ?)",
+      a.id, peer.id, now, !same && !game ? 1 : 0);
+    this.sendTo(other.ws,{t:"inv",from:a.id,name:a.name,purpose,same,
+      ...(game ? {room:m.room, game:m.game} : {})});
+    this.sendTo(ws,{t:"invited",id:peer.id,purpose});
   }
   members(group, except) { return group ? this.peers().filter((p) => p.a.group === group && p.ws !== except) : []; }
   sendTo(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch { /* 切れかけの相手は無視 */ } }
@@ -497,7 +524,7 @@ export class Room extends DurableObject {
     const group = a.group;
     server.serializeAttachment(a);
     server.send(JSON.stringify({
-      t: "welcome", id: a.id, walks: 1, groupChat: 1,
+      t: "welcome", id: a.id, walks: 1, groupChat: 1, cards: 1,
       peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null, mood:o.mood || 0, activity:o.activity||"", extras:o.extras, title:cleanTitle(o.title) })),
     }));
     this.broadcast({ t: "join", id: a.id, name: a.name, style: a.style, mood:a.mood, title:a.title }, server);
@@ -572,15 +599,8 @@ export class Room extends DurableObject {
         a.chatAt = now;
         this.broadcast({ t: "c", id: a.id, c: m.id }, ws);
       }
-    } else if (m.t === "inv" && typeof m.to === "string") {
-      // グループに誘う
-      const o = this.byId(m.to);
-      if (o?.a.mood===2 || a.mood===2) this.sendTo(ws,{t:"ivx",from:m.to,busy:true});
-      else if (o && o.ws !== ws && !(a.group && a.group === o.a.group)) {
-        this.ctx.storage.sql.exec("DELETE FROM invites WHERE at < ?", now - INVITE_MS);
-        this.ctx.storage.sql.exec("INSERT OR REPLACE INTO invites (from_id, to_id, at) VALUES (?, ?, ?)", a.id, o.a.id, now);
-        this.sendTo(o.ws, { t: "inv", from: a.id, name: a.name });
-      }
+    } else if (m.t === "inv") {
+      this.invite(ws,a,m,now);
     } else if (m.t === "acc" && typeof m.from === "string") {
       // 誘いを受ける（誘った人が 60 秒以内に自分を誘っていたときだけ）
       const o = this.byId(m.from);

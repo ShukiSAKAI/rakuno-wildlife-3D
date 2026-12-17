@@ -178,7 +178,7 @@ export function createCampusSpots(ctx) {
     const records = (items, caption) => items.length ? `<p class="sp-invite">${icon("here")} 写真を選ぶと、記録された場所へ移動します。</p>
       <ul class="sp-list">${items.map((o, i) => `<li><button type="button" class="sp-rec" data-i="${i}">
         <span class="sp-thumb">${icon("photo")}<img ${ctx.photoAttrs(o.photo, "64px", "medium")} alt="" /></span>
-        <span><b>${esc(o.name)}</b><small>${esc(caption(o))}</small></span>
+        <span><b>${esc(o.name)}</b><small translate="no">${esc(caption(o))}</small></span>
       </button></li>`).join("")}</ul>` : "<p>今は表示できる記録がありません。</p>";
     if (spot.id === "board-hall") {
       // 登録の新しい順。今週だけとは限らない。
@@ -222,11 +222,11 @@ export function createCampusSpots(ctx) {
     const [place, topic] = spot.title.split("：");
     const title = topic || place.replace(/(の| )?解説看板$/, "");
     panel.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>
-      <div class="sp-head">${icon(spot.kind === "board" ? "book" : "info")}
+      <div class="sp-head"><button type="button" class="paper-prev">${icon("back")} 戻る</button>${icon(spot.kind === "board" ? "book" : "info")}
         <div><small>${esc(topic ? place : "キャンパスの解説看板")}</small><b>${esc(title)}</b></div>
         <button type="button" class="sp-close" aria-label="閉じる">×</button></div>
       <div class="sp-body">${inner}<p class="draft-notice">この案内文は仮のものです。公開までに内容を見直します。</p></div>`;
-    panel.querySelector(".sp-close").onclick = close;
+    panel.querySelector(".paper-prev").onclick = panel.querySelector(".sp-close").onclick = close;
     panel.querySelectorAll(".sp-thumb img").forEach(img => { img.onerror = () => { img.hidden = true; }; });
     panel.querySelectorAll(".sp-rec").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();

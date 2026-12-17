@@ -135,9 +135,9 @@ export function createClubs(ctx) {
     return `<div class="trail-greeting">${scenePrint("board")}<h3>観察会と一枚展</h3></div>`+
       row("go","bingo/new/event","観察会のビンゴ","主催者が三つのお題を選ぶ","star")+
       row("go","clubs/gallery","散歩の一枚展","班で選んだ写真と注目点","photo")+
-      heading("サークルと研究室の部室","here")+
+      (list.length ? heading("サークル・研究室","here") : "")+
       (list.map(g=>row("cl-room",g.id,g.name,nextEvent(g),"here")+collection(g)).join("")||
-        (error?button("cl-load","","団体の案内を読み直す"):empty(waiting?"読み込み中":"今は掲載中の団体がありません。")))+
+        (error?button("cl-load","","団体の案内を読み直す"):waiting ? empty("団体の案内を読み込んでいます") : ""))+
       ((demo.feature||demo.question)?heading("シオリさんと試してみる","book")+help("ここからはゲームの見本です。")+collection(demo):"");
   }
   function action(cmd,v,b) {
@@ -199,7 +199,7 @@ export function createClubs(ctx) {
       const g=lookup(id);
       if(!g || !progress(g))continue;
       r.count++;if(r.count>=3)r.active=false;
-      ctx.ui.showToast("三枚の特集　"+r.count+"/3 ・ "+(r.active?"次の写真は学内の掲示板へ":"部室の活動紹介へ"),3000);
+      ctx.ui.showToast("三枚の特集　"+r.count+"/3 ・ "+(r.active?"次の写真は学内の掲示板へ":"団体の活動紹介へ"),3000);
     }
   }
   if(Object.values(state.read).some(r=>r?.active))load();

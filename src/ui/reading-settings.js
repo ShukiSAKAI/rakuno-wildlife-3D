@@ -1,0 +1,101 @@
+import { reduceGameMotion } from "./motion.js";
+
+const defaults = {
+  bgm: 100, sfx: 100, bright: 100, text: 1, scale: 1, gfx: "auto",
+  cursor: "arrow", cursorSpeed: 100, cursorSize: 100, reduceMotion: false,
+  showNames: true, walkPerf: true, matchPerf: false, alwaysCover: false,
+};
+export function readPreferences() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem("uiPrefs")); } catch { /* 初期値 */ }
+  const prefs = { ...defaults, ...saved };
+  if (!["arrow","circle"].includes(prefs.cursor)) prefs.cursor=defaults.cursor;
+  for (const [key,v] of Object.entries(defaults)) if (typeof v==="boolean" && typeof prefs[key]!=="boolean") prefs[key]=v;
+  for (const [key, min, max] of [["bgm",0,100],["sfx",0,100],["bright",60,160],["scale",.9,1.2],["text",.9,1.3],["cursorSpeed",50,250],["cursorSize",75,175]]) {
+    if (!Number.isFinite(prefs[key]) || prefs[key]<min || prefs[key]>max) prefs[key]=defaults[key];
+  }
+  return prefs;
+}
+
+// 散歩の支度・設定・最初の案内が同じ要素を使う。リセットしても野帳や通信設定は変えない。
+export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
+  const byId = id => document.getElementById(id);
+  const root = document.documentElement;
+  // 読み込めない一枚でレイアウトがずれたり、壊れた画像の印が残ったりしないようにする。
+  document.addEventListener("error",event=>{
+    const img=event.target;
+    if(!img.matches?.(".campus-prints img,.wx-tile img,.wx-pic,.observer-photos img,.ex-frame img,.ex-crop img,.ex-thumbs img")) return;
+    img.hidden=true;
+    if (img.closest(".oc-print, .oc-photo, .ex-frame, .ex-crop, .ex-thumbs")) {
+      const note = document.createElement("small");
+      note.className = "photo-load-error";
+      note.textContent = img.closest(".ex-thumbs") ? "読込失敗" : "写真を読み込めませんでした";
+      img.replaceWith(note);
+    } else if (img.closest(".campus-prints")) {
+      img.parentElement.classList.add("missing");
+      img.parentElement.textContent="写真を読み込めませんでした";
+    }
+  },true);
+  const inputs = [...document.querySelectorAll("[data-reading]")];
+  function apply() {
+    root.style.setProperty("--ui-zoom", prefs.scale);
+    root.style.setProperty("--read-size", prefs.text);
+    root.dataset.cursor = prefs.cursor;
+    root.style.setProperty("--aim-size", prefs.cursorSize / 100);
+    root.toggleAttribute("data-text-size",prefs.text !== 1);
+    reduceGameMotion(prefs.reduceMotion);
+    sound();
+    for (const b of byId("pref-text").children) {
+      const current = Number(b.dataset.v) === prefs.text;
+      b.classList.toggle("on", current);
+      b.setAttribute("aria-pressed", String(current));
+    }
+    for (const el of inputs) {
+      const key = el.dataset.reading;
+      const n = prefs[key];
+      if (el.type === "checkbox") el.checked = n;
+      else if (el.tagName === "BUTTON") el.setAttribute("aria-pressed",String(el.value===n));
+      else {
+        el.value = key === "scale" ? Math.round(n*100) : n;
+        el.nextElementSibling.textContent = el.value + "%";
+      }
+    }
+    document.dispatchEvent(new Event("reading-settings"));
+  }
+  for (const el of inputs) {
+    const key = el.dataset.reading;
+    const button = el.tagName === "BUTTON";
+    el.addEventListener(button ? "click" : "input", () => {
+      prefs[key] = button ? el.value : el.type === "checkbox" ? el.checked : Number(el.value) / (key === "scale" ? 100 : 1);
+      apply();
+      save();
+    });
+  }
+  for (const [label, value] of [["小",.9],["標準",1],["大",1.15],["特大",1.3]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.dataset.v = value;
+    b.onclick = () => { prefs.text = value; apply(); save(); };
+    byId("pref-text").append(b);
+  }
+  const reset = byId("reset-reading"), check = byId("reset-check");
+  function confirm(show) {
+    check.hidden = !show;
+    reset.hidden = show;
+    (show ? byId("keep-reading") : reset).focus({preventScroll:true});
+  }
+  reset.onclick = () => confirm(true);
+  byId("keep-reading").onclick = () => confirm(false);
+  byId("restore-reading").onclick = () => {
+    Object.assign(prefs,defaults);
+    delete prefs.customGraphics;
+    byId("bgm-choice").value = "auto";
+    byId("bgm-choice").dispatchEvent(new Event("change"));
+    apply();
+    resetGraphics();
+    save();
+    confirm(false);
+  };
+  apply();
+}

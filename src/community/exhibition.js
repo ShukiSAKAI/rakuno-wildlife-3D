@@ -5,7 +5,10 @@
 // 前に読みこんだ一覧は localStorage に、写真は sw-photos.js（観察写真だけを扱うサービスワーカー）に残し、つながらないときも見返せる。
 // 言葉は番号で送る。番号の数は server/src/index.js の EX と同じにすること。
 import { icon } from "../ui/icons.js";
+import { bingoPhoto } from "../exploration/records.js";
+import { credits } from "../exploration/elements.js";
 import { speciesName } from "../locale/i18n.js";
+import { weekHero, weekPhotos } from "./campus-week.js";
 import { loadLearn, learnHtml, LEARN_TABS, openPhotoViewer } from "./learnboard.js";
 import { scenePrint } from "../ui/trail-guide.js";
 
@@ -61,17 +64,14 @@ export function createExhibition(ctx) {
   const byName = new Map();
   for (const o of ctx.obs) if (o.photo) { if (!byName.has(o.name)) byName.set(o.name, []); byName.get(o.name).push(o); }
   for (const l of byName.values()) l.sort((a, b) => (a.grade === "research" ? 0 : 1) - (b.grade === "research" ? 0 : 1));
+  // 展示に指定された写真が掲載できなくなったら、別の日の写真に差し替えない。
   const recOf = (name, oid) => {
-    const l = byName.get(name) || []; const hit = l.find((o) => o.id === oid);
-    if (hit) return hit;
-    const s = !book()[name] && bingoSeen()[name]; // ビンゴだけで見た種は、そのときの記録を代表にする
-    return (s && l.find((o) => o.id === s.o)) || l[0];
+    const group = byName.get(name);
+    return oid == null ? group?.[0] : group?.find(o => o.id === oid);
   };
-  const book = () => { try { return JSON.parse(localStorage.getItem("fieldbook1") || "{}"); } catch { return {}; } };
-  // ビンゴで見た種（野帳には入っていない）。ポスターには、そのときの写真1枚だけを使える
-  const bingoSeen = () => { try { return JSON.parse(localStorage.getItem("bingoSeen1") || "{}") || {}; } catch { return {}; } };
-  const bingoOnly = (n) => !data?.dev && !book()[n] && bingoSeen()[n];
-  const recsOf = (n) => { const s = bingoOnly(n); if (s) { const r = (byName.get(n) || []).find((o) => o.id === s.o); return r ? [r] : []; } return (byName.get(n) || []).slice(0, 24); };
+  const readNotes = key => {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+  };
 
   // 写真の保存係（観察写真だけ）。つながらないときも、前に見たポスターの写真を出せるように
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("../../sw-photos.js").catch(() => {});
@@ -157,29 +157,110 @@ export function createExhibition(ctx) {
 
   // ---- 掲示板（拡大・縮小・移動できるキャンバス） ----
   // 189・190・195: 掲示板の上のタブで、企画展と学びの掲示を切り替える
-  let boardTab = "exhibit";
-  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist" aria-label="掲示板の種類">${[["exhibit", "photo", "みんなの企画展"], ["clubs","together","部室・観察会"], ["new","clock","今週の記録"], ...LEARN_TABS].map(([id, ic, label]) =>
+  let boardTab = "home", homeScroll = 0, previous = null;
+  const tabHistory=[], editorHistory=[];
+  function editingPosition() {
+    const grid=panel.querySelector(".ex-make-grid");
+    const form=panel.querySelector(".ex-form");
+    const tabs=panel.querySelector(".ex-tabs");
+    const top=grid?.scrollTop||0, inner=form?.scrollTop||0, left=tabs?.scrollLeft||0;
+    return () => {
+      const page=panel.querySelector(".ex-make-grid"), inputs=panel.querySelector(".ex-form");
+      const bar=panel.querySelector(".ex-tabs");
+      if (page) page.scrollTop=top;
+      if (inputs) inputs.scrollTop=inner;
+      if (bar) bar.scrollLeft=left;
+    };
+  }
+  const boardHead = (label="生き物掲示板")=>`<div class="ex-head">
+    <button type="button" class="ex-prev">${icon("back")} 戻る</button><b>${label}</b>
+    <button type="button" class="ex-close" aria-label="閉じる">${icon("close")}</button></div>`;
+  const tile=(id,image,label,hint)=>`<button type="button" data-board="${id}" class="ex-tile">
+    <img src="./assets/ui/guide-${image}.webp" alt="" loading="lazy"><span><b>${label}</b><small>${hint}</small></span></button>`;
+  function boardHome() {
+    const week=ctx.weeklyRecords();
+    const recent=week.field.length;
+    panel.innerHTML=boardHead()+`<div class="ex-home">
+      ${weekHero(week,"button")}
+      <button type="button" class="ex-week" data-board="new">${icon("photo")} ${recent?"今週の記録":"過去の"+week.month+"月の記録"}<small>${recent?recent+"件を見る":"今週はまだ0件"} →</small></button>
+      ${weekPhotos(week.photos)}
+      <h3>${icon("leaf")} 掲示板をめくる</h3>
+      <div class="ex-tiles">${tile("exhibit","bulletin","みんなの企画展","仲間が選んだ写真を見る")}
+        ${tile("event","team","観察会","お題を決めてビンゴ")}</div>
+      <div class="ex-lanes">${tile("clubs","campus","サークル・研究室","活動紹介と一枚展")}
+        ${tile("quiz","kotoha","生き物クイズ","写真から名前を当てよう")}
+        ${tile("pairs","forest","見分けのこつ","二枚の写真で比べよう")}
+        ${tile("aliens","walk","外来種","キャンパスの身近な生き物")}
+        ${tile("experts","avenue","くわしい人の一言","学内で観察するヒント")}</div></div>
+      <div class="ex-foot"><button type="button" data-board="book">${icon("book")} 野帳を見る</button>
+      <button type="button" data-board="new">${icon("photo")} 今週の記録</button></div>`;
+    panel.querySelector(".ex-close").onclick=()=>close();
+    for(const b of panel.querySelectorAll("[data-record]")) b.onclick=()=>{
+      const o=week.photos.find(o=>o.id===Number(b.dataset.record));
+      if(o) ctx.showDetail(o);
+    };
+    wireBoardTabs();
+    panel.querySelector(".ex-home").scrollTop=homeScroll;
+  }
+  const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist" aria-label="掲示板の種類">${[["exhibit", "photo", "企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
     `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`;
   // 掲示作品の読み込み中も、ほかの読み物をすぐに開ける。
   let opening = 0;
   function wireBoardTabs() {
-    panel.querySelectorAll("[data-board]").forEach((b) => (b.onclick = async (e) => {
+    panel.querySelector(".ex-prev")?.addEventListener("click",back);
+    panel.querySelectorAll("[data-board]").forEach(b=>b.onclick=e=>{
       e.stopPropagation();
-      if (b.dataset.board==="clubs" || b.dataset.board==="new") {
-        const openPage = b.dataset.board==="clubs" ? ctx.openClubs : ctx.openRecent;
+      const target=b.dataset.board;
+      if(boardTab===target) return;
+      const home=panel.querySelector(".ex-home");
+      if(home) homeScroll=home.scrollTop;
+      const next={clubs:ctx.openClubs,new:ctx.openRecent,event:ctx.openEvent,book:ctx.openBook,quiz:ctx.openQuiz}[target];
+      if(next) {
+        const origin=previous;
         close(true);
-        openPage();
+        next(()=>open(origin,true));
         return;
       }
-      const current = ++opening;
-      boardTab = b.dataset.board;
-      if (boardTab !== "exhibit") await loadLearn();
-      else if (!data) await load();
-      if (!panel.hidden && current === opening) render();
-    }));
+      tabHistory.push({tab:boardTab,scroll:panel.querySelector(".lb-body")?.scrollTop || 0});
+      showTab(target);
+    });
+  }
+  async function showTab(id,y=0) {
+    const current=++opening;
+    boardTab=id;
+    if(id==="home") {boardHome();return;}
+    panel.innerHTML=boardHead()+boardTabsHtml()+'<p class="ex-loading" role="status">読み込んでいます…</p>';
+    panel.querySelector(".ex-close").onclick=()=>close();
+    wireBoardTabs();
+    if(id!=="exhibit") await loadLearn();
+    else if(!data || offline) await load();
+    if(panel.hidden || current!==opening) return;
+    render();
+    const body=panel.querySelector(".lb-body");
+    if(body)body.scrollTop=y;
+  }
+  function back() {
+    if (panel.hidden) return;
+    if (place) {panel.querySelector(".ex-cancel")?.click(); return;}
+    if (mode==="make") {
+      const prev=editorHistory.pop();
+      if (prev) {
+        ({editId,draft,filt}=prev);
+        renderMake();
+        prev.restore();
+      } else {
+        mode="board"; draft=null; render();
+      }
+      return;
+    }
+    const last=tabHistory.pop();
+    if (last) {showTab(last.tab,last.scroll);return;}
+    const again=previous;
+    close(!!again);
+    again?.();
   }
   function renderLearn() {
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+    panel.innerHTML = `${boardHead()}
       ${boardTabsHtml()}<div class="lb-body">${learnHtml(boardTab, ctx.obs || [])}</div>`;
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
@@ -191,6 +272,7 @@ export function createExhibition(ctx) {
     }));
   }
   function render() {
+    if(boardTab==="home")return boardHome();
     if (mode === "make") return renderMake();
     if (boardTab !== "exhibit" && !place) return renderLearn();
     const list = data?.list || [];
@@ -200,7 +282,7 @@ export function createExhibition(ctx) {
     const at = (c) => `left:${(c % C) * CW}px;top:${Math.floor(c / C) * CH}px`;
     const cells = place ? Array.from({ length: C * R }, (_, c) => c).filter((c) => !used.has(c))
       .map((c) => `<button type="button" class="ex-cell" data-cell="${c}" style="${at(c)}">${icon("plus")}<span>ここに貼る</span></button>`).join("") : "";
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+    panel.innerHTML = `${boardHead()}
       ${place ? "" : boardTabsHtml()}
       ${place ? `<div class="ex-placebar"><b>${place.kind === "new" ? "貼る場所を選んでください" : "動かす先を選んでください"}</b><span>点線のますを押します</span><button type="button" class="ex-cancel">やめる</button></div>`
         : `<div class="ex-bar">
@@ -294,7 +376,14 @@ export function createExhibition(ctx) {
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
     panel.querySelector(".ex-make")?.addEventListener("click", (e) => { e.stopPropagation(); startMake(null); });
-    panel.querySelector(".ex-cancel")?.addEventListener("click", (e) => { e.stopPropagation(); if (place?.kind === "new") mode = "make"; place = null; render(); });
+    panel.querySelector(".ex-cancel")?.addEventListener("click", e => {
+      e.stopPropagation();
+      const restore=place?.restore;
+      if (place?.kind === "new") mode = "make";
+      place = null;
+      render();
+      restore?.();
+    });
     const at = (s) => { const [i, k] = s.split(":").map(Number); return [list[i], k]; };
     panel.querySelectorAll("[data-cell]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const cell = Number(b.dataset.cell), p = place;
@@ -338,10 +427,17 @@ export function createExhibition(ctx) {
   // ---- 作る画面（選ぶたびに見本が変わる） ----
   // 選べる種: 野帳の種。開発者はキャンパスの全部の種
   const choices = () => {
-    const b = book(), seen = bingoSeen();
-    const all = data?.dev ? [...byName.keys()] : [...new Set([...Object.keys(b), ...Object.keys(seen)])].filter((n) => byName.has(n));
-    return all.map((n) => { const o = recOf(n); return { n, label: speciesName(o, n), sci: o?.sci || "", g: o?.group || o?.iconic || "", notMine: !b[n] && !seen[n], bingo: !b[n] && !!seen[n] && !data?.dev }; })
-      .sort((x, y) => x.label.localeCompare(y.label, "ja"));
+    // 野帳はまとめて読む。写真や紙色を選ぶたびに全種の候補を作り直さない。
+    const book = readNotes("fieldbook1"), seen = readNotes("bingoSeen1");
+    const names = [];
+    for (const [n, group] of byName) {
+      const bingo = !data?.dev && !book[n];
+      const o = bingo ? bingoPhoto(seen[n], recOf(n, seen[n]?.o)) : group[0];
+      if (!o) continue;
+      names.push({ n, id:o.id, label:speciesName(o,n), sci:o.sci || "", g:o.group || o.iconic || "",
+        notMine:!book[n] && !seen[n], bingo });
+    }
+    return names.sort((x, y) => x.label.localeCompare(y.label, "ja"));
   };
   // 種の選ぶ欄の中身。絞りこみに合う種だけ出す（いま選んでいる種は、合わなくても残す）
   function speciesOptions(names, cur) {
@@ -356,24 +452,28 @@ export function createExhibition(ctx) {
     if (offline) { ctx.showToast("中継サーバーにつながらないので、あとで試してね", 2400); return; }
     if (!id && mine().length >= maxPosters()) { ctx.showToast(ERRORS.limit, 2400); return; }
     const cur = id && data.list.find((e) => e.id === id);
+    if (mode === "make") {
+      if ((cur ? id : null) === editId) return;
+      editorHistory.push({editId,draft,filt:{...filt},restore:editingPosition()});
+      if (editorHistory.length > 50) editorHistory.shift();
+    } else editorHistory.length=0;
     editId = cur ? id : null;
     draft = cur ? JSON.parse(JSON.stringify({ title: cur.title, items: cur.items, look: cur.look || { a: -3, p: 0, f: 0, l: 0 } }))
-      : { title: { t: 2, p: 0 }, items: [{ n: names[0].n, o: recOf(names[0].n)?.id ?? null, c: 0, v: [1, 0, 0] }], look: { a: -3, p: 0, f: 0, l: 0 } };
+      : { title: { t: 2, p: 0 }, items: [{ n: names[0].n, o: names[0].id, c: 0, v: [1, 0, 0] }], look: { a: -3, p: 0, f: 0, l: 0 } };
     if (!data.dev) { // 開発者モードで書いた自由な文は、ふつうのモードでは選べる文に戻す（そのままだとサーバーが受け取らない）
       if (typeof draft.title === "string") draft.title = { t: 2, p: 0 };
       for (const it of draft.items) if (typeof it.c === "string") it.c = 0;
     }
     for (const it of draft.items) it.v = fixV(it.v);
-    mode = "make"; renderMake();
+    mode = "make"; renderMake(names);
   }
-  function renderMake() {
-    const names = choices();
+  function renderMake(names = choices()) {
     const dev = !!data?.dev;
     const sel = (list, v) => list.map((x, i) => `<option value="${i}"${v === i ? " selected" : ""}>${esc(Array.isArray(x) ? x[1] : x)}</option>`).join("");
     const free = typeof draft.title === "string";
     const preview = posterHtml({ id: "preview", name: ctx.myName() || "ゲスト", title: draft.title, items: draft.items, look: draft.look, dev, r: [] }, -1, true);
     const own = mine(), tabs = [...own.map((id, k) => ({ id, label: `${k + 1}枚目` })), ...(own.length < maxPosters() ? [{ id: null, label: "新しいポスター" }] : [])];
-    panel.innerHTML = `<div class="ex-head"><button type="button" class="ex-back">${icon("back")} 掲示板にもどる</button><button type="button" class="ex-close" aria-label="閉じる">×</button></div>
+    panel.innerHTML = `${boardHead(editId ? "ポスターの編集" : "ポスターを作る")}
       <div class="ex-tabs" role="tablist" aria-label="作るポスター">${tabs.map((t) => `<button type="button" role="tab" data-tab="${esc(t.id ?? "")}" aria-selected="${t.id === editId}" class="${t.id === editId ? "on" : ""}">${t.id ? "" : icon("plus")} ${esc(t.label)}</button>`).join("")}</div>
       <div class="ex-make-grid">
         <div class="ex-preview"><h3>見本（この形で貼られます）</h3>${preview}</div>
@@ -387,11 +487,13 @@ export function createExhibition(ctx) {
             </div>
           </div>
           ${draft.items.map((it, k) => {
-            const recs = recsOf(it.n), o = recOf(it.n, it.o);
+            const chosen = names.find(x=>x.n===it.n), o = recOf(it.n, it.o);
+            const recs = chosen && !chosen.bingo ? byName.get(it.n).slice(0,24) : [];
             return `<section class="ex-item">
             <div class="ex-row"><select data-f="n${k}" aria-label="生き物">${speciesOptions(names, it.n)}</select>
               ${draft.items.length > 1 ? `<button type="button" data-rm="${k}" aria-label="この生き物を外す">${icon("minus")} 外す</button>` : ""}</div>
             ${recs.length > 1 ? `<p class="ex-sub">写真を選ぶ（${recs.length}枚）</p><div class="ex-thumbs">${recs.map((r) => `<button type="button" data-ph="${k}:${r.id}" class="${r.id === o?.id ? "on" : ""}" aria-label="この写真を使う" aria-pressed="${r.id === o?.id}"><img src="${esc(r.photo)}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
+            <div class="wx ex-credits">${credits(recs.length ? recs : [o])}</div>
             <p class="ex-sub">見せる部分（ドラッグで移動、ピンチ・ホイールで拡大）</p>
             <div class="ex-crop-wrap"><div class="ex-crop" data-crop="${k}">${o?.photo ? `<img src="${esc(medium(o.photo))}" alt="" draggable="false" style="${imgStyle(it.v)}" />` : icon("photo")}</div>
               <div class="ex-crop-tools"><button type="button" data-cz="${k}:1.25" aria-label="拡大">${icon("plus")}</button><button type="button" data-cz="${k}:0.8" aria-label="縮小">${icon("minus")}</button><button type="button" data-creset="${k}">元に戻す</button></div></div>
@@ -414,9 +516,9 @@ export function createExhibition(ctx) {
         </div>
       </div>
       <div class="ex-submit"><button type="button" class="ex-post">${icon("check")} ${editId ? "差し替える" : "貼る場所を選ぶ"}</button></div>`;
-    const re = () => { const y = panel.querySelector(".ex-make-grid")?.scrollTop; renderMake(); const g = panel.querySelector(".ex-make-grid"); if (g) g.scrollTop = y; };
+    const re = () => { const restore=editingPosition(); renderMake(names); restore(); };
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
-    panel.querySelector(".ex-back").onclick = (e) => { e.stopPropagation(); mode = "board"; render(); };
+    panel.querySelector(".ex-prev").onclick = back;
     panel.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startMake(b.dataset.tab || null); }));
     // 角度のつまみは、動かしている間は見本だけを変える（作り直すとつまみが消えて動かせなくなる）
     const range = panel.querySelector('[data-f="a"]');
@@ -429,7 +531,11 @@ export function createExhibition(ctx) {
       if (f === "tfree") draft.title = v.trim() ? v.trim().slice(0, 30) : { t: 2, p: 0 };
       else if (f === "t") draft.title = { t: Number(v), p: typeof draft.title === "object" ? draft.title.p : 0 };
       else if (f === "p") draft.title.p = Number(v);
-      else if (/^n\d$/.test(f)) { const k = Number(f[1]); draft.items[k] = { ...draft.items[k], n: v, o: recOf(v)?.id ?? null, v: [1, 0, 0] }; }
+      else if (/^n\d$/.test(f)) {
+        const k = Number(f[1]), chosen = names.find(x=>x.n===v);
+        if (!chosen) return;
+        draft.items[k] = { ...draft.items[k], n: v, o: chosen.id, v: [1, 0, 0] };
+      }
       else if (/^cfree\d$/.test(f)) { const k = Number(f[5]); draft.items[k].c = v.trim() ? v.trim().slice(0, 40) : 0; }
       else if (/^c\d$/.test(f)) draft.items[Number(f[1])].c = Number(v);
       else draft.look[f] = Number(v);
@@ -451,8 +557,10 @@ export function createExhibition(ctx) {
     panel.querySelectorAll("[data-paper]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); draft.look.p = Number(b.dataset.paper); re(); }));
     panel.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); draft.items.splice(Number(b.dataset.rm), 1); re(); }));
     panel.querySelector(".ex-add")?.addEventListener("click", (e) => {
-      e.stopPropagation(); const n = (names.find((x) => !draft.items.some((it) => it.n === x.n)) || names[0]).n;
-      draft.items.push({ n, o: recOf(n)?.id ?? null, c: 0, v: [1, 0, 0] }); re();
+      e.stopPropagation();
+      const item = names.find(x=>!draft.items.some(it=>it.n===x.n)) || names[0];
+      if (!item) return;
+      draft.items.push({ n:item.n, o:item.id, c:0, v:[1,0,0] }); re();
     });
     setupCrops();
     panel.querySelector(".ex-post").onclick = async (e) => {
@@ -462,7 +570,7 @@ export function createExhibition(ctx) {
         if (await send({ op: "put", id: editId, ex })) { markSeen(); focusId = editId; draft = null; mode = "board"; ctx.showToast("ポスターを差し替えました", 2200); render(); }
       } else {
         if ((data.list || []).length >= cols() * rows()) { ctx.showToast("掲示板がいっぱいです。空くまで待ってね", 2600); return; }
-        place = { kind: "new", ex }; mode = "board"; render();
+        place = { kind: "new", ex, restore:editingPosition() }; mode = "board"; render();
       }
     };
   }
@@ -498,21 +606,21 @@ export function createExhibition(ctx) {
     panel.querySelectorAll("[data-creset]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const k = Number(b.dataset.creset); draft.items[k].v = [1, 0, 0]; show(k); }));
   }
 
-  async function open() {
-    const current = ++opening;
-    mode = "board"; place = null;
-    boardTab = "exhibit";
-    panel.innerHTML = `<div class="ex-head"><b>${icon("photo")} 生き物掲示板</b><button type="button" class="ex-close" aria-label="閉じる">×</button></div>${boardTabsHtml()}<p class="ex-loading" role="status">読みこんでいます…</p>`;
-    panel.querySelector(".ex-close").onclick = close;
-    wireBoardTabs();
-    if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
-    await load(); if (!panel.hidden && current === opening) render();
+  function open(from=null,resume=false) {
+    previous=typeof from==="function" ? from:null;
+    if(!resume) homeScroll=0;
+    tabHistory.length=0;
+    editorHistory.length=0;
+    mode="board";place=null;data=null;
+    if(panel.hidden){panel.hidden=false;ctx.panelOpened?.();}
+    showTab("home");
   }
   function close(keepFree = false) {
     if (panel.hidden) return;
     opening++;
     panel.hidden = true;
-    place = null;
+    editorHistory.length=0;
+    place = draft = null;
     if (keepFree !== true) ctx.panelClosed?.();
   }
   // 遊び始めたとき: 自分のポスターへの反応が増えていたら知らせる
@@ -531,5 +639,5 @@ export function createExhibition(ctx) {
   }
   // シオリさんのお願い「ポスターを1枚貼る」: 自分が貼っている枚数
   async function myCount() { await load(); return mine().length; }
-  return { open, close, checkNews, latest, myCount, get isOpen() { return !panel.hidden; } };
+  return { open, close, back, checkNews, latest, myCount, get isOpen() { return !panel.hidden; } };
 }

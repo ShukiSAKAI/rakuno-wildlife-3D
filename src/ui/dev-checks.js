@@ -31,30 +31,41 @@ export function createDevChecks({ quests, exhibition, escapeHtml }) {
     const sizes = [["小", 0.9], ["標準", 1], ["大", 1.15], ["特大", 1.3]], rows = [];
     const pages = ["cover", "diary", "zukan", "season", "study", "go", "bingo", "rank", "stamp", "join", "new"];
     const paths = ["team","study/week","study/ten","letters","clubs"];
-    for (const [label, v] of sizes) {
-      document.documentElement.style.setProperty("--ui-zoom", String(v));
-      for (const sec of [...pages,...paths]) {
-        if (paths.includes(sec)) quests.notebook.show(sec);
-        else quests.openBookAt(sec);
-        await wait(250);
-        const book = document.getElementById("fieldbook");
-        const owner = book.dataset.desk ? book.getAttribute("aria-label") : "野帳";
-        const f = overflowsIn(book);
-        if (f.length) rows.push(`${label}・${owner}「${sec}」　${f.length}か所（${f.slice(0, 3).join("、")}）`);
+    const root=document.documentElement, text=root.style.getPropertyValue("--read-size");
+    const active=root.hasAttribute("data-text-size");
+    root.setAttribute("data-check-paper","");
+    try {
+      for (const [label, v] of sizes) {
+        root.style.setProperty("--read-size", String(v));
+        root.toggleAttribute("data-text-size",v!==1);
+        for (const sec of [...pages,...paths]) {
+          if (paths.includes(sec)) quests.notebook.show(sec);
+          else quests.openBookAt(sec);
+          await wait(250);
+          const book = document.getElementById("fieldbook");
+          const owner = book.dataset.desk ? book.getAttribute("aria-label") : "野帳";
+          const f = overflowsIn(book);
+          if (f.length) rows.push(`${label}・${owner}「${sec}」　${f.length}か所（${f.slice(0, 3).join("、")}）`);
+        }
+        quests.close();
+        exhibition.open(); await wait(400);
+        const ex = document.getElementById("exhibit");
+        const home = overflowsIn(ex);
+        if (home.length) rows.push(label + "・掲示板の表紙　" + home.length + "か所");
+        // 別の画面に移る行は開かず、掲示板の中で切り替わるタブを点検する。
+        for (const id of ["exhibit", "pairs", "aliens", "experts"]) {
+          const tab = ex.querySelector(`[data-board="${id}"]`); if (!tab) continue;
+          const name = tab.textContent.trim();
+          tab.click(); await wait(500);
+          const f = overflowsIn(ex);
+          if (f.length) rows.push(`${label}・掲示板「${name}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
+        }
+        exhibition.close();
       }
-      quests.close();
-      exhibition.open(); await wait(400);
-      const ex = document.getElementById("exhibit");
-      for (const id of [...ex.querySelectorAll("[data-board]")].map((b) => b.dataset.board)) {
-        // この2枚は別の窓を開く。上の一覧で、それぞれの紙面を点検済み。
-        if (id === "clubs" || id === "new") continue;
-        const tab = ex.querySelector(`[data-board="${id}"]`); if (!tab) continue;
-        const name = tab.textContent.trim();
-        tab.click(); await wait(500);
-        const f = overflowsIn(ex);
-        if (f.length) rows.push(`${label}・掲示板「${name}」：${f.length}か所（${f.slice(0, 3).join("、")}）`);
-      }
-      exhibition.close();
+    } finally {
+      root.removeAttribute("data-check-paper");
+      root.style.setProperty("--read-size",text);
+      root.toggleAttribute("data-text-size",active);
     }
     return `${rows.length ? `<ul>${rows.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : "<p>はみ出し・切れは見つかりませんでした。</p>"}
       <small>野帳、先輩への相談、掲示板、班のしおりを、小・標準・大・特大で調べました。横にずらして見る欄の中は数えていません。</small>`;

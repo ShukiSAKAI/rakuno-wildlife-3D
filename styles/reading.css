@@ -1,0 +1,137 @@
+/* 本文の読みやすさ、窓と道具の倍率、カーソルは別々に調整する。 */
+/* 帰属表示は幅が狭くても全文を残し、ボタンだけ短い表記にする。 */
+#credits {
+  flex-wrap:wrap;
+  padding-left:max(8px,env(safe-area-inset-left));
+  padding-right:max(8px,env(safe-area-inset-right));
+}
+#credits .compact-source { display:none; }
+@media (max-width:480px) {
+  #credits { gap:5px; justify-content:space-between; }
+  #credits :is(a,button) { display:inline-flex; align-items:center; min-height:24px; }
+  #credits-btn span:first-of-type { display:none; }
+  #credits-btn .compact-source { display:inline; }
+}
+:root { --read-size:1; --aim-size:1; --notice:#684d36; --games:#32556b; --preparation:#306458; }
+.reading-prefs { display:grid; gap:4px; margin:6px 0 14px; accent-color:var(--pasture); }
+.reading-prefs label { display:flex; gap:10px; align-items:center; min-height:44px; color:var(--cover); font-weight:700; }
+.reading-prefs input[type=checkbox] { width:20px; height:20px; flex:none; }
+.reading-prefs input[type=range] { min-width:56px; flex:1; }
+.reading-prefs output { min-width:3.5em; text-align:right; font-variant-numeric:tabular-nums; }
+.reading-prefs small { color:#52645a; line-height:1.6; }
+.reading-switch { display:flex; gap:6px; }
+.reading-switch button,#reset-reading { flex:1; min-height:44px; border:0; border-radius:6px; background:#e4ebe0; color:var(--cover); padding:8px 12px; font:inherit; font-weight:bold; }
+.reading-switch button[aria-pressed=true],#restore-reading { background:var(--cover); color:white; }
+.reading-switch button[aria-pressed=true]::before { content:""; display:inline-block; border:solid currentColor; border-width:0 2px 2px 0; width:5px; height:10px; transform:rotate(45deg); margin-right:9px; }
+#reset-reading,#reset-check { margin-top:16px; width:100%; }
+#reset-check p { margin:8px 0; line-height:1.6; }
+#perf-readout[hidden] { display:none!important; }
+:root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#picker,#tag-panel,#toast) :is(p,li,button,label,summary,.row,.fb-name,.ol-nick,.q-text,.wx-desc,.j-name,.fb-row) {
+  font-size:calc(14px * var(--read-size)); overflow-wrap:anywhere;
+}
+:root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#tag-panel) :is(small,.note,.desc,.fb-date) { font-size:calc(12px * var(--read-size)); }
+:root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#tag-panel) :is(h2,h3) { font-size:calc(17px * var(--read-size)); }
+body.touch :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) { font-size:max(16px,1em); }
+@media(max-width:520px){
+ .ui-prefs :is(label,.pref-row){grid-template-columns:minmax(0,1fr) auto!important;gap:3px 6px!important}
+ .ui-prefs input[type=range],.ui-prefs .pref-row .env-row{grid-column:1/-1;grid-row:2;min-width:0;width:100%}
+ .ui-prefs output{grid-column:2;grid-row:1}
+}
+#crosshair.choosing { will-change:transform; transition:none!important; animation:none!important; }
+/* 窓の倍率と座標系を切り離し、矢印の先を画面上のクリック位置に置く。 */
+.dialog-pointer-layer {
+ position:fixed; inset:0 auto auto 0; border:0; margin:0; padding:0; width:0; height:0; overflow:visible;
+ background:transparent; pointer-events:none; visibility:visible; z-index:2147483646;
+}
+.dialog-pointer-layer::backdrop { background:transparent; pointer-events:none; }
+.dialog-pointer-layer #panel-options { pointer-events:auto; }
+#crosshair.menu-pointer { --pointer-size:var(--aim-size); }
+#crosshair.menu-pointer.aim-hit { background:var(--pasture); }
+:root[data-cursor=arrow] #panel-options + #crosshair.choosing.menu-pointer,
+:root[data-cursor=arrow] #crosshair.choosing.menu-pointer {
+ margin:-3px; width:6px;height:6px; background:none; box-shadow:none; overflow:visible; border-radius:0;
+}
+:root[data-cursor=arrow] #crosshair.choosing.menu-pointer::before,
+:root[data-cursor=arrow] #crosshair.choosing.menu-pointer::after {
+ content:""; position:absolute; left:3px; top:3px; width:21px; height:26px;
+ clip-path:polygon(0 0,100% 58%,62% 61%,84% 91%,57% 100%,36% 69%,0 90%);
+ background:#10251f;
+}
+:root[data-cursor=arrow] #crosshair.choosing.menu-pointer::after { top:7px; left:5px; width:14px; height:19px; background:white; }
+:root[data-cursor=arrow] #crosshair.choosing.menu-pointer.aim-hit::after { background:#b7f4c5; }
+body .aim-over:not([disabled],.sh-chat) { outline:2px solid #478564; outline-offset:-3px; box-shadow:inset 0 0 0 4px #fff9; }
+.sh-chat.aim-over .sh-balloon { outline:2px solid #478564; }
+#fieldbook .fb-cover-editor[open] header {
+ position:sticky;top:-14px;padding-block:6px; margin-block:-6px 8px; background:var(--paper);
+ z-index:1;border-bottom:1px solid #dce5db
+}
+#fieldbook .fb-framing-preview .failed-photo {display:grid;place-content:center;height:100%;color:var(--paper)}
+#fieldbook .fb-cover-editor[open] {
+ box-sizing:border-box; max-width:calc((100dvw - 16px) / var(--ui-zoom,1));
+ max-height:calc((100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--ui-zoom,1));
+}
+@media (max-width:1030px) {
+ #fieldbook .fb-cover-editor[open] {margin-inline:auto}
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+ :is(.sheet,dialog,#start,#picker,#fieldbook,#keyhelp,#journal,#online-list,#tag-panel) button:enabled:not(.name-tag,.npc-paper) {
+   transition:translate .12s ease-out,scale .16s var(--press-release),opacity .15s;
+ }
+ :is(.sheet,dialog,#start,#picker,#fieldbook,#keyhelp,#journal,#online-list,#tag-panel) button:enabled:is(.aim-over,:hover):not(:active,[aria-selected=true]) { translate:0 -1.5px; }
+}
+:root.less-motion *, :root.less-motion *::after, :root.less-motion *::before {
+  scroll-behavior:auto!important; animation-duration:.001ms!important; animation-delay:0s!important;
+  animation-iteration-count:1!important; transition-duration:0s!important; transition-delay:0s!important;
+}
+:root.less-motion button:enabled:is(.aim-over,:hover,:active) { translate:none!important; scale:none!important; }
+
+/* CSS の zoom は vh で指定した窓まで拡大する。表示枠は端末内に収めて本文をスクロールする。 */
+:root { --panel-span:calc(88dvh / var(--ui-zoom,1)); }
+body.touch :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot-panel.sheet,#tour-quiz.sheet,#shiori.sheet:not(.sh-home),#quest.sheet:not(.npc-talk),#journal.sheet,#detail.sheet:not(.walk-detail),#licenses.sheet) {
+  max-height:min(var(--panel-span),calc((100dvh - env(safe-area-inset-top) - 8px) / var(--ui-zoom,1)));
+}
+body:not(.touch) :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot-panel.sheet,#tour-quiz.sheet,#shiori.sheet:not(.sh-home),#journal.sheet,#licenses.sheet) {
+  max-height:calc(84dvh / var(--ui-zoom,1));
+  max-width:calc(100% - 22px); top:8%;
+}
+:root[data-text-size] :is(#online-list.sheet,#walk-desk>.sheet,#tag-panel.sheet,#fieldbook,#shiori.sheet) :is(header,.ol-head,.fb-head,.sh-head) :is(button,h2) {
+  font-size:calc(14px * min(var(--read-size),1.12));
+  line-height:1.32;
+}
+#shiori .sh-head div {min-width:0;flex-shrink:1;overflow-wrap:anywhere}
+#shiori .sh-head .sh-close {flex:none}
+#online-list.sheet nav button {flex-wrap:wrap;line-height:1.3}
+:root[data-text-size] #online-list.sheet nav button[data-ol] {font-size:calc(12px * min(var(--read-size),1.18))}
+@media(max-width:465px) {
+  #online-list.sheet .ol-head small{display:none}
+  #online-list.sheet nav button {flex-direction:column;gap:1px;padding-block:4px}
+  #online-list.sheet nav button .ic{width:15px;height:15px}
+  :root[data-text-size] :is(#fieldbook,#tag-panel,#walk-desk,#online-list.sheet) :is(footer,.tag-desk-tabs,.reader-tabs,.fb-cover-actions,.reader-pager,.tag-venues,.fb-head,.desk-tabs,.ol-mood,.oc-self) button {
+    font-size:calc(13px * min(var(--read-size),1.14));
+    line-height:1.37;
+  }
+  #fieldbook .week-tabs button{padding-inline:1px}
+  #fieldbook .reader-tabs.week-tabs {grid-template-columns:1.4fr 1fr 1fr 1fr 1fr}
+  #walk-desk header {gap:6px;padding-inline:7px}
+  #shiori .sh-head {gap:5px}
+}
+@media(max-width:365px) {
+  #fieldbook .fb-cover-actions button,#tag-panel .tag-desk-tabs button,#tag-panel footer button,#online-list .play-choices button {text-wrap:balance}
+  :root[data-text-size] #tag-panel.sheet .tag-desk-tabs button {font-size:13px}
+  #online-list.sheet .ol-head {padding-inline:6px;gap:4px}
+  #online-list.sheet .ol-head button{padding-inline:7px}
+  #start .card .signposts button .trail-print {flex:0 0 64px;max-width:100%}
+  #start .card .signposts button {height:auto}
+  #fieldbook .fb-cover-actions .fb-open-cover{padding-inline:6px}
+  #fieldbook .fb-cover-actions {gap:4px}
+  #fieldbook .fb-cover-actions .fb-open-cover .ic {display:none}
+  #online-list.sheet nav button,:root[data-text-size] #online-list.sheet nav button[data-ol] {font-size:12px;padding-inline:1px;letter-spacing:0;}
+  :root[data-text-size] #online-list.sheet footer button[data-ol] {font-size:13px;gap:4px;padding-inline:3px}
+}
+
+/* 同じ位置でタブを押せるよう、長い翻訳は欄内で折り返す。 */
+:root:not(:lang(ja)) #online-list.sheet nav button,
+:root:not(:lang(ja)) #online-list.sheet footer button,
+:root:not(:lang(ja)) #fieldbook .week-tabs button {
+  white-space:normal;min-width:0;overflow-wrap:anywhere;line-height:1.25;
+}

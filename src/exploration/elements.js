@@ -20,16 +20,23 @@ const sourceLink=(href,label)=>`<a target="_blank" rel="noopener noreferrer" hre
 function sourceText(o, rights, caption) {
   if (!rights) return "";
   const id=o.photo.split("/").at(-2);
-  return `${sourceLink("https://www.inaturalist.org/photos/"+id,caption)} ${esc(rights.author)} · ${sourceLink(rights.url,rights.label)}`;
+  return `${sourceLink("https://www.inaturalist.org/photos/"+id,caption)} <bdi translate="no">${esc(rights.author)}</bdi> · ${sourceLink(rights.url,rights.label)}`;
 }
 export const photoSource=(o, caption="写真")=>sourceText(o,pictureRights(o),caption);
-export function credit(o, partial=false) {
-  const source=sourceText(o,photoLicense(o),"写真");
-  return source ? `<span class="wx-credit">${source}${partial ? "（部分）" : ""} · ${sourceLink("https://www.inaturalist.org/observations/"+o.id,"観察記録")}</span>` : "";
+function creditLine(o, rights, partial=false) {
+  const source=sourceText(o,rights,"写真");
+  return source ? `<span class="wx-credit">${source}${partial ? "<span>（部分）</span>" : ""} · ${sourceLink("https://www.inaturalist.org/observations/"+o.id,"観察記録")}</span>` : "";
 }
-export function credits(items) {
+export const credit = (o,partial=false) => creditLine(o,photoLicense(o),partial);
+export function credits(items, rightsOf=photoLicense) {
   const seen=new Set(), list=[];
-  for (const o of items) if (o && !seen.has(o.id)) { seen.add(o.id); list.push(credit(o)); }
+  for (const o of items) {
+    if (!o || seen.has(o.id)) continue;
+    const rights = rightsOf(o);
+    if (!rights) continue;
+    seen.add(o.id);
+    list.push(creditLine(o,rights));
+  }
   return list.length ? `<details class="wx-sources"><summary>写真の出典と利用条件</summary>${list.join("")}</details>` : "";
 }
 export const dateLabel = day=>typeof day==="string" && /^\d{4}-\d{2}-\d{2}$/.test(day)?day.replaceAll("-","/"):"日付不明";

@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 // 野生動物。鳥と蝶の一部は専用モデルが届くまで、簡単な形で描く。
 // 季節で出る・出ないが変わるもの、めったに出ないもの（レア）、出すかどうかを選べるもの（外来種のアライグマ）がある。
 // 足元が原点、正面が -Z 方向（models.js と同じ）。
@@ -448,7 +449,7 @@ export const WILD_TYPES = {
 // ctx: { scene, heightAt, spot() → [x, z]（建物のない場所）, forceAll（全部出す: 動作確認用） }
 export function createWildlife({ scene, heightAt, insideBuilding=()=>false, spot, site, branchPairs = [], forceAll = false }) {
   const list = [], pendingSites = [];
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const still = motionPreference;
   function place(kind,t,x,z,forced=false) {
     const mesh=spawn(t), perch=t.move==="perch" ? makePerch(2.6) : null;
     mesh.position.set(x,heightAt(x,z),z);

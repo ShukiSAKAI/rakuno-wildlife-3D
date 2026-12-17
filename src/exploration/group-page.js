@@ -188,7 +188,7 @@ export function teamAction(ctx,cmd,v) {
     if(at<now-59000) at+=86400000;
     const place=(x,z)=>send("flag",{x,z,at,purpose});
     if (v==="here") { const {x,z}=ctx.ui.position();place(x,z);go("team"); }
-    else {ctx.close();ctx.ui.pickFlag(place);}
+    else ctx.ui.pickFlag(place,ctx.putBookAside());
   }
   if(cmd==="clearFlag" && send("clearFlag")) go("team");
   if(cmd==="showFlag" && ctx.live?.flag) ctx.openMap({...ctx.live.flag,r:15});

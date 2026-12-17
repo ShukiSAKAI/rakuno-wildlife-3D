@@ -12,7 +12,11 @@
   border-radius: 12px 13px 9px 7px;
   color: var(--ink);
   background: repeating-linear-gradient(99deg, transparent 0 3px, #fff1 4px), var(--binding);
-  box-shadow: 0 3px 0 #ede9d9, 0 6px 0 #28442f, 0 18px 40px #0f251c50, 0 0 0 200vmax rgb(10 25 15 / .64);
+  box-shadow: 0 3px 0 #ede9d9, 0 6px 0 #28442f, 0 18px 40px #0f251c50;
+}
+/* 見開きが回転しても背景の暗さは保つ。大きな影をページと一緒に動かさない。 */
+.fb-backdrop:has(+ #fieldbook:not([hidden])) {
+  position: fixed; inset: 0; z-index: 12; pointer-events: none; background: rgb(10 25 15 / .64);
 }
 #fieldbook:has(> .fb-head) > .fb-head {
   flex: none; position: relative; top: 0; padding: 4px 2px; margin: 0;

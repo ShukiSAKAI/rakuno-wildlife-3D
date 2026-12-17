@@ -45,7 +45,7 @@ const KEY_HELP = [
   ["そのほか", [
     [K("H"), "この操作説明を出す／しまう"],
     [K("Backspace"), "マウスを固定したまま、野帳や写真を閉じる"],
-    [K("Esc"), "野帳や写真を閉じる。散歩中は一時停止して設定を開く"],
+    [K("Esc"), "ひとつ前の画面に戻る。散歩中は一時停止して設定を開く"],
   ]],
 ];
 document.querySelector("#start .signposts").innerHTML = signposts();
@@ -81,11 +81,3 @@ examples.closest("details").addEventListener("toggle", e => {
   if (!e.currentTarget.open) showExample(current);
 });
 showExample(current);
-
-const keyHelpEl = document.getElementById("keyhelp");
-keyHelpEl.innerHTML = `<header><b>操作の一覧</b><button type="button" aria-label="閉じる">×</button></header><div class="keys">${keyHelpHtml}</div>`;
-export const toggleKeyHelp = () => {
-  keyHelpEl.hidden = !keyHelpEl.hidden;
-  if (!keyHelpEl.hidden) keyHelpEl.scrollTop = 0;
-  return !keyHelpEl.hidden;
-};

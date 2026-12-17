@@ -27,7 +27,7 @@ const reply = {
   found: "わたしにも教えてくれてありがとう。見つけた場所と日付も残しておくと、来年の手がかりになるよ。",
   missed: "見つからない日もあるよ。写真の月を見て、また通りかかったときに探してみよう。",
 };
-export function createShioriNotes({ api, paint, esc, close, wire, report, back }) {
+export function createShioriNotes({ api, paint, esc, close, wire, report, back, follow, elsewhere }) {
   const walk = api.walk;
   const answer = walk.answers;
   const line = text => `<p class="sh-line">${esc(text)}</p>`;
@@ -168,7 +168,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     if (!walk.event && id !== "list" && walk.reported) html += row("list","ほかのお願いを見る","","quest");
     const heading = firstReport ? "野帳の一枚目" : walk.event ? "体験会" : title(id);
     paint(`<h3 class="sh-title" tabindex="-1">${heading}</h3>${html}${firstReport ? "" : back}`);
-    wire();
+    wire(null,()=>page(id));
     const root = document.getElementById("shiori");
     root.querySelector(".sh-title").focus({preventScroll:true});
 
@@ -202,7 +202,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         }
         page("list", response + thanks + unlocked, added, firstPage && walk.reported);
       } else if (act === "practice") {
-        close(true); api.openBook("diary");
+        elsewhere(back=>api.openBook("diary",back));
       } else if (act === "wish" && arg) {
         const o = walk.find(Number(arg));
         if (!o || !api.addGo(o.name)) return page(id, "保存できなかったよ。あとでもう一度試してね。");
@@ -215,12 +215,12 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         if (act !== "desk") walk.begin(true);
         close();
         api.guide(target, act === "guide" ? arg : null);
-      } else if (act === "game") { close(true); api.game(arg); }
-      else if (act === "record") { close(true); api.openBook("join"); }
+      } else if (act === "game") { elsewhere(back=>api.game(arg,back)); }
+      else if (act === "record") { elsewhere(back=>api.openBook("join",back)); }
       else if (act === "exit") api.exit();
       else if (act === "filters") { close(true); api.filters(); }
       else if (act === "bye") close();
-      else page(act);
+      else if (act !== id) follow(()=>page(act));
     };
   }
   return { page, card, recall: () => reply[answer.first] };

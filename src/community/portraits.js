@@ -1,3 +1,4 @@
+import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import {makePerson} from "../characters/models.js";
 import {disposeModel} from "../characters/model-resources.js";
@@ -14,7 +15,7 @@ export function createPortraits(renderer, root) {
   sun.position.set(3,6,5);
   scene.add(sun,new THREE.HemisphereLight("#fffcfa","#dccaa4",1.85));
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,20);
-  const cache=new Map(), reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  const cache=new Map(), reduced=motionPreference;
   const color=new THREE.Color(), outputs=new Map();
   let frame, pending=[], cast=[], stage, last=0, signature="", ready=new Set();
   function draw(canvas, width, height, y, span) {
@@ -41,15 +42,22 @@ export function createPortraits(renderer, root) {
     }
     canvas.getContext("2d").putImageData(buffer.image,0,0);
   }
-  function portrait(style) {
+  function portrait(key) {
+    const [style,pose]=key.split(":");
     const model=makePerson(style), result=document.createElement("canvas");
-    result.width=result.height=112;
-    model.rotation.y=Math.PI+.26;
+    const full=pose!==undefined;
+    result.width=result.height=full?280:112;
+    model.rotation.y=Math.PI+(full?[.30,-.32,.04][+pose]:.26);
+    if(full && +pose>0) {
+      const time=performance.now()/1000;
+      model.userData.playGesture(+pose===1?"wave":"joy",time-.38);
+      model.userData.animate(0,0);
+    }
     scene.add(model);
-    try{draw(result,112,112,1.64,.86);}
+    try{if(full)draw(result,280,280,1.20,1.68);else draw(result,112,112,1.64,.86);}
     finally{scene.remove(model);disposeModel(model);}
     if(cache.size>=64)cache.delete(cache.keys().next().value);
-    cache.set(style,result);
+    cache.set(key,result);
     return result;
   }
   function release(){

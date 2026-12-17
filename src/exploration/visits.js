@@ -106,7 +106,7 @@ export function createVisits(ctx) {
     if (cmd==="vi-giver"){
       const giver=ctx.giver(v);
       if (!giver) return notice("依頼を確認し直してください。");
-      ctx.close();return ctx.ui.openMap({...giver,r:18});
+      return ctx.openMap({...giver,r:18});
     }
     const m=state.match.find(m=>m.at===ctx.value);
     if(!m)return;

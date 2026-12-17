@@ -45,6 +45,21 @@ export function createWalkGuide(api) {
   menu.hidden = true;
   menu.setAttribute("aria-labelledby","wi-title");
   document.body.append(notes,menu);
+  if (T) {
+    // オンラインの人数、気分札、通信状況で左上の高さが変わる。案内の上端にその分を空ける。
+    const hud = $("#hud"), guide = $("#tutorial");
+    const followHud = new ResizeObserver(() => {
+      const edge = Math.ceil(hud.getBoundingClientRect().bottom) + 8;
+      for (const target of [guide, notes]) {
+        if (!target || target.hidden) continue;
+        const scale = target.getBoundingClientRect().width / target.offsetWidth || 1;
+        target.style.setProperty("--guide-clearance", Math.ceil(edge / scale) + "px");
+      }
+    });
+    followHud.observe(hud);
+    if (guide) followHud.observe(guide);
+    followHud.observe(notes);
+  }
   const field = s => notes.querySelector(s);
   const confirm = guideConfirm(notes,T), indexConfirm = guideConfirm(menu,T);
   const options = document.createElement("button");
@@ -378,8 +393,10 @@ export function createWalkGuide(api) {
     const pcButton = focus==="#t-book" ? $("#pc-book") : null;
     mark(reply ? null : T ? button : pcButton);
   }
-  function openIndex() {
+  let fromDesk;
+  function openIndex(desk) {
     if (menu.open) return;
+    fromDesk=desk?.returnTo ? desk : null;
     paused = api.paused();
     if (!paused) api.openPanel();
     hide();
@@ -389,7 +406,7 @@ export function createWalkGuide(api) {
     const count = chapters.filter(c=>achieved(c.id)).length;
     const intro = status.reported || status.legacy ? "試したい項目を選んでね。「あとで」を押すと、ここから続きを練習できるよ。" :
       "まずは並木で写真を一枚見つけて、わたしに見せてね。次は野帳の開き方から一緒に練習しよう。";
-    menu.innerHTML = `<header><span class="sg-portrait" aria-hidden="true"></span><h2 id="wi-title">シオリさんと練習</h2>
+    menu.innerHTML = `<header><button type="button" class="wi-back">${icon("back")}戻る</button><span class="sg-portrait" aria-hidden="true"></span><h2 id="wi-title">シオリさんと練習</h2>
       <button type="button" class="wi-close" aria-label="閉じる">${icon("close")}</button></header>
       <div class="wi-body"><p class="wi-stamp">${icon("leaf")} 練習の達成　${count} / ${chapters.length}
         <progress aria-hidden="true" value="${count}" max="${chapters.length}"></progress></p><p>${intro}</p>
@@ -400,6 +417,7 @@ export function createWalkGuide(api) {
         const heading = headings[c.id] ? `<h3>${scenePrint(scenes[c.id])}${headings[c.id]}</h3>` : "";
         return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
       }).join("")}</div>`;
+    menu.querySelector(".wi-back").onclick=askCloseIndex;
     menu.querySelector(".wi-close").onclick=askCloseIndex;
     for (const b of menu.querySelectorAll("[data-lesson]")) b.onclick=()=>closeIndex(b.dataset.lesson);
     menu.hidden=false;
@@ -411,8 +429,10 @@ export function createWalkGuide(api) {
     if (!menu.open || menu.classList.contains("closing")) return;
     // ポインターの固定は、ボタンを押した操作の中で戻す。
     indexConfirm.reset();
-    closeSheet(menu,()=>menu.close());
-    if (id) start(id);
+    const parent=fromDesk;
+    fromDesk=null;
+    closeSheet(menu,()=>{menu.close();if(!id)parent?.returnTo();});
+    if (id) {parent?.leave();start(id);}
     if (!paused) api.closePanel();
     else if (id) api.play();
     paused=false;

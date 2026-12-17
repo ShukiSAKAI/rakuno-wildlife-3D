@@ -29,6 +29,9 @@ export function createPlay(ctx) {
   }
   function achievement(r,announce=true) {
     if (!r) return;
+    if (r.mode!=="pair") r.card.photos.forEach((id,i)=>{
+      if (id>0 && r.card.placed[i]===user() && state.seen[id]) ctx.keepBingoPhoto?.(archive.item(id));
+    });
     const fresh=keepLines(state,r);
     if (fresh.length && announce) ui.showToast(fresh.length>1 ? "一枚で"+fresh.length+"列！　交点の写真を記念切手にしたよ" : "一列そろったよ。散歩日記に三枚を並べました",3800);
   }

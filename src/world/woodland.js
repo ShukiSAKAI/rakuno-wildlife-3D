@@ -363,7 +363,34 @@ function branchHook(geometry, transform, targetY) {
   return best;
 }
 
-export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, blocked, touch,
+export async function loadWoodlandModels() {
+  const requests = new THREE.LoadingManager();
+  const loader = new GLTFLoader(requests);
+  const files = [...new Set(PROFILES.map(p => p.model))];
+  const models = files.map(async file => {
+    const { scene: asset } = await loader.loadAsync(`./assets/models/woodland/${file}.glb`);
+    asset.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(asset);
+    return [file, { asset, base: box.min.y, height: box.max.y - box.min.y }];
+  });
+  // 個別の木の通信が途切れても起動を止めない。ほかのモデルの読み込みには触れない。
+  let timer;
+  const pending = Promise.all([Promise.all(models), MeshoptSimplifier.ready]);
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("森のモデルの読み込みが時間切れになりました")), 15000);
+  });
+  try {
+    const [entries] = await Promise.race([pending, deadline]);
+    return new Map(entries);
+  } catch (e) {
+    requests.abort?.();
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function createWoodland({ forestAssets, scene, osm, toXZ, heightAt, pointInPoly, blocked, touch,
   inCampus, avenue, plantBirches, canopy, fields, isConifer }) {
   const [[west, north], [east, south]] = CORNERS.map(([lon, lat]) => toXZ(lon, lat));
   const inTrail = (x, z) => x >= west && x < east && z >= north && z < south;
@@ -375,16 +402,9 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
   const inWoods = (x, z) => inTrail(x, z) && woods.some((w) =>
     x >= w.west && x <= w.east && z >= w.north && z <= w.south && pointInPoly(x, z, w.poly));
 
-  const loader = new GLTFLoader();
-  const files = [...new Set(PROFILES.map((p) => p.model))];
-  const models = files.map(async (file) => {
-    const { scene: asset } = await loader.loadAsync(`./assets/models/woodland/${file}.glb`);
-    asset.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(asset);
-    return [file, { asset, base: box.min.y, height: box.max.y - box.min.y }];
-  });
-  const [loaded] = await Promise.all([Promise.all(models), MeshoptSimplifier.ready]);
-  const assets = new Map(loaded);
+  const assets = await forestAssets;
+  if (assets.error) throw assets.error;
+  forestAssets = null;
 
   const parent = new THREE.Group();
   parent.name = "woodland";
@@ -589,6 +609,7 @@ export async function createWoodland({ scene, osm, toXZ, heightAt, pointInPoly, 
   function cull(frustum, shadowCenter, shadowRadius) {
     for (const {draw} of stands) draw.cull(frustum,shadowCenter,shadowRadius);
   }
+  assets.clear();
   return { replaces, sasaAt, update, updateView, cull, hooks, count, coniferCount: conifers.length,
     forEachTree(fn) {
       for (const p of broadleaves) fn(p.x, p.z, true);

@@ -118,8 +118,58 @@ async function smallGroups(){
   }
   console.log("班内配信・外部の遮断・合流・脱退・連投・再接続・定型文を確認しました");
 }
+// 相手ごとの招待有効期限、公開を外したプロフィール、部屋と班の区別を確認する。
+async function profiles() {
+  const [a,b,c,d]=await Promise.all(["みずき","ゆき","さくら","しずく"].map(name=>connect(name)));
+  const profile={t:"p",name:"みずき",style:"jui",extras:{
+    count:9,hello:1,photos:[[1,2]],skills:[[1,2,3,4]],home:"非公開",image:"非公開",userId:1234
+  }};
+  a.send({...profile,extra:"長".repeat(340)});
+  a.send(profile);
+  await until(()=>b.has("p"),"プロフィール");
+  assert.deepEqual(b.log.filter(m=>m.t==="p").map(m=>m.extras),[{count:9,hello:1,photos:[[1,2]],skills:[[1,2,3,4]]}]);
+  a.send({...profile,extras:{}});
+  await until(()=>b.log.some(m=>m.t==="p"&&!Object.keys(m.extras).length),"公開を取り消す");
+  const e=await connect("はる");
+  const greeting=e.log.find(m=>m.t==="welcome");
+  assert.equal(greeting.cards,1);
+  assert.deepEqual(greeting.peers.find(p=>p.id===a.id).extras,{});
+  d.send({t:"inv",to:b.id,purpose:9});
+  d.send({t:"inv",to:b.id,purpose:3,room:"000000"});
+  d.send({t:"inv",to:c.id,purpose:3,room:"654321",game:"hunt",password:"非公開"});
+  await until(()=>c.has("inv"),"対戦のお誘い");
+  const call=c.log.find(m=>m.t==="inv");
+  assert.equal(call.room,"654321");
+  assert.equal(call.game,"hunt");
+  assert.ok(!Object.hasOwn(call,"password"));
+  c.send({t:"acc",from:d.id});
+  await until(()=>c.has("ivx"),"対戦で班に参加させない");
+  assert.ok(!b.has("inv")&&!c.g&&!d.g);
+  a.send({t:"inv",to:b.id,purpose:1});
+  a.send({t:"inv",to:b.id,purpose:1});
+  a.send({t:"inv",to:c.id,purpose:2});
+  await until(()=>a.log.filter(m=>m.t==="inviteWait").length===2,"連投制限");
+  assert.equal(b.log.filter(m=>m.t==="inv").length,1);
+  assert.equal(b.log.find(m=>m.t==="inv").purpose,1);
+  assert.equal(c.log.filter(m=>m.t==="inv").length,1);
+  assert.ok(!e.has("inv")&&!e.has("p"));
+  await wait(3050);
+  a.send({t:"inv",to:c.id,purpose:2});
+  await until(()=>c.log.some(m=>m.t==="inv"&&m.from===a.id&&m.purpose===2),"2人目");
+  b.send({t:"acc",from:a.id});
+  await until(()=>b.g && b.g===a.g,"最初の相手も参加");
+  c.send({t:"acc",from:a.id});
+  await until(()=>c.g===b.g && a.members.length===3,"同じ班に参加");
+  assert.ok(!d.g&&!e.g);
+  b.send({t:"lg"});
+  await until(()=>!b.g,"班を抜ける");
+  b.send({t:"acc",from:a.id});
+  await until(()=>b.has("ivx"),"参加済みの誘いを再使用しない");
+  console.log("プロフィールの公開・非公開、招待の宛先・連投制限・複数人の参加を確認しました");
+}
 try {
-  if (process.argv.includes("--full")) await simultaneous();
+  if (process.argv.includes("--profiles")) await profiles();
+  else if (process.argv.includes("--full")) await simultaneous();
   else await smallGroups();
 } finally {
   for(const p of clients)p.ws.close();

@@ -1,12 +1,27 @@
+import { motionPreference } from "./motion.js";
 // 下からせり上がる窓（シート）の共通の動き。見た目と出る動きは style.css の .sheet。
 // 出る: 下から 20px ＋ フェード、0.25 秒、少しだけ弾む（CSS の @starting-style）。閉じる: 0.15 秒。
 // 動かすのは transform と opacity だけ。動きを減らす設定のときは、すぐ消す。
 const CLOSE_MS = 150;
 
+// 見出しや内容は新しい状態で組み直し、読みかけの位置だけ復元する。
+// DOM 自体や押したボタンを保存しないので、報告・送信などを繰り返さない。
+export function readingPlace(panel) {
+  const top = panel?.scrollTop || 0;
+  const folds = Array.from(panel?.querySelectorAll("details") || [], el => el.open);
+  return target => {
+    if (!target) return;
+    target.querySelectorAll("details").forEach((el,i) => {
+      if (i < folds.length) el.open = folds[i];
+    });
+    target.scrollTop = top;
+  };
+}
+
 // 窓を閉じる。動きが終わってから hidden にする
 export function closeSheet(el, after) {
   if (el.hidden || el.classList.contains("closing")) return false;
-  const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const quick = motionPreference.matches;
   el.classList.add("closing");
   clearTimeout(el._sheetTimer);
   el._sheetTimer = setTimeout(() => {

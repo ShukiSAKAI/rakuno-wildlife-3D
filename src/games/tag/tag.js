@@ -26,7 +26,7 @@ export function createTag(ctx) {
   const { player, eye, stick } = ctx;
   const sound = createTagSounds(getSfxOutput);
   let screen = "", room, game, lobbyTimer, endTimer, privateRoom, eagle;
-  let huntRules, huntMenu=false, loading, inHall=false;
+  let origin, huntRules, huntMenu=false, loading, inHall=false;
   const { clear, hold, moveKey, mouse, aimWeb, readInput, afterMotion } = createTagInput(stick, ctx.touch);
   function say(text,life = 1.6) {
     game.findColor = null;
@@ -60,7 +60,16 @@ export function createTag(ctx) {
     aimWeb(cast.ray);
   }
   const entry = () => ctx.entry?.(huntMenu ? "hunt" : "tag") ?? {access:"full"};
-  const ui = createTagUI({entry, clear, talk:ctx.roomTalk, hall:ctx.hall && ((...args)=>{leave();ctx.hall(...args);}),touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
+  function openHall(rule,want,bird,invited) {
+    const prior=origin, hunt=huntMenu;
+    const restore=screen==="menu" && ui.keepDesk();
+    leave();
+    ctx.hall(rule,want,bird,invited,restore ? () => {
+      restore(); origin=prior; huntMenu=hunt; menu();
+    } : null);
+  }
+  const ui = createTagUI({entry, clear, switchMode:mode=>{huntMenu=mode==="hunt";menu();},
+    previousScreen:()=>{const dest=origin;leave();dest?.();}, talk:ctx.roomTalk, hall:ctx.hall && openHall,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
     terrain:ctx.terrain, depart:()=>room?.start(),
     groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
   const scenes = createScenes(ui.hud);
@@ -99,7 +108,7 @@ export function createTag(ctx) {
     const training=game?.training;
     const exitEvent = screen === "result" && entry().access === "event";
     stop();
-    screen="";
+    screen="";origin=null;
     ui.close();
     if (exitEvent) ctx.finishEvent();
     else ctx.close();
@@ -230,7 +239,7 @@ export function createTag(ctx) {
     scenes.begin({...m,area,targets});
   }
   function finish(rows,reason) {
-    const {me,run,round,cards,rule,hunt,area}=game;
+    const {me,run,round,cards,rule,hunt,area,solo,training}=game;
     const data=rows.map(row=>({...row,me:row.id===me.id,name:round.members.find(p=>p.id===row.id)?.name || "参加者"}));
     // 演出中は試合を止め、成績を開くまでは最後の景色とカメラを保つ。
     screen="ending";
@@ -246,7 +255,7 @@ export function createTag(ctx) {
     const saved=entry().access==="full" && ["time","caught"].includes(reason) && ctx.bankFinds?.(finds,area.id,!!hunt);
     endTimer=setTimeout(()=>{
       stop(); screen="result"; ctx.panel();
-      ui.result({inHall,rule,area,duration,rows:data,reason,stats:run.summary(),finds,walkAfter:saved?ctx.walkAfter:null,
+      ui.result({inHall,practice:solo&&!training&&entry().access==="full",rule,area,duration,rows:data,reason,stats:run.summary(),finds,walkAfter:saved?ctx.walkAfter:null,
         ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})});
     },1550);
     sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");
@@ -564,7 +573,7 @@ export function createTag(ctx) {
       join("private","",data);
       return true;
     },
-    open(mode) { huntMenu=mode==="hunt"; menu(); }, leave, key, mouse, step, placeMeter,
+    open(mode, returnTo) { origin=returnTo;huntMenu=mode==="hunt"; menu(); }, leave, key, mouse, step, placeMeter,
     get guideTargets(){return screen==="play" ? guideTargets(game,seconds(),ctx.touch) : [];},
     get practiceStatus() {
       return {desk:screen ? (huntMenu ? "hunt" : "tag") : "", playing:!!game,
