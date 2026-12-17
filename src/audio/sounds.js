@@ -1,12 +1,30 @@
 // 効果音。録音は使わず、ブラウザの Web Audio で音を合成する。
 // ブラウザは、ユーザーがキーやボタンを押したあとでないと音を出さないので、呼び出しは操作の中から行う。
 let ctx = null, out = null, sfx = null, sfxLevel = 1;
+// タイトルで「遊ぶ」を押すまでは、操作音でも端末の音声出力を取得しない。
+let enabled = false, away = false, ownsSession = false;
+export const audioAllowed = () => enabled && !away && !document.hidden;
+function session(on) {
+  if (ownsSession === on) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? "playback" : "auto"; } catch {}
+  ownsSession = on;
+}
+function silence() {
+  if (out) out.gain.value = 0;
+  if (ctx && ctx.state !== "closed") ctx.suspend().catch(() => {});
+  session(false);
+}
+export function enableGameAudio(on) {
+  enabled = on;
+  if (!on) silence();
+  else wake();
+}
 // 効果音の音量（0〜1）
 export function setSfxVolume(v) { sfxLevel = v; if (sfx) sfx.gain.value = v; }
 function audio() {
+  if (!audioAllowed()) return null;
   if (!ctx) {
-    // iPhone: マナーモード（消音スイッチ）のときも、音楽アプリと同じように鳴らす（対応しているブラウザだけ）
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    session(true);
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     out = ctx.createGain(); // すべての音はここを通ってスピーカーへ（録画のときはここから音を分ける）
     out.connect(ctx.destination);
@@ -19,11 +37,17 @@ function audio() {
 }
 // アプリを切り替えたり、画面を閉じて戻ったりすると、ブラウザは音を止める。
 // 戻ってきたとき・画面に触れたときに、音を出し直す（ブラウザは、画面に触れたあとでないと音を出さない）
-function wake() { if (ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {}); }
+function wake() {
+  if (!audioAllowed() || !ctx || ctx.state === "closed") return;
+  session(true);
+  out.gain.value = 1;
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
+}
 // タップ中に音の出力を始める。最初の描画や通信が終わるまで待たない。
 let primed = false;
 export function activateAudio() {
   const context = audio();
+  if (!context) return;
   if (primed && context.state === "running") return;
   const source = context.createBufferSource();
   source.buffer = context.createBuffer(1, 1, context.sampleRate);
@@ -34,21 +58,24 @@ export function activateAudio() {
 }
 addEventListener("focus", wake);
 for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, wake, { capture: true, passive: true });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
-addEventListener("pageshow", wake);
+document.addEventListener("visibilitychange", () => document.hidden ? silence() : wake());
+addEventListener("pagehide", () => { away = true; silence(); });
+addEventListener("pageshow", () => { away = false; wake(); });
+document.addEventListener("freeze", silence);
+document.addEventListener("resume", wake);
 // 録画用: 音の部品（AudioContext と、すべての音が通る出口）を渡す。BGM やナレーションを同じ経路で鳴らすため
 export function getAudio() {
-  audio();
+  if (!audio()) return null;
   return { ctx, out };
 }
 // 鬼ごっこでも散歩と同じ効果音の音量を使う。音を出せない端末でも遊べるようにする。
 export function getSfxOutput() {
-  if (!sfxLevel || document.hidden || !(window.AudioContext || window.webkitAudioContext)) return null;
+  if (!sfxLevel || !audioAllowed() || !(window.AudioContext || window.webkitAudioContext)) return null;
   try { audio(); return sfx; } catch { return null; }
 }
 // 録画用: 効果音を MediaStream としても取り出す
 export function captureAudioStream() {
-  audio();
+  if (!audio()) return null;
   const dest = ctx.createMediaStreamDestination();
   out.connect(dest);
   return dest.stream;
@@ -133,6 +160,7 @@ export function playShiori(cue) {
 
 // 指笛「ピューイ」: 高い音が上がって、少し下がる
 export function playWhistle() {
+  if (!audioAllowed() || !sfxLevel) return;
   const a = audio(), t = a.currentTime + 0.02;
   const o = a.createOscillator(), g = a.createGain();
   o.type = "sine";
@@ -152,6 +180,7 @@ export function playWhistle() {
 
 // キツネを呼ぶ声「るーるるるる」: 口を閉じたハミングに近い音で、最初を長く、あとを短く刻む
 export function playRururu() {
+  if (!audioAllowed() || !sfxLevel) return;
   const a = audio();
   let t = a.currentTime + 0.03;
   const syllables = [[0.55, 1], [0.16, 0.97], [0.16, 0.97], [0.16, 0.95], [0.38, 0.9]];
@@ -176,6 +205,7 @@ export function playRururu() {
 
 // 自転車のベル「チリンチリン」: 高い金属の音を2回
 export function playBell() {
+  if (!audioAllowed() || !sfxLevel) return;
   const a = audio(), t0 = a.currentTime + 0.02;
   for (const dt of [0, 0.22]) {
     for (const [f, peak] of [[2350, 0.16], [3420, 0.08], [5100, 0.04]]) {
@@ -192,6 +222,7 @@ export function playBell() {
 
 // クエストの「あたたかい・つめたい」: 近いほど高く、少し大きい短い音（strength 0〜1）
 export function playPing(strength = 0.5) {
+  if (!audioAllowed() || !sfxLevel) return;
   const a = audio(), t0 = a.currentTime + 0.01, k = Math.max(0, Math.min(1, strength));
   const o = a.createOscillator(), g = a.createGain();
   o.type = "sine"; o.frequency.setValueAtTime(620 + 900 * k, t0);

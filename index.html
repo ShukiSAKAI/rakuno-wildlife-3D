@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="styles/panels.css?v=20261215m" />
   <link rel="stylesheet" href="styles/collection.css?v=20261215m" />
   <link rel="stylesheet" href="styles/mobile.css?v=20261217campus" />
-  <link rel="stylesheet" href="styles/overlays.css?v=20261218walk" />
+  <link rel="stylesheet" href="styles/overlays.css?v=20261218music" />
   <link rel="stylesheet" href="styles/encounters.css?v=20261214p" />
   <link rel="stylesheet" href="styles/walk.css?v=20261217ui7" />
   <link rel="stylesheet" href="styles/fieldbook.css?v=20261218walk" />
@@ -65,7 +65,7 @@
       "./src/ui/walk-desk.js": "./src/ui/walk-desk.js?v=20261218walk",
       "./src/ui/walk-manual.js": "./src/ui/walk-manual.js?v=20261218walk",
       "./src/locale/translations.js": "./src/locale/translations.js?v=20261218walk",
-      "./src/locale/walk-text.js": "./src/locale/walk-text.js?v=20261218watch",
+      "./src/locale/walk-text.js": "./src/locale/walk-text.js?v=20261218music",
       "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=20261218walk",
       "./src/characters/stride.js": "./src/characters/stride.js?v=20261215e",
       "./src/characters/tailoring.js": "./src/characters/tailoring.js?v=20261215e",
@@ -92,8 +92,8 @@
       "./src/characters/field-clothes.js": "./src/characters/field-clothes.js?v=20261217ui7",
       "./src/characters/models.js": "./src/characters/models.js?v=20261218walk",
       "./src/characters/wardrobe-models.js": "./src/characters/wardrobe-models.js?v=20261216sleeves",
-      "./src/audio/sounds.js": "./src/audio/sounds.js?v=202612132348",
-      "./src/audio/bgm.js": "./src/audio/bgm.js?v=202612132348",
+      "./src/audio/sounds.js": "./src/audio/sounds.js?v=20261218music",
+      "./src/audio/bgm.js": "./src/audio/bgm.js?v=20261218music",
       "./src/shiori/shiori-music.js": "./src/shiori/shiori-music.js?v=202612132205",
       "./src/world/grove-batches.js": "./src/world/grove-batches.js?v=20261215a",
       "./src/world/winter-twigs.js": "./src/world/winter-twigs.js?v=20261215a",
@@ -258,12 +258,12 @@
       "./src/locale/i18n-ko-es.js": "./src/locale/i18n-ko-es.js?v=202612131430"
     } }
   </script>
-  <link rel="modulepreload" href="./main.js?v=20261218walk" />
+  <link rel="modulepreload" href="./main.js?v=20261218music" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js" crossorigin />
-  <link rel="preload" href="data/osm.json?v=20261218walk" as="fetch" crossorigin />
-  <link rel="preload" href="data/dem.json?v=20261218walk" as="fetch" crossorigin />
-  <link rel="preload" href="data/observations.json?v=20261218walk" as="fetch" crossorigin />
+  <link rel="preload" href="data/osm.json?v=20261218music" as="fetch" crossorigin />
+  <link rel="preload" href="data/dem.json?v=20261218music" as="fetch" crossorigin />
+  <link rel="preload" href="data/observations.json?v=20261218music" as="fetch" crossorigin />
   <!-- 必ず使う分岐の入口だけを本体と並行で読み、深い参照の順番待ちを減らす。 -->
   <link rel="modulepreload" href="./src/exploration/notebook.js?v=20261218walk" />
   <link rel="modulepreload" href="./src/games/tag/tag.js?v=20261218walk" />
@@ -300,6 +300,7 @@
       <p id="startup-message" role="status" hidden></p>
       <button type="button" id="startup-retry" hidden>再読み込み</button>
       <details id="startup-detail" hidden><summary>エラーの詳細</summary><p translate="no"></p></details>
+      <div id="startup-audio" class="audio-mode"></div>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
       <button type="button" class="ver-pill" aria-label="バージョンと更新履歴を見る"><span translate="no">v0.10.0</span> 更新履歴</button>
       <form id="startup-avoid" hidden>
@@ -465,6 +466,7 @@
         <div class="env-row"><label class="wild-flag"><input type="checkbox" id="wild-raccoon" checked /> アライグマを出す（北アメリカから持ちこまれて野生化した外来種）</label></div>
         </div>
         <div class="set-pane" data-pane="view" hidden>
+        <div id="settings-audio" class="audio-mode"></div>
         <h2 class="pick-title"><label for="bgm-choice">BGM</label></h2>
         <div class="env-row">
           <select id="bgm-choice">
@@ -791,7 +793,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261218walk").catch((error) => {
+    import("./main.js?v=20261218music").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

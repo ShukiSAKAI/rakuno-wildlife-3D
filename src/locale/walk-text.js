@@ -1,5 +1,9 @@
 // 野帳とオンラインの見出し。英語・繁体字・簡体字・マレー語・韓国語・スペイン語の順。
 export const walkText = {
+  "ゲームの音":["Game audio","遊戲聲音","游戏声音","Audio permainan","게임 소리","Audio del juego"],
+  "自分の音楽":["My music","自己的音樂","自己的音乐","Muzik saya","내 음악","Mi música"],
+  "BGMと効果音を止めて遊びます":["Game music and effects are muted.","關閉遊戲音樂和音效。","关闭游戏音乐和音效。","Muzik dan kesan bunyi dimatikan.","게임 음악과 효과음을 끕니다.","Se silencian la música y los efectos del juego."],
+  "BGMと効果音は設定どおり":["Use the game volume settings.","使用設定的遊戲音量。","使用设置的游戏音量。","Gunakan tetapan bunyi permainan.","설정한 음량으로 재생합니다.","Se usa el volumen configurado."],
   "観戦できる試合":["Watch live","可觀戰的比賽","可观战的比赛","Tonton langsung","관전 가능한 경기","Partidas en directo"],
   "観戦する":["Watch","觀戰","观战","Tonton","관전하기","Ver partida"],
   "観戦中":["Watching","觀戰中","观战中","Menonton","관전 중","En directo"],

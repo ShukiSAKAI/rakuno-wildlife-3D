@@ -21,7 +21,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle, seatRider } from "./src/characters/models.js";
 import { disposeModel } from "./src/characters/model-resources.js";
-import { playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
+import { enableGameAudio, playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
 import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
 import { grassMask } from "./src/world/ground.js";
 import { createSnowprints } from "./src/world/snowprints.js";
@@ -829,6 +829,36 @@ const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 const bgm = createBgm();
 const bgmChoice = document.getElementById("bgm-choice");
+let personalMusic = false, soundStarted = false;
+try { personalMusic = localStorage.getItem("walk-audio-mode")==="personal"; } catch {}
+const audioModes = [...document.querySelectorAll(".audio-mode")];
+function syncAudioMode() {
+  for (const box of audioModes) {
+    for (const b of box.querySelectorAll("button")) {
+      b.setAttribute("aria-pressed",String((b.value==="personal")===personalMusic));
+    }
+    box.querySelector("small").textContent=personalMusic?"BGMと効果音を止めて遊びます":"BGMと効果音は設定どおり";
+  }
+  for (const el of [bgmChoice,document.getElementById("pref-bgm"),document.getElementById("pref-sfx")]) el.disabled=personalMusic;
+}
+function startSound() {
+  soundStarted=true;
+  enableGameAudio(!personalMusic);
+  if(!personalMusic)bgm.start();
+}
+function chooseSound(own) {
+  personalMusic=own;
+  try { localStorage.setItem("walk-audio-mode",own?"personal":"game"); } catch {}
+  if(soundStarted)startSound();
+  syncAudioMode();
+  showBgmState();
+}
+for(const box of audioModes){
+  box.innerHTML=`<div><button type="button" value="game">${icon("sound")}<span>ゲームの音</span></button>
+    <button type="button" value="personal">${icon("mute")}<span>自分の音楽</span></button></div><small></small>`;
+  for(const b of box.querySelectorAll("button")) b.onclick=()=>chooseSound(b.value==="personal");
+}
+syncAudioMode();
 const audioResume = document.getElementById("audio-resume");
 audioResume.onclick = () => bgm.start();
 function checkAudio() {
@@ -863,6 +893,7 @@ try { bgmBefore = localStorage.getItem("rakuno-bgm-before") || "auto"; } catch {
 function showBgmState() {
   const off = bgmChoice.value === "off";
   if (!bgmBtn) return;
+  bgmBtn.disabled=personalMusic;
   setHTML(bgmBtn, icon(off ? "mute" : "sound"));
   bgmBtn.setAttribute("aria-label", off ? "BGM を鳴らす" : "BGM を止める");
   const label = bgmBtn.parentElement?.querySelector("small");
@@ -5958,7 +5989,7 @@ function openStartupSetup(step = 0) {
 startupAvoid.elements.controls.value = TOUCH ? "touch" : "pc";
 document.getElementById("startup-wardrobe").onclick = () => wardrobe.open();
 startupNext.onclick = () => {
-  bgm.start();
+  startSound();
   if (!firstWalk.first) return openStartupSetup();
   titleTour.stop();
   leaveTitle();
@@ -5966,6 +5997,8 @@ startupNext.onclick = () => {
 };
 function previousSetup() {
   if (startupStep > 0) return showStartupStep(startupStep - 1);
+  soundStarted=false;
+  enableGameAudio(false);
   restoreStartupControls();
   startupAvoid.hidden = true;
   for (const child of titleItems.splice(0)) child.hidden = false;
@@ -6046,12 +6079,12 @@ function checkStartupFrame() {
     titleTour.stop();
     leaveTitle();
     // 操作方法を選んだ直後の再読み込みでは、最初の入力で音を再開する。
-    document.addEventListener("pointerdown", () => bgm.start(), { once:true });
-    document.addEventListener("keydown", () => bgm.start(), { once:true });
+    document.addEventListener("pointerdown", startSound, { once:true });
+    document.addEventListener("keydown", startSound, { once:true });
     intro.start(false, true);
     return;
   }
-  if (resume === mode) { openStartupSetup(1); return; }
+  if (resume === mode) { soundStarted=true;enableGameAudio(!personalMusic);openStartupSetup(1);return; }
   startupNext.hidden = false;
   document.getElementById("title-motion").hidden = false;
 }

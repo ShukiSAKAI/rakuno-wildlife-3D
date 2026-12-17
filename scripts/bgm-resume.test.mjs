@@ -15,6 +15,7 @@ test("音の中断から復帰でき、配信がなくても曲をつなぎ、�
     state = "suspended";
     sampleRate = 48000;
     currentTime = 0;
+    async suspend() { this.state = "suspended"; }
     async resume() { this.state = "running"; }
     createGain() { return { gain:{setTargetAtTime(){}}, connect(){} }; }
     createBuffer(n, length) { return { length, getChannelData: () => new Float32Array(length) }; }
@@ -29,12 +30,32 @@ test("音の中断から復帰でき、配信がなくても曲をつなぎ、�
   const { createBgm } = await import("../src/audio/bgm.js");
   const music = createBgm();
   const update = (mode, intro=false) => music.update("spring", "clear", 12, false, mode, intro);
+  const sound = await import("../src/audio/sounds.js");
+  music.start();
+  sound.playWhistle();
+  assert.equal(context,undefined);
+  sound.enableGameAudio(true);
   music.start();
   update("off", true);
   assert.deepEqual(sources.map(s => s.buffer.length), [1]);
   update("auto", true);
   const theme = sources.at(-1);
   assert.ok(theme.loop && theme.buffer.length > 1);
+  for(const [hide,show] of [["visibilitychange","visibilitychange"],["pagehide","pageshow"]]){
+    listeners.hidden=hide==="visibilitychange";
+    listeners.dispatchEvent(new Event(hide));
+    listeners.dispatchEvent(new Event("focus"));
+    assert.equal(context.state,"suspended");
+    assert.equal(sound.getSfxOutput(),null);
+    listeners.hidden=false;
+    listeners.dispatchEvent(new Event(show));
+    assert.equal(context.state,"running");
+  }
+  sound.enableGameAudio(false);
+  listeners.dispatchEvent(new Event("pointerdown"));
+  music.start();
+  assert.equal(context.state,"suspended");
+  sound.enableGameAudio(true);
   context.state = "interrupted";
   assert.ok(music.paused);
   listeners.dispatchEvent(new Event("pointerup"));

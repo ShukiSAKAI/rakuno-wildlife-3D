@@ -1,4 +1,4 @@
-import { activateAudio, getAudio } from "./sounds.js";
+import { activateAudio, getAudio, audioAllowed } from "./sounds.js";
 import { openingScore } from "../shiori/shiori-music.js";
 
 export const BGM_TITLES = {
@@ -182,6 +182,7 @@ export function createBgm() {
     // BGM の音量（0〜1。設定で変える）
     setLevel(v) { level = v; if (volume) volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.1); },
     start() {
+      if (!audioAllowed()) return;
       if (new URLSearchParams(location.search).get("bgm") === "off") return;
       if (!(window.AudioContext || window.webkitAudioContext)) return;
       let audio;
@@ -195,9 +196,9 @@ export function createBgm() {
       volume.gain.value = 0.18 * level;
       volume.connect(audio.out);
     },
-    get paused() { return !!ctx && ctx.state !== "running"; },
+    get paused() { return audioAllowed() && !!ctx && ctx.state !== "running"; },
     update(season, weather, hour, talking, choice, firstMeeting = false) {
-      if (!ctx) return;
+      if (!ctx || !audioAllowed()) return;
       const intro = firstMeeting && choice !== "off";
       // 配信が遅い・通信不可のときは端末で合成した曲をつなぎにする。
       const playing = current && ctx.currentTime < current.end;

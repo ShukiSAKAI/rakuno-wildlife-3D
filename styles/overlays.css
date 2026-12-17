@@ -224,6 +224,18 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
 #startup .startup-lead { margin: 0; font-size: 13px; line-height: 1.7; font-weight: 400; text-wrap: balance; }
 #startup-language { font-size: 13px; margin: 22px auto 12px; }
 #startup #language-choice { min-height: 42px; background: #fff9ea; color: var(--cover); border: 0; border-radius: 6px; }
+#startup:has(#startup-next[hidden]) #startup-audio {display:none}
+#startup:has(#startup-next:not([hidden])) #startup-language {margin:10px auto 4px}
+.audio-mode {width:100%;max-width:340px;margin:6px auto 12px}
+.audio-mode>div {display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#e7ecdf;padding:4px;border-radius:8px}
+.audio-mode>div>button {min-height:44px;padding:4px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:700;color:#284331;background:transparent;border-radius:5px}
+:is(#startup-audio,#settings-audio).audio-mode>div>button[aria-pressed=true] {background:#355c46;color:white;box-shadow:0 2px 3px #10281d30}
+.audio-mode .ic {width:17px;height:17px;flex:none}
+@media(max-width:360px) {
+  #startup-audio.audio-mode button, #settings-audio.audio-mode button {font-size:13px;padding:2px}
+  .audio-mode .ic {display:none}
+}
+.audio-mode small {display:block;font-size:12px;line-height:1.5;margin-top:6px;text-align:center}
 #startup-progress { height: 5px; width: min(230px, 90%); margin: 11px auto 6px; }
 #startup-phase { font-size: 13px; line-height: 22px; min-height: 22px; color: #e3efdc; margin-bottom: 12px; }
 #startup:has(#startup-next:not([hidden]),#startup-progress[hidden]) #startup-phase { display:none; }
