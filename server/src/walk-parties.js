@@ -244,6 +244,7 @@ export class WalkParties {
     if (m.action==="mood" && isIndex(m.value,MOODS)) {
       if (a.mood!==m.value) {
         a.mood=m.value;
+        if(a.mood===2 && a.ad){a.ad=0;this.room.broadcast({t:"recruit",id:a.id,value:0});}
         this.room.broadcast({t:"mood",id:a.id,value:m.value});
         if (m.value===2) this.sql.exec("DELETE FROM invites WHERE to_id=? OR from_id=?",a.id,a.id);
       }

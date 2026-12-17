@@ -1,3 +1,4 @@
+import { MOODS, isIndex } from "./party.js";
 import {LINES,THEMES,MODES,completed} from "./bingo.js";
 import {dateInJapan,validDay} from "./records.js";
 export const FIELD_KEY = "walk-notes-v1";
@@ -68,7 +69,7 @@ export function loadNotes(store) {
       Array.isArray(data.mine.winners) && (data.mine.mode!=="race" ||
         (validCard(data.mine.race?.me?.card) && validCard(data.mine.race?.shiori?.card)))) state.mine=data.mine;
   if (round(data.lastTeam)) state.lastTeam=data.lastTeam;
-  if (![0,1,2].includes(state.mood)) state.mood=0;
+  if (!isIndex(state.mood, MOODS)) state.mood=0;
   if (![0,1,2].includes(state.filter)) state.filter=0;
   if (!state.mine || state.active!=="mine") state.active="auto";
   return state;

@@ -2,7 +2,10 @@
 // 散歩はキャンパス全体で位置を共有する。鬼ごっこと争奪戦は試合ごとに部屋を分ける。
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
+import { ACTIVITIES, AWAY, RECRUIT, CALL_TIME, profileExtras } from "../../src/community/activity.js";
 import { TagRooms } from "./tag-rooms.js";
+import { MOODS, isIndex } from "../../src/exploration/party.js";
+import { setupFriends, restoreFriends, friendAction } from "./walk-friends.js";
 import { WalkParties } from "./walk-parties.js";
 import { deliverGroupChat } from "./group-chat.js";
 import { cleanTitle } from "../../src/exploration/records.js";
@@ -104,15 +107,23 @@ const cleanText = (s, n = 40) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>
 const cleanQuests = (list) => (Array.isArray(list) ? list : []).slice(0, 5).map((q) => ({ n: cleanText(q?.n), r: cleanText(q?.r, 20), lv: Math.max(0, Math.min(20, Math.floor(Number(q?.lv) || 0))), h: !!q?.h })).filter((q) => q.n);
 // グループの人にだけ届ける知らせの中身（決まった項目だけを、長さと数を制限して通す）
 const intIn = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const photoId=v=>typeof v==="string" && /^[a-f0-9]{8,16}$/.test(v);
 const TEAM_MSG = {
   qd: (m) => { const n = cleanText(m.n); return n ? { n } : null; },
   // 集合写真: gp（s: open 準備中 / go 3・2・1 / end やめた、ges: しぐさ）、gs（撮ったときのカメラの位置 3つ・向き 4つ・画角）
-  gp: (m) => (["open", "go", "end"].includes(m.s) ? { s: m.s, ges: cleanText(m.ges, 12) } : null),
+  gp: (m) => {
+    if (!["open","go","end","yes","no"].includes(m.s) || !photoId(m.shot))return null;
+    const to=cleanText(m.to,16);
+    if(["yes","no"].includes(m.s) && !to)return null;
+    return {s:m.s,shot:m.shot,to,ges:cleanText(m.ges,12),delay:[5,10].includes(m.delay)?m.delay:3};
+  },
   gs: (m) => {
     const c = Array.isArray(m.c) && m.c.length === 7 && m.c.every((v) => Number.isFinite(v) && Math.abs(v) < 20000) ? m.c : null;
     const f = Number.isFinite(m.f) && m.f >= 10 && m.f <= 120 ? m.f : null;
-    const o = typeof m.o === "string" ? m.o.replace(/[^bmns]/g, "").slice(0, 4) : "bmns"; // 写すもの
-    return c && f ? { c, f, o } : null;
+    const o = typeof m.o === "string" ? m.o.replace(/[^aphukmbnsqwd]/g, "").slice(0, 12) : "bmns"; // 写すもの
+    const ids=Array.isArray(m.ids) && m.ids.length<=8 && m.ids.every(photoId) ? m.ids : null;
+    if(!photoId(m.shot)||!ids?.length || new Set(ids).size!==ids.length)return null;
+    return c && f ? { c, f, o, shot:m.shot,ids,line:["row","pair","arc"].includes(m.line)?m.line:"",format:["original","wide","tall","square"].includes(m.format)?m.format:undefined,frame:m.frame!==false } : null;
   },
   // 今のをもう一度見せて: sr（見せて）/ sa（どうぞ。o: 記録の番号）。to の人にだけ届ける
   sr: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32); return n && to ? { n, to } : null; },
@@ -170,6 +181,7 @@ export class Room extends DurableObject {
     // グループの誘い（誘った人の番号 → 誘った相手と時刻）。つなぎ直したり部屋が眠ったりしても 60 秒は残す
     // 開発者に外された人（番号、または接続元の住所と名前の組み合わせのハッシュ）と、入れない期限
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kicks (who TEXT PRIMARY KEY, until INTEGER NOT NULL)`);
+    setupFriends(ctx.storage.sql);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS invites (from_id TEXT PRIMARY KEY, to_id TEXT NOT NULL, at INTEGER NOT NULL)`);
     // 前の形の表（一人1枚）に残っている展示は、空いたますに移してから消す
     try {
@@ -473,7 +485,7 @@ export class Room extends DurableObject {
       chatAt: 0,               // 最後にチャットを送った時刻
       chatAfter: carry.chatAfter || 0,
       group: carry.group || this.walks.resume(id),
-      mood: [0,1,2].includes(Number(url.searchParams.get("mood"))) ? Number(url.searchParams.get("mood")) : 0,
+      mood: isIndex(Number(url.searchParams.get("mood")),MOODS) ? Number(url.searchParams.get("mood")) : 0,
       title: cleanTitle(url.searchParams.get("title")),
       pin: carry.pin || null,  // 地図に置いた目印 { x, z }（1 人 1 つ。グループの人にだけ届ける）
       win: Date.now(), n: 0,
@@ -485,9 +497,13 @@ export class Room extends DurableObject {
     server.serializeAttachment(a);
     server.send(JSON.stringify({
       t: "welcome", id: a.id, walks: 1, groupChat: 1,
-      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null, mood:o.mood || 0, title:cleanTitle(o.title) })),
+      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null, mood:o.mood || 0, activity:o.activity||"", extras:o.extras, title:cleanTitle(o.title) })),
     }));
     this.broadcast({ t: "join", id: a.id, name: a.name, style: a.style, mood:a.mood, title:a.title }, server);
+    for(const {a:o} of this.peers()){
+      const left=o.adAt+CALL_TIME-now;
+      if(o.ad && left>0 && o.mood!==2)this.sendTo(server,{t:"recruit",id:o.id,value:o.ad,left});
+    }
     if (group) this.announceGroup(group,undefined,server);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -502,7 +518,35 @@ export class Room extends DurableObject {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== "string") return;
-    if (m.t === "walk") {
+    if(m.t==="friend"){
+      if(!a.device && typeof m.device==="string" && PEER_KEY.test(m.device)){
+        ws.serializeAttachment(a);
+        const device=await sha256hex("walk-friend:"+m.device);
+        const latest=ws.deserializeAttachment();
+        if(!latest || latest.replaced || latest.id!==a.id || latest.device && latest.device!==device)return;
+        Object.assign(a,latest,{device});
+        ws.serializeAttachment(a);
+        if(!latest.device)restoreFriends(this,ws,a);
+      }
+      friendAction(this,ws,a,m,now);
+    } else if (m.t==="recruit") {
+      if(!isIndex(m.value,RECRUIT))return;
+      if(m.value && (a.mood===2 || AWAY.includes(a.activity) || (a.adAt||0)+15000>now)){
+        this.sendTo(ws,{t:"recruitWait"});return;
+      }
+      a.ad=m.value;
+      if(a.ad)a.adAt=now;
+      this.broadcast({t:"recruit",id:a.id,value:a.ad,left:CALL_TIME});
+    } else if (m.t === "activity") {
+      if (ACTIVITIES.includes(m.value) && a.activity!==m.value && (!a.changedAt || now-a.changedAt>=500)) {
+        a.activity=m.value; a.changedAt=now;
+        if(AWAY.includes(a.activity)){
+          a.s=null;
+          if(a.ad){a.ad=0;this.broadcast({t:"recruit",id:a.id,value:0});}
+        }
+        this.broadcast({t:"activity",id:a.id,value:m.value},ws);
+      }
+    } else if (m.t === "walk") {
       if (m.owner!==undefined) {
         if (!["gallery","publish","submit","withdraw","expiry"].includes(m.action) ||
             typeof m.owner!=="string" || !/^[a-f0-9]{32}$/.test(m.owner)) return;
@@ -515,7 +559,7 @@ export class Room extends DurableObject {
         return;
       }
       this.walks.handle(ws,a,m,now);
-    } else if (m.t === "s") {
+    } else if (m.t === "s" && !AWAY.includes(a.activity)) {
       a.s = cleanState(m);
       this.queueMove(ws, { t: "s", id: a.id, ...a.s });
     } else if (m.t === "g" && GESTURES.includes(m.id)) {
@@ -610,15 +654,21 @@ export class Room extends DurableObject {
     } else if (Object.hasOwn(TEAM_MSG, m.t)) {
       // グループ内だけでクエストや写真の知らせを届ける。
       if (!a.group) return;
+      if(m.t==="gp" && m.s==="open"){
+        if(a.mood===2 || now-(a.photoAt||0)<10000)return;
+        a.photoAt=now;
+      }
       const msg = TEAM_MSG[m.t](m);
       if (!msg) return;
       if (m.t === "qd") this.recordGroupBook(a, msg.n); // 更新前のクライアントからのクエスト報告も受け取る
       msg.t = m.t; msg.id = a.id;
-      for (const o of this.members(a.group)) if (o.ws !== ws && (!msg.to || o.a.id === msg.to)) this.sendTo(o.ws, msg);
+      for (const o of this.members(a.group)) if (o.ws !== ws && (!msg.to || o.a.id === msg.to) &&
+          (m.t!=="gp" || m.s!=="open" || o.a.mood!==2) &&
+          (m.t!=="gs" || msg.ids.includes(o.a.id))) this.sendTo(o.ws, msg);
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
-      a.title=cleanTitle(m.title);
-      this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style, title:a.title }, ws);
+      a.title=cleanTitle(m.title);a.extras=profileExtras(m.extras);
+      this.broadcast({ t: "p", id: a.id, name: a.name, style: a.style, title:a.title,extras:a.extras }, ws);
     }
     ws.serializeAttachment(a);
   }

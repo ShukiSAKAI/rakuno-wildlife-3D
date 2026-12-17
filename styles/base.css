@@ -351,8 +351,6 @@ body.touch #journal .j-help { display: none; }
 #journal .j-hint:hover { background: #ffefc4; }
 
 /* オンラインの人の一覧 */
-#online-list { pointer-events: auto; align-self: flex-start; background: rgba(255,255,255,.94); border-radius: 10px; padding: 6px 10px;
-  font-size: 12px; max-width: 300px; max-height: 40vh; overflow-y: auto; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
 #online-list[hidden] { display: none; }
 #online-list ul { margin: 0; padding: 0; list-style: none; }
 #online-list li { padding: 3px 0; border-bottom: 1px solid #eee; }

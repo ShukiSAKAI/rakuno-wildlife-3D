@@ -6,6 +6,8 @@ import { disposeModel } from "../characters/model-resources.js";
 import { cleanTitle, TITLES } from "../exploration/records.js";
 import { GROUP_TEXT_MAX, groupText, groupAudience } from "./group-text.js";
 
+import { createContacts } from "./contacts.js";
+import { ACTIVITIES, AWAY, RECRUIT, CALL_TIME, shareOptions,profileExtras as cleanExtras } from "./activity.js";
 const SEND_HZ = 8;
 
 // 名前の札（アバターの頭の上）
@@ -65,7 +67,7 @@ function galleryKey(url) {
   } catch { return null; }
 }
 
-export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGroupChat, makeMount, onInvite, onInviteFailed, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass, onWalk, mood = () => 0 }) {
+export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGroupChat, makeMount, crowded=()=>false, onInvite, onInviteFailed, profileExtras=()=>({}), onNotice, onDecline, onGroup, onGroupBook, onMeetings, onTeamFound, onTeam, onGroups, onKicked, devPass, onWalk, mood = () => 0 }) {
   const peers = new Map(); // id → { mesh, label, name, style, s, cur, phase }
   let isDev = false; // 中継サーバーが開発者の合言葉を確かめた
   let ws = null, myId = null, profile = { name: "ゲスト", style: "junkan" };
@@ -81,6 +83,28 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
   } catch { /* 使えないブラウザでは、つないだときに追い出された側が作り直す */ }
   let group = new Set();        // 同じグループの人の id（自分は入れない）
   let groupKey = null;
+  let lastActivity="",walking=true;
+  let options=shareOptions();
+  try{ options=shareOptions(JSON.parse(localStorage.getItem("online-fields"))); }catch{}
+  const visibleLook=()=>options.look?profile.style:"junkan";
+  const visibleTitle=()=>options.title?profile.title:"";
+  const visibleState=()=>{
+    const p=getMe();
+    return options.look?p:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,sp:p.sp,ride:null};
+  };
+  function publish(){
+    send({t:"p",name:profile.name,style:visibleLook(),title:visibleTitle(),extras:cleanExtras(profileExtras(options))});
+  }
+  const calls=new Map(),recent=new Map();
+  const contacts=createContacts({url,send:m=>send(m),nameOf:id=>peers.get(id)?.name,notice:s=>onNotice?.(s),refresh:()=>onGroups?.()});
+  function updateLabel(id){
+    const p=peers.get(id);
+    if(!p)return;
+    p.mesh.remove(p.label);
+    p.label.material.map.dispose();p.label.material.dispose();
+    p.label=nameLabel(p.name,RECRUIT[calls.get(id)?.value]||p.activity||TITLES[cleanTitle(p.title)]);
+    p.mesh.add(p.label);
+  }
   let groupChat = false;
   let meetings = [];
   let supportsWalk = false, parts = "";
@@ -94,15 +118,16 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
   const status = (s) => onStatus?.(s);
   const count = () => onCount?.(ws && ws.readyState === 1 ? peers.size + 1 : 0);
 
-  function addPeer({ id, name, style, s, g = null, mood = 0, title = "" }) {
+  function addPeer({ id, name, style, s, g = null, mood = 0, title = "", activity="", extras }) {
     removePeer(id);
     const mesh = makePerson(style);
-    const label = nameLabel(name,TITLES[cleanTitle(title)]);
+    const label = nameLabel(name,activity||TITLES[cleanTitle(title)]);
     mesh.add(label);
     mesh.visible = !!s;
     scene.add(mesh);
     const p = { mesh, label, name, style, s, cur: s ? { ...s } : null, phase: 0, g }; // g: 入っているグループ（ほかの人のグループも見えるように）
-    peers.set(id, {...p,mood,title});
+    peers.set(id, {...p,mood,title,extras:cleanExtras(extras),activity,away:AWAY.includes(activity)});
+    if(calls.has(id))updateLabel(id);
     count();
   }
   function removePeer(id) {
@@ -114,8 +139,12 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     peers.delete(id);
     count();
   }
-  function clearPeers() { for (const id of [...peers.keys()]) removePeer(id); setGroup([]); }
+  function clearPeers() { calls.clear(); for (const id of [...peers.keys()]) removePeer(id); setGroup([]); }
   function setGroup(ids, key = null) {
+    for(const id of ids)if(id!==myId && !group.has(id)){
+      recent.delete(id);recent.set(id,peers.get(id)?.name||"");
+      if(recent.size>12)recent.delete(recent.keys().next().value);
+    }
     group = new Set(ids.filter((id) => id !== myId));
     if (key !== groupKey) {
       const old=groupKey;
@@ -175,22 +204,36 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     }
     if (m.t === "walk") {
       if (!["state","change"].includes(m.event) || (groupKey && m.g===groupKey)) onWalk?.(m);
+    } else if(["friend","friendsReady","friendInfo"].includes(m.t))contacts.message(m);
+    else if(m.t==="recruit" && Number.isInteger(m.value) && RECRUIT[m.value]!==undefined){
+      if (m.value) calls.set(m.id,{value:m.value,end:performance.now()+Math.min(CALL_TIME,m.left)});
+      else calls.delete(m.id);
+      updateLabel(m.id);onGroups?.();
+    } else if(m.t==="recruitWait"){
+      onNotice?.("募集札の変更は15秒あけてください。");
+    } else if(m.t==="activity"){
+      const p=peers.get(m.id);
+      if(p && ACTIVITIES.includes(m.value) && p.activity!==m.value){
+        p.activity=m.value;
+        p.away=AWAY.includes(m.value);
+        updateLabel(m.id);onGroups?.();
+      }
     } else if (m.t === "mood") {
       if (peers.has(m.id)) { peers.get(m.id).mood=m.value; onGroups?.(); }
     } else if (m.t === "welcome") {
       supportsWalk=m.walks===1;
       groupChat=m.groupChat===1;
-      myId = m.id; retry = 0;
+      myId = m.id; retry = 0;lastActivity="";
       clearPeers();
       for (const p of m.peers) addPeer(p);
-      status("online"); count();
+      status("online"); count();contacts.connected();publish();
       const dp = devPass?.();
       if (dp) send({ t: "dev", p: dp });
       if (myPin) send({ t: "pin", ...myPin });
       if (myQuests.length) send({ t: "qs", list: myQuests });
       sendState(); // つないだらすぐ自分の位置を知らせる（画面が止まっている裏のタブでも見えるように）
     } else if (m.t === "join") addPeer(m);
-    else if (m.t === "leave") removePeer(m.id);
+    else if (m.t === "leave") {calls.delete(m.id);contacts.left(m.id);removePeer(m.id);}
     else if (m.t === "s") movePeer(m);
     else if (m.t === "moves" && Array.isArray(m.list) && m.list.length <= 6) {
       for (const move of m.list) if (move?.t === "s") movePeer(move);
@@ -243,7 +286,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
       const p = peers.get(m.id);
       const title=cleanTitle(m.title);
       if (p && (p.name !== m.name || p.style !== m.style || p.title!==title))
-        addPeer({id:m.id, name:m.name,style:m.style,s:p.s,g:p.g,mood:p.mood,title});
+        addPeer({id:m.id, name:m.name,style:m.style,s:p.s,g:p.g,mood:p.mood,title,activity:p.activity,extras:m.extras});
+      else if(p){p.extras=cleanExtras(m.extras);onGroups?.();}
     }
   }
 
@@ -251,9 +295,9 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     if (!want || !url) return;
     // 再試行のたびに散歩中の表示を「接続中」に戻さない。
     if (!retry) status("connecting");
-    const q = new URLSearchParams({ name: profile.name, style: profile.style, batch: "1" });
+    const q = new URLSearchParams({ name: profile.name, style: visibleLook(), batch: "1" });
     q.set("mood",String(mood()));
-    if (profile.title) q.set("title",profile.title);
+    if (visibleTitle()) q.set("title",visibleTitle());
     if (key) q.set("k", key);
     try { ws = new WebSocket(`${url}?${q}`); } catch { scheduleRetry(); return; }
     ws.onmessage = onMessage;
@@ -262,7 +306,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
       isDev = false;
       if (e.reason === "kicked") { want = false; onKicked?.(); } // 開発者に外された: つなぎ直さない
       if (e.reason === "replaced") key = peerKey(true); // 同じ合言葉の別の画面がつないだ: こちらは新しい合言葉でつなぎ直す
-      clearInterval(pingTimer); clearPeers(); myId = null; ws = null; count();
+      clearInterval(pingTimer);contacts.reset(); clearPeers(); myId = null; ws = null; count();
       if (want) scheduleRetry(); else status("off");
     };
     ws.onerror = () => { /* onclose で扱う */ };
@@ -275,7 +319,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
       // つながりを保つ。位置をしばらく送っていなければ（裏のタブで画面が止まっているときなど）、ping の代わりに位置を送る
       pingTimer = setInterval(() => {
         if (ws?.readyState !== 1) return;
-        if (myId && performance.now() - lastSend > 20000) sendState(); else ping();
+        if (myId && walking && performance.now() - lastSend > 20000) sendState(); else ping();
       }, 25000);
     };
   }
@@ -287,8 +331,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
   }
   const send = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   function sendState() {
-    if (!myId) return;
-    try { send({ t: "s", ...getMe() }); lastSend = performance.now(); } catch { /* まだ準備ができていない */ }
+    if (!myId || !walking) return;
+    try { send({ t: "s", ...visibleState() }); lastSend = performance.now(); } catch { /* まだ準備ができていない */ }
   }
 
   return {
@@ -302,7 +346,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     },
     setProfile(name, style, title = profile.title) {
       profile = { name, style, title:cleanTitle(title) };
-      send({ t: "p", ...profile });
+      publish();
     },
     sendGesture(id) { send({ t: "g", id }); },
     sendChat(id) { send({ t: "c", id }); },
@@ -324,10 +368,27 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     },
     get online() { return ws?.readyState === 1 && !!myId; },
     // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
+    get fields(){return options;},
+    extrasOf(id){return peers.get(id)?.extras||{};},
+    setFields(next){
+      options=shareOptions(next);
+      try{localStorage.setItem("online-fields",JSON.stringify(options));}catch{}
+      if(this.online){publish();sendState();}
+    },
+    activity(value){
+      if(!options.activity)value=AWAY.includes(value)?"離席中":"";
+      for(const [id,v] of calls)if(performance.now()>=v.end){
+        calls.delete(id);updateLabel(id);onGroups?.();
+      }
+      if(this.online && lastActivity!==value && ACTIVITIES.includes(value)) {
+        lastActivity=value;send({t:"activity",value});
+      }
+    },
     update(dt, showPeers = true) {
       const now = performance.now();
-      if (ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
-        const me = getMe();
+      walking=showPeers;
+      if (showPeers && ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
+        const me = visibleState();
         const key = [me.x.toFixed(1), me.y.toFixed(1), me.z.toFixed(1), me.yaw.toFixed(2), me.sp > 0.3, me.ride, me.fly, (me.rx || 0).toFixed(2)].join();
         // 動いていないときは 2 秒に 1 回だけ送る
         if (key !== lastSent || now - lastSend > 2000) {
@@ -338,9 +399,10 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
       const k = 1 - Math.exp(-dt * 10);
       for (const p of peers.values()) {
         if (!p.s || !p.cur) continue;
-        p.mesh.visible = showPeers;
-        if (p.mount) p.mount.mesh.visible = showPeers;
-        if (!showPeers) continue;
+        const visible=showPeers && !p.away && !crowded(p.s.x,p.s.z);
+        p.mesh.visible = visible;
+        if (p.mount) p.mount.mesh.visible = visible;
+        if (!visible) continue;
         const c = p.cur, s = p.s;
         // 遠くへ一気に動いた（ワープ）ときは補間しない
         if (Math.hypot(s.x - c.x, s.z - c.z) > 30) Object.assign(c, s);
@@ -370,9 +432,18 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
       }
     },
     // ミニマップなどに使う他の人の位置（[x, z, 名前, 見た目, id, 同じグループか]）
-    positions() { return [...peers.entries()].filter(([, p]) => p.cur).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
+    hidePeople(hide,ids){for(const [id,p] of peers)if(!ids?.includes(id)){hide(p.mesh);hide(p.mount?.mesh);}},
+    portraitBody(id){return peers.get(id)?.mesh;},
+    roster() { return [...peers].map(([id,p])=>[p.cur?.x,p.cur?.z,p.name,p.style,id,group.has(id)]); },
+    titleOf(id) {return TITLES[cleanTitle(peers.get(id)?.title)]||"";},
+    activityOf(id) {return peers.get(id)?.activity||"";},
+    positions() { return [...peers.entries()].filter(([, p]) => p.cur && !p.away).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
     // グループ
     get supportsWalk() { return supportsWalk && this.online; },
+    contacts,
+    recruit(value){send({t:"recruit",value});},
+    callOf(id=myId){return calls.get(id);},
+    recent(){return Array.from(recent).reverse().filter(([id])=>!group.has(id));},
     get groupKey() { return groupKey; },
     walk(cmd) {
       if (!this.supportsWalk) return false;

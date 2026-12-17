@@ -8,6 +8,7 @@ import { planPrizes, prizeNow, drawReward, activePrizes, nearestPrize, rallyRewa
 import { botRoster, protectZone, publicFill, fillLimit, validFill } from "../../src/games/tag/tag-npc.js";
 import { newRun } from "../../src/games/tag/tag-rules.js";
 import { createPractice } from "../../src/games/tag/tag-practice.js";
+import { CampusHall } from "./campus-hall.js";
 import { npcTerrain } from "./npc-terrain.js";
 
 const SMALL = 6, MATCH = 8000, LARGE_MATCH = 20000, WAIT = 300000, IDLE = 20000;
@@ -136,6 +137,7 @@ function initBots(room, seed) {
       {id:slot, taxonId:c.species, iconic:groups[Math.abs(c.species) % groups.length]};
   }
   const createBot = createPractice(npcTerrain, room.cards, seed, room.area, room.level);
+  room.makeSubstitute=()=>createPractice(npcTerrain,room.cards,seed,room.area,room.level);
   for (const p of room.bots) {
     Object.assign(p, p.spawn, {f:0, h:0, run:newRun(room.v>=9 ? room.duration : undefined)});
     p.brain = createBot(p, p.run);
@@ -153,6 +155,7 @@ function takeCard(room, p, pick, now) {
     p.species.add(card.species);
     if (room.v>=9) markTarget(p,card,now/1000);
   }
+  p.slots?.push(pick);
   p.run?.collect(card.record, card.special || (!room.hunt && !!card.prize));
   return true;
 }
@@ -187,7 +190,7 @@ function collect(room, p, pick, now) {
   if (!takeCard(room, p, pick, now)) return;
   if (special) room.claimed = true;
   if (special || room.hunt) broadcast(room, msg);
-  else if (!p.bot) send(p, msg);
+  else if (!p.bot || p.rejoin) send(p, msg);
 }
 
 function setRole(p, it, at) {
@@ -257,6 +260,12 @@ function packets(msg, version) {
   return parts;
 }
 function sendPackets(p, parts) {
+  if (p.rejoin) {
+    // 通信断中は動きの全履歴をためず、得点・役割に関わる変更だけを残す。
+    if (!parts[0].startsWith('{"t":"moves"') && p.rejoin.events.length<4096)
+      p.rejoin.events.push(...parts);
+    return;
+  }
   if (p.bot) return;
   try { for (const raw of parts) p.ws.send(raw); } catch { /* 切断の通知で退出する */ }
 }
@@ -291,17 +300,18 @@ function flushMoves(room) {
 export class TagRooms {
   rooms = new Set();
   peers = new Set();
+  returning = new Map();
 
-  constructor(options) { this.options = options; }
+  constructor(options) { this.options = options; this.hall=new CampusHall(this); }
 
   connect(ws) {
     const p = { ws, id: crypto.randomUUID().slice(0, 8), window: Date.now(), count: 0, margin: 12 };
     this.peers.add(p);
-    if (this.peers.size > this.options.maxPeers) return this.leave(p, "full");
+    if (this.peers.size - this.hall.visitors.size > this.options.maxPeers) return this.leave(p, "full");
     p.joinTimer = setTimeout(() => this.leave(p, "timeout"), 10000);
     ws.addEventListener("message", e => this.receive(p, e.data));
-    ws.addEventListener("close", () => this.leave(p));
-    ws.addEventListener("error", () => this.leave(p));
+    ws.addEventListener("close", e => this.leave(p,null,!!e.code && e.code!==1000));
+    ws.addEventListener("error", () => this.leave(p,null,true));
   }
 
   receive(p, raw) {
@@ -312,8 +322,25 @@ export class TagRooms {
     if (typeof raw !== "string" || raw.length > maxBytes || bytes.encode(raw).length > maxBytes) return this.leave(p, "invalid");
     let m;
     try { m = JSON.parse(raw); } catch { return this.leave(p, "invalid"); }
+    if (p.hall) {
+      this.hall.handle(p,m,now).catch(()=>this.leave(p,"invalid"));
+      return;
+    }
     if (!p.room) {
       if (p.joining) return;
+      if (m?.t==="hall") {
+        clearTimeout(p.joinTimer);
+        if (!this.hall.open(p,m)) this.leave(p,"full");
+        return;
+      }
+      if (m?.t==="return") {
+        if (!this.resume(p,m.key)) this.leave(p,"missing");
+        return;
+      }
+      if (m?.t==="ticket") {
+        if (!this.hall.redeem(p,m)) this.leave(p,"invalid");
+        return;
+      }
       // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
       const invited = m?.t === "visit";
       if (invited && (![7,8,9].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
@@ -337,6 +364,7 @@ export class TagRooms {
     }
     const room = p.room;
     if (!room.endAt) {
+      if (room.hall) return;
       if (m?.t === "start" && room.manual && room.members[0] === p && room.members.length >= room.minPlayers)
         this.start(room);
       return;
@@ -460,6 +488,15 @@ export class TagRooms {
     }
     if (room.v>=9 || room.v >= 5 && room.areaId === "campus")
       room.plan = planPrizes({v:room.v,areaId:room.areaId, rule:room.rule, seed, duration:room.duration, cards:room.cards,players:room.members});
+    if (room.hall) {
+      room.bots??=[];
+      for (const p of room.members) if (!p.bot) {
+        p.returnKey=crypto.randomUUID();
+        send(p,{t:"returnKey",key:p.returnKey});
+        // 復帰時の能力を再現するため、争奪戦の取得順も保つ。
+        p.slots=[];
+      }
+    }
     if (room.bots) initBots(room, seed);
     roster(room, { t: "start", seed, onis, ...times, cardCount:room.v >= 5 ? room.cards.length : undefined });
     if (room.bots || room.members.length > SMALL) room.batch = setInterval(() => {
@@ -515,6 +552,7 @@ export class TagRooms {
 
   tag(room, by, target, now) {
     by.catches++;
+    if (room.hall && target.pos) room.caught={at:now,x:Math.round(target.pos.x),z:Math.round(target.pos.z)};
     by.lastCatch = now;
     if (room.rule === "normal") setRole(by, false, now);
     setRole(target, true, now);
@@ -563,28 +601,71 @@ export class TagRooms {
     return rankRows(rows, room.rule, reason);
   }
 
+  substitute(p) {
+    const room=p.room;
+    const pos=p.pos||p.spawn;
+    Object.assign(p,{x:pos.x,y:pos.y,z:pos.z,yaw:pos.yaw||0,h:0,f:0,bot:true});
+    p.run=newRun(room.v>=9?room.duration:undefined);
+    for(const slot of p.slots) {
+      const c=room.cards[slot];
+      p.run.collect(c.record,c.special || (!room.hunt && !!c.prize));
+    }
+    p.brain=room.makeSubstitute()(p,p.run);
+    room.bots.push(p);
+    const expire=()=>{
+      this.returning.delete(p.returnKey);
+      p.rejoin=null;
+      // 本人が戻らなかったら、残った試合では最後までCPUとして扱う。
+      if(room.members.every(q=>q.bot && !q.rejoin)) this.finish(room,"alone");
+    };
+    p.rejoin={until:Date.now()+60000,events:[],timer:setTimeout(expire,60000)};
+    this.returning.set(p.returnKey,p);
+  }
+
+  resume(p,key) {
+    const old=this.returning.get(key);
+    if(!old || old.rejoin.until<=Date.now() || Date.now()>=old.room.endAt) return false;
+    const {room,rejoin}=old;
+    this.returning.delete(key);
+    clearTimeout(p.joinTimer);clearTimeout(rejoin.timer);
+    old.brain.dispose();
+    room.bots.splice(room.bots.indexOf(old),1);
+    room.members[room.members.indexOf(old)]=p;
+    const {ws,window,count}=p;
+    Object.assign(p,old,{ws,window,count,bot:false,brain:null,rejoin:null,run:null,margin:12,returnKey:crypto.randomUUID()});
+    const {x,y,z}=old.pos||old.spawn;
+    sendPackets(p,rejoin.events);
+    send(p,{t:"resumed",key:p.returnKey,x,y,z});
+    return true;
+  }
+
   finish(room, reason) {
     if (!this.rooms.delete(room)) return;
     clearTimeout(room.timer);
     clearInterval(room.idle);
     clearInterval(room.batch);
     broadcast(room, { t: "end", reason, rows: this.results(room, reason) });
+    if (room.hall) this.hall.reset(room.hall);
     for (const p of room.members) {
+      if (p.rejoin) {clearTimeout(p.rejoin.timer);this.returning.delete(p.returnKey);}
       if (p.bot) p.brain.dispose();
       else { p.room = null; this.leave(p); }
     }
   }
 
-  leave(p, error) {
+  leave(p, error, transient=false) {
     if (p.room?.endAt && Date.now() >= p.room.endAt) return this.finish(p.room, "time");
     if (!this.peers.delete(p)) return;
+    if (p.hall) this.hall.close(p,transient);
     clearTimeout(p.joinTimer);
     if (error) send(p, { t: "error", reason: error });
     try { p.ws.close(1000, error || "bye"); } catch { /* 退出済み */ }
     const room = p.room;
     if (!room) return;
+    if (transient && room.endAt && p.returnKey) return this.substitute(p);
     room.members.splice(room.members.indexOf(p), 1);
     if (!room.endAt) {
+      if (room.hall) return this.hall.abort(room.hall);
       if (room.members[0]?.invited) {
         const next = room.members.findIndex(q => !q.invited);
         if (next === -1) {
@@ -603,7 +684,7 @@ export class TagRooms {
     }
     broadcast(room, { t: "left", id: p.id });
     for (const q of room.members) if (q.returnLock?.id === p.id) q.returnLock = null;
-    if (room.members.length < 2 || room.members.every(q => q.bot)) this.finish(room, "alone");
+    if (room.members.length < 2 || room.members.every(q => q.bot && !q.rejoin)) this.finish(room, "alone");
     else if (!room.hunt) this.rebalance(room, p);
   }
 }

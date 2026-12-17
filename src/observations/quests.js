@@ -3153,6 +3153,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     // すべての NPC から、すべての段階のおみやげをもらう
     devGiftAll() { let c = 0; for (const n of npcs) if (!n.def.game) for (let k = 1; k < FRIEND_TIERS.length; k++) { const before = gifts.length; giveGift(n, k); c += gifts.length - before; } return c; },
     // 名札の「まだ野帳にない」印と、野帳ボタンの数字に使う
+    chosenCoverId: () => cover.species && visibleName(cover.species) ? publicRecords(cover.species)[0]?.id : undefined,
     prepareCover: () => skipCover ? null : warmPhoto(coverRecord()?.photo, "medium", true),
     inBook: (name) => Boolean(book[name]),
     requestsFor, requestText, remember:meetings.remember,
@@ -3410,6 +3411,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     reportTargets() {
       return npcs.filter((n) => unlocked(n) && state(n) === "found").map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z, name: callName(n) }));
     },
+    gameDesks:()=>npcs.filter(n=>n.def.game==="tag"||n.def.id==="taikai").map(n=>[n.mesh.position.x,n.mesh.position.z]),
     npcPositions() {
       return npcs.filter(unlocked).map((n) => {
         const s = state(n);

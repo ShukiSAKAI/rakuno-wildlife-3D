@@ -370,8 +370,24 @@ body.touch #chatlog div { max-width: min(260px, 46vw); text-align: left; }
 #photo-panel .ph-poses { display: flex; flex-wrap: wrap; gap: 6px; }
 #photo-panel .ph-poses button { border: 1px solid #c9a227; border-radius: 999px; background: #fff; padding: 7px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
 #photo-panel .ph-poses button:hover { background: #fbf3d6; }
-#photo-panel .ph-img { display: block; width: 100%; border-radius: 4px; margin: 6px 0; }
-#photo-panel .ph-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+#photo-panel .ph-img { display:block;max-width:100%;max-height:max(115px,calc(100dvh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));margin:10px auto;object-fit:contain;border-radius:4px }
+#photo-panel .ph-head>.ph-close{margin-left:auto;min-height:44px;padding:6px 10px;font:inherit;font-size:14px;border:0;background:#e6eee0;color:var(--cover);cursor:pointer;border-radius:6px}
+#photo-panel .ph-preset button[aria-pressed=true]{background:var(--pasture);color:white}
+@media(max-width:480px){
+  #photo-panel .ph-preset button{flex-basis:42%}
+  #photo-panel .ph-poses button{flex:1 1 40%}
+  #photo-panel .ph-choices{font-size:13px}
+}
+#photo-panel .ph-invite{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#photo-panel [data-ask]{background:var(--pasture);color:#fff;font:inherit;padding:8px 16px;border:0;border-radius:6px;min-height:44px}
+#photo-panel .ph-sample{display:block;margin:8px auto;max-height:22dvh;max-width:100%;border:3px solid #fff;box-shadow:0 2px 6px #2223}
+#photo-panel :is(.ph-preset,.ph-choices){display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+#photo-panel .ph-preset button{flex:1;padding:7px;border:0;border-radius:6px;background:#e0ebd6;color:var(--cover);font:inherit;font-weight:bold}
+#photo-panel :is(select,summary,.ph-preset button,.ph-poses button,.ph-opts label,.ph-choices label){min-height:44px}
+#photo-panel .ph-choices label{display:flex;align-items:center;gap:5px}
+#photo-panel select{border:1px solid #b9caba;border-radius:5px;background:white;color:inherit;font-size:16px}
+#photo-panel summary{cursor:pointer;padding:10px 0;font-weight:700}
+#photo-panel .ph-buttons { display: flex;position:sticky;bottom:0;min-height:44px;background:var(--paper); justify-content: flex-end; gap: 8px; margin-top: 10px; }
 #photo-panel .ph-buttons button, #photo-panel .ph-save { border: 1px solid #9fb2a5; border-radius: 4px; background: #fff; padding: 7px 14px; font-size: 14px; font-weight: 700; cursor: pointer; color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 #photo-panel .ph-save { background: #3c7a4d; border-color: #3c7a4d; color: #fff; }
 #photo-count { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 20; font-size: 120px; font-weight: 800; color: #fff;

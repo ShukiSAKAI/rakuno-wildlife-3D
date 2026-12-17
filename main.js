@@ -75,6 +75,7 @@ import { photoSource } from "./src/exploration/elements.js";
 import { pictureRights } from "./src/exploration/records.js";
 import { photoEdgeDistance } from "./src/observations/marker-photo.js";
 import { createMinimap } from "./src/map/minimap.js";
+import { createSpectator } from "./src/community/spectator.js";
 import { createSocial } from "./src/community/social.js";
 import { toggleKeyHelp } from "./src/ui/keyhelp.js";
 import { chooseCourse, seasonPrint, scenePrint } from "./src/ui/trail-guide.js";
@@ -1621,17 +1622,35 @@ function updateQuestGlow(t) {
 function photoPrepare(o) {
   const undo = [];
   const hide = (obj) => { if (obj && obj.visible) { obj.visible = false; undo.push(() => { obj.visible = true; }); } };
+  if(o.a===false) hide(avatar);
+  if(o.p===false) hide(buddy?.mesh);
+  if(o.h===false || o.ids) net.hidePeople(hide,o.h?o.ids:null);
+  if(o.w===false) for(const animal of wildlife.list) {hide(animal.mesh);hide(animal.perch);}
+  if(o.u===false || o.k===false) for(const obj of scene.children){
+    if(o.u===false && obj.userData.npcIndex!=null || o.k===false && obj.userData.spotIndex!=null)hide(obj);
+  }
+  if(o.q===false){hide(talkRing);hide(walkBeam);glowBeams.forEach(hide);}
   if (!o.b) labelSprites.forEach(hide);
   if (!o.m) { hide(markers.balls); hide(markers.poles); for (const sp of markers.activePhotos.values()) hide(sp); }
   if (!o.n) scene.traverse((x) => { if (x.userData?.nameTag) hide(x); });
-  if (o.s) {
+  if(o.ids){
+    for(const [i,id] of o.ids.entries()){
+      const model=id===net.myId ? avatar : net.portraitBody(id);
+      if(!model)continue;
+      for(const child of model.children)if(child.userData.nameTag)hide(child);
+      if(i===0?!o.s:!o.n)continue;
+      const tag=nameLabel(net.nameOf(id));
+      model.add(tag);
+      undo.push(()=>{tag.removeFromParent();disposeModel(tag);});
+    }
+  }else if (o.s && o.a!==false) {
     const tag = nameLabel(myName(),quests.notebook.outfit.title());
     avatar.add(tag);
     undo.push(() => { avatar.remove(tag); tag.material.map?.dispose(); tag.material.dispose(); });
   }
   return () => undo.forEach((f) => f());
 }
-const photo = createPhoto({ renderer, scene, camera, net: () => net, avatar: () => avatar, prepare: (o) => photoPrepare(o),
+const photo = createPhoto({ renderer, scene, camera, heightAt, invited:()=>renderOnlineList(), place:pos=>whereIs(pos.x,pos.z).near, net: () => net, avatar: () => avatar, prepare: (o) => photoPrepare(o),
   playGesture: (id) => playGesture(id), showToast: (...a) => showToast(...a), withSan, panelOpened: () => panelOpened(), panelClosed: () => panelClosed() });
 // ---- 今日の一枚（45）: 前日の記録を最優先、なければ現実の月・季節に合わせて日替わりで1件選ぶ ----
 function pickTodayPhoto(list) {
@@ -2064,7 +2083,19 @@ const nameInput = document.getElementById("online-name");
 const onlineNote = document.getElementById("online-note");
 let lastSpeed = 0;
 // オンラインの人の一覧・グループ・目印（social.js）。net より先に作り、net はあとで受け取る
+const renderSpectator=createSpectator({scene,renderer,heightAt,blockedAt,prepare:photoPrepare});
 const social = createSocial({
+  panelOpened, panelClosed, mood:()=>quests.notebook.mood,
+  photo:()=>photo.openMenu(), photoInvite:()=>photo.invitation, replyPhoto:answer=>photo.reply(answer), game:mode=>tag.open(mode),
+  relay:RELAY_URL,records:allObs,access:mode=>firstWalk.access(mode),
+  busy:()=>tag.busy || readingPanel() && social.listEl.hidden || !startEl.classList.contains("hidden"),
+  train:(config,bird)=>tag.train(config,bird),
+  stopTraining:()=>{if(tag.training)tag.leave();},
+  enterRoom:data=>tag.enterRoom(data),
+  setMood:value=>quests.notebook.setMood(value),
+  offline:()=>{onlineChk.checked=false;onlineChk.onchange();},
+  enable:()=>{if(!onlineChk.disabled){onlineChk.checked=true;onlineChk.onchange();}},
+  canConnect:()=>!onlineChk.disabled,
   touch:TOUCH,
   groupChat:()=>toggleChat(true),
   meetingFlag:()=>quests.notebook.flag,
@@ -2073,7 +2104,15 @@ const social = createSocial({
   showToast: (...a) => showToast(...a), onPinsChanged: () => bigmap.refresh(),
 });
 const { whereIs, renderOnlineList, toggleOnlineList, allPins, placePin, updateBeacons } = social;
+const gameDesks=quests.gameDesks();
 const net = createNet({
+  profileExtras:options=>({
+    count:options.count?quests.bookCount():undefined,
+    favorite:options.favorite?quests.chosenCoverId():undefined,
+    badges:options.badges?Object.values(quests.badgeLevels()).filter(n=>n>0).length:undefined,
+  }),
+  onNotice:text=>showToast(text,3000),
+  crowded:(x,z)=>gameDesks.some(([a,b])=>Math.hypot(player.x-a,player.z-b)<7 && Math.hypot(x-a,z-b)<3.2),
   onWalk:m=>quests.notebook.receive(m), mood:()=>quests.notebook.mood,
   url: RELAY_URL, scene,
   // 動物に乗っているときは、動物の位置・向き・傾きと種類を送る（相手の画面で動物も出すため）
@@ -2086,7 +2125,7 @@ const net = createNet({
   // 「参加する」を押したのに入れなかった（誘いが切れた・誘った人がいない・グループが満員）
   onInviteFailed: (name, full, busy) => showToast(busy ? "今はひとりで散歩中です" : full ? "この班は満員です。ほかの班を選んでください" : `${name ? withSan(name) : "誘った人"}の誘いが切れていたので、グループに入れませんでした。もう一度誘ってもらってください`, 3200),
   onDecline: (name) => showToast(`${withSan(name)}は、今回は参加しないそうです`, 2400),
-  onGroup: (ids) => { chat.changed(); social.groupChanged(ids); recordsChanged(); quests.refreshGroupBook(); },
+  onGroup: (ids) => { photo.groupChanged(ids); chat.changed(); social.groupChanged(ids); recordsChanged(); quests.refreshGroupBook(); },
   onGroupChat: chat.receive,
   onMeetings: renderOnlineList,
   onGroups: renderOnlineList, // ほかの人のグループが変わった
@@ -2121,6 +2160,7 @@ nameInput.onchange = () => { startupName.value = nameInput.value; saveOnline(); 
 startupName.oninput = () => { nameInput.value = startupName.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
 net.setProfile(myName(), avatar.userData.style);
 quests.notebook.outfit.apply();
+social.init();
 net.setEnabled(onlineChk.checked);
 net.setQuests(quests.activeList()); // クエストを作ったときは、まだ net がなかったので、受けているクエストを送り直す
 addEventListener("avatar-gesture", (e) => net.sendGesture(e.detail.id));
@@ -2963,6 +3003,7 @@ addEventListener("blur", cancelWalkActions);
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelWalkActions(); });
 addEventListener("keydown", (e) => {
   if (tag?.busy) { tag.key(e); return; }
+  if (!social.listEl.hidden) { social.key(e); return; }
   if (e.code === "Backspace" && !e.altKey && !e.ctrlKey && !e.metaKey &&
       !e.target.closest?.("input,textarea,select,[contenteditable]") && startEl.classList.contains("hidden")) {
     if (!detail.hidden || quests.open) {
@@ -3029,7 +3070,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyH" && !e.repeat) { showKeyHelp(); return; }
   if (bigMapKey(e)) return;
   if (e.code === "KeyN" && !e.repeat) { toggleBigMap(); return; }
-  if (e.code === "KeyO" && !e.repeat) toggleOnlineList();
+  if (e.code === "KeyO" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !readingPanel()) { e.preventDefault(); toggleOnlineList(true); return; }
   if (e.code === "Escape" && !bigmapEl.hidden) { toggleBigMap(false); return; }
   if (e.code === "Escape" && !gestureEl.hidden) { toggleGestures(false); return; }
   if (e.code === "Escape" && controls.isLocked && escapeRequested && !uiFree) {
@@ -3780,7 +3821,7 @@ const hereEl = document.getElementById("here");
 let nearestObs = [];
 let lastWarm = 0, lastWalkPhoto = null;
 const perfReadout = document.getElementById("perf-readout");
-const walkReadoutAnchor = document.getElementById("online-list");
+const walkReadoutAnchor = document.getElementById("online");
 let readoutStart = 0, readoutFrames = 0, readoutInMatch = false;
 function updateReadout(now, covered) {
   if (readoutInMatch !== tag.playing) {
@@ -4578,6 +4619,9 @@ function clearTagInput() {
   setAutoMove(0);
 }
 tag = createTag({
+  hall:(...args)=>social.openHall(...args),
+  roomTalk:social.hall,
+  trainingChanged:value=>social.hall.training(value),
   bankFinds:(finds,area,hunt)=>quests.notebook.visits.finish(finds,area,hunt),
   walkAfter:()=>quests.notebook.show("visit"),
   scene, camera, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
@@ -4721,7 +4765,7 @@ function tick() {
       vy = state.vy;
       if (moved > .001) bodyYaw = Math.atan2(lastX - player.x, lastZ - player.z);
     }
-  } else if (tag.busy || drone.active || readingPhoto) {
+  } else if (tag.busy || drone.active || readingPhoto || !social.listEl.hidden) {
     moved = 0;
   } else if (obsPreview) {
     moved = 0;
@@ -5023,15 +5067,17 @@ function tick() {
   }
   net.update(dt, !tag.playing);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
-  if (now - lastClock > 1000) { updateClock(); renderOnlineList(); lastClock = now; }
+  if (now - lastClock > 1000) { updateClock(); net.activity(tag.activity||social.hall.status||""); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (!smileReady && !conversation.active && (tutorial.running || practice.active)) {
     conversation.smilePortrait();
     smileReady = true;
   }
   if (conversation.active) conversation.draw();
-  else if (!TOUCH && graphics.settings.bloom) renderWithBloom();
-  else renderer.render(scene, camera);
+  else if (!renderSpectator(social.hall.tracking,dt)) {
+    if (!TOUCH && graphics.settings.bloom) renderWithBloom();
+    else renderer.render(scene, camera);
+  }
   if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
   if (tag.playing) updateEdgeArrows(tag.guideTargets, true);
   // 窓の開閉による負荷は散歩の解像度の自動調整に混ぜない。
@@ -5635,7 +5681,7 @@ const practice = createWalkGuide({
   busy: () => !startEl.classList.contains("hidden") || intro.open || tutorial.running || shiori.isOpen ||
     autoWalk || drone.active || obsPreview || wardrobe.isOpen || document.hidden || discovery.pending,
   panel: () => quests.open || !bigmapEl.hidden || campusSpots.isOpen || exhibition.isOpen || tag.busy ||
-    !$id("keyhelp").hidden || !tourMenu.hidden || quiz.isOpen || photo.panelOpen || !!document.querySelector("dialog[open]"),
+    !$id("keyhelp").hidden || !tourMenu.hidden || quiz.isOpen || !social.listEl.hidden || photo.panelOpen || !!document.querySelector("dialog[open]"),
   paused: () => !startEl.classList.contains("hidden"),
   openPanel:()=>panelOpened(), closePanel:panelClosed, play:()=>playBtn.click(),
   first(step) {

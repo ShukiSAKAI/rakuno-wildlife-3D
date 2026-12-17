@@ -1,7 +1,7 @@
 // 班に送るのは観察番号と決まった選択肢だけ。地図係と写真係は一方の情報だけ受け取る。
 import { completed, roleFor, isPaired, advance, playRace, placeRace, settleRace, slotsFor, nextGoal, joinRace, createRound, rangeFor, chooseSlot } from "./bingo.js";
 
-export const MOODS = ["誘ってほしい","見学したい","今はひとりで"];
+export const MOODS = ["誰でも歓迎！","見学したい","今はひとりで","一緒に生き物さがし","対戦したい！","のんびり散歩中"];
 export const PURPOSES = ["出発","途中合流","解散"];
 export const REPLIES = ["向かう","あとで見る","今回は見送り"];
 export const CLUES = ["北へ行こう","南へ行こう","東へ行こう","西へ行こう","近くを探そう","鳥のようだよ","草木に注目","虫を探そう","ほかの写真も見よう","ここで待つね"];

@@ -1,8 +1,4 @@
-// 集合写真・記念写真: しぐさを選んで「3・2・1」で撮る。写真は、撮る人の画面に今映っているとおりの向きで撮る。
-// グループを組んでいるときは、撮る人が操作している間、ほかの人には「〇〇さんが操作中です」と出る（ほかの人は撮る操作はできないが、動いて位置は直せる）。
-// 撮った瞬間のカメラの位置と向きをグループに送り、ほかの人の画面でも同じカメラから撮る（画像そのものは大きくて送れないため）。
-// ほかの人は、その写真を保存できる。
-// 中継サーバーを通る知らせ: gp（s: open 準備中 / go 3・2・1 / end やめた、ges: しぐさ）/ gs（撮った: カメラの位置・向き・画角）
+// 集合写真は班で招待に応じた人だけが参加。画像は各端末で描き、送るのは構図と設定だけ。
 import * as THREE from "three";
 import { icon } from "../ui/icons.js";
 
@@ -31,11 +27,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 export const PHOTO_POSES = [["", "そのまま"], ["wave", "手を振る"], ["joy", "喜ぶ"], ["point", "指を指す"], ["come", "一緒に行こう"], ["bow", "お辞儀"]];
 
 // 写すもの（撮る人が選ぶ。ほかの人の画面で撮り直すときも同じにする）: b 建物の名前 / m 生き物の目印 / n 名前のタグ / s 自分の名前のタグ
-const SHOW_OPTS = [["b", "建物の名前（中央館など）"], ["m", "生き物の目印"], ["n", "名前のタグ（ほかの人・NPC）"], ["s", "自分の名前のタグ"]];
-let showOpts = (() => { try { return { b: false, m: true, n: true, s: true, ...JSON.parse(localStorage.getItem("photoShow") || "{}") }; } catch { return { b: false, m: true, n: true, s: true }; } })();
-
-// ctx: { renderer, scene, camera, net: () => net, avatar: () => avatar, playGesture(id), showToast, withSan, panelOpened, panelClosed,
-//        prepare(opts) → 元に戻す関数（opts: 上の b, m, n, s。写す一瞬だけ、選ばなかったものを消す） }
+const SHOW_OPTS = [["a","自分"],["p","相棒"],["h","ほかの人"],["u","NPC"],["k","掲示板・案内板"],["m","観察写真と支柱"],["b","建物名"],["n","みんなの名札"],["s","自分の名札"],["q","依頼の案内"],["w","野生動物"],["d","日付と場所"]];
+const PRESETS=[["ひとり","apwd"],["集合","aphnswd"],["風景","d"],["野生の生き物","wd"]];
+const defaults={a:true,p:true,h:true,u:true,k:true,m:true,b:false,n:true,s:true,q:false,w:true,d:true};
+let showOpts=(()=>{try{return {...defaults,...JSON.parse(localStorage.getItem("photoShow")||"{}")};}catch{return {...defaults};}})();
+// 選んだ要素だけを描画し、見本や撮影が終わるたびに元の表示へ戻す。
 export function createPhoto(ctx) {
   const panel = document.createElement("div");
   panel.id = "photo-panel"; panel.hidden = true; panel.setAttribute("role", "dialog");
@@ -50,12 +46,74 @@ export function createPhoto(ctx) {
 
   let mine = false;      // 自分が撮る人として操作中
   let remote = null;     // ほかの人が操作中: { name, timer }
-  let counting = false;
+  let counting = false, delay=3, format="original", frame=true;
+  let revision=0, shotId="", line="row", asking=false, lastAsk=-Infinity, countingTimer;
+  const guests=new Set();
+  function members(){
+    const n=ctx.net();
+    return [n.myId,...[...guests].filter(id=>n.inGroup(id))].slice(0,8);
+  }
+  function layout(ids,alignment,cam){
+    const mid=new THREE.Vector3();
+    cam.getWorldDirection(mid);
+    const angle=Math.atan2(-mid.x,-mid.z);
+    const center=ctx.avatar().position;
+    const view=cam.clone();
+    const across=alignment==="pair"?Math.ceil(ids.length/2):ids.length;
+    const dist=Math.max(4.2,(across*.64+.8)/(Math.tan(view.fov*Math.PI/360)*Math.min(.94,view.aspect)));
+    view.position.set(center.x+Math.sin(angle)*dist,center.y+2+dist*.14,center.z+Math.cos(angle)*dist);
+    view.lookAt(center.x,center.y+1,center.z);
+    return view;
+  }
+  function arrange(ids,alignment,cam){
+    if(!ids||!alignment)return ()=>{};
+    const root=ctx.net().myId===ids[0]?ctx.avatar():ctx.net().portraitBody(ids[0]);
+    if(!root)return ()=>{};
+    const origin=root.position.clone(),restore=[];
+    const direction=cam.getWorldDirection(new THREE.Vector3()),angle=Math.atan2(-direction.x,-direction.z);
+    const across=alignment==="pair"?Math.ceil(ids.length/2):ids.length;
+    for(const [i,id] of ids.entries()){
+      const body=id===ctx.net().myId?ctx.avatar():ctx.net().portraitBody(id);
+      if(!body)continue;
+      const at=body.position.clone(),q=body.quaternion.clone(),visible=body.visible;
+      restore.push(()=>{body.position.copy(at);body.quaternion.copy(q);body.visible=visible;});
+      const second=i>=across;
+      const offset=(i%across-(second?ids.length-across-1:across-1)/2)*1.18;
+      const dz=second?-1.25:alignment==="arc"?offset*offset*.13:0;
+      const x=origin.x+offset*Math.cos(angle)+dz*Math.sin(angle),z=origin.z-offset*Math.sin(angle)+dz*Math.cos(angle);
+      body.position.set(x,ctx.heightAt(x,z)+(second ? .45 : 0),z);
+      body.rotation.set(0,angle+Math.PI-(alignment==="arc"?offset*.22:0),0);
+      body.visible=true;
+    }
+    return ()=>restore.forEach(f=>f());
+  }
+  function composition(){
+    if(!shotId || !showOpts.h || !inGroup())return {cam:ctx.camera,opts:{...showOpts,h:false}};
+    const ids=members();
+    return {cam:line?layout(ids,line,ctx.camera):ctx.camera,opts:{...showOpts,ids,line,a:true,p:false}};
+  }
+  // 小さな見本は設定を変えたときだけ描く。
+  function refreshPreview(){
+    const current=++revision;
+    panel.querySelectorAll("[data-preset]").forEach(b=>b.setAttribute("aria-pressed",String(SHOW_OPTS.every(([k])=>showOpts[k]===PRESETS[b.dataset.preset][1].includes(k)))));
+    requestAnimationFrame(()=>{
+      if(current!==revision || panel.hidden || !mine)return;
+      const preview=panel.querySelector(".ph-sample");
+      if(!preview)return;
+      const {cam,opts}=composition();
+      capture(cam,false,opts,canvas=>{
+        const d=crop(canvas.width,canvas.height);
+        preview.width=360;preview.height=Math.round(360*d.h/d.w);
+        preview.getContext("2d").drawImage(canvas,d.x,d.y,d.w,d.h,0,0,preview.width,preview.height);
+      });
+    });
+  }
 
   const inGroup = () => { try { return ctx.net().groupSize > 0; } catch { return false; } };
   const send = (m) => { if (inGroup()) try { ctx.net().sendTeam(m); } catch { /* つながっていないときは自分だけ */ } };
   function show(html) {
     panel.innerHTML = html;
+    panel.scrollTop=0;
     panel.querySelectorAll(".ph-close").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); close(); }));
     if (panel.hidden) { panel.hidden = false; ctx.panelOpened?.(); }
   }
@@ -63,78 +121,137 @@ export function createPhoto(ctx) {
   function close() {
     if (panel.hidden) return;
     panel.hidden = true; ctx.panelClosed?.();
-    if (mine && !counting) { mine = false; send({ t: "gp", s: "end" }); }
+    if (asking){asking=false;reply(false);}
+    if (mine && !counting) {mine=false;if(shotId)send({t:"gp",s:"end",shot:shotId});shotId="";guests.clear();}
   }
 
   // しぐさを選ぶ窓（撮る人）
   function openMenu() {
-    if (remote) { ctx.showToast(`${ctx.withSan(remote.name)}が写真の操作中です。終わるまで待ってね`, 2400); return; }
+    if(remote?.accepted){ctx.showToast("集合写真の撮影中です。",2400);return;}
+    if(remote)return reply(true);
     if (counting) return;
-    const g = inGroup();
-    mine = true;
-    send({ t: "gp", s: "open" });
-    show(`<div class="ph-head">${icon("camera")} <b>${g ? "集合写真を撮る" : "記念写真を撮る"}</b></div>
-      <p>${g ? "いま画面に映っているとおりの向きで撮るよ。グループのみんなには「操作中」と出るので、写るように集まってもらおう。" : "いま画面に映っているとおりの向きで撮るよ。3人称の視点にすると、自分の姿も写せるよ。"}</p>
-      <div class="ph-opts"><span>写すもの</span>${SHOW_OPTS.map(([k, name]) => `<label><input type="checkbox" data-opt="${k}"${showOpts[k] ? " checked" : ""} /> ${esc(name)}</label>`).join("")}</div>
-      <p class="ph-note">ポーズを選ぶと「3・2・1」で撮るよ${g ? "（全員が同じポーズをとるよ）" : ""}</p>
+    const g = inGroup() && ctx.net().moodOf(ctx.net().myId)!==2;
+    mine=true;shotId="";guests.clear();
+    show(`<div class="ph-head">${icon("camera")} <b>${g ? "集合写真を撮る" : "記念写真を撮る"}</b><button type="button" class="ph-close">閉じる</button></div>
+      <p>${g?"誘いに応じた人だけが写ります。ポーズは一人ずつ選べます。":"自分も写したいときは、三人称の視点で撮ってみよう。"}</p>
+      ${g?`<div class="ph-invite"><button type="button" data-ask>班を集合写真に誘う</button><span data-guests></span>
+        <label hidden>並び方<select name="line"><option value="row">横一列</option><option value="pair">二列</option><option value="arc">半円</option><option value="">そのまま</option></select></label></div>`:""}
+      <canvas class="ph-sample" aria-label="撮影範囲の見本"></canvas>
+      <div class="ph-preset">${PRESETS.map(([name],i)=>`<button data-preset="${i}" type="button">${name}</button>`).join("")}</div>
+      <details><summary>写すものを選ぶ</summary><div class="ph-opts">${SHOW_OPTS.map(([k, name]) => `<label><input type="checkbox" data-opt="${k}"${showOpts[k] ? " checked" : ""} /> ${esc(name)}</label>`).join("")}</div>
+      </details>
+      <div class="ph-choices"><label>タイマー<select name="delay">${[3,5,10].map(n=>`<option value="${n}" ${n===delay?"selected":""}>${n}秒</option>`).join("")}</select></label>
+      <label>構図<select name="format">${[["original","画面のまま"],["wide","横長"],["tall","縦長"],["square","正方形"]].map(([v,n])=>`<option value="${v}" ${format===v?"selected":""}>${n}</option>`).join("")}</select></label>
+      <label><input type="checkbox" name="frame" ${frame?"checked":""}>野帳の枠</label></div>
+      <p class="ph-note">ポーズを選ぶと撮影が始まります。</p>
       <div class="ph-poses">${PHOTO_POSES.map(([id, name]) => `<button type="button" data-pose="${id}">${esc(name)}</button>`).join("")}</div>
-      <div class="ph-buttons"><button type="button" class="ph-close">やめる</button></div>`);
+    `);
+    refreshPreview();
+    if(g){
+      const align=panel.querySelector("[name=line]");
+      align.value=line;
+      align.onchange=()=>{line=align.value;refreshPreview();};
+      panel.querySelector("[data-ask]").onclick=e=>{
+        if(!inGroup() || performance.now()-lastAsk<10000)return ctx.showToast("少し待ってから誘ってください。");
+        lastAsk=performance.now();
+        shotId=crypto.randomUUID().slice(0,8);
+        send({t:"gp",s:"open",shot:shotId});
+        e.target.hidden=true;align.closest("label").hidden=false;
+        panel.querySelector("[data-guests]").textContent="班に声をかけました。参加を待っています。";
+        panel.querySelector('[data-preset="1"]').click();
+      };
+    }
+    panel.querySelector("[name=delay]").onchange=e=>{delay=Number(e.target.value);};
+    panel.querySelector("[name=frame]").onchange=e=>{frame=e.target.checked;};
+    panel.querySelector("[name=format]").onchange=e=>{format=e.target.value;refreshPreview();};
+    for(const b of panel.querySelectorAll("[data-preset]")) b.onclick=()=>{
+      const keys=PRESETS[b.dataset.preset][1];
+      for(const c of panel.querySelectorAll("[data-opt]")) c.checked=showOpts[c.dataset.opt]=keys.includes(c.dataset.opt);
+      try { localStorage.setItem("photoShow", JSON.stringify(showOpts)); } catch {}
+      refreshPreview();
+    };
     panel.querySelectorAll("[data-opt]").forEach((c) => c.addEventListener("change", () => {
       showOpts[c.dataset.opt] = c.checked;
+      refreshPreview();
       try { localStorage.setItem("photoShow", JSON.stringify(showOpts)); } catch { /* 保存できなくても続ける */ }
     }));
     panel.querySelectorAll("[data-pose]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
+      if(shotId && (!showOpts.h || !showOpts.a))return ctx.showToast("集合写真では「自分」と「ほかの人」を選んでください。");
+      if(shotId && !guests.size)return ctx.showToast("参加した人がまだいません。撮影をやめるときは「閉じる」を押してください。");
       counting = true;
       panel.hidden = true; ctx.panelClosed?.();
-      send({ t: "gp", s: "go", ges: b.dataset.pose });
-      countdown(b.dataset.pose, () => { const shot = shoot(ctx.camera, false, showOpts); sendShot(ctx.camera, showOpts); mine = false; counting = false; preview(shot, null); });
+      if(shotId)send({ t:"gp",s:"go",shot:shotId,delay });
+      countdown(b.dataset.pose,()=>{
+        try{
+          const {cam,opts}=composition();
+          const shot=shoot(cam,false,opts);
+          if(shotId && opts.ids) sendShot(cam,opts);
+          preview(shot,null);
+        }finally{
+          shotId="";guests.clear();mine=false;counting=false;
+        }
+      });
     }));
   }
 
-  function countdown(pose, done) {
-    let n = 3;
+  function countdown(pose, done,wait=delay) {
+    let n = wait;
     const step = () => {
       count.textContent = String(n); count.hidden = false;
       count.classList.remove("pop"); void count.offsetWidth; count.classList.add("pop");
       if (n === 2 && pose) ctx.playGesture(pose); // ポーズの途中で撮れるよう、少し前から始める
       if (n === 0) { count.hidden = true; done(); return; }
       n--;
-      setTimeout(step, 900);
+      countingTimer=setTimeout(step, 1000);
     };
     step();
   }
 
   // 撮る: 指定したカメラで1枚描いて、画像にする。withMe: 自分の姿も写す（ほかの人のカメラで撮り直すとき）
-  function shoot(cam, withMe = false, opts = showOpts) {
-    const canvas = ctx.renderer.domElement;
-    const av = ctx.avatar(), wasVisible = av.visible;
-    if (withMe) av.visible = true;
-    const restore = ctx.prepare?.({ ...opts, s: opts.s && av.visible });
-    ctx.renderer.render(ctx.scene, cam);
-    const url = canvas.toDataURL("image/jpeg", 0.92);
-    restore?.();
-    av.visible = wasVisible;
-    return { url, w: canvas.width, h: canvas.height };
+  function crop(w,h,shape=format){
+    const ratio=({wide:16/9,tall:3/4,square:1})[shape] || w/h;
+    const width=Math.round(Math.min(w,h*ratio)),height=Math.round(Math.min(h,w/ratio));
+    return {w:width,h:height,x:(w-width)/2,y:(h-height)/2};
+  }
+  function capture(cam,withMe,opts,copy){
+    const av=ctx.avatar(), wasVisible=av.visible;
+    let restore,undo;
+    try {
+      undo=arrange(opts.ids,opts.line,cam);
+      if(withMe)av.visible=true;
+      restore=ctx.prepare?.({...opts,s:opts.s&&av.visible});
+      ctx.renderer.render(ctx.scene,cam);
+      return copy(ctx.renderer.domElement);
+    } finally {
+      restore?.();undo?.();
+      av.visible=wasVisible;
+    }
+  }
+  function shoot(cam, withMe=false, opts=showOpts, shape=format, border=frame) {
+    return capture(cam,withMe,opts,canvas=>({
+      url:canvas.toDataURL("image/jpeg",.94),...crop(canvas.width,canvas.height,shape),date:opts.d,frame:border,
+      place:opts.d ? ctx.place(cam.position) : ""
+    }));
   }
   function sendShot(cam, opts) {
     const p = cam.position, q = cam.quaternion;
-    send({ t: "gs", c: [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000) / 1000), f: cam.fov, o: SHOW_OPTS.map(([k]) => (opts[k] ? k : "")).join("") });
+    send({ t: "gs", shot:shotId,ids:opts.ids,line:opts.line,c: [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000) / 1000), f: cam.fov, format,frame,o: SHOW_OPTS.map(([k]) => (opts[k] ? k : "")).join("") });
   }
   // 下に帯を付け、タイトルと日付を入れて見せる
   function preview(shot, fromName) {
     const img = new Image();
     img.onload = () => {
-      const W = 1200, H = Math.round((W * shot.h) / shot.w), band = 70;
+      const W = Math.min(2048,Math.max(1000,shot.w)), H = Math.round((W * shot.h) / shot.w), band = shot.frame || shot.date ? 70 : 0;
       const c = document.createElement("canvas"); c.width = W; c.height = H + band;
       const g = c.getContext("2d");
-      g.drawImage(img, 0, 0, W, H);
+      g.drawImage(img, shot.x, shot.y, shot.w, shot.h, 0, 0, W, H);
       g.fillStyle = "#23392a"; g.fillRect(0, H, W, band);
       g.fillStyle = "#fff"; g.font = "bold 30px sans-serif"; g.textBaseline = "middle";
-      g.fillText("酪農学園大学 いきもの散歩", 24, H + band / 2);
+      if(shot.frame) g.fillText("酪農学園大学 いきもの散歩", 24, H + band / 2);
       const d = new Date();
       g.font = "24px sans-serif"; g.textAlign = "right";
-      g.fillText(`${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`, W - 24, H + band / 2);
+      if(shot.date) g.fillText(`${shot.place}　${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`, W - 24, H + band / 2,W*.50);
       const url = c.toDataURL("image/jpeg", 0.9);
       show(`<div class="ph-head">${icon("camera")} <b>${fromName ? `${esc(ctx.withSan(fromName))}が撮った写真` : "写真が撮れたよ！"}</b></div>
         <img class="ph-img" src="${url}" alt="撮った写真" />
@@ -153,33 +270,68 @@ export function createPhoto(ctx) {
   }
 
   // ---- ほかの人が撮る人のとき ----
-  function setRemote(name) {
+  function clearGuest(){
     clearTimeout(remote?.timer);
-    if (!name) { remote = null; busyEl.hidden = true; return; }
-    remote = { name, timer: setTimeout(() => setRemote(null), 60000) }; // 知らせが届かなくても、1分で消す
-    busyEl.innerHTML = `${icon("camera")} ${esc(ctx.withSan(name))}が写真の操作中です。写るように位置を合わせてね`;
-    busyEl.hidden = false;
+    if(remote?.go){clearTimeout(countingTimer);count.hidden=true;}
+    remote=null;busyEl.hidden=true;
+    if(asking){asking=false;close();}
+    ctx.invited?.();
   }
-  function onTeam(m, fromName) {
-    if (m.t === "gp") {
-      if (m.s === "open") { setRemote(fromName); if (!panel.hidden && mine) close(); }
-      else if (m.s === "go") {
-        setRemote(fromName);
-        busyEl.innerHTML = `${icon("camera")} ${esc(ctx.withSan(fromName))}が撮ります！`;
-        countdown(m.ges || "", () => {});
-      } else if (m.s === "end") setRemote(null);
-    } else if (m.t === "gs" && Array.isArray(m.c) && m.c.length === 7) {
+  function reply(yes){
+    if(!remote || remote.accepted)return;
+    if(!yes){send({t:"gp",s:"no",shot:remote.shot,to:remote.id});clearGuest();return;}
+    asking=true;
+    show(`<div class="ph-head"><b>${esc(remote.name)}さんと集合写真</b><button type="button" class="ph-close">見送る</button></div>
+     <p>ポーズを選ぶと参加します。写真は参加者がそれぞれの端末に保存できます。</p>
+     <div class="ph-poses">${PHOTO_POSES.map(([id,name])=>`<button type="button" data-pose="${id}">${name}</button>`).join("")}</div>`);
+    for(const b of panel.querySelectorAll("[data-pose]"))b.onclick=()=>{
+      if(!remote)return;
+      remote.accepted=true;remote.pose=b.dataset.pose;
+      send({t:"gp",s:"yes",to:remote.id,shot:remote.shot});
+      asking=false;close();ctx.invited?.();
+      busyEl.textContent="集合写真に参加しました。撮影までお待ちください。";busyEl.hidden=false;
+    };
+  }
+  function groupChanged(ids){
+    if(remote && !ids.includes(remote.id))clearGuest();
+    for(const id of guests)if(!ids.includes(id))guests.delete(id);
+    if(mine && shotId && !ids.length){shotId="";if(!counting)close();}
+  }
+  function onTeam(m,fromName){
+    if(!m.shot || !ctx.net().inGroup(m.id))return;
+    if(m.t==="gp"){
+      if(m.s==="open"){
+        if(mine || counting || remote || !panel.hidden || ctx.net().moodOf(ctx.net().myId)===2)return;
+        remote={name:fromName,id:m.id,shot:m.shot,timer:setTimeout(clearGuest,90000)};
+        ctx.showToast(fromName+"さんから集合写真のお誘いです。左上の「オンライン」を開いてね。",4500);
+        ctx.invited?.();
+      }else if(m.s==="yes"||m.s==="no"){
+        if(!mine || m.shot!==shotId || counting)return;
+        if(m.s==="yes")guests.add(m.id);else guests.delete(m.id);
+        panel.querySelector("[data-guests]").textContent="参加　"+members().length+"人（自分を含む）";
+        refreshPreview();
+      }else if(remote?.id===m.id && remote.shot===m.shot){
+        if(m.s==="end" || !remote.accepted)return clearGuest();
+        if(m.s!=="go" || remote.go)return;
+        remote.go=true;clearTimeout(remote.timer);remote.timer=setTimeout(clearGuest,18000);
+        busyEl.hidden=true;countdown(remote.pose,()=>{},m.delay);
+      }
+    } else if (m.t==="gs" && remote?.id===m.id && remote.go && remote.shot===m.shot &&
+        m.ids?.[0]===m.id && m.ids.includes(ctx.net().myId) && Array.isArray(m.c) && m.c.length===7) {
       // 撮る人と同じカメラで撮る
       const canvas = ctx.renderer.domElement;
       const cam = new THREE.PerspectiveCamera(Number.isFinite(m.f) ? m.f : ctx.camera.fov, canvas.width / canvas.height, 0.1, ctx.camera.far);
       cam.position.set(m.c[0], m.c[1], m.c[2]);
       cam.quaternion.set(m.c[3], m.c[4], m.c[5], m.c[6]);
       cam.updateMatrixWorld();
-      setRemote(null);
+      clearGuest();
       const o = typeof m.o === "string" ? m.o : "bmns";
-      preview(shoot(cam, true, { b: o.includes("b"), m: o.includes("m"), n: o.includes("n"), s: o.includes("s") }), fromName);
+      const opts=Object.fromEntries(SHOW_OPTS.map(([k])=>[k,!m.format && !"bmns".includes(k)?defaults[k]:o.includes(k)]));
+      // 集合写真では撮影者が「自分」、受け手は「ほかの人」に当たる。
+      opts.a=opts.h;opts.ids=m.ids;opts.line=m.line;
+      preview(shoot(cam,true,opts,m.format||"original",m.frame!==false),fromName);
     }
   }
 
-  return { openMenu, onTeam, close, get panelOpen() { return !panel.hidden; } };
+  return { openMenu, onTeam, close, reply,groupChanged,get invitation(){return remote&&!remote.accepted?remote:null;},get panelOpen() { return !panel.hidden; } };
 }

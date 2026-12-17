@@ -1,7 +1,7 @@
 import { openPhotoZoom } from "../observations/photo-zoom.js";
 import { photoSize } from "../walk/walk-photos.js";
 import { makeArchive,bingoPhoto,mediaOf } from "./records.js";
-import { NEAR,mergeWalk } from "./party.js";
+import { MOODS, isIndex, NEAR,mergeWalk } from "./party.js";
 import {rangeFor,searchAreas} from "./bingo.js";
 import { loadNotes, saveNotes } from "./storage.js";
 import { createPlay } from "./play.js";
@@ -194,11 +194,18 @@ export function createNotebook(env) {
     if (["pattern","spine","clasp"].includes(key))outfit.preview(el);
     if (["pageField","pageSpecies","pageRecord"].includes(key))study.input(e.target);
     if (key==="mood" || key==="filter") {
-      state[key]=Number(e.target.value);save();
-      if (key==="mood" && ui.net()?.supportsWalk) send("mood",{value:state.mood});
+      if (key==="mood") setMood(Number(e.target.value));
+      else {state.filter=Number(e.target.value); save();}
       notice("設定を保存しました。");
     }
   });
+  function setMood(value) {
+    if (!isIndex(value, MOODS)) return;
+    state.mood=value;
+    save();
+    if (ui.net()?.supportsWalk) send("mood",{value});
+    document.getElementById("online-mood").value=String(value);
+  }
   el.addEventListener("load",e=>{
     if (e.target?.matches?.("img.wx-pic")) e.target.classList.add("wx-ready");
     const b=e.target.closest?.(".wx-mark");
@@ -290,7 +297,7 @@ export function createNotebook(env) {
     return play.offer(o);
   }
   return {
-    get mood(){return state.mood;},
+    setMood, get mood(){return state.mood;},
     get route(){return ctx.route;},
     progressLinks: () => '<section class="wx">'+
       row("go","study/growth","分野別の成長帳","集めた・比べた・見分けた","chart")+

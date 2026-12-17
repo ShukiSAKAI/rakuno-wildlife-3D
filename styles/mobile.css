@@ -143,12 +143,6 @@ body.touch #hud {
   overflow-y: auto;
   scrollbar-width: thin;
 }
-#online-list {
-  max-height: min(220px, 28dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
 #questlog {
   max-height: min(220px, 28dvh);
   overflow-y: auto;

@@ -16,15 +16,16 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
-  const socket = new WebSocket(tagEndpoint(relay, location.hostname));
+export function connectRoom({ relay, ticket, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
+  const endpoint=tagEndpoint(relay,location.hostname);
+  let socket=new WebSocket(endpoint), returnKey, retry, disconnected=0;
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
   // 鬼ごっこの第9版で出発地点と役割別の札、試合時間を更新。争奪戦は従来のまま。
   const v = trails && !hunt ? 9 : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
     prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const chunk = v>=8 ? 4 : 6, limit = v>=8 ? 32 : 16;
-  const privateRoom = !!pass;
+  const privateRoom = !!pass || !!ticket;
   let closed = false, partial, self, members, matchArea, cardCount;
   function validPick({id,pick,effect,extra}) {
     const slot = n => Number.isInteger(n) && n >= 0 && n < cardCount;
@@ -52,9 +53,9 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
   const deadline = setTimeout(() => lost("timeout"), 12000);
   function close() {
     closed = true;
-    clearTimeout(deadline);
+    clearTimeout(deadline);clearTimeout(retry);
     socket.onopen = socket.onmessage = socket.onclose = null;
-    socket.close();
+    socket.close(1000);
   }
   function lost(reason) {
     if (closed) return;
@@ -77,16 +78,40 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
     return true;
   }
   socket.onopen = () => {
+    if (ticket) return void send({t:"ticket",ticket});
     send({t:invited ? "visit" : "join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
     pass = "";
   };
-  socket.onclose = () => lost("closed");
-  socket.onmessage = ({data}) => {
+  function interrupted(){
+    if (closed) return;
+    if (!ticket || !members || !returnKey) return lost("closed");
+    if (!disconnected) {disconnected=Date.now();onMessage({t:"recovering"});}
+    if (Date.now()-disconnected>=60000) return lost("closed");
+    retry=setTimeout(()=>{
+      if(closed)return;
+      try { socket=new WebSocket(endpoint); }catch{return interrupted();}
+      socket.onopen=()=>send({t:"return",key:returnKey});
+      socket.onmessage=receive;
+      socket.onclose=interrupted;
+    },Math.min(4000,750+(Date.now()-disconnected)/4));
+  }
+  socket.onclose=interrupted;
+  socket.onmessage=receive;
+  function receive({data}) {
     if (typeof data !== "string" || data.length > 1024 || bytes.encode(data).length > 1024) return lost("invalid");
     let m;
     try { m = JSON.parse(data); } catch { return lost("invalid"); }
     if (!m || typeof m.t !== "string") return lost("invalid");
     if (m.t === "error") return lost(m.reason);
+    if (m.t==="returnKey" || m.t==="resumed") {
+      if (!ticket || typeof m.key!=="string" || m.key.length!==36) return lost("invalid");
+      returnKey=m.key;
+      if(m.t==="resumed"){
+        if(!disconnected || ![m.x,m.y,m.z].every(Number.isFinite)) return lost("invalid");
+        disconnected=0;onMessage(m);
+      }
+      return;
+    }
     // 分割された名簿と順位を順に戻し、全員分がそろうまでは画面を更新しない。
     if (m.t === "part") {
       if (v < 3 || !["lobby","start","end"].includes(m.of) || !Array.isArray(m.items) || m.items.length !== chunk ||
@@ -107,7 +132,7 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
     if (m.t === "lobby" || m.t === "start") {
       if (m.v !== v) return lost("update");
       const area = v >= 3 && getArea(m.areaId,m.rule,v);
-      if (invited && m.t === "lobby" && m.players?.[0]?.id === m.self) return lost("missing");
+      if (!ticket && invited && m.t === "lobby" && m.players?.[0]?.id === m.self) return lost("missing");
       if (members || (v >= 3 && (!area || (!privateRoom && (areaId !== m.areaId || m.rule !== rule)))) ||
           (hunt ? m.rule!=="hunt" : !["normal","grow"].includes(m.rule)) ||
           !Array.isArray(m.players) || m.players.length > (area ? area.limit : 6) ||
@@ -115,7 +140,7 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
           new Set(m.players.map(p=>p.id)).size !== m.players.length ||
           !m.players.some(p=>p.id===m.self)) return lost("invalid");
       if (v >= 6) {
-        if (!validFill(m.fill,m.areaId,m.rule,v) || !(v>=9?[0,1,2,3,4]:[0,1,2]).includes(m.level) ||
+        if (!(ticket ? m.fill===fill && (fill===0 || (Number.isInteger(fill) && fill>=2 && fill<=area.limit)) : validFill(m.fill,m.areaId,m.rule,v)) || !(v>=9?[0,1,2,3,4]:[0,1,2]).includes(m.level) ||
             (!privateRoom && (m.fill!==publicFill(m.areaId) || m.level!==1)) ||
             m.players.some(p=>p.bot!==undefined && typeof p.bot!=="boolean")) return lost("invalid");
         const humans=m.players.filter(p=>!p.bot);
@@ -175,7 +200,7 @@ export function connectRoom({ relay, pass, invited = false, name, rule, count, w
       return socket.readyState===1 && privateRoom && v>=3 && !members && send({t:"start"});
     },
     move(pos) {
-      if (socket.readyState!==1 || socket.bufferedAmount >= 2048) return false;
+      if (disconnected || socket.readyState!==1 || socket.bufferedAmount >= 2048) return false;
       return send({...pos,t:"move"});
     },
   };

@@ -115,7 +115,7 @@ function breakdown(r) {
   </section>`;
 }
 
-export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
+export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
   const panel = document.createElement("section");
   panel.id = "tag-panel";
   panel.className = "sheet";
@@ -191,7 +191,13 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     <div class="tag-map">
       <canvas width="256" height="256" role="img" aria-label="進行方向が上のミニマップ"></canvas>
       <span hidden></span>
+      <button type="button" class="tag-message" hidden>${icon("chat")}${touch?"会話":"Enter"}</button>
     </div>
+    <div class="tag-said" role="status" hidden></div>
+    <form class="tag-compose" hidden>
+      <label><b></b><input type="text" maxlength="320" autocomplete="off" placeholder="160文字まで"></label>
+      <button>送る</button><button type="button" aria-label="会話を閉じる">${icon("close")}</button>
+    </form>
     <div class="tag-skills">${skills.map(([key, symbol, text, shortcut, label, mouse]) => {
       const hint = mouse ? `${mouse}長押し / ${shortcut}` : shortcut;
       const title = touch ? label : `${label}（${hint}）`;
@@ -200,6 +206,50 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       </button>`;
     }).join("")}</div>`;
   hud.querySelector(".tag-exit").onclick = leave;
+  const talkButton=hud.querySelector(".tag-message"),compose=hud.querySelector(".tag-compose");
+  const text=compose.querySelector("input"),said=hud.querySelector(".tag-said");
+  let noticeTimer;
+  function stopTyping(){
+    text.blur();compose.hidden=true;compose.reset();clear?.();
+  }
+  function beginTyping(){
+    clear?.();compose.hidden=false;text.focus({preventScroll:true});
+  }
+  talkButton.onclick=beginTyping;
+  compose.querySelector("[type=button]").onclick=stopTyping;
+  compose.onsubmit=e=>{
+    e.preventDefault();
+    if(!text.value.trim()||talk.say(text.value))stopTyping();
+  };
+  function talkKey(e){
+    if(!compose.hidden){
+      if(e.code==="Escape"&&!e.isComposing && e.type==="keydown"){e.preventDefault();stopTyping();}
+      return true;
+    }
+    if(!talkButton.hidden && e.code==="Enter" && e.type==="keydown" && !e.repeat && !e.isComposing){
+      e.preventDefault();beginTyping();return true;
+    }
+    return false;
+  }
+  function startTalk(training){
+    compose.querySelector("b").textContent=training?"待機室の会話":"選手の会話";
+    talk?.gameTalk(({message,enabled})=>{
+      if(enabled!==undefined){
+        talkButton.hidden=!enabled;
+        if(!enabled)stopTyping();
+      }
+      if(message){
+        said.textContent=message;said.hidden=false;
+        clearTimeout(noticeTimer);
+        noticeTimer=setTimeout(()=>{said.hidden=true;},5000);
+      }
+    });
+  }
+  function endTalk(){
+    talk?.gameTalk(null);stopTyping();
+    clearTimeout(noticeTimer);
+    said.hidden=talkButton.hidden=true;
+  }
   // シートの外を触れたとき、背後の人や画面の操作に届かないようにする。
   const shield = document.createElement("div");
   shield.id = "tag-shield";
@@ -395,13 +445,13 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
         <p>野帳にあと<b>${remaining}種類</b>。そろったら、ひとりで練習したり、部屋を開いたりできるよ。</p>
         <p>友達が開いた部屋には、今すぐ参加できます。試合の記録は普段の野帳に残りません。</p>
         ${hunt ? "" : `<label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
-        ${row('data-mode="private"', "lock", "友達の部屋に参加", "合言葉を入力")}
+        ${row('data-mode="private"', "lock", "友達の部屋に参加", hall?"部屋番号を入力":"合言葉を入力")}
         ${row("data-guide","controls","初めての操作",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}
         ${row("data-walk","walk","散歩に戻る","")}`,focus || "[data-mode=private]",nav);
       if (!hunt) page.querySelector("#tag-want").onchange = e => { want = e.target.checked; };
       page.querySelector("[data-guide]").onclick = () => guide(hunt,true,area);
       page.querySelector("[data-walk]").onclick = leave;
-      page.querySelector("[data-mode=private]").onclick = () => friends({ invited:true, rule:hunt?"hunt":rule,
+      page.querySelector("[data-mode=private]").onclick = hall ? () => hall(hunt?"hunt":rule,!hunt && want,bird,true) : () => friends({ invited:true, rule:hunt?"hunt":rule,
         areaId:area.id, duration, want:!hunt && want, count:0, fill:0, level:1, bird });
       return;
     }
@@ -421,8 +471,9 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       </div>
       <div class="tag-index">
         ${row('data-mode="solo"', "person", "ひとりで練習", "")}
+        ${hall ? row("data-hall","online","対戦部屋をさがす・作る","公開・友達と対戦") : `
         ${row('data-mode="public"', "online", "みんなと対戦", "公開・最大"+area.limit+"人・"+durationLabel(defaultSeconds(area.id,hunt?7:9)))}
-        ${row('data-mode="private"', "lock", "友達と対戦", "合言葉・"+(fill ? fill+"人まで補充" : "人だけ"))}
+        ${row('data-mode="private"', "lock", "友達と対戦", "合言葉・"+(fill ? fill+"人まで補充" : "人だけ"))}`}
       </div>
       <div class="tag-adjust">
         ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:""))}
@@ -444,6 +495,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       for (const b of page.querySelectorAll("[data-rule]")) b.onchange = () => selectRule(b.value);
       page.querySelector("#tag-want").onchange = e => { want = e.target.checked; };
     }
+    if (hall) page.querySelector("[data-hall]").onclick=()=>hall(hunt?"hunt":rule,!hunt && want,bird);
     for (const b of page.querySelectorAll("[data-mode]")) {
       b.onclick = () => {
         const mode=b.dataset.mode;
@@ -639,11 +691,16 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
     }
   }
 
-  function play(areaId,eagle) {
+  function play(areaId,eagle,training=false) {
+    const exit=hud.querySelector(".tag-exit");
+    exit.innerHTML=icon(training?"back":"close")+(training?"待機室へ":"退出");
+    exit.setAttribute("aria-label",training?"練習を終えて待機室へ":"試合を退出");
+    hud.classList.toggle("is-training",training);
     keys.flight.hidden=!canFly(areaId);
     keys.flight.title=eagles[eagle]+"に乗る・降りる"+(touch?"":"（E）");
     closeSheet(panel);
     lastOni = null;
+    oniName.title="";oniName.replaceChildren();
     lastSize = 0;
     badge.hidden = true;
     abilities.hidden = true;
@@ -670,9 +727,16 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
   function showRole(s) {
     const chase = s.phase === "chase";
     const label = chase ? (s.it ? "あなたが鬼" : "あなたは逃げる") : (s.phase === "prep" ? "準備" : "収集");
-    put(role, label);
+    put(role, hud.classList.contains("is-training")?"練習場":label);
     role.classList.toggle("it", chase && s.it);
     badge.classList.toggle("it", chase && s.it);
+    if(hud.classList.contains("is-training")){
+      badge.hidden=false;
+      put(headline,"待機室の練習場");
+      put(tip,"本戦では強さが元に戻ります");
+      put(oniName,"");put(stamp,"練習");
+      return;
+    }
     if (badge.hidden) badge.hidden = false;
     badge.classList.toggle("tag-reveal", chase && s.roleLeft > 0);
     const names = s.oniNames;
@@ -698,7 +762,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
   }
   function showHunt(s) {
     const { score, topics: names } = s.hunt;
-    put(role, `${score.points}点`);
+    put(role, hud.classList.contains("is-training")?"練習場":`${score.points}点`);
     put(goal, s.phase === "prep" ? "準備" : `${score.sets}組`);
     put(count, String(score.n));
     for (const [i, topic] of slots.entries()) {
@@ -881,7 +945,7 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       </details>
       ${me.n && stats.length ? `<details class="tag-help"><summary>今回伸びた能力</summary>
         <dl class="tag-pairs">${stats.map(s => `<div><dt>${escape(s.label)}</dt><dd>${escape(s.value)}</dd></div>`).join("")}</dl></details>` : ""}
-      ${row("data-back", "shuffle", "もう一度遊ぶ", "部屋を選ぶ")}
+      ${data.inHall && talk?.here ? row("data-rematch", "online", "同じ待機室に戻る", "仲間ともう一度") : row("data-back", "shuffle", "もう一度遊ぶ", "部屋を選ぶ")}
       ${row("data-quit", "walk", entry().access === "event" ? "体験会を終えて散歩に戻る" : "散歩に戻る", "")}`, returning ? "[data-finds]" : ".tag-finish", hunt ? {title:ruleName(played)} : null);
     function review(initialIndex) {
       const top = page.scrollTop;
@@ -899,7 +963,8 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       page.querySelector("[data-after-match]")?.addEventListener("click",()=>{ leave();data.walkAfter(); });
       showHuntPhotos(page.querySelector(".hunt-photos"), finds, escape, review);
     }
-    page.querySelector("[data-back]").onclick = back;
+    page.querySelector("[data-rematch]")?.addEventListener("click",()=>hall(played));
+    page.querySelector("[data-back]")?.addEventListener("click",back);
     page.querySelector("[data-quit]").onclick = leave;
   }
 
@@ -956,5 +1021,5 @@ export function createTagUI({ entry = () => ({access:"full"}), touch, canvas, tu
       flash.animate([{opacity:0,transform:"translateY(10px) scale(.88)"},{opacity:1,transform:"scale(1.04)"},{transform:"scale(1)"}],{duration:270,easing:"ease-out"});
     flashTimer=setTimeout(()=>{flash.hidden=true;},1950);
   }
-  return { targets, markTarget, roleFlash, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
+  return { talkKey,startTalk,endTalk,typing:()=>!compose.hidden,targets, markTarget, roleFlash, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
 }
