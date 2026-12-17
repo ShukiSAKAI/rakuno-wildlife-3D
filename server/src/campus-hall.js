@@ -1,3 +1,4 @@
+import { cleanStyle } from "../../src/community/activity.js";
 import { ROOM_SPECIES, roomConfig, choose, capacity, drawRoom } from "../../src/community/room-rules.js";
 import { CHAT_INTERVAL, GROUP_TEXT_MAX, chatWait, groupText } from "../../src/community/group-text.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
@@ -14,7 +15,7 @@ const error=(p,message)=>tell(p,{t:"notice",message});
 function summary(r) {
   const {id,species,config,phase,locked,chat}=r;
   return {id,species,config,phase,locked,chat,host:r.people[0].name,total:r.people.length,
-    limit:capacity(config),password:!!r.secret,area:r.match?.areaId};
+    looks:r.people.slice(0,3).map(p=>p.style),limit:capacity(config),password:!!r.secret,area:r.match?.areaId};
 }
 
 // 試合への入場券と待機室は別にする。普段の班には番号、合言葉、会話を送らない。
@@ -25,6 +26,11 @@ export class CampusHall {
     this.rooms=new Map();
     this.tickets=new Map();
     this.sleeping=new Map();
+  }
+  openCount() {
+    let count=0;
+    for(const r of this.rooms.values())if(r.config.listed && r.phase==="open" && !r.locked && r.people.length<capacity(r.config))count++;
+    return count;
   }
   open(p,m) {
     const old=this.sleeping.get(m.resume);
@@ -42,10 +48,11 @@ export class CampusHall {
     }
     this.visitors.add(p);
     p.hall=true;
+    p.style=cleanStyle(m.style);
     p.name??=this.games.options.cleanName(m.name).replace(/[\ud800-\udfff]/gu,"") || "ゲスト";
     p.resume=token();
     tell(p,{t:"hello",id:p.id,resume:p.resume,restored:!!p.waiting});
-    if(p.waiting)this.update(p.waiting,false);
+    if(p.waiting)this.update(p.waiting,p.style!==old?.style);
     else this.list(p);
     return true;
   }
@@ -61,12 +68,12 @@ export class CampusHall {
     }
     if (!r.people.length) return;
     const left=Math.max(0,Math.ceil((r.until-Date.now())/1000));
-    const roster=r.people.map(({id,name,ready,vote,want,training,selected,expires})=>
-      [id,name,ready,vote,want,training,selected,!!expires]);
+    const roster=r.people.map(({id,name,ready,vote,want,training,selected,expires,style})=>
+      [id,name,ready,vote,want,training,selected,!!expires,style]);
     // 同じ待機室での1席の更新は、既に名簿のある人には変更分だけ送る。
     // 初参加・再接続・試合の切り替えには必ず全員を送り直す。
     const header=summary(r);
-    const signature=JSON.stringify({...header,total:0});
+    const signature=JSON.stringify({...header,total:0,looks:undefined});
     const changed=roster.flatMap((row,i)=>row.some((x,j)=>x!==r.roster?.[i]?.[j])?[i]:[]);
     const single=signature===r.signature && roster.length>=r.roster.length && changed.length===1;
     r.signature=signature;r.roster=roster;
@@ -125,6 +132,14 @@ export class CampusHall {
     if (!m || typeof m!=="object") return;
     const r=p.waiting;
     if(m.t==="pong")return;
+    if(m.t==="look"){
+      const next=cleanStyle(m.style);
+      if(p.style!==next && (next==="junkan" || now>=(p.lookAt||0))){
+        p.style=next;p.lookAt=now+500;
+        if(r)this.update(r);
+      }
+      return;
+    }
     if(m.t==="cheer" && r?.chat && r.id===m.id && r.phase==="play" && p.watching && !p.selected){
       if(now<(r.cheerAt||0))return;
       r.cheerAt=now+4000;

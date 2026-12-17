@@ -369,6 +369,8 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     get online() { return ws?.readyState === 1 && !!myId; },
     // 毎フレーム呼ぶ。自分の位置を送り、他の人のアバターを目標の位置へなめらかに近づける
     get fields(){return options;},
+    get style(){return profile.style;},
+    get publicStyle(){return visibleLook();},
     extrasOf(id){return peers.get(id)?.extras||{};},
     setFields(next){
       options=shareOptions(next);

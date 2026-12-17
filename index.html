@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="styles/shiori-walk.css?v=20261217ui8" />
   <link rel="stylesheet" href="styles/birch-story.css?v=20261215a" />
   <link rel="stylesheet" href="styles/shiori-guide.css?v=20261214d" />
-  <link rel="stylesheet" href="styles/tag.css?v=20261217ui7" />
+  <link rel="stylesheet" href="styles/tag.css?v=20261217lobby" />
   <link rel="stylesheet" href="styles/tag-results.css?v=202612122100" />
   <link rel="stylesheet" href="styles/npc-conversation.css?v=20261215b" />
   <link rel="stylesheet" href="styles/practice.css?v=20261214k" />
@@ -42,7 +42,8 @@
   <link rel="stylesheet" href="styles/exploration.css?v=20261217ui7" />
   <link rel="stylesheet" href="styles/conversation.css?v=20261217ui7" />
   <link rel="stylesheet" href="styles/field-guide.css?v=20261217ui7" />
-  <link rel="stylesheet" href="styles/online.css?v=20261217campus" />
+  <link rel="stylesheet" href="styles/online.css?v=20261217lobby" />
+  <link rel="stylesheet" href="styles/match-hud.css?v=20261217lobby" />
   <link rel="stylesheet" href="styles/paper-buttons.css?v=20261217ui7" />
   <script type="importmap">
     { "imports": {
@@ -108,10 +109,11 @@
       "./src/ui/device.js": "./src/ui/device.js?v=202612121026",
       "./src/community/contacts.js": "./src/community/contacts.js?v=20261217campus",
       "./src/community/spectator.js": "./src/community/spectator.js?v=20261217campus",
-      "./src/community/hall.js": "./src/community/hall.js?v=20261217campus",
+      "./src/community/portraits.js": "./src/community/portraits.js?v=20261217lobby",
+      "./src/community/hall.js": "./src/community/hall.js?v=20261217lobby",
       "./src/community/room-rules.js": "./src/community/room-rules.js?v=20261217campus",
-      "./src/community/activity.js": "./src/community/activity.js?v=20261217campus",
-      "./src/community/net.js": "./src/community/net.js?v=20261217campus",
+      "./src/community/activity.js": "./src/community/activity.js?v=20261217lobby",
+      "./src/community/net.js": "./src/community/net.js?v=20261217lobby",
       "./src/community/chat.js": "./src/community/chat.js?v=20261217ui7",
       "./src/community/chat-panel.js": "./src/community/chat-panel.js?v=20261217ui7",
       "./src/community/group-text.js": "./src/community/group-text.js?v=20261217ui7",
@@ -139,7 +141,7 @@
       "./src/observations/markers.js": "./src/observations/markers.js?v=20261217ui7",
       "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612131920",
       "./src/map/minimap.js": "./src/map/minimap.js?v=202612121850",
-      "./src/community/social.js": "./src/community/social.js?v=20261217campus",
+      "./src/community/social.js": "./src/community/social.js?v=20261217lobby",
       "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=20261217campus",
       "./src/ui/trail-guide.js": "./src/ui/trail-guide.js?v=20261217ui7",
       "./src/ui/paper-feedback.js": "./src/ui/paper-feedback.js?v=20261217ui7",
@@ -167,16 +169,16 @@
       "./src/games/tag/tag-primer.js": "./src/games/tag/tag-primer.js?v=20261217ui7",
       "./src/games/tag/tag-areas.js": "./src/games/tag/tag-areas.js?v=20261215q",
       "./src/games/tag/tag-areas-layout.js": "./src/games/tag/tag-areas-layout.js?v=20261215q",
-      "./src/games/tag/tag-guides.js": "./src/games/tag/tag-guides.js?v=20261215q",
+      "./src/games/tag/tag-guides.js": "./src/games/tag/tag-guides.js?v=20261217lobby",
       "./src/games/tag/tag-prize.js": "./src/games/tag/tag-prize.js?v=20261215q",
       "./src/games/tag/tag-npc.js": "./src/games/tag/tag-npc.js?v=20261215q",
       "./src/games/tag/tag-map.js": "./src/games/tag/tag-map.js?v=20261215q",
       "./src/games/tag/tag-flight.js": "./src/games/tag/tag-flight.js?v=20261215q",
       "./src/games/tag/tag-results.js": "./src/games/tag/tag-results.js?v=20261215q",
-      "./src/games/tag/tag-scenes.js": "./src/games/tag/tag-scenes.js?v=20261215q",
-      "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=20261217campus",
+      "./src/games/tag/tag-scenes.js": "./src/games/tag/tag-scenes.js?v=20261217lobby",
+      "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=20261217lobby",
       "./src/games/tag/tag-wind.js": "./src/games/tag/tag-wind.js?v=20261215q",
-      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=20261215q",
+      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=20261217lobby",
       "./src/games/tag/tag-sounds.js": "./src/games/tag/tag-sounds.js?v=20261215q",
       "./src/games/tag/tag-input.js": "./src/games/tag/tag-input.js?v=20261215q",
       "./src/games/tag/tag-controls.js": "./src/games/tag/tag-controls.js?v=20261215q",
@@ -189,7 +191,7 @@
       "./src/games/tag/tag-round.js": "./src/games/tag/tag-round.js?v=20261215q",
       "./src/games/tag/tag-layout.js": "./src/games/tag/tag-layout.js?v=20261215q",
       "./src/games/tag/tag-rules.js": "./src/games/tag/tag-rules.js?v=20261215q",
-      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=20261217campus",
+      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=20261217lobby",
       "./src/games/tag/tag-session.js": "./src/games/tag/tag-session.js?v=20261217campus",
       "./src/observations/photo.js": "./src/observations/photo.js?v=20261217campus",
       "./src/observations/quiz.js": "./src/observations/quiz.js?v=20261217ui7",
@@ -459,6 +461,7 @@
             <span>画質の詳細</span><small translate="no"></small>
           </button>
           <div id="gfx-details" hidden>
+            <label><span>試合中も FPS と通信時間を表示</span><input type="checkbox" id="match-perf" /></label>
             <label class="gfx-scale"><span id="gfx-scale-name">3D解像度</span>
               <input id="gfx-scale" type="range" min="35" max="100" step="5" aria-labelledby="gfx-scale-name" />
               <output for="gfx-scale" translate="no"></output>
@@ -724,7 +727,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261217campus").catch((error) => {
+    import("./main.js?v=20261217lobby").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

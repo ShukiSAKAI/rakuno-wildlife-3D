@@ -1,3 +1,5 @@
+import {canShowPhoto} from "./tag-review.js";
+import {canvasPhoto} from "../../walk/walk-photos.js";
 import { icon } from "../../ui/icons.js";
 
 export function durationLabel(seconds) {
@@ -20,11 +22,12 @@ export function createScenes(hud) {
   scene.setAttribute("role", "status");
   scene.innerHTML = `<div class="tag-cover">
     <div class="tag-ribbon">${icon("leaf")}<span></span></div>
-    <strong></strong><div class="tag-cue"></div><small></small>
+    <strong></strong><div class="tag-cue"></div><div class="tag-goal-preview"></div><small></small>
   </div>`;
   hud.after(scene);
   const label = scene.querySelector("span"), title = scene.querySelector("strong");
   const cue = scene.querySelector(".tag-cue"), tip = scene.querySelector("small");
+  const brief=scene.querySelector(".tag-goal-preview");
   let timer;
   function clear() {
     clearTimeout(timer);
@@ -38,15 +41,29 @@ export function createScenes(hud) {
   }
   function show(state) {
     clearTimeout(timer);
+    if(state!=="prep")brief.replaceChildren();
     scene.dataset.scene = state;
     scene.hidden = false;
     hud.classList.toggle("tag-waiting", state !== "go");
   }
-  function begin({rule, area, duration, prep}) {
+  function begin({rule, area, duration, prep, targets=[]}) {
+    brief.replaceChildren();
+    for(const card of targets){
+      const item=document.createElement("span");
+      item.dataset.index=card.target;
+      item.textContent=card.masked ? "目標"+card.target : card.record.name;
+      if(canShowPhoto(card)){
+        const img=new Image();
+        img.crossOrigin="anonymous";img.alt="";img.onerror=()=>{img.remove();item.classList.add("no-photo");};
+        img.src=canvasPhoto(card.record.photo);
+        item.prepend(img);
+      }else item.classList.add("no-photo");
+      brief.append(item);
+    }
     label.textContent = area.label + "　" + durationLabel(duration);
     title.textContent = rule === "hunt" ? "生き物争奪戦" : "生き物収集鬼ごっこ";
     tip.textContent = rule === "hunt" ? "鳥・昆虫・植物でひと組" :
-      (rule === "grow" ? "増え鬼" : "通常戦") + "　まずは15秒、札集め";
+      (rule === "grow" ? "増え鬼" : "通常戦") + "　目標の3種を集めよう";
     setCue(Math.ceil(prep/1000));
     show("prep");
   }

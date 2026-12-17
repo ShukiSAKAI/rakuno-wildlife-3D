@@ -1,0 +1,85 @@
+/* 得点を押したときだけ、走りながら細かい記録を確認する。 */
+#tag-hud .tag-top {
+  font:inherit; border:0; background:transparent; color:inherit; padding:0; gap:5px;
+  width:100%; cursor:pointer; box-shadow:none; border-radius:0;
+}
+#tag-hud .tag-top::after {
+  content:""; width:6px; height:6px; border:solid #dfebda;
+  border-width:0 2px 2px 0; transform:rotate(45deg); margin:-4px 10px 0 0;
+}
+#tag-hud .tag-top[aria-expanded=true]::after { transform:rotate(225deg); margin-top:3px; }
+#tag-hud .tag-goal { padding-right:0; }
+@media(min-width:800px) {
+  body:not(.touch) #tag-hud .tag-role{min-width:125px}
+  body:not(.touch) #tag-hud .tag-goal{min-width:68px}
+  body:not(.touch) #tag-hud .tag-top{font-size:16px;gap:2px}
+  body:not(.touch) #tag-hud .tag-power{flex-shrink:0}
+}
+body:not(.touch) #tag-hud .tag-score:has(.overhead) .tag-top{min-width:0}
+body.touch #tag-hud:has(.tag-compose:not([hidden])) .tag-message{visibility:hidden}
+#tag-hud:not(.show-stats) :is(.tag-hint,.tag-abilities),
+#tag-hud.is-training:not(.training-intro,.show-stats) .tag-oni { display:none; }
+#tag-hud .tag-to-jump:empty {display:none}
+#tag-hud .tag-said {
+  transform:none; left:0; top:auto; bottom:94px; max-width:min(76%,450px);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px;
+}
+#tag-hud .tag-message{position:relative;white-space:nowrap;width:max-content}
+.tag-message b:not(:empty){
+  position:absolute;right:-3px;top:-5px;min-width:19px;
+  font-size:11px;line-height:19px;color:white;background:#9d4329;border-radius:12px;
+}
+#tag-hud .tag-compose { top:min(17%,100px);flex-wrap:wrap; }
+#tag-hud .tag-history {flex:1 0 100%;max-height:28dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;overflow-wrap:anywhere;}
+.tag-history:empty {display:none}
+.tag-history p { margin:0; padding:6px; border-bottom:1px solid #ffffff40; }
+
+body.touch #tag-hud {--map-d:clamp(76px,22vw,96px)}
+body.touch #tag-hud .tag-score{width:fit-content;min-width:min(202px,64vw)}
+body.touch #tag-hud .tag-top { min-height:44px;gap:6px }
+body.touch #tag-hud .tag-role {min-width:4.5em;padding:5px}
+body.touch #tag-hud .tag-goal {min-width:3.1em;font-size:13px;}
+body.touch #tag-hud .tag-clock {font-size:18px;white-space:nowrap}
+body.touch #tag-hud .tag-power {justify-content:space-between;gap:6px;flex-wrap:wrap}
+body.touch #tag-hud:not(.show-stats) .tag-power,
+body.touch #tag-hud:not(.show-stats,.training-intro) .tag-oni:not(.tag-reveal) {display:none}
+body.touch #tag-hud .tag-stamina{
+  position:absolute;top:52px;left:0;width:68px;padding:2px;
+  background:#172d25d9;border-radius:7px;box-shadow:0 0 0 1px #fffc;
+}
+body.touch #tag-hud .tag-stamina.overhead {position:fixed;top:0}
+body.touch #tag-hud .tag-stamina span{display:none}
+body.touch #tag-hud .tag-stamina i{height:5px;background:#c9efa2}
+body.touch #tag-hud .tag-stamina .low i{background:#ffae5b}
+body.touch #tag-hud:has(.tag-stamina:not(.overhead)) .tag-readout{margin-top:18px}
+body.touch #tag-hud .tag-skills :is(.tag-idle,:disabled){opacity:.58}
+body.touch #tag-hud [data-skill=jump]::after{
+  content:"";position:absolute;inset:1px;pointer-events:none;border-radius:50%;
+  background:conic-gradient(#6c963d var(--jump-progress,0turn),transparent 0);
+  mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
+}
+body.touch #tag-hud .tag-said{bottom:auto;top:0;position:relative;margin-top:4px;left:auto;max-width:calc(100% - var(--map-d) - 8px);padding:4px 8px}
+body.touch #tag-hud .tag-map .tag-message{grid-row:2;}
+body.touch #tag-hud .tag-map span{font-size:11px}
+body.touch #tag-hud .tag-map:has(.tag-message:not([hidden]))>span{grid-row:3}
+body.touch #tag-hud .tag-readout .tag-special {font-size:12px;}
+body.touch #tag-hud[data-rule=hunt]:not(.show-stats) .hunt-topics:not([hidden]) {
+  position:static;display:flex;align-items:center;width:fit-content;max-width:100%;gap:6px;font-size:12px;padding:5px;
+}
+body.touch #tag-hud:not(.show-stats) .hunt-topics :is(div:first-child,b,strong){display:none}
+body.touch #tag-hud:not(.show-stats) .hunt-topics div+div {display:block;border:0;padding:3px;color:#fff}
+body.touch #tag-hud:not(.show-stats) .hunt-topics .filled span{color:#fce493}
+body.touch #tag-hud:not(.show-stats) .hunt-topics .filled span::after{content:"✓"}
+body.touch #tag-hud .hunt-topics::after{content:attr(data-sets);white-space:nowrap;color:#ffe39b}
+@media(max-width:365px){
+  body.touch #tag-hud .tag-top {gap:3px}
+  body.touch #tag-hud .tag-role {min-width:4em}
+  body.touch #tag-hud .tag-clock {font-size:16px}
+  body.touch #tag-hud .tag-top::after {margin-right:6px}
+  body.touch #tag-hud .hunt-topics .ic{display:none}
+}
+@media(orientation:landscape) and (max-height:520px) {
+  body.touch #tag-hud .tag-map .tag-message{position:absolute;grid-row:auto;right:calc(100% + 8px);top:0}
+  body.touch #tag-hud .tag-readout{max-width:46%}
+  body.touch #tag-hud[data-rule=hunt].show-stats .hunt-topics:not([hidden]){position:static;width:100%}
+}

@@ -1,12 +1,13 @@
 // 地図の外も案内する。隠密と通信の鮮度は相手を描画するときと同じ判定を使う。
-export function guideTargets(g, now) {
+export function guideTargets(g, now, compact=false) {
   const list = [];
   if (g.phase === "prep") return list;
   const prize = g.focusPrize;
   if (prize && !prize.card.unavailable && !prize.card.claimed) {
     const {x, y, z, prize: points} = prize.card;
     const status = prize.open ? "解禁中" : "あと" + prize.seconds + "秒";
-    list.push({key:"tag-prize", kind:"prize", x, y, z, label:`${prize.card.team==="gold" ? "金札" : prize.card.team==="red" ? "鬼の朱札" : "注目の札"} ＋${points}点\n${status}`});
+    const short=(prize.card.team==="gold"?"金札":prize.card.team==="red"?"朱札":"注目")+(prize.open?"":" "+prize.seconds+"秒");
+    list.push({key:"tag-prize", kind:"prize", x, y, z, label:compact?short:`${prize.card.team==="gold" ? "金札" : prize.card.team==="red" ? "鬼の朱札" : "注目の札"} ＋${points}点\n${status}`});
   }
   if (g.run.timers.sense > now) {
     const chase = g.phase === "chase" && !g.hunt;

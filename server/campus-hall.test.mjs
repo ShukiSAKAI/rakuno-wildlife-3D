@@ -43,6 +43,33 @@ test("待機中の切断は60秒だけ席と主催権を残し、名前だけで
   c.drop();tick(60000);assert.equal(b.room.host,"B");
   assert.equal(games.hall.sleeping.size,0);
 });
+test("募集件数には非掲載、受付終了、満員の部屋を含めない",async t=>{
+  const {games,Peer,tick}=setup(t),host=new Peer("主催"),other=new Peer("非掲載");
+  await other.create({listed:false});
+  assert.equal(games.hall.openCount(),0);
+  await host.create({areas:["central"],capacity:2});
+  assert.equal(games.hall.openCount(),1);
+  tick();host.post("lock");assert.equal(games.hall.openCount(),0);
+  tick();host.post("lock");assert.equal(games.hall.openCount(),1);
+  await new Peer("参加").join(host);
+  assert.equal(games.hall.openCount(),0);
+});
+test("募集の顔は先頭3人まで。服装の変更は該当席だけに反映する",async t=>{
+  const {Peer,tick}=setup(t),visitor=new Peer("散歩中"),host=new Peer();
+  host.post("hall",{name:"主催",style:"kango~123abc123"});
+  await host.create();
+  const others=[];
+  for(const style of ["joho","jui","shoku"]){
+    const p=new Peer();p.post("hall",{name:style,style});await p.join(host);others.push(p);
+  }
+  assert.deepEqual(visitor.last("offer").room.looks,["kango~123abc123","joho","jui"]);
+  assert.deepEqual(others.at(-1).last("people").people.map(p=>p[8]),["kango~123abc123","joho","jui","shoku"]);
+  tick();others[0].post("look",{style:"kankyo"});
+  assert.equal(host.last("seat").i,1);
+  assert.equal(host.last("seat").person[8],"kankyo");
+  others[0].post("look",{style:"junkan"});
+  assert.equal(visitor.last("offer").room.looks[1],"junkan");
+});
 for(const rule of ["normal","grow","hunt"]) test(rule+" 対戦中の切断・CPU代行・本人の復帰・鍵の失効",async t=>{
   const {games,Peer,tick}=setup(t),a=new Peer("A");
   await a.create({rule,areas:["central"],capacity:3});

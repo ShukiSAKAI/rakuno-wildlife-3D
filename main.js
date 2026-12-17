@@ -2085,6 +2085,7 @@ let lastSpeed = 0;
 // オンラインの人の一覧・グループ・目印（social.js）。net より先に作り、net はあとで受け取る
 const renderSpectator=createSpectator({scene,renderer,heightAt,blockedAt,prepare:photoPrepare});
 const social = createSocial({
+  renderer,
   panelOpened, panelClosed, mood:()=>quests.notebook.mood,
   photo:()=>photo.openMenu(), photoInvite:()=>photo.invitation, replyPhoto:answer=>photo.reply(answer), game:mode=>tag.open(mode),
   relay:RELAY_URL,records:allObs,access:mode=>firstWalk.access(mode),
@@ -3821,6 +3822,13 @@ const hereEl = document.getElementById("here");
 let nearestObs = [];
 let lastWarm = 0, lastWalkPhoto = null;
 const perfReadout = document.getElementById("perf-readout");
+const matchPerf = document.getElementById("match-perf");
+matchPerf.checked = !!uiPrefs.matchPerf;
+matchPerf.onchange = () => {
+  uiPrefs.matchPerf = matchPerf.checked;
+  saveUiPrefs();
+  perfReadout.hidden = readoutInMatch && !matchPerf.checked;
+};
 const walkReadoutAnchor = document.getElementById("online");
 let readoutStart = 0, readoutFrames = 0, readoutInMatch = false;
 function updateReadout(now, covered) {
@@ -3828,9 +3836,10 @@ function updateReadout(now, covered) {
     readoutInMatch = tag.playing;
     const anchor = readoutInMatch ? document.querySelector("#tag-hud .tag-score") : walkReadoutAnchor;
     anchor.after(perfReadout);
+    perfReadout.hidden = readoutInMatch && !matchPerf.checked;
     readoutStart = 0;
   }
-  if (covered || !startupEl.hidden || document.hidden) { readoutStart = 0; return; }
+  if (perfReadout.hidden || covered || !startupEl.hidden || document.hidden) { readoutStart = 0; return; }
   if (!readoutStart) {
     readoutStart = now;
     readoutFrames = 0;
@@ -5067,7 +5076,7 @@ function tick() {
   }
   net.update(dt, !tag.playing);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
-  if (now - lastClock > 1000) { updateClock(); net.activity(tag.activity||social.hall.status||""); renderOnlineList(); lastClock = now; }
+  if (now - lastClock > 1000) { updateClock(); net.activity(tag.activity||social.hall.status||""); social.hall.tick(now); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
   if (!smileReady && !conversation.active && (tutorial.running || practice.active)) {
     conversation.smilePortrait();
@@ -5078,7 +5087,7 @@ function tick() {
     if (!TOUCH && graphics.settings.bloom) renderWithBloom();
     else renderer.render(scene, camera);
   }
-  if (tag.playing && !TOUCH) tag.placeMeter(camera, avatar.position);
+  if (tag.playing) tag.placeMeter(camera, avatar.position);
   if (tag.playing) updateEdgeArrows(tag.guideTargets, true);
   // 窓の開閉による負荷は散歩の解像度の自動調整に混ぜない。
   updateReadout(now, covered);

@@ -13,6 +13,17 @@ function match() {
     run:{timers:{sense:8}}, focusPrize:{card:{x:230, z:40, prize:30, masked:true}, open:false, seconds:12}};
 }
 
+test("スマホでは札と秒数だけに縮めても方角と察知先は変わらない",()=>{
+  const game=match();
+  game.focusPrize.card.team="gold";
+  const [prize,sense]=guideTargets(game,7);
+  const [small,other]=guideTargets(game,7,true);
+  assert.deepEqual(small,{...prize,label:"金札 12秒"});
+  assert.deepEqual(other,sense);
+  game.focusPrize.open=true;game.focusPrize.card.team="red";
+  assert.equal(guideTargets(game,7,true)[0].label,"朱札");
+});
+
 test("隠密や古い位置を除き、鬼が交代すれば地図の外からでも追う側と逃げる側を切り替える", () => {
   const g = match();
   const first = guideTargets(g, 7);

@@ -2,7 +2,7 @@
 // 散歩はキャンパス全体で位置を共有する。鬼ごっこと争奪戦は試合ごとに部屋を分ける。
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
-import { ACTIVITIES, AWAY, RECRUIT, CALL_TIME, profileExtras } from "../../src/community/activity.js";
+import { ACTIVITIES, AWAY, RECRUIT, CALL_TIME, profileExtras, cleanStyle } from "../../src/community/activity.js";
 import { TagRooms } from "./tag-rooms.js";
 import { MOODS, isIndex } from "../../src/exploration/party.js";
 import { setupFriends, restoreFriends, friendAction } from "./walk-friends.js";
@@ -17,7 +17,7 @@ const MAX_MSG_BYTES = 1024;    // 1 通の大きさの上限
 const messageBytes = new TextEncoder();
 const MAX_GROUP_BOOK_ROWS = 4096;
 const MAX_MSGS_PER_SEC = 20;   // 1 人が 1 秒に送れる数の上限（超えた分は捨てる）
-const STYLES = ["junkan", "shoku", "kankyo", "joho", "jui", "kango"];
+
 const GESTURES = ["bow", "wave", "joy", "angry", "sad", "point", "lie", "come"];
 const MOUNTS = ["cow", "horse", "bear", "deer", "ojiro", "oowashi"]; // 乗れる動物
 // 全員へのあいさつは定型文の番号だけ。班の自由文は別の宛先・制限で扱う。
@@ -56,6 +56,13 @@ export default {
       const h = new Headers(res.headers);
       for (const [k, v] of Object.entries(corsHeaders(origin))) h.set(k, v);
       return new Response(res.body, { status: res.status, headers: h });
+    }
+    if (url.pathname === "/rooms" && req.method==="GET") {
+      const origin=req.headers.get("Origin")||"";
+      if(!ALLOWED_ORIGINS.some(re=>re.test(origin))) return new Response("forbidden origin",{status:403});
+      const relay=env.ROOM.get(env.ROOM.idFromName("tag"));
+      const response=await relay.fetch(req);
+      return new Response(response.body,{status:response.status,headers:{...corsHeaders(origin),"Content-Type":"application/json","Cache-Control":"private, max-age=15"}});
     }
     if (url.pathname !== "/ws" && url.pathname !== "/tag") return new Response("not found\n", { status: 404 });
     if (req.headers.get("Upgrade") !== "websocket") return new Response("expected websocket\n", { status: 426 });
@@ -135,13 +142,6 @@ const TEAM_MSG = {
     return k && ns && ns.every(Boolean) && new Set(ns).size === 3 ? { k, ns } : null;
   },
   cf: (m) => { const k = intIn(m.k, 1, 2147483646), n = cleanText(m.n, 32); return k && n ? { k, n } : null; },
-};
-// 見た目: 学類の名前（"junkan"）か、着替えた見た目（"junkan~" に 0〜9・a〜z の9〜12文字。部位が増えても通るように）。それ以外は学類の名前だけにする
-const cleanStyle = (s) => {
-  const str = String(s || "");
-  const [base, code] = str.split("~");
-  if (!STYLES.includes(base)) return STYLES[0];
-  return code !== undefined && /^[0-9a-z]{9,12}$/.test(code) && str.length === base.length + 1 + code.length ? str : base;
 };
 const num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
 // 位置と姿勢: x, y, z (m)、yaw（向き）、sp（歩く速さ）。
@@ -442,6 +442,7 @@ export class Room extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/exhibits") return this.exhibits(req);
+    if (url.pathname === "/rooms") return Response.json({count:this.tags?.hall.openCount()||0});
     if (url.pathname === "/tag") {
       // 募集と試合の間だけ起きている。散歩中の人には位置も参加者一覧も配らない。
       this.tags ??= new TagRooms({

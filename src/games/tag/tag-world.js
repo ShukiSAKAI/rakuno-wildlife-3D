@@ -12,6 +12,8 @@ import { createHuntPhotos, photoWidth, printPhoto } from "../hunt/hunt-photos.js
 const symbols = { Mammalia:"paw", Insecta:"bug", Plantae:"leaf", Aves:"bird", Arachnida:"spider",
   Reptilia:"snake", Amphibia:"frog", Mollusca:"snail", Fungi:"mushroom" };
 
+export const cardSymbol=card=>card.masked ? "book" : symbols[card.record.iconic] || "leaf";
+
 // 画面のボタンと同じ線画を、野帳から切り取った小さな札に刷る。
 function cardMaterial(label, symbol, special, color) {
   const c = document.createElement("canvas");
@@ -211,7 +213,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
   for (const card of cards) {
     if (card.unavailable) continue;
     const skill = SKILLS[traits(card.record)[0]];
-    const symbol = card.masked ? "book" : symbols[card.record.iconic] || "leaf";
+    const symbol = cardSymbol(card);
     const label = card.target ? "目標 "+card.target : card.team==="red" ? "朱札 ＋"+card.prize : card.prize ? "＋"+card.prize+"点" : card.special ? "特別な札" : hunt && card.value ? card.value+"点" : skill;
     const highlight = card.special || card.topic || card.prize;
     const color = card.target ? "#73dbca" : card.masked ? "#c6deae" : cardColor(card.record);

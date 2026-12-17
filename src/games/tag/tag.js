@@ -11,7 +11,7 @@ import { makeRound } from "./tag-round.js";
 import { createTagMotion } from "./tag-motion.js";
 import { createTagInput } from "./tag-input.js";
 import { createTagUI } from "./tag-ui.js";
-import { createTagWorld } from "./tag-world.js";
+import { createTagWorld, cardSymbol } from "./tag-world.js";
 import { createPractice } from "./tag-practice.js";
 import { connectRoom } from "./tag-session.js";
 import { getSfxOutput } from "../../audio/sounds.js";
@@ -225,8 +225,9 @@ export function createTag(ctx) {
       prevWeb:false,until:0,jumpUntil:0,newsUntil:0,roleUntil:0,announcedIt:null,claimed:false};
     screen="play"; clear(); ui.play(area.id,eagle,m.training);
     if(m.training||inHall)ui.startTalk(m.training);
-    ui.targets(hunt ? [] : [1,2,3].map(i=>cards.find(c=>c.target===i)));
-    scenes.begin({...m,area});
+    const targets=hunt ? [] : [1,2,3].map(i=>cards.find(c=>c.target===i));
+    ui.targets(targets);
+    scenes.begin({...m,area,targets});
   }
   function finish(rows,reason) {
     const {me,run,round,cards,rule,hunt,area}=game;
@@ -273,6 +274,7 @@ export function createTag(ctx) {
       const name=card.masked ? "記録" : card.record.name;
       if (gain) say(huntNotice(card,gain),gain.complete ? 2 : 1.65);
       else say(name+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
+      g.findIcon=cardSymbol(card);
       g.findColor = card.masked ? "#c6deae" : ctx.cardColor(card.record);
       if (p.run.jumps>jumps) {
         g.jumpNotice = (gain ? g.notice : name)+"\n"+p.run.jumps+"段ジャンプ解放！";
@@ -526,12 +528,13 @@ export function createTag(ctx) {
       const showTip = hintText && now>=g.until && now>=g.newsUntil && now>=g.jumpUntil && secondsIn%8 < 4;
       ui.update({...state,...clock,bear:input.bear,swoopEnabled:pursuitEnabled,
         canSwoop:input.canSwoop && !me.inZone && !state.hooked,wingCards:g.run.wingCards,jumpCards:g.run.jumpCards,
+        findIcon:g.findIcon,trainingIntro:g.training && secondsIn<3,
         findColor:showTip ? null : now<g.jumpUntil ? g.jumpColor : g.findColor,
         jumpNotice:now<g.jumpUntil ? g.jumpNotice : "",it:me.it,rule:g.rule,oniNames,pursuit:input.pursuit && !me.inZone,
         hunt:g.hunt && {topics:g.hunt.topics,score:me.score},
         remaining:g.round.members.length-onis.length,
         points:row.points - (me.initial && g.phase!=="chase" ? POINTS.initial : 0),
-        special:now<g.newsUntil ? g.prizeNews : prize ? "特別な札　"+hint+" "+distance+"m" : "",
+        news:now<g.newsUntil, special:now<g.newsUntil ? g.prizeNews : prize ? "特別な札　"+hint+" "+distance+"m" : "",
         windLeft:tm.wind-now,
         oniId,roleLeft:Math.max(0,g.roleUntil-now),
         count:g.run.taken.size,hideLeft:tm.hide-now,senseLeft:tm.sense-now,
@@ -562,7 +565,7 @@ export function createTag(ctx) {
       return true;
     },
     open(mode) { huntMenu=mode==="hunt"; menu(); }, leave, key, mouse, step, placeMeter,
-    get guideTargets(){return screen==="play" ? guideTargets(game,seconds()) : [];},
+    get guideTargets(){return screen==="play" ? guideTargets(game,seconds(),ctx.touch) : [];},
     get practiceStatus() {
       return {desk:screen ? (huntMenu ? "hunt" : "tag") : "", playing:!!game,
         solo:!!game?.solo, picked:!!game?.run.taken.size, result:screen==="result"};

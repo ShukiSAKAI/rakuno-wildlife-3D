@@ -1,4 +1,12 @@
 // 散歩の相手に送れる状態。部屋番号、募集文、合言葉や練習場の座標は含めない。
+// 散歩と対戦部屋で同じ部位だけを受け付ける。非公開時は共通の服。
+const STYLES=["junkan","shoku","kankyo","joho","jui","kango"];
+export function cleanStyle(value) {
+  if(typeof value!=="string")return STYLES[0];
+  const [base,code]=value.split("~");
+  if(!STYLES.includes(base))return STYLES[0];
+  return code && /^[0-9a-z]{9,12}$/.test(code) && value===base+"~"+code ? value : base;
+}
 export const AWAY=["離席中","練習場","通常鬼中","増え鬼中","争奪戦中"];
 export const PROFILE_FIELDS={activity:"今遊んでいるゲーム",look:"アバターと相棒",title:"称号",badges:"バッジの数",count:"野帳の登録種数",favorite:"自分で選んだ野帳の表紙の生き物"};
 export function shareOptions(values){

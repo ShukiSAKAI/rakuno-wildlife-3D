@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shareOptions,profileExtras } from '../src/community/activity.js';
+import { shareOptions,profileExtras,cleanStyle } from '../src/community/activity.js';
 import { MOODS } from '../src/exploration/party.js';
+
+test("着替えの伝達は学類名と部位の符号に限る",()=>{
+  assert.equal(cleanStyle("joho~123abc123456"),"joho~123abc123456");
+  for(const input of [null,{},["joho"],"unknown","<img>"])assert.equal(cleanStyle(input),"junkan");
+  for(const code of ["a","123abc123~","123abc1234567","123abc123,shoku"])assert.equal(cleanStyle("jui~"+code),"jui");
+});
 import { loadNotes } from '../src/exploration/storage.js';
 
 test("野帳の公開は本人が選ぶ。表示項目以外の値は通さない",()=>{

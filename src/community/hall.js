@@ -2,6 +2,8 @@ import { tagEndpoint } from "../games/tag/tag-session.js";
 import { AREAS } from "../games/tag/tag-areas.js";
 import { CALLS, RULES, ROOM_SPECIES, places, roomConfig } from "./room-rules.js";
 import { groupText } from "./group-text.js";
+import { photoSize } from "../walk/walk-photos.js";
+import { face } from "./portraits.js";
 import { icon } from "../ui/icons.js";
 
 const label=id=>AREAS[id]?.label || "ランダム";
@@ -10,9 +12,10 @@ const range=(n,a=1)=>Array.from({length:n-a+1},(_,i)=>[i+a,i+a]);
 const select=(key,title,options,value)=>`<label>${title}<select name="${key}">${options.map(([id,name])=>
   `<option value="${id}" ${id===value?"selected":""}>${name}</option>`).join("")}</select></label>`;
 const passField='<label>合言葉<input name="pass" type="password" maxlength="40" placeholder="なし・または4〜20文字" autocomplete="off"></label>';
-const title=r=>ROOM_SPECIES[r.species][0]+"部屋";
+const title=r=>ROOM_SPECIES[r.species][0]+"の部屋";
 const venue=r=>label(r.area || (r.config.areas.length===1 && r.config.areas[0]));
 const state=r=>r.phase==="check"?"参加確認中":r.phase!=="open"?(r.config.watch?"試合中・観戦可":"次の試合待ち"):r.total>=r.limit?"満員":r.locked?"募集終了":"募集中";
+const recruiting=r=>r.phase==="open" && !r.locked && r.total<r.limit;
 const address=(r)=>`${RULES[r.config.rule]} ・ ${venue(r)} ・ ${r.config.duration/60}分`;
 
 // 参加中の部屋は、散歩に戻っても班とは別の通信でつないでおく。
@@ -21,6 +24,7 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
   const button=(a,text,ic="",cls="")=>btn("hall:"+a,text,ic,cls);
   const main=(a,text,ic="")=>button(a,text,ic,"ol-main");
   const rooms=new Map(), muted=new Set();
+  let focusId, lastStyle, nextLook=0, nextCount=0, count=0;
   let resume, lostAt=0, retry, keep;
   let ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
   let deadline, timer, pendingPeople=[], messages=[], live=[], target, interested=false;
@@ -46,13 +50,35 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
     const raw=JSON.stringify({t,id:current?.id,...data});
     if (new TextEncoder().encode(raw).length<=1024) ws.send(raw);
   };
+  function syncLook(){
+    const style=ctx.net().publicStyle;
+    if(ws?.readyState===1 && style!==lastStyle && (style==="junkan" || performance.now()>=nextLook)){
+      send("look",{style});lastStyle=style;nextLook=performance.now()+750;
+    }
+  }
+  // 窓を閉じている間は公開募集中の件数だけ。待機室の接続は増やさない。
+  async function tick(now){
+    syncLook();
+    if(!ctx.net().online){count=nextCount=0;return;}
+    if(ws || document.hidden || now<nextCount)return;
+    nextCount=now+60000;
+    try{
+      const endpoint=tagEndpoint(ctx.relay,location.hostname).replace(/^ws/,"http").replace(/\/tag$/,"/rooms");
+      const response=await fetch(endpoint,{signal:AbortSignal.timeout(5500)});
+      const data=response.ok ? await response.json():null;
+      if(!ws && ctx.net().online){
+        count=Number.isInteger(data?.count)&&data.count>0&&data.count<=60?data.count:0;
+        refresh();
+      }
+    }catch{if(!ws && count){count=0;refresh();}}
+  }
   function connect(){
     if(ws) return;
     error="";
     let s;
     try { s=ws=new WebSocket(tagEndpoint(ctx.relay,location.hostname)); }
     catch { error="部屋に接続できません。接続先を確認してください。"; return; }
-    s.onopen=()=>{if(s===ws)send("hall",{name:ctx.myName(),resume});};
+    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;send("hall",{name:ctx.myName(),style:lastStyle,resume});}};
     s.onmessage=({data})=>{
       if(s!==ws || typeof data!=="string" || data.length>1024) return;
       let m;
@@ -68,6 +94,10 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
       if (m?.t==="listed") ready=true;
       if (m?.t==="offer") rooms.set(m.room.id,m.room);
       if (m?.t==="remove") rooms.delete(m.id);
+      if(ready && !current && ["listed","offer","remove"].includes(m.t)){
+        count=[...rooms.values()].filter(recruiting).length;
+        nextCount=performance.now()+60000;
+      }
       if (ready && page==="join" && joinId && (m.room?.id===joinId && m.t==="offer" || m.id===joinId && m.t==="remove")) {
         refresh();return;
       }
@@ -83,6 +113,7 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
       if (m?.t==="people" && pending){
         pendingPeople.push(...m.people);
         if (!m.last) return;
+        if(!pending.chat || (current && (current.phase==="play")!==(pending.phase==="play")))messages=[];
         const check=pending.phase==="check" && current?.phase!=="check";
         const entered=!current;
         current=pending;pending=null;people=pendingPeople;error="";
@@ -115,9 +146,10 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
       if(m?.t==="said" && current) {
         if (muted.has(m.id)) return;
         messages.push(m); if(messages.length>60) messages.shift();
-        inGame?.({message:m.name+"　"+m.text});
+        inGame?.({message:m.name+"　"+m.text,own:m.id===self});
         const log=$(".hr-log");
         if(log){log.innerHTML=history();log.scrollTop=log.scrollHeight;}
+        else if(!inGame && !page && !root.hidden)refresh();
         return;
       }
       if(m?.t==="live" && page==="live") {
@@ -144,20 +176,40 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
   }
   function reset(){
     inGame?.({enabled:false});
-    clearTimeout(retry);clearInterval(timer);lostAt=0;rooms.clear(); people=[];messages=[];muted.clear();current=pending=null;page="";ready=false;
+    clearTimeout(retry);clearInterval(timer);lostAt=0;rooms.clear(); people=[];messages=[];muted.clear();current=pending=null;page="";ready=false;focusId=null;
   }
   root.addEventListener("error",e=>{
-    if(e.target.matches?.(".hr-photo img"))e.target.remove();
+    if(e.target.matches?.(".hr-photo img")){
+      const img=e.target;
+      if(img.dataset.small && img.src!==img.dataset.small)img.src=img.dataset.small;
+      else img.remove();
+    }
   },true);
   function picture(r){
     const [name,id]=ROOM_SPECIES[r.species];
     const o=ctx.records.find(o=>o.id===id && o.name===name);
     return o && !o.photoRestricted && !o.obscured && o.photoCredit==="no rights reserved" && /^https:\/\//.test(o.photo) ?
-      `<span class="hr-photo">${icon("leaf")}<img src="${esc(o.photo)}" loading="lazy" alt="${name}" title="${name}　${esc(o.user)}　CC0"></span>`:"";
+      `<span class="hr-photo">${icon("leaf")}<img src="${esc(photoSize(o.photo,"medium"))}" data-small="${esc(o.photo)}" loading="lazy" alt="${name}" title="${name}　${esc(o.user)}　CC0"></span>`:"";
   }
   const card=r=>`${picture(r)}<span><b>${title(r)}</b>　${r.total}/${r.limit}人
     <small>${address(r)}</small><small>${esc(r.host)} ・ ${CALLS[r.config.call]}</small>
     <strong>${state(r)}${r.password?" ・ 合言葉あり":""}</strong></span>`;
+  function postcard(r) {
+    const open=recruiting(r), status=state(r);
+    const subtitle=esc(r.host)+"　·　"+venue(r)+"　·　"+r.config.duration/60+"分";
+    const stack=(r.looks||[]).slice(0,3).map(face).join("");
+    return button("room-"+r.id,`<span class="hr-photo-wrap">${picture(r)}
+      <b>${esc(CALLS[r.config.call])}</b>${r.password?'<em>'+icon("lock")+'合言葉</em>':""}</span>
+      <span class="hr-caption"><span><strong>${title(r)}</strong><em data-rule="${r.config.rule}">${RULES[r.config.rule]}</em></span>
+      <small>主催　${subtitle}</small><span><span class="hr-stack">${stack}</span><b>${r.total} / ${r.limit}人</b>
+      <span class="hr-visit">${open?"部屋を見る":status}</span></span></span>`,"","hr-postcard"+(open?"":" closed"));
+  }
+  function featured(){
+    if(current || !ready)return "";
+    const available=[...rooms.values()].filter(recruiting);
+    const r=available.find(r=>!r.password)||available[0];
+    return r ? `<h3>対戦募集中　${available.length}部屋</h3>`+postcard(r):"";
+  }
   const history=()=>messages.filter(m=>!muted.has(m.id)).map(m=>`<p><b>${esc(m.name)}</b>　${esc(m.text)}</p>`).join("");
   const preset=[[5,0],[7,1],[10,2]];
   const levels=rule=>rule==="hunt"?[[0,"やさしい"],[1,"ふつう"],[2,"強い"]]:
@@ -209,9 +261,10 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
         ${select("game","遊び",[["tag","鬼ごっこ"],["hunt","生き物争奪戦"]],game(filter))}`}${!r||r.password?passField:""}</form>`,
         foot:main("joinRoom",r?.phase==="play"?"次の試合を待つ":"待機室に入る")};
     }
-    const shown=[...rooms.values()].filter(r=>!filter||r.config.rule===filter);
+    const shown=[...rooms.values()].filter(r=>!filter||r.config.rule===filter).sort((a,b)=>Number(recruiting(b))-Number(recruiting(a)));
     return {body:`<div class="hr-filter">${[["","すべて"],...Object.entries(RULES)].map(([id,name])=>button("rule-"+id,name,"",filter===id?"ol-main":"")).join("")}</div>
-      ${shown.map(r=>button("room-"+r.id,card(r),"","hr-card")).join("")||"<p>募集中の部屋はありません。自分で作って、散歩しながら仲間を待てます。</p>"}`,
+      <h3>募集中　${shown.filter(recruiting).length}部屋</h3>
+      <div class="hr-posts">${shown.map(postcard).join("")||'<p class="hr-empty">今は募集中の部屋がありません。部屋を作って、散歩しながら待てます。</p>'}</div>`,
       foot:button("number","番号で参加","lock")+main("create","部屋を作る","online")};
   }
   function waiting(){
@@ -221,17 +274,36 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
       <form class="hr-form"><label>${r.phase==="play"?(mine[6]?"選手だけに届きます":"観戦・待機中の人だけに届きます"):"部屋の人だけに届きます"}<input name="message" maxlength="320" autocomplete="off" placeholder="160文字まで"></label></form>`,
       foot:main("send","送る","chat")};
     if(page==="live") return {heading:"観戦中",body:'<canvas class="hr-map" width="560" height="500" aria-label="会場を上から見る"></canvas><p data-live-score>選手の位置を確認中…</p><div class="hr-rank"></div>',foot:button("sky","全体を見る")+(r.chat?button("cheer","応援","heart"):"")+main("next","次の選手")};
-    const list=[mine,...people.filter(p=>p!==mine)].map(([id,name,answer,vote,want,training,selected,away])=>
-      `<div class="hr-row"><span>${esc(name)}${id===self?"（自分）":""}<small>${people[0][0]===id?"主催 ・ ":""}${away?"再接続待ち":selected?"対戦中":training?"練習場":answer===1?"準備完了":answer===-1?"見送り":"待機中"}${want?" ・ 鬼希望":""}</small></span>
-       ${id===self?"":button("mute-"+id,muted.has(id)?"解除":"消音")+(host&&active?button("host-"+id,"主催に")+button("kick-"+id,"外す"):"")}</div>`).join("");
-    let body=`<div class="hr-card">${picture(r)}<span><b>部屋番号　${r.id}</b> ・ ${r.total}/${r.limit}人
-      <small>${address(r)}</small><small>${c.listed?"一覧に掲載":"番号のみ"} ・ ${r.password?"合言葉あり":"鍵なし"} ・ ${state(r)}</small></span></div>`;
+    const seats=[mine,...people.filter(p=>p!==mine)];
+    const focus=seats.find(p=>p[0]===focusId);
+    const front=(focus && focus!==mine ? [mine,focus,...seats.slice(1).filter(p=>p!==focus)] : seats).slice(0,4);
+    const outfit=p=>p===mine?ctx.net().style:p[8];
+    const list=seats.map(p=>{
+      const [id,name,answer,,want,training,selected,away]=p;
+      const status=away?"再接続待ち":selected?"対戦中":training?"練習中":answer===1?"準備完了":answer===-1?"見送り":"準備中";
+      const row=face(outfit(p))+`<span class="hr-participant">${esc(name)}${p===mine?"（自分）":""}<small>${p===people[0]?"主催者 ":""}${want?"鬼希望":""}</small></span><em class="hr-status" data-state="${answer}">${status}</em>`;
+      return `<div class="hr-seat">${button("person-"+id,row,"",p===focus?"hr-chosen":"")}
+        ${p===focus && p!==mine?'<div class="hr-tools">'+button("mute-"+id,muted.has(id)?"消音を解除":"消音")+(host&&active?button("host-"+id,"主催を交代")+button("kick-"+id,"外す"):"")+'</div>':""}</div>`;
+    }).join("");
+    let body=`<div class="hr-place"><em data-rule="${c.rule}">${RULES[c.rule]}</em><b>${venue(r)}　·　${c.duration/60}分</b></div>
+      <div class="hr-scene"><canvas width="504" height="180" aria-label="${esc(front.map(p=>p[1]).join("、"))}"
+        data-cast="${esc(front.map(outfit).join(","))}" data-ready="${front.map(p=>p[2]===1?p[0]:"").join(",")}"></canvas>
+        ${people.length>4?`<b>ほか${people.length-4}人</b>`:""}</div>
+      <div class="hr-place"><b>参加者　${r.total} / ${r.limit}人</b><span>${r.password?icon("lock"):""}部屋番号　${r.id}</span></div>`;
     if(check) body+=`<div class="ol-note">参加しますか？　残り <b data-hall-time>${Math.max(0,Math.ceil((deadline-Date.now())/1000))}</b> 秒<br>答えない場合は、次の試合まで待てます。</div>`;
-    if (active || check) body+=`<div class="hr-row">${main("yes",mine[2]===1?"準備完了済み":"準備完了","check")}${button("no",mine[2]===-1?"見送り済み":"見送る")}${active && c.rule!=="hunt"?button("want",mine[4]?"鬼希望をやめる":"鬼を希望"):""}</div>`;
+    const answers=()=>`<div class="hr-row">${main("yes",mine[2]===1?"準備完了済み":"準備完了","check")}${button("no",mine[2]===-1?"見送り済み":"見送る")}</div>`;
+    if(check)body+=answers();
+    body+='<div class="hr-seats" aria-label="参加者">'+list+'</div>';
+    if(active && c.fill===-1 && r.total<r.limit)body+='<small>空いた枠にはCPUが入ります。主催者の合図で出発します。</small>';
+    if(active && host)body+=answers();
+    const recent=messages.findLast(m=>!muted.has(m.id));
+    if(r.chat)body+=button("talk",`<span>部屋チャット<small>${recent?esc(recent.name+"　"+recent.text.slice(0,40)):"参加者と話す"}</small></span>`,"chat","hr-talk");
+    body+=`<div class="hr-row">${button("walk","散歩で待つ","walk")}${active?button("train","練習場へ","run"):""}${!mine[6]&&c.watch&&r.phase==="play"?main("watch","観戦する"):""}</div>`;
+    if(active && c.rule!=="hunt")body+=button("want",mine[4]?"鬼希望をやめる":"鬼を希望","paw","hr-want");
     if(active && c.areas.length>1) body+=`<details><summary>避けたい会場に1票 ・ ${mine[3]?label(mine[3]):"任意"}</summary><div class="hr-filter">${c.areas.map(id=>button("vote-"+id,label(id),"",mine[3]===id?"ol-main":"")).join("")}${button("vote-","取り消す")}</div></details>`;
-    body+=`<div class="hr-row">${button("walk","散歩へ","walk")}${r.chat?button("talk","部屋の会話","chat"):""}${active?button("train","練習場","run"):""}${!mine[6]&&c.watch&&r.phase==="play"?main("watch","観戦する"):""}</div>`;
+    body+=`<small>${c.listed?"一覧に掲載":"番号のみ"} ・ ${r.password?"合言葉あり":"鍵なし"} ・ ${state(r)}</small>`;
     if(host) body+=`<details><summary>募集の管理</summary><div class="hr-row">${button("lock",r.locked?"募集再開":"募集停止")}${button("chat",r.chat?"会話を止める":"会話を再開")}${active?button("rename","名前を再抽選"):""}</div></details>`;
-    return {heading:title(r),body:body+list,foot:button("exit","退出")+ (host&&active?main("check","参加を確認して開始","play"):main("walk","散歩しながら待つ"))};
+    return {heading:title(r),body,foot:button("exit","退出する")+ (host&&active?main("check","参加を確認して開始","play"):active?main(mine[2]===1?"no":"yes",mine[2]===1?"準備を取り消す":"準備完了","check"):main("walk","散歩しながら待つ"))};
   }
   function draw(rows){
     const canvas=$(".hr-map");
@@ -302,6 +374,13 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
       if(access==="locked" || access==="invite" && joinId)return warn("受付で参加条件を確認してください。招待された場合は番号を入力してください。");
       return send("joinRoom",{id,game:mode,pass:(get("pass")||"").trim()});
     }else if (!current) return;
+    else if(op==="person"){
+      focusId=focusId===val?null:val;
+      refresh();
+      const list=$(".hr-seats"),tools=$(".hr-tools");
+      if(list && tools)list.scrollTop+=Math.max(0,tools.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom);
+      return;
+    }
     else if(op==="talk") page="chat";
     else if(op==="send"){
       if(say(get("message")))form.reset();
@@ -323,6 +402,9 @@ export function createHall({ctx,btn,esc,refresh,root,open,close}) {
     refresh();
   }
   return {connect,act,back,say,gameTalk,view:()=>lostAt?{body:"通信が切れたので、待機室につなぎ直しています。最大60秒間、席を残します。",foot:button("walk","散歩へ")}:current?waiting():directory(),
+    tick,syncLook,featured,
+    get section(){return page||current?.id||"directory";},
+    get count(){return count;},
     get here(){return !!current;},get detail(){return !!page;},
     get tracking(){
       if(page!=="live" || !target || root.hidden)return null;

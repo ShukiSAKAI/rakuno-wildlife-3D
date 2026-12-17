@@ -1,13 +1,11 @@
 // 生き物収集鬼ごっこと生き物争奪戦。部屋と試合の状態は呼び出し側が持ち、操作だけを返す。
 import { icon } from "../../ui/icons.js";
-import {canvasPhoto} from "../../walk/walk-photos.js";
 import { closeSheet, resetSheet, swipeToClose } from "../../ui/sheet.js";
 import { bindTagControls } from "./tag-controls.js";
 import { openFieldnotes, showHuntPhotos } from "./tag-fieldnotes.js";
 import { describeFinish, huntPoints } from "./tag-results.js";
 import { POINTS, GROW_BONUS, scoreRow, defaultSeconds, pickCount,
   JUMP_CARDS, SWOOP_DISTANCE, SWOOP_WAIT, WOLF_DISCOUNT, NET_SCALE, PURSUIT_RANGE, PURSUIT_BONUS } from "./tag-match.js";
-import { canShowPhoto } from "./tag-review.js";
 import { RALLY, SET_REWARD, PRIZE } from "./tag-prize.js";
 import { SAFE_RADIUS, GRACE_SECONDS, publicFill, fillLimit } from "./tag-npc.js";
 import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
@@ -153,15 +151,15 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   hud.translate = false;
   hud.innerHTML = `
     <div class="tag-score">
-      <div class="tag-top">
+      <button type="button" class="tag-top" aria-expanded="false" title="試合の詳細">
         <b class="tag-role"></b>
         <strong class="tag-clock" role="timer"></strong>
         <span class="tag-goal"></span>
-      </div>
+      </button>
       <div class="tag-power">
         <span class="tag-picks">${icon("leaf")}<b class="tag-count"></b>枚</span>
         <div class="tag-stamina"><span>持久力</span><div role="meter" aria-label="持久力" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
-        <b class="tag-speed"></b>
+        <b class="tag-speed"></b><span class="tag-to-jump"></span>
       </div>
     </div>
     <div class="tag-flash" hidden role="status"></div>
@@ -184,7 +182,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
       <div class="tag-radar" hidden></div>
       <div class="tag-special" hidden></div>
       <div class="tag-notice" role="status" hidden>
-        <i aria-hidden="true">${icon("check")}${icon("jump")}</i><span></span>
+        <i aria-hidden="true"></i><span></span>
       </div>
     </div>
     <button type="button" aria-label="試合を退出" class="tag-exit">${icon("close")}退出</button>
@@ -195,6 +193,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
     </div>
     <div class="tag-said" role="status" hidden></div>
     <form class="tag-compose" hidden>
+      <div class="tag-history" role="log"></div>
       <label><b></b><input type="text" maxlength="320" autocomplete="off" placeholder="160文字まで"></label>
       <button>送る</button><button type="button" aria-label="会話を閉じる">${icon("close")}</button>
     </form>
@@ -208,12 +207,26 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   hud.querySelector(".tag-exit").onclick = leave;
   const talkButton=hud.querySelector(".tag-message"),compose=hud.querySelector(".tag-compose");
   const text=compose.querySelector("input"),said=hud.querySelector(".tag-said");
-  let noticeTimer;
+  const history=compose.querySelector(".tag-history"), scoreButton=hud.querySelector(".tag-top");
+  const steps=hud.querySelector(".tag-to-jump");
+  const unread=document.createElement("b");talkButton.append(unread);
+  let noticeTimer, missed=0;
+  function expand(value){
+    hud.classList.toggle("show-stats",value);
+    scoreButton.setAttribute("aria-expanded",String(value));
+  }
+  if(!touch)scoreButton.title+="（Tab）";
+  scoreButton.onclick=()=>expand(!hud.classList.contains("show-stats"));
+  function resetChat(){
+    clearTimeout(noticeTimer);said.hidden=true;said.textContent="";
+    history.replaceChildren();missed=0;unread.textContent="";
+  }
   function stopTyping(){
     text.blur();compose.hidden=true;compose.reset();clear?.();
   }
   function beginTyping(){
-    clear?.();compose.hidden=false;text.focus({preventScroll:true});
+    clear?.();compose.hidden=false;missed=0;unread.textContent="";said.hidden=true;
+    history.scrollTop=history.scrollHeight;text.focus({preventScroll:true});
   }
   talkButton.onclick=beginTyping;
   compose.querySelector("[type=button]").onclick=stopTyping;
@@ -226,6 +239,11 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
       if(e.code==="Escape"&&!e.isComposing && e.type==="keydown"){e.preventDefault();stopTyping();}
       return true;
     }
+    if(e.code==="Tab" && !e.altKey && !e.ctrlKey && !e.metaKey){
+      e.preventDefault();
+      if(e.type==="keydown" && !e.repeat)scoreButton.click();
+      return true;
+    }
     if(!talkButton.hidden && e.code==="Enter" && e.type==="keydown" && !e.repeat && !e.isComposing){
       e.preventDefault();beginTyping();return true;
     }
@@ -233,22 +251,27 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   }
   function startTalk(training){
     compose.querySelector("b").textContent=training?"待機室の会話":"選手の会話";
-    talk?.gameTalk(({message,enabled})=>{
+    talk?.gameTalk(({message,enabled,own})=>{
       if(enabled!==undefined){
         talkButton.hidden=!enabled;
-        if(!enabled)stopTyping();
+        if(!enabled){stopTyping();resetChat();}
       }
-      if(message){
+      if(message && !talkButton.hidden){
+        const row=document.createElement("p");
+        row.textContent=message;history.append(row);
+        if(history.childElementCount>24)history.firstElementChild.remove();
+        if(!compose.hidden){history.scrollTop=history.scrollHeight;return;}
+        if(own)return;
+        unread.textContent=++missed>9?"9+":String(missed);
         said.textContent=message;said.hidden=false;
         clearTimeout(noticeTimer);
-        noticeTimer=setTimeout(()=>{said.hidden=true;},5000);
+        noticeTimer=setTimeout(()=>{said.hidden=true;},2200);
       }
     });
   }
   function endTalk(){
     talk?.gameTalk(null);stopTyping();
-    clearTimeout(noticeTimer);
-    said.hidden=talkButton.hidden=true;
+    resetChat();talkButton.hidden=true;
   }
   // シートの外を触れたとき、背後の人や画面の操作に届かないようにする。
   const shield = document.createElement("div");
@@ -260,6 +283,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   const goal = hud.querySelector(".tag-goal"), special = hud.querySelector(".tag-special");
   const count = hud.querySelector(".tag-count"), meter = hud.querySelector('[role="meter"]');
   const stamina = hud.querySelector(".tag-stamina"), speed = hud.querySelector(".tag-speed");
+  if(touch)hud.append(stamina);
   const badge = hud.querySelector(".tag-oni");
   const abilities = hud.querySelector(".tag-abilities");
   const bear = abilities.querySelector("[data-bear]");
@@ -535,6 +559,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
         <h3>地図の見方</h3>
         ${mapKey(hunt)}
         <p>進む方が上。${hunt ? "「鳥・虫・植」の印を目指そう。察知中は金の輪が加点の目印です。" : "朱色のひし形が鬼。水色の番号は目標の写真札です。"}</p>
+        <p>${touch?"頭の上の細い線が持久力です。ジャンプの縁が一周すると、もう一段跳べます。左上の得点を押すと、集めた枚数や速さがわかります。":"Tabキーで試合の詳細を開いたり閉じたりできます。"}</p>
         <p>ダッシュや糸を休むと持久力が戻ります。試合をやめるときは${touch?"「退出」":"Escキー"}を押します。</p>
         ${hunt ? "" : `<details class="tag-fold"><summary>${icon("run")}鬼だけの能力</summary>
         <p>最初の15秒が終わると、鬼は急襲を使えます。ほかの能力は自動で働き、逃げる側に戻ると効果が切れます。</p>
@@ -553,7 +578,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
         ${!hunt ? `<p><b>金札と朱札</b>　逃げる人は金札、鬼は朱札。30秒ごとに場所が変わります。10秒の予告が終わったら、先に半径${SAFE_RADIUS}mの円に入った人に＋${RALLY.points}点。円の中で待っていても取れます。ワシからは降りてね。</p>
         <p>持久力が全快し、追い風が${RALLY.wind}秒、気配察知が${RALLY.sense}秒続きます。さらに近くの札を最大${RALLY.count}枚引き寄せます。</p>
         <p>金の円では予告中からタッチ禁止。逃走者は円を出たあとや金札が消えたあとも${GRACE_SECONDS}秒間守られます。朱色の円ではタッチできます。</p>
-        <p><b>写真の3種</b>　ミニマップの水色の番号をたどってみよう。同じ種類なら別の写真でも大丈夫。3種をそろえると一度だけ＋${SET_REWARD.points}点。持久力が全快し、${SET_REWARD.wind}秒間、追い風と気配察知が続きます。</p>` : campus ? `<p><b>注目の札</b>　黄色い矢印と光の柱が全員に同じ札を知らせます。15秒の予告のあと、ワシを降りて最初に札に近づいた人に<b>＋12点</b>。同じ枠が埋まっていても加点します。</p>
+        <p><b>目標の3種</b>　秒読みで写真を見たら、ミニマップの水色の番号をたどってみよう。同じ種類なら別の写真でも大丈夫。3種をそろえると一度だけ＋${SET_REWARD.points}点。持久力が全快し、${SET_REWARD.wind}秒間、追い風と気配察知が続きます。</p>` : campus ? `<p><b>注目の札</b>　黄色い矢印と光の柱が全員に同じ札を知らせます。15秒の予告のあと、ワシを降りて最初に札に近づいた人に<b>＋12点</b>。同じ枠が埋まっていても加点します。</p>
         <p>半径${PRIZE.range}mの札を最大${PRIZE.count}枚引き寄せる、持久力が全快して${PRIZE.wind}秒間速く走れる、${PRIZE.sense}秒間相手を察知できる。このうちどれかがその場で発動します。</p>` : ""}
         ${hunt ? huntHelp : `
         <p>鬼ごっこが始まってからも札は拾えます。鳥なら空中制御、クモなら糸の力が伸びます。</p>
@@ -696,6 +721,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
     exit.innerHTML=icon(training?"back":"close")+(training?"待機室へ":"退出");
     exit.setAttribute("aria-label",training?"練習を終えて待機室へ":"試合を退出");
     hud.classList.toggle("is-training",training);
+    expand(false);badge.classList.remove("tag-reveal");
     keys.flight.hidden=!canFly(areaId);
     keys.flight.title=eagles[eagle]+"に乗る・降りる"+(touch?"":"（E）");
     closeSheet(panel);
@@ -727,7 +753,7 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   function showRole(s) {
     const chase = s.phase === "chase";
     const label = chase ? (s.it ? "あなたが鬼" : "あなたは逃げる") : (s.phase === "prep" ? "準備" : "収集");
-    put(role, hud.classList.contains("is-training")?"練習場":label);
+    put(role, hud.classList.contains("is-training")?"練習場":touch && chase?(s.it?"鬼":"逃走中"):label);
     role.classList.toggle("it", chase && s.it);
     badge.classList.toggle("it", chase && s.it);
     if(hud.classList.contains("is-training")){
@@ -762,9 +788,10 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   }
   function showHunt(s) {
     const { score, topics: names } = s.hunt;
-    put(role, hud.classList.contains("is-training")?"練習場":`${score.points}点`);
-    put(goal, s.phase === "prep" ? "準備" : `${score.sets}組`);
+    put(role, hud.classList.contains("is-training")?"練習場":touch?"争奪戦":`${score.points}点`);
+    put(goal, s.phase === "prep" ? "準備" : touch ? `${score.points}点` : `${score.sets}組`);
     put(count, String(score.n));
+    topics.dataset.sets=score.sets+"組";
     for (const [i, topic] of slots.entries()) {
       const points = score.slots[i];
       put(topic, names[i] || "—");
@@ -774,19 +801,20 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
   }
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   let stampMotion, stampAt=-Infinity;
-  function showNotice(text,color,unlock) {
+  let lastFind="";
+  function showNotice(text,color,unlock,symbol) {
     const stamp=notice.firstElementChild, label=notice.lastElementChild;
-    const changed=notice.hidden || label.textContent!==text;
+    const changed=notice.hidden || lastFind!==text;
+    lastFind=text;
     notice.hidden=!text;
-    if (!text) return;
-    if (changed) {
-      // 写真札の得点は一塊で次の行へ送り、種名の途中で折り返さない。
-      const score=text.match(/　\+\d+点(?=\n|$)/);
-      if (score) {
-        const points=document.createElement("b");
-        points.textContent=score[0];
-        label.replaceChildren(text.slice(0,score.index),points,text.slice(score.index+score[0].length));
-      } else put(label,text);
+    if(!text)return;
+    // 走っている間、取得は分類の印と音だけで知らせる。
+    put(label,text);
+    label.classList.toggle("tag-audio-only",!!color);
+    const mark=unlock?"jump":symbol||"check";
+    if(color && stamp.dataset.mark!==mark){
+      stamp.dataset.mark=mark;
+      stamp.innerHTML=icon(mark);
     }
     notice.classList.toggle("earned",!!color);
     notice.classList.toggle("unlocked",unlock);
@@ -845,10 +873,12 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
       s.windLeft>0 ? "追い風 "+Math.ceil(s.windLeft)+"秒" : "",
       s.flying ? "飛行 "+Math.ceil(s.flightLeft)+"秒" : "",
       s.senseLeft>0 ? "察知 "+Math.ceil(s.senseLeft)+"秒" : ""].filter(Boolean).join("\n"));
+    hud.classList.toggle("training-intro",!!s.trainingIntro);
+    special.classList.toggle("tag-hint",!s.news);
     line(special, s.special);
     showNotice(hunt && s.phase==="prep"
       ? (touch ? "自動で前進\nなぞって曲がる" : "Wで前進。画面をクリックして視点を操作")
-      : s.jumpNotice || s.notice, s.findColor, !!s.jumpNotice);
+      : s.jumpNotice || s.notice, s.findColor, !!s.jumpNotice, s.findIcon);
     keys.jump.classList.toggle("tag-unlock",!!s.jumpNotice);
     if (!keys.flight.hidden) {
       const wait=Math.ceil(s.flightCooldown);
@@ -872,7 +902,14 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
     const jump=s.grounded ? (s.jumps>1 ? s.jumps+"段跳び" : "跳ぶ") : s.jumpsLeft ? "残り"+s.jumpsLeft+"回" : "滑空";
     put(jumpProgress.previousElementSibling, s.flying ? "跳ぶ" : jump);
     const next=s.jumpCards[s.jumps-1];
-    jumpProgress.hidden=!next || s.flying || !s.grounded;
+    jumpProgress.hidden=touch || !next || s.flying || !s.grounded;
+    if(touch){
+      const base=s.jumpCards[s.jumps-2]||0;
+      const portion=next && !s.flying ? Math.max(0,(s.wingCards-base)/(next-base)):0;
+      keys.jump.style.setProperty("--jump-progress",Math.min(1,portion)+"turn");
+      line(steps,next?"鳥・虫 "+s.wingCards+"/"+next:"4段跳び");
+      keys.dive.hidden=!!(s.grounded || s.flying);
+    }
     if (!jumpProgress.hidden) put(jumpProgress, "鳥・虫 "+s.wingCards+"/"+next);
     if (touch) put(keys.boost.lastElementChild,!abilities.hidden && s.boosting ? "消費−"+WOLF_DISCOUNT+"%" : "ダッシュ");
     const detail=next ? "。次の段まで鳥・昆虫あと"+(next-s.wingCards)+"枚" : "";
@@ -977,39 +1014,24 @@ export function createTagUI({ clear, talk, hall, entry = () => ({access:"full"})
     closeSheet(panel, () => page.replaceChildren());
   }
   const goals=hud.querySelector(".tag-goals"),flash=hud.querySelector(".tag-flash");
-  let flashTimer;
+  let flashTimer,goalTimer;
+  const collected=new Set();
   function targets(cards) {
-    clearTimeout(flashTimer);
+    clearTimeout(flashTimer);clearTimeout(goalTimer);
     flash.hidden=true;
+    collected.clear();
     goals.hidden=!cards.length;
-    goals.replaceChildren();
-    goals.classList.remove("has-long");
-    if (!cards.length) return;
-    goals.innerHTML='<span>集めよう<b>0 / 3</b></span>';
-    for (const card of cards) {
-      const item=document.createElement("span");
-      item.innerHTML=icon("photo")+"<small></small>";
-      const label=card.masked ? "目標"+card.target : card.record.name;
-      item.querySelector("small").textContent=label;
-      if (Array.from(label).length>4) goals.classList.add("has-long");
-      item.title=label;
-      item.dataset.target=card.target;
-      if (canShowPhoto(card)) {
-        const img=new Image();
-        img.crossOrigin="anonymous";
-        img.alt=label;
-        img.onerror=()=>img.remove();
-        img.src=canvasPhoto(card.record.photo);
-        item.append(img);
-      }
-      goals.append(item);
-    }
+    goals.classList.remove("achieved");
+    goals.textContent=cards.length?"目標 0/3":"";
   }
   function markTarget(i) {
-    goals.children[i].classList.add("found");
-    const n=goals.querySelectorAll(".found").length;
-    goals.querySelector("b").textContent=n===3 ? "達成！" : n+" / 3";
-    if(n===3) goals.firstChild.firstChild.textContent="3種";
+    collected.add(i);
+    const n=collected.size;
+    goals.textContent=n===3?"3種達成！":"目標 "+n+"/3";
+    if(n===3){
+      goals.classList.add("achieved");
+      goalTimer=setTimeout(()=>{goals.hidden=true;},1800);
+    }
   }
   function roleFlash(event,it) {
     clearTimeout(flashTimer);
