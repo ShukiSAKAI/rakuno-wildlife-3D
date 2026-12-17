@@ -10,6 +10,34 @@ const bird = { ...birch, id: 28, name: "ヤマガラ", group: "Aves", x: 5 };
 const obs = [bird, birch];
 const make = (storage, options = {}) => createShioriWalk({ storage, obs, ...options });
 
+test("授業用URLでは最初から遊べる。通常版の初回案内や報告の実績は変えない", () => {
+  const storage = memory();
+  const w = make(storage, { classroom:true });
+  assert.ok(w.classMode && w.freeStart && w.map && w.buddy);
+  assert.ok(!w.first && !w.legacy && !w.seen && !w.reported);
+  for (const game of ["tag","hunt"]) assert.equal(w.access(game), "full");
+  assert.equal(storage.getItem("tutorialDone"), null);
+  const normal = make(storage);
+  assert.ok(normal.first && !normal.freeStart && !normal.map && !normal.buddy);
+  assert.equal(normal.access("tag"), "locked");
+  assert.equal(normal.access("hunt"), "locked");
+});
+
+test("授業でも実際の写真を報告でき、練習途中の端末や体験会と区別する", () => {
+  const storage = memory();
+  make(storage).begin(true);
+  const w = make(storage, { classroom:true });
+  assert.ok(w.map && w.buddy && !w.reported);
+  w.observe(bird, ["central"], 5);
+  assert.equal(w.report(o => o === bird), 1);
+  const normal = make(storage);
+  assert.ok(normal.reported && !normal.freeStart && !normal.buddy);
+  assert.equal(normal.access("hunt"), "invite");
+  const event = make(storage, { classroom:true, event:true });
+  assert.ok(event.first && !event.classMode && !event.map);
+  assert.equal(event.access("hunt"), "locked");
+});
+
 test("並木の写真は近い候補の中で優先し、遠い写真や場所が不確かなものへ誘導しない", () => {
   const pick = rows => guidePhoto(rows, {x:0,z:0});
   assert.equal(pick(obs),birch);

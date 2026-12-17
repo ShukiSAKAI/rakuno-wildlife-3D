@@ -38,8 +38,8 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
 
   const days = book => journalDays(book, visible, name => !!record(name)?.photo);
   function firstPage() {
-    const first = !walk?.legacy && !walk?.reported && !walk?.event && walk?.photo?.("first");
-    const welcome = !walk?.legacy && !walk?.reported;
+    const welcome = !walk?.freeStart && !walk?.reported;
+    const first = welcome && !walk?.event && walk?.photo?.("first");
     const path = first ? pictureSteps([
       [scenePrint("walk",photoMark()), "写真を開いた", esc(speciesName(first,first.name))],
       [scenePrint("shiori"), "写真を見せる", "気づいたことを話す"],

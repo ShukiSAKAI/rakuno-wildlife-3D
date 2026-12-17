@@ -61,7 +61,7 @@ test("最初に見た写真は先輩に見せる。体験会と通常の依頼�
   walk.event=true;
   assert.doesNotMatch(pages.firstPage(),/写真を見せる|気づいたことを話す|クエストを開く/);
   walk.event=false;
-  walk.legacy=true;
+  walk.freeStart=true;
   assert.match(pages.firstPage(),/data-first-desk="journal"/);
   assert.match(pages.firstPage(),/お願いを受ける/);
 });

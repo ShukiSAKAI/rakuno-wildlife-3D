@@ -767,6 +767,7 @@ document.body.classList.toggle("touch", TOUCH);
 // 「顔の向き」はカメラと別に持つ（head）。カメラは視点に合わせて、毎フレーム head から位置と向きを決める
 const firstWalk = createShioriWalk({
   event: new URLSearchParams(location.search).get("event") === "campus",
+  classroom: new URLSearchParams(location.search).get("class") === "1",
   obs: allObs, count: () => quests.bookCount(), known: name => quests.inBook(name), helped: () => quests.doneTotal() > 0,
   preview: () => devProgressPreview,
 });
@@ -937,7 +938,7 @@ playBtn.onclick = () => {
   // 自分の企画展への反応が増えていたら知らせる（遊び始めて少ししてから、1回だけ）
   if (!exhibitNewsChecked) { exhibitNewsChecked = true; setTimeout(() => exhibition.checkNews().catch(() => {}), 4000); }
   // はじめて遊ぶときは、操作の練習（チュートリアル）を出す
-  if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running && !practice.active && !firstWalk.event && firstWalk.legacy) tutorial.start();
+  if (!walkAutoChoice.checked && !tutorial.seen && !tutorial.running && !practice.active && !firstWalk.classMode && firstWalk.legacy) tutorial.start();
 };
 controls.addEventListener("lock", () => {
   clearWalkLock();
@@ -2749,7 +2750,7 @@ const shiori = createShiori({
   touch: TOUCH,
   hour: () => env.hour,
   startTutorial: () => practice.openIndex(),
-  firstReport: report => practice.firstReport(report),
+  firstReport: report => !firstWalk.classMode && practice.firstReport(report),
   panelOpened: () => panelOpened(),
   panelClosed: () => panelClosed(),
   openBook: (sec) => quests.openBookAt(sec),
@@ -3691,7 +3692,7 @@ function showDetail(o, history = false) {
     if (distance <= NEAR_RADIUS && walkGoal?.key && firstWalk.photo(walkGoal.key)) {
       walkGoal = { npc: "shiori", practice: walkGoal.practice };
     }
-    if (!firstWalk.event && (firstWalk.legacy || firstWalk.reported)) shiori.noteSeen({ t: Date.now(), places, group: o.group || "" });
+    if (!firstWalk.event && (firstWalk.freeStart || firstWalk.reported)) shiori.noteSeen({ t: Date.now(), places, group: o.group || "" });
   }
   const cEl = document.getElementById("d-caution"), c = cautionOf(o.name);
   cEl.hidden = !c;
@@ -5441,7 +5442,7 @@ const tutorial = createTutorial({
   calls: () => buddyCalls,
   riding: () => !!riding,
   shioriTalks: () => shiori.talks,
-  savePractice: () => !firstWalk.event,
+  savePractice: () => !firstWalk.event && !firstWalk.classMode,
   firstStep: i => practice.rememberFirst(i),
   endPractice() {
     repeatPractice=false; repeatedPhoto=null;
@@ -5626,11 +5627,11 @@ const practice = createWalkGuide({
   clickMoment: clickReading,
   aimMoment() { if (controls.isLocked) beginAim(); },
   available: () => ({
-    reported:firstWalk.reported, legacy:firstWalk.legacy || devProgressPreview, event:firstWalk.event,
+    reported:firstWalk.reported, legacy:firstWalk.freeStart || devProgressPreview, event:firstWalk.event,
     count:quests.bookCount(), buddy:firstWalk.buddy, tag:["full","event"].includes(firstWalk.access("tag")),
     hunt:["full","event"].includes(firstWalk.access("hunt")), multi:quests.walkMobility.jumps>1, web:quests.walkMobility.web
   }),
-  persist: () => !firstWalk.event && !devProgressPreview,
+  persist: () => !firstWalk.event && !firstWalk.classMode && !devProgressPreview,
   busy: () => !startEl.classList.contains("hidden") || intro.open || tutorial.running || shiori.isOpen ||
     autoWalk || drone.active || obsPreview || wardrobe.isOpen || document.hidden || discovery.pending,
   panel: () => quests.open || !bigmapEl.hidden || campusSpots.isOpen || exhibition.isOpen || tag.busy ||
@@ -5638,7 +5639,7 @@ const practice = createWalkGuide({
   paused: () => !startEl.classList.contains("hidden"),
   openPanel:()=>panelOpened(), closePanel:panelClosed, play:()=>playBtn.click(),
   first(step) {
-    repeatPractice = firstWalk.legacy || firstWalk.reported;
+    repeatPractice = firstWalk.freeStart || firstWalk.reported;
     repeatedPhoto = null;
     if (repeatPractice || (!firstWalk.seen && !firstPhoto())) goHome();
     if (!repeatPractice) firstWalk.begin(true);
@@ -5843,7 +5844,7 @@ document.addEventListener("languagechange", () => {
 startupProgress.value = 2;
 updatePhotos();
 // 外部の観察写真やフォントの応答が遅い場合も、スタート画面で待ち続けない。
-const firstImage = !firstWalk.seen && !firstWalk.legacy ? firstPhoto() : null;
+const firstImage = !firstWalk.seen && !firstWalk.freeStart ? firstPhoto() : null;
 const openingPhotos = [quests.prepareCover()];
 if (firstImage && !firstImage.photoRestricted) {
   openingPhotos.push(warmPhoto(firstImage.photo, "medium", true));

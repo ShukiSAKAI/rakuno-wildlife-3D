@@ -75,7 +75,7 @@ export function createSeasons(ctx) {
     }
   }
   for(const [key,l] of Object.entries(state.seasonal)) if(Object.hasOwn(LETTERS,key))repair(key,l);
-  const allowed=()=>!ctx.ui.walk?.event && (ctx.ui.walk?.legacy || ctx.ui.walk?.reported || ctx.preview() || Object.keys(ctx.book()).length>0);
+  const allowed=()=>!ctx.ui.walk?.event && (ctx.ui.walk?.freeStart || ctx.ui.walk?.reported || ctx.preview() || Object.keys(ctx.book()).length>0);
   const info=()=>{
     const key=current(),l=state.seasonal[key],def=LETTERS[key];
     const count=l?.ids?.filter(id=>archive.item(id)).length || 0;

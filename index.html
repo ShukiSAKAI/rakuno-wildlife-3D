@@ -65,7 +65,7 @@
       "./src/exploration/party.js": "./src/exploration/party.js?v=20261217ui7",
       "./src/exploration/play.js": "./src/exploration/play.js?v=20261217ui7",
       "./src/exploration/records.js": "./src/exploration/records.js?v=20261217ui7",
-      "./src/exploration/seasons.js": "./src/exploration/seasons.js?v=20261217ui7",
+      "./src/exploration/seasons.js": "./src/exploration/seasons.js?v=20261217class1",
       "./src/exploration/storage.js": "./src/exploration/storage.js?v=20261217ui7",
       "./src/exploration/study.js": "./src/exploration/study.js?v=20261217ui7",
       "./src/exploration/visits.js": "./src/exploration/visits.js?v=20261217ui7",
@@ -109,7 +109,7 @@
       "./src/community/chat.js": "./src/community/chat.js?v=20261217ui7",
       "./src/community/chat-panel.js": "./src/community/chat-panel.js?v=20261217ui7",
       "./src/community/group-text.js": "./src/community/group-text.js?v=20261217ui7",
-      "./src/observations/quests.js": "./src/observations/quests.js?v=20261217ui7",
+      "./src/observations/quests.js": "./src/observations/quests.js?v=20261217class1",
       "./src/observations/stories/birch.js": "./src/observations/stories/birch.js?v=20261215f",
       "./src/observations/stories/progress.js": "./src/observations/stories/progress.js?v=20261214r",
       "./src/observations/stories/conversation.js": "./src/observations/stories/conversation.js?v=20261214r",
@@ -122,7 +122,7 @@
       "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=20261215u",
       "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=20261214f",
       "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=20261213b",
-      "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261217ui7",
+      "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=20261217class1",
       "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=20261214m",
       "./src/walk/walk-motion.js": "./src/walk/walk-motion.js?v=202612131430",
       "./src/observations/growth.js": "./src/observations/growth.js?v=20261214k",
@@ -200,11 +200,11 @@
       "./src/shiori/shiori-requests.js": "./src/shiori/shiori-requests.js?v=202612130220",
       "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=20261217ui7",
       "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=20261215a",
-      "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=202612131300",
-      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261217ui7",
+      "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=20261217class1",
+      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=20261217class1",
       "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612131800",
       "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=20261215u",
-      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261217ui7",
+      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=20261217class1",
       "./src/shiori/shiori-home.js": "./src/shiori/shiori-home.js?v=20261217ui7",
       "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=20261215i",
       "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=20261215i",
@@ -716,7 +716,7 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=20261217ui7").catch((error) => {
+    import("./main.js?v=20261217class1").catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });

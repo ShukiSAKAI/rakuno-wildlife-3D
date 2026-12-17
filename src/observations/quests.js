@@ -877,7 +877,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
       if (s.story === q.name) delete s.story;
       if (assisted) s.as = (s.as || 0) + 1;
       s.done.push(q.name); s.active = null; s.found = false; s.hint = false; delete s.at; delete s.eased; delete s.sh; delete s.inSaid;
-      const firstHelp = ui.walk && !ui.walk.legacy && doneCount() === 1;
+      const firstHelp = ui.walk && !ui.walk.freeStart && doneCount() === 1;
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       if (b.shown) { delete b.shown; delete b.by; b.npc = d.id; b.t = Date.now(); } // 見せてもらった種を自分で報告したら、自分の発見にする
       if (Number.isInteger(s.fo)) { b.o = s.fo; delete s.fo; } // 見せてと頼まれたときに見せる記録
@@ -1231,7 +1231,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
   }
   function toggleJournal() { if (journalEl.hidden) openJournal(); else closeJournal(); }
   function openJournal() {
-    if (ui.walk && !ui.walk.reported && !ui.walk.legacy) { ui.showToast("並木で最初の写真をシオリさんに報告しよう"); return; }
+    if (ui.walk && !ui.walk.reported && !ui.walk.freeStart) { ui.showToast("並木で最初の写真をシオリさんに報告しよう"); return; }
     if (!el.hidden) close();
     if (!bookEl.hidden) closeBook(true);
     renderJournal();
@@ -2092,7 +2092,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, height
     if (diary) journalIndex = Math.min(journalIndex, Math.max(0, groups.length - 1));
     const body = diary ? pages.diary(groups, journalIndex) : pages.season(book, selectedMonth);
     const rewards = diary ? rewardEntry({
-      count:speciesCount(), event:ui.walk.event, firstSeen:ui.walk.seen && !ui.walk.reported && !ui.walk.legacy,
+      count:speciesCount(), event:ui.walk.event, firstSeen:ui.walk.seen && !ui.walk.reported && !ui.walk.freeStart,
       tag:["full","event"].includes(ui.walk.access("tag")),
       hunt:["full","event"].includes(ui.walk.access("hunt")),
     }) : "";

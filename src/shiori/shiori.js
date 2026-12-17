@@ -141,7 +141,7 @@ export function createShiori(api) {
     const mark = reqMark();
     el.classList.add("sh-home");
     el.innerHTML = homePage({ pending, reportReady: !pending && mark === "?", reported: walk.reported,
-      story: story && birchLabel(story), desks: walk.legacy || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
+      story: story && birchLabel(story), desks: walk.freeStart || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
       greeting: greeting(pending), api, esc });
 
     wire();
@@ -240,7 +240,7 @@ export function createShiori(api) {
   // ---- お願い ----
   // 判定に使う値（見た生き物の記録はシオリさんが覚えておく）
   const ctx = () => ({ ...(api.reqCtx?.() || {}), seen: save.seen });
-  const ready = () => !walk.event && (walk.reported || api.tutorialDone?.() !== false);
+  const ready = () => !walk.event && (walk.classMode || walk.reported || api.tutorialDone?.() !== false);
   // 今のお願いを受けていなければ受ける（窓で見せたときに始める）
   function current() {
     if (save.reqN >= REQUESTS.length || !ready()) return null;
@@ -254,7 +254,7 @@ export function createShiori(api) {
   // 頭の上の印: 報告できるなら「?」、まだ見ていないお願いがあるなら「!」
   function reqMark() {
     if (walk.active && (walk.pending().length || (walk.seen && !walk.reported))) return "?";
-    if (!walk.legacy && !walk.reported) return "!";
+    if (!walk.freeStart && !walk.reported) return "!";
     if (!ready() || save.reqN >= REQUESTS.length) return null;
     if (reqDone()) return "?";
     if (!save.req || save.req.i !== save.reqN || !save.req.shown) return "!";
@@ -372,7 +372,7 @@ export function createShiori(api) {
     save.talks = (save.talks || 0) + 1;
     persist();
     calShift = 0; reply = 0;
-    if (walk.event || (!walk.legacy && !walk.reported && !api.birchStory())) notes.page("first");
+    if (walk.event || (!walk.freeStart && !walk.reported && !api.birchStory())) notes.page("first");
     else renderMenu();
     resetSheet(el);
     el.hidden = false; // 出る動きは CSS の @starting-style

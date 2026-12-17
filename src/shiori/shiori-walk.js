@@ -22,7 +22,7 @@ export function guidePhoto(rows, player, accepts = () => true) {
   return best;
 }
 
-export function createShioriWalk({ storage, obs, event = false, count = () => 0, known = () => false, helped = () => false, preview = () => false }) {
+export function createShioriWalk({ storage, obs, event = false, classroom = false, count = () => 0, known = () => false, helped = () => false, preview = () => false }) {
   // 初回にだけ旧版の進み具合を調べる。練習を飛ばしても、再起動で旧版扱いにしない。
   const read = key => { try { return (storage ?? localStorage).getItem(key); } catch { return null; } };
   let saved;
@@ -32,6 +32,10 @@ export function createShioriWalk({ storage, obs, event = false, count = () => 0,
       const raw = read(k);
       return raw && raw !== "{}" && raw !== "0" && raw !== "null";
     }));
+  // 授業用URLの間だけ初回の制限を外す。旧版の利用歴や練習・報告の実績には書き込まない。
+  // 保存しない体験会を同時に指定した場合は体験会を優先する。
+  const classMode = classroom && !event;
+  const freeStart = legacy || classMode;
   const state = {
     version: 1, legacy, intro: !!saved?.intro, active: !!saved?.active, reported: !!saved?.reported,
     photos: { ...saved?.photos }, answers: { ...saved?.answers },
@@ -65,16 +69,16 @@ export function createShioriWalk({ storage, obs, event = false, count = () => 0,
   if (!saved) persist();
 
   return {
-    legacy, event, photo, pending, find,
+    legacy, event, classMode, freeStart, photo, pending, find,
     recent: () => state.recent.map(find).filter(Boolean),
-    get first() { return !legacy && !state.intro && !preview(); },
+    get first() { return !freeStart && !state.intro && !preview(); },
     get active() { return state.active; },
     get seen() { return !!state.photos.first || state.reported; },
     get reported() { return state.reported; },
     get answers() { return state.answers; },
-    get map() { return legacy || preview() || this.seen; },
-    get buddy() { return legacy || preview() || (!event && helped()); },
-    access(mode) { return walkAccess(mode, { event, seen: this.seen, legacy: legacy || preview(), count: count() }); },
+    get map() { return freeStart || preview() || this.seen; },
+    get buddy() { return freeStart || preview() || (!event && helped()); },
+    access(mode) { return walkAccess(mode, { event, seen: this.seen, legacy: freeStart || preview(), count: count() }); },
     begin(active) {
       state.intro = true;
       state.active ||= active;

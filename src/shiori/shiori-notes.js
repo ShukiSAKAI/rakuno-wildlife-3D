@@ -91,12 +91,12 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
     let html = pending.length ? row("report", "写真をまとめて報告する", t("{count}種類", {count:pending.length}), "book") : "";
     html += introduction();
     const more = Object.entries(WALK_GOALS).find(([,goal]) => goal > n);
-    if (more && !walk.legacy) {
+    if (more && !walk.freeStart) {
       const [game, goal] = more;
       const hint = game === "tag" ? "鳥や草花、違う仲間も探してみよう。" : "今度は水辺にも寄ってみようか。";
       html += line(`野帳は今${n}種類。あと${goal-n}種類で${game === "tag" ? "鬼ごっこ" : "生き物争奪戦"}も遊べるよ。${hint}`);
     }
-    if (!walk.legacy && n >= WALK_GOALS.tag) {
+    if (!walk.freeStart && n >= WALK_GOALS.tag) {
       html += deskRow(n >= WALK_GOALS.hunt ? "hunt" : "tag");
     }
     html += '<div class="sh-rows">' + topics.map(([id,mark,name]) => {
@@ -186,7 +186,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back }
         const response = arg === "face" ? "わたしも顔に見えたよ。今度は、どんな顔に会えるかな？" :
           reply[arg] || "一緒に見てくれてありがとう。";
         const after = api.bookCount();
-        const unlocked = walk.legacy ? "" :
+        const unlocked = walk.freeStart ? "" :
           before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！　そうだ、わたしの野帳の「あの日の鳥」も一緒に見てくれる？" :
           before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
         if (firstPage && walk.reported) {
