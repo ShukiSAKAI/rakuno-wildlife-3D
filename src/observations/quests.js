@@ -1751,7 +1751,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
     refreshPresets();
     dialog.querySelector(".fb-preset-save").onclick = () => {
       const name = fields.presetName.value.trim();
-      if (!name) { fields.presetName.focus(); return; }
+      if (!name) { if(!ui.touch) fields.presetName.focus(); return; }
       if (presets.some((item) => item.name === name)) {
         form.querySelector("[role=status]").textContent = "別の名前を入力してください。";
         return;
@@ -2340,7 +2340,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
     };
     searchEl.addEventListener("input", (e) => { if (!e.isComposing) syncSearch(); });
     searchEl.addEventListener("compositionend", syncSearch);
-    clearEl.onclick = (e) => { e.stopPropagation(); searchEl.value = ""; syncSearch(); searchEl.focus(); };
+    clearEl.onclick = (e) => { e.stopPropagation(); searchEl.value = ""; syncSearch(); if(!ui.touch) searchEl.focus(); };
     bookEl.querySelectorAll(".fb-status button").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       if ((reader.view==="missing") !== (b.dataset.filter==="unfound")) {

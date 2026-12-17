@@ -348,10 +348,11 @@ export function createShioriIntro(api) {
       pages = replay ? meeting : [...meeting, ...preparation];
       outfit = "";
       settingsSeen = false;
-      nick.readOnly = replay;
+      nick.readOnly = true;
       nick.value = api.name();
       document.body.classList.add("shiori-speaking");
       el.showModal();
+      nick.readOnly = replay;
       if (!replay && !resume) {
         person.visible = guest.visible = false;
         arrival.start();

@@ -255,8 +255,10 @@ export function createSocial(ctx) {
       next.innerHTML=html;
       const form=next.content.querySelector(".hr-form[data-room]");
       if(form?.dataset.room===join.dataset.room){
-        join.querySelector(".hr-card").replaceWith(form.querySelector(".hr-card"));
-        onlineListEl.querySelector("footer button").textContent=next.content.querySelector("footer button").textContent;
+        join.querySelector(".hr-spectate")?.remove();
+        join.querySelector(".hr-card").replaceWith(...form.querySelectorAll(".hr-card,.hr-spectate"));
+        const foot=onlineListEl.querySelector("footer"), updated=next.content.querySelector("footer");
+        if(foot.innerHTML!==updated.innerHTML) foot.replaceWith(updated);
         last=html;
         return;
       }

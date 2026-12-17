@@ -229,7 +229,7 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
   }
   function beginTyping(){
     clear?.();compose.hidden=false;missed=0;unread.textContent="";said.hidden=true;
-    history.scrollTop=history.scrollHeight;text.focus({preventScroll:true});
+    history.scrollTop=history.scrollHeight;if(!touch)text.focus({preventScroll:true});
   }
   talkButton.onclick=beginTyping;
   compose.querySelector("[type=button]").onclick=stopTyping;
@@ -364,7 +364,7 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
         {transform:"translateX(0)",opacity:1}],{duration:190,easing:"ease-out"});
     }
     const focus = panel.querySelector(selector);
-    focus?.focus({ preventScroll: true });
+    if(!touch || !focus?.matches("input,textarea")) focus?.focus({ preventScroll: true });
     const desk=page.querySelector(".tag-desk-scroll");
     if(desk)desk.scrollTop=menuOffsets[desk.dataset.kind];
   }
@@ -725,7 +725,7 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       if (n < 4 || n > 20 || /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u.test(pass)) {
         error.textContent = "合言葉は前後の空白を除いて4〜20文字で入力してください。";
         error.hidden = false;
-        field.focus();
+        if(!touch) field.focus();
         return;
       }
       field.value = "";

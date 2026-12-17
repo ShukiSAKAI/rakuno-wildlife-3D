@@ -1,5 +1,12 @@
 // 野帳とオンラインの見出し。英語・繁体字・簡体字・マレー語・韓国語・スペイン語の順。
 export const walkText = {
+  "観戦できる試合":["Watch live","可觀戰的比賽","可观战的比赛","Tonton langsung","관전 가능한 경기","Partidas en directo"],
+  "観戦する":["Watch","觀戰","观战","Tonton","관전하기","Ver partida"],
+  "観戦中":["Watching","觀戰中","观战中","Menonton","관전 중","En directo"],
+  "ほかの部屋":["Other rooms","其他房間","其他房间","Bilik lain","다른 방","Otras salas"],
+  "募集中の部屋":["Open rooms","招募中","招募中","Bilik terbuka","모집 중인 방","Salas abiertas"],
+  "次の試合を待つ":["Wait for next game","等下一場","等下一场","Tunggu perlawanan","다음 경기 대기","Esperar la siguiente"],
+  "選手の動きを上空から見て、気になる選手を追えます。":["Watch from above or follow a player.","從上方觀看或跟隨選手。","从上方观看或跟随选手。","Lihat dari atas atau ikuti pemain.","위에서 보거나 선수를 따라가세요.","Mira desde arriba o sigue a un jugador."],
   "一覧を開く": ["Open list","開啟名單","打开列表","Senarai","목록 열기","Ver lista"],
   "オンライン一覧を開く": ["Open online list","開啟線上名單","打开在线列表","Buka senarai dalam talian","온라인 목록 열기","Abrir lista en línea"],
   "O キー": ["O key","O 鍵","O 键","Kekunci O","O 키","Tecla O"],

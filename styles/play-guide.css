@@ -18,6 +18,14 @@
 #online-list .hall-attend {display:grid;text-align:center;justify-items:center;gap:3px;font-size:12px}
 #online-list .hall-attend .hr-stack .ol-face {height:24px;width:24px}
 #online-list .hall-room:not(.closed) .hall-attend small {color:white;background:#336052;border-radius:4px;padding:3px 6px;font-weight:700}
+#online-list.sheet button.hall-room.watching {background:#f2f8fa;border-color:#aac8d4}
+#online-list .hall-room.watching .hall-attend small,
+#online-list.sheet button:is([data-ol="hall:joinWatch"],[data-ol="hall:watch"]) {background:#315d73;color:white}
+#online-list .hall-room.watching .hall-attend small {display:flex;align-items:center;gap:3px;max-width:9em}
+#online-list .hr-spectate {background:#e4f0f4;color:#24495c;border-radius:6px;overflow:hidden}
+#online-list .hr-spectate img {display:block;width:100%;height:clamp(96px,24dvh,230px);object-fit:cover}
+#online-list .hr-spectate p {display:flex;align-items:center;gap:8px;padding:12px;margin:0}
+#online-list .hr-spectate .ic {flex:none}
 #online-list .hall-room.closed {background:#ebece6}
 #online-list .play-choose {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #online-list .play-lead {display:flex;align-items:center;gap:5px;margin:16px 0 10px}

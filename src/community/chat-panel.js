@@ -38,7 +38,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     const node = el.querySelector(".gc-status");
     if (node) node.textContent = text;
   };
-  const focus = () => field()?.focus({preventScroll:true});
+  const focus = () => !document.body.classList.contains("touch") && field()?.focus({preventScroll:true});
 
   function updateButtons() {
     const amount = unread>9 ? "9+" : String(unread);
