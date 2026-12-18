@@ -1,7 +1,7 @@
 // 練習と対戦の相手。通れる地点を結び、同じ移動と持久力の規則で走る。
 import { AREA, canSpot, radarRange, randomSource } from "./tag-rules.js";
 import { createTagMotion } from "./tag-motion.js";
-import { canFly } from "./tag-flight.js";
+import { canFly, freeFlight } from "./tag-flight.js";
 import { nextCard } from "../race.js";
 import { canPursue, hunterSkills, swoopMark } from "./tag-match.js";
 
@@ -176,7 +176,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
   const motion = createTagMotion({...ctx,scene:null,player,center:area,radius:area.radius});
   const phase = rand()*6;
   const flyable = canFly(area.id), eagle = phase<3 ? 1 : 2;
-  let escapeTo, flightReady=0;
+  let escapeTo, flightReady=0, landedAt=-Infinity;
   let path=[],goal=null,refresh=0,threadStart=-Infinity,prevRival,prevHunt,prevEvade,prevSpecial;
   const dist = o => distance(player,o);
   let sensing=false;
@@ -272,9 +272,12 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     const available=(p,d)=>p.id!==lock?.id && !(hunting && (p.inZone || p.safeUntil>time ||
       (large && (at<p.shield || (p.time!==undefined && time-p.time>=1))))) &&
       (visible(p,d) || (team && hunting && pursuitEnabled && hunters.some(q=>{const d=distance(p,q);return q.id!==opponent.id && d<=radarRange(false,1) && canSpot(p.h,d,false,1);})));
+    const unlimited=freeFlight(v,grow?"grow":"normal",opponent.it);
     const closest = gather ? null : nearest(player,hunting?runners:hunters,available);
     const mark=assigned!=null && runners.find(p=>p.id===assigned && available(p,dist(p)));
-    const rival=mark && (!closest || dist(closest)>5) ? mark : closest;
+    // 目の前に別の逃走者がいるときは、遠くの担当相手より着地してタッチすることを優先。
+    const near=unlimited && flyable ? (opponent.f?30:45) : 5;
+    const rival=mark && (!closest || dist(closest)>near) ? mark : closest;
     if (skill.reaction && (time>=checkAt || lastSeen?.id!==rival?.id)) {
       lastSeen=rival && {id:rival.id,x:rival.x,y:rival.y,z:rival.z};
       checkAt=time+skill.reaction;
@@ -284,7 +287,10 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     // 進路は地上で見えていた相手の向きから予測し、隠れたら追跡をやめる。
     const flank=large && hunting && !pursuitEnabled && phase<3 && !skill.beginner && skill!==levels[0] &&
       rival && !rival.h && !rival.f && !separate;
-    const flightRange=flank ? 66+phase*13 : skill.flight;
+    // 着地後はしばらく地上で追う。鬼のワシ自体には待ち時間を設けない。
+    const canLaunch=flyable && (unlimited ? time-landedAt>=9 : time>=flightReady);
+    // 急襲の届く距離では地上を走る。遠くの相手を追うときだけ再び乗る。
+    const flightRange=flank ? 66+phase*13 : unlimited && hunting && rival && !skill.beginner ? skill.flight*.5 : skill.flight;
     // 全員が守られている間も札は取りに行ける。札が消えたらその場で待たずに離れる。
     const clearZone = hunting && !rival && runners.some(p=>(p.inZone || p.safeUntil>time) && dist(p)<25);
     const evade = !!separate || clearZone || (!hunting && range < skill.evade);
@@ -308,14 +314,14 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
       refresh = time + (evade ? .6 : chase ? .65 : 1.8) + skill.reaction;
       prevHunt=hunting; prevRival=rival?.id; prevSpecial=prize; prevEvade=evade;
       goal = prize || (chase ? rival : seekCard(evade,separate ? [separate] : clearZone ? runners : hunters));
-      path = goal && !opponent.f && !(flyable && time>=flightReady && dist(goal)>flightRange)
+      path = goal && !opponent.f && !(canLaunch && dist(goal)>flightRange)
         && !direct(ctx,player,goal) ? routes().pathTo(player,goal) : [];
     }
     while (path.length && dist(path.at(-1))<1.9) path.pop();
     const aim = chase ? lastSeen || rival : goal;
     const flee = !hunting && range < (hunters.length>1 ? 26 : 20)*skill.dash;
     if (flee && time-fleeAt>6) fleeAt=time;
-    const ready = flyable && !looking && !opponent.f && time>=flightReady;
+    const ready = canLaunch && !looking && !opponent.f;
     if (ready && flee && range<skill.escape && time-fleeAt>1.5+3*skill.reaction) escapeTo=escapeLanding(hunters);
     // 近くの札や相手には地上で向かう。飛行中は道に沿わず、着地の手前でワシを降りる。
     const takeoff = ready && (!!escapeTo || (!!aim && dist(aim)>flightRange));
@@ -325,7 +331,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
       const x=aim.x-lead*Math.sin(rival.yaw), z=aim.z-lead*Math.cos(rival.yaw);
       if (Math.hypot(x-area.x,z-area.z)<area.radius-5 && !ctx.blockedAt(x,z,ctx.groundAt(x,z))) destination={x,z};
     }
-    const land = !!opponent.f && (!destination || dist(destination)<12);
+    const land = !!opponent.f && (!destination || dist(destination)<(unlimited?15:12));
     const riding = !!opponent.f || takeoff;
     const high = (chase || prize) && aim.y>player.y+1 && dist(aim)<55;
     const onFoot = detour || (high ? aim : path.at(-1) || aim);
@@ -349,7 +355,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     // 追走中はダッシュを小刻みに使い、急襲は離れた相手に向けて出す。
     const pressing=large && pursuitEnabled && chase && !riding && !high && !path.length && range<75;
     const pace=looking || waiting ? 0 : pressing && !skill.beginner ? Math.min(1,skill.pace+.1) : skill.pace;
-    const input = {cap:run.cap,x:x*pace,z:z*pace,yaw,now:time,windUntil:run.timers.wind,refill:run.timers.refill,previewHook:false};
+    const input = {freeFlight:unlimited,cap:run.cap,x:x*pace,z:z*pace,yaw,now:time,windUntil:run.timers.wind,refill:run.timers.refill,previewHook:false};
     input.pursuit=pursuitEnabled && hunting && canPursue(opponent,runners,time,at);
     input.legacy = !modern;
     if (modern) input.jumps = run.jumps;
@@ -360,11 +366,13 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
       // 第10版は急襲が相手を少し追う。追っている相手が正面の範囲にいれば、その人を渡す。
       if (team && rival) input.swoopTarget=swoopMark(opponent,yaw,[rival],time,at) || undefined;
     }
+    if (unlimited && opponent.airborne && !riding && time-landedAt<1.2) input.dive=true;
     if (riding) input.flightTap=takeoff || land;
     else if (!looking && !waiting) Object.assign(input,{pitch:.22,boost:boost || (pressing && range>5 && (time+phase)%6<5*skill.dash),web:high && time-threadStart<1.2,
       jump:(high && (!modern || input.jumps<=1 || (time-threadStart)%.6<.3)) || (!evade && (!chase || skill===levels[2]) && (time+phase)%4<.25),glide:high});
     const state = motion.step(dt,input,run.stats);
     if (riding && !state.flying) {
+      if (unlimited) landedAt=time;
       flightReady=time+state.flightCooldown;
       escapeTo=detour=null;
       refresh=0;

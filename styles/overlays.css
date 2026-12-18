@@ -43,7 +43,7 @@
 body.touch #fieldbook .fb-close, body.touch #exhibit .ex-close, body.touch #tour-quiz .tq-close { min-width: 44px; min-height: 44px; }
 body.touch #fieldbook .fb-tabs button, body.touch #fieldbook .fb-sections .fb-sec, body.touch #exhibit [data-board], body.touch #tour-quiz .tq-opt-row button { min-height: 40px; }
 body.touch #fieldbook .fb-actions button, body.touch #fieldbook .fb-summary-row button, body.touch #tour-quiz .tq-start-row button, body.touch #tour-quiz .tq-buttons button, body.touch #tour-quiz .tq-done-btns button, body.touch #tour-quiz .tq-choice, body.touch #tour-quiz .tq-links button, body.touch #tour-quiz .tq-ext { min-height: 44px; }
-body.touch #exhibit .ex-own button, body.touch #exhibit .ex-confirm button { min-height: 36px; padding: 6px 10px; }
+body.touch #exhibit .ex-own button { min-height: 36px; padding: 6px 10px; }
 body.touch #exhibit .ex-report { min-height: 36px; padding: 8px 4px; font-size: 12px; }
 body.touch #tour-quiz .tq-ext { display: inline-flex; align-items: center; }
 /* 形の似たボタン（クエストの本・視点のカメラ）に短い名前を付けて、野帳や写真と見分けられるようにする */
@@ -574,3 +574,20 @@ body.touch #journal {
 @container (width < 440px) {
   #graphics #pref-gfx { grid-template-columns: 1fr 1.45fr 1fr; }
 }
+
+/* 大事な操作の前に出す確認の窓（src/ui/confirm.js）。ほかの窓や試合の画面より手前に出す。
+   まわりを暗くする幕は、押すと「やめる」扱いにして、下の画面に押した操作を渡さない。 */
+.confirm-backdrop { position: fixed; inset: 0; z-index: 299; background: rgba(10, 25, 15, .55); opacity: 1; transition: opacity .2s ease-out; }
+.confirm-backdrop.closing { opacity: 0; transition: opacity .15s ease-in; }
+.confirm-backdrop[hidden] { display: none; }
+.sheet.confirm-sheet { z-index: 300; background: var(--paper); color: var(--ink); padding: 0 20px calc(16px + env(safe-area-inset-bottom)); box-shadow: var(--win-shadow); }
+body:not(.touch) .sheet.confirm-sheet { width: min(440px, calc(100vw - 32px)); top: 22vh; padding-bottom: 18px; box-shadow: var(--win-shadow); }
+.confirm-sheet h2 { margin: 6px 0 8px; font-size: 18px; line-height: 1.45; color: var(--cover); overflow-wrap: anywhere; }
+.confirm-sheet p { margin: 0 0 16px; font-size: 14px; line-height: 1.7; }
+.confirm-buttons { display: flex; gap: 10px; }
+.confirm-buttons button { flex: 1; min-height: 48px; padding: 8px 12px; border-radius: 6px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+  border: 1px solid #c9c6b8; background: #fff; color: var(--ink); }
+.confirm-buttons [data-confirm="yes"] { border-color: var(--pasture); background: var(--pasture); color: #fff; }
+.confirm-buttons [data-confirm="yes"].danger { border-color: #b8484a; background: #b8484a; }
+.confirm-buttons button:focus-visible { outline: 3px solid var(--pencil); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .confirm-backdrop, .confirm-backdrop.closing { transition: none; } }

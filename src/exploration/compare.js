@@ -1,3 +1,5 @@
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import {button,actions,attr,row,back,help,heading,esc,figure,photo,credit,credits,empty,dateLabel,when} from "./elements.js";
 import {monthOf,validDay,dateInJapan,savedPhoto} from "./records.js";
 import { scenePrint, photoMark, pictureSteps } from "../ui/trail-guide.js";
@@ -182,9 +184,12 @@ export function compareAction(ctx,cmd,v,b,e) {
     save();ctx.refresh();return notice("自分で観察した日を残しました。");
   }
   if(cmd==="dropDay" && view) {
-    if(!b.dataset.sure){b.dataset.sure="1";b.querySelector("small").textContent="もう一度押すと削除します";return;}
-    state.dates[view.name]=(state.dates[view.name]||[]).filter(d=>d!==v);
-    save();return ctx.refresh();
+    const name=view.name;
+    return askConfirm(confirmCopy("dropDay",{name,day:v})).then(yes=>{
+      if(!yes)return;
+      state.dates[name]=(state.dates[name]||[]).filter(d=>d!==v);
+      save();ctx.refresh();
+    });
   }
   if(cmd==="pair") return openPair(ctx,v.split(",").map(Number));
   if(cmd==="left" && o) {ctx.leftId=o.id;return ctx.refresh();}

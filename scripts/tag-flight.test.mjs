@@ -72,3 +72,20 @@ test("画面を離れている間も飛行時間が進み、復帰でワシが�
   const state=fly(1);
   assert.ok(!state.flying && state.flightCooldown>27 && state.flightCooldown<29);
 });
+
+test("第11版の通常鬼だけは、前の役割の待ちも連続飛行の制限もない",async()=>{
+  const {freeFlight}=await import("../src/games/tag/tag-flight.js");
+  for(const [v,rule,it,expected] of [[11,"normal",true,true],[10,"normal",true,false],[11,"grow",true,false],[11,"normal",false,false],[11,"hunt",true,false]])
+    assert.equal(freeFlight(v,rule,it),expected);
+  const {fly}=flight();
+  fly(3,{flightTap:true});
+  assert.ok(Math.abs(fly(1,{flightTap:true}).flightCooldown-30)<1e-6);
+  const oni={flightTap:true,freeFlight:true};
+  assert.ok(fly(600,oni).flying);
+  assert.equal(fly(1,oni).flightCooldown,0);
+  assert.ok(fly(1,oni).flying);
+  assert.ok(Math.abs(fly(1).flightLeft-8)<1e-6);
+  assert.ok(fly(470).flying);
+  assert.ok(!fly(12).flying);
+  assert.ok(fly(1).flightCooldown>29);
+});

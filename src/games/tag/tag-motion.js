@@ -338,14 +338,19 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       tired=false;
       rest=0;
     }
+    // 役割が変わったときだけ時間制限を切り替える。毎フレーム延長しない。
+    if (input.freeFlight) {
+      flightReady = 0;
+      if (flightEnd) flightEnd = Infinity;
+    } else if (flightEnd === Infinity) flightEnd = now + FLIGHT_SECONDS;
     const flightDt = flightEnd && dt > 0 ? clamp(now-previous,0,.2) : dt;
     if (flightEnd && (input.flightTap || input.dive || now >= flightEnd)) {
       // 降りたい場所を通り過ぎないように減速。着地までは滑空や糸にも移れる。
-      flightReady = Math.min(now, flightEnd) + (input.legacy ? OLD_FLIGHT_WAIT : FLIGHT_WAIT);
+      flightReady = input.freeFlight ? 0 : Math.min(now, flightEnd) + (input.legacy ? OLD_FLIGHT_WAIT : FLIGHT_WAIT);
       flightEnd = 0;
       vx *= .12; vz *= .12; vy = -12;
     } else if (flyable && dt > 0 && input.flightTap && !input.dive && now >= flightReady) {
-      flightEnd = now + FLIGHT_SECONDS;
+      flightEnd = input.freeFlight ? Infinity : now + FLIGHT_SECONDS;
       hook = target = landingY = null;
       grace = jumpBuffer = aimWait = 0;
       boosting = gliding = diving = grounded = false;

@@ -1,4 +1,6 @@
 import { reduceGameMotion } from "./motion.js";
+import { askConfirm } from "./confirm.js";
+import { confirmCopy } from "./confirm-copy.js";
 
 const defaults = {
   bgm: 100, sfx: 100, bright: 100, text: 1, scale: 1, gfx: "auto",
@@ -79,15 +81,8 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
     b.onclick = () => { prefs.text = value; apply(); save(); };
     byId("pref-text").append(b);
   }
-  const reset = byId("reset-reading"), check = byId("reset-check");
-  function confirm(show) {
-    check.hidden = !show;
-    reset.hidden = show;
-    (show ? byId("keep-reading") : reset).focus({preventScroll:true});
-  }
-  reset.onclick = () => confirm(true);
-  byId("keep-reading").onclick = () => confirm(false);
-  byId("restore-reading").onclick = () => {
+  byId("reset-reading").onclick = async () => {
+    if (!await askConfirm(confirmCopy("resetReading"))) return;
     Object.assign(prefs,defaults);
     delete prefs.customGraphics;
     byId("bgm-choice").value = "auto";
@@ -95,7 +90,6 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
     apply();
     resetGraphics();
     save();
-    confirm(false);
   };
   apply();
 }

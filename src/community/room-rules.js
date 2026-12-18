@@ -1,3 +1,4 @@
+import { groupText } from "./group-text.js";
 import { AREAS, getArea } from "../games/tag/tag-areas.js";
 
 // 学内の公開記録。表示する写真は散歩のデータから取得し、利用条件が変わったら使わない。
@@ -74,6 +75,12 @@ export const allowedPlaces = (config, n) => config.areas.filter(id =>
   getArea(id,config.rule).limit >= Math.max(config.capacity || n, n, config.count+1, config.fill));
 export const capacity = config => config.capacity || Math.max(...config.areas.map(id=>getArea(id,config.rule).limit));
 const between = (v,min,max) => Number.isInteger(v) && v>=min && v<=max;
+export function validRoomPassword(value) {
+  if (typeof value!=="string" || value.length>40) return false;
+  if (!value) return true;
+  const n=[...value].length;
+  return n>=4 && n<=20 && value===groupText(value);
+}
 export function roomConfig(value) {
   if (!value || typeof value!=="object") return;
   const {rule,areas,capacity:n,fill,count,level,duration,listed,call,watch}=value;
@@ -86,6 +93,18 @@ export function roomConfig(value) {
   const config={rule,areas,capacity:n,fill,count,level,duration,listed,call,watch};
   if (!allowedPlaces(config,2).length || count>=capacity(config) || fill>capacity(config)) return;
   return config;
+}
+// 作成時と同じ検査に加えて、今いる人（再接続待ちを含む）が全員残れることを確かめる。
+export function roomSettings(current,input,people){
+  if(input && (input.rule==="hunt")!==(current.rule==="hunt"))
+    return {error:"鬼ごっこと生き物争奪戦を切り替えるときは、新しい部屋を作ってください。"};
+  if(Number.isInteger(input?.capacity) && input.capacity>0 && input.capacity<people)
+    return {error:"今いる"+people+"人が入れる定員を選んでください。"};
+  const config=roomConfig(input);
+  if(!config)return {error:"会場、時間、定員、鬼とCPUの人数を確認してください。"};
+  if(capacity(config)<people || !allowedPlaces(config,people).length)
+    return {error:"今いる"+people+"人が入れる会場を残してください。"};
+  return {config};
 }
 export const choose = (list,rand) => list[Math.floor(rand()*list.length)];
 export function drawRoom(config, members, rand, cpuOnly=false) {

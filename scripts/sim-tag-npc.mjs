@@ -9,8 +9,8 @@ import { createPractice } from "../src/games/tag/tag-practice.js";
 import { activePrizes, markTarget, nearestPrize, planPrizes, rallyReward, splitPrize, RALLY } from "../src/games/tag/tag-prize.js";
 import { makeRound } from "../src/games/tag/tag-round.js";
 import { SAFE_RADIUS, GRACE_SECONDS } from "../src/games/tag/tag-npc.js";
-// 試合の決まりの版。SIM_V=10 で、第10版（タッチの点・鬼の時間の点・金札の山分け）を試す。
-const v=Number(process.env.SIM_V ?? 9);
+// 通常鬼がワシを自由に使える第11版と、従来の飛行時間（SIM_V=10）を同じ条件で比べる。
+const v=Number(process.env.SIM_V ?? 11);
 // 調整用。SIM_IT・SIM_RATE・SIM_MAX で、鬼の時間の点とタッチの点の倍率を一時的に変える。
 if (process.env.SIM_IT) CATCH_RULE.it=Number(process.env.SIM_IT);
 if (process.env.SIM_RATE) CATCH_RULE.rate=Number(process.env.SIM_RATE);
@@ -43,9 +43,9 @@ function simulate(area,n,number,rule,seed) {
   const random=randomSource(seed);
   const round=makeRound(players,chooseOni(lead===null ? players : players.slice(1),number,random),rule,times.duration,v);
   const { members }=round;
-  const cards=arenaSlots(seed,areaId,9).map((c,slot)=>({...c,slot,
+  const cards=arenaSlots(seed,areaId,v).map((c,slot)=>({...c,slot,
     record:{id:slot,taxonId:c.species,iconic:groups[Math.abs(c.species)%groups.length]}}));
-  const plan=planPrizes({areaId,rule,seed,cards,players,v:9});
+  const plan=planPrizes({areaId,rule,seed,cards,players,v});
   const ordinary=cards.filter(c=>!c.special && !c.prize);
   const make=createPractice(npcTerrain,ordinary,seed,area,level);
   const makeLead=lead===null ? make : createPractice(npcTerrain,ordinary,seed^991,area,lead);

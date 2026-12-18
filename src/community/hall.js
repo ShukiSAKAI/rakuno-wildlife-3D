@@ -8,11 +8,13 @@ import { playBell,getSfxOutput } from "../audio/sounds.js";
 import { watchControls } from "./watch-controls.js";
 import { tagEndpoint } from "../games/tag/tag-session.js";
 import { AREAS } from "../games/tag/tag-areas.js";
-import { CALLS, RULES, ROOM_SPECIES, places, roomConfig } from "./room-rules.js";
+import { CALLS, RULES, ROOM_SPECIES, places, roomConfig, roomSettings, validRoomPassword } from "./room-rules.js";
 import { groupText } from "./group-text.js";
 import { photoSize } from "../walk/walk-photos.js";
 import { face } from "./portraits.js";
 import { icon } from "../ui/icons.js";
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 
 const label=id=>AREAS[id]?.label || "ランダム";
 const game=rule=>rule==="hunt"?"hunt":"tag";
@@ -40,6 +42,24 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   const button=(a,text,ic="",cls="")=>btn("hall:"+a,text,ic,cls);
   const main=(a,text,ic="")=>button(a,text,ic,"ol-main");
   const rooms=new Map(), muted=new Set();
+  let roomAsk,returnToGroup=false;
+  // 確認を開いた時点の権限や相手が変わったら、そのまま実行しない。
+  function cancelQuestion(){
+    roomAsk?.abort();
+    roomAsk=null;
+  }
+  async function decide(kind,data,accept){
+    if(!current)return;
+    cancelQuestion();
+    const request=roomAsk=new AbortController(),id=current.id,revision=current.revision;
+    const yes=await askConfirm({...confirmCopy(kind,data),signal:request.signal});
+    if(roomAsk!==request)return;
+    roomAsk=null;
+    if(yes&&current?.id===id&&current.revision===revision)accept(revision);
+  }
+  function exitChoice(){
+    return people[0]?.[0]===self && people.length>1 && ["open","check"].includes(current?.phase);
+  }
   let focusId, lastStyle, nextLook=0, nextCount=0, count=0;
   let resume, lostAt=0, retry, keep;
   let invitedGame="",invitation="",ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
@@ -100,16 +120,16 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     inGame=handler;
     inGame?.({enabled:!!current?.chat});
   }
-  let tape,frame,recentTape,replay,saved=[],picks=[],confirmDelete;
+  let tape,frame,recentTape,replay,saved=[],picks=[];
   const durationText=t=>Math.floor(t/60000)+":"+String(Math.floor(t/1000)%60).padStart(2,"0");
   function library(){
     const header=recentTape?'<h3>直前の試合　'+venue(recentTape)+' ・ '+durationText(recentTape.frames.at(-1).t)+'</h3><div class="hr-row">'+button("playTape","見返す")+button("photoTape","集合写真")+main("store","この端末に保存")+'</div>':"";
     const list=saved.map(m=>'<section><b>'+label(m.area)+' ・ '+RULES[m.rule]+'　'+durationText(m.length)+'</b><br><small>'+new Date(m.id).toLocaleString()+"　"+m.count+"人　"+(m.bytes/1048576).toFixed(2)+' MB</small><div class="hr-row">'+
-      (confirmDelete===m.id?button("cancelDelete","残す")+main("drop-"+m.id,"削除する"):main("playTape-"+m.id,"再生")+button("photoTape-"+m.id,"集合写真")+button("forget-"+m.id,"削除"))+'</div></section>').join("");
+      main("playTape-"+m.id,"再生")+button("photoTape-"+m.id,"集合写真")+button("forget-"+m.id,"削除")+'</div></section>').join("");
     return {heading:"リプレイ",body:header+"<p>参加した試合や観戦した範囲を保存できます。選手名や服装を含み、チャットは残りません。</p><h3>保存した試合</h3>"+(list||"<p>まだ保存していません。</p>"),foot:button("directory","戻る")};
   }
   async function libraryAction(op,id){
-    page="library";confirmDelete=null;
+    page="library";
     refresh();
     try{
       if(op==="store" && recentTape){
@@ -254,7 +274,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     let s;
     try { s=ws=new WebSocket(tagEndpoint(ctx.relay,location.hostname)); }
     catch { error="部屋に接続できません。接続先を確認してください。"; return; }
-    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;send("hall",{name:ctx.myName(),style:lastStyle,resume});}};
+    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;send("hall",{v:11,name:ctx.myName(),style:lastStyle,resume});}};
     s.onmessage=({data})=>{
       if(s!==ws || typeof data!=="string" || data.length>1024) return;
       let m;
@@ -319,10 +339,11 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if (ready && page==="join" && joinId && (m.room?.id===joinId && m.t==="offer" || m.id===joinId && m.t==="remove")) {
         refresh();return;
       }
-      if (m?.t==="out") { reset(); ctx.stopTraining(); }
+      if (m?.t==="out") { const walk=returnToGroup;reset();ctx.stopTraining();if(walk)close(); }
       if (m?.t==="notice") {watchRoom="";error=m.message;ctx.showToast(error,3000);return;}
       if (m?.t==="room") { if(m.room.phase!=="open")clearHeat(); pending={...m.room,revision:m.revision}; pendingPeople=[];deadline=Date.now()+m.left*1000;return; }
       if (m?.t==="seat" && current && m.i>=0 && m.i<=people.length){
+        if(current.revision!==m.revision || people[m.i]?.[7]!==m.person[7])cancelQuestion();
         people[m.i]=m.person;
         current.revision=m.revision;
         current.total=people.length;
@@ -335,9 +356,11 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
         const check=pending.phase==="check" && current?.phase!=="check";
         const started=pending.phase==="play" && current?.phase!=="play";
         const entered=!current;
-        const revised=page==="nextRound"&&current?.revision!==pending.revision;
+        if(current?.revision!==pending.revision || current?.phase!==pending.phase || people[0]?.[0]!==pendingPeople[0]?.[0])cancelQuestion();
+        // 参加者の出入りだけなら入力中の設定は残し、確定する前に人数をもう一度調べる。
+        const revised=page==="nextRound"&&(pending.phase!=="open" || current?.revision!==pending.revision && current?.total===pending.total);
         current=pending;pending=null;people=pendingPeople;error="";
-        if(revised || (page==="nextRound"&&people[0]?.[0]!==self))page="";
+        if(revised || (page==="nextRound"&&people[0]?.[0]!==self) || (["exitChoice","passTo"].includes(page)&&!exitChoice()))page="";
 
         inGame?.({enabled:current.chat});
         if (entered || check || (page==="chat" && !current.chat) || (page==="live" && !replay && current.phase!==(practiceWatch?"open":"play"))) page="";
@@ -420,6 +443,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     };
     s.onclose=()=>{
       if(s!==ws)return;
+      cancelQuestion();returnToGroup=false;
       changeAlbum(null);ws=null;clearInterval(keep);
       if(measuring||pendingDrill){
         clearHeat();measuring=false;
@@ -440,6 +464,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     };
   }
   function reset(){
+    cancelQuestion();returnToGroup=false;
     clearHeat();changeAlbum(null);finalRows=[];finalPath=null;
     if(page==="live")stopWatch();
     inGame?.({enabled:false});
@@ -485,37 +510,44 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       (liveRoom?`<h3>${icon("telescope")}観戦できる試合</h3>`+postcard(liveRoom):"");
   }
   const history=()=>messages.filter(m=>!muted.has(m.id)).map(m=>`<p><b>${esc(m.name)}</b>　${esc(m.text)}</p>`).join("");
-  const preset=[[5,0],[7,1],[10,2]];
+
   const levels=rule=>rule==="hunt"?[[0,"やさしい"],[1,"ふつう"],[2,"強い"]]:
     [[3,"はじめて"],[0,"やさしい"],[1,"ふつう"],[4,"強い"],[2,"とても強い"]];
-  function createForm(){
+  const difficultyOptions=rule=>levels(rule).map(([id,name])=>[id,name+(id===1?"（標準）":"")]);
+  function createForm(r){
+    const c=r?.config,rule=c?.rule||filter||"normal",hunt=rule==="hunt";
+    const rules=Object.entries(RULES).filter(([id])=>!r||id!=="hunt");
+    const venue=c?.areas.length===1?c.areas[0]:"";
+    const password=r?.password?`<label><input type="checkbox" name="clearPass">合言葉をなくす</label>
+      <label>新しい合言葉<input type="password" name="pass" maxlength="40" autocomplete="new-password" placeholder="空欄なら今のまま"></label>`:passField;
     return `<form class="hr-form">
-      ${select("rule","遊び",Object.entries(RULES),filter||"normal")}
-      ${select("preset","遊び方",[[0,"のんびり"],[1,"おすすめ"],[2,"本気の対戦"]],1)}
-      ${select("call","ひとこと",CALLS.map((s,i)=>[i,s]),0)}
-      ${select("venue","会場",[["","ランダム"],...places.map(id=>[id,label(id)])],"")}
-      <fieldset data-ban><legend>抽選から外す会場</legend>${places.map(id=>`<label><input name="ban" type="checkbox" value="${id}">${label(id)}</label>`).join("")}</fieldset>
-      <label><input name="listed" type="checkbox" checked>部屋を一覧に載せる</label>
-      <label><input name="watch" type="checkbox" checked>観戦を許可</label>
-      ${passField}
-      <details><summary>人数・時間・CPUを調整</summary>
-      ${select("capacity","定員",[[0,"会場の上限"],...range(32,2)],0)}
-      ${select("minutes","制限時間（分）",range(15,5),7)}
-      <div data-count ${filter==="hunt"?"hidden":""}>${select("count","最初の鬼",[[0,"おすすめ"],...range(31)],0)}</div>
-      ${select("fill","CPUで補う人数", [[-1,"定員まで自動"],[0,"人だけ"],...range(32,2).map(([n])=>[n,"合計"+n+"人まで"])],-1)}
-      ${select("level","CPUの強さ",levels(filter),1)}
+      ${r&&hunt?'<input type="hidden" name="rule" value="hunt"><b>生き物争奪戦</b>':select("rule","遊び",rules,rule)}
+      ${select("call","ひとこと",CALLS.map((s,i)=>[i,s]),c?.call??0)}
+      ${select("venue","会場",[["","ランダム"],...places.map(id=>[id,label(id)])],venue)}
+      <fieldset data-ban ${venue?"hidden":""}><legend>抽選から外す会場</legend>${places.map(id=>`<label><input name="ban" type="checkbox" value="${id}" ${c&&!venue&&!c.areas.includes(id)?"checked":""}>${label(id)}</label>`).join("")}</fieldset>
+      ${r?.last?`<label data-rematch ${venue?"hidden":""}><input name="same" type="checkbox" ${r.same?"checked":""}>前の会場（${label(r.last)}）で再戦</label>`:""}
+      ${select("minutes","制限時間",range(15,5).map(([n])=>[n,n+"分"+(n===7?"（標準）":"")]),(c?.duration??420)/60)}
+      ${select("level","CPUの強さ",difficultyOptions(rule),c?.level??1)}
+      <label><input name="listed" type="checkbox" ${c?.listed===false?"":"checked"}>部屋を一覧に載せる</label>
+      <label><input name="watch" type="checkbox" ${c?.watch===false?"":"checked"}>観戦を許可</label>
+      ${password}
+      <details><summary>定員・<span data-oni ${hunt?"hidden":""}>鬼・</span>CPUの人数</summary>
+      ${select("capacity","定員",[[0,"会場の上限"],...range(32,2)],c?.capacity??0)}
+      <div data-count ${hunt?"hidden":""}>${select("count","最初の鬼",[[0,"人数に合わせる"],...range(31)],c?.count??0)}</div>
+      ${select("fill","CPUで補う人数", [[-1,"定員まで自動"],[0,"人だけ"],...range(32,2).map(([n])=>[n,"合計"+n+"人まで"])],c?.fill??-1)}
       </details></form>`;
   }
   root.addEventListener("change",e=>{
     const f=e.target.closest(".hr-form");
     if (!f) return;
     const el=f.elements;
-    if(e.target===el.preset) [el.minutes.value,el.level.value]=preset[+el.preset.value];
+    if(el.clearPass)el.pass.disabled=el.clearPass.checked;
+    if(el.same)f.querySelector("[data-rematch]").hidden=!!el.venue.value;
     if(el.venue) f.querySelector("[data-ban]").hidden=!!el.venue.value;
-    if(e.target===el.rule){
-      f.querySelector("[data-count]").hidden=el.rule.value==="hunt";
+    if(e.target===el.rule && el.level){
+      f.querySelector("[data-oni]").hidden=f.querySelector("[data-count]").hidden=el.rule.value==="hunt";
       const prev=+el.level.value;
-      el.level.replaceChildren(...levels(el.rule.value).map(([id,name])=>new Option(name,id)));
+      el.level.replaceChildren(...difficultyOptions(el.rule.value).map(([id,name])=>new Option(name,id)));
       el.level.value=el.rule.value==="hunt" && prev>2 ? prev===3 ? 0 : 2 : prev;
     }
   });
@@ -572,16 +604,20 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   function waiting(){
     const r=current, c=r.config, host=people[0][0]===self, mine=people.find(p=>p[0]===self);
     const active=r.phase==="open", check=r.phase==="check";
-    if(page==="nextRound" && host && active && r.last){
-      return {heading:"次の試合の設定",body:`<form class="hr-form">
-        ${select("same","会場",[[1,label(r.last)+"で再戦"],...(c.areas.length>1?[[0,"投票して再抽選"]]:[])],r.same||c.areas.length===1?1:0)}
-        ${select("rule","遊び",Object.entries(RULES).filter(([id])=>(id==="hunt")===(c.rule==="hunt")),c.rule)}
-        ${select("minutes","制限時間（分）",range(15,5),c.duration/60)}
-        <div data-count ${c.rule==="hunt"?"hidden":""}>${select("count","最初の鬼",[[0,"おすすめ"],...range(r.limit-1)],c.count)}</div>
-        ${select("fill","CPUで補う人数",[[-1,"定員まで自動"],[0,"人だけ"],...range(r.limit,2).map(([n])=>[n,"合計"+n+"人まで"])],c.fill)}
-        ${select("level","CPUの強さ",levels(c.rule),c.level)}
-        </form><p>変更すると練習を終え、全員の準備と投票をリセットします。</p>`,
-        foot:button("directory","戻る","back")+main("applyRound","変更する","check")};
+    if(page==="nextRound" && host && active){
+      return {heading:"部屋の設定",body:createForm(r),foot:main("applyRound","変更する","check")};
+    }
+    if(exitChoice() && (page==="exitChoice" || page==="passTo")){
+      const summary=`<div class="hr-card hr-depart">${picture(r)}<span><b>${title(r)}　${r.total}人</b><small>${address(r)}</small></span></div>`;
+      if(page==="passTo"){
+        const heirs=people.slice(1).filter(q=>!q[7]);
+        const rows=heirs.map(q=>button("passExit-"+q[0],face(q[8])+'<span class="ol-name">'+esc(q[1])+"</span>","","ol-person")).join("");
+        return {heading:"主催を譲る相手",body:summary+(rows||"<p>ほかの人は再接続を待っています。</p>"),foot:main("cancelExit","部屋に残る","back")};
+      }
+      return {heading:"主催者の退出",body:summary+
+        button("passTo","<span>主催を譲って退出する<small>次の主催者を選び、部屋を残します</small></span>","online","hr-talk")+
+        button("disband","<span>部屋を解散する<small>全員が部屋の一覧に戻ります</small></span>","close","hr-talk"),
+        foot:main("directory","部屋に残る","back")};
     }
     if(page==="podium" && finalRows.length){
       return {heading:"試合結果",body:podium(finalRows,esc)+button("studio","集合写真を撮る","camera","hr-talk")+distinctions(finalRows,esc)+journey(finalPath,"優勝者")+
@@ -611,11 +647,11 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
         ${people.length>4?`<b>ほか${people.length-4}人</b>`:""}</div>
       <div class="hr-place"><b>参加者　${r.total} / ${r.limit}人</b><span>${r.password?icon("lock"):""}部屋番号　${r.id}</span></div>`;
     const reserved=mine[2]===-2;
-    if(r.last&&(active||check)){
+    if(active||check){
       const cpu=c.fill===0?"人だけ":"CPU "+levels(c.rule).find(([id])=>id===c.level)?.[1]+" ・ "+(c.fill===-1?"定員まで":c.fill+"人まで");
-      body+=`<div class="hr-replay-plan"><b>${r.same||c.areas.length===1?label(r.last)+"で再戦":"会場を再抽選"} ・ 準備完了 ${people.filter(p=>p[2]===1).length}人</b>
-        <small>${cpu}${c.rule==="hunt"?"":" ・ 鬼 "+(c.count?c.count+"人":"おすすめ")}</small>
-        ${active&&host?button("nextRound","会場・ルール・CPUを変更","controls","hr-talk"):""}</div>`;
+      body+=`<div class="hr-replay-plan"><b>${!r.last?"次の試合":r.same||c.areas.length===1&&c.areas[0]===r.last?label(r.last)+"で再戦":c.areas.length===1?label(c.areas[0]):"会場を再抽選"} ・ 準備完了 ${people.filter(p=>p[2]===1).length}人</b>
+        <small>${cpu}${c.rule==="hunt"?"":" ・ 鬼 "+(c.count?c.count+"人":"人数に合わせる")}</small>
+        ${active&&host?button("nextRound","部屋の設定を変える","controls","hr-talk"):""}</div>`;
     }
     if(active&&heat)body+='<div class="hr-viewer">'+button("heat","一緒にスタート","run")+"<span>"+heatLabel()+"</span></div>";
     if(active || check){
@@ -749,6 +785,8 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     finale.stop();
     if(page==="studio"){page=studio.channel?"podium":"library";refresh();return true;}
     if(!page)return false;
+    if(page==="passTo"){page="exitChoice";refresh();return true;}
+    returnToGroup=false;
     watchRoom="";
     if(page==="live"){
       const wasReplay=!!replay;
@@ -762,12 +800,15 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     const form=$(".hr-form");
     const formData=form && new FormData(form), get=k=>formData.get(k);
     const warn=message=>ctx.showToast(message,3300);
+    const password=(formData?.get("pass")||"").trim();
+    if(["save","applyRound","joinRoom","joinWatch"].includes(op) && !validRoomPassword(password))
+      return warn("合言葉は空欄か4〜20文字で入力してください。");
     if(op==="studio"&&current&&finalRows.length){
       studio={rows:finalRows,channel:photos,attach:souvenir?.attach};
       page="studio";refresh();return;
     }
     if(["library","store","drop","playTape","photoTape"].includes(op))return libraryAction(op,Number(val));
-    if(op==="forget"||op==="cancelDelete"){confirmDelete=Number(val);refresh();return;}
+    if(op==="forget"){askConfirm(confirmCopy("deleteReplay")).then(yes=>yes&&libraryAction("drop",Number(val)));return;}
     if(replay && ["rewind","forward","pause","speed"].includes(op)){
       if(op==="rewind"||op==="forward"||replay.t===replay.end)camera.news={quiet:performance.now()+500};
       if(op==="pause"){
@@ -782,19 +823,24 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     else if(op==="directory")return back();
     else if(op==="rule") filter=val;
     else if(op==="nextRound")page="nextRound";
-    else if(op==="applyRound"&&current&&formData){
-      return send("nextRound",{revision:current.revision,rule:get("rule"),same:get("same")==="1",
-        count:+get("count"),level:+get("level"),fill:+get("fill"),duration:+get("minutes")*60});
-    }
     else if(op==="create") page="create";
     else if(op==="number" || op==="room"){invitedGame=invitation="";joinId=val||"";page="join";}
-    else if(op==="save"){
+    else if((op==="save"||op==="applyRound")&&formData){
       const rule=get("rule"), areas=get("venue")?[get("venue")]:places.filter(id=>!formData.getAll("ban").includes(id));
-      if(!["full","event"].includes(ctx.access(game(rule))))return warn("受付で野帳の解放条件を確認してください。");
-      const config=roomConfig({rule,areas,capacity:+get("capacity"),duration:+get("minutes")*60,count:rule==="hunt"?0:+get("count"),
-        fill:+get("fill"),level:+get("level"),listed:!!get("listed"),watch:!!get("watch"),call:+get("call")});
+      if(op==="save"&&!["full","event"].includes(ctx.access(game(rule))))return warn("受付で野帳の解放条件を確認してください。");
+      const input={rule,areas,capacity:+get("capacity"),duration:+get("minutes")*60,count:rule==="hunt"?0:+get("count"),
+        fill:+get("fill"),level:+get("level"),listed:!!get("listed"),watch:!!get("watch"),call:+get("call")};
+      if(op==="applyRound" && current){
+        const {config,error}=roomSettings(current.config,input,people.length);
+        if(error)return warn(error);
+        const pass=get("clearPass")?"":password||undefined;
+        const same=!get("venue")&&!!get("same");
+        if(same&&!areas.includes(current.last))return warn("前の会場を抽選に戻すか、再戦のチェックを外してください。");
+        return decide("changeSettings",{},revision=>send("settings",{config,revision,pass,same}));
+      }
+      const config=roomConfig(input);
       if(!config)return warn("人数に合う会場を1か所以上残してください。鬼は参加人数より少なくします。");
-      return send("create",{config,pass:get("pass").trim()});
+      return send("create",{config,pass:password});
     }else if(op==="joinRoom" || op==="joinWatch"){
       const r=rooms.get(joinId);
       if(joinId && !r)return back();
@@ -805,7 +851,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if(access==="locked" || access==="invite" && joinId && invitation!==id)return warn("受付で参加条件を確認してください。招待された場合は番号を入力してください。");
       if(op==="joinWatch" && !spectatable(r))return warn("この試合は観戦できません。");
       watchRoom=op==="joinWatch"?id:"";
-      return send("joinRoom",{id,game:mode,pass:(get("pass")||"").trim()});
+      return send("joinRoom",{id,game:mode,pass:password});
     }else if (!current) return;
     else if(op==="podium"&&finalRows.length)page="podium";
     else if(op==="mates" && current.phase==="open")page="mates";
@@ -861,7 +907,14 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       }
       draw(snapshot);return;
     }
-    else if(op==="groupWalk"){send("exit");return close();}
+    else if(op==="exit"||op==="groupWalk"){
+      returnToGroup=op==="groupWalk";
+      if(exitChoice())page="exitChoice";
+      else return decide("leaveRoom",{},revision=>send("exit",{revision}));
+    }
+    else if(op==="cancelExit"){returnToGroup=false;page="";}
+    else if(op==="passTo")page="passTo";
+    else if(op==="disband")return decide("disband",{},revision=>send("exit",{mode:"disband",revision}));
     else if(op==="walk")return close();
     else if(op==="train"||op==="drills"||op==="heat"){
       if(op==="heat"&&!heat)return warn("募集が終わりました。");
@@ -875,7 +928,13 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     }
     else if(op==="yes" || op==="no")return send("ready",{value:op==="yes"?1:-1});
     else if(op==="vote")return send("vote",{value:val||null});
-    else if(["exit","want","check","cpuWatch","kick","host","lock","chat","rename"].includes(op))return send(op,{to:val});
+    else if(["passExit","kick","host"].includes(op)){
+      const member=people.find(p=>String(p[0])===val);
+      if(!member)return warn("相手が部屋を出ました。選び直してください。");
+      const kind=op==="passExit"?"passAndLeave":op==="kick"?"kick":"passHost";
+      return decide(kind,{name:member[1]},revision=>op==="passExit"?send("exit",{mode:"pass",to:val,revision}):send(op,{to:val,revision}));
+    }
+    else if(["want","check","cpuWatch","lock","chat","rename"].includes(op))return send(op,{to:val});
     refresh();
   }
   return {photos,mountPhoto,connect,act,back,say,gameTalk,view:()=>page==="studio"?{heading:"集合写真",body:studioRoot,foot:""}:page==="library"?library():page==="live"?broadcastView(replay?.room||current):lostAt?{body:"通信が切れたので、待機室につなぎ直しています。最大60秒間、席を残します。",foot:button("walk","散歩へ")}:current?waiting():directory(),

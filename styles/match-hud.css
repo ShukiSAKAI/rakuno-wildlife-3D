@@ -111,3 +111,18 @@ body.touch #tag-hud.is-drill .tag-top{font-size:12px;gap:4px}
 body.touch #tag-hud.is-drill .tag-top .tag-goal{font-size:12px}
 
 body #tag-hud.is-drill .tag-exit{width:72px;white-space:nowrap}
+
+/* 中間発表は得点のすぐ下。5秒後も得点の詳細から読める。 */
+#tag-hud .tag-readout .tag-midway {
+  width: min(254px, 100%); padding: 5px 9px 6px; font-size: 13px;
+  background: rgb(35 57 42 / .94); color: var(--paper); pointer-events: none;
+}
+#tag-hud:not(.show-stats) .tag-midway:not(.announcing) { display: none; }
+.tag-midway > div {display:flex; gap:7px; align-items:baseline; white-space:nowrap;}
+.tag-midway bdi {min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis;}
+.tag-midway > div:first-child {justify-content:space-between; padding-bottom:2px; border-bottom:1px solid #fff4; margin-bottom:2px;}
+.tag-midway :is(b,strong) { color:#fce493; }
+body.touch #tag-hud .tag-readout .tag-midway {width:min(222px,100%,100vw - var(--map-d) - 48px); font-size:12px;}
+@media (max-height:480px) {
+  #tag-hud:not(.show-stats):has(.tag-midway.announcing) .tag-readout > div:not(.tag-midway,.tag-oni) {display:none;}
+}

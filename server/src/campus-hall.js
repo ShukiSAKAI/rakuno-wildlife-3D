@@ -1,5 +1,5 @@
 import { cleanStyle } from "../../src/community/activity.js";
-import { ROOM_SPECIES, allowedPlaces, roomConfig, choose, capacity, drawRoom } from "../../src/community/room-rules.js";
+import { ROOM_SPECIES, allowedPlaces, roomConfig, roomSettings, validRoomPassword, choose, capacity, drawRoom } from "../../src/community/room-rules.js";
 import { CHAT_INTERVAL, GROUP_TEXT_MAX, chatWait, groupText } from "../../src/community/group-text.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
 
@@ -70,7 +70,6 @@ function signal(r,now,to=r.people){
 const bytes=new TextEncoder();
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;
 const token=()=>crypto.randomUUID().replaceAll("-","");
-const password=value=>typeof value==="string" && (!value || (value===groupText(value) && [...value].length>=4 && [...value].length<=20));
 function tell(p,data) {
   const raw=JSON.stringify(data);
   if (bytes.encode(raw).length<=1024) try { p.ws.send(raw); } catch { /* 切断通知で処理 */ }
@@ -112,6 +111,7 @@ export class CampusHall {
     }
     this.visitors.add(p);
     p.hall=true;
+    p.tagVersion=m.v===11?11:10;
     p.style=cleanStyle(m.style);
     p.name??=this.games.options.cleanName(m.name).replace(/[\ud800-\udfff]/gu,"") || "ゲスト";
     p.resume=token();
@@ -184,7 +184,19 @@ export class CampusHall {
     p.photoKey=null;
     if(p.opted){p.opted=false;this.notifyPhoto(p.waiting);}
   }
-  exit(p) {
+  disband(r){
+    // 1人ずつ退出させる途中で参加確認が成立したり、募集が再掲されたりしないようにする。
+    clearTimeout(r.timer);
+    this.rooms.delete(r.id);
+    const members=r.people;
+    r.people=[];
+    this.update(r);
+    for(const q of members){
+      error(q,"主催者が部屋を解散しました。");
+      this.exit(q,true);
+    }
+  }
+  exit(p,disbanding=false) {
     this.revoke(p);
     const r=p.waiting;
     if (!r) return;
@@ -193,15 +205,15 @@ export class CampusHall {
     leaveHeat(r,p,Date.now());
     p.waiting=null;p.synced=null;p.times=null;p.readKey=null;
     r.revision++;
-    r.people=r.people.filter(q=>q!==p);
+    if(!disbanding)r.people=r.people.filter(q=>q!==p);
     if (p.ticket) this.tickets.delete(p.ticket);
-    if (!r.people.length) {
+    if (!disbanding && !r.people.length) {
       this.rooms.delete(r.id);
       clearTimeout(r.timer);
       if (r.match?.cpuOnly) this.games.finish(r.match,"alone");
       else if (r.match && !r.match.endAt) this.abort(r);
     }
-    this.update(r);
+    if(!disbanding)this.update(r);
     if (this.visitors.has(p)) { tell(p,{t:"out"}); this.list(p); }
     if (r.phase==="check" && r.people.length && r.people.every(q=>q.ready)) this.draw(r);
   }
@@ -327,6 +339,17 @@ export class CampusHall {
     if (m.t==="exit" && r && m.id===r.id) {
       if (p.selected && r.match?.members.some(q=>q.id===p.player && (!q.bot || q.rejoin)))
         return error(p,"対戦を終えてから退出してください。");
+      if(m.mode!==undefined){
+        if(p!==r.people[0]||!["open","check"].includes(r.phase))return;
+        if(m.revision!==undefined && m.revision!==r.revision)return error(p,"参加者が変わりました。もう一度確認してください。");
+        if(m.mode==="disband"){
+          return this.disband(r);
+        }
+        if(m.mode!=="pass")return;
+        const heir=r.people.find(q=>q.id===m.to && q!==p && !q.expires);
+        if(!heir)return error(p,"譲る相手が部屋にいません。選び直してください。");
+        r.people=[heir,...r.people.filter(q=>q!==heir)];
+      }else if(m.revision!==undefined && m.revision!==r.revision)return error(p,"部屋が変わりました。もう一度確認してください。");
       return this.exit(p);
     }
     if (m.t==="watch" && r && m.id===r.id && !p.selected && r.config.watch && r.phase==="play") {
@@ -338,7 +361,7 @@ export class CampusHall {
     if (p.next>now || p.checking) return;
     p.next=now+150;
     if (!r) {
-      if (!["create","joinRoom"].includes(m.t) || !password(m.pass)) return error(p,"合言葉は空欄か4〜20文字で入力してください。");
+      if (!["create","joinRoom"].includes(m.t) || !validRoomPassword(m.pass)) return error(p,"合言葉は空欄か4〜20文字で入力してください。");
       if (p.retry>now) return error(p,"少し待ってから試してください。");
       const create=m.t==="create";
       let id=m.id;
@@ -374,21 +397,35 @@ export class CampusHall {
     } else if (m.t==="vote" && r.phase==="open" && !r.same && (m.value===null || r.config.areas.includes(m.value))) p.vote=m.value;
     else if (m.t==="want" && r.phase==="open") p.want=!p.want;
     else if (r.people[0]!==p) return;
-    else if(m.t==="nextRound" && r.phase==="open" && r.last){
-      if(typeof m.same!=="boolean"||m.revision!==r.revision)return error(p,"部屋が変わりました。設定を確認してください。");
+    else if((m.t==="settings"||m.t==="nextRound"&&r.last) && r.phase==="open"){
+      const edit=m.t==="settings";
+      if((!edit||m.same!==undefined)&&typeof m.same!=="boolean"||m.revision!==r.revision)
+        return error(p,"部屋が変わりました。設定を確認してください。");
       const {rule,fill,level,duration,count}=m;
-      const config=roomConfig({...r.config,rule,fill,level,duration,count});
-      if(!config||(rule==="hunt")!==(r.config.rule==="hunt")||capacity(config)<r.people.length)
-        return error(p,"会場に合う人数とCPUの設定を選んでください。");
-      if(m.same&&!allowedPlaces(config,r.people.length).includes(r.last))
-        return error(p,"前の会場には入りきれません。会場を抽選してください。");
+      const {config,error:reason}=roomSettings(r.config,edit?m.config:{...r.config,rule,fill,level,duration,count},r.people.length);
+      if(reason)return error(p,reason);
+      if(m.same&&(!r.last||!allowedPlaces(config,r.people.length).includes(r.last)))
+        return error(p,"前の会場には入りきれません。会場を選び直してください。");
+      if(edit && m.pass!==undefined){
+        if(!validRoomPassword(m.pass))return error(p,"合言葉は空欄か4〜20文字で入力してください。");
+        p.checking=true;
+        let secret;
+        try{secret=m.pass?await this.games.options.hash("hall:"+r.id+":"+m.pass):"";}
+        finally{p.checking=false;}
+        if(p.waiting!==r || p.expires || r.people[0]!==p || r.revision!==m.revision || r.phase!=="open")
+          return error(p,"部屋が変わりました。設定を確認してください。");
+        r.secret=secret;
+      }
+      if(r.config.listed&&!config.listed)for(const v of this.visitors)if(!v.waiting)tell(v,{t:"remove",id:r.id});
       if(config.areas[0]!==r.config.areas[0])for(const q of r.people)q.times=null;
       if(r.heat){r.heat=null;signal(r,now);}
-      r.config=config;r.same=m.same;r.revision++;
+      r.config=config;r.same=!!m.same;r.revision++;r.signature=null;
       for(const q of r.people){
         if(q.training)tell(q,{t:"endTraining"});
+        if(q.practiceView)endView(q);
+        if(config.rule==="hunt")q.want=false;
         q.ready=0;q.vote=null;q.training=false;q.warm=null;q.drill=null;q.runAt=0;q.practiceView=null;q.viewRow=null;q.finished=null;
-        tell(q,{t:"notice",message:"次の試合の条件が変わりました。参加方法を選んでください。"});
+        tell(q,{t:"notice",message:edit?"部屋の設定が変わりました。参加方法を選び直してください。":"次の試合の条件が変わりました。参加方法を選んでください。"});
       }
       return this.update(r);
     }
@@ -410,8 +447,10 @@ export class CampusHall {
     else if (m.t==="rename") this.rename(r);
     else if (m.t==="host" || m.t==="kick") {
       const q=r.people.find(q=>q.id===m.to);
-      if (!q || q===p) return;
+      if (!q || q===p || (m.revision!==undefined && m.revision!==r.revision)) return;
       if (m.t==="kick") { this.exit(q); return error(q,"主催者が参加を解除しました。"); }
+      if(q.expires)return error(p,"相手の再接続を待ってください。");
+      r.revision++;
       r.people=[q,...r.people.filter(x=>x!==q)];
     } else return;
     this.update(r,["lock","chat","check","host","rename"].includes(m.t));
@@ -436,7 +475,8 @@ export class CampusHall {
     if (!draw) return this.reset(r,"人数が足りません。参加者を待つか、準備完了にしてください。");
     const {areaId,ban,fill}=draw;
     const {rule,duration,level,count}=r.config;
-    const v=rule==="hunt"?7:10;
+    // 古い端末が混ざる場合は全員が同じ飛行条件で遊べる版を使う。
+    const v=rule==="hunt"?7:players.every(p=>p.tagVersion===11)?11:10;
     for(const q of r.people){q.photoKey=null;q.opted=false;}
     const match=r.match={hall:r,ban,candidates:allowedPlaces(settings,players.length),key:token(),v,rule,areaId,duration,fill,level,count,manual:true,
       limit:players.length,minPlayers:players.length,area:getArea(areaId,rule,v),members:[]};
@@ -450,7 +490,7 @@ export class CampusHall {
       this.tickets.set(q.ticket,{q,match});
     }
     this.update(r);
-    for(const q of players) tell(q,{t:"ticket",ticket:q.ticket,candidates:match.candidates,ban,areaId,rule,duration,fill,level,count,want:q.want});
+    for(const q of players) tell(q,{t:"ticket",v,ticket:q.ticket,candidates:match.candidates,ban,areaId,rule,duration,fill,level,count,want:q.want});
     r.timer=setTimeout(()=>this.abort(r),15000);
   }
   redeem(p,m) {

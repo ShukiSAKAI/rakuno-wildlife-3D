@@ -6,3 +6,7 @@ export const FLIGHT_WAIT = 30, OLD_FLIGHT_WAIT = 18;
 export function canFly(areaId) {
   return areaId === "southwest" || areaId === "north" || areaId === "campus";
 }
+
+export function freeFlight(version, rule, it) {
+  return version >= 11 && rule === "normal" && !!it;
+}

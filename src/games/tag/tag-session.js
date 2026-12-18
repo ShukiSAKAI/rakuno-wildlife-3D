@@ -1,6 +1,7 @@
 import { RALLY, SET_REWARD, PRIZE, OLD_PRIZE, SHARE_MIN } from "./tag-prize.js";
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
+import { validStandings } from "./tag-standings.js";
 import { canFly } from "./tag-flight.js";
 import { publicFill, validFill } from "./tag-npc.js";
 
@@ -16,13 +17,13 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, ticket, candidates, ban, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
+export function connectRoom({ relay, ticket, version, candidates, ban, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
   const endpoint=tagEndpoint(relay,location.hostname);
   let socket=new WebSocket(endpoint), returnKey, retry, disconnected=0;
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
   // 鬼ごっこの第9版で出発地点と役割別の札、試合時間を更新。第10版でタッチの点と金札の山分け。争奪戦は従来のまま。
-  const v = trails && !hunt ? 10 : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
+  const v = trails && !hunt ? (version===11?11:10) : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
     prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const chunk = v>=8 ? 4 : 6, limit = v>=8 ? 32 : 16;
   const privateRoom = !!pass || !!ticket;
@@ -86,6 +87,8 @@ export function connectRoom({ relay, ticket, candidates, ban, pass, invited = fa
   function interrupted(){
     if (closed) return;
     if (!ticket || !members || !returnKey) return lost("closed");
+    // 切断前に一部だけ届いた中間発表は、復帰後の通知とつなげない。
+    partial=null;
     if (!disconnected) {disconnected=Date.now();onMessage({t:"recovering"});}
     if (Date.now()-disconnected>=60000) return lost("closed");
     retry=setTimeout(()=>{
@@ -115,7 +118,7 @@ export function connectRoom({ relay, ticket, candidates, ban, pass, invited = fa
     }
     // 分割された名簿と順位を順に戻し、全員分がそろうまでは画面を更新しない。
     if (m.t === "part") {
-      if (v < 3 || !["lobby","start","end"].includes(m.of) || !Array.isArray(m.items) || m.items.length !== chunk ||
+      if (v < 3 || (!["lobby","start","end"].includes(m.of) && !(v>=11 && m.of==="standings")) || !Array.isArray(m.items) || m.items.length !== chunk ||
           m.offset !== (partial?.items.length ?? 0) || m.offset + m.items.length >= limit ||
           (partial && partial.of !== m.of)) return lost("invalid");
       partial ??= {of:m.of, items:[]};
@@ -123,7 +126,7 @@ export function connectRoom({ relay, ticket, candidates, ban, pass, invited = fa
       return;
     }
     if (partial || m.offset !== undefined) {
-      const key = m.t === "end" ? "rows" : "players";
+      const key = m.t === "end" || m.t === "standings" ? "rows" : "players";
       if (partial?.of !== m.t || m.offset !== partial.items.length || !Array.isArray(m[key]) ||
           !m[key].length || m[key].length > chunk || m.offset + m[key].length > limit) return lost("invalid");
       m[key] = partial.items.concat(m[key]);
@@ -196,6 +199,8 @@ export function connectRoom({ relay, ticket, candidates, ban, pass, invited = fa
       if (v<4 || m.id===self || !members?.has(m.id)) return lost("invalid");
     } else if (m.t === "left") {
       if (!members?.delete(m.id) || m.id === self) return lost("invalid");
+    } else if (m.t === "standings") {
+      if (v<11 || !validStandings(m,members)) return;
     } else if (m.t === "end") {
       if (!members || !Array.isArray(m.rows) || m.rows.length !== members.size ||
           !m.rows.every(r=>members.has(r?.id) && Number.isSafeInteger(r.points) && validBonus(r)) ||

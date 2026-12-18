@@ -21,10 +21,9 @@
 .reading-prefs small { color:#52645a; line-height:1.6; }
 .reading-switch { display:flex; gap:6px; }
 .reading-switch button,#reset-reading { flex:1; min-height:44px; border:0; border-radius:6px; background:#e4ebe0; color:var(--cover); padding:8px 12px; font:inherit; font-weight:bold; }
-.reading-switch button[aria-pressed=true],#restore-reading { background:var(--cover); color:white; }
+.reading-switch button[aria-pressed=true] { background:var(--cover); color:white; }
 .reading-switch button[aria-pressed=true]::before { content:""; display:inline-block; border:solid currentColor; border-width:0 2px 2px 0; width:5px; height:10px; transform:rotate(45deg); margin-right:9px; }
-#reset-reading,#reset-check { margin-top:16px; width:100%; }
-#reset-check p { margin:8px 0; line-height:1.6; }
+#reset-reading { margin-top:16px; width:100%; }
 #perf-readout[hidden] { display:none!important; }
 :root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#picker,#tag-panel,#toast) :is(p,li,button,label,summary,.row,.fb-name,.ol-nick,.q-text,.wx-desc,.j-name,.fb-row) {
   font-size:calc(14px * var(--read-size)); overflow-wrap:anywhere;

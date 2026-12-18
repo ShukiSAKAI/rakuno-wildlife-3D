@@ -5,6 +5,9 @@ import {guideRibbon} from "../ui/walk-manual.js";
 import * as THREE from "three";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
+import { confirmLeaveGroup } from "../exploration/group-page.js";
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import { withSan } from "../observations/quests.js";
 import {drawJourney} from "../games/tag/podium.js";
 import { face, createPortraits } from "./portraits.js";
@@ -143,7 +146,7 @@ export function createSocial(ctx) {
       `<h3>一緒に遊ぶ</h3><div class="oc-meet">${invite(1,"記念撮影")}${invite(2,"観察ビンゴ")}${hall.invitable?invite(3,"対戦に誘う"):btn("tab2","対戦部屋を探す","play")}</div>
       <p class="oc-hint">${waiting?"誘いました。もう一度誘えるのは1分後です。":!mate?"記念撮影とビンゴは、誘いを受けると同じ班になります。":""}${hall.invitable?"対戦のお誘いには遊びと部屋番号を送ります。合言葉は別に伝えてね。":"対戦部屋に入ると、この人を誘えます。"}</p>`;
     const controls=`<div class="hr-row">${btn("mute:"+id,conn.isMuted(id)?"ミュートを解除":"ミュート")}${btn("block:"+id,blocked?"ブロックを解除":"ブロック")}</div>`;
-    const kick=conn.isDev?`<button data-kick="${safe}" data-name="${label}" class="ol-kick">${kickArmed===id?"本当に外す":"外す"}</button>`:"";
+    const kick=conn.isDev?`<button data-kick="${safe}" data-name="${label}" class="ol-kick">外す</button>`:"";
     const gestures=!blocked?`<div class="hr-row">${btn("gesture:wave","手を振る","gesture")}${btn("gesture:bow","お辞儀","person")}</div>`:"";
     return {
       gestures,
@@ -329,8 +332,8 @@ export function createSocial(ctx) {
     if(/^(ask|cancel|accept|decline|unfriend|remove):/.test(a)){
       const [op,id]=a.split(":");
       if(op==="unfriend"){
-        const b=[...onlineListEl.querySelectorAll("[data-ol]")].find(b=>b.dataset.ol===a);
-        b.textContent="もう一度押して解除";b.dataset.ol="remove:"+id;
+        const name=net().contacts.friends.get(id)?.name||"";
+        askConfirm(confirmCopy("unfriend",{name})).then(yes=>{if(yes){net().contacts.act("remove",undefined,id);refresh();}});
       }else if(op==="remove")net().contacts.act("remove",undefined,id);
       else net().contacts.act(op,id);
       return;
@@ -340,6 +343,10 @@ export function createSocial(ctx) {
     if(a.startsWith("gesture:")){toggleOnlineList(false);return ctx.gesture(a.slice(8));}
     if(a.startsWith("mute:") || a.startsWith("block:")){
       const [kind,id]=a.split(":");
+      if(kind==="block" && !net().isBlocked(id)){
+        askConfirm(confirmCopy("block",{name:net().nameOf(id)})).then(yes=>{if(yes){net().silence(id,true);arrowOff.add(id);if(afterGroup?.id===id)afterGroup=null;refreshInvites();refresh();}});
+        return;
+      }
       net().silence(id,kind==="block");
       if (net().isBlocked(id)) {
         arrowOff.add(id);
@@ -409,7 +416,6 @@ export function createSocial(ctx) {
     }
     for (const [k, b] of beacons) if (!keep.has(k)) { scene.remove(b.mesh); b.mesh.material.dispose(); beacons.delete(k); }
   }
-  let kickArmed = null, kickTimer = 0; // 開発者の「外す」: 押しまちがえないよう、2 回目で外す
   const invited = new Map(); // 誘った相手の id → 誘った時刻（60 秒は「誘いました」と出す）
   // ---- グループ: オンラインの一覧で誘う。誘われたら、参加するか断るかを選ぶ ----
   onlineListEl.addEventListener("click", (e) => {
@@ -426,12 +432,10 @@ export function createSocial(ctx) {
     }
     if (b.dataset.joinPage) ctx.groupPage("team",leaveList());
     if (b.hasAttribute("data-team-talk")) ctx.groupChat(leaveList());
-    if (b.dataset.leave) ctx.groupPage("team/leave",leaveList());
+    if (b.dataset.leave) confirmLeaveGroup(net(),refresh);
     if (b.dataset.kick) {
-      clearTimeout(kickTimer);
-      if (kickArmed === b.dataset.kick) { net().kick(kickArmed); kickArmed = null; showToast(`${withSan(b.dataset.name)}をオンラインから外しました`); }
-      else { kickArmed = b.dataset.kick; kickTimer = setTimeout(() => { kickArmed = null; renderOnlineList(); }, 3000); }
-      renderOnlineList();
+      const { kick, name } = b.dataset; // 開発者の「外す」: 確認の窓で選んでから外す
+      askConfirm(confirmCopy("devKick", { name })).then((yes) => { if (yes) { net().kick(kick); showToast(`${withSan(name)}をオンラインから外しました`); renderOnlineList(); } });
     }
     if (b.dataset.meeting) net().setAttendance(b.dataset.meeting, b.dataset.attendance);
   });

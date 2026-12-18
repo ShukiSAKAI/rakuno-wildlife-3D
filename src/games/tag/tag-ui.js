@@ -122,7 +122,7 @@ function breakdown(r) {
   </section>`;
 }
 
-export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCourses,switchMode, previousScreen, clear, talk, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
+export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCourses,switchMode, previousScreen, clear, talk, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, quit = () => Promise.resolve(leave()).then(() => true), back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
   const panel = document.createElement("section");
   panel.id = "tag-panel";
   panel.className = "sheet";
@@ -145,8 +145,8 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     previous.onclick();
     return true;
   }
-  panel.querySelector(".tag-close").onclick = leave;
-  swipeToClose(panel, "header", leave);
+  panel.querySelector(".tag-close").onclick = quit;
+  swipeToClose(panel, "header", () => quit().then((gone) => { if (!gone) panel.style.transform = ""; }));
   panel.addEventListener("keydown", e => {
     if (e.key !== "Tab") return;
     const list = [...panel.querySelectorAll("button, input, select, summary, a[href]")].filter(el => !el.disabled && el.offsetWidth);
@@ -175,6 +175,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     </div>
     <div class="tag-flash" hidden role="status"></div>
     <div class="tag-readout">
+      <div class="tag-midway" hidden role="status" aria-atomic="true"></div>
       <div class="tag-goals" hidden aria-label="今回の3種"></div>
       <div class="hunt-topics" hidden>
         <div><span>枠</span><span>お題 ＋4点</span><span>得点</span></div>
@@ -215,10 +216,27 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         ${touch ? icon(symbol) : `<kbd>${hint}</kbd>`}<span>${text}</span>
       </button>`;
     }).join("")}</div>`;
-  hud.querySelector(".tag-exit").onclick = leave;
+  hud.querySelector(".tag-exit").onclick = quit;
   const talkButton=hud.querySelector(".tag-message"),compose=hud.querySelector(".tag-compose");
   const text=compose.querySelector("input"),said=hud.querySelector(".tag-said");
   const history=compose.querySelector(".tag-history"), scoreButton=hud.querySelector(".tag-top");
+  const midway=hud.querySelector(".tag-midway");
+  let rankTimer;
+  function clearRanking(){
+    clearTimeout(rankTimer);
+    midway.hidden=true;
+    midway.classList.remove("announcing");
+    midway.replaceChildren();
+  }
+  function showRanking(at,{top,self},announce=true){
+    clearRanking();
+    midway.innerHTML=`<div><span>${at==="half"?"中間発表":"残り1分"}</span><strong>あなたは${self.rank}位</strong></div>
+      ${top.map(p=>`<div><b>${p.rank}位</b><bdi>${escape(p.name)}</bdi><span>${p.points}点</span></div>`).join("")}`;
+    midway.hidden=false;
+    if (!announce) return;
+    midway.classList.add("announcing");
+    rankTimer=setTimeout(()=>midway.classList.remove("announcing"),5000);
+  }
   const steps=hud.querySelector(".tag-to-jump");
   const unread=document.createElement("b");talkButton.append(unread);
   let noticeTimer, missed=0;
@@ -363,7 +381,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     title.textContent = nav?.title || "生き物収集鬼ごっこ";
     rememberOffset();
     previous.hidden = false;
-    previous.onclick = nav?.back || (view==="menu"?deskBack:view==="result"&&!talk?.here&&entry().access!=="event"?back:leave);
+    previous.onclick = nav?.back || (view==="menu"?deskBack:view==="result"&&!talk?.here&&entry().access!=="event"?back:quit);
     previous.lastElementChild.textContent = "戻る";
     page.innerHTML = html;
     panel.hidden = false;
@@ -409,7 +427,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         ${fly ? `<h3>${icon("eagle")}呼ぶワシ</h3>
           ${[1,2].map(n=>`<label class="tag-eagle"><input type="radio" name="eagle" value="${n}" ${bird===n?"checked":""}>
             ${eagles[n]}<small>${n===1?"白い肩と大きなくちばし":"淡い頭と白い尾"}</small></label>`).join("")}
-          <p>どちらも${FLIGHT_SECONDS}秒間、向いた方に飛びます。途中で降りても、次に呼べるのは${FLIGHT_WAIT}秒後です。</p>` : ""}
+          <p>どちらも向いた方に飛びます。${hunt?"":"通常鬼の鬼はいつでも何度でも飛べます。それ以外は"}最大${FLIGHT_SECONDS}秒で、降りて${FLIGHT_WAIT}秒後にまた呼べます。</p>` : ""}
         <button class="tag-join" type="submit">決定</button>
       </form>`, "select", {title:fly?"時間とワシ":"制限時間",label:"受付",back});
     const form=page.querySelector("form");
@@ -636,7 +654,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         </dl>
         <details class="tag-fold"><summary>${icon("jump")}ジャンプ・空中の操作・隠れ方</summary>
         <dl>
-          ${fly?instruction("eagle",touch?"ワシ":"E",`最大${FLIGHT_SECONDS}秒飛行。もう一度押すと降ります。飛行中は地図が広がります。${hunt?"札を取るときは降りましょう。":"札を取るときやタッチするときは降りましょう。"}再使用は${FLIGHT_WAIT}秒後です。`):""}
+          ${fly?instruction("eagle",touch?"ワシ":"E",`もう一度押すと降ります。${hunt?"札を取るときは降りましょう。":"札を取るときやタッチするときは降りましょう。通常鬼の鬼だけ時間制限も待ち時間もありません。それ以外は"}最大${FLIGHT_SECONDS}秒間飛べて、降りて${FLIGHT_WAIT}秒後にまた呼べます。`):""}
           ${instruction("jump",touch?"跳ぶ":"Space",(hunt?"鳥と昆虫の札を合わせて"+JUMP_CARDS.join("、")+"枚で二段、三段、四段に成長。":"鳥と昆虫の札でジャンプが育ちます。5分戦は5、14、30枚で二段、三段、四段。長い試合では必要な枚数も増えます。")+"空中で押し直すともう一度ジャンプ。長押しで滑空します。")}
           ${instruction("land",touch?"急降下":"C","上空から一気に降ります。")}
           ${instruction("leaf",touch?"隠密":"Q","相手の視界と地図から隠れます。4m以内では見つかります。")}
@@ -772,7 +790,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
           ? "画面をなぞって進む方向を変えます。「糸」か、木や建物を直接タップ。もう一度押すと離せます。ダッシュは長押しです。"
           : "建物や木を向いて「糸」を押し続けると屋上や枝に引き寄せられます。"}</p>
         ${row("data-quit", "back", "部屋を出る", "散歩へ戻る")}`, "[data-quit]", hunt ? {title:ruleName(activeRule)} : null);
-      page.querySelector("[data-quit]").onclick = leave;
+      page.querySelector("[data-quit]").onclick = quit;
       page.querySelector("[data-depart]").onclick = depart;
     }
     put(page.querySelector(".tag-wait strong"), `参加者 ${names.length} / ${area.limit}人`);
@@ -902,10 +920,11 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     page.querySelector("[data-other-course]").onclick=again;
   }
   function play(areaId,eagle,training=false,course) {
+    clearRanking();
     const exit=hud.querySelector(".tag-exit");
     exit.innerHTML=icon(training?"back":"close")+(training?"待機室へ":"退出");
     exit.setAttribute("aria-label",training?"練習を終えて待機室へ":"試合を退出");
-    exit.onclick=course?listCourses:leave;
+    exit.onclick=course||!training?quit:leave;
     if(course){
       exit.innerHTML=icon("back")+"種目へ";exit.setAttribute("aria-label","種目を選び直す");
     }
@@ -1075,7 +1094,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     line(radar, s.radar);
     line(mapStatus, [s.hideLeft>0 ? "隠密 "+Math.ceil(s.hideLeft)+"秒" : "",
       s.windLeft>0 ? "追い風 "+Math.ceil(s.windLeft)+"秒" : "",
-      s.flying ? "飛行 "+Math.ceil(s.flightLeft)+"秒" : "",
+      s.flying ? Number.isFinite(s.flightLeft) ? "飛行 "+Math.ceil(s.flightLeft)+"秒" : "飛行中" : "",
       s.senseLeft>0 ? "察知 "+Math.ceil(s.senseLeft)+"秒" : ""].filter(Boolean).join("\n"));
     hud.classList.toggle("training-intro",!!s.trainingIntro);
     special.classList.toggle("tag-hint",!s.news);
@@ -1262,6 +1281,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   }
 
   function close() {
+    clearRanking();
     releaseStudio?.();releaseStudio=null;
     stage.stop();
     clearControls();
@@ -1303,5 +1323,5 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       flash.animate([{opacity:0,transform:"translateY(10px) scale(.88)"},{opacity:1,transform:"scale(1.04)"},{transform:"scale(1)"}],{duration:270,easing:"ease-out"});
     flashTimer=setTimeout(()=>{flash.hidden=true;},1950);
   }
-  return { collection,courseList,courseResult,talkKey,startTalk,endTalk,typing:()=>!compose.hidden,targets, markTarget, roleFlash, keepDesk, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
+  return { showRanking,collection,courseList,courseResult,talkKey,startTalk,endTalk,typing:()=>!compose.hidden,targets, markTarget, roleFlash, keepDesk, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
 }

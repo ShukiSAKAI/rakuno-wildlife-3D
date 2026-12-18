@@ -1,3 +1,5 @@
+import { checkpoints, standings } from "./tag-standings.js";
+import { freeFlight } from "./tag-flight.js";
 import {reportFor} from "./tag-report.js";
 import {courseRun,optionsFor,clearStartYaw,courseGuide} from "./tag-courses.js";
 import * as THREE from "three";
@@ -21,6 +23,8 @@ import { createTagSounds } from "./tag-sounds.js";
 import {keepStamp,makeStamp} from "./match-stamps.js";
 import {recordRound,archive} from "../../community/replay.js";
 import { reviewFinds } from "./tag-review.js";
+import { askConfirm } from "../../ui/confirm.js";
+import { confirmCopy } from "../../ui/confirm-copy.js";
 import { attachRecords, faceFirstCard, guideHunt, huntNotice, selectionFor } from "../race.js";
 
 const seconds = () => performance.now() / 1000;
@@ -29,7 +33,7 @@ const seconds = () => performance.now() / 1000;
 export function createTag(ctx) {
   const { player, eye, stick } = ctx;
   const sound = createTagSounds(getSfxOutput);
-  let screen = "", room, game, lobbyTimer, endTimer, privateRoom, eagle;
+  let screen = "", room, game, lobbyTimer, endTimer, privateRoom, eagle, exitAsk = null;
   let origin, huntRules, huntMenu=false, loading, inHall=false;
   const { clear, hold, moveKey, mouse, aimWeb, readInput, afterMotion } = createTagInput(stick, ctx.touch);
   function say(text,life = 1.6) {
@@ -49,8 +53,8 @@ export function createTag(ctx) {
     if (screen==="ending") return;
     if(screen==="play" && ui.talkKey(event))return;
     if (event.code === "Escape") {
-      if(game?.trial && event.type==="keydown" && !event.repeat)return listCourses();
-      if (event.type === "keydown" && !event.repeat && !ui.goBack()) leave();
+      if(game?.trial && event.type==="keydown" && !event.repeat)return quit();
+      if (event.type === "keydown" && !event.repeat && !ui.goBack()) quit();
       return;
     }
     if (!game) return;
@@ -77,7 +81,7 @@ export function createTag(ctx) {
   const ui = createTagUI({records:ctx.records,avoid:ctx.avoid,playTape:id=>{
     leave();ctx.roomTalk.playSaved(id);
   },renderer:ctx.renderer,entry,openCourses,listCourses, clear, switchMode:mode=>{huntMenu=mode==="hunt";menu();},
-    previousScreen:()=>{const dest=origin;leave();dest?.();}, talk:ctx.roomTalk, hall:ctx.hall && openHall,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,back:()=>menu(),hold,action,
+    previousScreen:()=>{const dest=origin;leave();dest?.();}, talk:ctx.roomTalk, hall:ctx.hall && openHall,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,quit,back:()=>menu(),hold,action,
     terrain:ctx.terrain, depart:()=>room?.start(),
     groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
   const scenes = createScenes(ui.hud);
@@ -89,6 +93,7 @@ export function createTag(ctx) {
     ui.placeMeter(head);
   }
   function stop() {
+    exitAsk?.abort();exitAsk=null;
     loading=null;
     ui.endTalk();
     clearTimeout(endTimer);
@@ -135,6 +140,23 @@ export function createTag(ctx) {
     if(!result.done&&course.practical&&course.id==="escape")result.escape={cards:g.run.taken.size};
     ui.courseResult(course,g.area,ms,result,next=>join("solo","",optionsFor({...next,team:false},g.area.id,desk.bird,desk.shared)),listCourses,g.training);
   }
+  // 試合の途中で抜けると得点が残らず、待合室を出ると席がなくなるので、確認の窓で選んでもらう。
+  // 練習は待機室に戻るだけ、結果やメニューは閉じるだけなのでそのまま。抜けたら true を返す
+  function quit() {
+    if(exitAsk)return Promise.resolve(false);
+    const kind=game?.trial && screen==="play" ? "stopTrial" : screen==="play" && !game?.training ? "leaveMatch" : screen==="lobby" ? "leaveRoom" : null;
+    if(!kind){leave();return Promise.resolve(true);}
+    const at=screen;
+    clear();
+    const question=exitAsk=new AbortController();
+    return askConfirm({...confirmCopy(kind),signal:exitAsk.signal}).then(yes=>{
+      if(exitAsk!==question)return false;
+      exitAsk=null;
+      if(!yes || screen!==at)return false;
+      if(kind==="stopTrial"){listCourses();return true;}
+      leave();return true;
+    });
+  }
   function leave() {
     if(desk?.shared){ctx.roomTalk.cancelDrill();ctx.roomTalk.watchHeat(null);}
     desk=null;
@@ -149,7 +171,7 @@ export function createTag(ctx) {
     else ctx.close();
     if(training)ctx.hall();
   }
-  async function join(mode,pass,{rule,count,want,areaId,duration,bird,fill,level,ticket,candidates,ban,training=false,course}) {
+  async function join(mode,pass,{rule,count,want,areaId,duration,bird,fill,level,ticket,v,candidates,ban,training=false,course}) {
     if (screen!=="menu" || loading || !getArea(areaId) || (rule==="hunt")!==huntMenu) return;
     const {access} = entry();
     const invited = access === "invite";
@@ -185,13 +207,13 @@ export function createTag(ctx) {
         times.startAt=at;
         times.prep=Math.max(0,at-performance.now());
       }
-      start({...times,course,training,v:huntMenu?7:10,areaId,rule,players,onis,level,self:"me",seed:course?17331:training?ctx.roomTalk.practiceSeed:Math.floor(Math.random()*2147483646)+1},true);
+      start({...times,course,training,v:huntMenu?7:course||training?10:11,areaId,rule,players,onis,level,self:"me",seed:course?17331:training?ctx.roomTalk.practiceSeed:Math.floor(Math.random()*2147483646)+1},true);
       return;
     }
     screen="lobby"; privateRoom=mode==="private";
     ui.lobby({names:[],areaId,duration,privateRoom,wait:null,rule,count,fill,level});
     try {
-      room=connectRoom({ticket,candidates,ban,trails:!huntMenu,relay:ctx.relay,invited,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
+      room=connectRoom({ticket,version:ticket?v:11,candidates,ban,trails:!huntMenu,relay:ctx.relay,invited,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
     } catch { menu(invited ? "友達の部屋に接続できませんでした。" : "部屋に接続できません。ひとりで練習することもできます。"); }
   }
   function onMessage(m) {
@@ -221,6 +243,12 @@ export function createTag(ctx) {
     }
     if(m.t==="honors" && Array.isArray(m.part)&&m.part.length<=2 && game.honors.length<32){game.honors.push(...m.part);return;}
     if(m.t==="trail"){game.path=m.path;return;}
+    if(m.t==="standings") {
+      if(m.at===game.lastRank || game.lastRank==="last")return;
+      game.lastRank=m.at;
+      showRanking(game,m.at,m.rows);
+      return;
+    }
     const other=game.others.get(m.id);
     if (m.t==="move" && other) {
       other.target=m; other.f=m.f; other.h=m.h; other.time=seconds();
@@ -248,6 +276,7 @@ export function createTag(ctx) {
     } else if (m.t==="end") finish(m.rows,m.reason);
   }
   function start(m,solo) {
+    exitAsk?.abort();exitAsk=null;
     const received=performance.now();
     const area=getArea(m.areaId,m.rule);
     if (!area || m.players.length>area.limit) return menu("会場の設定を確認してください。");
@@ -295,6 +324,7 @@ export function createTag(ctx) {
     if (m.training) ctx.trainingChanged(true);
     me.style=ctx.ownStyle();
     game={me,others,nearby:solo&&!hunt?nearbyCards(cards):null,honors:[],report:solo&&!m.training&&!m.course?reportFor(round.members,m.duration):null,trainees:m.training?new Map():null,cards,world,motion,area,run:me.run,round,solo,training:m.training,rule:m.rule,hunt,plan,
+      checkpoints:solo && m.v>=11 && !hunt && !m.training && !m.course ? checkpoints(m.duration) : null,
       times:m,specialAt:specialAt(m),from:solo?performance.now():received,phase:"prep",lastSend:0,nextHud:0,
       prevWeb:false,until:0,jumpUntil:0,newsUntil:0,roleUntil:0,announcedIt:null,claimed:false};
     if(m.course){
@@ -329,6 +359,7 @@ export function createTag(ctx) {
       ctx.roomTalk?.rememberRound?.(replay);
     }
     screen="ending";
+    exitAsk?.abort();exitAsk=null;
     room?.close(); room=null;
     ui.endTalk();
     clear(); sound.stop();
@@ -440,6 +471,12 @@ export function createTag(ctx) {
     }
     return first;
   }
+  function showRanking(g,at,rows) {
+    const names=new Map(g.round.members.map(p=>[p.id,p.name]));
+    const view=standings(rows.map(r=>({...r,name:names.get(r.id)})),g.me.id);
+    // 切断中に届いた順位は得点欄に残す。復帰時に古い「残り1分」を出し直さない。
+    if(view.self)ui.showRanking(at,view,!g.recovering);
+  }
   function practice(g,dt,now,at,special,over,pursuitEnabled) {
     const {members}=g.round;
     if (over) {
@@ -460,6 +497,10 @@ export function createTag(ctx) {
       for(const p of members)g.report.move(p.id,p,p.airborne);
       const ms=performance.now()-g.from-g.times.prep;
       if(g.report.due(ms))g.report.sample(ms,g.hunt?members.map(p=>({id:p.id,...p.score})):members.map(p=>g.round.row(p,at)));
+      // タブから復帰したときに過ぎた発表が重なったら、直近のものを残す。
+      let label;
+      while (g.checkpoints?.length && ms>=g.checkpoints[0][1]) label=g.checkpoints.shift()[0];
+      if (label) showRanking(g,label,members.map(p=>g.round.row(p,at)));
     }
     for (const {card,open} of g.hunt ? (g.focusPrize ? [g.focusPrize] : []) : g.live) {
       if (!open) continue;
@@ -602,7 +643,7 @@ export function createTag(ctx) {
       g.nextHud=0;
       if (g.phase==="gather") sound.play("gather");
     }
-    const input=ui.typing()?{x:0,z:0,yaw,pitch}:readInput(yaw,pitch), ready=g.recovering || g.phase==="prep" || clock.over;
+    const input=exitAsk||ui.typing()?{x:0,z:0,yaw,pitch}:readInput(yaw,pitch), ready=g.recovering || g.phase==="prep" || clock.over;
     const at=Math.max(0,Math.min(g.times.chase,elapsed-g.times.prep-g.times.gather));
     const ms=elapsed-g.times.prep;
     g.live=g.hunt ? [] : activePrizes(g.plan,ms);
@@ -615,6 +656,7 @@ export function createTag(ctx) {
     const pursuitEnabled=g.phase==="chase" && pursuitAvailable(g.rule,
       members.reduce((n,p)=>n+Number(p.it),0),members.length);
     input.pursuit=pursuitEnabled && canPursue(g.me,members,now,at);
+    input.freeFlight=freeFlight(g.times.v,g.rule,g.me.it);
     input.cap=g.run.cap;
     input.jumps=g.trial?4:g.run.jumps;
     if(g.trial && g.trial.course.id!=="flight")input.flightTap=false;
@@ -629,7 +671,7 @@ export function createTag(ctx) {
     input.now=now;
     input.windUntil=g.run.timers.wind;
     input.refill=g.run.timers.refill;
-    const state=g.motion.step(ready?0:dt,ready?{yaw,pitch,now}:input,g.run.stats);
+    const state=g.motion.step(ready?0:dt,ready?{yaw,pitch,now,freeFlight:input.freeFlight}:input,g.run.stats);
     g.swooping=state.swooping;
     if (!state.swooping && !input.swoopTap) g.swoopMark=null;
     afterMotion(state);
@@ -765,7 +807,7 @@ export function createTag(ctx) {
         stop();screen="menu";ctx.panel();
         ui.collection(()=>{leave();returnTo?.();});
       }else menu();
-    }, leave, key, mouse, step, placeMeter,
+    }, leave, quit, key, mouse, step, placeMeter,
     get guideTargets(){
       if(screen!=="play")return [];
       if(game.trial?.zone){

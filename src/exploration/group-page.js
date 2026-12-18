@@ -1,3 +1,5 @@
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import {MOODS, PURPOSES, REPLIES, VISITS, targetNotice} from "./party.js";
 import {scenePrint, pictureSteps} from "../ui/trail-guide.js";
 import {icon} from "../ui/icons.js";
@@ -140,13 +142,6 @@ export function teamPage(ctx,path) {
   if(path==="flag" && joined) return top+flagForm(ctx);
   if(path==="invite" && net?.supportsWalk) return top+heading("仲間を招待する","online")+invite(ctx);
   if(path==="join" && net?.supportsWalk && !joined) return top+heading("合言葉で合流","together")+join(ctx);
-  if(path==="leave" && joined) {
-    const other=live?.notes.filter(n=>n.from!==net.myId)||[];
-    return top+heading("班を抜けますか？","online")+digest(ctx,other)+
-      help("班を抜けると、この端末の会話は消えます。「あとで見る」に残した手紙は読めます。")+
-      (other.length?row("go","team/inbox","手紙を見返す","気になった一枚を選ぶ","chat"):"")+
-      actions(button("go","team","班に残る","primary"),button("leave","","抜ける"));
-  }
   const notes=live?.notes.filter(n=>n.from!==net?.myId && n.replies[net?.myId]==null).length;
   const route=savedPhoto(ctx.archive,live?.route?.id,live?.route?.media);
   return `${!joined?teamIntro():bookmark(ctx)}
@@ -161,7 +156,13 @@ export function teamPage(ctx,path) {
       row("onlineSettings","","みんなと一緒に歩く","設定を開いて、招待券や班のビンゴを使おう","online","設定へ")}
     ${row("go","team/inbox","発見の手紙",filters[ctx.state.filter],"chat",notes?notes+"件":"")}
     ${choose("気分札","mood",MOODS.map((s,i)=>[i,s]),ctx.state.mood)}
-    ${joined?button("go","team/leave","班を抜ける","quiet"):""}`;
+    ${joined?button("leave","","班を抜ける","quiet"):""}`;
+}
+export async function confirmLeaveGroup(net,after){
+  const key=net?.groupKey;
+  if(key && await askConfirm(confirmCopy("leaveGroup")) && key===net.groupKey){
+    net.leaveGroup();after();
+  }
 }
 export function teamAction(ctx,cmd,v) {
   const {read,send,go}=ctx;
@@ -179,7 +180,7 @@ export function teamAction(ctx,cmd,v) {
     if(!/^[A-F0-9]{8}$/.test(code) || !Number.isInteger(seat) || seat>30 || seat<0) return ctx.notice("合言葉は半角の英数字8文字、班番号は1〜30です。");
     send("join",{code,seat:seat-1});
   }
-  if(cmd==="leave") {ctx.net()?.leaveGroup();go("team");}
+  if(cmd==="leave")return confirmLeaveGroup(ctx.net(),()=>go("team"));
   if(cmd==="flag") {
     const purpose=Number(read("purpose")), t=read("time");
     if(!/^\d\d:\d\d$/.test(t)) return ctx.notice("集合時刻を選んでください。");
@@ -190,7 +191,12 @@ export function teamAction(ctx,cmd,v) {
     if (v==="here") { const {x,z}=ctx.ui.position();place(x,z);go("team"); }
     else ctx.ui.pickFlag(place,ctx.putBookAside());
   }
-  if(cmd==="clearFlag" && send("clearFlag")) go("team");
+  if(cmd==="clearFlag"){
+    const flag=ctx.live?.flag, key=ctx.net()?.groupKey;
+    return askConfirm(confirmCopy("clearFlag")).then(yes=>{
+      if(yes && key===ctx.net()?.groupKey && flag===ctx.live?.flag && send("clearFlag"))go("team");
+    });
+  }
   if(cmd==="showFlag" && ctx.live?.flag) ctx.openMap({...ctx.live.flag,r:15});
   if(cmd==="note" || cmd==="cardNote") {
     ctx.noteFrom=cmd==="cardNote"?(ctx.route==="souvenirs"?"souvenirs":"bingo"):"";
@@ -205,9 +211,12 @@ export function teamAction(ctx,cmd,v) {
     ctx.save();
   }
   if(cmd==="forget") {
-    ctx.state.picks=ctx.state.picks.filter(id=>id!==Number(v));
-    delete ctx.state.pickMedia[Number(v)];
-    ctx.save();return go("team/inbox");
+    return askConfirm(confirmCopy("forgetNote")).then(yes=>{
+      if(!yes)return;
+      ctx.state.picks=ctx.state.picks.filter(id=>id!==Number(v));
+      delete ctx.state.pickMedia[Number(v)];
+      ctx.save();go("team/inbox");
+    });
   }
   if(cmd==="reveal") {
     ctx.level=Number(v);

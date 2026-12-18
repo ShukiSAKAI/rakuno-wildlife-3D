@@ -5,6 +5,8 @@
 // 前に読みこんだ一覧は localStorage に、写真は sw-photos.js（観察写真だけを扱うサービスワーカー）に残し、つながらないときも見返せる。
 // 言葉は番号で送る。番号の数は server/src/index.js の EX と同じにすること。
 import { icon } from "../ui/icons.js";
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import { bingoPhoto } from "../exploration/records.js";
 import { credits } from "../exploration/elements.js";
 import { speciesName } from "../locale/i18n.js";
@@ -400,26 +402,25 @@ export function createExhibition(ctx) {
       const [ex, r] = at(b.dataset.react);
       if (await send({ op: "react", id: ex.id, r: data.my?.[ex.id] === r ? -1 : r })) { render(); panel.querySelector(`[data-react="${b.dataset.react}"]`)?.classList.add("pop"); }
     }));
-    panel.querySelectorAll("[data-report]").forEach((b) => (b.onclick = (e) => {
+    panel.querySelectorAll("[data-report]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
-      b.outerHTML = `<span class="ex-confirm">このポスターを不適切として報告しますか？ <button type="button" data-report-yes="${b.dataset.report}">報告する</button></span>`;
-      panel.querySelector(`[data-report-yes="${b.dataset.report}"]`).onclick = async (ev) => { ev.stopPropagation(); const [ex] = at(b.dataset.report); if (await send({ op: "report", id: ex.id })) { ctx.showToast("報告しました。ありがとうございます", 2200); render(); } };
+      const [ex] = at(b.dataset.report);
+      if (!await askConfirm(confirmCopy("reportPoster"))) return;
+      if (await send({ op: "report", id: ex.id })) { ctx.showToast("報告しました。ありがとうございます", 2200); render(); }
     }));
     panel.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startMake(list[Number(b.dataset.edit)].id); }));
     panel.querySelectorAll("[data-move], [data-devmove]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation(); if (offline) return ctx.showToast("中継サーバーにつながらないので、あとで試してね", 2400);
       place = { kind: "move", id: list[Number(b.dataset.move ?? b.dataset.devmove)].id }; render();
     }));
-    panel.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = (e) => {
+    panel.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const ex = list[Number(b.dataset.drop)];
-      b.parentElement.innerHTML = `<span class="ex-confirm">このポスターを取り下げますか？ <button type="button" data-drop-yes>取り下げる</button> <button type="button" data-drop-no>やめる</button></span>`;
-      const box = b.parentElement ?? panel; // 確認ボタンは、押したポスターの中から探す（ほかのポスターの確認と取り違えない）
-      const host = panel.querySelector(`[data-id="${CSS.escape(ex.id)}"]`) || box;
-      host.querySelector("[data-drop-no]").onclick = (ev) => { ev.stopPropagation(); render(); };
-      host.querySelector("[data-drop-yes]").onclick = async (ev) => { ev.stopPropagation(); if (await send({ op: "del", id: ex.id })) { markSeen(); ctx.showToast("ポスターを取り下げました", 2000); render(); } };
+      if (!await askConfirm(confirmCopy("dropPoster"))) return;
+      if (await send({ op: "del", id: ex.id })) { markSeen(); ctx.showToast("ポスターを取り下げました", 2000); render(); }
     }));
     for (const [attr, op] of [["pick", "pick"], ["ok", "ok"], ["del", "del"]]) panel.querySelectorAll(`[data-${attr}]`).forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const ex = list[Number(b.dataset[attr])];
+      if (op === "del" && !await askConfirm(confirmCopy("dropPoster"))) return;
       if (await send({ op, id: ex.id, on: !ex.pick })) { if (op === "del") markSeen(); render(); }
     }));
   }

@@ -6,6 +6,8 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
   const options = createPanelOptions(reticle);
   // 表示中の読み物は、窓の外にマウスがあっても背景へホイールを渡さない。
   function readingPanel() {
+    const confirm=document.querySelector(".confirm-sheet:not([hidden]):not(.closing)");
+    if(confirm)return confirm;
     const dialog = reticle.closest("dialog[open]:not(.closing)") || document.querySelector("dialog[open]:not(.closing)");
     if (dialog) return dialog;
     const moment = document.getElementById("practice-moment");

@@ -1,3 +1,5 @@
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import {button,attr,back,row,heading,actions,help,esc,figure,choose,empty,dateLabel,photo,credits,when} from "./elements.js";
 import {FOCUS} from "./party.js";
 import {approvedPhoto,dateInJapan,mediaOf,validDay,savedPhoto} from "./records.js";
@@ -162,8 +164,10 @@ export function createClubs(ctx) {
     if (cmd==="cl-edit")return go("clubs/expiry",v);
     if (cmd==="cl-refresh")return send("gallery");
     if (cmd==="cl-publish"||cmd==="cl-withdraw"){
-      if (!b.dataset.sure){b.dataset.sure="1";b.textContent=cmd==="cl-publish"?"公開を確定する":"取り下げを確定する";return;}
-      return send(cmd==="cl-publish"?"publish":"withdraw",{key:v});
+      const publish=cmd==="cl-publish";
+      return askConfirm(confirmCopy(publish?"publish":"withdraw")).then(yes=>{
+        if(yes && ctx.gallery.some(x=>x.key===v))send(publish?"publish":"withdraw",{key:v});
+      });
     }
     if(cmd==="cl-expiry"||cmd==="cl-submit"){
       const day=read("until"),now=Date.now();

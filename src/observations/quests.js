@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { disposeModel } from "../characters/model-resources.js";
 import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import { scenePrint, pictureSteps } from "../ui/trail-guide.js";
 import { BASE, TRAITS, XP, boostText, createGrowth, walkMobility } from "./growth.js";
 import {guideRibbon} from "../ui/walk-manual.js";
@@ -1251,7 +1253,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
     };
     journalEl.querySelector("[data-j-advice]")?.addEventListener("click",e=>{e.stopPropagation();from(resumeJournal(),()=>notebook.show("study/week"));});
     journalEl.querySelector("[data-letter]")?.addEventListener("click",e=>{e.stopPropagation();from(resumeJournal(),()=>notebook.show("letters"));});
-    journalEl.querySelectorAll("[data-course]").forEach((b) => (b.onclick = (e) => {
+    journalEl.querySelectorAll("[data-course]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
       if (b.dataset.course === "make") {
         const c = makeCourse();
@@ -1259,7 +1261,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
           // 準備: 歩き出す前に、今日まわる生き物と、見るところを確かめる
           ui.showToast(`散歩コースを作ったよ（${c.stops.length}か所）。最初は${c.stops[0].n}（約${c.stops[0].d}m）。地図の小さな黄色い円へ`, 4000);
         }
-      } else course = null;
+      } else {
+        if (!await askConfirm(confirmCopy("stopCourse"))) return;
+        course = null;
+      }
       renderJournal();
     }));
     journalEl.querySelectorAll("[data-coop]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startCoop(); }));
@@ -1760,8 +1765,10 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
       }
       savePresets([...presets, { name, cover: { ...cover } }], name);
     };
-    dialog.querySelector(".fb-preset-delete").onclick = () => {
-      savePresets(presets.filter((item) => item.name !== fields.preset.value));
+    dialog.querySelector(".fb-preset-delete").onclick = async () => {
+      const name = fields.preset.value;
+      if (!name || !await askConfirm(confirmCopy("deleteCover", { name }))) return;
+      savePresets(presets.filter((item) => item.name !== name));
     };
     fields.query.oninput = filterSpecies;
     dialog.querySelector(".fb-settings-close").onclick = () => dialog.close();

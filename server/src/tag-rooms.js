@@ -2,13 +2,14 @@
 import { catchValue, netScale } from "../../src/games/tag/tag-match.js";
 import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick, pursuitAvailable,
   drawStarts, matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../src/games/tag/tag-match.js";
-import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../src/games/tag/tag-flight.js";
+import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly, freeFlight } from "../../src/games/tag/tag-flight.js";
 import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
 import { planPrizes, prizeNow, drawReward, activePrizes, nearestPrize, rallyReward, splitPrize, markTarget, RALLY, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
 import { botRoster, protectZone, publicFill, fillLimit, validFill, GRACE_SECONDS } from "../../src/games/tag/tag-npc.js";
 import { newRun } from "../../src/games/tag/tag-rules.js";
 import { createPractice } from "../../src/games/tag/tag-practice.js";
+import { checkpoints } from "../../src/games/tag/tag-standings.js";
 import {reportFor} from "../../src/games/tag/tag-report.js";
 import { CampusHall } from "./campus-hall.js";
 import { npcTerrain } from "./npc-terrain.js";
@@ -28,15 +29,24 @@ function oniCount(room, n) {
   return Math.min(n - 1, room.count || (room.rule === "normal" ? Math.ceil(n / 4) : 1));
 }
 
+function syncFlight(p, now) {
+  const unlimited=freeFlight(p.room.v,p.room.rule,p.it);
+  if (unlimited) {
+    p.flightReady=0;
+    if (p.f) p.landAt=Infinity;
+  } else if (p.f && p.landAt===Infinity) p.landAt=now+FLIGHT_SECONDS*1000;
+  return unlimited;
+}
 function flight(p, requested, now) {
+  const unlimited=syncFlight(p,now);
   // ワシの種類を変えても飛行は延びない。通信が途切れたときも離陸時刻から数える。
   if (p.f && (!requested || now >= p.landAt)) {
     p.f = 0;
-    p.flightReady = Math.min(now, p.landAt) + (p.room.v >= 7 ? FLIGHT_WAIT : OLD_FLIGHT_WAIT) * 1000;
+    p.flightReady = unlimited ? 0 : Math.min(now, p.landAt) + (p.room.v >= 7 ? FLIGHT_WAIT : OLD_FLIGHT_WAIT) * 1000;
   }
   if (requested && !p.f && now >= (p.flightReady ?? 0)) {
     p.f = requested;
-    p.landAt = now + FLIGHT_SECONDS * 1000;
+    p.landAt = unlimited ? Infinity : now + FLIGHT_SECONDS * 1000;
   }
   return p.f || 0;
 }
@@ -230,6 +240,7 @@ function setRole(p, it, at) {
   if (p.it === it) return;
   if (p.it) p.itMs += at - p.itSince;
   p.it = it;
+  if (!p.bot) syncFlight(p,at);
   p.returnLock = null;
   p.itSince = at;
   p.lastCatch = null;
@@ -275,7 +286,7 @@ function contact(a, b, since, now) {
 // 最終通知には最大31人の鬼の番号も入る。第8版では名簿・順位を4人ずつ送る。
 function packets(msg, version) {
   const chunk=version>=8 ? 4 : SMALL;
-  const key = msg.t === "end" ? "rows" : "players";
+  const key = msg.t === "end" || msg.t === "standings" ? "rows" : "players";
   const list = msg[key];
   const parts = [];
   if (list?.length > chunk) {
@@ -376,9 +387,9 @@ export class TagRooms {
       }
       // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
       const invited = m?.t === "visit";
-      if (invited && (![7,8,9,10].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
+      if (invited && (![7,8,9,10,11].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
       if ((!invited && m?.t !== "join") || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
-      if (![2,3,4,5,6,7,8,9,10].includes(m.v) || (m.v>=8 && m.rule==="hunt")) return this.leave(p, "update");
+      if (![2,3,4,5,6,7,8,9,10,11].includes(m.v) || (m.v>=8 && m.rule==="hunt")) return this.leave(p, "update");
       if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
         return this.leave(p, "invalid");
       if (m.v >= 4 ? !validDuration(m.duration,m.v) || (!m.pass && m.duration !== defaultSeconds(m.areaId,m.v)) : m.duration !== undefined)
@@ -548,6 +559,13 @@ export class TagRooms {
       const ms=Date.now()-room.started-room.prepMs;
       if(room.report?.due(ms))room.report.sample(ms,this.results(room,"live"));
     }, 100);
+    if (room.v>=11 && !room.hunt && !room.cpuOnly) {
+      room.checkpoints=checkpoints(room.duration).map(([at,ms])=>setTimeout(()=>{
+        if(!this.rooms.has(room) || Date.now()>=room.endAt)return;
+        const rows=this.results(room,"live").map(({id,points,n})=>({id,points,n}));
+        broadcast(room,{t:"standings",at,rows});
+      },room.prepMs+ms));
+    }
     room.timer = setTimeout(() => this.finish(room, "time"), room.endAt - now);
     room.idle = setInterval(() => {
       for (const p of [...room.members]) {
@@ -693,6 +711,7 @@ export class TagRooms {
     clearTimeout(room.timer);
     clearInterval(room.idle);
     clearInterval(room.batch);
+    for (const timer of room.checkpoints||[]) clearTimeout(timer);
     const rows=this.results(room,reason);
     if(room.report && (reason==="time"||reason==="caught")){
       const final=room.report.finish(rows);

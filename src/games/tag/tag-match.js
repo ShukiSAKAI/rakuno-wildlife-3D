@@ -122,6 +122,8 @@ export function scoreRow(row) {
   return { ...row, points };
 }
 
+export const byScore = (a, b) => b.points - a.points || b.n - a.n;
+
 export function rankRows(rows, rule, reason) {
   const decided = reason === "time" || reason === "caught";
   // 最初の鬼の逃走時間も0。開始直後に全員が捕まった場合でも二重に足さない。
@@ -135,7 +137,6 @@ export function rankRows(rows, rule, reason) {
     else if (row.ms === last) bonus = GROW_BONUS.last;
     return { ...row, points: row.points + bonus };
   });
-  const byScore = (a, b) => b.points - a.points || b.n - a.n;
   sorted.sort(byScore);
   let rank = 1;
   return sorted.map((row,i) => {

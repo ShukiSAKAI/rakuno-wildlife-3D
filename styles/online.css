@@ -77,6 +77,12 @@ body.touch #online-list.sheet{height:88svh}
 #online-list.sheet :is(.hr-row,.hr-filter) button{font-size:12px;padding:6px 8px;flex:auto}
 #online-list.sheet .hr-row span~button{flex:none}
 #online-list .hr-form label{gap:8px;min-height:44px;font-weight:600}
+#online-list .hr-form label[hidden]{display:none}
+body #online-list.sheet:has(.hr-depart){height:auto;max-height:min(760px,84svh)}
+body #online-list.sheet:has(.hr-depart) .ol-body{flex:0 1 auto}
+#online-list .hr-depart{margin-bottom:10px}
+#online-list.sheet .hr-depart~.hr-talk{padding-block:12px}
+#online-list.sheet .hr-depart~.hr-talk small{white-space:normal}
 #online-list .hr-form fieldset{border:1px dashed #96ad9c;border-radius:6px}
 #online-list .hr-form fieldset label{display:inline-flex;margin:0 10px 0 0;font-size:13px}
 #online-list .hr-form :is(select,input:not([type=checkbox])){flex:1;min-width:80px;min-height:44px;max-width:100%;padding:7px;border:1px solid #95ad98;background:#fff;color:var(--ink);font-size:16px;border-radius:6px}

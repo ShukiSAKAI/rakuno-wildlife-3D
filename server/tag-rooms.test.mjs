@@ -1507,3 +1507,82 @@ test("残り60秒の特別な札は同時に取っても一人だけ。取った
   c.close();
   assert.equal(b.last("end").rows[0].n, 0);
 });
+
+for (const [v,rule,free] of [[11,"normal",true],[11,"grow",false],[10,"normal",false]]) {
+  test("第"+v+"版 "+rule+" 鬼と逃走者の飛行制限を中継で区別する",async t=>{
+    const {games,join,tick}=setup(t);
+    const opts={...timed,v,rule,fill:0,duration:300,level:1};
+    const a=await join("飛行試験","甲",{...opts,want:true}),b=await join("飛行試験","乙",opts);
+    a.say({t:"start"});
+    const [room]=games.rooms;
+    const [oni,runner]=room.members;
+    assert.ok(oni.it && !runner.it);
+    const fly=f=>{
+      a.move(0,{...oni.spawn,f}); b.move(0,{...runner.spawn,f});
+    };
+    tick(room.prepMs+15000);
+    fly(1);
+    assert.equal(oni.f,1);assert.equal(runner.f,1);
+    tick(8100);fly(1);
+    assert.equal(oni.f,free?1:0);assert.equal(runner.f,0);
+    tick(100);fly(0);tick(100);fly(2);
+    assert.equal(oni.f,free?2:0);assert.equal(runner.f,0);
+    if(free){
+      // 役割切り替えを直接進めて、飛行中に逃走者になった場合も確かめる。
+      games.tag(room,oni,runner,Date.now());
+      assert.equal(oni.landAt,Date.now()+8000);
+      tick(7999);fly(2);
+      assert.equal(oni.f,2);assert.equal(runner.f,2);
+      tick(1);fly(2);assert.equal(oni.f,0);
+    }
+  });
+}
+for (const [v,rule] of [[11,"normal"],[11,"grow"],[10,"normal"]]) {
+  test("第"+v+"版 "+rule+" 予告は準備を除いた折り返しと残り1分に各1回",async t=>{
+    const {games,join,tick}=setup(t);
+    const options={...timed,v,rule,fill:0,duration:300,level:1};
+    const a=await join("順位確認","甲",options),b=await join("順位確認","乙",options);
+    a.say({t:"start"});
+    const [room]=games.rooms;
+    // 動かない2人をそれぞれの出発位置に置き、接続を維持する。
+    const move=()=>[a,b].forEach((p,i)=>p.move(0,{...room.members[i].spawn,f:0}));
+    tick(room.prepMs);move();
+    const advance=ms=>{while(ms>0){const step=Math.min(ms,10000);tick(step);move();ms-=step;}};
+    const labels=()=>a.messages.filter(m=>m.t==="standings").map(m=>m.at);
+    advance(149999);assert.deepEqual(labels(),[]);
+    advance(1);assert.deepEqual(labels(),v===11?["half"]:[]);
+    if(v===11){
+      assert.deepEqual(a.last("standings"),b.last("standings"));
+      assert.deepEqual(a.last("standings").rows,games.results(room,"live").map(({id,points,n})=>({id,points,n})));
+    }
+    advance(89999);assert.equal(labels().length,Number(v===11));
+    advance(1);advance(1000);
+    assert.deepEqual(labels(),v===11?["half","last"]:[]);
+    games.finish(room,"time");
+  });
+}
+
+test("学内全域の32人分の中間発表を通信上限内で分割し、全員の順位を復元できる",async t=>{
+  const {games,join,tick}=setup(t);
+  const host=await join("シラカバ","あ".repeat(12),{...mixed,v:11,areaId:"campus",duration:300,fill:32});
+  host.say({t:"start"});
+  const [room]=games.rooms;
+  assert.equal(room.members.length,32);
+  // 選手の動きは固定し、発表タイマーだけを進める。
+  clearInterval(room.batch);
+  clearInterval(room.idle);
+  tick(room.prepMs+150000);
+  const rows=[];
+  for(const m of host.messages.filter(m=>m.t==="part" && m.of==="standings")){
+    assert.equal(m.offset,rows.length);
+    assert.equal(m.items.length,4);
+    rows.push(...m.items);
+  }
+  const last=host.last("standings");
+  assert.equal(last.at,"half");
+  assert.equal(last.offset,rows.length);
+  rows.push(...last.rows);
+  assert.equal(new Set(rows.map(r=>r.id)).size,32);
+  assert.deepEqual(rows,games.results(room,"live").map(({id,points,n})=>({id,points,n})));
+  games.finish(room,"time");
+});

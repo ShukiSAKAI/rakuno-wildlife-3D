@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { motionPreference } from "../ui/motion.js";
 import { disposeModel, isolatePreviewParts } from "./model-resources.js";
 import { icon } from "../ui/icons.js";
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
 import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
 import { getLanguage, optionName, t } from "../locale/i18n.js";
@@ -330,7 +332,8 @@ export function createAvatarEditor(api) {
         const remove = document.createElement("button");
         remove.textContent = "削除";
         remove.setAttribute("aria-label", `${preset.title}を削除`);
-        remove.onclick = () => {
+        remove.onclick = async () => {
+          if (!await askConfirm(confirmCopy("deleteOutfit", { name: preset.title }))) return;
           if (write(presets.filter((entry) => entry !== preset))) status.textContent = "コーデを削除しました。";
         };
         row.append(load, remove);

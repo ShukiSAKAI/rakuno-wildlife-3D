@@ -422,3 +422,88 @@ test("individual starts do not leak positions into a team heat",async t=>{
   a.post("warm",move);b.post("warm",move);
   assert.equal(b.last("warm"),undefined);
 });
+
+test("解散は主催者だけ。参加確認のタイマーも部屋一覧も残さない",async t=>{
+  const {games,Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B"),c=new Peer("C");
+  await a.create();await b.join(a);tick();b.post("exit",{mode:"disband"});
+  assert.equal(a.room.total,2);a.post("check");assert.equal(a.room.phase,"check");
+  a.post("exit",{mode:"disband"});tick(21000);
+  for(const p of [a,b]){
+    assert.ok(p.last("out"));assert.match(p.last("notice").message,/解散/);assert.ok(!p.last("ticket"));
+  }
+  assert.equal(c.last("remove").id,a.room.id);assert.equal(games.hall.rooms.size,0);
+});
+test("退出時は主催を指定相手に譲る。不在なら元の主催者が残る",async t=>{
+  const {Peer}=setup(t),a=new Peer("A"),b=new Peer("B"),c=new Peer("C");
+  await a.create();await b.join(a);await c.join(a);
+  a.post("exit",{mode:"pass",to:"abc"});assert.match(a.last("notice").message,/選び直/);
+  a.post("exit",{mode:"pass",to:a.id});assert.ok(!a.last("out"));
+  a.post("exit",{mode:"pass",to:c.id});assert.ok(a.last("out"));assert.equal(b.room.host,"C");assert.equal(b.room.total,2);
+});
+test("初戦前に設定を変更。人数・合言葉・非掲載・準備・練習・古い操作を検証",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B"),c=new Peer("C"),d=new Peer("D");
+  await a.create();await b.join(a);await c.join(a);tick();
+  const revision=a.last("room").revision;
+  const config={...options,listed:false,watch:false,capacity:4,areas:["north"],rule:"grow"};
+  b.post("settings",{config,revision});assert.equal(a.room.config.rule,"normal");tick();
+  b.post("ready",{value:1});c.post("training",{value:true});
+  a.post("settings",{config:{...config,capacity:2},revision});assert.match(a.last("notice").message,/定員/);tick();
+  a.post("settings",{config,revision,pass:"短い"});assert.equal(a.room.config.rule,"normal");tick();
+  a.post("settings",{config,revision,pass:"ひみつだよ"});await Promise.resolve();
+  assert.ok(c.last("endTraining"));assert.ok(a.last("people").people.every(p=>p[2]===0&&!p[5]));
+  assert.equal(d.last("remove").id,a.room.id);assert.ok(a.room.password);assert.equal(a.room.config.rule,"grow");
+  tick();a.post("settings",{config:options,revision});assert.equal(a.room.config.rule,"grow");
+  await d.join(a);assert.ok(!d.room);tick(1900);await d.join(a,"ひみつだよ");assert.equal(d.room.id,a.room.id);
+  tick();a.post("settings",{config:{...options,rule:"hunt"},revision:a.last("room").revision});
+  assert.equal(b.room.config.rule,"grow");
+  tick();a.post("settings",{config:options,revision:a.last("room").revision,pass:""});
+  assert.equal(d.room.password,false);assert.equal(d.room.config.listed,true);
+});
+
+for(const legacy of [true,false])test("飛行と中間発表は全員が第11版に対応した試合から使う "+(legacy?"混在":"全員新版"),async t=>{
+  const {Peer,tick}=setup(t);
+  const a=new Peer(),b=new Peer();
+  a.post("hall",{name:"主催",v:11});b.post("hall",{name:"参加",v:legacy?10:11});
+  await a.create({fill:0});await b.join(a);tick();b.post("ready",{value:1});a.post("check");
+  assert.equal(a.last("ticket").v,legacy?10:11);
+  assert.equal(b.last("ticket").v,a.last("ticket").v);
+  const x=a.play(),y=b.play();
+  assert.equal(x.last("start").v,a.last("ticket").v);
+  assert.equal(y.last("start").v,a.last("ticket").v);
+});
+
+test("切断中の中間発表は全員分を復帰通知の前に本人に届ける",async t=>{
+  const {Peer,tick,games}=setup(t);
+  const a=new Peer();
+  a.post("hall",{name:"主催",v:11});
+  await a.create({areas:["central"],duration:300});
+  tick();a.post("check");
+  const first=a.play(),key=first.last("returnKey").key,[room]=games.rooms;
+  clearInterval(room.idle);
+  clearInterval(room.batch);
+  tick(room.prepMs+149000);
+  first.drop();
+  tick(2000);
+  const restored=new Peer();
+  restored.post("return",{key});
+  const part=restored.last("part"),end=restored.last("standings");
+  assert.equal(part.of,"standings");
+  assert.equal(end.at,"half");
+  assert.equal(end.offset,part.items.length);
+  assert.equal(end.rows.length+part.items.length,6);
+  assert.equal(restored.messages.at(-1).t,"resumed");
+  games.finish(room,"time");
+});
+
+test("譲る相手が退出した後の古い確認では主催も部屋も変えない",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("主催"),b=new Peer("参加者"),c=new Peer("次の主催");
+  await a.create();await b.join(a);await c.join(a);tick();
+  const revision=a.last("room").revision;
+  c.post("exit");
+  a.post("exit",{mode:"pass",to:c.id,revision});
+  assert.ok(!a.last("out"));
+  a.post("exit",{mode:"disband",revision});
+  assert.ok(!b.last("out"));
+  assert.equal(a.room.host,"主催");
+  assert.equal(a.room.total,2);
+});

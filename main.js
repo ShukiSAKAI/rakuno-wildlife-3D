@@ -1,5 +1,7 @@
 import { readPreferences, setupReadingSettings } from "./src/ui/reading-settings.js";
 import { motionPreference } from "./src/ui/motion.js";
+import { askConfirm, confirming } from "./src/ui/confirm.js";
+import { confirmCopy } from "./src/ui/confirm-copy.js";
 import { buildingMaterials, createBuildingFinish } from "./src/world/building-finish.js";
 import { roofHeight } from "./src/world/farm-roof.js";
 import { addGroundLight } from "./src/world/ground-light.js";
@@ -1040,7 +1042,11 @@ controls.addEventListener("lock", () => {
 });
 controls.addEventListener("unlock", () => {
   clearWalkLock();
-  if (tag?.playing) { tag.leave(); return; }
+  if (tag?.playing) {
+    // ブラウザが Esc で固定を解除しても、まだ試合は終えない。
+    if (!confirming()) tag.quit();
+    return;
+  }
   if (!tag?.busy && !ctrlFree && !uiFree && startEl.classList.contains("hidden") &&
       ((!detail.hidden && detail.classList.contains("walk-detail")) || performance.now() - photoEscapeAt < 250)) {
     closeWalkDetail();
@@ -2030,21 +2036,14 @@ function wireMenuTabs(root) {
     });
   });
 }
-// 進み具合のリセット。押し間違えないよう、4 秒以内にもう一度押したときだけ消す
+// 進み具合のリセット。野帳も消えて戻せないので、確認の窓で選んでもらってから消す
 const resetBtn = document.getElementById("quest-reset");
-let resetArmed = 0;
-resetBtn.onclick = (e) => {
+resetBtn.onclick = async (e) => {
   e.stopPropagation();
-  if (performance.now() - resetArmed < 4000) {
-    quests.reset();
-    resetArmed = 0;
-    resetBtn.textContent = "リセットしました";
-    setTimeout(() => (resetBtn.textContent = "クエストの進み具合をリセット"), 2500);
-    return;
-  }
-  resetArmed = performance.now();
-  resetBtn.textContent = "本当に消す？ もう一度押すとリセット";
-  setTimeout(() => { if (resetArmed && performance.now() - resetArmed >= 3900) { resetArmed = 0; resetBtn.textContent = "クエストの進み具合をリセット"; } }, 4000);
+  if (!await askConfirm(confirmCopy("resetQuests"))) return;
+  quests.reset();
+  resetBtn.textContent = "リセットしました";
+  setTimeout(() => (resetBtn.textContent = "クエストの進み具合をリセット"), 2500);
 };
 // E キー・話しかけるボタン: そばに NPC や掲示板・解説看板があれば開く。いなければ動物に乗る／降りる
 // 企画展（68）の掲示板: 白樺並木の本館側の端の近く、道の脇の芝生。板の面は並木の道と平行にし、表を道に向ける。
@@ -3553,6 +3552,14 @@ const ctrlHint = document.getElementById("ctrl-hint");
 const reticle = document.getElementById("crosshair");
 const pointer = createPanelPointer({ canvas: renderer.domElement, reticle, chatEl, gestureEl, bigmapEl, prefs: uiPrefs, inPanel: () => uiFree });
 const { beginAim, stopAim, clickReading, scrollReading, readingPanel } = pointer;
+document.addEventListener("confirmopened", () => {
+  if (controls.isLocked) { uiFree=true; beginAim(); }
+});
+document.addEventListener("confirmclosed", () => {
+  if (tag?.playing) { uiFree=false; stopAim(); }
+  else if (uiFree && controls.isLocked && readingPanel()) beginAim();
+  else panelClosed();
+});
 function freeCursor() {
   stopAim();
   photoCursor = false;
@@ -5351,7 +5358,7 @@ const DISMISSABLE = [
 ];
 document.addEventListener("pointerdown", (e) => {
   const t = e.target;
-  if (!(t instanceof Element) || controls.isLocked) return;
+  if (!(t instanceof Element) || controls.isLocked || confirming() || t.closest(".confirm-backdrop,.confirm-sheet")) return;
   // 着替え・チュートリアル・誘いの知らせの中は、どの一覧も閉じない
   if (t.closest("#walk-desk, #wardrobe, #tutorial, #walk-coach, #walk-index, #invite, #start, #photo-zoom, #shiori-guide")) return;
   for (const d of DISMISSABLE) {
@@ -5521,8 +5528,9 @@ if (DEV) {
       if (b) { warpToPoint(b.f.cx, b.f.maxZ + 4, 2, b.label); playBtn.click(); }
     }
   };
-  box.querySelectorAll("[data-stamps]").forEach((b) => (b.onclick = (e) => {
+  box.querySelectorAll("[data-stamps]").forEach((b) => (b.onclick = async (e) => {
     e.stopPropagation();
+    if (b.dataset.stamps === "0" && !await askConfirm(confirmCopy("clearStamps"))) return;
     stamps.devFill(b.dataset.stamps === "1");
     stampCount.textContent = stamps.count();
   }));
