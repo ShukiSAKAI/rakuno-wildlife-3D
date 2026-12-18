@@ -1,0 +1,74 @@
+/* 観戦席。窓の外枠だけを外し、待機室の戻る操作は残す。 */
+body #online-list.sheet:has(.hr-map){
+  position:fixed;inset:0!important;width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  margin:0!important;transform:none!important;border-radius:0;background:#16322c;box-shadow:none;
+  --edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --top:max(12px,env(safe-area-inset-top));
+  --glass:#18392fee;
+  & .ol-body{padding:0;overflow:hidden;background:none;scrollbar-gutter:auto}
+  & .hr-map{position:absolute;inset:0;width:100%;height:100%;max-height:none;touch-action:none;object-fit:fill}
+  & .hr-map.overhead{object-fit:contain;background:#16322c}
+  & .ol-head,& footer,& .cast-line,& .cast-buttons,& .hr-rank{
+    position:absolute;z-index:1;background:var(--glass);border:1px solid #ffffff50;color:#fffef6;border-radius:10px;box-shadow:var(--shadow);padding:4px;
+  }
+  & .ol-head{top:var(--top);left:var(--edge);gap:0}
+  & .ol-head :is(h2,button:last-child){display:none}
+  & .ol-head button{margin:0}
+  & .cast-line{top:var(--top);left:calc(var(--edge) + 95px);padding:6px 14px;font-size:13px;line-height:20px}
+  & .cast-line span{display:block;color:#ffe09b;font-weight:700}
+  & .cast-flight{display:none}
+  &.flying:not(.clean-view) .cast-flight{display:flex;align-items:center;position:absolute;left:var(--edge);bottom:max(92px,calc(80px + env(safe-area-inset-bottom)));gap:6px;touch-action:none}
+  & .cast-flight [data-stick]{width:94px;height:94px;border-radius:50%;background:#18392fcc;display:grid;place-items:center;touch-action:none;color:white;border:2px solid #fff8}
+  & .cast-flight button{background:var(--glass);color:white;touch-action:none}
+  & .cast-buttons{max-height:calc(100dvh - 115px);overflow:auto;top:var(--top);right:var(--edge);display:grid;gap:3px}
+  & .cast-buttons button,& footer button{color:inherit;background:#ffffff12;font-size:13px}
+  & .hr-rank{top:var(--top);right:calc(var(--edge) + 110px);max-height:calc(100dvh - 138px);width:min(290px,65vw);overflow:auto;overscroll-behavior:contain;background:var(--paper)}
+  &:not(.show-table) .hr-rank{display:none}
+  & footer{bottom:max(14px,env(safe-area-inset-bottom));align-self:center;width:min(470px,100% - 2 * var(--edge));gap:4px;padding:6px}
+  & footer button{flex:0 0 auto;min-width:58px}
+  & footer button.ol-main{background:#f4db93;color:#223b31;box-shadow:none}
+  & .cast-name{flex:1;text-align:center;min-width:0;line-height:1.45}
+  & .cast-name small{display:block;color:#f2d587;font-weight:700}
+  & .cast-name b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+  &.clean-view :is(.ol-head,footer,.cast-line,.cast-buttons,.hr-rank){display:none}
+  @media(max-width:580px){
+    & .cast-buttons{max-height:calc(100dvh - 170px);top:calc(var(--top) + 62px)}
+    & .cast-line{right:var(--edge);text-align:right}
+    & .hr-rank{top:calc(var(--top) + 62px);max-height:calc(100dvh - 180px);width:calc(100% - 138px)}
+    & .hr-rank button{padding-inline:6px;font-size:12px}
+    & .cast-name b{font-size:12px}
+  }
+}
+
+/* 3Dの上には名札だけ重ねる。毎フレーム画面全体をコピーしない。 */
+body:has(#online-list:not([hidden]) .hr-map:not(.overhead)) > #scene {position:fixed;inset:0;z-index:17;pointer-events:none}
+body:has(#online-list:not([hidden]) .hr-map:not(.overhead)) #online-shade {background:transparent}
+body #online-list.sheet:has(.hr-map:not(.overhead)){background:transparent}
+body #online-list.sheet :is(.cast-buttons,footer) button[hidden]{display:none!important}
+body #online-list .cast-line.practice-line{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px}
+#online-list .practice-line b{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#online-list .practice-line time{white-space:nowrap}
+#online-list .cast-line time{margin-left:10px;color:#f6df98;font-variant-numeric:tabular-nums}
+#online-list .cast-news:not([hidden]){position:absolute;top:calc(var(--top) + 63px);left:var(--edge);max-width:min(380px,100% - 134px);padding:8px 12px;background:#fffaf0ee;border-left:4px solid #bc592f;border-radius:6px;color:#25392f;font-weight:700;overflow-wrap:anywhere;box-shadow:var(--shadow)}
+body #online-list.sheet.clean-view .cast-news{display:none}
+body #online-list.sheet .cast-buttons button[aria-pressed=true]{background:#f4db93;color:#223b31}
+@media(max-height:470px){body #online-list.sheet .cast-buttons{grid-template-columns:repeat(2,auto)}}
+
+.cast-tip{position:absolute;left:var(--edge);bottom:20px;padding:5px 9px;background:var(--glass);color:white;border-radius:6px;font-size:12px;pointer-events:none}
+body.touch .cast-tip,.clean-view .cast-tip{display:none}
+@media(max-width:1060px){.cast-tip{display:none}}
+body:has(#online-list:not([hidden],.cast-cursor,.show-table) .hr-map:not(.overhead)) #crosshair.choosing{opacity:0}
+
+#online-list .cast-replay{position:absolute;bottom:calc(var(--edge) + 70px);left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,1fr);width:min(292px,94vw);gap:2px;padding:4px;background:#173428ed;color:white;border-radius:12px;text-align:center}
+#online-list .cast-replay small{grid-column:1/-1;font-variant-numeric:tabular-nums}
+#online-list .cast-replay button{font-size:13px;background:#ffffff18;color:inherit;padding:4px}
+#online-list.clean-view .cast-replay{display:none}
+
+body #online-list.sheet .cast-replay small{color:#fff}
+body #online-list.sheet.flying .cast-replay{bottom:auto;top:calc(var(--top) + 68px);left:var(--edge);transform:none;width:min(292px,100vw - 128px)}
+body #online-list.sheet.flying:has(.cast-replay) .cast-news{top:calc(var(--top) + 154px)}
+@media(max-height:470px){
+  body #online-list.sheet:has(.cast-replay) .cast-replay{bottom:calc(var(--edge) + 70px);top:auto;left:var(--edge);transform:none;width:min(285px,100vw - 245px)}
+  body #online-list.sheet.flying:has(.cast-replay) .cast-flight{bottom:calc(var(--edge) + 150px)}
+}

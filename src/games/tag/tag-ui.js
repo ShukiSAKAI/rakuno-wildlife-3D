@@ -1,3 +1,5 @@
+import {podium,distinctions,journey,drawJourney} from "./podium.js";
+import {createPortraits} from "../../community/portraits.js";
 import {gamePreview,bindGamePreview} from "../../ui/play-guide.js";
 import {readPractice,savePractice,practiceBest} from "./practice-record.js";
 import { motionPreference } from "../../ui/motion.js";
@@ -13,6 +15,9 @@ import { RALLY, SET_REWARD, PRIZE } from "./tag-prize.js";
 import { SAFE_RADIUS, GRACE_SECONDS, publicFill, fillLimit } from "./tag-npc.js";
 import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
 import { durationLabel } from "./tag-scenes.js";
+import {COURSES,CHALLENGES,medal,bestRun,courseTime} from "./tag-courses.js";
+import {openStampBook} from "./stamp-book.js";
+import {mountStudio,studioRoot} from "./team-photo.js";
 import { AREAS, getArea } from "./tag-areas.js";
 import { drawAreaPreview } from "./tag-map.js";
 import { gameGoal, firstPlay, mapKey } from "./tag-primer.js";
@@ -116,7 +121,7 @@ function breakdown(r) {
   </section>`;
 }
 
-export function createTagUI({ switchMode, previousScreen, clear, talk, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
+export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCourses,switchMode, previousScreen, clear, talk, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
   const panel = document.createElement("section");
   panel.id = "tag-panel";
   panel.className = "sheet";
@@ -130,6 +135,8 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       <h2 id="tag-title">生き物収集鬼ごっこ</h2>
       <button type="button" class="tag-close" aria-label="閉じる">${icon("close")}</button>
     </header><div class="tag-page"></div>`;
+  let releaseStudio;
+  const stage=createPortraits(renderer,panel);
   const page = panel.querySelector(".tag-page");
   const title = panel.querySelector("#tag-title"), previous = panel.querySelector(".tag-return");
   function goBack() {
@@ -345,6 +352,8 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
   }
 
   function showPage(view, html, selector, nav) {
+    releaseStudio?.();releaseStudio=null;
+    stage.stop();
     clearControls();
     hud.hidden = true;
     resetSheet(panel);
@@ -503,6 +512,9 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
     if(!hunt)page.querySelector("#tag-want").onchange=e=>{want=e.target.checked;};
   }
 
+  function collection(back,initial){
+    openStampBook({page,showPage,records,avoid:avoid(),escape,huntVisit,observationLink,playTape,back,ruleName,row},initial);
+  }
   function menu(error = "", focus, hunt = false) {
     const deskKind=hunt?"hunt":"tag";
     bird=birds[deskKind];
@@ -568,6 +580,8 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
         return `<button type="button" data-venue="${id}" aria-pressed="${id===area.id}">
           <img src="assets/ui/venue-${i}.webp" alt=""><span>${id===area.id?icon("check"):""}${a.label}<small>${a.limit}人まで</small></span></button>`;
       }).join("")}</div>
+      ${access==="event"?"":row("data-stamps","gift","試合の記念切手","生き物別・試合順")}
+      ${row("data-courses","run","種目別コース","操作をひとつずつ練習")}
       ${row("data-adjust","controls","練習の設定",modeLabel+durationLabel(duration)+"・"+solo.fill+"人・"+difficulty(solo.level,hunt))}
       ${best==null?"":`<p class="tag-record">${icon("medal")}この条件での自己ベスト　<b>${best}点</b></p>`}
       ${hall?"":row('data-mode="private"',"lock","友達と対戦","合言葉・"+(fill?fill+"人まで補充":"人だけ"))}
@@ -577,6 +591,8 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       <button type="button" data-mode="solo">${icon("play")}ひとりで練習</button>
     </div>`, focus || '[data-game][aria-pressed="true"]',nav);
     bindTabs();
+    page.querySelector("[data-stamps]")?.addEventListener("click",()=>collection(()=>menu("","[data-stamps]",hunt)));
+    page.querySelector("[data-courses]").onclick=()=>openCourses(area,bird);
     page.querySelector("[data-adjust]").onclick=()=>adjustments(hunt);
     page.querySelector("[data-guide]").onclick=()=>guide(hunt,fly,area);
     page.querySelector("[data-areas]").onclick=()=>chooseArea(hunt,area.id);
@@ -787,13 +803,112 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
     }
   }
 
-  function play(areaId,eagle,training=false) {
+  let lastCourse,practical=true;
+  function ranking(course,start){
+    const box=page.querySelector("[data-ranking]");
+    if(!box)return;
+    talk.times(course,rows=>{
+      if(!box.isConnected)return;
+      box.innerHTML="<b>この部屋の自己ベスト</b>"+(rows.length?
+        rows.map(({name,mine,ms},i)=>row("data-rival="+i+(mine?" disabled":""),"medal",
+          (i+1)+"位　"+escape(name)+(mine?"（自分）":""),courseTime(ms)+(mine?"":"　挑戦"))).join(""):
+        "<p>まだ記録がありません。最初の完走を目指そう。</p>");
+      for(const b of box.querySelectorAll("[data-rival]:enabled")){
+        const rival=rows[Number(b.dataset.rival)];
+        b.onclick=()=>start({...course,team:false,rival});
+      }
+    });
+  }
+  function courseList(area,shared,start,backToDesk,heat){
+    if(heat)practical=heat.startsWith("2-");
+    const allowed=c=>["full","event"].includes(entry(c.id==="hunt"?"hunt":"tag").access);
+    const list=(practical?CHALLENGES:COURSES).filter(allowed);
+    const cards=list.map(c=>{
+      const locked=c.id==="flight"&&!canFly(area.id);
+      const best=bestRun(area.id,c.id,c.practical);
+      return `<button type="button" data-course="${c.id}" ${locked?"disabled":""}>
+        ${icon(c.icon)}<span><b>${c.title}</b><small>${locked?"北の圃場・南西・学内全域で練習":c.goal}</small></span>
+        <strong>${locked?"広い会場へ":best?medal(c,best.ms)+courseTime(best.ms):"挑戦"}</strong></button>`;
+    }).join("");
+    showPage("courses",`<div class="drill-cover"><img alt="" src="assets/ui/venue-${Object.keys(AREAS).indexOf(area.id)}.webp">
+      <span>${area.label}<small>${shared?"仲間と練習・部屋内ランキング":"ひとりで練習"}　各2分</small></span></div>
+      ${shared?'<button class="tag-row" data-heat hidden></button>':""}
+      <div class="drill-tiers"><button data-tier="basic" aria-pressed="${!practical}">基本</button><button data-tier="practical" aria-pressed="${practical}">実戦</button></div>
+      <div class="drill-list">${cards}</div>`,"[data-course]:enabled",{title:"種目別コース",back:backToDesk});
+    if(shared){
+      const invite=page.querySelector("[data-heat]");
+      talk.watchHeat((event,left)=>{
+        if(!invite.isConnected)return;
+        const c=event&&(event.key[0]==="2"?CHALLENGES:COURSES).find(c=>c.id===event.key.slice(2)&&allowed(c));
+        invite.hidden=!c;
+        if(!c)return;
+        const label="一緒にスタート　"+c.title+"（"+(c.practical?"実戦":"基本")+"） あと"+left+"秒";
+        if(invite.textContent!==label)invite.textContent=label;
+        invite.onclick=()=>start({...c,team:true});
+      });
+    }
+    for(const button of page.querySelectorAll("[data-tier]"))button.onclick=()=>{
+      const next=button.dataset.tier==="practical";
+      if(next===practical)return;
+      practical=next;lastCourse=null;
+      courseList(area,shared,start,backToDesk);
+      page.querySelector('[data-tier="'+button.dataset.tier+'"]').focus({preventScroll:true});
+    };
+    if(lastCourse?.area===area.id){
+      page.scrollTop=lastCourse.y;
+      page.querySelector('[data-course="'+lastCourse.id+'"]:enabled')?.focus({preventScroll:true});
+    }
+    for(const b of page.querySelectorAll("[data-course]:enabled")){
+      const c=list.find(item=>item.id===b.dataset.course);
+      b.onclick=()=>{
+        lastCourse={area:area.id,id:c.id,y:page.scrollTop};
+        const best=bestRun(area.id,c.id,c.practical);
+        showPage("drill",`<div class="drill-info"><b>${icon(c.icon)}${c.goal}</b>
+          <p>${touch?c.mobile:c.pc}</p>
+          ${c.practical?`<p>${c.tip}</p><p>金 ${c.gold}秒以内　銀 ${Number((c.gold*1.6).toFixed(1))}秒以内　銅 完走</p>`:""}
+          <small>${best?"自己ベスト "+courseTime(best.ms)+"　前の自分と走れます。":"制限時間は2分。四段跳びが使えます。"}</small></div>
+          ${shared?row("data-team","online","一緒にスタート","出発まで最大15秒"):""}
+          ${row("data-start-course","play",shared?"自分のペースで計測":"スタート",area.label)}
+          ${shared?'<div data-ranking>記録を確認中…</div>':""}`,"[data-start-course]",{title:c.title,back:listCourses});
+        page.querySelector("[data-start-course]").onclick=()=>start(c);
+        if(shared){
+          page.querySelector("[data-team]").onclick=()=>start({...c,team:true});
+          ranking(c,start);
+        }
+      };
+    }
+    if(heat){
+      const c=list.find(item=>item.id===heat.slice(2));
+      if(c&&page.querySelector('[data-course="'+c.id+'"]:enabled'))start({...c,team:true});
+    }
+  }
+  function courseResult(c,area,ms,result,retry,again,shared){
+    const best=bestRun(area.id,c.id,c.practical);
+    const title=result.timeout?"時間切れ":result.failed?"捕まった！":result.record?"自己ベスト！":"クリア！";
+    showPage("drill",`<div class="drill-info"><b>${icon(result.done?"medal":c.icon)}${title}</b>
+      <p>${result.done?medal(c,ms)+" "+courseTime(ms):c.goal}</p>
+      ${result.escape?`<p>逃げた時間 ${courseTime(ms)}　札 ${result.escape.cards}枚</p>`:""}
+      <small>${result.unsaved?"記録を保存できませんでした":best?"自己ベスト "+courseTime(best.ms):touch?c.mobile:c.pc}</small></div>
+      ${row("data-retry-course","play","もう一度",c.title)}
+      ${c.rival&&result.done?`<p>${escape(c.rival.name)}さんの記録 ${courseTime(c.rival.ms)}　${ms===c.rival.ms?"同タイム":(Math.abs(c.rival.ms-ms)<10?"0.01秒未満":courseTime(Math.abs(c.rival.ms-ms)))+(ms<c.rival.ms?" 上回りました":" 届きませんでした")}</p>`:""}
+      ${row("data-other-course","run","種目を選ぶ",area.label)}
+      ${shared?'<div data-ranking>記録を確認中…</div>':""}`,"[data-retry-course]",{title:c.title,back:again});
+    if(shared)ranking(c,next=>retry(next));
+    page.querySelector("[data-retry-course]").onclick=()=>retry(c);
+    page.querySelector("[data-other-course]").onclick=again;
+  }
+  function play(areaId,eagle,training=false,course) {
     const exit=hud.querySelector(".tag-exit");
     exit.innerHTML=icon(training?"back":"close")+(training?"待機室へ":"退出");
     exit.setAttribute("aria-label",training?"練習を終えて待機室へ":"試合を退出");
+    exit.onclick=course?listCourses:leave;
+    if(course){
+      exit.innerHTML=icon("back")+"種目へ";exit.setAttribute("aria-label","種目を選び直す");
+    }
+    hud.classList.toggle("is-drill",!!course);
     hud.classList.toggle("is-training",training);
     expand(false);badge.classList.remove("tag-reveal");
-    keys.flight.hidden=!canFly(areaId);
+    keys.flight.hidden=!canFly(areaId)||!!course&&course.id!=="flight";
     keys.flight.title=eagles[eagle]+"に乗る・降りる"+(touch?"":"（E）");
     closeSheet(panel);
     lastOni = null;
@@ -862,6 +977,9 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
     put(role, hud.classList.contains("is-training")?"練習場":touch?"争奪戦":`${score.points}点`);
     put(goal, s.phase === "prep" ? "準備" : touch ? `${score.points}点` : `${score.sets}組`);
     put(count, String(score.n));
+    showSlots(score,names);
+  }
+  function showSlots(score,names){
     topics.dataset.sets=score.sets+"組";
     for (const [i, topic] of slots.entries()) {
       const points = score.slots[i];
@@ -926,7 +1044,18 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       keys.sense.title = label;
       keys.sense.setAttribute("aria-label", label);
     }
-    if (hunt) showHunt(s);
+    if(s.trial){
+      if(hunt)showSlots(s.hunt.score,s.hunt.topics);
+      const {course,hint}=s.trial;
+      put(role,course.title);
+      put(goal,hint||"準備");
+      put(count,String(s.count));
+      badge.hidden=true;
+      goals.hidden=false;
+      const dive=s.trial.stage===3&&["glide","parkour"].includes(course.id);
+      put(goals,(course.rival?"目標 "+courseTime(course.rival.ms)+"　":"")+(dive?(touch?"急降下を長押し":"C を長押し"):s.trial.tip||(touch?course.mobile:course.pc)));
+    }
+    else if (hunt) showHunt(s);
     else {
       showRole(s);
       put(goal, s.phase === "prep" ? ruleName(s.rule) : `${s.points}点`);
@@ -1020,6 +1149,7 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       : finds.some(f => journal.eligible(f)) ? "写真を開いて、野帳に登録する1種を選べます。" : "今回は野帳に新しく登録できる生き物がいません。")
       : "写真を開くと、学内で見つかった時期が分かります。";
     showPage("result", `
+      ${stopped?"":podium(rows,escape)}
       <section class="tag-finish" tabindex="-1" aria-labelledby="tag-standing">
         <div class="tag-fixture">
           <span>${hunt ? "" : ruleName(played)+"　"}${escape(data.area?.label)}　${rows.length}人</span>
@@ -1035,6 +1165,9 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
         <p>${escape(verdict)}</p>
         ${solo?`<p class="tag-record">${icon("medal")}${achieved}</p>`:""}
       </section>
+      ${data.souvenir?row("data-stamp","gift","試合の記念切手","保存中…"):""}
+      ${stopped?"":row("data-team-photo","camera","集合写真を撮る",data.inHall?"選手と観戦者で":"CPUと一緒に")}
+      ${stopped?"":distinctions(rows,escape)+journey(data.path,"自分")}
       ${finds.length ? `<p class="tag-revisit" role="status">${note}</p>
         <div class="hunt-photos" role="group" aria-label="集めた生き物の観察記録"></div>
         ${row("data-finds", "book", "集めた生き物を見る", finds.length+"種類")}
@@ -1057,9 +1190,41 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       </details>
       ${me.n && stats.length ? `<details class="tag-help"><summary>今回伸びた能力</summary>
         <dl class="tag-pairs">${stats.map(s => `<div><dt>${escape(s.label)}</dt><dd>${escape(s.value)}</dd></div>`).join("")}</dl></details>` : ""}
+      ${data.saveReplay?row("data-save-replay","telescope","リプレイを保存","オンライン → 遊び → リプレイ"):""}
       ${solo?row("data-repeat","shuffle","同じ設定でもう一度",durationLabel(data.duration)):""}
       ${data.inHall && talk?.here ? row("data-rematch", "online", "同じ待機室に戻る", "仲間ともう一度") : row("data-back", "controls", "受付に戻る", "設定・部屋を選ぶ")}
       ${row("data-quit", "walk", entry().access === "event" ? "体験会を終えて散歩に戻る" : "散歩に戻る", "")}`, returning ? "[data-finds]" : ".tag-finish", hunt ? {title:ruleName(played)} : null);
+    if(!stopped){stage.refresh();drawJourney(page);}
+    const stamp=page.querySelector("[data-stamp]");
+    if(stamp){
+      stamp.disabled=true;
+      data.souvenir.saved.then(ok=>{
+        stamp.disabled=!ok;
+        stamp.querySelector("small").textContent=ok?"一枚届きました":"端末に保存できませんでした";
+      });
+      stamp.onclick=()=>{
+        const top=page.scrollTop;
+        collection(()=>{result(data,true);page.scrollTop=top;},data.souvenir.stamp.at);
+      };
+    }
+    page.querySelector("[data-team-photo]")?.addEventListener("click",()=>{
+      const top=page.scrollTop;
+      showPage("photo",studioRoot,".team-studio",{title:"集合写真",back:()=>{result(data,true);page.scrollTop=top;}});
+      releaseStudio=mountStudio(page.querySelector(".team-studio"),renderer,{
+        rows,attach:data.souvenir?.attach,channel:data.inHall?talk.photos:null,local:me.style||talk?.outfit
+      });
+    });
+    const saveButton=page.querySelector("[data-save-replay]");
+    if(saveButton)saveButton.onclick=async()=>{
+      saveButton.disabled=true;
+      try{
+        await data.saveReplay();
+        saveButton.textContent="この端末に保存しました";
+      }catch{
+        saveButton.disabled=false;
+        saveButton.textContent="保存できませんでした。もう一度試す";
+      }
+    };
     function review(initialIndex) {
       const top = page.scrollTop;
       const expanded = [...page.querySelectorAll("details")].map(el => el.open);
@@ -1086,6 +1251,8 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
   }
 
   function close() {
+    releaseStudio?.();releaseStudio=null;
+    stage.stop();
     clearControls();
     rememberOffset();
     menuPath.length=0;
@@ -1125,5 +1292,5 @@ export function createTagUI({ switchMode, previousScreen, clear, talk, hall, ent
       flash.animate([{opacity:0,transform:"translateY(10px) scale(.88)"},{opacity:1,transform:"scale(1.04)"},{transform:"scale(1)"}],{duration:270,easing:"ease-out"});
     flashTimer=setTimeout(()=>{flash.hidden=true;},1950);
   }
-  return { talkKey,startTalk,endTalk,typing:()=>!compose.hidden,targets, markTarget, roleFlash, keepDesk, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
+  return { collection,courseList,courseResult,talkKey,startTalk,endTalk,typing:()=>!compose.hidden,targets, markTarget, roleFlash, keepDesk, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
 }

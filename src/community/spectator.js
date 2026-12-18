@@ -1,13 +1,27 @@
+import {liveTime,timeline,poseAt} from "./broadcast.js";
+import {seatRider} from "../characters/companion-motion.js";
 import * as THREE from "three";
 import { makePerson } from "../characters/models.js";
 import { disposeModel } from "../characters/model-resources.js";
 
 // 選手の位置だけを受け取り、手元の構内を使う。散歩中のカメラや当たり判定には触れない。
-export function createSpectator({scene,renderer,heightAt,blockedAt,prepare}) {
+export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare}) {
   const view=new THREE.PerspectiveCamera(54,1,.1,1400);
   const group=new THREE.Group(), people=new Map(), point=new THREE.Vector3();
-  let looking, yaw=0;
+  let looking, lift=0, distance=11;
+  let tape,world,lastTime,clock;
+  const pose={},present=new Set(),near=[];
   function render(tracking,dt) {
+    if(tape!==tracking?.tape){
+      world?.dispose();world=null;tape=tracking?.tape;
+      looking=null;clock={};lastTime=undefined;
+      if(tape?.seed && field){
+        const current=tape;
+        Promise.all([import("./watch-field.js"),current.rule==="hunt"?import("../games/hunt/hunt-match.js"):null]).then(([{watchField},huntRules])=>{
+          if(current===tape&&!world)world=watchField({...field,scene:group,camera:view,player:view.position,blockedAt,area:tracking.area},current,tracking.rows,huntRules);
+        }).catch(e=>console.warn("観戦の札を読み込めませんでした",e));
+      }
+    }
     if(!tracking){
       if(people.size) {
         disposeModel(group);
@@ -17,73 +31,149 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,prepare}) {
       }
       return false;
     }
-    const {canvas,focus,rows}=tracking, source=renderer.domElement;
-    const id=focus[6], snap=looking!==id;
-    const blend=snap ? 1 : 1-Math.exp(-dt*20);
-    const near=rows.filter(p=>p===focus || Math.hypot(p[1]-focus[1],p[2]-focus[2])<90);
-    const present=new Set(near.map(p=>p[6]));
+    if(!tracking.focus){looking=null;return false;}
+    const {canvas,focus,rows,camera,area}=tracking, source=renderer.domElement;
+    const live=tracking.clock==null;
+    const now=live?liveTime(clock,tracking.frame,performance.now()):tracking.clock;
+    const path=timeline(tape,now);
+    const seek=now<lastTime || now-lastTime>450;
+    const id=focus[6], snap=looking!==id || seek;
+    const elapsed=Math.min(.12,Math.max(0,(now-lastTime||0)/1000));
+    const blend=snap || !live ? 1 : 1-Math.exp(-elapsed*32);
+    lastTime=now;
+    const center=camera.free?.x!=null?camera.free:{x:focus[1],z:focus[2]};
+    const radius=Math.max(100,camera.distance+65);
+    near.length=0;
+    present.clear();
+    for(const p of rows)present.add(p[6]);
     for(const [key,m] of people)if(!present.has(key)){
-      group.remove(m.body);disposeModel(m.body);people.delete(key);
+      world?.remove(key);
+      group.remove(m.body,m.line);disposeModel(m.body);disposeModel(m.line);people.delete(key);
     }
-    for(const p of near){
-      const [,x,z,,,,key,y,angle]=p;
-      let m=people.get(key);
-      point.set(x,Math.max(heightAt(x,z),y??-100),z);
-      if(!m){
-        const body=makePerson(["kankyo","joho","jui","junkan"][rows.indexOf(p)%4]);
-        group.add(body);
-        body.position.copy(point);body.rotation.y=angle;
-        m={body,phase:0};people.set(key,m);
+    for(const m of people.values())m.line.visible=m.body.visible=false;
+    for(let slot=0;slot<rows.length;slot++){
+      const p=rows[slot],key=p[6];
+      if(p!==focus && (p[1]-center.x)**2+(p[2]-center.z)**2>=radius*radius){
+        if(people.has(key))world?.remove(key);
+        continue;
       }
-      const {body}=m;
-      const step=body.position.distanceTo(point)*blend;
-      body.position.lerp(point,blend);
-      const turn=angle-body.rotation.y;
-      body.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*blend;
-      m.phase+=Math.min(dt*16,step*1.4);
-      body.userData.animate(m.phase,Math.min(.7,step*.1/Math.max(.001,dt)));
+      near.push(p);
+      let m=people.get(key);
+      const state=poseAt(path,slot,p,pose,live), angle=pose.yaw;
+      point.set(pose.x,Math.max(heightAt(pose.x,pose.z),pose.y),pose.z);
+      const style=p[11]||["kankyo","joho","jui","junkan"][slot%4];
+      if(!m||m.style!==style){
+        if(m){group.remove(m.body);disposeModel(m.body);}
+        const body=makePerson(style);
+        const line=m?.line||new THREE.Line(new THREE.BufferGeometry().setFromPoints([point,point]),new THREE.LineBasicMaterial({color:0xfff1ce}));
+        line.frustumCulled=false;
+        group.add(body,line);
+        m={body,line,style,phase:0,pos:point.clone(),yaw:angle};people.set(key,m);
+      }
+      const {body,line,pos}=m;
+      if(seek||now-m.last>450)pos.copy(point);
+      body.visible=true;m.last=now;
+      const step=pos.distanceTo(point)*blend;
+      pos.lerp(point,blend);
+      const turn=angle-m.yaw;
+      m.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-elapsed*14));
+      m.actor={x:pos.x,y:pos.y,z:pos.z,id:key,yaw:m.yaw,vy:pose.vy,f:state[10],it:!!state[3],visual:state[13],free:camera.free};
+      const bird=world?.placeMount(m.actor,elapsed);
+      if(bird)seatRider(body,bird);
+      else{
+        body.position.copy(pos);body.rotation.set(0,m.yaw,0);
+        m.phase+=Math.min(elapsed*16,step*1.4);
+        body.userData.animate(m.phase,Math.min(.7,step*.1/Math.max(.001,elapsed)),0,{air:pos.y-heightAt(pos.x,pos.z)>.4,vy:m.actor.vy});
+      }
+      if(state[13]?.length===6){
+        line.visible=true;
+        const a=line.geometry.attributes.position;
+        a.setXYZ(0,pos.x,pos.y+1.25,pos.z);a.setXYZ(1,...state[13].slice(3));a.needsUpdate=true;
+      }
     }
-    const pos=people.get(id).body.position;
-    const turn=focus[8]-yaw;
-    yaw=snap?focus[8]:yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*6));
+    const pos=people.get(id).pos;
+    if(snap||camera.yaw==null)camera.yaw=people.get(id).yaw;
+    const opponent=camera.auto && people.get(camera.pair)?.body;
+    let wanted=camera.distance;
+    if(camera.auto){
+      let angle=people.get(id).yaw;
+      if(opponent?.visible && pos.distanceTo(opponent.position)<38){
+        angle=Math.atan2(opponent.position.x-pos.x,opponent.position.z-pos.z)+1.06;
+        wanted=Math.min(86,Math.max(11,pos.distanceTo(opponent.position)*1.8*Math.max(1,innerHeight/innerWidth)+5));
+      }
+      const delta=angle-camera.yaw;
+      camera.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(snap?1:1-Math.exp(-dt*2.6));
+    }
+    distance+=(wanted-distance)*(snap?1:1-Math.exp(-dt*8));
     looking=id;
+    const rect=canvas.getBoundingClientRect();
+    const k=Math.min(1.5,devicePixelRatio,1440/Math.max(1,rect.width));
+    const width=Math.max(1,Math.round(rect.width*k)),height=Math.max(1,Math.round(rect.height*k));
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
     const ratio=source.width/source.height;
-    const zoom=canvas.width/canvas.height;
-    view.aspect=ratio;
-    view.fov=2*Math.atan(.51*Math.max(1,zoom/ratio))*180/Math.PI;
-    view.updateProjectionMatrix();
-    const dx=Math.sin(yaw),dz=Math.cos(yaw);
-    let rise=0;
-    for(let d=1;d<=9;d++){
-      const x=pos.x+d*dx,z=pos.z+d*dz;
-      if(blockedAt(x,z,pos.y+1+d*.55))rise=6;
+    const zoom=width/height;
+    const previous=view.fov;
+    view.fov=2*Math.atan(.55*Math.max(1,zoom/ratio))*180/Math.PI;
+    if(camera.free)view.fov=THREE.MathUtils.clamp(view.fov*Math.sqrt(camera.distance/11),20,115);
+    if(view.aspect!==ratio||previous!==view.fov){view.aspect=ratio;view.updateProjectionMatrix();}
+    const dx=Math.sin(camera.yaw),dz=Math.cos(camera.yaw),flat=Math.cos(camera.pitch),rise=Math.sin(camera.pitch);
+    const free=camera.free, keys=camera.held;
+    if(free){
+      if(free.x==null)Object.assign(free,{x:pos.x+dx*10,y:pos.y+7,z:pos.z+dz*10});
+      const step=Math.min(.1,dt)*(keys.has("ShiftLeft")||keys.has("ShiftRight")?65:16);
+      const side=camera.stick?.x??(keys.has("KeyD")-keys.has("KeyA")),back=camera.stick?.y??(keys.has("KeyS")-keys.has("KeyW"));
+      const clamp=(x,c)=>THREE.MathUtils.clamp(x,c-area.radius,c+area.radius);
+      free.x=clamp(free.x+step*(dx*back+dz*side),area.x);
+      free.z=clamp(free.z+step*(dz*back-dx*side),area.z);
+      free.y=THREE.MathUtils.clamp(free.y+step*(keys.has("KeyE")-keys.has("KeyQ")),heightAt(free.x,free.z)+1,pos.y+200);
+      view.position.set(free.x,free.y,free.z);
+      view.lookAt(free.x-dx*flat,free.y-rise,free.z-dz*flat);
+    }else{
+      let obstruction=0;
+      const d=distance,x=pos.x+dx*flat*d,z=pos.z+dz*flat*d;
+      let y=Math.max(heightAt(x,z)+.5,pos.y+1.35+d*rise);
+      for(let i=1;i<=12;i++){
+        const t=i/12;
+        if(blockedAt(pos.x+(x-pos.x)*t,pos.z+(z-pos.z)*t,pos.y+1.35+(y-pos.y-1.35)*t)){obstruction=Math.min(6,d*.48);break;}
+      }
+      lift+=(obstruction-lift)*(snap?1:1-Math.exp(-dt*(obstruction?9:4)));
+      view.position.set(x,y+lift,z);
+      view.lookAt(pos.x,pos.y+1.35,pos.z);
     }
-    view.position.set(pos.x+dx*9,pos.y+6.5+rise,pos.z+dz*9);
-    view.lookAt(pos.x,pos.y+1.35,pos.z);
+    world?.show(people.get(id).actor,tracking.frame,elapsed);
     const restore=prepare({a:false,p:false,h:false,u:false,k:false,q:false,n:true});
     scene.add(group);
     try {
       renderer.render(scene,view);
       const g=canvas.getContext("2d");
       const w=Math.min(source.width,source.height*zoom),h=w/zoom;
-      g.drawImage(source,(source.width-w)/2,(source.height-h)/2,w,h,0,0,canvas.width,canvas.height);
-      g.font="bold 18px sans-serif";g.textAlign="center";g.textBaseline="middle";
+      g.resetTransform();
+      g.clearRect(0,0,width,height);
+      camera.picks=[];
+      if(camera.clean)return true;
+      g.setTransform(k,0,0,k,0,0);
+      g.font="bold 14px sans-serif";g.textAlign="center";g.textBaseline="middle";
       for(const p of near){
         const loc=people.get(p[6]).body.position;
         point.copy(loc);point.y+=2.55;point.project(view);
         if(point.z>1 || point.z<0)continue;
-        const x=(1+point.x*source.width/w)*canvas.width/2;
-        const y=(1-point.y*source.height/h)*canvas.height/2;
-        if(p!==focus) {
+        const x=(1+point.x*source.width/w)*rect.width/2;
+        const y=(1-point.y*source.height/h)*rect.height/2;
+        camera.picks.push({x,y,id:p[6]});
+        if(p!==focus && p[6]!==camera.pair) {
           g.fillStyle=p[3]?"#d36943":"#216b57";
           g.strokeStyle="#fff";g.lineWidth=2;
           g.beginPath();g.arc(x,y,6,0,2*Math.PI);g.fill();g.stroke();
           continue;
         }
-        const text=(p[3]?"鬼　":"")+p[0];
+        const text=(p[3]?"鬼　":"")+p[0]+(p[12]?"　隠密":"");
         const width=g.measureText(text).width+24;
         g.fillStyle=p[3]?"#903d22":"#204738";g.fillRect(x-width/2,y-15,width,30);
         g.fillStyle="#fff";g.fillText(text,x,y);
+        if(p===focus && p[13]){
+          g.fillStyle="#233429";g.fillRect(x-width/2,y+15,width,5);
+          g.fillStyle="#f5d679";g.fillRect(x-width/2,y+15,width*p[13][0]/100,4);
+        }
       }
     } finally {
       group.removeFromParent();

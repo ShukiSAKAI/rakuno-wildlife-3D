@@ -4,6 +4,7 @@ import {icon} from "../ui/icons.js";
 import {esc, photo, credits, credit, dateLabel} from "../exploration/elements.js";
 import {FIELD_NAMES, approvedPhoto, mediaOf, dateInJapan} from "../exploration/records.js";
 import {MOODS} from "../exploration/party.js";
+import {stampEvents,stampStore} from "../games/tag/match-stamps.js";
 import {CARD_GREETINGS, profileExtras} from "./activity.js";
 
 const fields=Object.keys(FIELD_NAMES);
@@ -29,9 +30,34 @@ export function createObserverCard(ctx,root,btn){
   let saved=stored(), draft, index, owner="", section="", eligible, earned, page=0,query="";
   const data=()=>draft||saved;
   // 一覧の人数や秒数だけが変わったときは、公開用に野帳を集計し直さない。
-  let previewCache;
+  let previewCache,counts,request=0;
+  const totals=()=>counts&&[...counts,book.notebook.bingoStamps];
+  async function loadCounts(){
+    const id=++request;
+    try{
+      const all=await stampStore("list");
+      if(id!==request)return;
+      const played=all.filter(s=>s.rank);
+      counts=[played.length,played.filter(s=>!s.solo).length,all.length-played.length,all.filter(s=>s.photo).length];
+      previewCache=null;
+      if(net()?.fields.outings)net().publish();
+    }catch{counts=null;}
+  }
+  stampEvents.addEventListener("change",loadCounts);
+  loadCounts();
+  function history(values){
+    if(!values)return "<p>端末の記録を読み込めませんでした。</p>";
+    const [played,multi,watched,photos,bingo]=values;
+    return `<section class="oc-outings"><h3>${icon("online")} 交流記録</h3>
+      <dl><div><dt>選手として完走</dt><dd>${played}回</dd></div>
+      <div><dt>うち対戦部屋</dt><dd>${multi}回</dd></div>
+      <div><dt>観戦</dt><dd>${watched}回</dd></div>
+      <div><dt>試合の記念切手</dt><dd>${played+watched}枚</dd></div>
+      <div><dt>貼った集合写真</dt><dd>${photos}枚</dd></div>
+      <div><dt>ビンゴの切手</dt><dd>${bingo}枚</dd></div></dl></section>`;
+  }
   function publicView(options){
-    const key=JSON.stringify([book.revision,options,data(),ctx.buddy()]);
+    const key=JSON.stringify([book.revision,options,data(),ctx.buddy(),book.notebook.bingoStamps]);
     if(previewCache?.key!==key)previewCache={key,card:extras(options,data())};
     return previewCache.card;
   }
@@ -45,6 +71,7 @@ export function createObserverCard(ctx,root,btn){
   function extras(options,card=saved){
     const {scene,pose,color,pattern,field,hello}=card;
     const data={scene,pose,color,pattern,field,hello};
+    if(options.outings)data.outings=totals();
     if(options.look)data.buddy=ctx.buddy();
     if(options.count)data.count=book.bookCount();
     if(options.since)data.since=Number(dateInJapan(book.firstPageTime()).slice(0,7).replace("-",""));
@@ -167,6 +194,12 @@ export function createObserverCard(ctx,root,btn){
       ? {heading:"野帳とバッジ",body:head+facts(o),foot:""}
       : unavailable("野帳とバッジ","今は公開されている記録がありません。",head);
     const {actions,foot,gestures}=actionPanel();
+    if(me&&sub==="outings")return {heading:"交流記録",body:history(totals())+
+      `<div class="ol-fields"><label><input type="checkbox" data-field="outings" ${conn.fields.outings?"checked":""}>件数だけをオンラインで公開する</label></div>
+      <p class="oc-hint">${conn.fields.outings?"件数を公開中":"自分だけに表示中"}。写真や試合の詳細はこの端末にだけ残ります。</p>`+
+      row("stamps","試合の切手と集合写真","試合順・生き物別","gift")+
+      row("lineStamps","散歩の切手","ビンゴの一列と試合の寄り道","book")+
+      row("fields","公開設定","みんなに見せるもの","view"),foot:btn("back","カードに戻る","back")};
     if(sub==="actions")return {heading:"一緒に遊ぶ・設定",body:head+actions,foot};
     const label=o.field?FIELD_NAMES[fields[o.field-1]]:"";
     const hello=CARD_GREETINGS[o.hello];
@@ -174,6 +207,7 @@ export function createObserverCard(ctx,root,btn){
     const preview=sub==="preview";
     return {heading:preview?"公開イメージ":"観察者カード",body:`<section class="${accent}">${head}${ctx.buddies[o.buddy]?`<div class="oc-companion">${icon("paw")} 相棒　<span>${esc(ctx.buddies[o.buddy])}</span></div>`:""}${picks(o,me&&!preview)}
       ${intro?`<p class="oc-intro">${esc(intro)}</p>`:""}${statsAvailable?(preview?facts(o):row("oc:facts","野帳とバッジを見る","公開している記録と成長","medal")):""}
+      ${me&&!preview?row("oc:outings","交流記録","対戦・観戦・切手・集合写真","gift"):o.outings?history(o.outings):""}
       ${me?(preview?"":row("fields","みんなに見せるもの","写真・登録数・相棒などの公開設定","view")):
         (gestures?`<div class="oc-hi"><h3>${icon("gesture")} 近くであいさつ</h3>${gestures}</div>`:"")+
         row("oc:actions",conn.isBlocked(id)?"やりとりの設定":"一緒に遊ぶ・設定",conn.isBlocked(id)?"ブロック中":"記念撮影・観察ビンゴ・対戦・ミュート","online")}</section>`,

@@ -161,6 +161,14 @@ async function profiles() {
   c.send({t:"acc",from:a.id});
   await until(()=>c.g===b.g && a.members.length===3,"同じ班に参加");
   assert.ok(!d.g&&!e.g);
+  await wait(3050);
+  const inviteRoom={t:"inv",to:b.id,purpose:3,room:"123456",game:"tag"};
+  a.send(inviteRoom);
+  await until(()=>b.log.some(m=>m.t==="inv"&&m.room==="123456"&&m.same),"班内の対戦招待");
+  await wait(3050);
+  a.send(inviteRoom);
+  await until(()=>a.log.filter(m=>m.t==="inviteWait").length===3,"対戦の再招待制限");
+  assert.equal(b.log.filter(m=>m.t==="inv"&&m.room==="123456").length,1);
   b.send({t:"lg"});
   await until(()=>!b.g,"班を抜ける");
   b.send({t:"acc",from:a.id});

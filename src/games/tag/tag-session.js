@@ -16,7 +16,7 @@ export function tagEndpoint(relay, origin, search = globalThis.location?.search)
   return u.origin + "/tag";
 }
 
-export function connectRoom({ relay, ticket, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
+export function connectRoom({ relay, ticket, candidates, ban, pass, invited = false, name, rule, count, want, areaId, duration, prizes, fill, level, oniPowers=true, trails=false, onMessage, fail }) {
   const endpoint=tagEndpoint(relay,location.hostname);
   let socket=new WebSocket(endpoint), returnKey, retry, disconnected=0;
   const hunt = rule === "hunt";
@@ -78,7 +78,7 @@ export function connectRoom({ relay, ticket, pass, invited = false, name, rule, 
     return true;
   }
   socket.onopen = () => {
-    if (ticket) return void send({t:"ticket",ticket});
+    if (ticket) return void send({t:"ticket",ticket,intro:1,podium:1});
     send({t:invited ? "visit" : "join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
     pass = "";
   };
@@ -150,6 +150,14 @@ export function connectRoom({ relay, ticket, pass, invited = false, name, rule, 
       if (v >= 4) {
         if (!validDuration(m.duration,v) || (!privateRoom && m.duration!==defaultSeconds(m.areaId,v))) return lost("invalid");
         const times = matchTimes(m.rule,m.areaId,m.duration);
+        if(ticket && (m.prep===8000||m.prep===11000)){
+          if(!Array.isArray(candidates)||candidates.length>4||!candidates.includes(m.areaId)||
+            !candidates.every(id=>typeof id==="string"&&getArea(id)))return lost("invalid");
+          m.candidates=candidates;
+          m.draw=candidates.length>1;
+          m.ban=ban;
+          times.prep=m.prep;
+        }
         if (m.t==="start" && Object.keys(times).some(k=>m[k]!==times[k])) return lost("invalid");
       }
       if (m.t==="start" && (m.players.length<2 || !Array.isArray(m.onis) ||

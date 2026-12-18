@@ -2154,7 +2154,8 @@ const nameInput = document.getElementById("online-name");
 const onlineNote = document.getElementById("online-note");
 let lastSpeed = 0;
 // オンラインの人の一覧・グループ・目印（social.js）。net より先に作り、net はあとで受け取る
-const renderSpectator=createSpectator({scene,renderer,heightAt,blockedAt,prepare:photoPrepare});
+const renderSpectator=createSpectator({scene,renderer,heightAt,blockedAt,prepare:photoPrepare,
+  field:{groundAt,records:allObs,avoid:()=>avoidGroups,touch:TOUCH,cardColor:o=>GROUPS[groupOf(o.iconic)][1]}});
 const social = createSocial({
   renderer,
   panelOpened, panelClosed, mood:()=>quests.notebook.mood,
@@ -4744,6 +4745,7 @@ function clearPanelInput() {
 }
 tag = createTag({
   hall:(...args)=>social.openHall(...args),
+  renderer,ownStyle:()=>avatar.userData.style,
   roomTalk:social.hall,
   trainingChanged:value=>social.hall.training(value),
   bankFinds:(finds,area,hunt)=>quests.notebook.visits.finish(finds,area,hunt),

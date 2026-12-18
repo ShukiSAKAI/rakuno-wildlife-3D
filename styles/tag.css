@@ -636,3 +636,28 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
   .tag-sketch > b { font-size:12px; }
   .tag-sketch > span { gap:3px; }
 }
+
+.tag-reveal,.tag-scene[data-opening]:not([data-opening=""]) .tag-cover { display:none }
+.tag-scene[data-opening]:not([data-opening=""]) .tag-reveal {
+  display:grid; justify-items:center; gap:clamp(6px,2vh,16px);
+  width:min(88vw,520px); box-sizing:border-box; padding:clamp(12px,3vh,26px) 16px;
+  border-radius:6px 16px 16px 6px; background:var(--paper); color:var(--cover);
+  text-align:center; box-shadow:inset 6px 0 var(--cover),0 4px var(--rule),var(--win-shadow);
+}
+.tag-reveal b { font-size:clamp(22px,5vw,34px) }
+.tag-reveal span { font-weight:700;overflow-wrap:anywhere;max-width:100% }
+.tag-reveal .ic { width:54px;height:54px;margin:5px;color:var(--cover) }
+.tag-draw-cards,.tag-panorama { display:flex;gap:5px;width:100%;height:clamp(86px,22vh,160px) }
+.tag-reveal img { flex:1; min-width:0; object-fit:cover; border-radius:6px }
+.tag-reveal canvas { height:100%;border-radius:6px }
+.tag-draw-cards .excluded { opacity:.25 }
+.tag-draw-cards .chosen { outline:3px solid var(--pencil);outline-offset:-3px }
+@media (prefers-reduced-motion:no-preference) {
+  .tag-draw-cards .chosen { animation:tag-pick 2.3s ease-out both }
+  .tag-reveal b { animation:tag-unfold .28s var(--settle) }
+}
+@keyframes tag-pick { 0%,55% {opacity:.65;transform:translateY(0)} 85%,100% {opacity:1;transform:translateY(-7px)} }
+
+.tag-draw-cards>div { position:relative;flex:1;min-width:0 }
+.tag-draw-cards img { width:100%;height:100% }
+.tag-draw-cards small { position:absolute;inset:auto 0 0;padding:5px 0;background:rgb(18 42 29 / .87);color:var(--paper);font-size:12px;border-radius:0 0 6px 6px }

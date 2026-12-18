@@ -47,7 +47,7 @@ body.touch #online-list.sheet{height:88svh}
 @media(max-width:380px){#online-list.sheet nav button{gap:2px;font-size:11px}#online-list.sheet nav button:last-child .ic{display:none}}
 @media(max-width:365px){#online-list .ol-head small{display:none}#online-list.sheet button.ol-person{gap:5px}}
 #online-list .ol-fields label{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid #d3dfcf}
-#online-list .ol-fields input{width:20px;height:20px;accent-color:var(--pasture)}
+#online-list .ol-fields input{scroll-margin-block:64px;flex:none;width:20px;height:20px;accent-color:var(--pasture)}
 #online-list .ol-friend{margin-top:12px;padding:12px;background:#f1eee0;border-radius:8px}
 #online-list .ol-friend p{font-size:13px}
 #online-list .ol-actions{justify-content:center}
@@ -130,6 +130,8 @@ body.touch #online-list.sheet{height:88svh}
 #online-list .hr-seats{overflow-y:auto;border-block:1px solid #d3dcd4;margin-bottom:6px}
 #online-list.sheet :is(.hr-seat>button,button.hr-talk){width:100%;background:transparent;border-bottom:1px solid #d3dcd4;border-radius:0;padding:5px 6px;text-align:left;justify-content:start;gap:8px}
 #online-list.sheet .hr-talk span,#online-list .hr-seat>button span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+#online-list.sheet .hr-seat>button.hr-watch-training{justify-content:center;min-height:44px;background:#e1eef1;color:#254e63;font-weight:bold;gap:6px}
+#online-list.sheet .hr-seat>button.hr-watch-training:is(:hover,:focus-visible){background:#c6e0e6}
 #online-list .hr-seat .ol-face{width:34px;height:34px}
 #online-list .hr-participant{display:flex;overflow-wrap:anywhere;min-width:0;flex-wrap:wrap;align-items:center;gap:6px}
 #online-list.sheet .hr-seat small{margin:0;color:#375978}
@@ -150,3 +152,12 @@ body.touch #online-list.sheet{height:88svh}
 #online-list.sheet .hr-want{display:inline-flex;background:transparent;font-size:13px}
 #online-list.sheet .hr-row button{font-size:13px}
 #online-list.sheet button[data-ol="hall:exit"]{flex:.6;background:#fff;border:1px solid #cad6cb}
+
+#online-list .hr-replay-plan{background:#e9efdf;padding:10px 12px;border-left:4px solid var(--cover);margin:8px 0}
+#online-list .hr-replay-plan small{display:block;margin-top:4px}
+#online-list .hr-replay-plan .hr-talk{margin:8px 0 0;min-height:44px}
+#online-list .oc-outings{margin:10px 0;padding:12px 14px;background:var(--paper);border-block:1px dashed #8b9e80}
+#online-list .oc-outings h3{display:flex;align-items:center;gap:7px;margin:0 0 6px}
+#online-list .oc-outings dl{margin:0;display:grid;gap:0 20px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
+#online-list .oc-outings dl div{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #dbe1d2}
+#online-list .oc-outings dd{margin:0;font-weight:700;color:#385734;font-variant-numeric:tabular-nums}

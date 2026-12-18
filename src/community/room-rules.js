@@ -88,9 +88,9 @@ export function roomConfig(value) {
   return config;
 }
 export const choose = (list,rand) => list[Math.floor(rand()*list.length)];
-export function drawRoom(config, members, rand) {
+export function drawRoom(config, members, rand, cpuOnly=false) {
   const possible=allowedPlaces(config,members.length);
-  if (!possible.length || !members.length || members.length>capacity(config)) return;
+  if (!possible.length || (!members.length && !cpuOnly) || members.length>capacity(config)) return;
   const votes=possible.map(id=>members.filter(p=>p.vote===id).length);
   const high=Math.max(...votes);
   const ban=possible.length>1 && high ? choose(possible.filter((_,i)=>votes[i]===high),rand) : null;

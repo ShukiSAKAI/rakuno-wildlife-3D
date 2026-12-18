@@ -17,6 +17,7 @@ export function createPortraits(renderer, root) {
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,20);
   const cache=new Map(), reduced=motionPreference;
   const color=new THREE.Color(), outputs=new Map();
+  let podium,started;
   let frame, pending=[], cast=[], stage, last=0, signature="", ready=new Set();
   function draw(canvas, width, height, y, span) {
     const aspect=width/height;
@@ -61,6 +62,8 @@ export function createPortraits(renderer, root) {
     return result;
   }
   function release(){
+    if(podium)disposeModel(podium);
+    podium=null;
     cast.forEach(disposeModel);
     cast=[];signature="";
   }
@@ -72,13 +75,15 @@ export function createPortraits(renderer, root) {
       const picture=cache.get(style)||portrait(style);
       for(const c of slots)c.getContext("2d").drawImage(picture,0,0);
     }
-    if(stage && (!last || (!reduced.matches && now-last>=90)) && stage.getBoundingClientRect().bottom>root.getBoundingClientRect().top) {
+    const moving=stage && !reduced.matches && (!podium||now-started<2900);
+    if(stage && (!last || (moving && now-last>=(podium?55:90))) && stage.getBoundingClientRect().bottom>root.getBoundingClientRect().top) {
       last=now;
       cast.forEach(model=>{if(!reduced.matches)model.userData.animate(0,0);scene.add(model);});
-      try{draw(stage,stage.width,stage.height,1.53,1.06);}
-      finally{cast.forEach(model=>scene.remove(model));}
+      if(podium)scene.add(podium);
+      try{draw(stage,stage.width,stage.height,podium?1.62:1.53,podium?3.4:1.06);}
+      finally{if(podium)scene.remove(podium);cast.forEach(model=>scene.remove(model));}
     }
-    if(pending.length || stage && !reduced.matches)frame=requestAnimationFrame(animate);
+    if(pending.length || moving)frame=requestAnimationFrame(animate);
   }
   function refresh(){
     cancelAnimationFrame(frame);
@@ -94,15 +99,26 @@ export function createPortraits(renderer, root) {
     pending=[...groups];last=0;
     stage=root.querySelector("[data-cast]");
     if(!stage)ready.clear();
-    const key=stage?.dataset.cast||"";
+    const ranks=stage?.dataset.podium;
+    const key=stage?stage.dataset.cast+":"+(ranks||""):"";
     if(key!==signature){
       release();signature=key;
       if(stage) {
-        const styles=key.split(",").slice(0,4);
+        const styles=stage.dataset.cast.split(",").slice(0,4);
+        if(ranks){podium=new THREE.Group();started=performance.now();}
         cast=styles.map((style,i)=>{
           const actor=makePerson(style);
           actor.position.x=(i-(styles.length-1)/2)*.69;
           actor.rotation.y=Math.PI+(i%2?-.22:.24);
+          if(podium){
+            const rank=Number(ranks.split(",")[i]),height=[0,.78,.5,.32][rank]||.32;
+            const plinth=new THREE.Mesh(new THREE.CylinderGeometry(.93,.99,height,32),new THREE.MeshStandardMaterial({color:["","#dfad4b","#9bbacf","#ce8d62"][rank]||"#ce8d62"}));
+            plinth.position.set((i-(styles.length-1)/2)*2.32,height/2,0);
+            podium.add(plinth);
+            actor.position.set(plinth.position.x,height,0);
+            actor.rotation.y=Math.PI+plinth.position.x*.09;
+            if(!reduced.matches)actor.userData.playGesture(rank===1?"joy":"wave",started/1000+i*.09);
+          }
           return actor;
         });
       }

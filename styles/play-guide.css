@@ -25,6 +25,11 @@
 #online-list .hr-spectate {background:#e4f0f4;color:#24495c;border-radius:6px;overflow:hidden}
 #online-list .hr-spectate img {display:block;width:100%;height:clamp(96px,24dvh,230px);object-fit:cover}
 #online-list .hr-spectate p {display:flex;align-items:center;gap:8px;padding:12px;margin:0}
+#online-list .hr-viewer {display:flex;align-items:center;gap:12px;background:#e4f0f4;border-radius:7px;padding:8px;margin:6px 0 10px;color:#24495c;font-size:13px;line-height:1.5}
+#online-list.sheet .hr-viewer button {display:flex;align-items:center;justify-content:center;gap:5px;min-width:42%;min-height:44px;font-size:14px;color:white;background:#315d73;padding:6px 10px}
+#online-list.sheet .hr-viewer button.reserved {background:white;border:1px solid #315d73;color:#24495c}
+#online-list .hr-status[data-state="-2"] {background:#dbeef6;color:#24495c}
+#online-list .hr-no-watch {font-size:13px;text-align:center}
 #online-list .hr-spectate .ic {flex:none}
 #online-list .hall-room.closed {background:#ebece6}
 #online-list .play-choose {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

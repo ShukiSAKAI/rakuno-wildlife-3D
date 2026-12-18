@@ -9,13 +9,14 @@ export function cleanStyle(value) {
 }
 export const AWAY=["離席中","練習場","通常鬼中","増え鬼中","争奪戦中"];
 export const PROFILE_FIELDS={
+  outings:"交流記録（対戦・観戦・切手などの件数だけ）",
   activity:"今遊んでいるゲーム",look:"アバターと相棒",title:"肩書き",favorite:"自分で選んだ写真（3枚まで）",
   badges:"バッジの数と選んだバッジ",count:"野帳の登録種数",skills:"分野別の成長",since:"野帳を始めた年月",
 };
 export const CARD_GREETINGS=["","鳥を探しながら、のんびり歩いています。","小さな虫に目がありません。","季節の花を探しています。","森の足もとが気になります。","写真を見比べるのが好きです。","いっしょに野帳を埋めませんか？","初めての散歩です。よろしくね。","遊び相手を探しています。"];
 export const PURPOSES=["班で散歩","記念撮影","観察ビンゴ","対戦"];
 export function shareOptions(values){
-  const defaults={activity:true,look:true,title:true,badges:false,count:false,favorite:false,skills:false,since:false};
+  const defaults={activity:true,look:true,title:true,badges:false,count:false,favorite:false,skills:false,since:false,outings:false};
   return Object.fromEntries(Object.keys(defaults).map(key=>[key,typeof values?.[key]==="boolean"?values[key]:defaults[key]]));
 }
 export function profileExtras(value){
@@ -28,6 +29,8 @@ export function profileExtras(value){
   for(const [key,length] of Object.entries({scene:4,pose:3,color:4,pattern:3,field:12,hello:CARD_GREETINGS.length,buddy:7})){
     if(index(value?.[key],length))data[key]=value[key];
   }
+  if(Array.isArray(value?.outings)&&value.outings.length===5&&value.outings.every(n=>index(n,1000000)))
+    data.outings=value.outings.slice();
   const since=value?.since;
   if(Number.isInteger(since) && since>=202601 && since<=209912 && since%100>=1 && since%100<=12)data.since=since;
   // [記録番号, 写真番号] / [バッジ番号, 段階] / [分野, 種類, 比較, 正解]

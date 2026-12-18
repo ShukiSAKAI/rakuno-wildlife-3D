@@ -1,9 +1,10 @@
 import test from "node:test";
+import {samplePhoto} from "./photo-fixture.mjs";
 import assert from "node:assert/strict";
 import { createPhotoShelf, warmPhoto, showWalkPhoto, photoSize, showDetailPhoto, canvasPhoto } from "../src/walk/walk-photos.js";
 
 test("写真札には通常表示と別のキャッシュを使い、ローカル素材や署名つきのURLは変更しない",()=>{
-  const url="https://inaturalist-open-data.s3.amazonaws.com/photos/17/small.jpg";
+  const url=samplePhoto;
   assert.notEqual(canvasPhoto(url),url);
   assert.equal(canvasPhoto(canvasPhoto(url)),canvasPhoto(url));
   assert.equal(canvasPhoto("/small.jpg"),"/small.jpg");

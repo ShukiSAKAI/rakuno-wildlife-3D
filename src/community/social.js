@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
 import { withSan } from "../observations/quests.js";
+import {drawJourney} from "../games/tag/podium.js";
 import { face, createPortraits } from "./portraits.js";
 import {playCards} from "../ui/play-guide.js";
 import {createObserverCard} from "./observer-card.js";
@@ -74,16 +75,16 @@ export function createSocial(ctx) {
     publishedRevision=ctx.book.revision;
     if(!conn.online)return;
     const fields=conn.fields;
-    if(fields.count || fields.since || fields.badges || fields.skills || fields.favorite)conn.publish();
+    if(fields.outings || fields.count || fields.since || fields.badges || fields.skills || fields.favorite)conn.publish();
   }
   const scrolls=new Map();
   const moods=["散歩や撮影に誘ってください","まずはみんなの様子を見たい","班への招待を止めます","一緒に生き物を探したい","対戦の仲間を募集中","気ままに歩いています"];
   const symbols=["smile","view","person","leaf","run","sun"];
   const btn=(key,label,ic="",cls="")=>`<button type="button" class="${cls}" data-ol="${key}">${ic?icon(ic):""}${label}</button>`;
   const shade=document.getElementById("online-shade");
-  const hall=createHall({ctx,btn,esc:escapeHtml,root:onlineListEl,
+  const hall=createHall({ctx,btn,invitedRecently:id=>performance.now()-(invited.get("room:"+id)??-1e9)<60000,esc:escapeHtml,root:onlineListEl,
     refresh(){renderOnlineBtn();renderOnlineList();},
-    open:()=>toggleOnlineList(true,2),close:()=>toggleOnlineList(false)});
+    open:()=>toggleOnlineList(true,2,"",null,true),close:()=>toggleOnlineList(false)});
   const card=createObserverCard(ctx,onlineListEl,btn);
   const past=[];
   function refresh(top=false){
@@ -276,7 +277,7 @@ export function createSocial(ctx) {
     onlineListEl.dataset.detail=view;
     onlineListEl.classList.toggle("oc-open",detail.startsWith("card:"));
     onlineListEl.innerHTML=last=html;
-    portraits.refresh();
+    portraits.refresh();drawJourney(onlineListEl);hall.mountPhoto();
     const list=onlineListEl.querySelector(".hr-seats");
     if(list && view===prev)list.scrollTop=seats;
     const input=onlineListEl.querySelector('input[name="message"]');
@@ -285,10 +286,10 @@ export function createSocial(ctx) {
     onlineListEl.querySelector(".ol-body").scrollTop=scrolls.get(view)||0;
     if(focus) [...onlineListEl.querySelectorAll("[data-ol]")].find(el=>el.dataset.ol===focus)?.focus({preventScroll:true});
   }
-  function toggleOnlineList(open=onlineListEl.hidden,initial=hall.here?2:0,first="",origin=null) {
+  function toggleOnlineList(open=onlineListEl.hidden,initial=hall.here?2:0,first="",origin=null,forceHall=false) {
     listOrigin=open?origin:null;
     onlineEl.setAttribute("aria-expanded",String(open));
-    if(open && waitingInvites(net()).length && !first)initial=0;
+    if(open && !forceHall && waitingInvites(net()).length && !first)initial=0;
     if(!open){
       if(onlineListEl.hidden)return;
       hall.hide();portraits.stop();card.release();
@@ -359,7 +360,8 @@ export function createSocial(ctx) {
     if(a.startsWith("peer:"))return openPerson(a.slice(5));
     if(/^m\d$/.test(a)){ctx.setMood(+a[1]);return back();}
     if(a.startsWith("tab")){fromHome=false;return step("",+a[3]);}
-    if(["photo","tag","hunt"].includes(a)){
+    if(a==="lineStamps")return ctx.groupPage("souvenirs",leaveList());
+    if(["photo","tag","hunt","stamps"].includes(a)){
       const resume=leaveList();
       return a==="photo"?ctx.photo(resume):ctx.game(a,resume);
     }
@@ -417,6 +419,8 @@ export function createSocial(ctx) {
     if(b.dataset.ol)return action(b.dataset.ol,b.closest("[data-sender]")?.dataset.sender);
     if (b.dataset.invite) {
       const id=b.dataset.invite,kind=Number(b.dataset.kind)||0;
+      if(kind===3 && !hall.invitable)return showToast("募集状況が変わりました。空席を確認してください。");
+      if(b.hasAttribute("data-mate")&&!net().inGroup(id))return showToast("班の顔ぶれが変わりました。");
       if(!net().invite(id,kind,hall.invitable))return showToast("相手の接続と気分札を確認してください。");
       if(!net().supportsCards)inviteSent(id,kind);
     }
@@ -450,6 +454,7 @@ export function createSocial(ctx) {
     const now=performance.now();
     for(const [key,at] of invited)if(now-at>=60000)invited.delete(key);
     invited.set(id,now);
+    if(kind===3)invited.set("room:"+id,now);
     renderOnlineList();
     const name=net().nameOf(id);
     if(name)showToast(`${withSan(name)}を${PURPOSES[kind]}に誘いました`);

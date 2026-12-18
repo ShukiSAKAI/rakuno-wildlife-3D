@@ -85,7 +85,7 @@ export function newRun(duration) {
   };
 }
 
-function speciesOf(record) {
+export function speciesOf(record) {
   return record.taxonId ?? JSON.stringify([record.iconic || record.group,record.sci || record.name]);
 }
 

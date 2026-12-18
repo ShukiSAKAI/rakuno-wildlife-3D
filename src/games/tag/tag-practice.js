@@ -360,7 +360,7 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
       escapeTo=detour=null;
       refresh=0;
     }
-    Object.assign(opponent,{x:player.x,y:player.y-ctx.eye,z:player.z,yaw,speed:state.speed,vy:state.vy,f:state.flying?eagle:0});
+    Object.assign(opponent,{airborne:!state.grounded,visual:state.visual,x:player.x,y:player.y-ctx.eye,z:player.z,yaw,speed:state.speed,vy:state.vy,f:state.flying?eagle:0});
   }
   return {step,dispose:motion.dispose};
 }

@@ -317,6 +317,7 @@ export function createNotebook(env) {
     reset(){const previous=ctx.route;ctx.route="";ctx.value=null;return !!previous;},
     content,receive,observe,study,seasons,visits,outfit,
     report(o){visits.report(o);outfit.report(o);outfit.milestone(o);},
+    get bingoStamps(){return state.souvenirs.length;},
     bingoSummary() {
       const r=play.current();
       return r?.card && r.mode!=="pair" ? { done:r.card.photos.filter(Boolean).length,lines:completed(r.card).length } : null;

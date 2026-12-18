@@ -172,6 +172,13 @@ export function createTagSounds(output) {
         pluck(-12, .495, .145); pluck(4, .515, .092); bell(0, .53, .112);
         bell(7, .614, .045); bell(12, .709, .047);
         break;
+      case "podium":
+        for(const [i,pitch] of [0,4,7,12,9,7,12].entries()){
+          const at=i*.185;
+          pluck(pitch,at,.089);
+          if(i%2===0){wood(pitch-12,at,.065);bell(pitch+12,at+.025,.035);}
+        }
+        break;
       case "alone":
         note("paper", -6, 0, .1); wood(4, 0, .096); pluck(0, .125, .106);
         break;

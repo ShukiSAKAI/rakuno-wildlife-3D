@@ -304,6 +304,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
 
   function status() {
     return {
+      visual:[Math.round(100*energy/maxEnergy),swoopLeft>0?Math.round(100*(1-swoopLeft/SWOOP_SECONDS)):-1,airJump||0,
+        ...(hook?[Math.round(hook.x),Math.round(hook.y),Math.round(hook.z)]:[])],
       grounded, energy, maxEnergy, exhausted: tired, hooked: !!hook, canHook: !!target && !tired && energy >= WEB_COST,
       speed: Math.hypot(vx, vz), vy, boosting, gliding: gliding && !grounded, diving: diving && !grounded,
       jumps, jumpsLeft: grounded ? jumps : Math.max(0, jumps - Math.max(1, jumpsUsed)),

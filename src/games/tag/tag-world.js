@@ -292,7 +292,18 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       return;
     }
     if (!model) {
-      const body = makePerson(["kankyo","joho","jui","junkan"][racers.size%4]);
+      const body = makePerson(p.style||["kankyo","joho","jui","junkan"][racers.size%4]);
+      if(p.ghost){
+        const materials=new Map();
+        body.traverse(node=>{
+          if(!node.isMesh || !node.material || Array.isArray(node.material))return;
+          if(!materials.has(node.material)){
+            const mat=node.material.clone();mat.transparent=true;mat.opacity=.36;mat.depthWrite=false;
+            materials.set(node.material,mat);
+          }
+          node.material=materials.get(node.material);
+        });
+      }
       const label = nameLabel(p.name), oni = oniLabel(p.name);
       body.add(label,oni);
       root.add(body);
@@ -363,6 +374,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     const pixel=2/(innerHeight*camera.projectionMatrix.elements[5]);
     const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
     for (const {card,sprite,base} of sprites) {
+      if (!sprite.visible && !card.prize && !card.special && (Math.abs(me.x-card.x)>=far || Math.abs(me.z-card.z)>=far)) continue;
       if (card.prize && !card.claimed && !shown.some(f=>f.card===card) || card.team==="red" && !me.it) { sprite.visible=false; continue; }
       if (card.claimed || (hunt ? !card.active : run.taken.has(card.record.id) || (card.special && !special))) {
         if (sprite.visible) {
@@ -436,7 +448,24 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     }
   }
   const pullFrom=new THREE.Vector3(), pullTo=new THREE.Vector3();
+  let goalRing;
+  function markZone(zone){
+    if(!zone){if(goalRing)goalRing.visible=false;return;}
+    if(!goalRing){
+      goalRing=new THREE.Group();
+      const material=new THREE.MeshBasicMaterial({color:0xffd771,side:THREE.DoubleSide,transparent:true,opacity:.7,depthWrite:false});
+      const edge=new THREE.Mesh(new THREE.CylinderGeometry(1,1,.7,64,1,true),material);
+      const rim=new THREE.Mesh(new THREE.RingGeometry(.92,1,64),material);
+      rim.rotation.x=-Math.PI/2;
+      goalRing.add(edge,rim);
+      root.add(goalRing);
+    }
+    goalRing.visible=true;
+    goalRing.position.set(zone.x,zone.y+.35,zone.z);
+    goalRing.scale.set(zone.radius,1,zone.radius);
+  }
   return {
+    markZone,
     glow:glow.start, wind:createTagWind(root,reduced), showCards, place, placeMount, remove: hideRacer,
     dispose() {
       scene.remove(root);

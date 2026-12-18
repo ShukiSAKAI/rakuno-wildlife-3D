@@ -27,7 +27,7 @@ function setup(t) {
     constructor(name){super();games.connect(this);if(name)this.post("hall",{name});}
     async create(config={},pass=""){this.post("create",{config:{...options,...config},pass});await Promise.resolve();}
     async join(p,pass=""){this.post("joinRoom",{id:p.room.id,game:p.room.config.rule==="hunt"?"hunt":"tag",pass});await Promise.resolve();}
-    play(){const p=new Peer();p.post("ticket",{ticket:this.last("ticket").ticket});return p;}
+    play(intro,podium){const p=new Peer();p.post("ticket",{ticket:this.last("ticket").ticket,intro,podium});return p;}
   }
   return {games,tick,Peer};
 }
@@ -142,4 +142,283 @@ for(const rule of ["normal","grow","hunt"])test(rule+" 待ち時間、見送り�
   c.post("say",{revision:c.last("room").revision,text:"応援"});assert.ok(!a.last("said"));
   games.finish([...games.rooms][0],"time");assert.equal(a.room.phase,"open");
   assert.equal(c.last("people").people[0][2],0);assert.equal(games.hall.tickets.size,0);
+});
+
+for (const rule of ["normal","grow","hunt"]) test(rule+" 主催者も観戦を予約でき、選手だけに入場券が届く",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("主催"),b=new Peer("選手"),c=new Peer("観戦");
+  await a.create({rule,areas:["central"]});await b.join(a);await c.join(a);
+  tick();for(const p of [a,c])p.post("ready",{value:-2});
+  tick();a.post("check");assert.equal(a.room.phase,"check");
+  tick();b.post("ready",{value:1});
+  assert.ok(!a.last("ticket")&&!c.last("ticket"));
+  const player=b.play();assert.equal(player.last("start").rule,rule);
+  for(const p of [a,c])p.post("watch",{value:true});
+  tick();assert.ok(a.last("live") && c.last("live"));
+});
+test("観戦を許可しない部屋では観戦の予約を受け付けない",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("主催"),b=new Peer("待機");
+  await a.create({watch:false});await b.join(a);
+  tick();b.post("ready",{value:-2});tick();a.post("check");
+  assert.equal(a.room.phase,"check");tick();b.post("ready",{value:1});
+  assert.ok(b.last("ticket"));
+});
+
+for(const rule of ["normal","grow","hunt"]) test(rule+" 一人でCPU戦を観戦し、退出で終了",async t=>{
+  const {Peer,tick,games}=setup(t),a=new Peer("観客");
+  await a.create({rule,areas:["campus"]});
+  tick();a.post("cpuWatch");
+  assert.equal(a.room.phase,"play");
+  const [match]=games.rooms;
+  assert.equal(match.members.length,rule==="hunt"?16:32);
+  assert.ok(match.members.every(p=>p.bot) && !a.last("ticket"));
+  a.post("watch",{value:true});
+  assert.equal(a.last("live").left,options.duration);
+  tick(6000);
+  assert.ok(a.last("live").rows.every(row=>Number.isFinite(row[9])));
+  assert.ok(a.last("live").left<options.duration);
+  assert.ok(a.last("live")?.last);
+  assert.equal(a.last("live").seed,match.watchSeed);
+  assert.equal(a.last("live").size,match.cards.length);
+  assert.ok(a.last("live").rows.every(row=>row[13]?.[0]>=0 && row[13][0]<=100));
+  a.post("exit");assert.equal(games.rooms.size,0);
+});
+test("観戦不可、人だけ、他の参加者がいる場合は単独開始できない",async t=>{
+  const {Peer,tick}=setup(t);
+  for(const config of [{watch:false},{fill:0},{}]){
+    const a=new Peer("主催");await a.create(config);
+    if(!Object.keys(config).length)await new Peer("選手").join(a);
+    tick();a.post("cpuWatch");assert.equal(a.room.phase,"open");
+  }
+});
+
+test("共同練習の位置は同室で練習する人だけに届き、場外・連投・退出後は反映しない",async t=>{
+  const {Peer,tick}=setup(t);
+  const a=new Peer("A"),b=new Peer("B"),c=new Peer("C"),d=new Peer("D");
+  await a.create({areas:["central"]});await b.join(a);await c.join(a);await d.create({areas:["central"]});
+  tick();
+  const move={x:-435,y:45,z:108,yaw:.5,f:0};
+  for(const p of [a,b,d])p.post("training",{value:true});
+  a.post("warm",{...move,x:"-435"});a.post("warm",{...move,x:3000});
+  b.post("warm",move);assert.equal(b.last("warm"),undefined);
+  tick();
+  a.post("warm",move);a.post("warm",{...move,y:70});
+  for(const p of [b,c,d])p.post("warm",move);
+  assert.equal(c.last("warm"),undefined);assert.equal(d.last("warm"),undefined);
+  const data=b.last("warm");
+  assert.deepEqual(data.rows,[[a.id,-43500,4500,10800,500,0,Date.now()]]);
+  a.post("training",{value:false});tick();b.post("warm",move);
+  assert.equal(b.last("warm"),data);
+});
+
+test("room intro shares venue, vote and start time; rematch skips draw",async t=>{
+  const {games,Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B");
+  await a.create();await b.join(a);
+  for(const prep of [11000,8000,3000]){
+    tick();b.post("vote",{value:"central"});tick();b.post("ready",{value:1});a.post("check");
+    const ticket=a.last("ticket");
+    assert.deepEqual(ticket.candidates,options.areas);
+    assert.equal(ticket.ban,"central");assert.notEqual(ticket.areaId,"central");
+    const one=a.play(1),two=b.play(prep===3000?undefined:1);
+    for(const player of [one,two]){
+      const m=player.last("start");
+      assert.equal(m.prep,prep);assert.equal(m.areaId,ticket.areaId);
+    }
+    const [room]=games.rooms;
+    assert.equal(room.endAt-room.started,prep+420000);
+    assert.equal(room.lastStep,room.started+prep);
+    games.finish(room,"time");
+  }
+});
+for(const rule of ["normal","grow","hunt"])test(rule+" full venue intro within packet limit",async t=>{
+  const {Peer,tick}=setup(t),size=rule==="hunt"?16:32;
+  const seats=Array.from({length:size},()=>new Peer("あ".repeat(16)));
+  await seats[0].create({rule,areas:["campus"],count:rule==="hunt"?0:31});
+  for(const p of seats.slice(1))await p.join(seats[0]);
+  tick();for(const p of seats.slice(1))p.post("ready",{value:1});
+  seats[0].post("check");
+  const players=seats.map(p=>p.play(1));
+  for(const p of players)assert.equal(p.last("start")?.prep,8000);
+});
+
+for(const rule of ["normal","grow","hunt"])test(rule+" podium is shared with viewers only after a completed match",async t=>{
+  const {games,Peer,tick}=setup(t);
+  const a=new Peer("A"),b=new Peer("B"),c=new Peer("C");
+  await a.create({rule,areas:["campus"]});await b.join(a);await c.join(a);
+  tick();b.post("ready",{value:-2});c.post("ready",{value:-1});a.post("check");
+  const player=a.play(1,1);
+  b.post("watch",{value:true});
+  tick(9000);
+  assert.ok(!player.last("honors")&&!b.last("honors"));
+  games.finish([...games.rooms][0],"time");
+  const get=p=>p.messages.filter(m=>m.t==="honors").flatMap(m=>m.part);
+  assert.equal(get(player).length,rule==="hunt"?16:32);
+  assert.deepEqual(get(player),get(b));assert.equal(get(c).length,0);
+  assert.equal(get(b)[0].rank,1);assert.ok(b.last("trail").path.length>=2);
+  assert.equal(player.last("trail").path.at(-1)[2],get(player).find(p=>p.name==="A").rank);
+  const {key,ids}=a.last("album");
+  assert.deepEqual(ids,[]);
+  c.post("photo",{key,value:true});b.post("photo",{key:"old",value:true});
+  a.post("photo",{key,value:1});
+  assert.deepEqual(b.last("album").ids,[]);
+  b.post("photo",{key,value:true});a.post("photo",{key,value:true});
+  assert.equal(a.last("album").ids.length,2);
+  a.post("photo",{key,value:false});
+  assert.deepEqual(a.last("album").ids,[b.last("hello").id]);
+  b.post("exit");
+  assert.deepEqual(a.last("album").ids,[]);
+  assert.ok(!c.last("album"));
+});
+
+for(const rule of ["normal","grow","hunt"])test(rule+" 前の会場で条件を変更して再戦",async t=>{
+  const {games,Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B");
+  await a.create({rule,fill:4});await b.join(a);
+  tick();b.post("ready",{value:1});a.post("check");
+  const venue=a.last("ticket").areaId;
+  a.play(1,1);b.play(1,1);
+  games.finish([...games.rooms][0],"time");
+  assert.equal(a.room.last,venue);
+  const next={revision:a.last("room").revision,rule:rule==="normal"?"grow":rule,same:true,level:2,count:0,fill:5,duration:300};
+  tick();b.post("nextRound",next);assert.equal(a.room.config.fill,4);
+  tick();a.post("nextRound",{...next,level:23});assert.equal(a.room.config.fill,4);
+  tick();a.post("nextRound",{...next,rule:rule==="hunt"?"normal":"hunt"});assert.equal(a.room.config.fill,4);
+  tick();b.post("ready",{value:1});a.post("nextRound",next);
+  assert.equal(b.room.config.fill,5);assert.equal(b.room.config.rule,next.rule);
+  assert.equal(b.room.config.level,2);assert.equal(b.room.same,true);
+  tick();a.post("check");assert.equal(b.room.phase,"check");
+  b.post("ready",{value:1});assert.equal(b.last("ticket").areaId,venue);
+  assert.deepEqual(b.last("ticket").candidates,[venue]);
+});
+
+test("同じ部屋の同種目だけで一斉に出発し、基本と実戦のベストを分ける",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B"),c=new Peer("C"),other=new Peer("D");
+  await a.create();await b.join(a);await c.join(a);await other.create();
+  const key="2-jump",team=true;
+  a.post("drill",{key,team});
+  assert.equal(b.last("heat").n,1);
+  assert.ok(!other.last("heat"));
+  tick(3200);b.post("drill",{key,team});
+  assert.equal(b.last("drill").left,11800);
+  c.post("drill",{key:"1-jump",team});
+  assert.ok(c.last("drillBusy"));
+
+  a.post("finishDrill",{key,ms:3000});
+  assert.ok(!a.last("times"));
+  tick(11800);tick(3100);
+  b.post("times",{key});
+  a.post("finishDrill",{key,ms:3100});
+  a.post("finishDrill",{key,ms:2900});
+  assert.deepEqual(b.last("times").rows,[[a.id,3100]]);
+  tick(300);b.post("finishDrill",{key,ms:3400});
+  assert.deepEqual(b.last("times").rows,[[a.id,3100],[b.id,3400]]);
+  assert.ok(!other.last("times"));
+  c.post("times",{key:"1-jump"});assert.deepEqual(c.last("times").rows,[]);
+  a.post("training",{value:false});a.post("drill",{key,team:false});
+  tick(7500);a.post("finishDrill",{key,ms:4500});
+  assert.equal(a.last("times").rows[0][1],3100);
+  a.post("exit");tick(500);b.post("times",{key});
+  assert.deepEqual(b.last("times").rows,[[b.id,3400]]);
+});
+test("練習の取消と不正な送信を処理する",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B");
+  await a.create();await b.join(a);
+  for(const key of ["1-unknown","1-flight",null,"3-hide",[]])a.post("drill",{key,team:true});
+  assert.ok(!a.last("drill"));
+  const key="1-dash";
+  a.post("drill",{key,team:true});a.post("training",{value:false});
+  assert.equal(b.last("heat").left,0);
+  tick(1000);a.post("drill",{key,team:false});
+  tick(11000);
+  for(const ms of [1,300.2,120001,700,"8000",null])a.post("finishDrill",{key,ms});
+  assert.ok(!a.last("times"));
+  a.post("finishDrill",{key,ms:8000});assert.deepEqual(a.last("times").rows,[[a.id,8000]]);
+});
+
+test("最後の練習者が切断したら募集を閉じ、復帰後も完走済みの記録だけ残す",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B");
+  await a.create();await b.join(a);
+  const key="2-jump",resume=a.last("hello").resume;
+  a.post("drill",{key,team:false});tick(6000);
+  a.post("finishDrill",{key,ms:3000});a.post("training",{value:false});
+  a.post("drill",{key,team:true});assert.equal(b.last("heat").n,1);
+  a.drop();assert.equal(b.last("heat").left,0);
+  const back=new Peer();back.post("hall",{name:"A",resume});
+  back.post("times",{key});assert.deepEqual(back.last("times").rows,[[a.id,3000]]);
+  back.post("finishDrill",{key,ms:500});back.post("exit");
+  b.post("times",{key});assert.deepEqual(b.last("times").rows,[]);
+});
+
+test("共同練習は同室の観客に同じ回だけ送り、全員の完走で終了する",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B"),c=new Peer("C"),d=new Peer("D"),e=new Peer("E");
+  await a.create();for(const p of [b,c,d])await p.join(a);
+  await e.create();
+  const key="2-jump",move={x:-435,y:45,z:108,yaw:0,f:0,visual:[72,-1,0],count:3,slots:[3,5,7],progress:2};
+  a.post("drill",{key,team:true});tick(500);
+  b.post("drill",{key,team:true});d.post("drill",{key,team:false});
+  e.post("watchPractice",{to:a.id});c.post("watchPractice",{to:a.id});
+  tick(14500);
+  a.post("warm",{...move,x:3000});assert.ok(!c.last("warmView"));
+  d.post("warm",move);b.post("warm",move);tick(160);a.post("warm",move);
+  assert.ok(!e.last("warmView"));
+  const frame=c.last("warmView");
+  assert.deepEqual(frame.rows.map(p=>p[0]),[a.id,b.id]);
+  assert.equal(frame.ms,160);
+  assert.deepEqual(frame.rows[0].slice(7),[[72,-1,0],3,[3,5,7],2]);
+  tick(3000);a.post("finishDrill",{key,ms:3160});a.post("training",{value:false});
+  assert.ok(!c.last("warmEnd"));
+  b.post("warm",{...move,visual:[1,2,3,5000,0,0],slots:["bad"],count:-1,progress:"bad"});
+  assert.deepEqual(c.last("warmView").rows[0].slice(7),[null,0,[],0]);
+  b.post("finishDrill",{key,ms:3160});b.post("training",{value:false});
+  assert.equal(c.last("warmEnd").ms,3160);
+});
+test("練習観戦は許可制で、解除後は新しい位置を送らない",async t=>{
+  const {Peer,tick}=setup(t);
+  for(const watch of [false,true]){
+    const a=new Peer("A"),b=new Peer("B");
+    await a.create({watch});await b.join(a);
+    a.post("training",{value:true});b.post("watchPractice",{to:a.id});
+    const move={x:-435,y:45,z:108,yaw:0,f:0};
+    a.post("warm",move);
+    assert.equal(!!b.last("warmView"),watch);
+    b.post("watchPractice",{to:null});tick(300);a.post("warm",move);
+    assert.equal(b.messages.filter(m=>m.t==="warmView").length,Number(watch));
+  }
+});
+
+test("練習の観戦枠は部屋ごとに8席、退出後に再利用できる",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A");
+  await a.create({areas:["campus"]});
+  const viewers=[];
+  for(let i=0;i<9;i++){
+    const q=new Peer("観客"+i);await q.join(a);viewers.push(q);
+  }
+  a.post("training",{value:true});
+  for(const q of viewers)q.post("watchPractice",{to:a.id});
+  assert.ok(viewers[8].last("warmEnd").busy);
+  viewers[0].post("watchPractice",{to:null});tick();
+  viewers[8].post("watchPractice",{to:a.id});
+  a.post("warm",{x:-435,y:45,z:108,yaw:0,f:0});
+  assert.ok(viewers[8].last("warmView"));assert.ok(!viewers[0].last("warmView"));
+  a.drop();assert.ok(viewers[1].last("warmEnd"));
+});
+
+test("free practice keeps the original spectator clock and compresses roster positions",async t=>{
+  const {Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B"),c=new Peer("C");
+  await a.create();await b.join(a);await c.join(a);
+  const move={x:-435,y:45,z:108,yaw:.5,f:0,compact:true};
+  a.post("training",{value:true});tick(4000);
+  c.post("watchPractice",{to:a.id});a.post("warm",move);
+  tick(150);b.post("training",{value:true});b.post("warm",move);
+  assert.equal(c.last("warmView").ms,1150);
+  assert.equal(b.last("warm").compact,true);
+  assert.deepEqual(b.last("warm").rows,[[0,-43500,4500,10800,500,0,150]]);
+  a.post("training",{value:false});tick(150);b.post("warm",move);
+  assert.equal(c.last("warmView").ms,1300);
+});
+test("individual starts do not leak positions into a team heat",async t=>{
+  const {Peer}=setup(t),a=new Peer("A"),b=new Peer("B");
+  await a.create();await b.join(a);
+  const key="2-jump",move={x:-435,y:45,z:108,yaw:.5,f:0};
+  a.post("drill",{key,team:true});b.post("drill",{key,team:false});
+  a.post("warm",move);b.post("warm",move);
+  assert.equal(b.last("warm"),undefined);
 });

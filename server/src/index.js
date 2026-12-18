@@ -400,12 +400,15 @@ export class Room extends DurableObject {
       return this.sendTo(ws,{t:"ivx",from:m.to,busy:true});
     const sql = this.ctx.storage.sql, cutoff = now - INVITE_MS;
     const recent = sql.exec("SELECT to_id, at FROM walk_invites WHERE from_id = ? AND at > ?",a.id,cutoff).toArray();
-    if (recent.length >= 8 || recent.some(row=>row.to_id===peer.id || now-row.at<3000))
+    // 班を組んだ後の部屋招待だけは、直前の班招待と分けて数える。
+    const roomKey="room:"+peer.id;
+    if (recent.length >= 8 || recent.some(row=>now-row.at<3000 || row.to_id===roomKey ||
+      (row.to_id===peer.id && !(game&&same))))
       return this.sendTo(ws,{t:"inviteWait",id:peer.id});
     // 同時に届いた招待でも、班への参加は一つの組ごとに確かめる。
     sql.exec("DELETE FROM walk_invites WHERE at <= ?",cutoff);
     sql.exec("INSERT INTO walk_invites (from_id, to_id, at, can_join) VALUES (?, ?, ?, ?)",
-      a.id, peer.id, now, !same && !game ? 1 : 0);
+      a.id, game?roomKey:peer.id, now, !same && !game ? 1 : 0);
     this.sendTo(other.ws,{t:"inv",from:a.id,name:a.name,purpose,same,
       ...(game ? {room:m.room, game:m.game} : {})});
     this.sendTo(ws,{t:"invited",id:peer.id,purpose});

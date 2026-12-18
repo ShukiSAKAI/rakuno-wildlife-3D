@@ -83,3 +83,31 @@ body.touch #tag-hud .hunt-topics::after{content:attr(data-sets);white-space:nowr
   body.touch #tag-hud .tag-readout{max-width:46%}
   body.touch #tag-hud[data-rule=hunt].show-stats .hunt-topics:not([hidden]){position:static;width:100%}
 }
+
+/* 種目別コース */
+#tag-panel .drill-cover{position:relative;overflow:hidden;border-radius:8px;color:white}
+#tag-panel .drill-cover img{width:100%;height:100px;object-fit:cover;display:block}
+#tag-panel .drill-cover span{position:absolute;inset:0;display:grid;align-content:end;padding:12px;font-weight:bold;font-size:18px;background:linear-gradient(transparent,#183628ed)}
+#tag-panel .drill-cover small{font-size:12px}
+#tag-panel [data-heat][hidden]{display:none}
+#tag-panel [data-heat]:not([hidden]){display:block;width:100%;padding:12px;background:#e6eddf;font-weight:bold;color:var(--cover)}
+#tag-panel [data-ranking]{margin:12px 0 4px}
+#tag-panel [data-ranking] [data-rival]:disabled{color:var(--pasture);background:#e6eddf;opacity:1}
+#tag-panel .drill-tiers{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:8px 0;background:#e6eddf;padding:4px;border-radius:8px}
+#tag-panel .drill-tiers button{min-height:44px;border-radius:6px;font-weight:bold;color:var(--cover)}
+#tag-panel .drill-tiers button[aria-pressed=true]{background:var(--pasture);color:white}
+#tag-panel .drill-list button{display:grid;grid-template-columns:26px 1fr auto;gap:9px;align-items:center;text-align:left;width:100%;padding:10px 6px;border-bottom:1px dashed #284b4233;min-height:58px}
+#tag-panel .drill-list button:disabled{opacity:.66}
+#tag-panel .drill-list small{display:block;font-size:12px;font-weight:400}
+#tag-panel .drill-list strong{color:var(--pasture);font-size:12px}
+#tag-panel .drill-list button:is(:hover,:focus-visible,:active){background:#dfead9}
+#tag-panel .drill-list button:focus-visible{outline:2px solid var(--pasture);outline-offset:-2px}
+#tag-panel .drill-info{padding:16px;border-left:4px solid var(--pasture);background:#e6eddf}
+#tag-panel .drill-info b{display:flex;gap:8px;font-size:18px;align-items:center}
+#tag-panel .drill-info p{margin:8px 0}
+body #tag-hud.is-drill .tag-readout .tag-goals{display:block;font-size:12px;white-space:normal;max-width:100%;color:var(--cover);background:var(--paper)}
+body #tag-hud.is-drill .tag-readout :is(.tag-abilities,.tag-oni,.tag-notice,.tag-special){display:none}
+body.touch #tag-hud.is-drill .tag-top{font-size:12px;gap:4px}
+body.touch #tag-hud.is-drill .tag-top .tag-goal{font-size:12px}
+
+body #tag-hud.is-drill .tag-exit{width:72px;white-space:nowrap}

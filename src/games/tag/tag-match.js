@@ -141,6 +141,24 @@ export function arenaSlots(seed,areaId="central",version=8) {
   return slots.map(([x,y,z],i) => ({x,y,z,species:types[i]}));
 }
 
+// 普通の札の位置は試合中に変わらない。洞察力の上限と捕獲網を含む
+// 取得半径より大きい区画に分け、隣接区画にも元の札順で登録する。
+export function nearbyCards(cards){
+  const size=Math.ceil(3.8*2.15*NET_SCALE), cells=new Map(),empty=[];
+  for(const card of cards){
+    if(card.special||card.prize)continue;
+    const x=Math.floor(card.x/size),z=Math.floor(card.z/size);
+    for(let i=x-1;i<=x+1;i++){
+      if(!cells.has(i))cells.set(i,new Map());
+      const column=cells.get(i);
+      for(let j=z-1;j<=z+1;j++){
+        if(!column.has(j))column.set(j,[]);
+        column.get(j).push(card);
+      }
+    }
+  }
+  return p=>cells.get(Math.floor(p.x/size))?.get(Math.floor(p.z/size))||empty;
+}
 // 通常の札は足元の高さも見る。役割別の札は地面の円全体が対象。
 export function canPick(slot, pos, insight = 1.8, net = false) {
   // 最大32人分の札を毎フレーム調べるため、東西だけで範囲外と分かる札は距離を計算しない。

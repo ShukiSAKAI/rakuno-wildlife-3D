@@ -47,3 +47,11 @@ test("すべて公開したときのプロフィール通知も送受信の上�
   const data={t:"p",id:"1".repeat(16),name:"林".repeat(16),style:"kankyo~abc123abc123",title:"a".repeat(25),extras};
   assert.ok(Buffer.byteLength(JSON.stringify(data))<=1024);
 });
+
+test("交流記録は初期状態で非公開。5件の整数以外は中継しない",()=>{
+  assert.equal(shareOptions().outings,false);
+  assert.equal(shareOptions({outings:true}).outings,true);
+  for(const outings of [[1,2,3,4,"名前"],[1,2,3],[-1,0,0,0,0],[1,1,0,0,1e6]])
+    assert.deepEqual(profileExtras({outings}),{});
+  assert.deepEqual(profileExtras({outings:[3,2,1,1,0],room:"secret"}),{outings:[3,2,1,1,0]});
+});
