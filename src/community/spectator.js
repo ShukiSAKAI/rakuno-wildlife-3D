@@ -152,22 +152,46 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       camera.picks=[];
       if(camera.clean)return true;
       g.setTransform(k,0,0,k,0,0);
-      g.font="bold 14px sans-serif";g.textAlign="center";g.textBaseline="middle";
-      for(const p of near){
+      g.textAlign="center";g.textBaseline="middle";
+      // 順位は得点の高い順。同点は同じ順位。得点がまだ届かない練習の観戦では順位を付けない。
+      const scored=rows.every(p=>p[4]!=null);
+      const rankOf=p=>scored?1+rows.reduce((n,q)=>n+(q[4]>p[4]),0):0;
+      // 大きな札（追っている選手と自動観戦の相手）を先に置き、ほかの選手は近い順に小さな札を置く。
+      // 札どうしが重なる選手と、数の上限を超えた選手は丸印だけにする。
+      const big=p=>p===focus || p[6]===camera.pair;
+      const viewer=view.position;
+      const order=near.map(p=>({p,d:big(p)?-1:people.get(p[6]).body.position.distanceToSquared(viewer)})).sort((a,b)=>a.d-b.d);
+      const placed=[], limit=rect.width<600?6:12;
+      let small=0;
+      const overlaps=(x,y,wd,ht)=>placed.some(r=>Math.abs(r.x-x)*2<r.w+wd+4 && Math.abs(r.y-y)*2<r.h+ht+2);
+      for(const {p,d} of order){
         const loc=people.get(p[6]).body.position;
         point.copy(loc);point.y+=2.55;point.project(view);
         if(point.z>1 || point.z<0)continue;
         const x=(1+point.x*source.width/w)*rect.width/2;
         const y=(1-point.y*source.height/h)*rect.height/2;
         camera.picks.push({x,y,id:p[6]});
-        if(p!==focus && p[6]!==camera.pair) {
+        const rank=rankOf(p);
+        if(!big(p)) {
+          g.font="bold 12px sans-serif";
+          const text=(rank?rank+"位 ":"")+p[0]+(p[12]?" 隠密":"");
+          const wd=g.measureText(text).width+12, ht=20;
+          if(small<limit && d<120*120 && !overlaps(x,y-14,wd,ht)){
+            small++;placed.push({x,y:y-14,w:wd,h:ht});
+            g.globalAlpha=p[12]?.55:.9;
+            g.fillStyle=p[3]?"#903d22":"#204738";g.fillRect(x-wd/2,y-24,wd,ht);
+            g.fillStyle="#fff";g.fillText(text,x,y-14);
+            g.globalAlpha=1;
+          }
           g.fillStyle=p[3]?"#d36943":"#216b57";
           g.strokeStyle="#fff";g.lineWidth=2;
           g.beginPath();g.arc(x,y,6,0,2*Math.PI);g.fill();g.stroke();
           continue;
         }
-        const text=(p[3]?"鬼　":"")+p[0]+(p[12]?"　隠密":"");
+        g.font="bold 14px sans-serif";
+        const text=(rank?rank+"位　":"")+(p[3]?"鬼　":"")+p[0]+(p[12]?"　隠密":"");
         const width=g.measureText(text).width+24;
+        placed.push({x,y,w:width,h:30});
         g.fillStyle=p[3]?"#903d22":"#204738";g.fillRect(x-width/2,y-15,width,30);
         g.fillStyle="#fff";g.fillText(text,x,y);
         if(p===focus && p[13]){

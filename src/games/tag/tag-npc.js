@@ -19,7 +19,13 @@ export function botRoster(rule,n) {
 export const SAFE_RADIUS=20;
 export const GRACE_SECONDS=3;
 // 中継・練習とも位置は水平距離、時計は秒。範囲内にいた人だけ離脱後も保護する。
-export function protectZone(p,pos,focus,now) {
+// 第10版から金の円は安全地帯にしない。札を取った人だけ、取った直後の GRACE_SECONDS 秒を守る（safeUntil は取得時に設定する）。
+export function protectZone(p,pos,focus,now,v=9) {
+  if (v>=10) {
+    p.inZone=false;
+    if (p.it) p.safeUntil=0;
+    return p.safeUntil>now;
+  }
   const c=focus?.card, wasInZone=p.inZone;
   const inside=c=>!c.claimed && pos && Math.hypot(pos.x-c.x,pos.z-c.z)<=SAFE_RADIUS;
   p.inZone=!!(Array.isArray(focus) ? focus.some(f=>f.card.team==="gold" && inside(f.card)) : c && pos && Math.hypot(pos.x-c.x,pos.z-c.z)<=SAFE_RADIUS);

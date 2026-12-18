@@ -1,6 +1,6 @@
 // 鬼ごっこの移動。高さは足元で計算し、散歩と共用の player には目の高さを入れる。
 import { FLIGHT_SPEED, FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "./tag-flight.js";
-import { PURSUIT_BONUS, SWOOP_DISTANCE, SWOOP_SECONDS, SWOOP_WAIT, WOLF_DISCOUNT } from "./tag-match.js";
+import { PURSUIT_BONUS, SWOOP_DISTANCE, SWOOP_SECONDS, SWOOP_WAIT, SWOOP_HOMING, WOLF_DISCOUNT } from "./tag-match.js";
 import { roofEntry, roofHeight } from "../../world/farm-roof.js";
 
 const GRAVITY = 22;
@@ -223,7 +223,7 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
   let grounded = player.y - eye <= groundAt(player.x, player.z, player.y - eye) + 0.05;
   let energy = 100, maxEnergy = 100, rest = 0, tired = false;
   let jumpHeld = false, jumpBuffer = 0, grace = 0, jumpsUsed = 0, jumps = 1;
-  let swoopLeft = 0, swoopReady = 0, swoopYaw = 0, approach = 0;
+  let swoopLeft = 0, swoopReady = 0, swoopYaw = 0, approach = 0, swoopTurn = 0;
   let webHeld = false, hook = null, target = null, pullTime = 0, aimWait = 0;
   let landingY = null, airJump = 0;
   let boosting = false, gliding = false, diving = false;
@@ -383,6 +383,8 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       swoopLeft = SWOOP_SECONDS;
       swoopReady = now + SWOOP_WAIT;
       swoopYaw = yaw;
+      // 追う相手（input.swoopTarget）がいるときだけ、曲がれる角度を残す。
+      swoopTurn = input.swoopTarget ? SWOOP_HOMING.turn : 0;
     }
     if (hook && swoopLeft) swoopLeft = vx = vz = 0;
     if (input.jump && (!jumpHeld || input.jumpTap) && !hook && !input.dive) jumpBuffer = 0.12;
@@ -413,6 +415,15 @@ export function createTagMotion({ THREE, scene, player, eye, groundAt, blockedAt
       if (swoopLeft > 0) {
         // 方向を固定。最後の小刻みな移動も含めて距離をそろえる。壁と外周は通常どおり判定する。
         const v = (SWOOP_DISTANCE / SWOOP_SECONDS) * Math.min(1, swoopLeft / h);
+        const mark = input.swoopTarget;
+        if (swoopTurn > 0 && mark) {
+          // 急襲の前半で曲がり切れる速さで、相手の方へ向きを寄せる。
+          const want = Math.atan2(-(mark.x - player.x), -(mark.z - player.z)) - swoopYaw;
+          const limit = Math.min(swoopTurn, SWOOP_HOMING.turn / (SWOOP_SECONDS * .6) * h);
+          const turn = clamp(Math.atan2(Math.sin(want), Math.cos(want)), -limit, limit);
+          swoopYaw += turn;
+          swoopTurn -= Math.abs(turn);
+        }
         swoopLeft = Math.max(0, swoopLeft - h);
         vx = -Math.sin(swoopYaw) * v;
         vz = -Math.cos(swoopYaw) * v;

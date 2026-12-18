@@ -436,7 +436,7 @@ export class CampusHall {
     if (!draw) return this.reset(r,"人数が足りません。参加者を待つか、準備完了にしてください。");
     const {areaId,ban,fill}=draw;
     const {rule,duration,level,count}=r.config;
-    const v=rule==="hunt"?7:9;
+    const v=rule==="hunt"?7:10;
     for(const q of r.people){q.photoKey=null;q.opted=false;}
     const match=r.match={hall:r,ban,candidates:allowedPlaces(settings,players.length),key:token(),v,rule,areaId,duration,fill,level,count,manual:true,
       limit:players.length,minPlayers:players.length,area:getArea(areaId,rule,v),members:[]};

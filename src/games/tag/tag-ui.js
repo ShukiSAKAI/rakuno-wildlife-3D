@@ -9,9 +9,9 @@ import { closeSheet, resetSheet, swipeToClose } from "../../ui/sheet.js";
 import { bindTagControls } from "./tag-controls.js";
 import { openFieldnotes, showHuntPhotos } from "./tag-fieldnotes.js";
 import { describeFinish, huntPoints } from "./tag-results.js";
-import { POINTS, GROW_BONUS, scoreRow, defaultSeconds, pickCount,
-  JUMP_CARDS, SWOOP_DISTANCE, SWOOP_WAIT, WOLF_DISCOUNT, NET_SCALE, PURSUIT_RANGE, PURSUIT_BONUS } from "./tag-match.js";
-import { RALLY, SET_REWARD, PRIZE } from "./tag-prize.js";
+import { POINTS, GROW_BONUS, CATCH_RULE, scoreRow, defaultSeconds, pickCount,
+  JUMP_CARDS, SWOOP_DISTANCE, SWOOP_WAIT, WOLF_DISCOUNT, NET_SCALE_V10, PURSUIT_RANGE, PURSUIT_BONUS, SWOOP_HOMING } from "./tag-match.js";
+import { RALLY, SET_REWARD, PRIZE, SHARE_MIN } from "./tag-prize.js";
 import { SAFE_RADIUS, GRACE_SECONDS, publicFill, fillLimit } from "./tag-npc.js";
 import { canFly, FLIGHT_SECONDS, FLIGHT_WAIT } from "./tag-flight.js";
 import { durationLabel } from "./tag-scenes.js";
@@ -111,7 +111,8 @@ function breakdown(r) {
     <h3><bdi>${escape(r.name)}${r.me ? "（自分）" : ""}</bdi><span>${escape(r.points)}点</span></h3>
     <dl>
       ${item("逃走", seconds+"秒", seconds*POINTS.second)}
-      ${item("タッチ", r.catches+"回", r.catches*POINTS.catch)}
+      ${item("タッチ", r.catches+"回", r.catchPoints ?? r.catches*POINTS.catch)}
+      ${r.itMs == null ? "" : item("鬼の時間", Math.floor(r.itMs/1000)+"秒", Math.floor(r.itMs/1000*CATCH_RULE.it))}
       ${item("札", r.n+"枚", r.n*POINTS.card)}
       ${item("種類", r.unique+"種類", r.unique*POINTS.species)}
       ${item("最初の鬼", r.initial ? "あり" : "なし", r.initial ? POINTS.initial : 0)}
@@ -185,7 +186,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         <div><strong></strong><span></span><bdi></bdi></div>
       </div>
       <div class="tag-abilities" hidden>
-        <span>${icon("spider")}捕獲網 ×${NET_SCALE}</span>
+        <span>${icon("spider")}捕獲網 ×${NET_SCALE_V10}</span>
         <span data-bear hidden></span>
         <span hidden>${icon("bird")}追撃中</span>
       </div>
@@ -649,11 +650,12 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         <p>ダッシュや糸を休むと持久力が戻ります。試合をやめるときは${touch?"「退出」":"Escキー"}を押します。</p>
         ${hunt ? "" : `<details class="tag-fold"><summary>${icon("run")}鬼だけの能力</summary>
         <p>最初の15秒が終わると、鬼は急襲を使えます。ほかの能力は自動で働き、逃げる側に戻ると効果が切れます。</p>
-        <p><b>クモの捕獲網</b>　普通の札を拾える半径が${NET_SCALE}倍に。追いかけながら道の両側の札を集めよう。金札や朱札の円、タッチの届く距離は変わりません。</p>
+        <p><b>クモの捕獲網</b>　普通の札を拾える半径が${NET_SCALE_V10}倍に。追いかけながら道の両側の札を集めよう。金札や朱札の円、タッチの届く距離は変わりません。</p>
         <p><b>ハヤブサの追撃</b>　逃げる人が${PURSUIT_RANGE}m以内にいると、走力が最大${PURSUIT_BONUS}％上がります。隠密や保護が効いている人、すぐにはタッチし返せない相手は追撃の対象外です。</p>
         <p><b>エゾオオカミの持久力</b>　ダッシュで使う持久力が${WOLF_DISCOUNT}％減ります。</p>
         <p><b>ヒグマの底力</b>　捕まえられずに20秒たつと走る速さが6％、40秒で12％上がります。タッチに成功すると元に戻ります。</p>
-        <p><b>オオタカの急襲</b>　${touch?"「急襲」":"Vキー"}で正面へ最大${SWOOP_DISTANCE}m踏み込みます。次に使えるのは${SWOOP_WAIT}秒後。交代直後や安全地帯では使えません。</p>
+        <p><b>オオタカの急襲</b>　${touch?"「急襲」":"Vキー"}で正面へ最大${SWOOP_DISTANCE}m踏み込みます。次に使えるのは${SWOOP_WAIT}秒後。交代直後や安全地帯では使えません。${rule==="grow"?"":`正面の左右${Math.round(SWOOP_HOMING.cone*180/Math.PI)}度、${SWOOP_HOMING.range}m以内に逃げる人がいると、踏み込みながら最大${Math.round(SWOOP_HOMING.turn*180/Math.PI)}度まで追いかけて曲がります。`}</p>
+        ${rule==="grow" ? "" : "<p><b>鬼どうしの目</b>　ほかの鬼の近くにいる逃走者は、地図に朱色の輪で映ります。隠密中の人は映りません。</p>"}
         ${rule==="grow" ? "<p>鬼が逃げる人より多くなると、追撃、底力、急襲はお休みです。</p>" : ""}
         ${fly ? "<p>ワシに乗っている間は鬼の能力を使えません。飛行中の人も追撃の対象外です。</p>" : ""}</details>`}
         <details class="tag-fold"><summary>${icon("online")}対戦相手の選び方</summary>
@@ -661,9 +663,9 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         <p>${hall?"みんなで遊ぶときは、部屋を作った人が相手の強さや人数を決められます。":"公開の部屋では人が集まるのを待ち、"+publicFill(area.id)+"人に足りない分だけ「ふつう」のNPCが加わります。"}</p>
         </details>
         <details class="tag-fold"><summary>${icon("medal")}${hunt?"生き物争奪戦":ruleName(rule)}の得点とルール</summary>
-        ${!hunt ? `<p><b>金札と朱札</b>　逃げる人は金札、鬼は朱札。30秒ごとに場所が変わります。10秒の予告が終わったら、先に半径${SAFE_RADIUS}mの円に入った人に＋${RALLY.points}点。円の中で待っていても取れます。ワシからは降りてね。</p>
-        <p>持久力が全快し、追い風が${RALLY.wind}秒、気配察知が${RALLY.sense}秒続きます。さらに近くの札を最大${RALLY.count}枚引き寄せます。</p>
-        <p>金の円では予告中からタッチ禁止。逃走者は円を出たあとや金札が消えたあとも${GRACE_SECONDS}秒間守られます。朱色の円ではタッチできます。</p>
+        ${!hunt ? `<p><b>金札と朱札</b>　逃げる人は金札、鬼は朱札。30秒ごとに場所が変わります。10秒の予告が終わったら、半径${SAFE_RADIUS}mの円の中にいる同じ側の人で＋${RALLY.points}点を山分けします（1人${SHARE_MIN}点以上）。ワシからは降りてね。</p>
+        <p>持久力が全快し、追い風が${RALLY.wind}秒、気配察知が${RALLY.sense}秒続きます。さらに近くの札を最大${RALLY.count}枚引き寄せます。山分けすると、追い風と気配察知の時間や引き寄せる枚数も人数で分けます。</p>
+        <p>円の中でもタッチできます。金札を取った逃走者だけ、${GRACE_SECONDS}秒間タッチから守られます。</p>
         <p><b>目標の3種</b>　秒読みで写真を見たら、ミニマップの水色の番号をたどってみよう。同じ種類なら別の写真でも大丈夫。3種をそろえると一度だけ＋${SET_REWARD.points}点。持久力が全快し、${SET_REWARD.wind}秒間、追い風と気配察知が続きます。</p>` : campus ? `<p><b>注目の札</b>　黄色い矢印と光の柱が全員に同じ札を知らせます。15秒の予告のあと、ワシを降りて最初に札に近づいた人に<b>＋12点</b>。同じ枠が埋まっていても加点します。</p>
         <p>半径${PRIZE.range}mの札を最大${PRIZE.count}枚引き寄せる、持久力が全快して${PRIZE.wind}秒間速く走れる、${PRIZE.sense}秒間相手を察知できる。このうちどれかがその場で発動します。</p>` : ""}
         ${hunt ? huntHelp : `
@@ -675,12 +677,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
           <p>総得点が同じなら札が多い人が上位。枚数も同じなら同順位です。</p>
           <dl class="tag-pairs">
             <div><dt>逃げた時間</dt><dd>1秒${POINTS.second}点</dd></div>
-            <div><dt>捕まえる</dt><dd>1回${POINTS.catch}点</dd></div>
+            <div><dt>捕まえる</dt><dd>1回${CATCH_RULE.min}〜${CATCH_RULE.max}点</dd></div>
+            <div><dt>鬼の時間</dt><dd>1秒${CATCH_RULE.it}点</dd></div>
             <div><dt>札を集める</dt><dd>1枚${POINTS.card}点</dd></div>
             <div><dt>初めての種類</dt><dd>さらに${POINTS.species}点</dd></div>
             <div><dt>最初の鬼</dt><dd>${POINTS.initial}点</dd></div>
           </dl>
         </div>
+        <p>捕まえた点は、相手がそれまで逃げ続けた秒数×${CATCH_RULE.rate}点。すぐにタッチし返しても点は少なめです。</p>
         <p>タッチした人とされた人は3秒間、次のタッチをお休み。${rule==="normal"?"直前に自分を捕まえた人には、6秒たち、一度8m以上離れてからタッチできます。":""}</p>
         <p>札の位置は試合用です。集めた記録は試合後に見返せますが、野帳には残りません。</p>`}
         </details>
@@ -1282,10 +1286,10 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       goalTimer=setTimeout(()=>{goals.hidden=true;},1800);
     }
   }
-  function roleFlash(event,it) {
+  function roleFlash(event,it,value=POINTS.catch) {
     clearTimeout(flashTimer);
     flash.classList.toggle("it",it);
-    flash.innerHTML="<small>"+(event==="caught"?"捕まえた！　＋"+POINTS.catch+"点":"捕まった！")+"</small>"+
+    flash.innerHTML="<small>"+(event==="caught"?"捕まえた！　＋"+value+"点":"捕まった！")+"</small>"+
       (it ? event==="caught" ? "続けて追おう！" : "あなたが鬼！" : "逃げよう！");
     flash.hidden=false;
     if (!motionPreference.matches)

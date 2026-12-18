@@ -12,6 +12,15 @@ test("honors include all ties, omit empty categories and never change scores",()
   assert.deepEqual(rows,before);
 });
 
+test("名ハンターは第10版ならタッチの点、古い行ならタッチの回数で選び、一番上に出す",()=>{
+  const v10=awards([{name:"a",catches:3,catchPoints:12,points:1},{name:"b",catches:1,catchPoints:30,points:1}]);
+  assert.equal(v10[0].title,"名ハンター");
+  assert.deepEqual(v10[0].names,["b"]);
+  assert.equal(v10[0].value,"30点");
+  const old=awards([{name:"a",catches:3,points:1},{name:"b",catches:1,points:1}]);
+  assert.deepEqual([old[0].title,old[0].value,old[0].names],["名ハンター","3回",["a"]]);
+});
+
 test("ground and airborne paths are separate, bounded, and end at official rank",()=>{
   const trace=reportFor([{id:"x",x:0,z:0},{id:"y",spawn:{x:1,z:0}}],300);
   const scores=[{id:"x",points:10,n:1},{id:"y",points:10,n:1}];

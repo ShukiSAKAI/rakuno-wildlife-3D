@@ -148,11 +148,22 @@ export function nearestPrize(live,p) {
   return result;
 }
 
-export function rallyReward(cards,card,pos,canDraw) {
+export function rallyReward(cards,card,pos,canDraw,count=RALLY.count) {
   const d=c=>(c.x-pos.x)**2+(c.z-pos.z)**2;
   const extra=cards.filter(c=>!c.prize && !c.target && !c.special && Math.abs(c.y-pos.y)<=4.5 &&
-    d(c)<=RALLY.range**2 && canDraw(c)).sort((a,b)=>d(a)-d(b)).slice(0,RALLY.count).map(c=>c.slot);
+    d(c)<=RALLY.range**2 && canDraw(c)).sort((a,b)=>d(a)-d(b)).slice(0,count).map(c=>c.slot);
   return {effect:"rally",extra};
+}
+
+// 第10版から。解禁の瞬間に円の中にいた同じ陣営の人で、点と引き寄せる札を分ける。
+// 集まるほど1人の取り分が減るので、1か所に集まって待つ得が小さくなる。
+export const SHARE_MIN=10;
+export const shareOf=(prize,n)=>n<=1 ? prize : Math.max(SHARE_MIN,Math.floor(prize/n));
+export function splitPrize(cards,card,winners,canDrawFor) {
+  const n=Math.max(1,winners.length), points=shareOf(card.prize,n), count=Math.ceil(RALLY.count/n);
+  // 追い風と察知の秒数も人数で割る。分けた全員が満額の効果を受けると、集まった側だけが速くなる。
+  const limits={...RALLY,wind:RALLY.wind/n,sense:RALLY.sense/n};
+  return winners.map(p=>({p,points,limits,...rallyReward(cards,card,p,canDrawFor(p),count)}));
 }
 
 // 3種は1試合につき一度だけ。中継は個人の写真データを必要としない。

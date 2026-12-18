@@ -43,7 +43,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   let focusId, lastStyle, nextLook=0, nextCount=0, count=0;
   let resume, lostAt=0, retry, keep;
   let invitedGame="",invitation="",ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
-  let deadline, timer, pendingPeople=[], messages=[], live=[], target, interested=false;
+  let deadline, timer, pendingPeople=[], messages=[], live=[], target, lastTarget, interested=false;
   const finale=createTagSounds(getSfxOutput);
   let souvenir,finalRows=[],finalPath,album,studio,releaseStudio;
   const listeners=new Set();
@@ -552,9 +552,9 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     return {heading:practiceWatch?"練習を観戦":replay?"リプレイ":"観戦中",body:`<canvas class="hr-map" width="560" height="500" aria-label="観戦"></canvas>
       <div class="cast-line${practiceWatch?" practice-line":""}"><b>${practiceWatch?practiceWatch.label+"　"+AREAS[c.areas[0]].label:RULES[c.rule]+"　"+venue(r)}</b><time></time><span data-field></span></div>
       <span class="cast-tip">${practiceWatch?"左右クリック 選手切替":"C 自動観戦"}　Ctrl ボタン操作　H 表示切替</span><div class="cast-news" role="status" hidden></div>
-      <div class="cast-buttons">${practiceWatch?"":button("auto","自動","telescope")}${button("rank",practiceWatch?"選手":"順位","medal")}${button("sky","全体を見る")}${button("fly","自由","camera")}${button("center","背後へ")}${r.chat&&!practiceWatch?button("cheer","応援","heart"):""}</div>
+      <div class="cast-buttons">${practiceWatch?"":button("auto","自動","telescope")}${button("rank",practiceWatch?"選手":"順位","medal")}${button("sky","全体を見る","","cast-pc")}${button("fly","自由","camera","cast-pc")}${button("center","背後へ","","cast-pc")}${button("view","視点","camera","cast-phone")}${r.chat&&!practiceWatch?button("cheer","応援","heart"):""}</div>
       ${replay?`<div class="cast-replay"><small data-replay></small>${button("rewind","−5秒")}${button("pause","停止")}${button("forward","＋5秒")}${button("speed","1倍")}</div>`:""}
-      <div class="cast-flight"><div data-stick>移動</div><button data-lift="KeyE">上昇</button><button data-lift="KeyQ">下降</button></div><div class="hr-rank"></div>`,foot:button("prev","前へ")+'<div class="cast-name"><small data-mode>観戦中</small><b data-live-score>選手を確認中…</b></div>'+main("next","次の選手")};
+      <div class="cast-flight"><div data-stick>移動</div><button data-lift="KeyE">上昇</button><button data-lift="KeyQ">下降</button></div><div class="hr-rank"></div><div class="cast-top" hidden></div>`,foot:button("prev","前へ")+'<div class="cast-name"><small data-mode>観戦中</small><b data-live-score>選手を確認中…</b></div>'+main("next","次の選手")};
   }
   function teamSeats(r){
     const net=ctx.net(),free=r.limit-r.total;
@@ -696,6 +696,22 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     const partial=rows.some(p=>p[4]==null);
     const score=$("[data-live-score]"), scoreText=camera.free?(root.classList.contains("flying")?"なぞって見回す":"WASD 移動　Q / E 昇降"):focus&&practiceWatch?focus[0]+"　"+(practiceWatch.prep?"準備中":progressText(practiceWatch.key,focus)):focus&&partial?focus[0]+(focus[4]==null?"":"　"+focus[4]+"点"):focus?(rank.indexOf(focus)+1)+"位　"+focus[0]+"　"+focus[4]+"点":onis?"朱色は鬼・緑は逃走者":"緑は選手";
     if(score.textContent!==scoreText)score.textContent=scoreText;
+    // 上位3人（PC は追っている選手も）を出したままにする。全員の表を開いている間と、得点のない練習の観戦では隠す。
+    const top=$(".cast-top");
+    if(top){
+      const phone=document.body.classList.contains("touch")||innerWidth<=580;
+      const showTop=!practiceWatch && !partial && rows.length>1 && !root.classList.contains("show-table");
+      const picked=showTop?rank.slice(0,3):[];
+      if(showTop && !phone && focus && !picked.includes(focus))picked.push(focus);
+      const place=p=>1+rows.reduce((n,q)=>n+(q[4]>p[4]),0);
+      const html=picked.map(p=>button("follow-"+p[6],`<em>${place(p)}位</em><span>${esc(p[0])}</span><i>${p[4]}点</i>`,"",(p[3]?"oni":"")+(p===focus?" chosen":""))).join("");
+      if(top.hidden===showTop)top.hidden=!showTop;
+      if(top.dataset.html!==html){
+        top.dataset.html=html;top.innerHTML=html;
+        // 試合のお知らせを順位表のすぐ下に出す。行数が変わったときだけ高さを測り直す。
+        if(top.dataset.rows!==String(picked.length)){top.dataset.rows=picked.length;root.style.setProperty("--cast-top",(showTop?top.offsetHeight+6:0)+"px");}
+      }
+    }
     if(root.classList.contains("show-table")){
       const table=$(".hr-rank"),ids=rows.map(p=>p[6]).join();
       if(table.dataset.ids!==ids){
@@ -820,6 +836,13 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if(camera.auto){camera.pitch=.46;camera.distance=11;}
       root.classList.remove("show-table");
       draw(snapshot);return;
+    }
+    // スマホは「背後へ → 自由 → 全体」を1つのボタンで順に切り替える。全体から戻るときは前に追っていた選手へ。
+    else if(page==="live" && op==="view"){
+      const next=camera.free?"sky":!target?"center":"fly";
+      if(next==="sky")lastTarget=target;
+      if(next==="center"&&snapshot.some(p=>p[6]===lastTarget))target=lastTarget;
+      return act(next);
     }
     else if(page==="live" && op==="rank"){root.classList.toggle("show-table");draw(snapshot);return;}
     else if(page==="live" && op==="clean"){camera.clean=root.classList.toggle("clean-view");return;}

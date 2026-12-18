@@ -72,3 +72,18 @@ body #online-list.sheet.flying:has(.cast-replay) .cast-news{top:calc(var(--top) 
   body #online-list.sheet:has(.cast-replay) .cast-replay{bottom:calc(var(--edge) + 70px);top:auto;left:var(--edge);transform:none;width:min(285px,100vw - 245px)}
   body #online-list.sheet.flying:has(.cast-replay) .cast-flight{bottom:calc(var(--edge) + 150px)}
 }
+
+/* 観戦の順位（上位3人と追っている選手）。左上の試合情報の下に出したままにする。押すとその選手を追う。 */
+body #online-list.sheet .cast-top:not([hidden]){position:absolute;z-index:1;top:calc(var(--top) + 63px);left:var(--edge);display:grid;gap:2px;width:min(230px,100vw - 140px);padding:4px;background:var(--glass);border:1px solid #ffffff50;border-radius:6px;box-shadow:var(--shadow)}
+body #online-list.sheet .cast-top button{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;align-items:center;gap:6px;min-height:28px;margin:0;padding:2px 8px;background:transparent;color:#fffef6;font-size:12px;text-align:left;border-radius:4px;border-left:3px solid #4f9a7f}
+body #online-list.sheet .cast-top button.oni{border-left-color:#d36943}
+body #online-list.sheet .cast-top button.chosen{background:#ffffff1f}
+body #online-list.sheet .cast-top em{font-style:normal;color:#f6df98;font-variant-numeric:tabular-nums}
+body #online-list.sheet .cast-top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body #online-list.sheet .cast-top i{font-style:normal;font-variant-numeric:tabular-nums}
+body #online-list.sheet:has(.cast-top:not([hidden])) .cast-news{top:calc(var(--top) + 63px + var(--cast-top,0px))}
+body #online-list.sheet.clean-view .cast-top,body #online-list.sheet.flying:has(.cast-replay) .cast-top{display:none}
+@media(max-width:580px){body #online-list.sheet .cast-top:not([hidden]){top:calc(var(--top) + 62px)}body #online-list.sheet:has(.cast-top:not([hidden])) .cast-news{top:calc(var(--top) + 62px + var(--cast-top,0px))}}
+
+/* スマホでは視点のボタンを1つにまとめる。PC は「全体を見る・自由・背後へ」を並べたまま。 */
+body:not(.touch) #online-list .cast-buttons .cast-phone,body.touch #online-list .cast-buttons .cast-pc{display:none!important}

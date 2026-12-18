@@ -140,14 +140,15 @@ export function createTagMap(canvas,terrain,colors) {
       g.fillText(String(p.id),p.x,p.y+1);
     }
     for (const other of others.values()) {
-      if (!other.detected) continue;
+      if (!other.detected && (!other.shared || Math.hypot(other.x-me.x,other.z-me.z)>radius)) continue;
       const p=mapOffset(me,other,scale);
       // すぐ近くの相手も、自分の矢印に隠さず方角を残す。
       const d=Math.hypot(p.x,p.y);
       const k=d ? Math.max(1,23/d) : 1;
       g.save();
       g.translate(p.x*k,d ? p.y*k : -23);
-      if (phase==="chase" && other.it) {
+      if (!other.detected) disk(0,0,10,null,"#f06049",4); // ほかの鬼が見つけている逃走者（朱色の輪）
+      else if (phase==="chase" && other.it) {
         g.rotate(Math.PI/4);
         g.beginPath(); g.rect(-12,-12,24,24); paint("#f06049",ink,5);
       } else disk(0,0,12,ink,paper,4);

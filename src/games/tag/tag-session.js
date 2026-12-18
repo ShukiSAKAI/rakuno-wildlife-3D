@@ -1,4 +1,4 @@
-import { RALLY, SET_REWARD, PRIZE, OLD_PRIZE } from "./tag-prize.js";
+import { RALLY, SET_REWARD, PRIZE, OLD_PRIZE, SHARE_MIN } from "./tag-prize.js";
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
 import { canFly } from "./tag-flight.js";
@@ -21,16 +21,17 @@ export function connectRoom({ relay, ticket, candidates, ban, pass, invited = fa
   let socket=new WebSocket(endpoint), returnKey, retry, disconnected=0;
   const hunt = rule === "hunt";
   const bytes = new TextEncoder();
-  // 鬼ごっこの第9版で出発地点と役割別の札、試合時間を更新。争奪戦は従来のまま。
-  const v = trails && !hunt ? 9 : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
+  // 鬼ごっこの第9版で出発地点と役割別の札、試合時間を更新。第10版でタッチの点と金札の山分け。争奪戦は従来のまま。
+  const v = trails && !hunt ? 10 : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
     prizes ? 5 : duration !== undefined ? 4 : areaId === undefined ? 2 : 3;
   const chunk = v>=8 ? 4 : 6, limit = v>=8 ? 32 : 16;
   const privateRoom = !!pass || !!ticket;
   let closed = false, partial, self, members, matchArea, cardCount;
-  function validPick({id,pick,effect,extra}) {
+  function validPick({id,pick,effect,extra,points}) {
     const slot = n => Number.isInteger(n) && n >= 0 && n < cardCount;
     if (!members?.has(id) || !slot(pick)) return false;
     if (effect === undefined) return extra === undefined;
+    if (points !== undefined && (v<10 || !Number.isSafeInteger(points) || points<SHARE_MIN || points>RALLY.points)) return false;
     if (v>=9) return effect==="rally" && Array.isArray(extra) && extra.length<=RALLY.count &&
       extra.every(slot) && new Set([pick,...extra]).size===extra.length+1;
     return matchArea.id === "campus" && ["magnet","wind","sense"].includes(effect) && Array.isArray(extra) &&
@@ -39,7 +40,7 @@ export function connectRoom({ relay, ticket, candidates, ban, pass, invited = fa
   }
   function validBonus(row) {
     const pts = row.prizePoints;
-    if (v>=9) return (pts===undefined || Number.isSafeInteger(pts) && pts>=0 && pts%RALLY.points===0) &&
+    if (v>=9) return (pts===undefined || Number.isSafeInteger(pts) && pts>=0 && (v>=10 || pts%RALLY.points===0)) &&
       (row.targetPoints===undefined || row.targetPoints===SET_REWARD.points) && (pts||0)+(row.targetPoints||0)<=row.points;
     return pts === undefined || (v >= 5 && matchArea.id === "campus" && Number.isSafeInteger(pts) &&
       pts >= 0 && pts <= row.points && pts % (hunt ? 12 : 30) === 0);

@@ -9,9 +9,30 @@ export const TIMES = { prep: 3000, gather: 15000, chase: 105000 };
 export const SPECIAL_AT = specialAt(TIMES);
 export const POINTS = { second: 1, catch: 15, card: 3, species: 2, initial: 10 };
 export const GROW_BONUS = { last: 30, escape: 60, sweep: 60 };
+// 第10版から。タッチの点は、捕まえた相手が直前に逃げ続けた秒数で決める（わざと捕まって点を回す遊び方を防ぐ）。
+// 鬼でいる間も1秒ごとに少し入る。逃げる1秒より低くし、わざと鬼になっても得をしないようにする。
+export const CATCH_RULE = { rate: .5, min: 3, max: 30, it: .5 };
+export const catchValue = streakMs => Math.min(CATCH_RULE.max, Math.max(CATCH_RULE.min, Math.floor(streakMs / 1000 * CATCH_RULE.rate)));
 export const NET_SCALE = 1.6, PURSUIT_RANGE = 30, PURSUIT_BONUS = 15;
+// 第10版から鬼の捕獲網を2倍に。鬼の時間が長い人は札が少なくなりやすく、それが得点の差の一番の原因だったため。
+export const NET_SCALE_V10 = 2;
+export const netScale = (v = 9) => v >= 10 ? NET_SCALE_V10 : NET_SCALE;
 
 export const SWOOP_DISTANCE = 20, SWOOP_SECONDS = .45, SWOOP_WAIT = 15;
+// 第10版の急襲の追尾。出した瞬間に正面の左右45°・24m以内で一番近い逃走者を選び、1回で合計40°まで向きを寄せる。
+export const SWOOP_HOMING = { range: 24, cone: Math.PI / 4, turn: 40 * Math.PI / 180 };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+// 隠密・保護・飛行中の人、すぐにはタッチし返せない相手は選ばない（追撃と同じ扱い）。now は秒、at はミリ秒。
+export function swoopMark(oni, yaw, players, now, at) {
+  let best = null, nearest = SWOOP_HOMING.range;
+  for (const p of players) {
+    if (p.it || p.h || p.f || p.inZone || p.safeUntil > now || at < p.shield || p.id === oni.returnLock?.id) continue;
+    const dx = p.x - oni.x, dz = p.z - oni.z, d = Math.hypot(dx, dz);
+    if (d > nearest || Math.abs(wrap(Math.atan2(-dx, -dz) - yaw)) > SWOOP_HOMING.cone) continue;
+    best = p; nearest = d;
+  }
+  return best;
+}
 export const WOLF_DISCOUNT = 30;
 export const JUMP_CARDS = [2, 5, 9];
 
@@ -93,7 +114,9 @@ export function chooseOni(players, number, random = Math.random) {
 }
 
 export function scoreRow(row) {
-  const points = Math.floor(row.ms / 1000) * POINTS.second + row.catches * POINTS.catch
+  const caught = row.catchPoints ?? row.catches * POINTS.catch;
+  const oni = row.itMs == null ? 0 : Math.floor(row.itMs / 1000 * CATCH_RULE.it);
+  const points = Math.floor(row.ms / 1000) * POINTS.second + caught + oni
     + row.n * POINTS.card + row.unique * POINTS.species + (row.initial ? POINTS.initial : 0)
     + (row.prizePoints || 0) + (row.targetPoints || 0);
   return { ...row, points };
@@ -144,7 +167,7 @@ export function arenaSlots(seed,areaId="central",version=8) {
 // 普通の札の位置は試合中に変わらない。洞察力の上限と捕獲網を含む
 // 取得半径より大きい区画に分け、隣接区画にも元の札順で登録する。
 export function nearbyCards(cards){
-  const size=Math.ceil(3.8*2.15*NET_SCALE), cells=new Map(),empty=[];
+  const size=Math.ceil(3.8*2.15*NET_SCALE_V10), cells=new Map(),empty=[];
   for(const card of cards){
     if(card.special||card.prize)continue;
     const x=Math.floor(card.x/size),z=Math.floor(card.z/size);
@@ -160,10 +183,12 @@ export function nearbyCards(cards){
   return p=>cells.get(Math.floor(p.x/size))?.get(Math.floor(p.z/size))||empty;
 }
 // 通常の札は足元の高さも見る。役割別の札は地面の円全体が対象。
+// net は捕獲網の倍率。true は第9版までの倍率（NET_SCALE）として扱う。
 export function canPick(slot, pos, insight = 1.8, net = false) {
   // 最大32人分の札を毎フレーム調べるため、東西だけで範囲外と分かる札は距離を計算しない。
   if (slot.team) return !pos.f && Math.hypot(slot.x-pos.x,slot.z-pos.z)<=SAFE_RADIUS;
-  const radius=3.8*insight*(net && !slot.special && !slot.prize ? NET_SCALE : 1);
+  const scale=net===true ? NET_SCALE : net || 1;
+  const radius=3.8*insight*(!slot.special && !slot.prize ? scale : 1);
   const dx=slot.x-pos.x;
   return Math.abs(dx)<=radius && !pos.f && Math.abs(slot.y-pos.y)<=4.5 && Math.hypot(dx,slot.z-pos.z)<=radius;
 }

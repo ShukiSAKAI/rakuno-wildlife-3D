@@ -1,11 +1,12 @@
 // 鬼ごっこと生き物争奪戦。合言葉は入室時に照合し、試合も参加者の情報も保存しない。
+import { catchValue, netScale } from "../../src/games/tag/tag-match.js";
 import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick, pursuitAvailable,
   drawStarts, matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../src/games/tag/tag-match.js";
 import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly } from "../../src/games/tag/tag-flight.js";
 import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
-import { planPrizes, prizeNow, drawReward, activePrizes, nearestPrize, rallyReward, markTarget, RALLY, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
-import { botRoster, protectZone, publicFill, fillLimit, validFill } from "../../src/games/tag/tag-npc.js";
+import { planPrizes, prizeNow, drawReward, activePrizes, nearestPrize, rallyReward, splitPrize, markTarget, RALLY, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
+import { botRoster, protectZone, publicFill, fillLimit, validFill, GRACE_SECONDS } from "../../src/games/tag/tag-npc.js";
 import { newRun } from "../../src/games/tag/tag-rules.js";
 import { createPractice } from "../../src/games/tag/tag-practice.js";
 import {reportFor} from "../../src/games/tag/tag-report.js";
@@ -84,6 +85,8 @@ function closeZone(room, now) {
 }
 
 function updateZone(room, p, pos, now) {
+  // 第10版は金の円を安全地帯にしない。札を取った人の3秒の保護だけを残す。
+  if (room.v>=10) return protectZone(p,pos,null,now/1000,room.v);
   if (room.v>=9) {
     const ms=now-room.started-room.prepMs;
     const live=activePrizes(room.plan,ms);
@@ -175,7 +178,7 @@ function collect(room, p, pick, now) {
   const elapsed = now - room.started - room.prepMs;
   if (elapsed < 0) return;
   const card = room.cards[pick];
-  const net = room.v >= 7 && p.it && now >= room.chaseAt;
+  const net = room.v >= 7 && p.it && now >= room.chaseAt && netScale(room.v);
   if (!canPick(card, p.pos, p.run?.stats.insight ?? (room.v>=9 ? 2.15 : 1.8), net)) return;
   const msg = { t: "pick", pick, id: p.id };
   if (card.prize) {
@@ -183,6 +186,7 @@ function collect(room, p, pick, now) {
     if (!current?.open || current.card !== card) return;
     const available = c => room.hunt ? c.active : !p.taken.has(c.slot);
     const limits = room.v>=9 ? RALLY : room.v >= 7 ? PRIZE : OLD_PRIZE;
+    if (room.v>=10 && card.team) return sharePrize(room, p, card, pick, now);
     const reward = room.v>=9 ? rallyReward(room.cards,card,p.pos,available) : drawReward(room.cards, card, p.pos, available, random, limits);
     if (!takeCard(room, p, pick, now)) return;
     if (card.team==="gold") {
@@ -202,6 +206,24 @@ function collect(room, p, pick, now) {
   if (special) room.claimed = true;
   if (special || room.hunt) broadcast(room, msg);
   else if (!p.bot || p.rejoin) send(p, msg);
+}
+
+// 第10版。最初に取得を知らせた人と同じ陣営で、そのとき円の中にいた全員で点と引き寄せる札を分ける。
+function sharePrize(room, first, card, pick, now) {
+  const insight = q => q.run?.stats.insight ?? 2.15;
+  const winners = room.members.filter(q => q === first || (q.pos && q.it === first.it && !q.taken.has(pick) && canPick(card, q.pos, insight(q))));
+  card.claimed = true;
+  if(room.hall)room.lastPrize={at:now,id:first.id,red:card.team==="red"};
+  const canDraw = q => c => !q.taken.has(c.slot);
+  const n = winners.length;
+  for (const {p, points, effect, extra, limits} of splitPrize(room.cards, card, winners, canDraw)) {
+    if (!takeCard(room, p, pick, now)) continue;
+    p.prizePoints = (p.prizePoints || 0) + points;
+    for (const slot of extra) takeCard(room, p, slot, now);
+    p.run?.reward(effect, now / 1000, limits);
+    if (!p.it) p.safeUntil = now / 1000 + GRACE_SECONDS;
+    broadcast(room, { t: "pick", pick, id: p.id, effect, extra, points, n });
+  }
 }
 
 function setRole(p, it, at) {
@@ -354,9 +376,9 @@ export class TagRooms {
       }
       // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
       const invited = m?.t === "visit";
-      if (invited && (![7,8,9].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
+      if (invited && (![7,8,9,10].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
       if ((!invited && m?.t !== "join") || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
-      if (![2,3,4,5,6,7,8,9].includes(m.v) || (m.v>=8 && m.rule==="hunt")) return this.leave(p, "update");
+      if (![2,3,4,5,6,7,8,9,10].includes(m.v) || (m.v>=8 && m.rule==="hunt")) return this.leave(p, "update");
       if (m.v >= 3 ? !getArea(m.areaId) : m.areaId !== undefined)
         return this.leave(p, "invalid");
       if (m.v >= 4 ? !validDuration(m.duration,m.v) || (!m.pass && m.duration !== defaultSeconds(m.areaId,m.v)) : m.duration !== undefined)
@@ -501,7 +523,7 @@ export class TagRooms {
         if (room.v >= 3) p.spawn = { ...starts[i], at:now + times.prep };
         p.initial = p.it = onis.includes(p.id);
         p.itSince = p.nextTag = room.chaseAt;
-        p.catches = p.itMs = 0;
+        p.catches = p.itMs = p.catchPoints = 0;
         p.taken = new Set();
         p.species = new Set();
       }
@@ -549,7 +571,7 @@ export class TagRooms {
       (p.it ? hunters : runners).push(actor);
     }
     const pursuitEnabled=room.v>=7 && pursuitAvailable(room.rule,hunters.length,room.members.length);
-    const state = {runners, hunters, gather:now < room.chaseAt, special, focus, at:now, modern:room.v>=7, pursuitEnabled};
+    const state = {runners, hunters, gather:now < room.chaseAt, special, focus, at:now, modern:room.v>=7, pursuitEnabled, v:room.v, grow:room.rule==="grow"};
     for (const p of room.bots) {
       if (live) state.focus=nearestPrize(live,p);
       p.brain.step(dt, now / 1000, state);
@@ -559,7 +581,7 @@ export class TagRooms {
     // 全員の位置をそろえてから、端末と同じ優先順で1枚ずつ拾い、最後にタッチを調べる。
     for (const p of room.bots) {
       if (p.f) continue;
-      const net = room.v >= 7 && !state.gather && p.it;
+      const net = room.v >= 7 && !state.gather && p.it && netScale(room.v);
       const near = c => canPick(c, p.pos, p.run.stats.insight, net);
       const target=live ? nearestPrize(live,p) : focus;
       const priority = target?.open && !target.card.claimed ? target.card : !room.claimed && special;
@@ -574,7 +596,10 @@ export class TagRooms {
   }
 
   tag(room, by, target, now) {
+    // 第10版は、捕まった人が直前に逃げ続けた時間で点を決める。
+    const value = room.v >= 10 ? catchValue(now - Math.max(room.chaseAt, target.itSince)) : undefined;
     by.catches++;
+    if (value !== undefined) by.catchPoints = (by.catchPoints || 0) + value;
     if (room.hall && target.pos) room.caught={at:now,by:by.id,target:target.id,x:Math.round(target.pos.x),z:Math.round(target.pos.z)};
     by.lastCatch = now;
     if (room.rule === "normal") setRole(by, false, now);
@@ -582,7 +607,7 @@ export class TagRooms {
     if (room.v >= 4 && room.rule === "normal") target.returnLock = returnLock(by.id,now);
     by.nextTag = target.nextTag = now + SHIELD;
     const onis = oniIds(room);
-    broadcast(room, { t: "tag", onis, by: by.id, target: target.id, shield: SHIELD, at: now - room.chaseAt });
+    broadcast(room, { t: "tag", onis, by: by.id, target: target.id, shield: SHIELD, at: now - room.chaseAt, ...(value !== undefined ? {value} : {}) });
     if (onis.length === room.members.length) this.finish(room, "caught");
   }
 
@@ -619,6 +644,7 @@ export class TagRooms {
     const elapsed = Math.max(0, end - room.chaseAt);
     const rows = room.members.map(p => scoreRow({
       id: p.id, ms: elapsed - p.itMs - (p.it ? Math.max(0, end - p.itSince) : 0),
+      ...(room.v >= 10 ? { catchPoints: p.catchPoints || 0, itMs: p.itMs + (p.it ? Math.max(0, end - p.itSince) : 0) } : {}),
       n: p.taken.size, unique: p.species.size, catches: p.catches, initial: p.initial, it: p.it, prizePoints:p.prizePoints, targetPoints:p.targetPoints,
     }));
     return rankRows(rows, room.rule, reason);

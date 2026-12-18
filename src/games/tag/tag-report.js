@@ -36,8 +36,9 @@ export function reportFor(members,duration){
   return {move,sample,finish,due:ms=>ms>=next,route:id=>records.get(id)?.route||[]};
 }
 export function awards(rows){
-  const fields=[["unique","多くの種類に出会った","種"],["n","札を集めた","枚"],["ground","大地を駆けた","m"],
-    ["catches","タッチを決めた","回"],["ms","長く逃げた","秒"],["air","空を駆けた","m"],["gold","金札を手にした","枚"],["sets","組をそろえた","組"]];
+  // 名ハンター：第10版の行はタッチの点（長く逃げた人を捕まえるほど高い）、古い行はタッチの回数で選ぶ。
+  const hunter=rows.some(r=>r.catchPoints!=null) ? ["catchPoints","名ハンター","点"] : ["catches","名ハンター","回"];
+  const fields=[hunter,["unique","多くの種類に出会った","種"],["n","札を集めた","枚"],["ground","大地を駆けた","m"],["ms","長く逃げた","秒"],["air","空を駆けた","m"],["gold","金札を手にした","枚"],["sets","組をそろえた","組"]];
   return fields.flatMap(([key,title,unit])=>{
     const top=Math.max(0,...rows.map(r=>r[key]||0));
     if(!top)return [];

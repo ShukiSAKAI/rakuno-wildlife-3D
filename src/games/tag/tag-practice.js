@@ -1,9 +1,9 @@
 // 練習と対戦の相手。通れる地点を結び、同じ移動と持久力の規則で走る。
-import { AREA, canSpot, randomSource } from "./tag-rules.js";
+import { AREA, canSpot, radarRange, randomSource } from "./tag-rules.js";
 import { createTagMotion } from "./tag-motion.js";
 import { canFly } from "./tag-flight.js";
 import { nextCard } from "../race.js";
-import { canPursue, hunterSkills } from "./tag-match.js";
+import { canPursue, hunterSkills, swoopMark } from "./tag-match.js";
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -236,7 +236,9 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     }
     return best;
   }
-  function step(dt,time,{runners,hunters,gather,special,focus,at=0,pursuitEnabled=true,modern=true}) {
+  function step(dt,time,{runners,hunters,gather,special,focus,at=0,pursuitEnabled=true,modern=true,v=9,grow=false}) {
+    // 第10版の急襲の追尾と鬼どうしの連携は通常鬼だけ。増え鬼では使わない。
+    const team=v>=10 && !grow;
     sensing=run.timers.sense>time;
     // ハヤトは札を拾うと少し見回してから次へ向かう。立ち止まった分も試合時間に含める。
     if (skill.beginner && run.taken.size!==seen) {
@@ -268,7 +270,8 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     const large=modern && !opponent.score && runners.length+hunters.length>=7;
     const assigned=hunting && large ? targets(time,at,hunters,runners).get(opponent.id) : null;
     const available=(p,d)=>p.id!==lock?.id && !(hunting && (p.inZone || p.safeUntil>time ||
-      (large && (at<p.shield || (p.time!==undefined && time-p.time>=1))))) && visible(p,d);
+      (large && (at<p.shield || (p.time!==undefined && time-p.time>=1))))) &&
+      (visible(p,d) || (team && hunting && pursuitEnabled && hunters.some(q=>{const d=distance(p,q);return q.id!==opponent.id && d<=radarRange(false,1) && canSpot(p.h,d,false,1);})));
     const closest = gather ? null : nearest(player,hunting?runners:hunters,available);
     const mark=assigned!=null && runners.find(p=>p.id===assigned && available(p,dist(p)));
     const rival=mark && (!closest || dist(closest)>5) ? mark : closest;
@@ -289,8 +292,12 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     opponent.h = run.timers.hide>time ? 1 : 0;
     // すぐ次のタッチを優先し、余裕があれば両陣営とも特別な札を取りに行く。
     // 予告直後に全員が同じ動きにならないよう、出発のタイミングをずらす。
+    // 第10版では札を山分けする。自分より札に近い仲間が3人以上いたら取り分が少ないので向かわない。
+    // 鬼が15m以内に来たら札をあきらめる条件（range>15）は、金の円が安全地帯でない第10版で効いてくる。
+    const crowded = v>=10 && focus?.card.team &&
+      (hunting ? hunters : runners).filter(p=>p.id!==opponent.id && Math.hypot(p.x-focus.card.x,p.z-focus.card.z)<Math.max(25,dist(focus.card))).length>=3;
     const rally = focus?.card.team
-      ? !skill.beginner && (focus.open || focus.seconds<9-phase*.55) &&
+      ? !skill.beginner && !crowded && (focus.open || focus.seconds<9-phase*.55) &&
         dist(focus.card)<(hunting ? Math.min(240,range*.9+15) : 410) && range>15
       : !mark && focus && (focus.open || focus.seconds<=12-phase*.6-8*skill.reaction) && range>32;
     const takeSpecial = special && !run.taken.has(special.record.id) && dist(special)<Math.min(75,range*.85) && (!evade || range>22);
@@ -349,7 +356,9 @@ function runner(ctx, mapAt, cards, opponent, run, rand, area, skill, targets) {
     if (modern && hunting) {
       Object.assign(input,hunterSkills(opponent,at,pursuitEnabled));
       input.swoopTap = !skill.beginner && (skill !== levels[0] || (time+phase)%30 < 1) && chase && !riding && !high && !path.length && input.pursuit &&
-        !rival.h && !rival.f && !(at < rival.shield) && range > 4 && range < (large ? 18 : 9) - skill.reaction*5;
+        !rival.h && !rival.f && !(at < rival.shield) && range > 4 && range < (team ? (large ? 22 : 14) : large ? 18 : 9) - skill.reaction*5;
+      // 第10版は急襲が相手を少し追う。追っている相手が正面の範囲にいれば、その人を渡す。
+      if (team && rival) input.swoopTarget=swoopMark(opponent,yaw,[rival],time,at) || undefined;
     }
     if (riding) input.flightTap=takeoff || land;
     else if (!looking && !waiting) Object.assign(input,{pitch:.22,boost:boost || (pressing && range>5 && (time+phase)%6<5*skill.dash),web:high && time-threadStart<1.2,
