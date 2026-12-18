@@ -1,9 +1,31 @@
+import {writeProgress} from "../../progress/write.js";
 import yuzu from "./yuzu.js";
 import shion from "./shion.js";
 import sora from "./sora.js";
 import { hiddenRecord } from "../../games/tag/tag-review.js";
+import { campusAlbums, pickPlates } from "./campus-albums.js";
 
-export const stories = { yuzu, shion, sora };
+export const fieldStories = {yuzu,shion,sora};
+export const stories = {...fieldStories,...campusAlbums};
+export const storyPoints = id => 20 + (stories[id].episodes.length - 3) * 10;
+// 読了した物語一つに一度だけ。旧版の読了分や報酬更新前に中断した分も同じキーで受け取る。
+export function creditStories(progress,awards){
+  let gained=0;
+  for(const [id,story] of Object.entries(stories)) {
+    if(progress.length(id)!==story.episodes.length)continue;
+    const points=storyPoints(id);
+    if(awards.special("story."+id,points))gained+=points;
+  }
+  return gained;
+}
+export function storyStatus(id,progress,reports) {
+  const story=stories[id];
+  if(!story)return null;
+  const {done,work}=progress.get(id), next=story.episodes[done.length];
+  const left=next?Math.max(0,next.reports-reports):0;
+  const status=left?"あと"+left+"回の報告":!next?"読み返す":work?"つづき":"第"+(done.length+1)+"話を読む";
+  return {title:story.title,read:done.length,total:story.episodes.length,left,next,status};
+}
 const key = "campusStories1";
 const trees = ["シラカンバ", "イタヤカエデ", "ハウチワカエデ", "ミズナラ"];
 // ダイズの目線で見られる草花。木やつる植物まで候補にしない。
@@ -43,6 +65,8 @@ export function savedPhoto(answer, index, pool, matchMonth = false) {
 }
 
 export function album(id, index, past, pool, inBook) {
+  const episode=stories[id]?.episodes[index];
+  if (episode?.plates) return pickPlates(episode,pool,past);
   const byId = key => pool.find(o => o.id === key);
   if (id === "shion" && index === 1) {
     const last = savedPhoto(past[0],0,pool);
@@ -84,13 +108,15 @@ export function createProgress(storage, warn) {
       if (!Array.isArray(row?.done) || row.done.length > story.episodes.length) continue;
       if (!row.done.every((r,i) => Array.isArray(r?.ids) && r.ids.length && r.ids.length <= 2 &&
         r.ids.every(Number.isInteger) && story.episodes[i].choices.includes(r.pick))) continue;
-      const work = ["intro","task","seek","prompt","hint"].includes(row.work?.stage) ? row.work : null;
+      const episode=story.episodes[row.done.length];
+      const stages=episode?.hunt ? ["intro","task","seek","prompt","hint"] : ["intro","prompt","hint"];
+      const work = episode && stages.includes(row.work?.stage) ? row.work : null;
       data[id] = {done:row.done, work};
     }
   } catch { /* ほかの進行データはそのまま残す */ }
   function save() {
-    try { storage.setItem(key, JSON.stringify(data)); }
-    catch { warn("お話を保存できませんでした。今の散歩では続けられます"); }
+    if(!writeProgress({[key]:JSON.stringify(data)},storage))
+      warn("お話を保存できませんでした。今の散歩では続けられます");
   }
   function get(id) { return data[id] ||= {done:[], work:null}; }
   function stage(id, stage, details = {}) {
@@ -112,12 +138,13 @@ export function createProgress(storage, warn) {
     const episode = stories[id].episodes[index];
     const chosen = episode.choosePhoto ? photos[choice] : photos[0];
     if (!chosen || !episode.choices[choice]) return;
-    const answer = {ids:photos.map(o => o.id), names:photos.map(o => o.name), months:photos.map(month),
+    const answer = {at:Date.now(), ids:photos.map(o => o.id), names:photos.map(o => o.name), months:photos.map(month),
       pick:episode.choices[choice], chosen:chosen.name, month:month(chosen)};
     row.done.push(answer);
     row.work = null;
     save();
     return answer;
   }
-  return {get, stage, cancel, report, finish, reset() { for (const id of Object.keys(data)) delete data[id]; save(); }};
+  return {get, stage, cancel, report, finish, length:id=>data[id]?.done.length||0,
+    reset() { for (const id of Object.keys(data)) delete data[id]; save(); }};
 }

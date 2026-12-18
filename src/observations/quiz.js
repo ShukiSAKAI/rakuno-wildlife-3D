@@ -1,8 +1,11 @@
+import {readProgress,writeProgress} from "../progress/write.js";
 // 生き物クイズ: NPC（問野 コトハ）に話しかけて始める写真当て3択クイズ。
 // 分類・問題数・出題範囲（大学すべて／野帳から復習）を選び、写真の拡大表示（クレジット付き）や、
 // 回答後の解説・全問復習・間違えた問題だけの解き直し・地図と iNaturalist リンクに対応する。
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
+import { photoLicense, pictureCaption } from "../exploration/records.js";
+import { photoSource } from "../exploration/elements.js";
 import { DRAFT_NOTE, readNames, triviaOf } from "./trivia.js";
 
 const STATS_KEY = "quizStats1";
@@ -30,7 +33,7 @@ function markTip(name, picked) {
 }
 const largePhoto = (url) => (url ? url.replace(/\/small\.(jpe?g|png)/i, "/large.$1") : "");
 
-// ctx: { obs, groups, whereIs, showOnMap, bookNames, photoAttrs, showToast, panelOpened, panelClosed }
+// ctx: { records, collected, groups, whereIs, showOnMap, photoAttrs, showToast, panelOpened, panelClosed }
 export function createQuiz(ctx) {
   const el = document.createElement("div");
   el.id = "tour-quiz";
@@ -50,26 +53,32 @@ export function createQuiz(ctx) {
   document.body.append(zoomEl);
   for (const ev of ["pointerdown", "mousedown", "touchstart", "wheel"]) zoomEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 
-  // 大学内で記録された「写真あり・和名で種まで判明している種」を種ごとにまとめる
+  // 開くたびに苦手な分類と、依頼で名前を伏せている種類を除く。
+  // 野帳からの出題は、自分で集めた写真の中で代表の一枚を選び直す。
   const recsByName = new Map();
-  const repByName = new Map();
-  for (const o of ctx.obs) {
-    if (!o.name) continue;
-    let list = recsByName.get(o.name);
-    if (!list) { list = []; recsByName.set(o.name, list); }
-    list.push(o);
-    if (o.photo && JP.test(o.name) && !NOT_SPECIES.test(o.name)) {
-      const prev = repByName.get(o.name);
-      if (!prev || (o.grade === "research" && prev.grade !== "research")) repByName.set(o.name, o);
+  let allPool=[], registered=[];
+  function refreshPhotos() {
+    const campus=new Map(), owned=new Map();
+    function add(pool,o) {
+      const prev=pool.get(o.name);
+      if(!prev || (o.grade==="research" && prev.grade!=="research"))pool.set(o.name,o);
     }
+    recsByName.clear();
+    for(const o of ctx.records()) {
+      if(!photoLicense(o) || !JP.test(o.name) || NOT_SPECIES.test(o.name))continue;
+      if(!recsByName.has(o.name))recsByName.set(o.name,[]);
+      recsByName.get(o.name).push(o);
+      add(campus,o);
+      if(ctx.collected(o))add(owned,o);
+    }
+    allPool=[...campus.values()];
+    registered=[...owned.values()];
   }
-  const allPool = [...repByName.values()];
 
   let scope = "all"; // "all" | "book" | "trivia"（読んだ豆知識から思い出す: 160）
   let group = "all"; // "all" | "Aves" | "Plantae" | "Insecta" | "Fungi"
   let count = 3;
   let npcTitle = "問野 コトハ";
-  let pausedForMap = false;
 
   // プレイ中の状態
   let mode = "setup"; // "setup" | "play" | "result"
@@ -84,14 +93,14 @@ export function createQuiz(ctx) {
       return { played: 1, totalQ: bestTotal, totalCorrect: bestTotal, bestScore: bestTotal, bestTotal };
     }
     try {
-      const s = JSON.parse(localStorage.getItem(STATS_KEY) || "null");
+      const s = JSON.parse(readProgress(STATS_KEY) || "null");
       if (s && typeof s === "object") return { played: s.played || 0, totalQ: s.totalQ || 0, totalCorrect: s.totalCorrect || 0, bestScore: s.bestScore || 0, bestTotal: s.bestTotal || 0 };
     } catch { /* 無視 */ }
     return { played: 0, totalQ: 0, totalCorrect: 0, bestScore: 0, bestTotal: 0 };
   }
   function saveStats(s) {
     if (ctx.progressPreview?.()) return;
-    try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch { /* 保存できなくても続ける */ }
+    writeProgress({[STATS_KEY]:JSON.stringify(s)});
   }
   function recordResult(sc, tot, retry) {
     const s = loadStats();
@@ -114,17 +123,19 @@ export function createQuiz(ctx) {
     zoomEl.hidden = true;
     zoomEl.innerHTML = "";
   }
-  function openZoom(obs) {
-    if (!obs?.photo) return;
-    const credit = obs.photoCredit ? `写真 ${obs.photoCredit}（iNaturalist）` : "写真（iNaturalist）";
+  // 回答するまでは画像の代替テキストと、種名が載っている元のページへのリンクも伏せる。
+  const source = q => q.picked === null ? "写真 "+esc(pictureCaption(q.obs)) : photoSource(q.obs);
+  function openZoom(q) {
+    const obs=q.obs;
+    if (!photoLicense(obs)) return;
     zoomEl.innerHTML = `<button type="button" class="qz-close" aria-label="拡大を閉じる">×</button>
-      <img src="${esc(largePhoto(obs.photo))}" alt="${esc(obs.name || "観察写真")}" />
-      <p class="qz-credit" translate="no">${esc(credit)}</p>`;
+      <img src="${esc(largePhoto(obs.photo))}" alt="${q.picked === null ? "クイズの写真" : esc(obs.name)}" />
+      <p class="qz-credit" translate="no">${source(q)}</p>`;
     zoomEl.hidden = false;
   }
   zoomEl.addEventListener("click", (e) => {
     e.stopPropagation();
-    closeZoom();
+    if (!e.target.closest("a")) closeZoom();
   });
 
   function linksHtml(obs) {
@@ -144,32 +155,28 @@ export function createQuiz(ctx) {
       const sp = b.dataset.sp;
       const recs = recsByName.get(sp) || [];
       if (!recs.length) return;
-      pausedForMap = true;
       el.hidden = true;
-      ctx.showOnMap?.(sp, recs);
+      ctx.showOnMap?.(sp, recs, resumeFromMap);
     }));
     root.querySelectorAll("[data-zoom]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       const q = questions[Number(b.dataset.zoom)];
-      if (q?.obs) openZoom(q.obs);
+      if (q?.obs) openZoom(q);
     }));
   }
 
-  function bookPool() {
-    const names = new Set(ctx.bookNames?.() || []);
-    return allPool.filter((o) => names.has(o.name));
-  }
   function triviaPool() {
     const names = new Set(readNames());
     return allPool.filter((o) => names.has(o.name));
   }
   function candidatePool(sc = scope, gr = group) {
-    const base = sc === "book" ? bookPool() : sc === "trivia" ? triviaPool() : allPool;
+    const base = sc === "book" ? registered : sc === "trivia" ? triviaPool() : allPool;
     return gr === "all" ? base : base.filter((o) => o.group === gr);
   }
   function buildChoices(obs) {
-    const same = shuffle(allPool.filter((p) => p.name !== obs.name && p.group === obs.group));
-    const other = shuffle(allPool.filter((p) => p.name !== obs.name && p.group !== obs.group));
+    const pool=scope==="book"?registered:allPool;
+    const same = shuffle(pool.filter((p) => p.name !== obs.name && p.group === obs.group));
+    const other = shuffle(pool.filter((p) => p.name !== obs.name && p.group !== obs.group));
     const distractors = [...same, ...other].slice(0, 2).map((d) => d.name);
     return shuffle([obs.name, ...distractors]);
   }
@@ -202,7 +209,7 @@ export function createQuiz(ctx) {
 
   function renderSetup() {
     const stats = loadStats();
-    const bookList = bookPool();
+    const bookList = registered;
     const canBook = bookList.length >= 3;
     if (scope === "book" && !canBook) scope = "all";
     const tvList = triviaPool(), canTv = tvList.length >= 3;
@@ -279,7 +286,7 @@ export function createQuiz(ctx) {
       <button type="button" class="tq-img-btn" data-zoom="${idx}" aria-label="写真を拡大して見る">
         <img class="tq-img" ${ctx.photoAttrs(q.obs.photo, "(max-width: 520px) 100vw, 460px", "medium")} alt="クイズの写真" />
         <span class="tq-zoom-tip">${icon("search")} タップで拡大</span>
-      </button>`}
+      </button><small class="tq-credit" translate="no">${source(q)}</small>`}
       <div class="tq-choices">${q.choices.map((ch) => {
         const cls = q.picked === null ? "" : ch === q.obs.name ? "correct" : ch === q.picked ? "wrong" : "";
         return `<button type="button" class="tq-choice ${cls}" data-choice="${esc(ch)}" ${q.picked !== null ? "disabled" : ""}>${esc(ch)}</button>`;
@@ -331,6 +338,7 @@ export function createQuiz(ctx) {
             ${q.obs.sci ? `<i class="sci">${esc(q.obs.sci)}</i>` : ""}
           </div>
           ${ok ? "" : `<small class="tq-rev-yours">あなたの答え：${esc(q.picked)}</small>`}
+          <small class="tq-credit" translate="no">${source(q)}</small>
           ${linksHtml(q.obs)}
         </div>
       </li>`;
@@ -381,9 +389,9 @@ export function createQuiz(ctx) {
     closeSheet(el,again);
   }
   function open(name,from) {
+    refreshPhotos();
     previous=typeof from==="function" ? from:null;
     if (name) npcTitle = name;
-    pausedForMap = false;
     mode = "setup";
     render();
     resetSheet(el);
@@ -393,13 +401,9 @@ export function createQuiz(ctx) {
   }
   function close() {
     closeZoom();
-    pausedForMap = false;
     if (closeSheet(el)) ctx.panelClosed?.();
   }
-  function resumeFromMap(back=true) {
-    if (!pausedForMap) return;
-    pausedForMap = false;
-    if(!back)return;
+  function resumeFromMap() {
     resetSheet(el);
     el.hidden = false;
     ctx.panelOpened?.();
@@ -419,7 +423,6 @@ export function createQuiz(ctx) {
   return {
     open,
     close,
-    resumeFromMap,
     key,
     get isOpen() { return !el.hidden || !zoomEl.hidden; },
   };

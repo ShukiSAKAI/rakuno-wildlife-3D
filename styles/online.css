@@ -1,7 +1,20 @@
 #hud #online:not(:empty) {display:flex;align-items:center;gap:6px;min-height:36px;font-weight:700;max-width:100%;background:var(--paper);color:var(--cover);border:1px solid #bbcbb7;padding:4px 8px}
-#hud #online kbd {font:inherit;white-space:nowrap;background:var(--cover);color:white;padding:4px 7px;border-radius:5px}
+#hud #online kbd {font:inherit;flex:none;white-space:nowrap;background:var(--cover);color:white;padding:4px 7px;border-radius:5px}
 body.touch #hud #online:not(:empty){min-height:44px;max-width:min(59vw,275px)}
-body.touch #hud #online .ol-count{white-space:normal;text-align:left}
+body.touch #hud #online .ol-count{white-space:normal;text-align:left;min-width:0;text-wrap:balance;line-height:1.35}
+#hud #online .ol-presence{display:flex;gap:0 6px;flex-wrap:wrap}
+#hud #online .ol-presence .ol-team{color:var(--cover)}
+/* 縦の短い画面は、歯車を地図の横に置く。人数と募集の行を歯車の手前までに収める。 */
+@media (orientation:portrait) and (max-height:665px) {
+  body.touch #hud #online:not(:empty){max-width:calc(100vw - 188px - env(safe-area-inset-right));gap:3px;padding-inline:4px}
+  body.touch #hud #online .ol-count{font-size:11px;letter-spacing:-.02em}
+  body.touch #hud #online .ic{display:none}
+  body.touch #hud #online kbd{font-size:11px;padding:4px}
+  body.touch #hud #online .ol-presence{column-gap:4px}
+}
+@media (orientation:portrait) and (max-height:590px) {
+  body.touch #hud #online:not(:empty){max-width:calc(100vw - 167px - env(safe-area-inset-right))}
+}
 .ol-start{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;flex-basis:100%}
 #online-mood{font:inherit;font-size:16px;max-width:100%;padding:7px}
 #online-shade:not([hidden]){position:fixed;inset:0;z-index:17;background:#0b211caa;touch-action:none}

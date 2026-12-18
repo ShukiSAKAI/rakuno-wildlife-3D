@@ -1,10 +1,12 @@
-// 観察記録や地形を更新したら node scripts/build-hunt-layout.mjs で札を作り直す。
+// --check は既存の札が今も使えるかを調べる。配信中の中継と同じ版を維持するため、
+// 新しい観察番号を加えるときはブラウザと中継の両方で同時に札を更新する。
 // 分類を更新するときだけ、分類番号ごとの [番号, 階級, 表示名, 学名] の配列を収めた
 // ファイルを第1引数で渡す。通常は前回の確認済みの和名を使い、新しい分類は空欄にする。
 import { readFileSync, writeFileSync } from "node:fs";
 import { createTerrain } from "../src/world/terrain.js";
 import { ROAD_W } from "../src/world/road-surface.js";
 import { SPAWNS } from "../src/games/tag/tag-layout.js";
+import { campusPoints, photoLicense } from "../src/exploration/records.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
 const {bbox,observations} = read("observations");
@@ -37,10 +39,8 @@ function onStream(x,z,pts) {
 const {heightAt}=createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W});
 const round = value => +value.toFixed(3);
 const places=[];
-for (const o of observations) {
-  if (!Number.isInteger(o.id) || !o.taxonId || !o.name || o.name==="不明" || !o.photo ||
-    o.obscured!==false || o.private || o.masked || o.photoRestricted!==false || excluded.has(o.id) ||
-    (o.geoprivacy && o.geoprivacy!=="open") || !Number.isFinite(o.lat) || !Number.isFinite(o.lng)) continue;
+for (const o of campusPoints(observations)) {
+  if (!o.taxonId || !photoLicense(o) || excluded.has(o.id)) continue;
   const [x,z] = toXZ(o.lng,o.lat).map(round);
   const contains = pts => inside(x,z,pts);
   if (!campus.some(([outer,...holes])=>contains(outer) && !holes.some(contains)) ||
@@ -68,14 +68,25 @@ function readRanks(filename) {
   }
   return result;
 }
-const lineage = process.argv[2] ? readRanks(process.argv[2]) : (await import(target)).LINEAGE;
+const verify=process.argv.includes("--check");
+const ranks=process.argv.slice(2).find(arg=>arg!=="--check");
+const lineage = ranks ? readRanks(ranks) : (await import(target)).LINEAGE;
 const ids = [...new Set(places.map(p=>p[5]))].sort((a,b)=>a-b);
 const names = ids.filter(id=>lineage[id]?.length).map(id=>"  "+id+":"+JSON.stringify(lineage[id]));
 const heights = SPAWNS.map(([x,z])=>round(heightAt(x,z)));
-writeFileSync(target,
+const content=
   "// scripts/build-hunt-layout.mjs で生成。スタート地点の標高、分類番号ごとの目・科・属。\n"+
   "export const HEIGHTS = "+JSON.stringify(heights)+";\n"+
   "export const LINEAGE = {\n"+names.join(",\n")+"\n};\n"+
   "// 観察番号、東、高さ、南、大分類、分類番号、周辺の記録が少ない地点か。\n"+
-  "export const RECORDS = [\n"+places.map(p=>"  "+JSON.stringify(p)).join(",\n")+"\n];\n");
+  "export const RECORDS = [\n"+places.map(p=>"  "+JSON.stringify(p)).join(",\n")+"\n];\n";
+if(verify) {
+  const {RECORDS,HEIGHTS}=await import(target);
+  const usable=new Map(places.map(row=>[row[0],row]));
+  const changed=RECORDS.filter(row=>row.slice(0,6).some((v,i)=>usable.get(row[0])?.[i]!==v));
+  if(changed.length||String(HEIGHTS)!==String(heights)) {
+    throw Error(`争奪戦の札が${changed.length}件失効したか、出発地点が変わりました。札を作成し直してください。`);
+  }
+  console.log(`使用中の${RECORDS.length}件を確認。追加候補は${places.length-RECORDS.length}件です。場所は変更していません。`);
+}else writeFileSync(target,content);
 console.log(places.length+"件、うち周辺の記録が少ない地点は"+places.filter(p=>p[6]).length+"件");

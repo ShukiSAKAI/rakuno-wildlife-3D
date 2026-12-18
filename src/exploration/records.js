@@ -1,8 +1,25 @@
+// 投稿者の指定と、種ごとの位置保護は別に設定される。どちらも公開された場所だけを使う。
+const open=value=>value==null||value===""||value==="open";
+export const publicLocation=o=>!!o && !o.obscured && !o.private && !o.masked &&
+  open(o.geoprivacy) && open(o.taxon_geoprivacy);
+
+// 保存済みの学内データでは位置の確認済みフラグも必須。
+// 更新前後の同じ番号が混じった場合は、新しい掲載範囲を確かめられるまで両方とも使わない。
+export function campusPoints(rows) {
+  const seen=new Set(),duplicate=new Set();
+  for(const o of rows) {
+    if(seen.has(o?.id))duplicate.add(o?.id);
+    seen.add(o?.id);
+  }
+  return rows.filter(o=>o?.obscured===false && publicLocation(o) &&
+    Number.isSafeInteger(o.id) && o.id>0 && !duplicate.has(o.id) &&
+    Number.isFinite(o.lat) && Math.abs(o.lat)<=90 && Number.isFinite(o.lng) && Math.abs(o.lng)<=180);
+}
+
 // 通常の目印と班の写真には、撮影者と利用条件を確認できる写真だけを使う。
 export function pictureRights(o) {
   if (!o || !Number.isSafeInteger(o.id) || o.id <= 0 || typeof o.photo!=="string" ||
-      o.obscured !== false || o.photoRestricted !== false || o.private || o.masked ||
-      (o.geoprivacy && o.geoprivacy !== "open") ||
+      o.obscured !== false || o.photoRestricted !== false || !publicLocation(o) ||
       !/^https:\/\/inaturalist-open-data\.s3\.amazonaws\.com\/photos\/\d+\/(?:small|medium|large)\.(?:jpg|jpeg|png|webp)$/i.test(o.photo)) return null;
   const credit = (typeof o.photoCredit === "string" ? o.photoCredit : "").trim();
   if (credit === "no rights reserved" && typeof o.user==="string" && o.user.trim())
@@ -10,6 +27,12 @@ export function pictureRights(o) {
   const owner = credit.match(/^\(c\) (.+?), some rights reserved \(CC BY-NC\)$/)?.[1].trim();
   if (owner) return { label:"CC BY-NC", author:owner, url:"https://creativecommons.org/licenses/by-nc/4.0/" };
   return null;
+}
+
+// 拡大ボタンの中や、クイズの答えをまだ伏せているときに使う短い表記。
+export function pictureCaption(o) {
+  const rights=pictureRights(o);
+  return rights ? rights.author+" · "+rights.label : "";
 }
 
 // まだ名前が分からない一枚は散歩に残し、種名を使うお題からは外す。

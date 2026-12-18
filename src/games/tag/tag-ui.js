@@ -7,7 +7,7 @@ import { motionPreference } from "../../ui/motion.js";
 import { icon } from "../../ui/icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "../../ui/sheet.js";
 import { bindTagControls } from "./tag-controls.js";
-import { openFieldnotes, showHuntPhotos } from "./tag-fieldnotes.js";
+import { openFieldnotes, showHuntPhotos, addToAlbum } from "./tag-fieldnotes.js";
 import { describeFinish, huntPoints } from "./tag-results.js";
 import { POINTS, GROW_BONUS, CATCH_RULE, scoreRow, defaultSeconds, pickCount,
   JUMP_CARDS, SWOOP_DISTANCE, SWOOP_WAIT, WOLF_DISCOUNT, NET_SCALE_V10, PURSUIT_RANGE, PURSUIT_BONUS, SWOOP_HOMING } from "./tag-match.js";
@@ -1194,6 +1194,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       ${finds.length ? `<p class="tag-revisit" role="status">${note}</p>
         <div class="hunt-photos" role="group" aria-label="集めた生き物の観察記録"></div>
         ${row("data-finds", "book", "集めた生き物を見る", finds.length+"種類")}
+        ${data.album?row("data-add-records","photo","野帳に別の記録を残す",data.album.left()?"あと"+data.album.left()+"件":data.album.added.size+"件追加済み"):""}
         ${data.walkAfter ? row("data-after-match", "walk", "一種を選んで寄り道", "散歩へ戻る") : ""}`
         : !me.n ? "<p>次は生き物の札に近づいて、能力を伸ばしてみよう。</p>" : ""}
       <details class="tag-help tag-standings" ${rows.length <= 4 ? "open" : ""}>
@@ -1261,6 +1262,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     }
     if (finds.length) {
       page.querySelector("[data-finds]").onclick = () => review();
+      page.querySelector("[data-add-records]")?.addEventListener("click",()=>{
+        const top=page.scrollTop;
+        addToAlbum({album:data.album,showPage,page,escape,hunt,back:()=>{
+          result(data,true);
+          page.querySelector("[data-add-records]")?.focus({preventScroll:true});
+          page.scrollTop=top;
+        }});
+      });
       page.querySelector("[data-after-match]")?.addEventListener("click",()=>{
         const top=page.scrollTop;
         leave();

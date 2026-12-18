@@ -1,8 +1,10 @@
-// シオリさんと見つけた写真を囲んで話す。既存の15件とは別に、好きな順で選べる。
+// シオリさんと見つけた写真を囲んで話す。お願いとは別に、好きな順で選べる。
 import { icon } from "../ui/icons.js";
+import { photoSource } from "../exploration/elements.js";
+import { photoLicense, pictureCaption } from "../exploration/records.js";
 import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
 import { XP, boostText } from "../observations/growth.js";
-import { WALK_GOALS } from "./shiori-walk.js";
+import { birchSpace, WALK_GOALS } from "./shiori-walk.js";
 
 const topics = [
   ["first", "tree", "野帳の一枚目"],
@@ -30,6 +32,15 @@ const reply = {
 export function createShioriNotes({ api, paint, esc, close, wire, report, back, follow, elsewhere }) {
   const walk = api.walk;
   const answer = walk.answers;
+  function nextMonth(first) {
+    return first?.name==="シラカンバ" ? birchSpace(first,api.honours?.().metrics.leaves,api.canShow) : null;
+  }
+  function pair(first) {
+    const space=nextMonth(first);
+    return space ? `<div class="sn-space"><b>${space.month}月の一枚</b>
+      <span>${icon("leaf")} ${space.missing}月は空欄</span></div>`+
+      line(`同じシラカンバでも、${space.missing}月はどんな姿かな。別の名札でその月の写真を開くと、ここに残せるよ。いつか探してみよう。`) : "";
+  }
   const line = text => `<p class="sh-line">${esc(text)}</p>`;
   const row = (id, label, note = "", mark = "leaf") =>
     `<button type="button" class="sh-row sn-row" data-note="${esc(id)}"><i class="sh-print">${icon(mark)}</i><span>${esc(label)}</span><small>${esc(note)}</small></button>`;
@@ -45,13 +56,14 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     return new Intl.DateTimeFormat(getLanguage(), {month:"long"}).format(new Date(2024, month-1, 1));
   }
   const nameOf = o => getLanguage() === "ja" ? o.name : speciesName(o);
+  const show = o => photoLicense(o) && api.canShow?.(o)!==false;
   function card(o) {
-    if (!o) return "";
+    if (!show(o)) return "";
     const name = esc(nameOf(o));
     return `<figure class="sn-card">
       <img loading="lazy" ${api.photoAttrs(esc(o.photo), "158px", "medium")} alt="${name}" translate="no">
       <figcaption><b translate="no">${name}</b><span translate="no">${esc(when(o))} · ${esc(place(o))}</span>
-        <small translate="no">${esc([o.user, o.photoCredit].filter(Boolean).join(" · "))}</small>
+        <small translate="no">${photoSource(o,t("写真"))}</small>
         ${api.fieldGuide?.entry(o, false) || ""}
         <a href="${esc(api.observationLink(o))}" target="_blank" rel="noopener">観察記録を見る ${icon("link")}</a>
       </figcaption></figure>`;
@@ -127,7 +139,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
       html += line("案内してほしい人を選んでね。友達に招かれたら、受付で同じ合言葉を入れてみて。") +
         deskRow("tag") + deskRow("hunt");
     } else if (firstReport) {
-      html += reportSummary(written) + line("さっきの一枚、散歩日記に残っているかな？　一緒に開いてみよう。") +
+      html += reportSummary(written) + pair(first) + line("さっきの一枚、散歩日記に残っているかな？　一緒に開いてみよう。") +
         row("practice","野帳を開く","散歩日記へ","book");
     } else if (id === "list") {
       if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "シオリさんに聞く", "camera");
@@ -138,7 +150,8 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     } else if (id === "first") {
       const tree = first.name === "シラカンバ";
       if (!walk.reported) html += line(`おかえり！　最初の一枚は「${first.name}」なんだね。ちょっと見せて。`);
-      html += card(first) + line(tree ? "あの白い幹、近くで見ると黒い模様があるね。きみには何に見えた？" : "この一枚の、どこが気になった？") +
+      html += card(first) + (walk.reported ? pair(first) : "") +
+        line(tree ? "あの白い幹、近くで見ると黒い模様があるね。きみには何に見えた？" : "この一枚の、どこが気になった？") +
         (tree ? answers(["face","顔みたい"],["line","横じまみたい"]) : answers(["shape","生き物の形"],["place","写っている場所"]));
     } else if (id === "month") {
       html += card(first) + line(`今、散歩しているのは${api.month()}月。写真の中と、並木から見える景色。草や木は同じ色かな？`) +
@@ -168,7 +181,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     if (!walk.event && id !== "list" && walk.reported) html += row("list","ほかのお願いを見る","","quest");
     const heading = firstReport ? "野帳の一枚目" : walk.event ? "体験会" : title(id);
     paint(`<h3 class="sh-title" tabindex="-1">${heading}</h3>${html}${firstReport ? "" : back}`);
-    wire(null,()=>page(id));
+    wire(null,()=>page(id,message,written,firstReport));
     const root = document.getElementById("shiori");
     root.querySelector(".sh-title").focus({preventScroll:true});
 
@@ -179,7 +192,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         if (act === "say") walk.answer(id, arg);
         const before = api.bookCount();
         const firstPage = id === "first" && !walk.reported;
-        const added = id === "first" || act === "report" ? report() : [];
+        const added = firstPage || act === "report" ? report() : [];
         const n = added.length;
         const thanks = firstPage && n === 1 ? "" :
           n ? `野帳に${n}種類、書き込んだよ。` : "";
@@ -190,13 +203,15 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
           before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！　そうだ、わたしの野帳の「あの日の鳥」も一緒に見てくれる？" :
           before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
         if (firstPage && walk.reported) {
-          const src = document.querySelector("#shiori .sn-card img")?.currentSrc || first?.photo;
+          const src = show(first) ? document.querySelector("#shiori .sn-card img")?.currentSrc || first.photo : "";
           const stamp = (n > 1 ? `野帳に${n}種類を登録` : "野帳の一枚目") +
             (added[0]?.gain ? "　+"+XP*n+" XP" : "");
+          const space=nextMonth(first);
           const guided = api.firstReport({
-            name:first?.name || "最初の一枚", src, reply:response, stamp,
+            name:first?.name || "最初の一枚", src, source:src?pictureCaption(first):"",
+            reply:space && arg==="face" ? "ほんとだ。顔に見えてきたよ。" : response, stamp,
             gain:added.find(item => item.photo.name === first?.name)?.gain,
-            note:unlocked
+            note:unlocked, space
           });
           if (guided) return close();
         }

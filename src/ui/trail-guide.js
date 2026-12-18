@@ -1,6 +1,9 @@
 // 絵は散歩中に撮った画面。観察記録の写真やほかのプレイヤーの姿を焼き込まない。
 import { icon } from "./icons.js";
 
+// 仕立て直す前に遊んだ端末でも、最初の支度と着替えに同じ新しい写真を出す。
+export const outfitPrint = id => `assets/ui/outfit-${id}.webp?v=2`;
+
 const scenes = {
   book: "avenue", shiori: "shiori", board: "bulletin", team: "team",
   field: "avenue", walk: "walk", buddy: "cow", tag: "kakeru", hunt: "hayato", quiz:"kotoha",
@@ -20,6 +23,7 @@ const places = [
   ["shiori", "シオリさん", "お願い・相談", "talk"],
   ["board", "掲示板", "新着・観察会", "info"],
   ["team", "班", "仲間・会話", "online"],
+  ["people","出会った人たち","居場所・手紙","person"],
 ];
 export function signposts() {
   return places.map(([key, name, hint, symbol]) =>

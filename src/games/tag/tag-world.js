@@ -4,7 +4,7 @@ import { createTagWind } from "./tag-wind.js";
 import { SAFE_RADIUS } from "./tag-npc.js";
 import * as THREE from "three";
 import { icon, monoMask } from "../../ui/icons.js";
-import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle, seatRider } from "../../characters/models.js";
+import { makePerson, makeStellersSeaEagle, makeWhiteTailedEagle, seatRider, outfitArrived } from "../../characters/models.js";
 import { disposeModel } from "../../characters/model-resources.js";
 import { nameLabel } from "../../community/net.js";
 import { traits, SKILLS } from "./tag-rules.js";
@@ -291,7 +291,8 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       hideRacer(p.id);
       return;
     }
-    if (!model) {
+    if (!model||outfitArrived(model.body)) {
+      if(model){root.remove(model.body);disposeModel(model.body);}
       const body = makePerson(p.style||["kankyo","joho","jui","junkan"][racers.size%4]);
       if(p.ghost){
         const materials=new Map();
@@ -307,7 +308,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
       const label = nameLabel(p.name), oni = oniLabel(p.name);
       body.add(label,oni);
       root.add(body);
-      model = {body,label,oni,phase:0};
+      model = {body,label,oni,phase:model?.phase||0};
       racers.set(p.id, model);
     }
     const {body, label, oni} = model;

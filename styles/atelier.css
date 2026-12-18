@@ -1,0 +1,241 @@
+/* 衣装の見本帳。写真を固定して、右の品物だけをめくる。 */
+#wardrobe {
+  --moss:#315342; --thread:#a94c32; --fine:#c8d1c3; --cotton:#f1f0e4; --soft:#536451;
+  position:fixed; inset: 0; width:min(988px,100% - 24px); height:min(728px,88dvh);
+  max-height:none; max-width:none; margin:auto; padding:0; border:none; border-radius:15px;
+  overflow:hidden; color:var(--ink); box-shadow:0 18px 60px #122b2273;
+  text-align:left; line-height:1.5; font-size:14px; background:#f9f8f1;
+}
+#wardrobe[open] {display:flex;flex-direction:column}
+#wardrobe:not([open]),#wardrobe [hidden] {display:none!important}
+#wardrobe::backdrop {background:#0c2019bd}
+#wardrobe .wd-unpack {margin:auto; display:grid; justify-items:center; gap:14px; padding:18px}
+#wardrobe :is(button,select,input) {
+  font:inherit; font-size:14px; line-height:1.35; min-width:0; min-height:44px;
+  border:1px solid var(--fine); border-radius:7px; padding:6px 9px;
+  color:var(--moss); background:#fffef9; cursor:pointer;
+}
+#wardrobe button {display:flex;align-items:center;justify-content:center;gap:5px;font-weight:700}
+#wardrobe .ic {width:19px;height:19px;flex:none}
+#wardrobe button:disabled {cursor:default;opacity:.52}
+#wardrobe .wd-head {
+  display:flex; flex:none; align-items:center; padding:6px 10px;gap:10px;
+  background:var(--moss);color:#fffcf5;line-height:1.35;
+  border-bottom:1px dashed #ffffff80; font-size:18px;
+}
+#wardrobe .wd-head b {flex:1}
+#wardrobe .wd-head small {font-size:12px;color:#fcf5d8;white-space:pre-line;text-align:right}
+#wardrobe .wd-head button {color:white;background:#ffffff1c;border:none;white-space:nowrap}
+#wardrobe .wd-head .wd-close {min-width:44px}
+#wardrobe .wd-body {display:grid;grid-template-columns:minmax(265px,33%) minmax(0,1fr);min-height:0;flex:1}
+#wardrobe .wd-preview {
+  min-width:0;min-height:0;display:flex;flex-direction:column;gap:7px;
+  padding:14px;border-radius:0;border-right:1px solid var(--fine);
+  background:repeating-linear-gradient(132deg,#75644208 0 1px,transparent 1px 5px),var(--cotton);
+}
+#wardrobe .wd-photo {
+  flex:1;position:relative;min-height:0;padding:0;isolation:isolate;container-type:size;
+  overflow:hidden;border:5px solid #fffef7;border-radius:3px;box-shadow:0 2px 4px #343f3433;
+  background:radial-gradient(ellipse at 65% 25%,#fdfcf3,transparent 64%),linear-gradient(#bed7ce 0%,#e9eee0 76%,#dee4d0 76%,#dddcc6);
+}
+#wardrobe .wd-photo canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#wardrobe .wd-photo::before {
+  content:"";position:absolute;top:calc(50% + min(59cqw,41cqh));width:min(72cqw,46cqh);height:min(10cqw,7cqh);z-index:-1;
+  background:radial-gradient(ellipse closest-side,#48352634,transparent);
+}
+#wardrobe .wd-zoom {position:absolute;right:6px;bottom:6px;color:var(--moss);background:#ffffffe6;border-radius:4px;display:grid;place-items:center;padding:7px}
+#wardrobe .wd-zoom .ic {width:15px;height:15px}
+#wardrobe .wd-spec {display:grid;align-content:center;gap:5px;min-width:0}
+#wardrobe .wd-picked {display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;font-size:16px}
+#wardrobe .wd-star {min-width:44px;background:#fff9;border-color:#c2bea8}
+#wardrobe .wd-star[aria-pressed=true] {color:var(--thread);border-color:#dd957d;background:#fff5e7}
+#wardrobe .wd-turn,#wardrobe .wd-look {display:flex;gap:5px}
+#wardrobe .wd-spec :is(.wd-turn,.wd-look) button {flex:1;padding:4px;white-space:nowrap}
+#wardrobe .wd-legend {color:var(--soft);font-size:12px;text-align:center}
+#wardrobe :is(.wd-turn,.wd-tabs,.wd-look) button[aria-pressed=true],#wardrobe button.primary {background:var(--pasture);color:white;border-color:var(--pasture)}
+#wardrobe .wd-side {display:flex;min-height:0;min-width:0;flex-direction:column}
+#wardrobe .wd-tabs {display:flex;gap:4px;padding:9px 10px 0;flex:none}
+#wardrobe .wd-tabs button {padding:6px 1px;font-size:14px;min-height:44px;flex:1;white-space:nowrap;background:#e8edde;border-color:transparent}
+#wardrobe .wd-filters {padding:8px 10px;display:flex;gap:6px;background:#f9f8f1;border-bottom:1px solid var(--fine)}
+#wardrobe .wd-filters select {flex:1.15;font-weight:700;background:white}
+#wardrobe .wd-filters .wd-parts {flex:1.4}
+#wardrobe .wd-filters .wd-mode {flex:.9}
+#wardrobe .wd-options,#wardrobe .wd-confirm {
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--fine) transparent;
+  touch-action:pan-y;overflow-anchor:none;scrollbar-gutter:stable;
+}
+#wardrobe .wd-options {flex:1;min-height:0;padding:10px;background-image:var(--note-grid);background-size:20px 20px;}
+#wardrobe .wd-grid {display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,106px),1fr))}
+#wardrobe .wd-grid button {
+  position:relative;background:#fffefa;min-height:98px;padding:3px 5px 6px;justify-content:flex-start;
+  flex-direction:column;gap:4px;color:var(--ink);font-size:12px;border-color:#d9dfd4;border-radius:5px;
+}
+#wardrobe .wd-grid button.on {background:#ecf1df;border-color:var(--moss);box-shadow:inset 0 0 0 1px var(--moss)}
+#wardrobe .wd-grid button.on.locked {background:#fff2d6;border-color:#a86b24;box-shadow:inset 0 0 0 1px #a86b24}
+#wardrobe .wd-grid small {
+  background:#f7eed7ec;color:#795222;position:absolute;right:4px;top:4px;display:flex;align-items:center;
+  padding:3px;gap:1px;border-radius:4px;font-size:11px;line-height:1.1;
+}
+#wardrobe .wd-loved {position:absolute;top:5px;left:5px;color:var(--thread);background:#fff9ed;border-radius:5px;padding:3px;line-height:1}
+#wardrobe .wd-loved .ic,#wardrobe .wd-grid small .ic {width:13px;height:13px}
+#wardrobe .wd-card-illustration,#wardrobe .wd-off {
+  display:block;flex:none;max-width:100%;background-repeat:no-repeat;pointer-events:none;
+  border-radius:3px;aspect-ratio:1;
+}
+#wardrobe .wd-full {background-image:url(../assets/ui/wardrobe.webp);width:70px;aspect-ratio:96 / 138}
+#wardrobe .wd-part {background-image:url(../assets/ui/notions.webp);width:83px}
+#wardrobe .wd-off {display:grid;width:72px;place-items:center;color:#5a715c}
+#wardrobe .wd-name {overflow-wrap:anywhere;line-height:1.4;text-wrap:balance}
+#wardrobe .wd-confirm .wd-locked {padding-top:0}
+#wardrobe .confirm-sheet [data-confirm=yes] {background:var(--pasture);color:white}
+#wardrobe .wd-look button.wd-before {font-size:12px}
+#wardrobe .wd-grid.colors button {min-height:72px;padding:8px 6px}
+#wardrobe .wd-sw {align-self:stretch;height:37px;border-radius:4px;border:1px solid #0002}
+#wardrobe .wd-no-results {display:grid;gap:10px;justify-items:center;padding:12px 4px}
+#wardrobe .wd-var {margin:0 0 10px}
+#wardrobe h4 {font-size:14px;margin:8px 0}
+#wardrobe .wd-var>div {display:flex;flex-wrap:wrap;gap:5px}
+#wardrobe .wd-var button {font-size:13px;gap:3px}
+#wardrobe .wd-var i {width:13px;height:18px;border-radius:2px;border:1px solid #0001}
+#wardrobe .wd-trying {
+  display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;flex:none;
+  background:#fff1d1;color:#704a14;border-top:1px solid #ddc993;padding:4px 12px;min-height:42px;font-weight:bold
+}
+#wardrobe .wd-trying .wd-buy {background:#925125;color:white;border:none;flex:none}
+#wardrobe .wd-buttons {
+  display:flex;flex:none;justify-content:flex-end;gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom));
+  background:#fffef8;border-top:1px solid var(--fine)
+}
+#wardrobe .wd-buttons button {min-height:44px;font-size:14px;white-space:nowrap}
+#wardrobe .wd-buttons button.primary {flex:1;max-width:295px}
+#wardrobe .wd-buttons .wd-random {margin-right:auto}
+#wardrobe.wd-expanded .wd-side,#wardrobe.wd-expanded .wd-foot,#wardrobe.wd-expanded .wd-trying {display:none}
+#wardrobe.wd-expanded .wd-body {grid-template:1fr / 1fr}
+#wardrobe.wd-expanded .wd-preview {flex-direction:row;align-items:center;justify-content:center}
+#wardrobe.wd-expanded .wd-photo {height:100%;flex:0 1 380px}
+#wardrobe.wd-expanded .wd-spec {flex:0 1 255px}
+#wardrobe .wd-confirm {
+  padding:0;border:none;border-radius:14px;background:#fcfbf3;color:var(--ink);
+  width:min(493px,100vw - 24px);max-height:82dvh;box-shadow:0 8px 35px #24372350
+}
+#wardrobe .wd-confirm::backdrop {background:#11211896}
+#wardrobe .wd-confirm h3,#wardrobe .wd-locked {padding:14px;margin:0}
+#wardrobe .wd-confirm .wd-buttons {flex-wrap:wrap}
+#wardrobe .wd-preset-dialog .wd-head {position:sticky;top:0;z-index:1}
+#wardrobe .wd-notes {padding:15px}
+#wardrobe .wd-notes h4 {border-bottom:1px solid var(--fine);padding:6px 0;font-size:15px}
+#wardrobe .wd-notes .wd-preset-form {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:7px}
+#wardrobe .wd-notes .wd-preset-form button {background:var(--pasture);color:white;padding:10px 20px}
+#wardrobe .wd-preset-status {color:var(--pasture);font-weight:700;font-size:13px}
+#wardrobe .wd-notes ul {display:grid;gap:6px;list-style:none;margin:0 0 14px;padding:0}
+#wardrobe .wd-notes li {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px}
+#wardrobe .wd-notes button[data-saved] {padding:3px;justify-content:flex-start;text-align:left}
+#wardrobe .wd-notes button[data-saved] span {overflow-wrap:anywhere}
+#wardrobe .wd-notes button[data-saved] small {display:block;color:var(--soft);font-weight:400}
+#wardrobe .wd-notes :is(.wd-full,.wd-off) {width:34px;flex:none}
+#wardrobe .wd-notes button[data-replace] {background:transparent;border:none;color:var(--moss);font-size:13px}
+#wardrobe .wd-department {display:flex;gap:6px}
+#wardrobe .wd-base {flex:1}
+@media(hover:hover) {
+  #wardrobe .wd-grid button:not(.on):hover {background:#f0f3ea;border-color:#72806e}
+}
+
+#wardrobe:is(.wd-expanded,[open]) .wd-notes input {font-size:16px}
+@media (max-width:720px) and (orientation:portrait), (max-width:575px) {
+  #wardrobe {
+    inset:auto 0 0; width:100%; margin:0; height:88dvh;
+    border-radius:16px 16px 0 0;
+  }
+  #wardrobe .wd-head {padding:5px 7px;gap:6px;font-size:15px}
+  #wardrobe .wd-head small {font-size:11px;max-width:107px}
+  #wardrobe .wd-body {grid-template-columns:1fr;grid-template-rows:clamp(155px,23dvh,200px) minmax(0,1fr)}
+  #wardrobe:not(.wd-expanded) .wd-preview {flex-direction:row;gap:9px;border:none;padding:7px 10px;border-bottom:1px solid var(--fine)}
+  #wardrobe:not(.wd-expanded) .wd-photo {flex:0 0 min(38%,14.2dvh);border-width:3px}
+  #wardrobe .wd-zoom {bottom:3px;right:3px;padding:4px}
+  #wardrobe:not(.wd-expanded) .wd-spec {flex:1;gap:3px}
+  #wardrobe .wd-picked {font-size:14px;line-height:1.3;gap:2px}
+  #wardrobe .wd-spec button {font-size:13px}
+  #wardrobe .wd-legend {font-size:11px;text-align:left;line-height:1.25}
+  #wardrobe .wd-tabs {padding:6px 7px 0;gap:3px}
+  #wardrobe .wd-tabs button,#wardrobe .wd-grid button {font-size:13px}
+  #wardrobe .wd-filters {padding:5px 7px;gap:4px}
+  #wardrobe .wd-filters select {padding:3px 1px 3px 5px;font-size:14px}
+  #wardrobe:not(.wd-expanded) .wd-preview .wd-before {font-size:12px}
+  #wardrobe .wd-options {padding:7px}
+  #wardrobe .wd-grid {gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #wardrobe .wd-full {width:57px}
+  #wardrobe .wd-part {width:63px}
+  #wardrobe .wd-grid .wd-name {font-size:12px}
+  #wardrobe .wd-grid button {padding:4px}
+  #wardrobe .wd-grid button.locked {padding-top:13px}
+  #wardrobe .wd-grid small {top:2px;right:2px;padding:2px}
+  #wardrobe .wd-buttons {gap:5px;padding:7px 8px max(9px,env(safe-area-inset-bottom))}
+  #wardrobe .wd-buttons button {padding:6px 8px;font-size:13px}
+  #wardrobe .wd-buttons .ic {width:16px;height:16px}
+  #wardrobe .wd-trying {font-size:12px;padding:3px 9px;min-height:33px}
+  #wardrobe.wd-expanded .wd-preview {flex-direction:column;align-items:stretch;padding:9px}
+  #wardrobe.wd-expanded .wd-preview .wd-photo {flex:1;height:auto}
+  #wardrobe.wd-expanded .wd-preview .wd-spec {flex:none;gap:4px}
+}
+@media(max-height:705px) {
+  #wardrobe .wd-legend {display:none}
+  #wardrobe .wd-head {padding-block:3px}
+  #wardrobe .wd-foot {padding-block:5px max(5px,env(safe-area-inset-bottom))}
+}
+@media(max-width:367px) {
+  #wardrobe .wd-head b {font-size:13px}
+  #wardrobe .wd-head .wd-count {max-width:85px}
+  #wardrobe:not(.wd-expanded) .wd-preview .wd-before {font-size:11px}
+  #wardrobe .wd-buttons .ic {display:none}
+  #wardrobe .wd-picked,#wardrobe .wd-filters select {font-size:12px}
+  #wardrobe .wd-foot button {padding-inline:6px}
+  #wardrobe .wd-filters select {padding-left:2px}
+}
+@media(max-height:500px) and (orientation:landscape) {
+  #wardrobe {height:96dvh;width:min(952px,100% - 12px);margin:auto;inset:0}
+  #wardrobe .wd-body {grid-template:1fr/minmax(140px,32%) 1fr}
+  #wardrobe:not(.wd-expanded) .wd-preview {padding:4px;gap:2px;flex-direction:column;min-height:0;overflow-y:auto}
+  #wardrobe:not(.wd-expanded) .wd-photo {flex:1 0 80px;min-height:80px}
+  #wardrobe .wd-picked {font-size:12px}
+  #wardrobe .wd-spec {gap:2px}
+  #wardrobe .wd-spec :is(.wd-turn,.wd-look) button {font-size:12px}
+  #wardrobe .wd-tabs,#wardrobe .wd-filters {padding:3px 6px 0}
+  #wardrobe .wd-options {padding:4px}
+  #wardrobe .wd-grid {gap:4px;grid-template-columns:repeat(auto-fill,minmax(min(100%,86px),1fr))}
+  #wardrobe .wd-full {width:44px}
+  #wardrobe .wd-foot {padding:3px 8px max(3px,env(safe-area-inset-bottom))}
+  #wardrobe .wd-filters select {font-size:13px}
+  #wardrobe .wd-grid button {min-height:78px;font-size:11px}
+}
+
+/* 横向きでは写真の隣に角度を並べる。短い画面でも写真下のボタンが埋もれない。 */
+@media(max-height:500px) and (orientation:landscape) and (min-width:575px) {
+  #wardrobe:not(.wd-expanded)[open] {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(324px,52%);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  #wardrobe>.wd-head,#wardrobe:not(.wd-expanded) .wd-body {grid-column:1 / -1}
+  #wardrobe:not(.wd-expanded) .wd-body {grid-template-columns:max(274px,41%) 1fr}
+  #wardrobe:not(.wd-expanded) .wd-preview {flex-direction:row;gap:5px;padding:5px}
+  #wardrobe:not(.wd-expanded) .wd-preview .wd-spec {flex:1;gap:4px}
+  #wardrobe:not(.wd-expanded) .wd-photo {flex:0 1 36%;border-width:2px}
+  #wardrobe .wd-zoom {right:3px;bottom:3px;padding:3px}
+  #wardrobe .wd-picked {font-size:13px}
+  #wardrobe .wd-look,#wardrobe .wd-turn {gap:2px}
+  #wardrobe .wd-look button.wd-before {font-size:11px}
+  #wardrobe .wd-spec :is(.wd-turn,.wd-look) button {padding-inline:1px}
+  #wardrobe .wd-trying {grid-row:3;grid-column:1;padding-inline:5px;font-size:12px}
+  #wardrobe .wd-trying:not([hidden])~.wd-foot {grid-column:2;gap:3px;padding-inline:4px}
+  #wardrobe .wd-trying[hidden]~.wd-foot {grid-column:1 / -1}
+  #wardrobe .wd-buttons button {font-size:13px;padding-inline:5px}
+  #wardrobe .wd-full {width:56px}
+  #wardrobe .wd-part {width:66px}
+}
+@media(max-width:371px) {
+  #wardrobe .wd-head .wd-count {width:91px;max-width:none}
+  #wardrobe .wd-picked {font-size:12px}
+  #wardrobe .wd-picked strong {text-wrap:balance;line-height:1.2}
+  #wardrobe .wd-grid {gap:4px}
+  #wardrobe .wd-part {width:53px}
+  #wardrobe .wd-turn,#wardrobe .wd-look {gap:3px}
+}

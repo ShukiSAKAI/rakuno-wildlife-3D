@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 const languages = ["en", "zh-Hant", "zh-Hans", "ms", "ko", "es"];
 const preferenceKey = "rakuno-language";
 let language = "ja";
@@ -154,7 +155,7 @@ export function setupLanguage(select, settingsSelect) {
     }
     if (request !== revision) return;
     language = next;
-    try { localStorage.setItem(preferenceKey, language); } catch { /* 次回への保存だけ省く。 */ }
+    writeProgress({[preferenceKey]:language});
     apply();
     document.dispatchEvent(new Event("languagechange"));
   }

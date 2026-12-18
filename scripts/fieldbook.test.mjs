@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { journalDays, journalLength, registrationDay, campusCalendar, seasonalEntries, fieldbookRecord } from "../src/observations/fieldbook.js";
+import { journalDays, journalLength, registrationDay, registrationOrder, campusCalendar, seasonalEntries, fieldbookRecord } from "../src/observations/fieldbook.js";
 import { createFieldbookPages } from "../src/observations/fieldbook-pages.js";
 
 test("日本時間の初回登録日でまとめ、同じ日で最新の写真を先頭にする", () => {
@@ -17,6 +17,28 @@ test("日本時間の初回登録日でまとめ、同じ日で最新の写真�
   assert.equal(journalLength(book), journalDays(book).length);
   book.草 = {t: t+5, n:1};
   assert.equal(journalDays(book)[0].names[0], "草");
+});
+
+test("最初の登録日で並べ、写真を増やしても順番は変えない。日付不明の種で始めない", () => {
+  const t = Date.parse("2026-04-03T19:20:16+09:00");
+  const old = {t, n:11, o:390}, later = {t:t+1, n:2}, same = {t:t+1, n:4};
+  const unknown = [{t:0}, {}, {t:-1}, {t:"3"}, {t:Infinity}, {t:Date.UTC(10000,0,1)}, {t:t-1,shown:true}];
+  const list = [...unknown, later, old, same];
+  assert.deepEqual([...list].sort((a,b)=>registrationOrder(a,b,true)), [old,later,same,...unknown]);
+  old.n++; old.o=410;
+  assert.deepEqual([...list].sort((a,b)=>registrationOrder(a,b)), [later,same,old,...unknown]);
+  for(const row of unknown.slice(0,-1))assert.equal(registrationDay(row.t),"");
+});
+
+test("文字の一覧は写真を読み込まずに、件数と印と登録日を読める", () => {
+  const {pages} = example();
+  const card=pages.card("アカゲラ",{textOnly:true,status:{state:"complete",total:2,got:2},
+    note:"2026年4月3日 登録", physical:true, favorite:true});
+  assert.doesNotMatch(card,/<img|photo|src=|data-preview/);
+  for(const text of ["アカゲラ","実地","2 / 2件","2026年4月3日 登録","完成","見に行く"])assert.ok(card.includes(text),text);
+  const added=pages.card("シラカンバ",{textOnly:true,status:{total:2,got:1,added:true},fresh:true});
+  assert.equal(added.match(/新着/g)?.length,1);
+  assert.doesNotMatch(added,/完成|見に行く/);
 });
 
 function example() {

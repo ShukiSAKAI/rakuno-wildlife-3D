@@ -6,7 +6,7 @@ import { scenePrint, photoMark, pictureSteps } from "../ui/trail-guide.js";
 import {obtained,gameDay,monthSeries,pairKey,questionFor,sameKind,validMark,saveComparison,savedPairs,noteDay} from "./collections.js";
 
 function onPage(ctx,o) {
-  return !!gameDay(o,ctx.book(),ctx.state) || ctx.book()[o.name]?.o===o.id || ctx.state.leaves[o.id] ||
+  return !!ctx.onPage?.(o) || !!gameDay(o,ctx.book(),ctx.state) || ctx.book()[o.name]?.o===o.id || ctx.state.leaves[o.id] ||
     ctx.revealed?.has(o.id) ||
     Object.values(ctx.state.pairs).some(p=>p.ids.includes(o.id));
 }
@@ -95,7 +95,7 @@ function listSpecies(ctx,o) {
   const other=records.filter(r=>!onPage(ctx,r));
   const left=saved.find(r=>r.id===ctx.leftId) || saved[0];
   const cards=items=>items.map(r=>`<button type="button" class="wx-photo-row" ${attr(onPage(ctx,r)?"left":"map",r.id)} aria-pressed="${r===left}">
-      ${photo(r)}<span>${dateLabel(r.date)} の記録<small>${esc(ctx.place(r))}　${r===left?"一枚目":onPage(ctx,r)?"一枚目にする":"地図で探す"}</small></span>
+      ${onPage(ctx,r)?photo(r):'<span class="wx-no-photo">未収集</span>'}<span>${dateLabel(r.date)} の記録<small>${esc(onPage(ctx,r)?ctx.place(r):ctx.tripPlace?.(r)||"学内")}　${r===left?"一枚目":onPage(ctx,r)?"一枚目にする":"地図で探す"}</small></span>
     </button>`).join("");
   return `${backToStudy()}${heading(o.name,"photo")}
     ${row("date",o.id,"ゲームの登録日　"+labelDay(dateInJapan(b.t)),ctx.state.dates[o.name]?.length?"現地で観察　"+labelDay(ctx.state.dates[o.name][0]):"自分で観察した日を記す","book")}
@@ -103,10 +103,10 @@ function listSpecies(ctx,o) {
     ${saved.length>1?heading("見開きの一枚目を選ぶ"):heading("散歩で出会った写真")}
     ${cards(saved)}
     ${left && saved.length>1 ? `<p class="wx-help">${monthOf(left)}月と並べたい一枚は？</p>${saved.filter(r=>sameKind(left,r)).map(r=>row("pair",left.id+","+r.id,dateLabel(r.date)+"の写真と比べる",ctx.place(r), "telescope",monthOf(r)!==monthOf(left)?"月違い":"同じ月")).join("")}`:""}
-    ${saved.length===0?help("写真の目印の35m以内で開いた一枚が、ここに残るよ。"):""}
+    ${saved.length===0?help("写真の目印の近くで開いた一枚が、ここに残るよ。"):""}
     ${o.iconic==="Plantae"?heading("月をめくる")+timeline(ctx,o,records):""}
     ${other.length?heading("次の一枚を探す","map")+help("写真を選ぶと全体図が開きます。記録された月は、今も会える保証ではありません。")+cards(other):""}
-    ${credits(records)}`;
+    ${credits(saved)}`;
 }
 function dates(ctx,o) {
   const now=dateInJapan(Date.now()),name=o.name,days=ctx.state.dates[name]||[];

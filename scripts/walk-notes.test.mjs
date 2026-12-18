@@ -62,6 +62,8 @@ test("手紙で選ぶまでは、届いた写真が共有盤や記念切手に�
   assert.ok(!html().includes(a.name) && !html().includes(a.photo));
   ctx.peeked.add(a.id);
   assert.ok(!html().includes(a.name) && html().includes(a.photo));
+  assert.doesNotMatch(html(),/href="[^"]*\/(observations|photos)\//);
+  assert.match(html(),/wx-credit/);
   ctx.revealed.add(a.id);
   assert.ok(html().includes(a.name));
   ctx.revealed.clear();
@@ -73,6 +75,29 @@ test("手紙で選ぶまでは、届いた写真が共有盤や記念切手に�
   assert.ok(!html().includes(a.photo) && !html().includes(a.name));
   ctx.value=a.id;ctx.level=2;
   assert.match(teamPage(ctx,"note"),/差し替え/);
+});
+
+test("あとで読む手紙は解散後も一段ずつ開く。写真を差し替えたら仮登録しない",()=>{
+  const id=a.id, learned=[], media=Number(a.photo.split("/").at(-2));
+  const ctx={value:id,archive,net:()=>null,live:null,ui:{position:()=>null},
+    state:{picks:[id],pickMedia:{[id]:media}},learnedFromGroup:o=>learned.push(o.id),
+    peeked:new Set(),revealed:new Set()};
+  const note=()=>teamPage(ctx,"note");
+  ctx.level=0;assert.equal(letterLevel(ctx,id),0);
+  assert.ok(!note().includes(a.name));
+  ctx.level=1;ctx.peeked.add(id);assert.equal(letterLevel(ctx,id),1);
+  const peek=note();
+  assert.ok(!peek.includes(a.name));
+  assert.match(peek,/wx-credit/);
+  assert.doesNotMatch(peek,/href="[^"]*\/(observations|photos)\//);
+  assert.deepEqual(learned,[]);
+  ctx.level=2;ctx.revealed.add(id);
+  assert.equal(letterLevel(ctx,id),2);
+  assert.ok(note().includes(a.name));
+  assert.deepEqual(learned,[id]);
+  ctx.state.pickMedia[id]=1;
+  assert.match(note(),/差し替え/);
+  assert.deepEqual(learned,[id]);
 });
 
 test("見開きの入口は未発見の写真を伏せ、別の月の一枚を見つけたら直接並べられる",()=>{

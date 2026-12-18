@@ -5,10 +5,16 @@ import { journalDays, seasonalEntries, seasonIdeas, monthPhoto } from "./fieldbo
 import { weekPhotos } from "../community/campus-week.js";
 import { pageOf } from "./book-reader.js";
 import { observationDay } from "../games/tag/tag-review.js";
+import { credits } from "../exploration/elements.js";
+import { photoLicense } from "../exploration/records.js";
 
+const dayFormats = new Map();
 export function dayLabel(day) {
   const d = observationDay(day);
-  return d ? d.toLocaleDateString(getLanguage(), { timeZone:"UTC", dateStyle:"long" }) : t("日付不明");
+  if (!d) return t("日付不明");
+  const language = getLanguage();
+  if (!dayFormats.has(language)) dayFormats.set(language, new Intl.DateTimeFormat(language, {timeZone:"UTC",dateStyle:"long"}));
+  return dayFormats.get(language).format(d);
 }
 
 const monthNames = new Map();
@@ -27,15 +33,27 @@ const pageButton = (delta, label, disabled = false) =>
   `<button type="button" data-turn="${delta}" ${disabled ? "disabled" : ""}>${label}</button>`;
 
 export function createFieldbookPages({ esc, photoAttrs, record, visible, calendar, saved, walk }) {
-  function card(name, {lead = false, note = "", fresh = false, month} = {}) {
-    const o = month ? monthPhoto(calendar.get(name),month) : record(name);
+  function card(name, {lead = false, note = "", fresh = false, month, status, favorite, physical, textOnly, photo} = {}) {
+    const o = month ? monthPhoto(calendar.get(name),month) : photo || record(name);
     const displayName = speciesName(o, name);
+    const tally=status?`${favorite?icon("heart"):""}${physical?"実地・":""}${status.total?`${status.got} / ${status.total}件`:"記録を保管中"}`:"";
+    const stamp=status?.state==="complete"?"完成":status?.added?"新着":"";
+    if (textOnly) {
+      const marks=[fresh && "新着",stamp,saved(name) && "見に行く"].filter(Boolean);
+      return `<button type="button" class="fb-card fl-ruled" data-name="${esc(name)}">
+        <span><b>${esc(displayName)}</b>${note?`<small>${esc(note)}</small>`:""}</span>
+        <span class="fl-row-count">${tally}${marks.length?`<small>${[...new Set(marks)].join("・")}</small>`:""}</span>
+      </button>`;
+    }
     const sizes = lead ? "(max-width: 460px) 86vw, 380px" : "(max-width: 460px) 44vw, 184px";
-    return `<button type="button" class="fb-card fb-print${lead ? " fb-lead" : ""}" data-name="${esc(name)}">
-      <span class="fb-frame">${icon("photo")}${o?.photo ? `<img decoding="async" data-preview="${esc(o.photo)}" ${photoAttrs(o.photo, sizes, lead ? "large" : "medium")} alt="" ${lead ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>
+    const picture = !!photoLicense(o);
+    return `<button type="button" class="fb-card fb-print${lead ? " fb-lead" : ""}${status?.stamp?" fl-complete":""}" data-name="${esc(name)}">
+      <span class="fb-frame">${icon("photo")}${picture ? `<img decoding="async" data-preview="${esc(o.photo)}" ${photoAttrs(o.photo, sizes, lead ? "large" : "medium")} alt="" ${lead ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>
       ${fresh?`<span class="fb-fresh">新着</span>`:""}
       ${saved(name) ? `<span class="fb-saved" role="img" aria-label="見に行くリストに登録済み">${icon("check")}</span>` : ""}
       <b>${esc(displayName)}</b>${lead && o?.sci && o.sci !== displayName ? `<i lang="la">${esc(o.sci)}</i>` : ""}
+      ${lead && picture && observationDay(o.date) ? `<small class="fb-photo-day">学内での観察日　<time>${dayLabel(o.date)}</time></small>` : ""}
+      ${status?`<span class="fl-card-note">${tally}${stamp?"　"+stamp:""}</span>`:""}
       ${note ? `<small>${esc(note)}</small>` : ""}</button>`;
   }
 
@@ -70,7 +88,8 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
       ${card(lead, {lead:true})}
       ${others.length ? `<h4 class="fb-rule">${day ? "同じ日に登録した仲間" : "ほかの日付不明の仲間"}</h4>
         <div class="fb-grid">${rest.rows.map(name => card(name)).join("")}</div>${rest.pager}` : ""}
-      <p class="fb-rule fb-folio">${index + 1} / ${groups.length}${getLanguage()==="ja" ? " ページ" : ""}</p>`;
+      <p class="fb-rule fb-folio">${index + 1} / ${groups.length}${getLanguage()==="ja" ? " ページ" : ""}</p>
+      ${credits([lead,...rest.rows].map(name=>record(name)))}`;
   }
 
   function season(book, month, page=0) {
@@ -99,7 +118,8 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
     return pager + `<div class="fb-season-count" aria-live="polite"><b>${t("{season}の記録", {season: label})}</b><span>${t("{count}種類", {count: entries.length})} · ${t("{n}件の記録", {n: total})}</span></div>
       ${shiori("次の散歩では、どの子を探してみたい？")}
       <p class="fb-caution">過去の同じ月の記録です。件数は生き物の数や見つけやすさを表すものではありません。</p>
-      <div class="fb-grid">${slice.rows.map(({name,count}) => card(name, {month,note:t("{n}件の記録", {n:count})})).join("")}</div>${slice.pager}${ideas}`;
+      <div class="fb-grid">${slice.rows.map(({name,count}) => card(name, {month,note:t("{n}件の記録", {n:count})})).join("")}</div>${slice.pager}
+      ${credits(slice.rows.map(({name})=>monthPhoto(calendar.get(name),month)))}${ideas}`;
   }
 
   function monthStrip(name) {

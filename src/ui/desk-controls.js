@@ -13,6 +13,8 @@ export function displayPage(prefs){
     <p class="desk-notice">白樺並木で、鳥の声に耳をすませてみよう。</p>
     ${slider("scale","表示倍率",prefs,90,120,100)}
     ${flag("reduceMotion","画面の動きを減らす")}
+    ${flag("shortCelebration","野帳に登録したときのお祝いを短くする")}
+    ${flag("quietCelebration","お祝いは名前と進み具合だけにする")}
     ${flag("alwaysCover","野帳を毎回表紙から開く")}
     ${flag("showNames","ほかの人の名前を表示する")}
     <h3>画質</h3>

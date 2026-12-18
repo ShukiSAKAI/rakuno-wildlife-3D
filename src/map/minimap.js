@@ -1,6 +1,7 @@
 // ミニマップ（右上の丸い地図）: 地図の画像の上に、生き物の記録・クエストの人・オンラインの人・目印・自分の向きを描く。
 // main.js から分けたもの。あとで作られるもの（クエスト・オンライン・目印）は関数で受け取る
 import { t } from "../locale/i18n.js";
+import {precisePin} from "./survey.js";
 export function createMinimap(ctx) {
   const { canvas: mini, drawMapCanvas, campusPolys, GROUPS, visible, quests, net, pins, signs, walkTarget, walkPath } = ctx;
   const [gx0, gz0, gx1, gz1] = ctx.bounds;
@@ -8,6 +9,13 @@ export function createMinimap(ctx) {
   const MINI_RANGE = 250; // ミニマップに映す半径 (m)
   const miniSrc = drawMapCanvas(2048, { buildings: true, minLine: 1.5 });
   const miniBase = document.createElement("canvas");
+  let mode="walk", source=miniBase;
+  function setMode(next){
+    if(mode===next)return;
+    mode=next;
+    source=mode==="search"||mode==="walk"?miniBase:miniSrc.canvas;
+    mini.classList.toggle("map-quiet",mode==="off");
+  }
   miniBase.width = miniBase.height = 2048;
   function drawMinimapBase() {
     const g = miniBase.getContext("2d");
@@ -20,16 +28,24 @@ export function createMinimap(ctx) {
     }
     g.setLineDash([]);
     for (const o of visible()) {
-      const [a, b] = miniSrc.px(o.lng, o.lat);
+      if (!precisePin(o,ctx.state(o),true)) continue;
+      const a=(o.x-gx0)*S,b=(o.z-gz0)*S;
       g.fillStyle = GROUPS[o.group][1]; g.beginPath(); g.arc(a, b, 3, 0, Math.PI * 2); g.fill();
     }
   }
   function drawMinimap(x, z, yaw) {
+    if(mode==="off")return;
     const S = 2048 / (gx1 - gx0); // px/m
     const cx = (x - gx0) * S, cz = (z - gz0) * S, r = MINI_RANGE * S;
     mg.clearRect(0, 0, 200, 200);
     mg.save(); mg.beginPath(); mg.arc(100, 100, 98, 0, Math.PI * 2); mg.clip();
-    mg.drawImage(miniBase, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
+    mg.drawImage(source, cx - r, cz - r, r * 2, r * 2, 0, 0, 200, 200);
+    if(mode==="search")for(const area of ctx.ranges()){
+      const dx=(area.x-x)/MINI_RANGE*100,dz=(area.z-z)/MINI_RANGE*100;
+      if(Math.hypot(dx,dz)>145)continue;
+      mg.fillStyle=area.color+"42";
+      mg.beginPath();mg.arc(dx+100,dz+100,22,0,Math.PI*2);mg.fill();
+    }
     const path = walkPath();
     if (path?.length) {
       mg.beginPath();
@@ -43,7 +59,7 @@ export function createMinimap(ctx) {
     }
     mg.restore();
     // 掲示板・解説看板。範囲外の看板は縁に集めず、近くに来たときだけ表示する。
-    for (const s of signs()) {
+    if(mode==="walk")for (const s of signs()) {
       const a = 100 + (s.x - x) / MINI_RANGE * 100, b = 100 + (s.z - z) / MINI_RANGE * 100;
       if (Math.hypot(a - 100, b - 100) > 91) continue;
       mg.fillStyle = "#23392a"; mg.strokeStyle = "#fff"; mg.lineWidth = 1.5;
@@ -51,12 +67,16 @@ export function createMinimap(ctx) {
       mg.fillStyle = "#fff"; mg.fillRect(a - 2.5, b - 1.5, 5, 1); mg.fillRect(a - 2.5, b + 1, 5, 1);
     }
     // クエストで探している生き物のあたり（黄色い円）と NPC
-    for (const t of quests().targets()) {
+    if(mode!=="group")for (const t of quests().targets()) {
       const a = 100 + ((t.x - x) / MINI_RANGE) * 100, b = 100 + ((t.z - z) / MINI_RANGE) * 100;
+      if(Math.hypot(a-100,b-100)>95)continue;
+      mg.save();mg.beginPath();mg.arc(100,100,98,0,Math.PI*2);mg.clip();
       mg.strokeStyle = "rgba(255,190,0,.95)"; mg.fillStyle = "rgba(255,210,60,.25)"; mg.lineWidth = 2;
       mg.beginPath(); mg.arc(a, b, Math.max(6, (t.r / MINI_RANGE) * 100), 0, Math.PI * 2); mg.fill(); mg.stroke();
+      mg.restore();
     }
     for (const [nx, nz, m, , kind] of quests().npcPositions()) {
+      if(mode==="group"||(mode==="search" && m!=="?")||(mode==="tasks" && !m && kind!=="guide")) continue;
       let a = 100 + ((nx - x) / MINI_RANGE) * 100, b = 100 + ((nz - z) / MINI_RANGE) * 100;
       if (kind === "guide") {
         // 案内役のシオリさん: 緑の点と「i」
@@ -89,7 +109,7 @@ export function createMinimap(ctx) {
       if (m) { mg.fillStyle = "#3a2500"; mg.font = "bold 12px sans-serif"; mg.textAlign = "center"; mg.fillText(m === "!" ? "！" : "？", a, b - 7); mg.textAlign = "start"; }
     }
     // オンラインの他の人（青い点）
-    for (const [px, pz] of net().positions()) {
+    if(mode==="walk"||mode==="group")for (const [px, pz] of net().positions()) {
       const a = 100 + ((px - x) / MINI_RANGE) * 100, b = 100 + ((pz - z) / MINI_RANGE) * 100;
       if (Math.hypot(a - 100, b - 100) > 96) continue;
       mg.fillStyle = "#1f6fd1"; mg.strokeStyle = "#fff"; mg.lineWidth = 2;
@@ -134,5 +154,5 @@ export function createMinimap(ctx) {
 
   // 試合には観察記録やクエストを重ねる前の地図だけを渡す。
   const terrain = { image:miniSrc.canvas, x:gx0, z:gz0, scale:2048/(gx1-gx0) };
-  return { drawBase: drawMinimapBase, draw: drawMinimap, base: miniBase, drawPinMark, terrain };
+  return { drawBase: drawMinimapBase, draw: drawMinimap, base: miniBase, drawPinMark, terrain, setMode };
 }

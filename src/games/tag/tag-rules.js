@@ -1,5 +1,6 @@
 // 生き物収集鬼ごっこ。個人の野帳とは別に、毎試合まっさらな状態で始める。
 import { PRIZE } from "./tag-prize.js";
+import { hiddenRecord } from "./tag-review.js";
 import { JUMP_CARDS, AREA, TIMES, arenaSlots, randomSource, shuffle } from "./tag-match.js";
 import { getArea } from "./tag-areas.js";
 export { AREA, TIMES, randomSource };
@@ -97,7 +98,7 @@ export function makeField({ seed, records, groundAt, avoid = [], areaId, v=8 }) 
   const slots = arenaSlots(seed,areaId,v);
   const rand = randomSource(seed ^ 0x39ae1);
   const pool = records.filter(o => o.photo && o.name && o.name !== "不明" && Number.isInteger(o.id)
-    && !o.obscured && !o.private && !o.photoRestricted && !o.masked).sort((a,b)=>a.id-b.id);
+    && !hiddenRecord(o)).sort((a,b)=>a.id-b.id);
   const near = o => Math.hypot(o.x - area.x, o.z - area.z) <= area.radius;
   const groups = new Map(), seen = new Set();
   for (const r of shuffle(pool.filter(near),rand).concat(shuffle(pool.filter(o=>!near(o)),rand))) {

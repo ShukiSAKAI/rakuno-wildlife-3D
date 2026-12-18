@@ -22,6 +22,8 @@ export const walkText = {
   "次の試合を待つ":["Wait for next game","等下一場","等下一场","Tunggu perlawanan","다음 경기 대기","Esperar la siguiente"],
   "選手の動きを上空から見て、気になる選手を追えます。":["Watch from above or follow a player.","從上方觀看或跟隨選手。","从上方观看或跟随选手。","Lihat dari atas atau ikuti pemain.","위에서 보거나 선수를 따라가세요.","Mira desde arriba o sigue a un jugador."],
   "一覧を開く": ["Open list","開啟名單","打开列表","Senarai","목록 열기","Ver lista"],
+  "班 {n}人": ["Group {n}","小組 {n} 人","小组 {n} 人","Pasukan {n}","모둠 {n}명","Grupo {n}"],
+  "募集 {count}室": ["Rooms {count}","招募 {count} 間","招募 {count} 间","Bilik {count}","모집 {count}개","Salas {count}"],
   "オンライン一覧を開く": ["Open online list","開啟線上名單","打开在线列表","Buka senarai dalam talian","온라인 목록 열기","Abrir lista en línea"],
   "O キー": ["O key","O 鍵","O 键","Kekunci O","O 키","Tecla O"],
   "開く": ["Open","開啟","打开","Buka","열기","Abrir"],

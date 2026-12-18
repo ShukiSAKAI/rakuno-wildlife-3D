@@ -23,19 +23,24 @@ function sourceText(o, rights, caption) {
   return `${sourceLink("https://www.inaturalist.org/photos/"+id,caption)} <bdi translate="no">${esc(rights.author)}</bdi> · ${sourceLink(rights.url,rights.label)}`;
 }
 export const photoSource=(o, caption="写真")=>sourceText(o,pictureRights(o),caption);
+// 探している名前を伏せるときも、利用条件と撮影者は示す。元写真と記録へのリンクは発見後に出す。
+export function clueSource(o,partial=false) {
+  const r=photoLicense(o);
+  return r ? `<span class="wx-credit" translate="no">写真${partial?"（一部）":""} <bdi>${esc(r.author)}</bdi> · ${sourceLink(r.url,r.label)}</span>` : "";
+}
 function creditLine(o, rights, partial=false) {
   const source=sourceText(o,rights,"写真");
   return source ? `<span class="wx-credit">${source}${partial ? "<span>（部分）</span>" : ""} · ${sourceLink("https://www.inaturalist.org/observations/"+o.id,"観察記録")}</span>` : "";
 }
 export const credit = (o,partial=false) => creditLine(o,photoLicense(o),partial);
-export function credits(items, rightsOf=photoLicense) {
+export function credits(items, rightsOf=photoLicense, hidden=null) {
   const seen=new Set(), list=[];
   for (const o of items) {
     if (!o || seen.has(o.id)) continue;
     const rights = rightsOf(o);
     if (!rights) continue;
     seen.add(o.id);
-    list.push(creditLine(o,rights));
+    list.push(hidden?.(o) ? clueSource(o) : creditLine(o,rights));
   }
   return list.length ? `<details class="wx-sources"><summary>写真の出典と利用条件</summary>${list.join("")}</details>` : "";
 }

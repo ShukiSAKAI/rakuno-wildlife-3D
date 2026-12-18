@@ -1,60 +1,73 @@
+import {writeProgress} from "../progress/write.js";
 // 掲示板の学びのタブ（189 見分けのこつ・190 外来種・195 くわしい人の一言）。文は data/board-learn.json。
 // はじめは AI の下書き（status: "draft"）で、利用者が確かめて書き直す。下書きには注意書きを出す。
 import { icon } from "../ui/icons.js";
 import { speciesName } from "../locale/i18n.js";
+import { photoLicense } from "../exploration/records.js";
+import { photoSource, credit } from "../exploration/elements.js";
+import { showWalkPhoto } from "../walk/walk-photos.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const DRAFT = "この文は仮のものです。あとで確かめて直します";
+const DRAFT = "AIの下書き（未確認）";
 let data = null;
 export async function loadLearn() {
   if (data) return data;
   try { data = await (await fetch("data/board-learn.json")).json(); } catch { data = { pairs: [], aliens: [], experts: [] }; }
   return data;
 }
-// 写真のクレジット: 撮った人とライセンス（例: "(c) 名前, some rights reserved (CC BY-NC)"）と、iNaturalist の記録であること
-export const creditText = (o) => `写真：${o.photoCredit || o.user || "不明"}（iNaturalist）`;
 // 掲示板に出す写真は、遊ぶ人が選べる（端末に覚えておく）
 const PICK_KEY = "boardPhotoPick";
 let picks = {};
 try { picks = JSON.parse(localStorage.getItem(PICK_KEY)) || {}; } catch { picks = {}; }
-const photosOf = (obs, name) => obs.filter((o) => o.name === name && o.photo);
+const photosOf = (obs, name) => obs.filter(o => o.name === name && photoLicense(o));
 function sampleOf(obs, name) {
   const list = photosOf(obs, name);
-  return list.find((o) => o.id === picks[name]) || list[0] || obs.find((o) => o.name === name);
+  return list.find((o) => o.id === picks[name]) || list[0];
 }
 
 // 写真を大きく見る窓。左右で同じ種のほかの写真に切り替え、「掲示板にこの写真を出す」を選べる
-export function openPhotoViewer(root, obs, name, onPick) {
+export function openPhotoViewer(root, obs, name, onPick, zoom) {
   const list = photosOf(obs, name);
   if (!list.length) return;
   let i = Math.max(0, list.indexOf(sampleOf(obs, name)));
   const box = document.createElement("div");
   box.className = "lb-viewer"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "写真を大きく見る");
+  const close = () => {
+    box.remove();
+    root.querySelector(`[data-lb="${CSS.escape(name)}"]`)?.focus({preventScroll:true});
+  };
   const draw = () => {
-    const o = list[i], chosen = (picks[name] ?? list[0].id) === o.id;
+    const o = list[i], chosen = sampleOf(list,name) === o;
     box.innerHTML = `<div class="lb-v-inner">
-      <div class="lb-v-head"><b>${esc(speciesName(o, name))}</b><span>${i + 1} / ${list.length}</span><button type="button" class="lb-v-close" aria-label="閉じる">×</button></div>
-      <img class="lb-v-img" src="${esc(o.photo.replace("/small.", "/large."))}" alt="${esc(speciesName(o, name))}" />
-      <p class="lb-v-credit" translate="no">${esc(creditText(o))}${o.date ? `・${esc(o.date)} 観察` : ""}</p>
+      <div class="lb-v-head"><button type="button" class="paper-prev">${icon("back")} 戻る</button><b>${esc(speciesName(o,name))}</b>
+        <span>${i + 1} / ${list.length}</span><button type="button" class="lb-v-close" aria-label="写真を閉じる">${icon("close")}</button></div>
+      <div class="lb-v-page"><button type="button" class="lb-v-enlarge" aria-label="写真を拡大">
+        <img class="lb-v-img" alt="${esc(speciesName(o,name))}" />
+        <span>${icon("search")} 拡大</span>
+      </button><p class="lb-v-credit">${o.date?`学内の観察　${esc(o.date)}<br>`:""}${credit(o)}</p></div>
       <div class="lb-v-buttons">
         <button type="button" class="lb-v-prev" ${list.length > 1 ? "" : "disabled"} aria-label="前の写真">前へ</button>
-        <button type="button" class="lb-v-pick" ${chosen ? "disabled" : ""}>${chosen ? `${icon("check")} 掲示板に出している写真` : "掲示板にこの写真を出す"}</button>
+        <button type="button" class="lb-v-pick" ${chosen ? "disabled" : ""}>${chosen ? `${icon("check")} 自分の掲示板に表示中` : "自分の掲示板に表示"}</button>
         <button type="button" class="lb-v-next" ${list.length > 1 ? "" : "disabled"} aria-label="次の写真">次へ</button>
-      </div>
-      <a class="lb-v-link" href="https://www.inaturalist.org/observations/${o.id}" target="_blank" rel="noopener">${icon("link")} iNaturalist でこの記録を見る</a></div>`;
-    box.querySelector(".lb-v-close").onclick = (e) => { e.stopPropagation(); box.remove(); };
+      </div></div>`;
+    const photo=box.querySelector(".lb-v-img"), enlarge=photo.parentElement;
+    photo.onerror=()=>{enlarge.disabled=true;enlarge.classList.add("missing");};
+    photo.onload=()=>{enlarge.disabled=false;enlarge.classList.remove("missing");};
+    showWalkPhoto(photo,o.photo,"large");
+    enlarge.onclick=()=>zoom(photo,photo.alt);
+    for(const b of box.querySelectorAll(".paper-prev,.lb-v-close"))b.onclick=close;
     box.querySelector(".lb-v-prev").onclick = (e) => { e.stopPropagation(); i = (i - 1 + list.length) % list.length; draw(); };
     box.querySelector(".lb-v-next").onclick = (e) => { e.stopPropagation(); i = (i + 1) % list.length; draw(); };
     box.querySelector(".lb-v-pick").onclick = (e) => {
       e.stopPropagation(); picks[name] = o.id;
-      try { localStorage.setItem(PICK_KEY, JSON.stringify(picks)); } catch { /* 無視 */ }
+      writeProgress({[PICK_KEY]:JSON.stringify(picks)});
       draw(); onPick?.();
       if (!box.isConnected) { root.append(box); box.focus(); }
     };
   };
-  box.onclick = (e) => { if (e.target === box) box.remove(); };
+  box.onclick = (e) => { if (e.target === box) close(); };
   box.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.stopPropagation(); box.remove(); }
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
     else if (e.key === "ArrowLeft") box.querySelector(".lb-v-prev").click();
     else if (e.key === "ArrowRight") box.querySelector(".lb-v-next").click();
   });
@@ -72,7 +85,7 @@ export function learnHtml(kind, obs) {
     return `<figure class="lb-pic">${o?.photo
       ? `<button type="button" class="lb-zoom" data-lb="${esc(name)}" aria-label="${esc(speciesName(o, name))}の写真を大きく見る"><img src="${esc(o.photo)}" alt="" loading="lazy" /></button>`
       : `<span class="lb-nophoto">${icon("photo")}</span>`}<figcaption>${esc(o ? speciesName(o, name) : name)}</figcaption>
-      ${o?.photo ? `<small class="lb-credit" translate="no">${esc(creditText(o))}</small>` : ""}</figure>`;
+      ${o?.photo ? `<small class="lb-credit">${photoSource(o)}</small>` : ""}</figure>`;
   };
   const note = (e) => `${e.status === "draft" ? `<small class="lb-draft">${DRAFT}</small>` : ""}${e.source ? `<small class="lb-src">出典：${esc(e.source)}</small>` : ""}`;
   if (kind === "pairs") return `<p class="lb-lead">キャンパスで、よく取りちがえる生き物の組です。写真を見くらべて、どこがちがうか探してみましょう。</p>

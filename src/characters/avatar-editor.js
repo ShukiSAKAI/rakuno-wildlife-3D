@@ -1,416 +1,330 @@
-// 着替え: アバターの服・帽子・小物・髪型・色を選ぶ画面。くるくる回る3Dの見本を見ながら選ぶ。
-// 野帳のバッジでまだ取っていないものは、鍵を付けて選べないようにする（何のバッジで着られるかを出す）。
-// 見本の3D は、画面を開いている間だけ描き、閉じたら片付ける（スマホで重くならないように）
-import * as THREE from "three";
-import { motionPreference } from "../ui/motion.js";
-import { disposeModel, isolatePreviewParts } from "./model-resources.js";
+// 試着は自分だけに見える。散歩の見た目や他の人への通知は「着替える」の一回だけ。
 import { icon } from "../ui/icons.js";
+import { outfitPrint } from "../ui/trail-guide.js";
 import { askConfirm } from "../ui/confirm.js";
 import { confirmCopy } from "../ui/confirm-copy.js";
-import { makePerson, decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
-import { OUTFIT_COLORS, OUTFIT_VARIANTS } from "./wardrobe-models.js";
 import { getLanguage, optionName, t } from "../locale/i18n.js";
+import { fittingNotes, outfitsBySeason } from "../progress/wardrobe-record.js";
+import { exchange, exchangeCopy, giftNote, owns } from "../progress/keepsakes.js";
+import { decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
+import { makeStills } from "./stills.js";
+import { allPatterns, openTrunk } from "./studio.js";
+import { fittingRoom, filters, swatches, savedRows } from "./fitting-page.js";
+import { sections, slotTitle, heading, ident, fit, fabrics, recolor, outfitGroup } from "./fitting.js";
 
-const PREVIEW_IDLE_MS = 10000;
-const LOCKED_TRY_ON = "まだ着られないものを試着しています。保存するには、着られるものに替えてください。";
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const AINU_TAB = ["アイヌの装い", [["outfit", "衣服"], ["hat", "鉢巻"], ["acc", "装身具・小物"]]];
-// タブ: [見出し, [[部位, 名前], ...]]
-const TABS = [
-  ["服", [["outfit", "服"], ["boots", "靴の形"]]],
-  ["帽子", [["hat", "帽子"]]],
-  ["小物", [["acc", "小物"]]],
-  ["髪型", [["hair", "髪型"], ["hairC", "髪の色"], ["headlamp", "ヘッドライト"]]],
-  ["眼鏡", [["glasses", "眼鏡の形"], ["frame", "フレームの色"]]],
-  ["色", [["top", "上着の色"], ["pants", "ズボンの色"], ["shoes", "靴の色"], ["skin", "肌の色"]]],
-  AINU_TAB,
-];
-
-// api: { getStyle(), setStyle(style), badgeLevels() → { バッジの id: 段階 }, badgeName(id, 段階), showToast(text), dev（開発者モードなら true。鍵を全部外す） }
 export function createAvatarEditor(api) {
-  const el = document.createElement("dialog");
-  el.id = "wardrobe";
-  el.setAttribute("aria-labelledby", "wd-title");
+  const el=document.createElement("dialog");
+  el.id="wardrobe";
+  el.setAttribute("aria-labelledby","wd-title");
   document.body.append(el);
-  for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
-
-  let base = "junkan", look = null, openedStyle = "", tab = 0;
-  let renderer = null, scene = null, camera = null, model = null, raf = 0;
-  let previewResize = null, rotateAfter = 0, dirty = false;
-  const holdRotation = () => { rotateAfter = performance.now() + PREVIEW_IDLE_MS; };
-  for (const t of ["click", "pointerdown", "pointermove", "pointerup", "keydown", "wheel", "scroll"]) {
-    el.addEventListener(t, holdRotation, { capture: true, passive: true });
-  }
-  const isLocked = (item) => !api.dev && item.unlock && (api.badgeLevels()[item.unlock.track] || 0) < item.unlock.level;
-  // 鍵付きのものを試着しているか（見本では見られるが、決定はできない）
-  const tryingLocked = () => Object.entries(look).some(([k, i]) => LOOK_PARTS[k]?.[i] && isLocked(LOOK_PARTS[k][i]));
-  const lockText = (item) => getLanguage() === "ja"
-    ? `${api.badgeName(item.unlock.track, item.unlock.level)}で着られる` : t("バッジの条件を満たすと着られます");
-
-  // ---- 見本の3D ----
-  function startPreview(canvas) {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight("#ffffff", "#8a9a80", 2.2));
-    const sun = new THREE.DirectionalLight("#ffffff", 1.6); sun.position.set(2, 4, -3); scene.add(sun);
-    camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-    camera.position.set(0, 1.3, -4.45);
-    const resize = () => {
-      const { clientWidth: width, clientHeight: height } = canvas;
-      if (!width || !height) return;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      const expanded = el.classList.contains("wd-expanded");
-      camera.lookAt(0, expanded ? 1.02 : 1.09, 0);
-      camera.zoom = Math.min(expanded ? 1.16 : 1, camera.aspect / .47);
-      camera.updateProjectionMatrix();
-      dirty = true;
-    };
-    resize();
-    previewResize = new ResizeObserver(resize);
-    previewResize.observe(canvas);
-    // ドラッグで回し、操作が止まってから自動回転を再開する
-    let drag = null;
-    canvas.style.touchAction = "none";
-    canvas.addEventListener("pointerdown", (e) => {
-      if (drag || e.button !== 0) return;
-      drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, moved: false };
-      if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (!drag || e.pointerId !== drag.id || !model) return;
-      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7) return;
-      drag.moved = true;
-      model.rotation.y += (e.clientX - drag.x) * 0.012;
-      drag.x = e.clientX;
-      dirty = true;
-    });
-    const release = e => {
-      if (drag?.id !== e.pointerId) return;
-      const tap = !drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 7;
-      drag = null;
-      if (tap && e.type === "pointerup") togglePreview();
-      holdRotation();
-    };
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, release);
-    let last = 0;
-    const loop = now => {
-      raf = requestAnimationFrame(loop);
-      if (!model) return;
-      const spin = !motionPreference.matches && !drag && now >= rotateAfter && !el.querySelector("dialog[open]");
-      if (!spin) last = 0;
-      if (spin && (!last || now - last >= 32)) {
-        model.rotation.y += (last ? Math.min(64, now - last) : 16) * .00072;
-        last = now;
-        dirty = true;
-      }
-      if (dirty) {
-        renderer.render(scene, camera);
-        dirty = false;
-      }
-    };
-    raf = requestAnimationFrame(loop);
-  }
-  function stopPreview() {
-    cancelAnimationFrame(raf);
-    previewResize?.disconnect();
-    previewResize = null;
-    if (model) { scene.remove(model); disposeModel(model); model = null; }
-    renderer?.dispose(); renderer?.forceContextLoss?.();
-    renderer = scene = camera = null;
-  }
-  function updatePreview() {
-    if (!scene) return;
-    const r = model ? model.rotation.y : Math.PI / 9;
-    if (model) { scene.remove(model); disposeModel(model); }
-    model = makePerson(encodeLook(base, look));
-    model.rotation.y = r;
-    model.userData.animate?.(0, 0, 0, { lookYaw:0 });
-    model.userData.rig?.setFace("normal");
-    isolatePreviewParts(model);
-    scene.add(model);
-    dirty = true;
-  }
-  function togglePreview() {
-    const expanded = el.classList.toggle("wd-expanded");
-    const button = el.querySelector(".wd-zoom");
-    button.setAttribute("aria-pressed", String(expanded));
-    button.textContent = expanded ? "縮小" : "拡大";
-    holdRotation();
-  }
-
-  // ---- 画面 ----
-  function swatchOrName(item, name) {
-    return item.c ? `<span class="wd-sw" style="background:${item.c}"></span><small>${esc(name)}</small>` : `<span>${esc(name)}</span>`;
-  }
-  function outfitPresets() {
-    const id = LOOK_PARTS.outfit[look.outfit].id;
-    const basic = OUTFIT_COLORS[id];
-    const defaultPreset = ["基本の組み合わせ", ...basic];
-    const variants = (OUTFIT_VARIANTS[id] || []).map(([name, top, pants, shoes]) =>
-      [name, top, pants, shoes, ...basic.slice(3)]);
-    return [defaultPreset, ...variants];
-  }
-  function applyOutfitPreset([, top, pants, shoes, hat = "none", acc = "none", boots = "shoes"], resetParts) {
-    const colors = { top, pants, shoes };
-    for (const [key, name] of Object.entries(colors)) {
-      const i = LOOK_PARTS[key].findIndex((item) => item.name === name && !isLocked(item));
-      if (i >= 0) look[key] = i;
+  const $=s=>el.querySelector(s);
+  for(const ev of ["click","pointerdown","mousedown","touchstart","wheel"])
+    el.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+  let base,look,openedStyle,notes,a,levels,stills,busy,focus;
+  let tab,slot,group,filter,mode,before,angle,returnTo;
+  const code=()=>encodeLook(base,look);
+  const owned=item=>item.unlock ? (levels[item.unlock.track]||0)>=item.unlock.level : owns(a,item);
+  const wearable=item=>api.dev || owned(item);
+  const clothing=LOOK_PARTS.outfit.filter(item=>!item.legacy);
+  const combined=()=>[...new Set(Object.entries(look).map(([k,i])=>LOOK_PARTS[k][i]))];
+  const missing=()=>combined().filter(o=>!wearable(o));
+  const condition=o=>o.price?o.price+"点で交換":o.gift?giftNote(a,o.gift):o.unlock?
+    getLanguage()==="ja"?api.badgeName(o.unlock.track,o.unlock.level)+"で着られる":t("バッジの条件を満たすと着られます"):"";
+  function display(){
+    const scene=$(".wd-preview");
+    const canvas=$(".wd-photo canvas"),ctx=canvas.getContext("2d");
+    const photo=stills.take(before?openedStyle:code(),angle);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(photo,0,0);
+    scene.classList.toggle("comparing",before);
+    $(".wd-before").setAttribute("aria-pressed",String(before));
+    $(".wd-before").textContent=before?"試着に戻す":"変更前を見る";
+    $(".wd-before").disabled=!before&&code()===openedStyle;
+    $(".wd-reset").disabled=code()===openedStyle;
+    scene.querySelectorAll("[data-angle]").forEach(b=>b.setAttribute("aria-pressed",String(angle===+b.dataset.angle)));
+    const item=LOOK_PARTS[slot][look[slot]];
+    const id=ident(slot,look[slot]);
+    const title=slotTitle[slot];
+    const name=optionName(item.name,title,look[slot]+1);
+    $(".wd-picked strong").textContent=before?"いまの服":name;
+    $(".wd-star").setAttribute("aria-pressed",String(notes.stars.has(id)));
+    $(".wd-star").disabled=before;
+    $(".wd-legend").textContent=before?"変更前を表示中":item===LOOK_PARTS.outfit[look.outfit]?
+      [outfitGroup(item),AVATAR_STYLES[base].name].join("　"):title+"　"+LOOK_PARTS.outfit[look.outfit].name;
+    const n=clothing.filter(owned).length;
+    $(".wd-count").textContent=`衣装 ${n}/${clothing.length}着　${Math.floor(n*100/clothing.length)}%`;
+    const unavailable=missing();
+    const target=before?null:!owned(item)?item:unavailable[0];
+    const ok=$(".wd-ok"),note=$(".wd-trying");
+    ok.disabled=!before&&!!unavailable.length;
+    ok.textContent=before?"試着に戻す":unavailable.length?"試着中":"着替える";
+    note.hidden=!target;
+    note.replaceChildren();
+    if(!target)return;
+    const canBuy=target.price && api.canBuy();
+    const shortage=target.price-a.points;
+    const label=document.createElement("span");
+    label.textContent=(api.dev?"開発用　":"")+(target!==item?target.name+"　":"")+
+      (target.price&&!canBuy?"通常の散歩で交換できます":canBuy?"所持 "+a.points+"点"+(shortage>0?"　あと"+shortage+"点":""):condition(target));
+    note.append(label);
+    if(canBuy){
+      const button=document.createElement("button");
+      button.className="wd-buy";
+      button.textContent=target.price+"点で交換";
+      button.disabled=shortage>0;
+      button.onclick=async()=>{
+        if(busy||!api.canBuy())return;
+        busy=true;
+        try {
+          if(await askConfirm(exchangeCopy(a,target)) && el.open && api.canBuy() && api.honours()===a && exchange(a,target.key)){
+            api.showToast(target.name+"と交換しました",1600);
+            paint(false);
+          }
+        } finally {busy=false;}
+      };
+      note.append(button);
     }
-    // 色違いを選ぶときは、先に選んだ帽子や小物を残す。
-    if (!resetParts) return;
-    for (const [key, id] of Object.entries({ hat, acc, boots })) {
-      const i = LOOK_PARTS[key].findIndex((item) => item.id === id && !isLocked(item));
-      look[key] = Math.max(0, i);
+  }
+  function paint(reset=true,follow=false) {
+    el.querySelectorAll(".wd-tabs button").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.tab===tab)));
+    if(reset)$(".wd-filters").innerHTML=filters({tab,slot,group,filter,mode});
+    const panel=$(".wd-options"),top=panel.scrollTop;
+    panel.innerHTML=swatches({slot,group,filter,look,notes,owned,condition});
+    panel.scrollTop=reset?0:top;
+    const selected=panel.querySelector(".on");
+    if(follow&&selected) {
+      const box=panel.getBoundingClientRect(),rect=selected.getBoundingClientRect();
+      if(rect.top<box.top ||rect.bottom>box.bottom)panel.scrollTop+=rect.top-box.top-6;
     }
-    Object.assign(look, { headlamp: 0, glasses: 0 });
+    display();
   }
-  function renderOptions(resetScroll = false) {
-    const box = el.querySelector(".wd-options");
-    const scrollTop = resetScroll ? 0 : box.scrollTop;
-    const ainuTab = TABS[tab] === AINU_TAB;
-    const ainuOutfit = LOOK_PARTS.outfit[look.outfit].id.startsWith("ainu-");
-    const presets = tab === 0 || (ainuTab && ainuOutfit) ? outfitPresets() : [];
-    const presetList = presets.length ? `<h4>この服の組み合わせ</h4><div class="wd-grid">${presets.map(([name], i) =>
-      `<button type="button" data-preset="${i}">${esc(optionName(name, "色違い", i))}</button>`).join("")}</div>` : "";
-    box.innerHTML = presetList + TABS[tab][1].map(([key, title]) => `<h4>${esc(title)}</h4><div class="wd-grid ${LOOK_PARTS[key][0].c ? "colors" : ""}">${
-      LOOK_PARTS[key].map((item, i) => {
-        if (item.legacy) return "";
-        if (ainuTab && item.id !== "none" && !item.id.startsWith("ainu-")) return "";
-        const locked = isLocked(item);
-        const name = optionName(item.name, title, i + 1);
-        return `<button type="button" data-key="${key}" data-i="${i}" class="${look[key] === i ? "on" : ""} ${locked ? "locked" : ""}" ${locked ? "aria-disabled=\"true\"" : ""}
-          title="${esc(name)}${locked ? `（${esc(lockText(item))}）` : ""}">${swatchOrName(item, name)}${locked ? `<em>${icon("lock")}${esc(lockText(item))}</em>` : ""}</button>`;
-      }).join("")}</div>`).join("");
-    box.scrollTop = scrollTop;
-    box.querySelectorAll("button").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      if (b.dataset.preset !== undefined) {
-        const index = Number(b.dataset.preset);
-        applyOutfitPreset(presets[index], index === 0);
-        updateOk(); renderOptions(); updatePreview();
-        return;
-      }
-      const key = b.dataset.key, i = Number(b.dataset.i), item = LOOK_PARTS[key][i];
-      if (isLocked(item)) api.showToast(t("バッジの条件を満たすと着られます"), 2600);
-      look[key] = i;
-      updateOk(); renderOptions(); updatePreview();
-    }));
-  }
-  // 鍵付きのものを試着しているときは、決定できない
-  function updateOk() {
-    const ok = el.querySelector(".wd-ok"), note = el.querySelector(".wd-trying");
-    if (!ok) return;
-    const t = tryingLocked();
-    ok.disabled = t;
-    note.hidden = !t;
-  }
-  function render() {
-    el.innerHTML = `<div class="wd-head">
-        <button type="button" class="wd-back">${icon("back")}戻る</button>
-        <b id="wd-title">${icon("hanger")} 着替え</b><span>${esc(t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) }))}</span>
-        <button type="button" class="wd-ok primary">決定</button>
-        <button type="button" class="wd-close" aria-label="閉じる" autofocus>×</button>
-      </div>
-      <div class="wd-body">
-        <div class="wd-preview">
-          <canvas></canvas><button type="button" class="wd-zoom" aria-pressed="false">拡大</button>
-        </div>
-        <div class="wd-side">
-          <label class="wd-base-choice">学類ごとのおすすめ
-            <select class="wd-base">${Object.entries(AVATAR_STYLES).map(([id, style]) =>
-              `<option value="${esc(id)}" ${id === base ? "selected" : ""}>${esc(t(style.name))}</option>`).join("")}</select>
-          </label>
-          <div class="wd-tabs" role="tablist">${TABS.map(([t], i) => `<button type="button" role="tab" data-tab="${i}" class="${i === tab ? "on" : ""}">${esc(t)}</button>`).join("")}</div>
-          <p class="wd-trying" hidden>${icon("lock")} ${LOCKED_TRY_ON}</p>
-          <div class="wd-options"></div>
-        </div>
-      </div>
-      <p class="wd-help">${api.dev ? "開発者モード：すべてのものを着られます。" : `${icon("lock")} の付いたものは、野帳のバッジの段階が上がると着られます。押すと見本で試着できます。`}</p>
-      <div class="wd-buttons">
-        <button type="button" class="wd-presets">コーデ帳</button>
-        <button type="button" class="wd-random">${icon("shuffle")} おまかせ</button>
-        <button type="button" class="wd-reset">学類のおすすめに戻す</button>
-      </div>
-      <dialog class="wd-confirm wd-preset-dialog" aria-label="コーデ帳">
-        <h3>コーデ帳</h3>
-        <form class="wd-preset-form">
-          <label>コーデ名 <input name="title" maxlength="24" required></label>
-          <button type="submit">試着中のコーデを保存</button>
-        </form>
-        <ul class="wd-preset-list"></ul>
-        <p class="wd-preset-status" role="status"></p>
-        <form method="dialog"><button>閉じる</button></form>
-      </dialog>
-      <dialog class="wd-confirm" role="alertdialog" aria-labelledby="wd-confirm-title">
-        <form method="dialog">
-          <h3 id="wd-confirm-title">変更を保存しますか？</h3>
-          <p class="wd-trying" hidden>${icon("lock")} ${LOCKED_TRY_ON}</p>
-          <div class="wd-buttons">
-            <button value="back" autofocus>着替えに戻る</button>
-            <button type="button" class="wd-discard">保存せず閉じる</button>
-            <button type="button" class="wd-save primary">保存する</button>
-          </div>
-        </form>
-      </dialog>`;
-    el.querySelector(".wd-back").onclick = requestClose;
-    el.querySelector(".wd-close").onclick = requestClose;
-    el.querySelector(".wd-base").onchange = (e) => {
-      ({ base, look } = decodeLook(e.target.value));
-      el.querySelector(".wd-head span").textContent = t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) });
-      updateOk();
-      renderOptions(true);
-      updatePreview();
-    };
-    el.querySelector(".wd-presets").onclick = openPresets;
-    el.querySelector(".wd-zoom").onclick = togglePreview;
-    el.querySelectorAll(".wd-tabs button").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      const nextTab = Number(b.dataset.tab);
-      if (nextTab === tab) return;
-      tab = nextTab;
-      el.querySelectorAll(".wd-tabs button").forEach((x) => x.classList.toggle("on", x === b));
-      renderOptions(true);
-    }));
-    el.querySelector(".wd-random").onclick = (e) => {
-      e.stopPropagation();
-      for (const key of ["outfit", "hair", "hairC", "skin"]) {
-        const ok = LOOK_PARTS[key].map((item, i) => [item, i]).filter(([item]) => !item.legacy && !isLocked(item));
-        look[key] = ok[Math.floor(Math.random() * ok.length)][1];
-      }
-      const presets = outfitPresets();
-      applyOutfitPreset(presets[Math.floor(Math.random() * presets.length)], true);
-      updateOk(); renderOptions(); updatePreview();
-    };
-    el.querySelector(".wd-reset").onclick = (e) => { e.stopPropagation(); ({ look } = decodeLook(base)); updateOk(); renderOptions(); updatePreview(); };
-    el.querySelector(".wd-ok").onclick = save;
-    el.querySelector(".wd-save").onclick = save;
-    el.querySelector(".wd-discard").onclick = close;
-    el.querySelectorAll(".wd-confirm").forEach((dialog) => dialog.addEventListener("close", holdRotation));
-    renderOptions();
-    updateOk();
-  }
-  function openPresets() {
-    const dialog = el.querySelector(".wd-preset-dialog");
-    const form = dialog.querySelector(".wd-preset-form");
-    const list = dialog.querySelector(".wd-preset-list");
-    const status = dialog.querySelector(".wd-preset-status");
-    const key = "rakuno-wardrobe-presets";
-    let presets = [];
-    try {
-      const stored = JSON.parse(localStorage.getItem(key));
-      if (Array.isArray(stored)) presets = stored.filter((entry) =>
-        typeof entry?.title === "string" && typeof entry.style === "string");
-    } catch { /* 保存したコーデが読めないときは空の一覧を開く */ }
-    function write(next) {
-      try {
-        localStorage.setItem(key, JSON.stringify(next));
-        presets = next;
-        draw();
-        return true;
-      } catch {
-        status.textContent = "コーデ帳に保存できませんでした。";
-        return false;
-      }
+  function pick(i) {
+    fit(look,slot,i,mode,wearable);
+    if(slot==="stitch")angle=1;
+    else if(slot==="back"||slot==="hat"&&LOOK_PARTS[slot][i].id.startsWith("ribbon-"))angle=2;
+    else if(slot==="pin"||slot==="glasses"||slot==="face")angle=0;
+    before=false;
+    // 不要な一覧の作り直しを避け、スクロール位置とキー操作の焦点を保つ。
+    for(const b of el.querySelectorAll(".wd-grid button[data-i]")){
+      const on=+b.dataset.i===i;
+      b.classList.toggle("on",on);
+      b.setAttribute("aria-pressed",String(on));
     }
-    function draw() {
-      list.replaceChildren();
-      for (const preset of presets) {
-        const row = document.createElement("li");
-        const load = document.createElement("button");
-        load.textContent = preset.title;
-        load.onclick = () => {
-          ({ base, look } = decodeLook(preset.style));
-          el.querySelector(".wd-base").value = base;
-          el.querySelector(".wd-head span").textContent = t("{name}をもとに", { name: t(AVATAR_STYLES[base].name) });
-          renderOptions();
-          updatePreview();
-          updateOk();
-          dialog.close();
-        };
-        const remove = document.createElement("button");
-        remove.textContent = "削除";
-        remove.setAttribute("aria-label", `${preset.title}を削除`);
-        remove.onclick = async () => {
-          if (!await askConfirm(confirmCopy("deleteOutfit", { name: preset.title }))) return;
-          if (write(presets.filter((entry) => entry !== preset))) status.textContent = "コーデを削除しました。";
-        };
-        row.append(load, remove);
-        list.append(row);
-      }
+    display();
+  }
+  function focusSlot(key,selectedFilter="all") {
+    slot=key;
+    tab=heading(slot);
+    group="";
+    filter=selectedFilter;
+    before=false;
+  }
+  function load(style){
+    ({base,look}=decodeLook(style));
+    angle=0;
+    focusSlot("outfit");
+    paint(true,true);
+  }
+  function resetView(){
+    const zoom=el.classList.toggle("wd-expanded");
+    $(".wd-photo").setAttribute("aria-label",zoom?"一覧に戻る":"試着を大きく見る");
+    $(".wd-zoom").innerHTML=icon(zoom?"minus":"plus");
+  }
+  function openPresets(){
+    const dlg=$(".wd-preset-dialog"), form=$(".wd-preset-form"),status=$(".wd-preset-status");
+    const seasonal=$(".wd-seasons"),list=$(".wd-preset-list");
+    const draw=()=>savedRows(notes,s=>decodeLook(s).look,seasonal,list);
+    const keys=Object.keys(outfitsBySeason);
+    function changed(ok,word){
+      draw();
+      status.textContent=ok?word:"保存できませんでした。空き容量を確かめてください。";
     }
+    function choose(style){dlg.close();load(style);}
+    $(".wd-base").value=base;
+    $("[data-apply]").onclick=()=>choose($(".wd-base").value);
     form.reset();
-    form.querySelector("button").disabled = tryingLocked();
-    status.textContent = tryingLocked() ? LOCKED_TRY_ON : "";
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      const title = form.elements.namedItem("title").value.trim();
-      if (!title || tryingLocked()) return;
-      if (presets.some((entry) => entry.title === title)) {
-        status.textContent = "同じ名前があります。別の名前を入力してください。";
+    status.textContent="";
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const name=form.elements.namedItem("title").value.trim();
+      if(!name)return;
+      if(notes.presets.some(e=>e.title===name)){
+        status.textContent="同じ名前があります。別の名前を付けてください。";
         return;
       }
-      if (write([...presets, { title, style: encodeLook(base, look) }])) {
-        form.reset();
-        status.textContent = "コーデを保存しました。";
-      }
+      changed(notes.add(name,code()),"コーデを保存しました。");
+      form.reset();
     };
+    const select=async e=>{
+      const b=e.target.closest("button");
+      if(!b||busy)return;
+      const index=[...e.currentTarget.children].indexOf(b.closest("li"));
+      const k=e.currentTarget===list?null:keys[index],entry=notes.presets[index];
+      const style=k?notes.seasons[k]:entry.style;
+      if(b.hasAttribute("data-saved"))return choose(style);
+      busy=true;
+      try{
+        if(k){
+          const name=outfitsBySeason[k]+"の一着";
+          if(style&&!await askConfirm({title:name+"を入れ替えますか？",body:"前の組み合わせは今の試着で上書きされます。",ok:"入れ替える"}))return;
+          changed(notes.season(k,code()),name+"を保存しました。");
+        }else if(await askConfirm(confirmCopy("deleteOutfit",{name:entry.title})))changed(notes.remove(entry),"コーデを削除しました。");
+      }finally{busy=false;}
+    };
+    list.onclick=seasonal.onclick=select;
     draw();
-    dialog.showModal();
+    dlg.showModal();
+    dlg.scrollTop=0;
   }
-  function open(preview) {
-    if (el.open) return;
-    ({ base, look } = decodeLook(api.getStyle()));
-    openedStyle = encodeLook(base, look);
-    if (typeof preview==="string" && Object.hasOwn(AVATAR_STYLES,preview))
-      ({ base, look }=decodeLook(preview));
-    el.classList.remove("wd-expanded");
-    render();
-    el.showModal();
-    holdRotation();
-    startPreview(el.querySelector(".wd-preview canvas"));
-    updatePreview();
+  function bind(){
+    $(".wd-back").onclick=$(".wd-close").onclick=requestClose;
+    $(".wd-ok").onclick=()=>{if(before){before=false;display();}else save();};
+    $(".wd-save").onclick=save;
+    $(".wd-discard").onclick=close;
+    $(".wd-presets").onclick=openPresets;
+    $(".wd-photo").onclick=resetView;
+    $(".wd-before").onclick=()=>{before=!before;display();};
+    $(".wd-reset").onclick=()=>load(openedStyle);
+    $(".wd-random").onclick=()=>{
+      const choices=clothing.filter(wearable);
+      const item=choices[Math.floor(Math.random()*choices.length)];
+      fit(look,"outfit",LOOK_PARTS.outfit.indexOf(item),"set",wearable);
+      focusSlot("outfit");
+      angle=0;
+      paint(true,true);
+    };
+    $(".wd-star").onclick=()=>{
+      notes.toggle(ident(slot,look[slot]));
+      paint(false);
+    };
+    for(const b of el.querySelectorAll("[data-close]"))b.onclick=()=>b.closest("dialog").close();
+    for(const b of el.querySelectorAll("[data-angle]"))b.onclick=()=>{angle=+b.dataset.angle;display();};
+    for(const b of el.querySelectorAll("[data-tab]"))b.onclick=()=>{
+      const parts=Object.keys(sections[+b.dataset.tab][1]);
+      const reserve=filter==="shop"?parts.find(s=>LOOK_PARTS[s].some(o=>o.price)):null;
+      const key=reserve||parts[0];
+      if(+b.dataset.tab===tab&&slot===key&&!group)return;
+      focusSlot(key,reserve?"shop":"all");
+      angle=0;
+      paint();
+    };
+    $(".wd-filters").onchange=({target})=>{
+      if(target.matches(".wd-filter"))filter=target.value;
+      else if(target.matches(".wd-mode")){mode=target.value;return;}
+      else{
+        if(target.value.startsWith("@")){slot=target.value.slice(1);group="";}
+        else{slot="outfit";group=target.value;}
+        if(filter==="shop"&&!LOOK_PARTS[slot].some(o=>o.price))filter="all";
+      }
+      before=false;
+      paint();
+    };
+    $(".wd-options").onclick=e=>{
+      const b=e.target.closest("button");
+      if(!b)return;
+      if(b.hasAttribute("data-clear")){filter="all";paint();}
+      else if(b.hasAttribute("data-preset")){
+        recolor(look,fabrics(look.outfit)[+b.dataset.preset],wearable);
+        before=false;
+        paint(false);
+      } else if(b.dataset.key===slot)pick(+b.dataset.i);
+    };
   }
-  function close() {
-    if (!el.open) return;
-    el.querySelector(".wd-confirm[open]")?.close();
-    el.close();
-    stopPreview();
-  }
-  function requestClose() {
-    if (encodeLook(base, look) === openedStyle) {
-      close();
-      return;
+  function open(preview){
+    if(el.open)return;
+    a=api.honours();
+    levels=api.badgeLevels();
+    notes=fittingNotes();
+    returnTo=preview?.returnTo;
+    focus=document.activeElement;
+    const shop=!!preview?.shop;
+    const initial=decodeLook(api.getStyle());
+    openedStyle=encodeLook(initial.base,initial.look);
+    ({base,look}=typeof preview==="string"&&Object.hasOwn(AVATAR_STYLES,preview)?decodeLook(preview):initial);
+    mode="set";
+    angle=0;
+    busy=false;
+    focusSlot("outfit",shop?"shop":"all");
+    if(preview?.key){
+      const s=preview.key.split(".")[0];
+      const i=Object.hasOwn(LOOK_PARTS,s)?LOOK_PARTS[s].findIndex(o=>o.key===preview.key):-1;
+      if(i>=0){
+        focusSlot(s);
+        fit(look,s,i,"set",wearable);
+        if(s==="stitch"||s==="back")angle=s==="stitch"?1:2;
+      }
     }
-    const confirmation = el.querySelector(".wd-confirm[role='alertdialog']");
-    if (confirmation.open) return;
-    const locked = tryingLocked();
-    confirmation.querySelector(".wd-save").disabled = locked;
-    confirmation.querySelector(".wd-trying").hidden = !locked;
-    confirmation.showModal();
+    el.classList.remove("wd-expanded");
+    const visit=stills=makeStills(api.renderer);
+    el.innerHTML=fittingRoom(shop);
+    const body=$(".wd-body"),footer=$(".wd-foot");
+    function finishOpen(){
+      if(stills!==visit)return;
+      // 窓ごと描き直すと、読み込みを待つ間に乗った照準も一緒に消える。
+      $(".wd-unpack")?.remove();
+      body.hidden=footer.hidden=false;
+      bind();
+      if(!el.open)el.showModal();
+      else $(".wd-back").focus({preventScroll:true});
+      paint(true,!shop||!!preview?.key);
+    }
+    if(allPatterns())return finishOpen();
+    body.hidden=footer.hidden=true;
+    body.insertAdjacentHTML("beforebegin",`<div class="wd-unpack"><span role="status"></span>
+      <button type="button" hidden>もう一度読み込む</button></div>`);
+    const retry=$(".wd-unpack button"), hint=$(".wd-unpack span");
+    const unpack=async()=>{
+      hint.textContent="服を用意しています…";
+      retry.hidden=true;
+      const ok=await openTrunk(true);
+      if(stills!==visit)return;
+      if(ok)return finishOpen();
+      hint.textContent="服を読み込めませんでした。通信を確認してください。";
+      retry.hidden=false;
+    };
+    retry.onclick=unpack;
+    $(".wd-close").onclick=$(".wd-back").onclick=close;
+    el.showModal();
+    unpack();
   }
-  function save() {
-    if (tryingLocked()) return;
-    api.setStyle(encodeLook(base, look));
+  function close(){
+    if(!el.open)return;
+    $(".wd-confirm[open]")?.close();
+    el.close();
+    stills.release();
+    stills=null;
+    el.replaceChildren();
+    if(focus?.isConnected&&focus.matches("button,[tabindex]"))focus.focus({preventScroll:true});
+    returnTo?.();
+    returnTo=focus=notes=a=null;
+  }
+  function requestClose(){
+    if(busy)return;
+    if($(".wd-unpack"))return close();
+    if($(".wd-confirm[open]"))return $(".wd-confirm[open]").close();
+    if(el.classList.contains("wd-expanded"))return resetView();
+    if(code()===openedStyle)return close();
+    const locked=!!missing().length;
+    $(".wd-save").disabled=locked;
+    $(".wd-locked").hidden=!locked;
+    $(".wd-confirm[role=alertdialog]").showModal();
+  }
+  function save(){
+    if(busy||missing().length)return;
+    const changed=code()!==openedStyle;
+    if(changed)api.setStyle(code());
     close();
-    api.showToast("着替えました", 1600);
+    if(changed)api.showToast("着替えました",1600);
   }
-  el.addEventListener("keydown", (e) => {
+  el.addEventListener("keydown",e=>{
     e.stopPropagation();
-    if (e.key !== "Escape") return;
+    if(e.key!=="Escape")return;
     e.preventDefault();
-    if (e.repeat) return;
-    const confirmation = el.querySelector(".wd-confirm[open]");
-    if (confirmation) confirmation.close();
-    else if (el.classList.contains("wd-expanded")) togglePreview();
-    else requestClose();
+    if(!e.repeat)requestClose();
   });
-  el.addEventListener("cancel", (e) => {
-    if (e.target !== el) return;
-    e.preventDefault();
-    if (el.classList.contains("wd-expanded")) togglePreview();
-    else requestClose();
+  el.addEventListener("cancel",e=>{
+    if(e.target!==el)return;
+    e.preventDefault();requestClose();
   });
   function showExamples(windowEl, motionButton) {
     if (windowEl.childElementCount) return;
@@ -422,7 +336,7 @@ export function createAvatarEditor(api) {
     for (const [id, style] of Object.entries(AVATAR_STYLES)) {
       const card = document.createElement("figure");
       const picture = new Image(152, 220);
-      picture.src = "assets/ui/outfit-" + id + ".webp";
+      picture.src = outfitPrint(id);
       picture.alt = t(style.outfit);
       const caption = document.createElement("figcaption");
       caption.textContent = t(style.name);

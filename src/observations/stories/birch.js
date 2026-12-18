@@ -1,3 +1,4 @@
+import {writeProgress} from "../../progress/write.js";
 // 写真を見比べる物語。散歩の発見・報告・本人の観察とは別に保存する。
 import { canShowPhoto, hiddenRecord, observationDay } from "../../games/tag/tag-review.js";
 
@@ -64,10 +65,8 @@ export function createBirchNotebook(storage) {
   try { state = restore(JSON.parse(storage?.getItem(BIRCH_KEY) || "null")); } catch { /* 最初から読める */ }
   function write(next) {
     state = next;
-    try {
-      storage?.setItem(BIRCH_KEY, JSON.stringify(state));
-      failed = false;
-    } catch { failed = true; }
+    // 開発用の試し読みは保存先を渡さない。本人の物語を上書きしない。
+    failed=!!storage && !writeProgress({[BIRCH_KEY]:JSON.stringify(state)},storage);
   }
   function advance(step, album, pick, day) {
     if (step !== state.step || step === "spread") return;

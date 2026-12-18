@@ -1,29 +1,37 @@
+import {writeProgress} from "../progress/write.js";
 import { motionPreference } from "../ui/motion.js";
 // 生き物の目印: 観察記録の玉と棒、写真モード（近くの目印の上に写真を浮かべる）、分類の絞り込みボタン。
 // main.js から分けたもの。main.js の中の名前は ctx で受け取る（player は、あとで作られるので関数で受け取る）
 import * as THREE from "three";
 import {exteriorMarker} from "../world/building-space.js";
-import {canvasPhoto} from "../walk/walk-photos.js";
-import {displayRecord} from "../exploration/records.js";
-import { icon, ICONS } from "../ui/icons.js";
-import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit } from "./marker-photo.js";
+import {markerCache} from "./marker-cache.js";
+import {campusPoints,displayRecord} from "../exploration/records.js";
+import { icon } from "../ui/icons.js";
+import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit, decoratePhoto } from "./marker-photo.js";
+import { groupPins, pinStyle } from "./marker-plan.js";
 
 export function createMarkers(ctx) {
   const { scene, camera, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, showToast, player, onRebuild } = ctx;
   const [ex0, ez0, ex1, ez1] = ctx.bounds;
   const outsideBuildings=exteriorMarker(insideBuilding,buildingsAt);
-  const allObs = obsData.observations
-    .filter((o) => !o.obscured)
+  const allObs = campusPoints(obsData.observations)
     .map((o) => {
       const [x, z, moved] = outsideBuildings(...toXZ(o.lng, o.lat));
       return { ...displayRecord(o), x, z, moved, group: groupOf(o.iconic) };
     })
     .filter((o) => o.x > ex0 && o.x < ex1 && o.z > ez0 && o.z < ez1);
   const hiddenCount = obsData.observations.length - allObs.length;
-  // 同じ地点に重なる記録を少しずつ高さをずらして見やすく
-  const stackKey = (o) => `${Math.round(o.x)},${Math.round(o.z)}`;
-  const stacks = {};
-  allObs.forEach((o) => { const k = stackKey(o); o.stack = stacks[k] = (stacks[k] ?? -1) + 1; o.y = heightAt(o.x, o.z); });
+  for (const o of allObs) o.y=heightAt(o.x,o.z);
+  let pinInfo=new Map(),groups={pins:[],owner:new Map()},matches=()=>true,styles=[];
+  const bundle=o=>groups.owner.get(o?.id);
+  const state=o=>pinInfo.get(o?.id);
+  const stackCount=o=>bundle(o)?.length || 1;
+  // 初回のデータ構築や記録が増えたときにだけ整理し、描画フレームでは再集計しない。
+  function applyPins(info,passes=matches) {
+    pinInfo=info;
+    matches=passes;
+    rebuildMarkers();
+  }
 
   const enabled = new Set(Object.keys(GROUPS));
   // 分類色の丸いピン。遠くでは白い縁を細くし、数ピクセルでも色を残す。
@@ -76,22 +84,27 @@ export function createMarkers(ctx) {
   let visibleObs = [];
   // 写真モード: 近くの目印の上に写真を浮かべる。写真のある目印は玉を小さくし、重なる記録の間隔を広げる
   let photoMode = (() => { try { return localStorage.getItem("markerMode") !== "ball"; } catch { return true; } })();
-  const markerTop = (o) => 2.2 + o.stack * (photoMode ? PHOTO.size + 0.35 : 1);
-  const ballScale = () => photoMode ? 0.38 : 1;
+  const markerTop = () => 2.2;
+  const ballScale = o => (photoMode ? 0.38 : 1)*(stackCount(o)>1 ? 1.3 : 1)*(state(o)?.owns&&!state(o)?.active ? .78 : 1);
   // 季節の絞り込み: 観察日の月で決める（日付のない記録は「すべて」のときだけ出す）
   // 出す記録の季節は ctx.recordSeason()（"all" ならすべて）。季節の設定とは別に選べる
   const inSeason = (o) => { const s = ctx.recordSeason ? ctx.recordSeason() : env.settings.season; return s === "all" || SEASONS[s].months.includes(Number(o.date?.slice(5, 7))); };
   function rebuildMarkers() {
-    visibleObs = allObs.filter((o) => enabled.has(o.group) && inSeason(o));
+    visibleObs = allObs.filter((o) => enabled.has(o.group) && inSeason(o) && matches(o,state(o)));
+    groups=groupPins(visibleObs,pinInfo,o=>SEASONS[env.season]?.months.includes(Number(o.date?.slice(5,7))));
+    styles=groups.pins.map(o=>pinStyle(o,pinInfo,stackCount(o)));
     updateFilterCounts();
     const m = new THREE.Matrix4(), c = new THREE.Color();
-    visibleObs.forEach((o, i) => {
-      const top = markerTop(o), sc = ballScale();
+    groups.pins.forEach((o, i) => {
+      const top = markerTop(o), sc = ballScale(o);
       m.makeScale(sc, sc, sc).setPosition(o.x, o.y + top, o.z); balls.setMatrixAt(i, m);
-      balls.setColorAt(i, c.set(GROUPS[o.group][1]));
+      const info=state(o);
+      c.set(info?.active ? "#fbc248" : GROUPS[o.group][1]);
+      if(info?.owns && !info.active)c.lerp(quiet,.52);
+      balls.setColorAt(i,c);
       m.makeScale(1, top, 1).setPosition(o.x, o.y, o.z); poles.setMatrixAt(i, m);
     });
-    balls.count = poles.count = visibleObs.length;
+    balls.count = poles.count = groups.pins.length;
     balls.instanceMatrix.needsUpdate = poles.instanceMatrix.needsUpdate = true;
     if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
     balls.computeBoundingSphere(); poles.computeBoundingSphere();
@@ -102,55 +115,89 @@ export function createMarkers(ctx) {
   }
 
   // 読み込めるまでは分類色の点だけを残す。通信中に別の写真へ再利用した札は触らない。
-  const cache = new Map();
+  const cache=markerCache((o,img)=>{
+    const texture=new THREE.CanvasTexture(mountPhoto(img,GROUPS[o.group][1]));
+    texture.colorSpace=THREE.SRGBColorSpace;
+    return texture;
+  },{touch:ctx.touch});
+  const quiet=new THREE.Color("#a8ad98");
   const activePhotos = new Map();
   const photoPool = [];
-  function photoFor(o) {
-    if (cache.has(o.id)) {
-      const entry = cache.get(o.id);
-      cache.delete(o.id);
-      cache.set(o.id, entry);
-      return entry;
-    }
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    const entry = { texture: null };
-    entry.ready = new Promise(resolve => {
-      img.onload = () => {
-        if (cache.get(o.id) === entry) {
-          const tex = new THREE.CanvasTexture(mountPhoto(img, GROUPS[o.group][1]));
-          tex.colorSpace = THREE.SRGBColorSpace;
-          entry.texture = tex;
-          // 画面に出ている印の写真は、詳細を開いた直後にもそのまま使う。
-          if (activePhotos.has(o.id)) entry.preview = img;
+  // 近い3束まで。背後の写真も表紙と同じキャッシュから用意し、束を離れたら回収する。
+  const backs=[],right=new THREE.Vector3();
+  function selectBacks(want){
+    let count=0;
+    for(const {o,d2} of want){
+      if(count>=6||usingLens||d2>=26**2)break;
+      const group=bundle(o);
+      if(group.length<2)continue;
+      for(let i=1;i<3&&i<group.length&&count<6;i++){
+        const behind=group[i];
+        if(!behind.photo||behind.photoRestricted)continue;
+        let sp=backs[count++];
+        if(!sp){
+          sp=new THREE.Sprite(new THREE.SpriteMaterial({depthWrite:false,transparent:true}));
+          sp.center.set(.5,.19);
+          sp.renderOrder=-1;
+          scene.add(sp);
+          backs.push(sp);
         }
-        resolve();
-      };
-      img.onerror = () => resolve();
-    });
-    cache.set(o.id, entry);
-    img.src = canvasPhoto(o.photo);
-    for (const [id, old] of cache) {
-      if (cache.size <= PHOTO.cache) break;
-      if (activePhotos.has(id)) continue;
-      old.texture?.dispose();
-      cache.delete(id);
+        sp.visible=false;
+        sp.material.map=null;
+        sp.userData={obs:o,behind,side:i===1?1:-1,entry:cache.pick(behind)};
+      }
     }
-    return entry;
+    for(let i=count;i<backs.length;i++){
+      const sp=backs[i];
+      sp.visible=false;sp.material.map=null;sp.userData={};
+    }
   }
-
+  function fanOut(){
+    if(!backs.length)return;
+    right.setFromMatrixColumn(camera.matrixWorld,0);
+    for(const sp of backs){
+      const {obs,side,entry}=sp.userData;
+      const top=obs&&activePhotos.get(obs.id);
+      sp.visible=!!(top?.visible && entry.texture);
+      if(!sp.visible)continue;
+      const spread=THREE.MathUtils.smoothstep(26-top.userData.distance,0,20);
+      const size=top.scale.x;
+      sp.material.map=entry.texture;
+      sp.material.opacity=top.material.opacity*spread*(entry.retry?.45:.94);
+      sp.material.rotation=-side*(.035+spread*.19);
+      sp.scale.set(size*.86,size*.86,1);
+      sp.position.copy(top.position).addScaledVector(right,side*size*(.06+.25*spread));
+      sp.position.y+=size*.13;
+    }
+  }
   // 位置が同じなら、絞り込みや表示方法が変わるまで写真の選び直しは不要。
-  let photoX, photoZ;
+  let photoX, photoZ, usingLens=false, previousAngleX=0, previousAngleZ=0, previousZoom=0,checkAt=0;
+  function setLens(active) {
+    usingLens=active;
+    photoX=photoZ=undefined;
+    lifting=null;
+  }
   function updatePhotos() {
     const { x, z } = player();
-    if (x === photoX && z === photoZ) return;
+    if ((x-photoX)**2+(z-photoZ)**2<.25 && Date.now()<checkAt && (!usingLens ||
+      Math.abs(camera.quaternion.x-previousAngleX)+Math.abs(camera.quaternion.y-previousAngleZ)<.002 && previousZoom===camera.zoom)) return;
+    checkAt=Date.now()+5000;
+    previousAngleX=camera.quaternion.x;
+    previousAngleZ=camera.quaternion.y;
+    previousZoom=camera.zoom;
     photoX = x; photoZ = z;
     const want = [];
-    if (photoMode) {
-      visibleObs.forEach((o, i) => {
+    if (photoMode||usingLens) {
+      const range=usingLens ? Math.min(155,PHOTO.range*camera.zoom) : PHOTO.range;
+      groups.pins.forEach((o, i) => {
         if (!o.photo || o.photoRestricted) return;
         const d2 = (o.x - x) ** 2 + (o.z - z) ** 2;
-        if (d2 < PHOTO.range ** 2) want.push({ o, i, d2 });
+        if (d2 >= range*range)return;
+        if(usingLens) {
+          relative.set(o.x,o.y+markerTop(o),o.z).project(camera);
+          if(Math.abs(relative.z)>=1 || Math.abs(relative.x)>1.15 || Math.abs(relative.y)>1.3)return;
+        }
+        want.push({o,i,d2});
       });
       want.sort((a, b) => a.d2 - b.d2);
       if (want.length > PHOTO.max) want.length = PHOTO.max;
@@ -160,21 +207,30 @@ export function createMarkers(ctx) {
       if (ids.has(id)) continue;
       sp.visible = false;
       sp.material.map = null;
-      sp.userData.entry.preview = null;
       sp.userData = {};
       photoPool.push(sp);
       activePhotos.delete(id);
     }
     for (const { o, i } of want) {
       const existing = activePhotos.get(o.id);
-      if (existing) { existing.userData.index = i; continue; }
+      const style=styles[i];
+      const entry=cache.pick(o);
+      if (existing) {
+        const data=existing.userData;
+        data.index=i;data.style=style;
+        if(data.entry!==entry){
+          existing.material.map=null;existing.visible=false;
+          data.entry=entry;
+        }
+        continue;
+      }
       let sp = photoPool.pop();
       if (!sp) {
         sp = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, transparent: true }));
         sp.center.set(0.5, 0.04);
         scene.add(sp);
       }
-      sp.userData = { obs: o, index: i, entry: photoFor(o), size: 0.28, armed: true };
+      sp.userData = { obs: o, index: i, entry, size: 0.28, armed: true,style };
       sp.center.set(0.5, 0.04);
       sp.material.rotation = 0;
       sp.position.set(o.x, o.y + markerTop(o), o.z);
@@ -183,10 +239,12 @@ export function createMarkers(ctx) {
       sp.visible = false;
       activePhotos.set(o.id, sp);
     }
+    selectBacks(want);
+    cache.finish();
   }
   function setPhotoMode(on) {
     photoMode = on;
-    try { localStorage.setItem("markerMode", on ? "photo" : "ball"); } catch { /* 保存できなくても続ける */ }
+    writeProgress({markerMode:on ? "photo" : "ball"});
     photoBtn.classList.toggle("on", on);
     rebuildMarkers();
     showToast(on ? "目印: 写真" : "目印: 玉");
@@ -247,38 +305,15 @@ export function createMarkers(ctx) {
     }
     if (allowLift && !lifting && best) { lifting = best; liftAt = t; }
   }
-  // 枠と右上だけを保存し、写真全体の複製や再読み込みを避ける。
-  const badges = Object.fromEntries(["check","star"].map(k => [k, new Path2D(ICONS[k][2].match(/ d="([^"]+)"/)[1])]));
-  function decorate(statusOf) {
-    for (const {userData:{obs,entry}} of activePhotos.values()) {
-      if (!entry.texture) continue;
-      const status = statusOf(obs.name);
-      if (entry.status === status) continue;
-      const g = entry.texture.image.getContext("2d");
-      if (!entry.original) {
-        entry.original = [[0,0,320,20],[0,20,24,250],[296,20,24,250],[0,270,320,30],[246,20,50,56]]
-          .map(([x,y,w,h]) => [g.getImageData(x,y,w,h),x,y]);
-      } else for (const patch of entry.original) g.putImageData(...patch);
-      entry.status = status;
-      g.save();
-      if (status === "active") {
-        g.strokeStyle = "#dfaa37"; g.lineWidth = 9;
-        g.beginPath(); g.roundRect(17,13,286,264,10); g.stroke();
-        g.fillStyle = "#f3c554";
-        g.fill(new Path2D("M250 7H292V71L271 56L250 71Z"));
-      } else if (status !== "seen") {
-        g.translate(270,42);
-        g.fillStyle = status === "book" ? "#26513a" : "#fff8dd";
-        g.beginPath(); g.arc(0,0,23,0,Math.PI*2); g.fill();
-        g.translate(-14,-14); g.scale(2,2);
-        g.strokeStyle = status === "book" ? "#fff" : "#a26a21";
-        g.lineWidth = 2; g.lineJoin = g.lineCap = "round";
-        g.stroke(status === "book" ? badges.check : badges.star);
-      }
-      g.restore();
-      entry.texture.needsUpdate = true;
+  function decorate() {
+    for (const {userData:{obs,entry,style}} of activePhotos.values()) {
+      if (!entry.texture || entry.status===style.key) continue;
+      decoratePhoto(entry.texture.image,style);
+      entry.status=style.key;
+      entry.texture.needsUpdate=true;
     }
   }
+
   function bounce(o) { bounceObs = o; bounceAt = performance.now() / 1000; }
   function pulse(px, pz, t, groundView = true) {
     const blend = photoBlend(t - lastPulseT, reduce.matches);
@@ -288,14 +323,15 @@ export function createMarkers(ctx) {
     const bump = bounceObs ? 0.18 * Math.sin(elapsed * 15) * Math.exp(-elapsed * 6) : 0;
     changed.clear();
     camera.getWorldDirection(forward);
-    choosePhoto(px, pz, t, groundView && !reduce.matches);
+    choosePhoto(px, pz, t, groundView && !reduce.matches && !usingLens);
     for (const sp of activePhotos.values()) {
       const state = sp.userData, o = state.obs;
       if (!state.entry.texture) continue;
       sp.material.map = state.entry.texture;
-      const target = photoAppearance(state.distance);
+      const target = photoAppearance(state.distance/(usingLens?camera.zoom:1));
       state.size += (target.size - state.size) * blend;
-      sp.material.opacity += (target.opacity - sp.material.opacity) * blend;
+      const shade=state.entry.retry ? .84 : state.style.status==="done"&&!usingLens ? .64 : 1;
+      sp.material.opacity += (target.opacity*shade - sp.material.opacity) * blend;
       const depth = relative.subVectors(sp.position, camera.position).dot(forward);
       const pose = o === lifting ? photoLift(t - liftAt, o.id) : null;
       const angle = pose?.angle ?? 0;
@@ -304,22 +340,24 @@ export function createMarkers(ctx) {
       // 回転した四隅まで含めて画面内の占有率を抑える。タップ判定も同じ姿勢を使う。
       const span = pose ? Math.cos(angle) + Math.abs(Math.sin(angle)) : 1;
       const limit = photoLimit(depth, camera.projectionMatrix.elements) / span;
-      const size = Math.min(limit, state.size * (pose?.scale ?? 1) * (o === bounceObs ? 1 + bump : 1));
+      const unavailable=state.entry.retry&&!usingLens;
+      const size = Math.min(limit, state.size * (unavailable ? .52 : 1) * (pose?.scale ?? 1) * (o === bounceObs ? 1 + bump : 1));
       sp.scale.set(size, size, 1);
       sp.visible = size > 0.01 && sp.material.opacity > 0.02;
       if (sp.visible) changed.add(state.index);
     }
+    fanOut();
     if (bounceObs) {
-      const i = visibleObs.indexOf(bounceObs);
+      const i = groups.pins.indexOf(bounceObs);
       if (i !== -1) changed.add(i);
     }
     // 写真が開くとピンを引っ込める。範囲外になった印は元どおりにする。
     let dirty = false;
     for (const i of changed) previous.add(i);
     for (const i of previous) {
-      const o = visibleObs[i], sp = activePhotos.get(o.id);
+      const o = groups.pins[i], sp = activePhotos.get(o.id);
       const open = sp?.visible ? sp.material.opacity : 0;
-      const scale = ballScale() * (1 - open) * (o === bounceObs ? 1 + bump : 1);
+      const scale = ballScale(o) * (1 - open) * (o === bounceObs ? 1 + bump : 1);
       if (Math.abs(balls.instanceMatrix.array[i * 16] - scale) < 0.0001) continue;
       balls.setMatrixAt(i, pm.makeScale(scale, scale, scale).setPosition(o.x, o.y + markerTop(o), o.z));
       dirty = true;
@@ -329,12 +367,31 @@ export function createMarkers(ctx) {
     for (const i of changed) previous.add(i);
   }
 
+  function inSight() {
+    let best=.46**2, d=null;
+    const rx=Math.max(1,camera.aspect),ry=Math.max(1,1/camera.aspect);
+    for(const sp of activePhotos.values()) {
+      if(!sp.visible || sp.material.opacity<.2)continue;
+      relative.copy(sp.position);relative.y+=sp.scale.y*.42;
+      relative.project(camera);
+      const r=(relative.x*rx)**2+(relative.y*ry)**2;
+      if(r>=best||Math.abs(relative.z)>=1)continue;
+      best=r;d=sp.userData.distance;
+    }
+    return d;
+  }
   return {
-    pulse, bounce,
-    all: allObs, hiddenCount, balls, poles, activePhotos, markerTop, inSeason, decorate,
+    pulse, bounce, setLens, inSight, applyPins, state, bundle,
+    get pins(){return groups.pins;},
+    all: allObs, hiddenCount, balls, poles, activePhotos, backs, markerTop, inSeason, decorate,
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
-    preview: id => activePhotos.get(id)?.userData.entry.preview,
+    resetGroups(){
+      for(const [k,button] of Object.entries(filterBtns)){
+        enabled.add(k);button.classList.remove("off");
+      }
+    },
+    preview: cache.preview,
   };
 }

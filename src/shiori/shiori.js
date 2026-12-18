@@ -1,15 +1,20 @@
+import {writeProgress} from "../progress/write.js";
 // 案内役のシオリさん。白樺並木の前に立ち、話しかけると、その日の一言と、役割を選ぶ窓が出る。
 // 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
 //       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
 import { icon } from "../ui/icons.js";
+import {clueSource} from "../exploration/elements.js";
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { playShiori } from "../audio/sounds.js";
 import { homePage } from "./shiori-home.js";
+import { catalog, displayRack } from "./catalog.js";
+import { wirePager } from "../observations/book-reader.js";
 import { scenePrint, notebookPath } from "../ui/trail-guide.js";
 import { createShioriNotes } from "./shiori-notes.js";
 import { birchLabel, openBirchStory } from "./birch-story.js";
 import { closeSheet, resetSheet, swipeToClose, readingPlace } from "../ui/sheet.js";
-import { REQUESTS, startRequest, isDone, requestText, rewardsUpTo, rewardLines } from "./shiori-requests.js";
+import { requestPages } from "./request-pages.js";
+import { celebrationPages } from "./celebration-pages.js";
 
 const SAVE_KEY = "shiori";
 const OLD_TALKS_KEY = "shioriTalks";
@@ -18,7 +23,7 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 
 // api: { touch, hour(), startTutorial(full), panelOpened(), panelClosed(), openBook(sec), openBoard(),
 //        todayPick() → { name, rec, event } | null, newSince(day) → 件数, boardLatest() → Promise<{ title, name, at } | null>,
-//        nextStep() → 文, bookCount(), calendarHtml(shift), recall() → { name, answer, choices } | null,
+//        nextStep() → 行き先とひとこと, bookCount(), calendarHtml(shift), recall() → { name, answer, choices } | null,
 //        veteran() → この版より前から遊んでいる人か（お礼を全部わたす）, tutorialDone(), reqCtx() → お願いの判定に使う値, onReward() }
 export function createShiori(api) {
   let save = {};
@@ -30,7 +35,7 @@ export function createShiori(api) {
   if (!Array.isArray(save.seen)) save.seen = [];
   if (typeof save.reqN !== "number") save.reqN = 0;
   const walk = api.walk;
-  const persist = () => { if (!walk.event) try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 保存できなくても続ける */ } };
+  const persist = () => { if (!walk.event && api.local()) writeProgress({[SAVE_KEY]:JSON.stringify(save)}); };
 
   const el = document.createElement("div");
   el.id = "shiori";
@@ -46,6 +51,7 @@ export function createShiori(api) {
   let prev = null, first = false;
   let markAt = -1e9, markVal = null;
   let calShift = 0;
+  const basket={section:"outfit",filter:"all",index:0};
 
   const previousButton = `<button type="button" class="paper-prev sh-prev" aria-label="前の画面に戻る">${icon("back")} 戻る</button>`;
   const head = `<div class="sheet-grip" aria-hidden="true"></div><div class="sh-head">${previousButton}<span class="sg-portrait" aria-hidden="true"></span><div><small>生き物好きの先輩</small><b>シオリさん</b></div>
@@ -125,13 +131,7 @@ export function createShiori(api) {
       return !!result;
     });
     // 新しい散歩では、最初に一緒に見た写真で従来の「一つ見る」も満たす。
-    if (!walk.legacy && !save.reqN && walk.reported) {
-      save.reqN = 1;
-      save.req = null;
-      save.seen = [];
-      persist();
-      api.onReward?.();
-    }
+    if (!walk.legacy && walk.reported && trail.firstPage()) api.onReward?.();
     markAt = -1e9;
     return written;
   } });
@@ -149,8 +149,10 @@ export function createShiori(api) {
     ["reward", "gift", "もらったお礼"],
   ];
 
-  function greeting(pending) {
+  function greeting(pending,cheer) {
     if (pending) return "おかえり！　写真、見せてくれる？";
+    if (cheer==="final") return "とうとう全種！　最後にひとつ、お願いしてもいい？";
+    if (cheer) return `野帳に${cheer}種！　お祝いさせてね。`;
     if ((api.bookCount?.() || 0) > save.count) return "野帳がにぎやかになったね！";
     if (first && !walk.reported) return "こんにちは、シオリです。一緒に歩こう！";
     const h = api.hour?.() ?? 12;
@@ -173,11 +175,11 @@ export function createShiori(api) {
     atHome = true;
     enterHome();
     const pending = walk.pending().length, story = api.birchStory();
-    const mark = reqMark();
+    const mark = reqMark(),cheer=salute.fresh();
     el.classList.add("sh-home");
     el.innerHTML = homePage({ pending, reportReady: !pending && mark === "?", reported: walk.reported,
       story: story && birchLabel(story), desks: walk.freeStart || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
-      greeting: greeting(pending), api, esc });
+      greeting: greeting(pending,cheer), cheer, api, esc });
 
     el.querySelector(".sh-top").insertAdjacentHTML("afterbegin",previousButton);
     wire(null,renderMenu);
@@ -195,11 +197,12 @@ export function createShiori(api) {
     const count = api.bookCount();
     paint(`<div class="trail-greeting">${scenePrint("shiori")}<h3>今日は何を知りたい？</h3></div>
       <div class="sh-rows sh-counsel">
+        ${salute.available()?`<button type="button" class="sh-row" data-cheers><i class="sh-print">${icon("medal")}</i><span class="sh-row-name">野帳のお祝い<small>${salute.fresh()?"新しいお祝いがあるよ":"先輩と思い出を振り返る"}</small></span></button>`:""}
         ${topic("next")}
         <button type="button" class="sh-row" data-study="study/week"><i class="sh-print">${icon("compass")}</i><span class="sh-row-name">今週の分野<small>探したい仲間を選ぶ</small></span></button>
         ${api.seasonLetter?.() ? `<button type="button" class="sh-row sh-open-letter"><i class="sh-print">${icon("leaf")}</i><span class="sh-row-name">季節のお願い<small>${esc(api.seasonLetter())}</small></span></button>` : ""}
         <h4>見つけたら</h4>
-        ${topic("inat")}${topic("news")}${topic("review")}
+        ${topic("inat")}${topic("news")}${topic("review")}${topic("recall")}
         <button type="button" class="sh-row" data-study="study/ten"><i class="sh-print">${icon("grad")}</i><span class="sh-row-name">十種でめぐる学内案内<small>${count >= 150 ? "自分で選んだ十種で案内を作る" : "野帳に150種類で作れます"}</small></span></button>
         <h4>もう一度聞く</h4>
         ${topic("help")}
@@ -236,7 +239,12 @@ export function createShiori(api) {
         : P("掲示板のポスターを読みこめなかったよ。つながるときに、また聞いてね。");
       body += `<div class="sh-links"><button type="button" class="sh-board">${icon("photo")} 掲示板を開く</button></div>`;
     } else if (id === "next") {
-      body = P(esc(api.nextStep?.() || "まわりを歩いて、名札を探してみよう。"));
+      const a = api.nextStep();
+      body = P(esc(a.text))+`<div class="sh-links">
+        ${a.notes?`<button type="button" data-notes>${icon("photo")} 写真を見せる</button>`:""}
+        ${a.person?`<button type="button" data-lead="${esc(a.person.id)}">${icon("here")} ${esc(a.person.call)}への矢印を出す</button>`:""}
+        ${a.journal?`<button type="button" data-jobs>${icon("quest")} クエストを見る</button>`:""}
+        ${a.book?`<button type="button" class="sh-open" data-book="zukan">${icon("book")} 写真図鑑へ</button>`:""}</div>`;
     } else if (id === "recall") {
       body = recallHtml();
     } else if (id === "review") {
@@ -259,14 +267,11 @@ export function createShiori(api) {
         + P("キャンパスで見つけた生き物を撮って iNaturalist に出すと、いつかこのキャンパスにも名札が立つかもしれないね。")
         + `<div class="sh-links"><button type="button" class="sh-open" data-book="join">${icon("leaf")} 記録のしかたを見る</button></div>`;
     } else if (id === "request") {
-      body = requestHtml();
-      const letter=api.seasonLetter?.();
-      if (letter) body+=`<div class="sh-links"><button type="button" class="sh-open-letter">${icon("leaf")} ${esc(letter)}</button></div>`;
+      return requests.page();
     } else if (id === "reward") {
-      const lines = rewardList();
-      body = (save.veteran ? P("前から歩いてくれているから、お礼は先に全部わたしてあるよ。") : "")
-        + (lines.length ? `<ul class="sh-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`
-          : P("まだお礼はないよ。わたしのお願いをかなえてくれたら、ここに並ぶよ。"));
+      paint(catalog(api.honours(),api.clothingArt,basket,trail.gifts(),save.veteran)+back);
+      wire(id);
+      return;
     }
     const label = ROLES.find((r) => r[0] === id)?.[2] || "";
     paint(`<h3 class="sh-title">${roleName(id, label)}</h3>${body}${back}`);
@@ -274,62 +279,22 @@ export function createShiori(api) {
   }
 
   // ---- お願い ----
-  // 判定に使う値（見た生き物の記録はシオリさんが覚えておく）
-  const ctx = () => ({ ...(api.reqCtx?.() || {}), seen: save.seen });
-  const ready = () => !walk.event && (walk.classMode || walk.reported || api.tutorialDone?.() !== false);
-  // 今のお願いを受けていなければ受ける（窓で見せたときに始める）
-  function current() {
-    if (save.reqN >= REQUESTS.length || !ready()) return null;
-    if (!save.req || save.req.i !== save.reqN) { save.req = { i: save.reqN, st: startRequest(save.reqN, ctx()), shown: false }; persist(); }
-    return save.req;
-  }
-  function reqDone() {
-    const r = save.req;
-    return !!r && r.i === save.reqN && isDone(r.i, r.st, ctx());
-  }
-  // 頭の上の印: 報告できるなら「?」、まだ見ていないお願いがあるなら「!」
+  const ready = () => api.local() && !walk.event && (walk.classMode || walk.reported || api.tutorialDone?.() !== false);
+  const requests=requestPages({
+    el,api,s:save,enabled:ready,save:persist,paint,wire,esc,follow,elsewhere,back,
+    changed(reported){
+      markAt=-1e9;
+      if(reported)api.onReward?.();
+      playShiori("reply");
+    },
+  });
+  const {trail}=requests;
+  const salute=celebrationPages({el,api,s:save,paint,wire,save:persist,enabled:ready,close,dismiss,elsewhere,follow,back});
+  trail.restore();
   function reqMark() {
     if (walk.active && (walk.pending().length || (walk.seen && !walk.reported))) return "?";
     if (!walk.freeStart && !walk.reported) return "!";
-    if (!ready() || save.reqN >= REQUESTS.length) return null;
-    if (reqDone()) return "?";
-    if (!save.req || save.req.i !== save.reqN || !save.req.shown) return "!";
-    return null;
-  }
-  function requestHtml() {
-    if (!ready()) return P("まずは操作の練習を終えてね。そのあとで、お願いを頼むね。");
-    if (save.reqN >= REQUESTS.length) return P("お願いは、全部かなえてくれたね。本当にありがとう。") + P("これからも、キャンパスの生き物のことを教えてね。");
-    const r = current();
-    r.shown = true; persist();
-    const ok = reqDone();
-    const steps = REQUESTS.map((_, i) => `<i class="${i < r.i ? "done" : i === r.i ? "current" : ""}"></i>`).join("");
-    return `<p class="sh-count">${r.i + 1} / ${REQUESTS.length}<span aria-hidden="true">${steps}</span></p>`
-      + P(esc(requestText(r.i, r.st)))
-      + (ok ? `${P("もうかなえてくれたみたいだね。")}<div class="sh-links"><button type="button" class="sh-report">${icon("check")} 報告する</button></div>`
-        : P("かなえたら、またここに来て報告してね。"));
-  }
-  function report() {
-    if (!reqDone()) { renderRole("request"); return; }
-    const def = REQUESTS[save.reqN];
-    save.reqN++; save.req = null;
-    // 「受けたあとに見た」の判定にだけ使うので、報告したら古い記録は捨てる
-    save.seen = [];
-    persist();
-    const lines = rewardLines(def.reward);
-    const label = ROLES.find((r) => r[0] === "request")[2];
-    paint(`<h3 class="sh-title">${label}</h3>${P(esc(def.thanks))}`
-      + (lines.length ? `${P("お礼に、これをどうぞ。")}<ul class="sh-list">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "")
-      + (save.reqN < REQUESTS.length ? P("次のお願いは、また話しかけてくれたときに頼むね。") : "") + back);
-    wire("request");
-    markAt = -1e9;
-    api.onReward?.();
-  }
-  // もらったお礼（前から遊んでいる人は全部）
-  function rewards() { return rewardsUpTo(save.veteran ? REQUESTS.length : save.reqN); }
-  // もらったお礼を1行ずつ（ポスターの枚数は、いちばん多いものだけ）
-  function rewardList() {
-    const n = save.veteran ? REQUESTS.length : save.reqN, max = rewardsUpTo(n).posters;
-    return REQUESTS.slice(0, n).flatMap((r) => rewardLines({ ...r.reward, posters: r.reward?.posters === max ? max : 0 }));
+    return trail.mark();
   }
 
   // 思い出す一問: 自分が見た生き物を1つ取り上げ、記録された場所を3つから選ぶ。1日1問
@@ -337,9 +302,10 @@ export function createShiori(api) {
   function recallHtml() {
     const today = dayKey();
     if (save.recallDay === today) return P(save.recallOk ? "今日の一問は、もう正解したね。また明日ね。" : "今日の一問はもう答えたね。また明日、別の生き物で聞くね。");
-    quiz ||= api.recall?.();
+    quiz = api.recall?.(today);
     if (!quiz) return P("野帳に生き物が書きこまれたら、思い出す一問を出すね。まずは名札を探してみよう。");
-    return P(`前に見た<b>${esc(quiz.name)}</b>。この大学では、どのあたりで記録されていたかな？`)
+    return P(`きみの野帳の<b>${esc(quiz.name)}</b>。この一枚は、どのあたりで記録されたかな？`)
+      + `<figure class="sh-question"><img ${api.photoAttrs(esc(quiz.record.photo),"280px","medium")} alt="${esc(quiz.name)}"><figcaption>${clueSource(quiz.record)}</figcaption></figure>`
       + `<div class="sh-choices">${quiz.choices.map((c) => `<button type="button" data-ans="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
   }
   function answer(choice) {
@@ -348,7 +314,7 @@ export function createShiori(api) {
     const label = ROLES.find((r) => r[0] === "recall")[2];
     paint(`<h3 class="sh-title">${label}</h3>
       ${P(ok ? "正解！よく覚えていたね。" : `おしい。${esc(quiz.name)}は「${esc(quiz.answer)}」で記録されているよ。`)}
-      ${P("次にそこを通ったら、また探してみてね。")}${back}`);
+      ${notes.card(quiz.record)}${P("次にそこを通ったら、また探してみてね。")}${back}`);
     quiz = null;
     wire("recall");
   }
@@ -375,6 +341,30 @@ export function createShiori(api) {
       };
     }
     on("[data-more]", () => follow(more));
+    on("[data-cheers]",()=>follow(salute.index));
+    on("[data-cheer]",b=>follow(()=>salute.show(b.dataset.cheer)));
+    on("[data-people]",()=>elsewhere(api.openPeople));
+    if(role==="reward"){
+      const shelf=el.querySelector(".sc-rack");
+      const browse=key=>elsewhere(back=>api.tryLook(key,back));
+      function change(next){
+        Object.assign(basket,{index:0},next);
+        shelf.innerHTML=displayRack(api.honours(),api.clothingArt,basket);
+        wireShelf();
+        const page=el.querySelector(".sh-body");
+        if(shelf.getBoundingClientRect().top<page.getBoundingClientRect().top)
+          page.scrollTop+=shelf.getBoundingClientRect().top-page.getBoundingClientRect().top;
+      }
+      function wireShelf(){
+        on("[data-rack]",b=>change({section:b.dataset.rack,filter:"all"}));
+        on("[data-stock-view]",b=>change({filter:b.dataset.stockView}));
+        on("[data-design]",b=>browse(b.dataset.design));
+        wirePager(shelf,index=>change({index}));
+      }
+      on("[data-binding]",()=>browse("paper"));
+      on("[data-fitting]",()=>browse(""));
+      wireShelf();
+    }
     on("[data-diary]", () => elsewhere(back => api.openBook("diary",back)));
     on("[data-notes]", () => follow(() => notes.page(walk.reported ? "list" : "first")));
     on("[data-birch]", () => {
@@ -390,8 +380,14 @@ export function createShiori(api) {
     on(".sh-open-letter, [data-season]", () => elsewhere(api.openLetter));
     on("[data-study]", b => elsewhere(back => api.openStudy(b.dataset.study,back)));
     on(".sh-board", () => elsewhere(api.openBoard));
+    on("[data-jobs]",()=>elsewhere(api.openJournal));
+    on("[data-lead]",b=>{
+      const target=api.nextStep(b.dataset.lead).person;
+      if(target?.id!==b.dataset.lead)return renderRole("next");
+      close();
+      api.guide(target,null);
+    });
     on("[data-ans]", (b) => answer(b.dataset.ans));
-    on(".sh-report", report);
     if (role === "review") {
       on(".cal-prev", () => { calShift--; renderRole("review"); });
       on(".cal-next", () => { calShift = Math.min(0, calShift + 1); renderRole("review"); });
@@ -437,21 +433,16 @@ export function createShiori(api) {
 
   return {
     open, close,
-    // 生き物の写真を開いたとき（main の showDetail から）: お願いの判定のために、時刻と場所と分類を覚える
-    noteSeen(entry) {
-      if (!ready() || save.reqN >= REQUESTS.length) return;
-      save.seen.push(entry);
-      if (save.seen.length > 200) save.seen.splice(0, save.seen.length - 200);
-      persist();
-    },
+    noteSeen(entry) { trail.noteSeen(entry); },
     // 3D の頭の上の印（毎フレーム呼ばれるので、判定は1秒に1回）
     guideMark() {
       const now = performance.now();
-      if (now - markAt > 1000) { markAt = now; markVal = reqMark(); }
+      if (now - markAt > 1000) { markAt = now; markVal = reqMark() || (salute.fresh()?"!":null); }
       return markVal;
     },
-    rewards,
-    get reqN() { return save.reqN; },
+    rewards:trail.rewards,
+    get reqN() { return trail.total(); },
+    get ending() { return this.isOpen && !!el.querySelector(".scn-finale"); },
     get isOpen() { return !el.hidden && !el.classList.contains("closing"); },
     get talks() { return save.talks || 0; },
     key(e) {

@@ -1,6 +1,6 @@
 // 班で写真の番号とお題を照合する最小限の索引。更新時は本体と中継を一緒に確認する。
 import {readFileSync,writeFileSync} from "node:fs";
-import {photoLicense,monthOf} from "../src/exploration/records.js";
+import {campusPoints,photoLicense,monthOf,mediaOf} from "../src/exploration/records.js";
 import {SPAWNS} from "../src/games/tag/tag-layout.js";
 import {TRAILS} from "../src/games/tag/tag-trails-layout.js";
 import {PASS_H, buildingHeight, buildingParts, buildingSpace, exteriorMarker} from "../src/world/building-space.js";
@@ -23,13 +23,13 @@ for(const building of osm.buildings) {
 }
 const {insideBuilding,buildingsAt}=buildingSpace(osm,toXZ,walls);
 const marker=exteriorMarker(insideBuilding,buildingsAt);
-const groups=[...new Set(observations.map(o=>o.iconic))].sort();
-const rows=observations.filter(o=>photoLicense(o) && !excluded.has(o.id) &&
-  Number.isFinite(o.lng) && Number.isFinite(o.lat))
+const usable=campusPoints(observations).filter(o=>photoLicense(o)&&!excluded.has(o.id));
+const groups=[...new Set(usable.map(o=>o.iconic))].sort();
+const rows=usable
   .sort((a,b)=>a.id-b.id).map(o=>{
     const [x,z]=marker(...toXZ(o.lng,o.lat));
     return [o.id,o.taxonId??null,groups.indexOf(o.iconic),monthOf(o),Number(o.date?.slice(8,10))||0,
-      Number(o.grade==="research"),Math.floor(x),Math.floor(z),Number(o.photo.split("/").at(-2))];
+      Number(o.grade==="research"),Math.floor(x),Math.floor(z),mediaOf(o)];
   });
 // 全60人を二人ずつ分けても出発地点が重ならないようにする。
 // 徒歩で始められる既存の候補から、写真のある場所を、ほかの班から遠い順に選ぶ。

@@ -1,27 +1,36 @@
-// 写真の保存係（サービスワーカー）: 企画展で読みこんだ観察写真だけを残し、つながらないときも見返せるようにする。
-// ゲームの本体のファイル（html・js・css など）は扱わない（古い版が残って更新されない事故を防ぐため）。
-// ページから { t: "keep", urls } を受け取った写真だけを残す。残すのは200枚まで（古いものから消す）。
+// 企画展を開いて実際に読み込んだ写真だけを残す。ゲーム本体の更新には関与しない。
+// 一覧や新着の確認では写真に触れない。保存のために同じ写真をもう一度取りに行かない。
 const CACHE = "exhibit-photos-v1", MAX = 200;
-const isPhoto = (url) => /^https:\/\/(inaturalist-open-data\.s3\.amazonaws\.com|static\.inaturalist\.org)\/photos\//.test(url);
-
+const isPhoto = url => /^https:\/\/inaturalist-open-data\.s3\.amazonaws\.com\/photos\/\d+\/medium\.(?:jpe?g|png|webp)\?view=exhibit$/i.test(url);
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 
-self.addEventListener("message", (e) => {
-  if (e.data?.t !== "keep" || !Array.isArray(e.data.urls)) return;
-  e.waitUntil((async () => {
-    const c = await caches.open(CACHE);
-    for (const url of e.data.urls.slice(0, MAX)) {
-      if (typeof url !== "string" || !isPhoto(url) || (await c.match(url))) continue;
-      try { const r = await fetch(url, { mode: "no-cors" }); await c.put(url, r); } catch { /* つながらないときは残さない */ }
+let writing=Promise.resolve();
+async function retain(key, copy){
+  const c=await caches.open(CACHE);
+  await c.put(key,copy);
+  const keys=await c.keys();
+  for(const old of keys.slice(0,Math.max(0,keys.length-MAX)))await c.delete(old);
+}
+
+self.addEventListener("fetch", e => {
+  const q=e.request;
+  if(q.method!=="GET" || q.destination!=="image" || !isPhoto(q.url))return;
+  // オフラインのときだけ保存版を返す。404や掲載取り下げを古い写真で補わない。
+  const online=fetch(q);
+  const reply=online.catch(async()=>{
+    const c=await caches.open(CACHE);
+    return (await c.match(q)) || Response.error();
+  });
+  e.waitUntil(online.then(r=>{
+    if([401,403,404,410].includes(r.status)){
+      writing=writing.then(async()=>{const c=await caches.open(CACHE);await c.delete(q);}).catch(()=>{});
+      return writing;
     }
-    const keys = await c.keys();
-    for (const k of keys.slice(0, Math.max(0, keys.length - MAX))) await c.delete(k);
-  })());
-});
-
-// 残してある写真だけ、ネットにつながらないときに出す（ふだんはネットから読む）
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET" || !isPhoto(e.request.url)) return;
-  e.respondWith(fetch(e.request).catch(async () => (await caches.open(CACHE)).match(e.request.url) || Response.error()));
+    if(!r.ok || r.type==="opaque" || !r.headers.get("content-type")?.startsWith("image/"))return;
+    const copy=r.clone();
+    writing=writing.then(()=>retain(q,copy)).catch(()=>{});
+    return writing;
+  }).catch(()=>{}));
+  e.respondWith(reply);
 });

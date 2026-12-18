@@ -1,0 +1,68 @@
+/* 散歩の途中で、まだ依頼を受けていない一枚を控える。 */
+.rq-pick,.rq-park,.rq-choices,.rq-compare {
+  --stamp-green:#3e633b;
+  color:var(--ink); line-height:1.55; font-size:14px;
+  overflow-wrap:anywhere;
+}
+.rq-pick { border-left:3px solid var(--pasture); padding:4px 10px; margin-block:8px; }
+#d-meeting .rq-pick p { margin-block:5px; }
+.rq-pick>div { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-block:5px; }
+.rq-pick small,.rq-row small,.rq-park small { display:block; font-size:12px; color:var(--ink-soft); }
+.rq-pick button,.rq-start,.rq-next,.rq-check {
+  display:flex; gap:6px; align-items:center; background:#e8eddf; color:var(--cover);
+  min-height:44px; padding:7px 10px; border-radius:5px; box-sizing:border-box;
+  border:0; font-size:14px; font-weight:700; line-height:1.45; text-align:left; cursor:pointer;
+}
+.rq-start,.rq-pick button.rq-start { background:var(--stamp-green,var(--pasture)); color:#fff; }
+.rq-park { padding:4px 12px; margin-block:8px; border:1px solid var(--rule); border-radius:5px; background:var(--paper); }
+.rq-choices { margin-bottom:12px; border-bottom:1px solid var(--rule); padding-bottom:12px; }
+.rq-options input { width:100%; box-sizing:border-box; min-height:44px; padding:8px; font-size:16px; border:1px solid var(--pencil); }
+.rq-park p,.rq-options p { margin:2px 0 6px; font-size:13px; }
+:is(.rq-park,.rq-options) summary {
+  cursor:pointer; min-height:44px; padding:11px 0; line-height:1.5;
+  font-weight:700; box-sizing:border-box; color:var(--cover);
+}
+.rq-park details { border-top:1px dashed var(--rule); }
+.rq-park summary small { display:inline; }
+.rq-row { padding-block:6px; display:flex; align-items:center; border-top:1px dashed var(--rule); gap:6px; }
+.rq-row .rq-check { flex:1; min-width:0; padding:4px; background:none; }
+.rq-row .rq-check>span:not(.rq-fragment,.rq-placeholder) { flex:1; min-width:0; }
+.rq-row .rq-check small { font-weight:400; }
+.rq-row .rq-check[aria-expanded=true] { background:#e8eddf; }
+.rq-row .rq-check img,.rq-row .rq-check .rq-fragment { width:46px; height:46px; object-fit:cover; border-radius:3px; }
+.rq-row>.rq-start { flex:none; }
+.rq-row .rq-check:focus-visible,.rq-row .rq-check:hover { outline:1px solid var(--pasture); }
+.rq-options .rq-row { display:block; }
+.rq-options .rq-check { width:100%; }
+.rq-options .rq-row>div { padding:5px; }
+:is(.rq-compare,.rq-options,#quest .q-target,#journal .j-card) .wx-credit { display:block; color:var(--ink-soft); font-size:11px; margin-block:5px; }
+:is(.rq-compare,.rq-options,#quest .q-target,#journal .j-card) .wx-credit a { color:var(--cover); }
+.rq-compare { margin-block:12px; }
+.rq-compare>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.rq-compare figure { margin:0; }
+.rq-compare figure img { display:block; width:100%; height:auto; aspect-ratio:4 / 3; object-fit:contain; background:var(--paper); }
+.rq-fragment,.rq-placeholder { display:grid; place-items:center; flex:none; width:68px; height:68px; overflow:hidden; color:var(--cover); background:#e8eddf; }
+.rq-placeholder { width:34px; height:34px; border-radius:50%; }
+#quest .rq-fragment img,#journal .rq-fragment img {
+  margin:0; width:100%; height:100%; object-fit:cover; transform:scale(2.35); transform-origin:center;
+}
+#quest.npc-talk .npc-photo .rq-fragment { display:grid; width:70px; height:70px; }
+#quest.npc-talk .npc-photo:disabled { cursor:default; }
+#quest.npc-talk .npc-photo img[hidden] { display:none; }
+#journal .j-card>div { min-width:0; flex:1; }
+#journal .j-card .rq-next { margin-block:6px; }
+#quest-diff button { white-space:normal; line-height:1.45; }
+@media (max-width:420px) {
+  .rq-pick button { font-size:13px; padding:7px 8px; }
+  #journal .j-card>img,#journal .j-card .rq-fragment { width:60px; height:60px; }
+}
+
+#tag-panel .tag-add-batch { position:sticky; bottom:0; background:var(--paper); padding:6px; border-top:1px solid var(--rule); }
+#tag-panel .tag-add-batch p { font-size:13px; margin:0 0 5px; text-align:center; }
+#tag-panel [data-pick-row][aria-pressed=true] { background:#e8eddf; box-shadow:inset 4px 0 var(--pasture); }
+#tag-panel [data-pick-row] [data-state] { white-space:nowrap; }
+#detail .rq-key { font-size:12px; font-weight:bold; color:var(--cover); }
+#quest .q-buttons .primary:disabled { opacity:.52; }
+
+.rq-park .rq-week { width:100%; margin-block:4px; }
+.rq-park .rq-week span { margin-left:auto; }

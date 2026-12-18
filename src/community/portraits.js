@@ -1,6 +1,7 @@
 import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
-import {makePerson} from "../characters/models.js";
+import { paperCamera } from "../characters/stills.js";
+import {makePerson,prepareOutfit} from "../characters/models.js";
 import {disposeModel} from "../characters/model-resources.js";
 import {cleanStyle} from "./activity.js";
 
@@ -14,40 +15,27 @@ export function createPortraits(renderer, root) {
   const scene=new THREE.Scene(), sun=new THREE.DirectionalLight("#fff4dd",2.25);
   sun.position.set(3,6,5);
   scene.add(sun,new THREE.HemisphereLight("#fffcfa","#dccaa4",1.85));
-  const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,20);
+  const lens=paperCamera(renderer,scene),draw=lens.draw;
   const cache=new Map(), reduced=motionPreference;
-  const color=new THREE.Color(), outputs=new Map();
   let podium,started;
   let frame, pending=[], cast=[], stage, last=0, signature="", ready=new Set();
-  function draw(canvas, width, height, y, span) {
-    const aspect=width/height;
-    const buffer=outputs.get(width) || {
-      target:new THREE.WebGLRenderTarget(width,height,{colorSpace:THREE.SRGBColorSpace}),
-      image:new ImageData(width,height)
-    };
-    outputs.set(width,buffer);
-    camera.position.set(0,y,5);
-    camera.top=span/2;camera.bottom=-span/2; // 画素は下から並ぶので、表示時に上下を戻す。
-    camera.left=-span*aspect/2;camera.right=span*aspect/2;
-    camera.updateProjectionMatrix();
-    const prev=renderer.getRenderTarget(), alpha=renderer.getClearAlpha();
-    renderer.getClearColor(color);
-    try {
-      renderer.setRenderTarget(buffer.target);
-      renderer.setClearColor(0,0);
-      renderer.render(scene,camera);
-      renderer.readRenderTargetPixels(buffer.target,0,0,width,height,new Uint8Array(buffer.image.data.buffer));
-    } finally {
-      renderer.setRenderTarget(prev);
-      renderer.setClearColor(color,alpha);
-    }
-    canvas.getContext("2d").putImageData(buffer.image,0,0);
+  let fitting;
+  function awaitDress(actor) {
+    const task=actor.userData.dressing;
+    if(!task||task===fitting)return;
+    fitting=task;
+    task.then(ok=>{
+      if(!ok||task!==fitting||root.hidden||root.classList.contains("closing"))return;
+      fitting=null;signature="";
+      refresh();
+    });
   }
-  function portrait(key) {
+  function portrait(key,print=false,prepared=null) {
     const [style,pose]=key.split(":");
-    const model=makePerson(style), result=document.createElement("canvas");
+    const model=prepared||makePerson(style), result=document.createElement("canvas");
     const full=pose!==undefined;
-    result.width=result.height=full?280:112;
+    const edge=print?460:full?280:112;
+    result.width=result.height=edge;
     model.rotation.y=Math.PI+(full?[.30,-.32,.04][+pose]:.26);
     if(full && +pose>0) {
       const time=performance.now()/1000;
@@ -55,11 +43,37 @@ export function createPortraits(renderer, root) {
       model.userData.animate(0,0);
     }
     scene.add(model);
-    try{if(full)draw(result,280,280,1.20,1.68);else draw(result,112,112,1.64,.86);}
+    try{
+      if(print)draw(result,edge,edge,1.48,1.42);
+      else if(full)draw(result,edge,edge,1.20,1.68);
+      else draw(result,edge,edge,1.64,.86);
+    }
     finally{scene.remove(model);disposeModel(model);}
+    if(model.userData.dressing){awaitDress(model);return result;}
+    if(print)return result;
     if(cache.size>=64)cache.delete(cache.keys().next().value);
     cache.set(key,result);
     return result;
+  }
+  // 表紙を描いたあとに本人の写真を用意する。ページをめくったら撮影しない。
+  async function drawOwner(canvas,style) {
+    const visible=()=>canvas.isConnected&&!canvas.closest("[hidden],.closing");
+    if(!cache.has(style)){
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(!visible())return;
+      const dressing=prepareOutfit(style);
+      if(dressing)await dressing;
+    }
+    if(!visible())return;
+    let picture=cache.get(style);
+    if(!picture){
+      const model=makePerson(style);
+      try {await lens.prepare(model,112,112);}
+      catch { /* 描画装置が復帰したときは通常の手順で写す。 */ }
+      if(!visible()){disposeModel(model);return;}
+      picture=portrait(style,false,model);
+    }
+    canvas.getContext("2d").drawImage(picture,0,0);
   }
   function release(){
     if(podium)disposeModel(podium);
@@ -108,6 +122,7 @@ export function createPortraits(renderer, root) {
         if(ranks){podium=new THREE.Group();started=performance.now();}
         cast=styles.map((style,i)=>{
           const actor=makePerson(style);
+          awaitDress(actor);
           actor.position.x=(i-(styles.length-1)/2)*.69;
           actor.rotation.y=Math.PI+(i%2?-.22:.24);
           if(podium){
@@ -131,9 +146,9 @@ export function createPortraits(renderer, root) {
     if(stage || pending.length)frame=requestAnimationFrame(animate);
   }
   function stop(){
+    fitting=null;
     cancelAnimationFrame(frame);pending=[];stage=null;release();ready.clear();
-    for(const {target} of outputs.values())target.dispose();
-    outputs.clear();
+    lens.release();
   }
-  return {refresh,stop};
+  return {refresh,stop,drawOwner,print:key=>portrait(key,true)};
 }

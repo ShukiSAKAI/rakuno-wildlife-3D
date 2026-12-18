@@ -57,7 +57,8 @@ test("先読みする本編とデータに版番号の違いがなく、同じ�
     assert.equal(readFileSync(new URL(ref,root)).toString("ascii",0,4),"glTF");
     assert(read(new URL("src/world/woodland.js",root)).includes('model: "'+model+'"'));
   }
-  for(const file of ["observations","osm","dem"]){
-    assert.equal(preloads.filter(p=>p==="data/"+file+".json"+version).length,1);
+  for(const file of ["observations.json","campus-grid.bin","quests.json","landcover.json","boundary.json"]){
+    assert.equal(preloads.filter(p=>p==="data/"+file+version).length,1);
   }
+  assert.ok(!preloads.some(p=>/^data\/(osm|dem)\.json/.test(p)));
 });

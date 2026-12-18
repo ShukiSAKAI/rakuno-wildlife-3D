@@ -11,6 +11,7 @@ export function localRelay() {
       modules: ["src/index.js", "src/tag-rooms.js", "src/walk-parties.js", "src/walk-records.js",
         "src/walk-friends.js", "src/campus-hall.js", "../src/community/activity.js", "../src/community/room-rules.js",
         "src/group-chat.js", "../src/community/group-text.js",
+        "src/group-card.js", "../src/community/card-publication.js", "../src/characters/dress-code.js",
         "../src/exploration/bingo.js", "../src/exploration/records.js", "../src/exploration/party.js",
         "../src/games/tag/tag-report.js", "../src/games/tag/tag-standings.js", "../src/games/tag/tag-match.js", "../src/games/tag/tag-layout.js", "../src/games/tag/tag-flight.js",
         "../src/games/tag/tag-areas.js", "../src/games/tag/tag-areas-layout.js", "../src/games/tag/tag-trails-layout.js", "../src/games/tag/tag-prize.js", "../src/games/hunt/hunt-match.js", "../src/games/hunt/hunt-layout.js",

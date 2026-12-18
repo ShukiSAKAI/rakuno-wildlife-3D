@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 // シオリさんと歩く練習。目次と散歩中の札は同じ進み具合を読む。
 import { icon } from "../ui/icons.js";
 import { warmPhoto } from "./walk-photos.js";
@@ -28,7 +29,7 @@ export function createWalkGuide(api) {
   } catch {}
   function save() {
     if (!api.persist()) return;
-    try { localStorage.setItem(storeKey, JSON.stringify(ledger)); } catch {}
+    writeProgress({[storeKey]:JSON.stringify(ledger)});
   }
   const notes = document.createElement("aside");
   notes.id = "walk-coach";
@@ -350,7 +351,13 @@ export function createWalkGuide(api) {
     if (s.journal && id==="quest") return inlineGuide($("#journal .j-head")?.parentElement,
       s.reportedJob ? "次に引き受けた依頼もここで見返せるよ。確認したら × で閉じよう。" : "写真と名前を見比べてね。迷ったら地図のヒントを使えるよ。確認したら × で閉じよう。",$("#journal .j-close"));
     if (s.job?.found && $("#quest:not([hidden]) .q-recall-help")) return inlineGuide($("#quest .q-recall-help").parentElement,"どれが印象に残った？　正解はないよ。選んだら、頼んだ人のところへ戻ろう。",null);
-    if (s.offering && id==="quest") return inlineGuide($("#quest .q-target")?.parentElement,"写真を覚えたら「引き受ける」を押そう。",$("#quest .q-buttons button"));
+    if (s.offering && id==="quest") {
+      const subject=$("#quest .pp-subject")||$("#quest .q-target");
+      const button=$("#quest .q-buttons button");
+      const action=button?.textContent.replace("Enter","").trim();
+      const clue=subject?.querySelector("img")?"写真を覚えたら":"手がかりを読んだら";
+      return inlineGuide(subject?.parentElement,action?`${clue}「${action}」を押そう。`:"お願いを聞いてみよう。",button);
+    }
     if (api.panel()) return hide();
     inline.remove();
     if ((id==="book" || id==="field") && !s.book && i>0) { text=T?"もう一度「野帳」を開こう。":"K でもう一度野帳を開こう。";focus="#t-book"; }

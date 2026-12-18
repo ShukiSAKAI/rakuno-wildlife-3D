@@ -4,6 +4,7 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import {pickCampusPhoto,publicLocation} from "./pick-campus-photo.mjs";
 import {getPublicJSON} from "./public-record-queue.mjs";
+import {packGround} from "./pack-ground.mjs";
 
 const PROJECT_ID = 265479; // 酪農学園大学の生き物マップ
 const PLACE_ID = 224150;   // Rakuno Gakuen University
@@ -279,10 +280,12 @@ const dem = {
   south: (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y1 + 1)) / n))) * 180) / Math.PI,
 };
 console.log("dem", w, "x", h, "min", small.reduce((a, b) => Math.min(a, b)), "max", small.reduce((a, b) => Math.max(a, b)));
+const mapData=packGround(features,dem);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(new URL("observations.json", OUT), JSON.stringify({ fetched: new Date().toISOString(), bbox, observations: obs }));
 await writeFile(new URL("osm.json", OUT), JSON.stringify(features));
 await writeFile(new URL("dem.json", OUT), JSON.stringify(dem));
+await writeFile(new URL("campus-grid.bin",OUT),mapData);
 await writeFile(new URL("boundary.json", OUT), JSON.stringify(place.geometry_geojson));
 console.log("done");

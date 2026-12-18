@@ -22,6 +22,7 @@ export function setupMapKey(panel, map) {
     key.hidden = !show;
     open.setAttribute("aria-expanded",String(show));
     if (show) {
+      panel.scrollTop=0;
       key.querySelector(".bm-legend").scrollTop = 0;
       buttons[0].focus({preventScroll:true});
     } else if (key.contains(document.activeElement)) {

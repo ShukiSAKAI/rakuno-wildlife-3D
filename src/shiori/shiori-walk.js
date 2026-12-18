@@ -1,7 +1,46 @@
+import {writeProgress} from "../progress/write.js";
+import {monthOf,photoLicense} from "../exploration/records.js";
 // 気づいた写真と、報告して野帳に登録した写真を分ける。古い15件の順番には触れない。
 const KEY = "shioriWalk1";
 export const NEAR_RADIUS = 30;
 export const WALK_GOALS = { tag: 5, hunt: 10 };
+
+// 自分の一枚で出題。同じ種類の別の記録がある場所を、はずれの選択肢にはしない。
+export function recallQuestion(owned,records,locate,day) {
+  const places=new Set(), byName=new Map(), byRecord=new Map();
+  for(const o of records) {
+    if(!photoLicense(o)||o.moved)continue;
+    const p=locate(o);
+    if(!p)continue;
+    places.add(p);
+    if(!byName.has(o.name))byName.set(o.name,new Set());
+    byName.get(o.name).add(p);
+    byRecord.set(o,p);
+  }
+  if(places.size<3)return null;
+  const list=owned.filter(o=>byRecord.has(o)&&places.size-byName.get(o.name).size>=2);
+  if(!list.length)return null;
+  const n=Math.floor(Date.parse(day)/86400000);
+  const seed=Number.isFinite(n)?Math.abs(n):0;
+  const record=list[seed%list.length], name=record.name, answer=byRecord.get(record);
+  const other=[...places].filter(p=>!byName.get(name).has(p));
+  const first=other.splice(seed%other.length,1)[0];
+  const choices=[first,other[Math.floor(seed/3)%other.length]];
+  choices.splice(seed%3,0,answer);
+  return {name,record,answer,choices};
+}
+
+// 次の一枚は月だけを示す。写真を見せる条件や、あとで集めたときの判定は野帳と共通。
+export function birchSpace(first,leaves,allowed=()=>true) {
+  if (first?.name!=="シラカンバ" || !leaves) return null;
+  const rows=leaves.rows(first.name);
+  const own=rows.find(o=>o.id===first.id);
+  const month=monthOf(own);
+  if (![5,12].includes(month) || !leaves.available(own) || !allowed(own)) return null;
+  const missing=month===5?12:5;
+  if (!rows.some(o=>monthOf(o)===missing && photoLicense(o) && allowed(o) && !leaves.owns(o))) return null;
+  return {month,missing};
+}
 
 export function walkAccess(mode, { legacy, seen, count = 0, event }) {
   if (event) return seen ? "event" : "locked";
@@ -44,7 +83,7 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
   };
   function persist() {
     if (event || preview()) return;
-    try { (storage ?? localStorage).setItem(KEY, JSON.stringify(state)); } catch { /* この散歩では続ける */ }
+    writeProgress({[KEY]:JSON.stringify(state)},storage);
   }
   // 保存するのは観察番号だけ。記録が差し替わったときは見つからない分だけ探し直せる。
   const lookup = new Map();

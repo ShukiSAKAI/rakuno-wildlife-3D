@@ -1,0 +1,233 @@
+/* 左は表紙、右は今日の記録。狭い画面では同じ順番で一枚に収める。 */
+#fieldbook .fl-open {
+  display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+  gap:18px; align-items:start; margin:12px 0 16px; max-width:750px; margin-inline:auto;
+}
+#fieldbook .fl-open .fb-cover { width:100%; gap:7px; padding:20px 17px 18px 22px; }
+#fieldbook .fl-open .fb-cover-photo img { aspect-ratio:1.22; max-height:28dvh; }
+#fieldbook .fl-open .fb-cover figcaption { text-align:left; margin-block:0; }
+#fieldbook .fl-open .fb-cover-rank {font-size:12px}
+#fieldbook .fl-open .fb-cover h3 { font-size:17px; }
+#fieldbook .fl-paper {min-width:0; display:grid; gap:10px; color:var(--ink)}
+#fieldbook .fl-strip {
+  display:grid; gap:6px; text-align:left; padding:11px 12px; color:var(--ink); border:1px solid #cad4c0;
+  background:#eef1e4; border-radius:5px; width:100%; line-height:1.6; font-weight:700;
+}
+#fieldbook .fl-strip > span:not(.fl-line) {display:flex; justify-content:space-between; gap:6px; font-size:14px}
+#fieldbook .fl-strip small {display:flex; gap:6px; align-items:center; font-size:12px; color:var(--cover); margin-top:3px}
+#fieldbook .fl-strip i:not(.ic) {margin-inline-start:auto; font-size:18px}
+#fieldbook .fl-line { display:block; background:#ced7c5; height:5px; border-radius:1px; overflow:hidden; }
+#fieldbook .fl-line i {display:block; min-width:0; height:100%; background:var(--spine,var(--pasture));}
+#fieldbook .fl-strip .fl-line i {margin:0}
+#fieldbook .fl-tally {font-size:13px; font-weight:400; white-space:nowrap; font-variant-numeric:tabular-nums}
+#fieldbook .fl-tally b {font-size:16px}
+#fieldbook .fl-recent h4 {margin:5px 0 8px; padding-bottom:4px; font-size:14px}
+#fieldbook .fl-row {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-bottom:10px}
+#fieldbook .fl-cut.fb-card {display:block; min-width:0; background:#fffef8; box-shadow:0 2px 3px #14271b22; font-size:12px; padding:4px; border-radius:3px}
+#fieldbook .fl-cut b {display:block; font-size:12px; line-height:1.5; margin:3px 0; overflow-wrap:anywhere}
+#fieldbook .fl-thumb.fb-frame { position:relative; display:grid; width:100%; aspect-ratio:1.24; place-items:center; background:#e5ebe1; color:#69815c; min-height:0; }
+#fieldbook .fl-thumb.fb-frame img { position:absolute; inset:0; height:100%; width:100%; object-fit:cover; }
+#fieldbook .fl-next {display:flex; gap:10px; padding:10px 0; font-size:14px; color:var(--cover); align-items:flex-start}
+#fieldbook .fl-next .ic {flex:none; width:20px; height:20px}
+#fieldbook :is(.fl-next,.fl-shelf,.fl-species) p {font-size:13px; line-height:1.75; margin:5px 0 10px; color:var(--ink)}
+#fieldbook :is(.fl-shelf,.fl-species) h4 {font-size:15px; color:var(--cover); margin:17px 0 12px;}
+#fieldbook :is(.fl-shelf,.fl-species,.fl-next) .ic {flex:none;}
+#fieldbook .fl-link, #fieldbook .fb-card.fl-link {
+  display:flex; align-items:center; width:100%; min-height:50px; gap:8px; padding:9px 6px;
+  border:0; border-bottom:1px solid var(--rule); border-radius:0; background:none; box-shadow:none;
+  color:var(--ink); text-align:left; font-weight:700; font-size:14px; line-height:1.5;
+}
+#fieldbook .fl-link img { width:50px;height:46px;object-fit:cover; }
+#fieldbook .fl-link small { margin-left:auto; font-size:12px; text-align:right; font-weight:400; }
+#fieldbook .fl-main {background:var(--cover); color:var(--paper); justify-content:center; border-radius:5px}
+#fieldbook .fl-shelf {max-width:690px; margin:auto; padding:4px 0 16px}
+#fieldbook .fl-sums {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; margin:0 0 12px}
+#fieldbook .fl-count {
+  width:100%; font:inherit; color:var(--ink); background:#ecf0e6; border:0; box-shadow:none;
+  display:grid; padding:9px 12px; gap:4px 8px; grid-template-columns:1fr auto; align-items:center; text-align:left;
+  min-height:46px; border-radius:5px; font-size:14px; line-height:1.5; font-weight:700;
+}
+#fieldbook .fl-counts {display:grid; grid-template-columns:repeat(auto-fit,minmax(196px,1fr)); gap:8px;}
+#fieldbook .fl-count .fl-line {grid-column:1/-1}
+#fieldbook .fl-sums .fl-count {grid-template-columns:1fr; justify-items:stretch}
+#fieldbook .fl-volumes {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+#fieldbook .fl-volumes button {
+  display:grid; gap:6px; grid-template-columns:1fr; min-width:0; min-height:96px; color:var(--ink); background:#fffef8;
+  padding:12px; text-align:left; font-size:14px; border-radius:3px 7px 7px 3px; border:1px solid #d8dacd;
+  border-left:8px solid var(--spine); box-shadow:0 2px #e2dece,0 3px #909c86;
+}
+#fieldbook .fl-volumes small {font-size:12px}
+#fieldbook .fl-path {display:flex; flex-wrap:wrap; align-items:center;gap:4px}
+#fieldbook :is(.fl-path button,.fl-breadcrumb,.fl-pass) {font-size:13px; padding:4px 8px; min-height:44px; box-shadow:none; background:#e1ebd9; color:var(--cover); border:0;}
+#fieldbook .fl-path button:disabled {opacity:1; background:none; font-weight:700}
+#fieldbook :is(.fl-order,.fl-review label) {display:flex; align-items:center; font-size:14px; gap:10px; margin:8px 0;}
+#fieldbook :is(.fl-order,.fl-review) select {min-height:44px; font-size:16px; flex:1; min-width:0;}
+#fieldbook .fb-card.fb-print.fl-complete {outline:2px solid #c3933b; outline-offset:-2px;}
+#fieldbook .fl-card-note {color:var(--pasture); font-size:12px; line-height:1.6; font-weight:700; display:block;}
+#fieldbook .reader-list .fl-card-note {grid-column:2}
+#fieldbook .fl-complete .fl-card-note {color:#7d531d}
+#fieldbook .fl-card-note .ic {width:14px; height:14px; margin-right:4px}
+#fieldbook .fl-hint {color:var(--cover); font-weight:700}
+
+#fieldbook .fl-species { margin-block:14px; padding:14px; border:1px solid #d7dacc; background:#fffef9; border-radius:5px; }
+#fieldbook .fl-species.fl-complete {border:1px solid #c4943e; box-shadow:inset 0 0 0 3px #ece3c7;}
+#fieldbook .fl-species header {display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:15px; }
+#fieldbook :is(.fl-species,.fl-options,.fl-review) button {min-height:44px; font-size:14px; color:var(--cover);}
+#fieldbook .fl-species :is([data-favorite],[data-surface]) {padding:5px 9px; border:1px solid var(--rule); box-shadow:none; background:#eef1e7;}
+#fieldbook .fl-species button[aria-pressed=true], #fieldbook .fl-review .fl-main {background:var(--cover);color:var(--paper);}
+#fieldbook .fl-seasons {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; margin:10px 0; }
+#fieldbook .fl-seasons span {text-align:center; color:var(--ink); background:#edf1e7; padding:6px 2px; font-size:13px;}
+#fieldbook .fl-seasons .none {color:#656d65; background:none}
+#fieldbook .fl-seasons .filled {background:#dbe9cc; color:#264422;font-weight:700}
+#fieldbook .fl-seasons .ic {height:13px; width:13px; vertical-align:middle;}
+#fieldbook .fl-species .fl-seal {color:#764b13; font-weight:700; margin:8px 0;}
+#fieldbook .fl-species summary {cursor:pointer; min-height:44px; line-height:1.6; padding:10px 3px; border-top:1px dashed var(--rule); font-size:14px; font-weight:700;}
+#fieldbook .fl-photos {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(132px,46%),1fr)); gap:10px; margin-bottom:10px;}
+#fieldbook .fl-photos article {display:flex; flex-direction:column; min-width:0; gap:5px;}
+#fieldbook .fl-photos [data-album-photo] {display:grid; gap:2px; width:100%; font-size:12px; line-height:1.6; padding:0; background:transparent; border:0; box-shadow:none; text-align:left;}
+#fieldbook .fl-photos [data-surface] {margin-top:auto;}
+#fieldbook .fl-photos small {font-size:12px; overflow-wrap:anywhere;}
+#fieldbook .fl-memo label {display:block; font-size:13px}
+#fieldbook .fl-memo textarea {display:block; width:100%; max-width:100%; padding:8px; border:1px solid var(--rule); color:inherit; background:#f3f4ed; font:inherit; font-size:16px; margin:7px 0;}
+#fieldbook .fl-memo :is(small,output) {display:block; font-size:12px; line-height:1.7}
+#fieldbook .fl-review h3 {padding:0; margin:5px 0 12px; color:var(--cover); font-size:18px;}
+#fieldbook .fl-review figure {margin:10px auto; width:min(380px,100%);}
+#fieldbook .fl-review figcaption {font-size:12px; margin-top:6px;}
+#fieldbook .fl-image {overflow:hidden; height:clamp(128px,30dvh,300px); background:#e8eddf;}
+#fieldbook .fl-image img {width:100%;height:100%;object-fit:contain;}
+#fieldbook .fl-image.fl-crop img {object-fit:cover; transform:scale(2);}
+#fieldbook .fl-options {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:10px 0;}
+#fieldbook .fl-options button {background:#e6ecd9;border:1px solid #bcc9ab;box-shadow:0 2px #a8b496; min-height:50px; font-weight:700;}
+#fieldbook .fl-options button:only-child {grid-column:1/-1}
+#fieldbook .fl-review .fl-question {font-weight:700;font-size:15px;}
+#fieldbook .fl-pass {background:none; text-decoration:underline;}
+#fieldbook .fl-review [disabled] {opacity:.56;}
+#fieldbook .fl-review .sg-ask {margin:6px 0;}
+#fieldbook .fb-info dl small {display:block; line-height:1.45;}
+@media (hover:hover) {
+  #fieldbook :is(.fl-link:not(.fl-main),.fl-count,.fl-volumes button,.fl-options button,.fl-strip):hover {background:#dce8d0}
+}
+@media (max-width:840px) {
+  #fieldbook .fl-open {display:block; max-width:456px; margin-block:8px;}
+  #fieldbook .fl-open .fb-cover {display:grid; grid-template-columns:minmax(90px,42%) minmax(0,1fr); gap:5px 12px; align-items:center; padding:18px 20px 15px 24px; margin-bottom:15px;}
+  #fieldbook .fl-open .fb-cover > :not(.wx-cover-texture) {grid-column:1/-1;}
+  #fieldbook .fl-open .fb-cover figure {display:contents;}
+  #fieldbook .fl-open .fb-cover-photo {grid-column:1; min-width:0;}
+  #fieldbook .fl-open .fb-cover figcaption {grid-column:2; font-size:15px;}
+  #fieldbook .fl-open .fb-cover-photo img {aspect-ratio:1.42;max-height:16dvh;}
+  #fieldbook .fl-open .fb-cover-rank {margin:0;}
+  #fieldbook .fl-open .fb-cover-marks {display:none;}
+  #fieldbook .fl-sums {gap:4px;}
+  #fieldbook .fl-sums .fl-count {font-size:12px; padding:8px 5px; gap:3px;}
+  #fieldbook .fl-sums .fl-tally {font-size:11px; white-space:normal;}
+  #fieldbook .fl-sums .fl-tally b {font-size:14px}
+  #fieldbook .fl-seasons .ic {display:none}
+  #fieldbook .fl-species {padding:10px;}
+  #fieldbook .fl-volumes button {padding:10px;}
+}
+
+#fieldbook .fl-open time {display:inline-block}
+#fieldbook .fl-species .fl-photos article:only-child {display:grid; grid-template-columns:1fr minmax(124px,38%); align-items:center; column-gap:14px}
+#fieldbook .fl-photos article:only-child [data-album-photo] {grid-row:span 2; max-width:244px; width:100%}
+#fieldbook .fl-photos article:only-child [data-surface] {margin-top:0; align-self:start}
+#fieldbook .fl-photos article:only-child > small {align-self:end; text-align:start}
+#fieldbook :is(.fl-photos,.fl-review) a {color:var(--pasture); text-decoration:underline; text-underline-offset:3px}
+#fieldbook .fl-open .fl-link {flex-direction:row; gap:8px; justify-content:flex-start; padding:6px 10px; background-color:#e7eedf; font-size:14px}
+#fieldbook .fb-info .sg-ask {margin:6px 0;}
+#fieldbook .fl-open .fl-link:hover {background-color:#d6e6d2}
+#fieldbook .fb-page-tally, #fieldbook .fb-page-review {padding-inline:clamp(12px,2vw,24px)}
+#fieldbook .fl-volumes b {margin:0;letter-spacing:.02em}
+#fieldbook .fl-line i {margin-left:0;}
+@media(max-width:345px) {
+  #fieldbook .fl-review label {flex-wrap:wrap}
+  #fieldbook .fl-seasons span {font-size:12px}
+  #fieldbook .fl-volumes button {padding-inline:6px}
+  #fieldbook .fl-species .fl-photos article:only-child {grid-template-columns:minmax(0,1fr) 105px;column-gap:6px}
+  #fieldbook .fl-photos article:only-child [data-surface] {font-size:12px}
+  #fieldbook .fl-link {flex-wrap:wrap}
+}
+
+/* 観察の準備。記録の月とゲームで出かける季節が同じとは限らない。 */
+#fieldbook :is(.fi-clues,.fi-directory,.fi-intro) {
+  color:var(--ink);border-radius:6px;border:1px solid var(--rule);
+  margin:14px 0;padding:12px;background:var(--paper);font-size:14px;line-height:1.65;
+}
+#fieldbook :is(.fi-directory,.fi-intro,.fi-clues) :is(h3,h4) {margin:0 0 6px;padding:0;border:0;font-size:16px;color:var(--cover);}
+#fieldbook :is(.fi-directory,.fi-intro,.fi-clues) p {margin:4px 0;font-size:14px;}
+#fieldbook :is(.fi-intro,.fi-directory) summary {min-height:44px;padding-block:10px;cursor:pointer;font-weight:700;color:var(--cover);}
+#fieldbook .fi-directory {padding:10px 12px;margin-top:20px;max-width:100%;}
+#fieldbook .fi-directory button {
+  display:flex;align-items:center;gap:10px;padding:8px 0;min-height:52px;text-align:left;
+  width:100%;color:var(--ink);background:none;border:0;border-bottom:1px dashed var(--rule);box-shadow:none;
+}
+#fieldbook .fi-directory button:hover {background:var(--pasture-pale);}
+#fieldbook .fi-directory button span {min-width:0;flex:1;display:grid;overflow-wrap:anywhere;}
+#fieldbook .fi-directory button img {width:clamp(54px,17vw,90px);height:44px;object-fit:cover;border-radius:3px;}
+#fieldbook .fi-directory button > .ic {transform:rotate(180deg);width:14px;flex-shrink:0;}
+#fieldbook .fi-directory p {font-size:12px;margin:9px 0 0;}
+#fieldbook .fi-clues small {display:block;line-height:1.65;}
+#fieldbook :is(.fi-directory small,.fi-clues small,.fi-item small) {font-size:12px;color:var(--ink);font-weight:400;}
+#fieldbook .fi-intro {background:var(--pasture-pale);margin-top:0;}
+#fieldbook .fi-start figure {margin:8px auto 14px;max-width:400px;}
+#fieldbook .fi-start figure img {width:100%;max-height:27dvh;object-fit:contain;background:var(--pasture-pale);}
+#fieldbook .fi-list {list-style:none;padding:0;margin:0 0 16px;}
+#fieldbook .fi-item {padding:10px 0 12px;border-bottom:1px dashed var(--rule);display:grid;gap:6px;line-height:1.5;}
+#fieldbook .fi-item .wx-credit {font-size:11px;overflow-wrap:anywhere;line-height:1.6;color:var(--ink);}
+#fieldbook .fi-item a {color:var(--pasture);display:inline-block;}
+#fieldbook .fi-pick {display:flex;align-items:center;gap:6px;}
+#fieldbook .fi-item .go-record {
+  flex:1;background:none;border:0;display:flex;gap:10px;align-items:center;min-width:0;
+  line-height:1.5;min-height:50px;color:var(--ink);text-align:left;box-shadow:none;padding:0;
+}
+#fieldbook .fi-pick .go-record > span {display:grid;gap:2px;overflow-wrap:anywhere;}
+#fieldbook .fi-item .go-record img {width:clamp(60px,17vw,88px);height:72px;object-fit:cover;border-radius:4px;flex:none;padding:0;}
+#fieldbook .fi-item .go-record em {font-style:normal;font-size:12px;font-weight:700;color:var(--pasture);}
+#fieldbook :is(.fi-tools,.fi-buttons) {display:flex;gap:7px;flex-wrap:wrap;}
+#fieldbook .fi-buttons {margin-top:10px;}
+#fieldbook :is(.fi-buttons,.fi-tools) button,#fieldbook .fi-item :is(.go-del,.go-add) {
+  border:1px solid var(--pasture);border-radius:5px;min-height:44px;padding:6px 10px;color:var(--cover);
+  background:var(--paper);line-height:1.5;font-weight:700;font-size:14px;flex:0 0 auto;max-width:100%;
+}
+#fieldbook .fi-item .go-del {border-color:var(--rule);font-weight:400;font-size:12px;}
+#fieldbook .fi-tools button {flex:auto;font-size:12px;}
+#fieldbook .fi-buttons button:first-child {background:var(--pasture);color:white;}
+#fieldbook .fi-buttons button[data-claim] {background:var(--hay-pale);color:var(--ink);}
+#fieldbook :is(.fi-tools,.fi-buttons,.fi-pick) button :is(svg,.ic) {width:17px;height:17px;}
+#fieldbook .fi-buttons button {flex:1 0 auto;}
+
+#fieldbook .fl-open .fl-owner { background:#e7efdF;display:flex;align-items:center;text-align:left;width:100%;flex-wrap:nowrap }
+#fieldbook .fl-owner canvas { transform:scaleY(-1);width:44px;height:44px;border-radius:50%;background:#fffae9;flex:none }
+#fieldbook .fl-owner span { min-width:0;line-height:1.5;text-align:left }
+#fieldbook .fl-owner small { display:block;color:#415943;font-weight:400;text-align:left;font-size:12px }
+#fieldbook .fl-owner i {flex:none;margin:0 6px 0 auto;width:8px;height:8px;transform:rotate(-45deg);border-right:1px solid currentColor;border-bottom:1px solid currentColor}
+
+#fieldbook .fb-page img[hidden] {display:none!important}
+#fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-sources {margin:4px 0;border:none;padding:0;font-size:12px}
+#fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-sources summary {display:list-item;color:#49614d;text-align:left;padding:12px 2px;min-height:44px;cursor:pointer}
+#fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-credit {display:block;margin-top:5px;line-height:1.6;overflow-wrap:anywhere;font-size:12px}
+#fieldbook .fb-print .fb-photo-day {color:#555c51;font-size:12px;margin-top:6px}
+#fieldbook .fb-photo-day time {display:inline-block;color:#855330;border:1px solid #b58561;border-radius:4px;padding:1px 5px}
+#fieldbook :is(.fb-cover-info-panel,.wx-sources) a {color:#345f4c;text-decoration:underline;text-underline-offset:3px}
+#fieldbook .fb-cover-info-panel {line-height:1.5;font-size:13px}
+#fieldbook .fb-cover-info summary {width:44px;height:44px}
+#fieldbook .fb-cover-info-panel .wx-credit {color:var(--ink-soft)}
+.wr-page .wr-gift {color:#80502a}
+#fieldbook .fl-open .fb-photo-wait {color:#45634b;line-height:1.5;font-size:12px;padding:10px;text-align:center}
+@media (min-width:530px) and (max-height:520px) {
+  #fieldbook:has(.fb-head) > .fb-page.fb-page-diary {padding-block:7px 16px}
+  #fieldbook .fb-page-diary .fb-print.fb-lead {
+    display:grid;grid-template-columns:minmax(118px,46%) minmax(0,1fr);column-gap:14px;
+    width:min(94%,498px);margin:18px auto 15px;align-content:center;justify-items:start;
+    text-align:left;line-height:1.35;transform:rotate(-.65deg)
+  }
+  #fieldbook .fb-print.fb-lead .fb-frame {grid-row:1/4;width:100%;height:auto;aspect-ratio:1.65}
+  #fieldbook .fb-print.fb-lead b {align-self:end;margin:0}
+  #fieldbook .fb-print.fb-lead i {overflow-wrap:anywhere}
+  #fieldbook .fb-print.fb-lead .fb-photo-day {align-self:start;margin:0}
+  #fieldbook .fb-page-diary .fb-rule{margin-block:8px}
+  #fieldbook .fl-open {margin-block:0}
+  body.touch #fieldbook .fl-open .fb-cover {padding-block:11px;row-gap:2px}
+  body.touch #fieldbook .fl-open .fb-cover .fb-cover-photo img {width:100%;height:clamp(54px,16dvh,84px);max-height:none}
+  body.touch #fieldbook .fl-open .fb-cover-rank {font-size:11px}
+  body.touch #fieldbook .fl-open .fb-cover h3 {padding-bottom:1px}
+}

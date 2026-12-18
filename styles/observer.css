@@ -89,3 +89,68 @@ body:has(#online-list:not([hidden])) #toast{top:max(10px,env(safe-area-inset-top
   #online-list .oc-hero strong{font-size:18px}
   #online-list.sheet .oc-grid .oc-tile img{max-height:94px}
 }
+
+/* 公開先と調査員証。公開前の確認では元の選択まで戻れる。 */
+#online-list .oc-access h3,#online-list .oc-book h3{margin:14px 0 7px;font-size:15px}
+#online-list .oc-access h3:first-child{margin-top:0}
+#online-list .oc-access p{font-size:13px;line-height:1.65}
+#online-list .oc-audiences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#online-list.sheet .oc-audiences button{display:flex;align-items:center;flex-direction:column;gap:4px;background:#edf0e7;font-size:13px;min-height:60px;padding:6px}
+#online-list.sheet .oc-audiences button[aria-pressed=true]{color:white;background:#29535c;box-shadow:inset 0 -3px #1d3f46}
+#online-list .oc-access .ol-fields label:has(:disabled){color:#767866}
+#online-list .oc-byline{font-weight:bold;color:#315971}
+#online-list .oc-hero small.oc-label{color:#fff2c4;font-weight:bold;margin-bottom:6px}
+#online-list .oc-cover{margin:12px auto;display:flex;align-items:center;gap:15px;max-width:480px}
+#online-list .oc-cover figcaption{font-size:13px;flex:1;min-width:0;overflow-wrap:anywhere}
+#online-list .oc-cover p{margin:6px 0;font-size:13px}
+.oc-jacket{position:relative;flex:0 0 clamp(136px,45%,168px);min-height:180px;
+  display:flex;align-items:center;justify-content:space-between;gap:9px;flex-direction:column;
+  box-shadow:inset 0 -3px #162f2836,1px 3px 0 #fffaf0,2px 5px 0 #bac3b6;
+  border-left:9px solid var(--spine);border-radius:3px 9px 7px 3px;
+  color:var(--binding-ink,#fffaf1);background:var(--texture,linear-gradient(104deg,#fff1b90f,#0e292519)) var(--binding,#38594b);
+  outline:1px dashed #efd69c99;outline-offset:-6px;padding:22px 12px 13px 9px}
+.oc-jacket:not([data-fabric]).oc-j-paper{--binding:#ded8c4;--binding-ink:#283c33}
+.oc-jacket:not([data-fabric]).oc-j-cow{--binding:#34423f;--texture:radial-gradient(ellipse at 80% 120%,#eee9da 36%,transparent 37%)}
+.oc-jacket:not([data-fabric]).oc-j-brown{--binding:#79513c}
+#online-list .oc-jacket>strong{font-family:serif;font-size:14px;letter-spacing:.05em}
+#online-list .oc-jacket>svg{width:44px;height:44px}
+#online-list.sheet .oc-jacket .oc-window{display:flex;flex-direction:column;gap:4px;width:89%;padding:4px;border-radius:2px;background:white;color:var(--ink);font-size:11px;overflow-wrap:anywhere}
+#online-list .oc-jacket img{width:100%;height:64px;object-fit:contain;min-height:0;border-radius:0}
+.oc-jacket>div{display:flex;gap:6px}
+.oc-jacket>div i{background:var(--dye);padding:4px;border:2px dotted #fff6df;color:white;display:flex}
+#online-list .oc-jacket i .ic{height:14px;width:14px}
+.oc-clasp{background:var(--dye);position:absolute;right:-3px;top:48%;width:15px;height:19px;border-radius:7px 1px 1px 7px;border:1px solid #483f2f55}
+.oc-ribbon{background:var(--dye);position:absolute;left:14px;top:0;width:13px;height:20px;clip-path:polygon(0 0,100% 0,100% 100%,50% 73%,0 100%)}
+.oc-shelf{display:flex;gap:5px;flex-wrap:wrap}
+.oc-shelf>span{display:flex;align-items:center;gap:5px;padding:6px;background:#ecede3;border-left:4px solid #527150;border-radius:2px 5px 5px 2px;font-size:13px}
+.oc-tracks>div{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(90px,41%) 36px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px dotted #b6c9bc}
+.oc-tracks b{font-size:13px}
+.oc-tracks span{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.oc-tracks i{background:#dbe3d9;height:8px;border-radius:1px}
+.oc-tracks i.marked{background:#36616b}
+.oc-learning summary{min-height:44px;line-height:44px;font-size:14px;cursor:pointer}
+#online-list .oc-learning .wx-growth{width:100%;font-size:13px}
+@media(min-width:680px){
+ #online-list .oc-access .ol-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+ #online-list .oc-tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+}
+
+/* 風景に重なる文字だけは、紙面の注釈の色を引き継がない。 */
+#online-list.sheet .oc-hero small{color:#fffdf6}
+#online-list.sheet .oc-hero small.oc-label{color:#ffebae;margin-bottom:6px}
+#online-list.sheet .oc-hero.oc-named{border:3px solid #c4a052;outline:1px solid #f2da97;outline-offset:-4px}
+#online-list .oc-copy figure{margin:0 auto 10px;max-width:586px;aspect-ratio:1200/884;display:grid;place-items:center;
+  background:var(--paper);box-shadow:0 2px 5px #2830252b;overflow:hidden;border-radius:9px}
+#online-list .oc-copy figcaption{text-align:center;padding:15px}
+#online-list .oc-copy [data-proof]{width:100%;height:auto;vertical-align:top;-webkit-touch-callout:default;user-select:auto;pointer-events:auto}
+#online-list .oc-copy fieldset{border:1px solid #afc1b4;border-radius:7px;margin:10px 0;padding:2px 10px 5px;display:grid;
+  grid-template-columns:1fr 1fr;gap:0 8px;font-size:14px}
+#online-list .oc-copy legend{font-size:14px;font-weight:700;color:var(--cover);padding:0 6px}
+#online-list .oc-copy label{display:flex;align-items:center;gap:6px;min-height:44px}
+#online-list .oc-copy input{width:20px;height:20px;accent-color:var(--cover);margin:0}
+@media(min-width:595px){
+  #online-list .oc-copy fieldset{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:351px){
+  #online-list .oc-copy fieldset{font-size:13px;padding-inline:5px}
+}

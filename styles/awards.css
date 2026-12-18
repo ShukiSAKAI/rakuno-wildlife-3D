@@ -1,0 +1,101 @@
+/* 野帳の調査員ランク。章の見出しと左上の「戻る」は野帳の共通枠を使う。 */
+#fieldbook .aw, #fieldbook .aw-history { color:var(--ink); font-size:14px; line-height:1.5; }
+#fieldbook :is(.aw,.aw-history) button {
+  font:inherit; font-weight:700; color:var(--cover); padding:8px 12px; border:0; border-radius:6px;
+  min-height:44px; background:var(--pasture-pale); cursor:pointer; white-space:normal; text-align:left;
+}
+#fieldbook .aw h3 { color:var(--cover); font-size:18px; margin:6px 0 12px; display:flex; gap:8px; align-items:center; }
+#fieldbook .aw h4 { color:var(--cover); font-size:15px; margin:18px 0 4px; border-bottom:1px solid var(--pasture); }
+#fieldbook .aw :is(small,em) { display:block; font-size:12px; color:var(--ink-soft); font-weight:500; font-style:normal; }
+#fieldbook :is(.aw,.aw-history) p { color:var(--ink-soft); font-size:13px; margin:6px 0 10px; }
+#fieldbook .aw-pass { display:flex; align-items:center; gap:12px; color:var(--paper); padding:14px; background:var(--cover); border-radius:12px; border:1px solid transparent; outline:1px dashed #d2d5ab77; outline-offset:-6px; }
+#fieldbook .aw-pass i { color:#f4dc95; font-size:36px; }
+#fieldbook .aw-pass span { flex:1; }
+#fieldbook .aw-pass span small { color:#e9efda; }
+#fieldbook .aw-pass strong { display:block; font-size:18px; }
+#fieldbook .aw-pass span b { display:block; font-size:12px; color:#f4dc95; }
+#fieldbook .aw-pass button { text-align:right; padding:8px; line-height:1.35; }
+#fieldbook .aw-pass button b { font-size:17px; font-variant-numeric:tabular-nums; }
+#fieldbook .aw-next { text-align:right; }
+#fieldbook .aw-axes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:12px 16px; margin-top:16px; }
+#fieldbook .aw-axis { display:grid; grid-template-columns:auto 1fr; gap:2px; align-items:center; font-size:12px; }
+#fieldbook .aw-axis b { text-align:right; font-size:14px; font-variant-numeric:tabular-nums; }
+#fieldbook .aw-axis small { display:inline; }
+#fieldbook .aw progress { grid-column:1/-1; display:block; width:100%; height:6px; appearance:none; border:0; border-radius:2px; overflow:hidden; background:var(--rule); }
+#fieldbook .aw progress::-webkit-progress-value { background:var(--pasture); }
+#fieldbook .aw progress::-webkit-progress-bar { background:var(--rule); }
+#fieldbook .aw progress::-moz-progress-bar { background:var(--pasture); }
+#fieldbook .aw-list button,#fieldbook .aw .aw-way,#fieldbook .aw-kinds summary {
+  display:flex; gap:10px; align-items:center; width:100%; padding:11px 4px; margin:0; border-radius:0;
+  color:var(--cover); background:transparent; border-block-end:1px dashed var(--rule); cursor:pointer; list-style:none;
+}
+#fieldbook .aw-list button>span,#fieldbook .aw-way span,#fieldbook .aw-kinds summary span { flex:1; min-width:0; }
+#fieldbook .aw-way .ic,#fieldbook .aw-kinds summary .ic { width:23px; height:23px; flex:none; color:var(--pasture); }
+#fieldbook .aw-kinds summary::-webkit-details-marker { display:none; }
+#fieldbook .aw-kinds summary:after,#fieldbook .aw-way i { content:""; display:block; width:7px; height:7px; margin:0 4px 0 2px; border:solid; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+#fieldbook .aw-kinds details[open] summary:after { transform:rotate(135deg); }
+#fieldbook .aw-kinds progress { margin-top:4px; }
+#fieldbook .aw-kinds details[open] { padding-bottom:8px; border-bottom:2px solid var(--pasture); }
+#fieldbook .aw-list i,.aw-gift i,.aw-field i { width:32px; height:32px; background:#f8efd2; display:grid; place-items:center; color:#805e17; border-radius:50%; flex:none; }
+#fieldbook .aw-list button[aria-pressed=true] { background:var(--pasture-pale); }
+#fieldbook :is(.aw-way,.aw-list button) em { color:var(--pasture); font-weight:bold; min-width:2em; text-align:right; }
+#fieldbook .aw button:disabled, #fieldbook .aw button:disabled :is(i,em) { color:var(--ink-soft); opacity:1; cursor:default; background:transparent; }
+#fieldbook .aw :is(.aw-field,.aw-gift) { display:grid; grid-template-columns:22px auto 1fr auto; align-items:center; gap:8px; padding:10px 0; border-bottom:1px dashed var(--rule); }
+#fieldbook .aw :is(.aw-field,.aw-gift) :is(span,small) { font-size:12px; }
+#fieldbook .aw :is(.aw-field,.aw-gift) i { width:22px; height:22px; background:none; color:var(--ink-soft); }
+#fieldbook .aw .aw-got i { color:var(--pasture); background:var(--pasture-pale); }
+#fieldbook .aw-selected { background:#ffffff99; border:1px solid var(--rule); border-radius:8px; padding:10px; }
+#fieldbook .aw-selected label { display:flex; align-items:center; gap:6px; min-height:44px; }
+#fieldbook .aw-selected input { width:19px; height:19px; accent-color:var(--pasture); }
+#fieldbook .aw-selected button { margin-left:12px; }
+#fieldbook .aw-pages { display:flex; gap:12px; justify-content:center; align-items:center; margin-top:12px; }
+#fieldbook .aw-balance,#fieldbook .aw dl div { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px; border-bottom:1px dashed var(--rule); }
+#fieldbook .aw-balance { background:var(--pasture-pale); border-radius:8px; border:0; }
+#fieldbook .aw-balance strong { font-size:18px; }
+#fieldbook .aw dl,#fieldbook .aw dd { margin:0; font-variant-numeric:tabular-nums; }
+#fieldbook .aw-history { border:1px solid var(--rule); border-left:4px solid var(--pasture); margin:6px 0; padding:10px; background:var(--paper); border-radius:4px; }
+#fieldbook .aw-history .ic { margin-right:6px; }
+#fieldbook .aw-history button { margin-right:4px; font-size:13px; }
+@media (hover:hover) {
+  #fieldbook .aw button:not(:disabled):hover,#fieldbook .aw-kinds summary:hover { background:var(--pasture-pale); box-shadow:inset 0 0 0 1px var(--pasture); }
+}
+@media(max-width:520px) {
+  #fieldbook .aw-axes { grid-template-columns:1fr 1fr; }
+  #fieldbook .aw-axis { grid-template-columns:1fr; }
+  #fieldbook .aw-axis:last-child { grid-column:1/-1; grid-template-columns:auto 1fr; }
+  #fieldbook .aw-axis b { text-align:left; white-space:nowrap; }
+  #fieldbook .aw-axis:last-child b { text-align:right; }
+  #fieldbook .aw-history { margin-block:8px; }
+  #fieldbook .aw-pass { gap:8px; }
+  #fieldbook .aw-pass strong { font-size:16px; }
+  #fieldbook .aw-pass i { display:none; }
+}
+
+.fl-thread {
+  display:inline-flex; flex-direction:column; justify-content:center; align-items:center; gap:2px; width:48px; height:48px;
+  color:#fffefa; background:var(--fl-tone); border-radius:48%; outline:1px dashed #feeabf; outline-offset:-4px;
+  position:relative; box-shadow:0 1px 2px #24271626;
+}
+.fl-thread:before { content:""; position:absolute; inset:1px; border:2px dotted #7f6005; border-radius:46%; transform:rotate(var(--fl-turn)); }
+.fl-thread .ic { width:19px; height:19px; }
+.fl-thread span { display:flex; gap:1px; }
+.fl-thread span i { width:3px; height:3px; background:#fff7; }
+.fl-thread span i.bright { background:#ffdb80; }
+#fieldbook .fl-spread { border-block:1px solid #ccae68; margin-block:8px; }
+#fieldbook .fl-spread summary { display:flex; gap:10px; align-items:center; padding:8px 0; cursor:pointer; color:#644821; }
+#fieldbook .fl-spread summary::-webkit-details-marker { display:none; }
+#fieldbook .fl-spread summary:after { content:""; width:6px; height:6px; margin:0 8px 4px auto; border:solid; border-width:0 2px 2px 0; transform:rotate(45deg); }
+#fieldbook .fl-spread[open] summary:after { transform:rotate(225deg); }
+#fieldbook .fl-spread small { display:block; text-align:inherit; font-size:12px; line-height:1.55; color:var(--ink-soft); overflow-wrap:anywhere; }
+#fieldbook .fl-fold { display:grid; grid-template-columns:1fr 1fr; border-radius:8px; overflow:hidden; margin-bottom:12px; border:1px solid #ddc993; background:linear-gradient(90deg,#fdf8ec 46%,#ede3cb 50%,#fffcf3 54%); }
+#fieldbook .fl-fold>div { min-width:0; padding:clamp(6px,2vw,16px); text-align:center; }
+#fieldbook .fl-fold>div+div { border-inline-start:1px solid #d1c09e; }
+#fieldbook .fl-fold b { display:block; font-size:13px; margin-top:4px; }
+#fieldbook .fl-fold p { text-align:left; font-size:13px; line-height:1.7; }
+#fieldbook .fl-fold .fl-postmark { min-width:0; font-size:13px; padding:8px; border:3px dashed #d7b574; border-radius:3px; width:100%; display:block; background:white; color:var(--cover); }
+#fieldbook .fl-postmark .fl-thumb { width:100%; aspect-ratio:1; margin-bottom:6px; height:auto; }
+#fieldbook .fl-postmark img { object-fit:contain; width:100%; height:100%; }
+
+.aw-keys summary { min-height:44px; cursor:pointer; font-size:14px; line-height:1.6; padding:10px 2px; font-weight:bold; color:var(--cover); }
+.aw-keys p,.aw-keys div { font-size:13px; line-height:1.6; margin:6px 0; }
+.aw-keys div b { margin:0 8px; }

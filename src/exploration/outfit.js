@@ -2,8 +2,7 @@ import {fieldOf,FIELD_NAMES,TITLES} from "./records.js";
 import {row,button,actions,back,choose,heading,help,esc,figure,empty} from "./elements.js";
 import {obtained} from "./collections.js";
 
-const SPINES={pine:"常緑", lake:"湖の青",rust:"赤れんが",bark:"樹皮"};
-const CLASPS={loop:"真ちゅう",leather:"革ひも",ribbon:"生成りの布"};
+import {spines as SPINES,clasps as CLASPS} from "../progress/paper-stock.js";
 export function unlocked(c) {
   return c.gathered>=3 || c.compared>0 || c.recognized>=2;
 }
@@ -16,6 +15,7 @@ export function createOutfit(ctx) {
   const reportChoices=()=>Object.values(state.reports).map(v=>archive.item(v?.id)).filter(o=>o && obtained(ctx.book(),o.name));
   const option=()=>state.thread.startsWith("s.") ? archive.item(state.reports[state.thread.slice(2)]?.id) : null;
   function thread() {
+    if(state.thread.startsWith("c."))return ctx.completionMark?.(state.thread.slice(2))||null;
     const o=option();
     if (o) return {key:o.taxonId,word:o.name,glyph:fieldStyle(fieldOf(o))};
     const k=state.thread;
@@ -25,11 +25,25 @@ export function createOutfit(ctx) {
   function title(){
     return Object.hasOwn(TITLES,state.title)?TITLES[state.title]:"";
   }
-  function attrs(){
-    const {pattern,spine,clasp}=state.binding;
+  function attrs({pattern,spine,clasp}=state.binding){
     return (Object.hasOwn(TITLES,pattern)?` data-pattern="${pattern}"`:"")+
       (Object.hasOwn(SPINES,spine)?` data-spine="${spine}"`:"")+
       (Object.hasOwn(CLASPS,clasp)?` data-clasp="${clasp}"`:"");
+  }
+  function sew(name){
+    if(!ctx.completionMark?.(name)||ctx.preview()||ctx.ui.walk?.event)return false;
+    const key="c."+name;
+    state.thread=state.thread===key?"":key;
+    save();apply();
+    ctx.ui.showToast(state.thread?name+"のワッペンをかばんに付けました":"ワッペンを外しました",2100);
+    return true;
+  }
+  function design(binding){
+    if(ctx.preview()||ctx.ui.walk?.event)return false;
+    state.binding={...binding};
+    save();
+    ctx.stampAction?.("binding");
+    return true;
   }
   function preview(el){
     const swatch=el.querySelector(".wx-swatch");
@@ -45,6 +59,7 @@ export function createOutfit(ctx) {
     const pictures=Object.keys(TITLES).filter(k=>all[k].example);
     const chosen=archive.item(state.growth[state.title]) || archive.item(all[state.title]?.example);
     const straps=reportChoices(), example=option(), b=state.binding;
+    const completed=ctx.completedPages?.().map(name=>["c."+name,name+"のワッペン"])||[];
     const available=pictures.length>0;
     const base=[["","なし"]];
     return `${back("rank","ランクへ")}${heading("野帳と旅の装い","outfit")}
@@ -57,7 +72,7 @@ export function createOutfit(ctx) {
         row("go","study/growth","成長帳を見る","今の分野ごとの記録","chart")}
       ${heading("かばんと鞍の刺繍","paw")}
       ${help("相棒をそばに呼んで報告すると、その生き物の名前を縫い込めるよ。リュックがないときは小さなポーチに付きます。")}
-      ${straps.length||learned.length||state.thread?`${choose("縫い取り","thread",[...base,...straps.map(o=>["s."+o.name,o.name]),...learned.map(k=>[k,FIELD_NAMES[k]+"のしるし"])],state.thread)}
+      ${completed.length||straps.length||learned.length||state.thread?`${choose("縫い取り","thread",[...base,...completed,...straps.map(o=>["s."+o.name,o.name]),...learned.map(k=>[k,FIELD_NAMES[k]+"のしるし"])],state.thread)}
         ${actions(button("wear-thread","","刺繍を替える","primary"))}
         ${example?`<details><summary>相棒と報告した一枚</summary>${figure(example)}</details>`:""}`:empty("まず一緒に一種報告してみよう。")}
       ${heading("野帳の装丁","book")}
@@ -83,7 +98,8 @@ export function createOutfit(ctx) {
   }
   function action(cmd) {
     if (cmd==="wear-binding") {
-      state.binding={pattern:read("pattern"),spine:read("spine"),clasp:read("clasp")};save();return ctx.open("cover");
+      if(design({...state.binding,pattern:read("pattern"),spine:read("spine"),clasp:read("clasp")}))return ctx.open("cover");
+      return;
     }
     if (cmd==="wear-title") {
       const k=read("title");
@@ -96,5 +112,10 @@ export function createOutfit(ctx) {
   function apply(){
     ctx.ui.setStitch?.(thread(),ctx.preview()?"":state.title,ctx.preview());
   }
-  return {page,attrs,preview,report,apply,action,thread,title,milestone};
+  return {page,attrs,preview,report,apply,action,thread,title,milestone,sew,design,
+    get binding(){return {...state.binding};},
+    patterns(){
+      const scores=study.scores();
+      return Object.keys(TITLES).filter(k=>scores[k]?.example).map(k=>[k,FIELD_NAMES[k]+"の柄",fieldStyle(k)]);
+    }};
 }

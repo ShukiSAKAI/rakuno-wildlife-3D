@@ -3,12 +3,36 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {bingoPhoto,displayRecord,mediaOf,photoLicense,pictureRights} from "../src/exploration/records.js";
 import {pickCampusPhoto,publicLocation} from "./pick-campus-photo.mjs";
+import * as campus from "../src/exploration/records.js";
+import {hiddenRecord} from "../src/games/tag/tag-review.js";
 
 const {observations}=JSON.parse(readFileSync(new URL("../data/observations.json",import.meta.url)));
 const picture=observations.find(o=>photoLicense(o)?.label==="CC BY-NC");
 const raw={id:mediaOf(picture),attribution:picture.photoCredit,url:picture.photo.replace("/small.","/square."),license_code:"cc-by-nc"};
 const fields=(photo,photoCredit,photoRestricted=false)=>({photo,photoCredit,photoRestricted});
 const empty=fields(null,null,true);
+
+test("写真の短い表記は、観察者よりも撮影者の表示指定を優先する",()=>{
+  assert.equal(campus.pictureCaption({...picture,user:"observer",photoCredit:"(c) camera, some rights reserved (CC BY-NC)"}),"camera · CC BY-NC");
+  assert.equal(campus.pictureCaption({...picture,user:"observer",photoCredit:"no rights reserved"}),"observer · CC0");
+  for(const photo of [null,{...picture,photoRestricted:true},{...picture,photoCredit:""},{...picture,private:true}])
+    assert.equal(campus.pictureCaption(photo),"");
+});
+
+test("地図も写真も種の位置保護を優先し、場所だけ公開の記録は写真を外して残す",()=>{
+  const photoOnly={...picture,id:9001,photoRestricted:true};
+  const revised={...picture,taxon_geoprivacy:"obscured"};
+  assert.equal(pictureRights(revised),null);
+  assert.ok(hiddenRecord(revised));
+  for(const flags of [{obscured:true},{obscured:null},{private:true},{masked:true},
+    {geoprivacy:"private"},{taxon_geoprivacy:"obscured"},{lat:null},{lng:181}]) {
+    assert.deepEqual(campus.campusPoints([{...picture,...flags}]),[]);
+  }
+  assert.deepEqual(campus.campusPoints([revised,picture,photoOnly]),[photoOnly]);
+  assert.deepEqual(campus.campusPoints([picture,photoOnly,revised]),[photoOnly]);
+  assert.deepEqual(campus.campusPoints(observations),observations);
+  assert.equal(displayRecord(photoOnly).photo,null);
+});
 
 test("通常の散歩でも一枚ずつ照合し、確認できない写真だけを伏せる",()=>{
   for (const o of observations.filter(o=>o.photo)) {

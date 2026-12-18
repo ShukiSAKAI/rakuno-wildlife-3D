@@ -480,7 +480,7 @@ body:has(#start:not(.hidden), #fieldbook:not([hidden]) .fb-page-cover) #toast { 
 body.tag-active > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #bottom-hud,
   #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing), #toast, #ctrl-hint, #chatlog, #legend-banner) { display: none !important; }
 #journal, #fieldbook, #bigmap, #exhibit, #spot-panel, #tour-quiz, #keyhelp, #licenses,
-#photo-panel, #summary-card, #invite, #showme, #quest.sheet {
+#photo-panel, #summary-card, #invite, #quest.sheet {
   box-shadow: var(--win-shadow), var(--shade); border-radius: 10px;
 }
 body.touch .sheet, body.touch #quest.sheet { border-radius: 12px 12px 0 0; }
@@ -505,7 +505,6 @@ body.touch .sheet, body.touch #quest.sheet { border-radius: 12px 12px 0 0; }
   padding: 8px 14px; min-height: 44px; font-weight: 700; text-decoration: none; border-radius: 6px;
 }
 #fieldbook .fb-cover-info summary { width: 42px; height: 42px; }
-#fieldbook .fb-cover-turning { width: min(350px, 100%); max-width: none; top: 50%; translate: -50% -50%; z-index: 6; }
 #fieldbook .fb-cover-cow .fb-cover-actions { background: var(--ink); padding: 4px; border-radius: 6px; }
 #fieldbook :is(.fb-page:not(.fb-page-cover), .fb-species), #journal, #quest.sheet, #wardrobe, #keyhelp, #licenses {
   background-color: var(--paper); background-image: var(--note-grid); background-size: 20px 20px;

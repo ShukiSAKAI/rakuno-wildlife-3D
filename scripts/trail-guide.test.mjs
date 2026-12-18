@@ -8,9 +8,10 @@ import {walkText} from "../src/locale/walk-text.js";
 
 const images = html => Array.from(html.matchAll(/<img\b[^>]*?\bsrc="([^"]+)"/g), match=>match[1]);
 
-test("散歩の入口で自分の記録・先輩・掲示板・班を選び分けられる", () => {
+test("散歩の入口で自分の記録・先輩・掲示板・班・出会った人を選び分けられる", () => {
   const html = signposts();
-  assert.deepEqual([...html.matchAll(/data-place="(.*?)"/g)].map(m=>m[1]),["book","shiori","board","team"]);
+  assert.deepEqual([...html.matchAll(/data-place="(.*?)"/g)].map(m=>m[1]),["book","shiori","board","team","people"]);
+  assert.match(html,/出会った人たち.*居場所・手紙/s);
   assert.equal(new Set(images(html)).size,4);
   assert.match(html,/野帳.*写真・日記.*シオリさん.*お願い・相談.*掲示板.*新着・観察会.*班.*仲間・会話/s);
 });

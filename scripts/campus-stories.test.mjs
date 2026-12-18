@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createProgress, stories, selectTarget } from "../src/observations/stories/progress.js";
+import { createProgress, fieldStories, selectTarget } from "../src/observations/stories/progress.js";
 import { storyMenu } from "../src/observations/stories/conversation.js";
 
 const plant = (id,name,date = "2025-05-01") => ({id,name,date,iconic:"Plantae",x:id,z:0,photo:"photo"});
@@ -36,7 +36,7 @@ function session(id) {
   return s;
 }
 
-for (const [id,story] of Object.entries(stories)) {
+for (const [id,story] of Object.entries(fieldStories)) {
   test(id+" の3話を再開・再読しても受注や報告は増えない",()=>{
     const s=session(id);
     for (const [i,ep] of story.episodes.entries()) {

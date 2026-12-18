@@ -48,6 +48,7 @@ export function createNotebook(env) {
     if (env.preview()) return notice("見本を開いている間は、仲間に送信しません。");
     if (["reserve","find","note","route"].includes(action))data={...data,media:mediaOf(archive.item(data.id))};
     if(!ui.net()?.walk({action,...data})) return notice("班の機能を使うには、対応した中継への接続が必要です。");
+    if(action==="find")env.stampAction?.("coop");
     return true;
   }
   function person(id) {
@@ -301,6 +302,7 @@ export function createNotebook(env) {
   return {
     setMood, get mood(){return state.mood;},
     get route(){return ctx.route;},
+    get fieldDates(){return state.dates;},
     snapshot:()=>({route:ctx.route,value:ctx.value}),
     restore(saved) {
       ctx.route=saved.route;
@@ -315,7 +317,7 @@ export function createNotebook(env) {
     get expanded(){return !!play.current() || ctx.route.startsWith("bingo/");},
     get groupExtra(){return currentSection()==="group" && ctx.route!=="team";},
     get sharedReady(){return !!ctx.live;},
-    show(path){go(path);},
+    show(path,value){go(path,value);},
     reset(){const previous=ctx.route;ctx.route="";ctx.value=null;return !!previous;},
     content,receive,observe,study,seasons,visits,outfit,
     report(o){visits.report(o);outfit.report(o);outfit.milestone(o);},

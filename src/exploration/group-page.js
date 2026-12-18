@@ -6,7 +6,7 @@ import {icon} from "../ui/icons.js";
 import {t} from "../locale/i18n.js";
 import {THEMES, MODES, completed, openCount} from "./bingo.js";
 import {FIELD_NAMES,fieldOf,monthOf,dateInJapan,savedPhoto} from "./records.js";
-import {esc,attr,heading,button,row,back,help,empty,actions,choose,photo,credit,figure,timeLabel,when} from "./elements.js";
+import {esc,attr,heading,button,row,back,help,empty,actions,choose,photo,clueSource,figure,timeLabel,when} from "./elements.js";
 
 const filters=["全部知らせる","依頼と狙う列だけ","散歩後にまとめて見る"];
 export function meetingTime(at,now=Date.now()){
@@ -18,10 +18,17 @@ const flagName=f=>meetingTime(f.at)+" "+PURPOSES[f.purpose];
 const who=(ctx,id)=>ctx.person(id);
 // 手紙の写真を同時に盤に置いても、受け取った人が選ぶまで答えを出さない。
 export function letterLevel(ctx,id) {
-  if (!id || !ctx.live || ctx.revealed.has(id)) return 2;
-  const letter=ctx.live.notes.find(n=>n.id===id);
-  if (!letter || letter.from===ctx.net()?.myId)return 2;
-  return ctx.peeked.has(id)?1:0;
+  if (!id || ctx.revealed?.has(id)) return 2;
+  const letter=ctx.live?.notes.find(n=>n.id===id);
+  if (letter) {
+    if (letter.from===ctx.net()?.myId)return 2;
+  } else {
+    // 解散した班の「あとで見る」も、切手や盤から先に答えが出ないようにする。
+    if (!ctx.state.picks?.includes(id))return 2;
+    const o=savedPhoto(ctx.archive,id,ctx.state.pickMedia?.[id]);
+    if(!o || ctx.onPage?.(o))return 2;
+  }
+  return ctx.peeked?.has(id)?1:0;
 }
 export function bearingHint(from,to) {
   if(!from || !to)return "";
@@ -121,11 +128,13 @@ function notePage(ctx) {
   const o=savedPhoto(ctx.archive,n.id,n.media);
   const mine=!!live && n.from===net.myId;
   const level=mine ? 2 : ctx.level;
+  // 手掛かりだけを読んだ段階で、図鑑に名前を漏らさない。
+  if(!mine && level===2 && o)ctx.learnedFromGroup?.(o);
   const original=savedPhoto(ctx.archive,n.parent,ctx.live?.notes.find(r=>r.id===n.parent)?.media);
   return `${top}${heading(summary(ctx,n),"photo")}
     ${!o?help(ctx.archive.item(n.id)?"手紙を送ったときの一枚を確認できないので、今の写真は表示しません。":"公開状況や設定に合わせて、写真と名前を伏せています。"):!level?
       help("写真や名前を見る前に、ヒントだけで予想してみよう。") + actions(button("reveal",1,"写真まで見る","primary"),button("reveal",2,"名前と場所も見る")) :
-      level===1?`<div class="wx-secret">${photo(o,{large:true,mask:true})}${credit(o)}</div>${button("reveal",2,"名前と場所も見る")}`:
+      level===1?`<div class="wx-secret">${photo(o,{large:true,mask:true})}${clueSource(o)}</div>${button("reveal",2,"名前と場所も見る")}`:
       `${figure(o)}${actions(button("map",n.id,"全体図に表示"),button("saveGo",n.id,"見に行くに追加"))}
       ${original?row("compareNote",n.id,monthOf(original)!==monthOf(o)?"月違いの二枚を比べる":"背景の違いを探す",o.name,"photo"):""}
       ${live&&!mine?help("近くで同じ種類の別の写真を開くと、手紙を返せます。"):""}`}
@@ -226,7 +235,13 @@ export function teamAction(ctx,cmd,v) {
   }
   if(cmd==="compareNote") {
     const n=ctx.live?.notes.find(n=>n.id===Number(v));
-    if(n?.parent) {ctx.revealed.add(n.parent);ctx.revealed.add(n.id);ctx.pair([n.parent,n.id]);}
+    if(n?.parent) {
+      for(const item of ctx.live.notes.filter(item=>item.id===n.parent || item.id===n.id)) {
+        const o=savedPhoto(ctx.archive,item.id,item.media);
+        if(o && item.from!==ctx.net()?.myId)ctx.learnedFromGroup?.(o);
+      }
+      ctx.revealed.add(n.parent);ctx.revealed.add(n.id);ctx.pair([n.parent,n.id]);
+    }
   }
 }
 

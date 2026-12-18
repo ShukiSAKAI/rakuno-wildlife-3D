@@ -1,4 +1,5 @@
 import { icon } from "../ui/icons.js";
+import { photoSource } from "../exploration/elements.js";
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { openPhotoZoom } from "../observations/photo-zoom.js";
 import { photoSize, showWalkPhoto } from "../walk/walk-photos.js";
@@ -88,12 +89,10 @@ function attachPhoto(button, o, frame, preview) {
 }
 
 function credits(photos) {
-  const names = photos.map(o => o.photoCredit && o.photoCredit !== "no rights reserved"
-    ? o.photoCredit : [o.user, o.photoCredit].filter(Boolean).join(" · "));
-  if (names.every(c => !c)) return "";
-  const same = new Set(names).size === 1;
-  const list = same ? [names[0]] : names.map((name,i) => name && speciesName(photos[i]) + "　" + name);
-  return list.filter(Boolean).map(s => `<div translate="no">${esc(t("写真"))}　${esc(s)}</div>`).join("");
+  return photos.map((o,i)=>{
+    const source=photoSource(o,t("写真")+(photos.length>1 ? " "+(i+1) : ""));
+    return source ? `<div translate="no">${source}</div>` : "";
+  }).join("");
 }
 
 function monthStrip(months) {

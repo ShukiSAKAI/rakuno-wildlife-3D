@@ -2,12 +2,13 @@
 // 散歩はキャンパス全体で位置を共有する。鬼ごっこと争奪戦は試合ごとに部屋を分ける。
 // グループの共有野帳だけ解散まで保存する。参加者同士は直接つながらない。
 import { DurableObject } from "cloudflare:workers";
-import { ACTIVITIES, AWAY, RECRUIT, PURPOSES, CALL_TIME, profileExtras, cleanStyle } from "../../src/community/activity.js";
+import { ACTIVITIES, AWAY, RECRUIT, PURPOSES, CALL_TIME, profileExtras, cleanStyle, gesturePacket } from "../../src/community/activity.js";
 import { TagRooms } from "./tag-rooms.js";
 import { MOODS, isIndex } from "../../src/exploration/party.js";
 import { setupFriends, restoreFriends, friendAction } from "./walk-friends.js";
 import { WalkParties } from "./walk-parties.js";
 import { deliverGroupChat } from "./group-chat.js";
+import {deliverGroupCard} from "./group-card.js";
 import { cleanTitle } from "../../src/exploration/records.js";
 
 // つないでよいページ（Origin）。手元で試すときの localhost も許す
@@ -18,7 +19,6 @@ const messageBytes = new TextEncoder();
 const MAX_GROUP_BOOK_ROWS = 4096;
 const MAX_MSGS_PER_SEC = 20;   // 1 人が 1 秒に送れる数の上限（超えた分は捨てる）
 
-const GESTURES = ["bow", "wave", "joy", "angry", "sad", "point", "lie", "come"];
 const MOUNTS = ["cow", "horse", "bear", "deer", "ojiro", "oowashi"]; // 乗れる動物
 // 全員へのあいさつは定型文の番号だけ。班の自由文は別の宛先・制限で扱う。
 const CHAT_IDS = 100, CHAT_GAP_MS = 1500;
@@ -134,7 +134,14 @@ const TEAM_MSG = {
   },
   // 今のをもう一度見せて: sr（見せて）/ sa（どうぞ。o: 記録の番号）。to の人にだけ届ける
   sr: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32); return n && to ? { n, to } : null; },
-  sa: (m) => { const n = cleanText(m.n, 64), to = cleanText(m.to, 32), o = intIn(m.o, 0, 2147483646); return n && to ? { n, to, o, no: m.no === 1 ? 1 : 0 } : null; }, // no: 1 なら断った
+  sa: (m) => {
+    const n=cleanText(m.n,64),to=cleanText(m.to,32);
+    if(!n||!to)return null;
+    if(m.no===1)return {n,to,no:1};
+    const o=intIn(m.o,1,2147483647),media=intIn(m.media,1,2147483647);
+    if(!o||m.media!==undefined&&!media)return null;
+    return {n,to,o,media}; // 旧版どうしは記録番号だけ。新版では写真番号まで一致した場合だけ開く。
+  },
   // 協力クエスト: cs（始める。k: 番号、ns: 生き物の名前3つ）/ cf（1つ見つけた。n: 名前）
   cs: (m) => {
     const k = intIn(m.k, 1, 2147483646);
@@ -527,8 +534,8 @@ export class Room extends DurableObject {
     const group = a.group;
     server.serializeAttachment(a);
     server.send(JSON.stringify({
-      t: "welcome", id: a.id, walks: 1, groupChat: 1, cards: 1,
-      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null, mood:o.mood || 0, activity:o.activity||"", extras:o.extras, title:cleanTitle(o.title) })),
+      t: "welcome", id: a.id, walks: 1, groupChat: 1, cards: 1, groupCards:1,
+      peers: this.peers().filter((p) => p.ws !== server).map(({ a: o }) => ({ id: o.id, name: o.name, style: o.style, s: o.s, g: o.group || null, mood:o.mood || 0, activity:o.activity||"", extras:profileExtras(o.extras), title:cleanTitle(o.title) })),
     }));
     this.broadcast({ t: "join", id: a.id, name: a.name, style: a.style, mood:a.mood, title:a.title }, server);
     for(const {a:o} of this.peers()){
@@ -545,7 +552,12 @@ export class Room extends DurableObject {
     if (!a || a.replaced) return;
     const now = Date.now();
     if (now - a.win > 1000) { a.win = now; a.n = 0; }
-    if (++a.n > MAX_MSGS_PER_SEC) { ws.serializeAttachment(a); return; }
+    if (++a.n > MAX_MSGS_PER_SEC) {
+      // 取り消しまで捨てたままにしない。上限を超えた最初の一通で、送信者だけに再確認を求める。
+      if(a.n===MAX_MSGS_PER_SEC+1)this.sendTo(ws,{t:"refreshProfile"});
+      ws.serializeAttachment(a);
+      return;
+    }
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== "string") return;
@@ -569,7 +581,16 @@ export class Room extends DurableObject {
       if(a.ad)a.adAt=now;
       this.broadcast({t:"recruit",id:a.id,value:a.ad,left:CALL_TIME});
     } else if (m.t === "activity") {
-      if (ACTIVITIES.includes(m.value) && a.activity!==m.value && (!a.changedAt || now-a.changedAt>=500)) {
+      if (ACTIVITIES.includes(m.value) && a.activity!==m.value) {
+        if(a.changedAt && now-a.changedAt<500){
+          if(!a.retryActivity){
+            this.sendTo(ws,{t:"refreshProfile"});
+            a.retryActivity=true;
+          }
+          ws.serializeAttachment(a);
+          return;
+        }
+        a.retryActivity=false;
         a.activity=m.value; a.changedAt=now;
         if(AWAY.includes(a.activity)){
           a.s=null;
@@ -593,8 +614,9 @@ export class Room extends DurableObject {
     } else if (m.t === "s" && !AWAY.includes(a.activity)) {
       a.s = cleanState(m);
       this.queueMove(ws, { t: "s", id: a.id, ...a.s });
-    } else if (m.t === "g" && GESTURES.includes(m.id)) {
-      this.broadcast({ t: "g", id: a.id, g: m.id }, ws);
+    } else if (m.t === "g") {
+      const pose=gesturePacket(m.id);
+      if(pose)this.broadcast({t:"g",id:a.id,...pose},ws);
     } else if (m.t === "gc") {
       deliverGroupChat(this, ws, a, m, now);
     } else if (m.t === "c" && Number.isInteger(m.id) && m.id >= 0 && m.id < CHAT_IDS) {
@@ -689,6 +711,8 @@ export class Room extends DurableObject {
       for (const o of this.members(a.group)) if (o.ws !== ws && (!msg.to || o.a.id === msg.to) &&
           (m.t!=="gp" || m.s!=="open" || o.a.mood!==2) &&
           (m.t!=="gs" || msg.ids.includes(o.a.id))) this.sendTo(o.ws, msg);
+    } else if(m.t==="pg"){
+      deliverGroupCard(this,ws,a,m);
     } else if (m.t === "p") {
       a.name = cleanName(m.name); a.style = cleanStyle(m.style);
       a.title=cleanTitle(m.title);a.extras=profileExtras(m.extras);

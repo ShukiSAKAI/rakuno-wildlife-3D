@@ -77,3 +77,22 @@ test("射程外の枝や地図の外に引っ張られない。途中で跳ぶ�
   assert.ok(motion.jump(false, 2));
   assert.equal(motion.hooked, false);
 });
+
+test("長い糸は従来の射程を超え、90mより遠い枝には掛からない", () => {
+  const near=walk({trees:[{...tree,z:-80}]}),far=walk({trees:[{...tree,z:-92}]});
+  assert.equal(near.motion.cast(0,.12),false);
+  assert.ok(near.motion.cast(0,.12,{reach:90}));
+  near.pull(60);
+  assert.ok(near.player.z < -79);
+  assert.equal(far.motion.cast(0,.12,{reach:90}),false);
+});
+
+test("糸をかけ継いでも、3本目の木まで勝手に進まない", () => {
+  for(const chain of [true,false]) {
+    const trees=[tree,{...tree,z:-66},{...tree,z:-99}];
+    const {player,motion,pull}=walk({trees});
+    assert.ok(motion.cast(0,.24,{reach:90,chain}));
+    pull(60);
+    assert.ok(Math.abs(player.z-(chain?-66:-33))<.4,"z="+player.z);
+  }
+});

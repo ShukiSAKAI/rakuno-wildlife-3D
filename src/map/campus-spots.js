@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 // キャンパスの3D設置物: 学内の掲示板（4か所・それぞれ別内容）、ミニ解説看板（4か所）、季節の「開花・渡り鳥だより」。
 // 近づいて E キー（スマホは下の案内タップ）または 14m 以内で直接タップすると解説・掲示板の窓を開く。
 import * as THREE from "three";
@@ -260,7 +261,9 @@ export function createCampusSpots(ctx) {
     return { active: false, step: 0 };
   })();
   let riddleBeforePreview = null;
-  const saveRiddle = () => { if (!riddleBeforePreview) try { localStorage.setItem(RIDDLE_KEY, JSON.stringify(riddle)); } catch { /* 無視 */ } };
+  const saveRiddle = () => {
+    if (!riddleBeforePreview) writeProgress({[RIDDLE_KEY]:JSON.stringify(riddle)});
+  };
   const riddleState = () => riddle;
 
   const riddleHud = document.createElement("div");

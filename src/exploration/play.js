@@ -33,6 +33,7 @@ export function createPlay(ctx) {
       if (id>0 && r.card.placed[i]===user() && state.seen[id]) ctx.keepBingoPhoto?.(archive.item(id));
     });
     const fresh=keepLines(state,r);
+    if(fresh.length&&team())ctx.stampAction?.("teamBingo",fresh.length);
     if (fresh.length && announce) ui.showToast(fresh.length>1 ? "一枚で"+fresh.length+"列！　交点の写真を記念切手にしたよ" : "一列そろったよ。散歩日記に三枚を並べました",3800);
   }
   function selectBoard(which) {

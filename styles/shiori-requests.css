@@ -1,0 +1,85 @@
+/* 先輩のお願い。目次の横線は十枚か五枚の小さな栞に分ける。 */
+#shiori .rq {
+  --leaf:#e4ecdf;
+  --note:#fcf6e6;
+  --rust:#864225;
+  container-type:inline-size;
+  color:var(--ink);line-height:1.55;overflow-wrap:anywhere;font-size:14px;
+  padding:10px 2px 3px;
+}
+#shiori .rq :is(h3,h4,p) {margin:0}
+#shiori .rq h3 {color:var(--cover);font-size:18px;line-height:1.4;letter-spacing:.025em;}
+#shiori .rq h4 {margin:12px 0 6px;font-size:15px;color:var(--cover);}
+#shiori .rq small {font-size:12px;font-weight:400;color:#4c5d55;line-height:1.45;}
+#shiori .rq button {
+  display:flex;align-items:center;justify-content:start;gap:10px;width:100%;min-height:44px;
+  font:inherit;font-weight:700;text-align:left;color:inherit;box-shadow:none;
+  border:none;background:none;padding:8px 4px;border-radius:0;
+}
+#shiori .rq :is(.rq-heading,.rq-overview) {display:flex;align-items:center;gap:10px;margin-block:3px 9px;}
+#shiori .rq-heading b {margin-left:auto;font-size:13px;}
+#shiori .rq :is(.rq-feature,.rq-overview,.rq-region) img {
+  width:clamp(74px,26cqw,145px);aspect-ratio:1.6;height:auto;object-fit:cover;
+  flex:none;border-radius:3px;border:2px solid #fffef8;box-shadow:0 1px 3px #3a423139;
+}
+#shiori .rq :is(.rq-overview div,.rq-region span,.rq-feature > span,.rq-section > span,.rq-row > span) {
+  min-width:0;flex:1;display:grid;gap:2px;
+}
+#shiori .rq .rq-feature {
+  background:var(--leaf);border-left:4px solid var(--pasture);border-radius:3px 10px 10px 3px;
+  padding:10px;margin-block:9px;
+}
+#shiori .rq-feature b {font-size:16px;color:var(--cover);}
+#shiori .rq .ic {flex:none;width:19px;height:19px;vertical-align:middle;color:var(--pasture);}
+#shiori .rq .rq-note {font-size:12px;color:var(--muted);margin:7px 0 10px;}
+#shiori .rq .rq-list {border-top:1px solid var(--rule);}
+#shiori .rq :is(.rq-section,.rq-row,.rq-region) {border-bottom:1px solid var(--rule);padding-block:9px;}
+#shiori .rq :is(.rq-section,.rq-row) > i {
+  flex:none;font:inherit;width:32px;height:32px;display:grid;place-items:center;
+  color:var(--pasture);background:var(--leaf);border-radius:50%;
+}
+#shiori .rq strong {font-size:12px;color:var(--cover);font-weight:700;}
+#shiori .rq .rq-bar {display:flex;gap:3px;min-height:5px;margin-top:3px;max-width:242px;}
+#shiori .rq .rq-bar i {flex:1;height:5px;max-width:28px;background:#d5dfd1;border-radius:1px;}
+#shiori .rq .rq-bar .done {background:var(--pasture);}
+#shiori .rq .rq-bar .here {background:#cb7d31;}
+#shiori .rq .active {background:#f6ecd2;}
+#shiori .rq .ready {background:#ecf1e6;}
+#shiori .rq :is(.active,.ready) strong {color:var(--rust);}
+#shiori .rq .done > i {background:none;}
+#shiori .rq .rq-message {
+  position:relative;margin:12px 0 10px;
+  padding:12px 14px;font-size:15px;line-height:1.7;letter-spacing:.015em;
+  border-radius:4px 13px 13px 13px;background:var(--leaf);
+}
+#shiori .rq-message::before {
+  content:"";position:absolute;left:14px;top:-7px;
+  border:9px solid transparent;border-bottom-color:var(--leaf);border-top:none;
+}
+#shiori .rq .rq-button {
+  min-height:48px;justify-content:center;padding:7px 10px;border:1px solid #afbfad;
+  margin-block:8px;border-radius:7px;background:var(--print);
+}
+#shiori .rq .rq-button.main {background:var(--pasture);color:white;border-color:var(--pasture);}
+#shiori .rq .rq-button.main .ic {color:inherit;}
+#shiori .rq-condition {display:flex;flex-direction:column;gap:4px;margin-block:14px 12px;line-height:1.55;}
+#shiori .rq-condition small {color:var(--rust);font-weight:700;}
+#shiori .rq :is(.rq-gift,.rq-answer) {
+  display:grid;gap:3px;margin-block:9px;padding:10px 12px;background:var(--note);
+  border-left:3px solid #bf8240;
+}
+#shiori .rq .rq-gift strong {color:var(--rust);font-size:14px;}
+#shiori .rq .rq-accepted {color:var(--pasture);font-weight:700;margin:9px 0;}
+#shiori .rq .rq-answer {margin-left:20%;}
+#shiori .rq button:is(:focus-visible,.aim-over) {outline:2px solid var(--pasture);outline-offset:-2px;}
+@media (hover:hover){
+  #shiori .rq button:hover {outline:2px solid var(--pasture);outline-offset:-2px;}
+}
+@container(max-width:330px) {
+  #shiori .rq button {gap:5px;}
+  #shiori .rq .rq-feature {padding:7px;}
+  #shiori .rq :is(.rq-feature,.rq-overview) img {width:64px;}
+  #shiori .rq .rq-row i {width:26px;height:26px;}
+  #shiori .rq .rq-row strong {max-width:60px;}
+  #shiori .rq h3 {font-size:16px;}
+}

@@ -1,0 +1,45 @@
+/* 表紙の下の二つの入口、散歩のメニュー、復元前の見比べ */
+#startup .startup-links {display:flex;align-items:center;justify-content:center;gap:16px;margin-top:6px}
+#startup .startup-links button {color:inherit;min-height:44px;border:0;background:none;font:inherit;font-size:12px;padding:4px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+#startup .startup-links button:hover {color:#f9dfab}
+#startup .startup-links .ver-pill {min-width:9em;font-variant-numeric:tabular-nums}
+#save-status {font-size:13px;line-height:1.5;color:#ffdf9f;margin:12px auto 0}
+#start #walk-data {align-items:center;width:100%;display:flex;min-height:46px;gap:9px;background:#eef2e7;border:1px solid #cdd8cb;color:var(--ink);font:inherit;font-size:14px;font-weight:700;padding:8px 12px;margin:0 0 8px;cursor:pointer;border-radius:8px;text-align:left}
+#start #walk-data .ic {flex:none;width:20px;height:20px}
+#start #walk-data small {font-size:12px;font-weight:400;margin-left:auto;max-width:60%}
+#start #walk-data.save-error {background:#fff2cc;color:#634022}
+#save-panel {margin:0;position:fixed;inset:0;width:100%;height:100%;max-height:none;max-width:none;padding:0;border:0;color:var(--ink);background:transparent;overflow:hidden;font:inherit;line-height:1.6}
+#save-panel::backdrop {background:#0b211cc2}
+#save-panel [hidden] {display:none!important}
+#save-panel .sheet {box-shadow:var(--win-shadow)}
+#save-panel>.sheet:not([hidden]) {display:flex;flex-direction:column;overflow:hidden;padding:0 0 env(safe-area-inset-bottom);background:var(--paper);color:var(--ink);font-size:14px;max-height:min(88dvh,820px)}
+#save-panel :is(header,footer:not([hidden])) {display:flex;align-items:center;gap:8px;padding:7px 10px;flex:none}
+#save-panel header {background:var(--cover);color:white}
+#save-panel h2 {margin:0;flex:1;font-size:17px;line-height:1.4}
+#save-panel h3 {display:flex;align-items:center;font-size:15px;gap:8px;margin:16px 0 6px}
+#save-panel h3 small {margin-left:auto}
+#save-panel button {display:flex;align-items:center;justify-content:center;font:inherit;font-weight:700;color:inherit;min-width:44px;min-height:44px;gap:6px;cursor:pointer;border:0;padding:6px 10px;background:#e5ecde;border-radius:6px}
+#save-panel button:disabled {opacity:.55}
+#save-panel .ic {width:20px;height:20px;flex:none}
+#save-panel header button {background:#fff2}
+#save-panel .save-body {overflow-y:auto;scrollbar-gutter:stable;min-height:0;overscroll-behavior:contain;outline:none;padding:14px 16px 18px;background-image:var(--note-grid);background-size:20px 20px}
+#save-panel .save-now {padding:12px 16px;background:#e6eee3;border-radius:8px;border:1px solid #c1d2c4}
+#save-panel .save-now h3,#save-panel .save-body>:first-child {margin-top:0}
+.save-facts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:13px;text-align:center}
+.save-facts span+span {border-left:1px solid #b7c7b6}
+.save-facts b {display:block;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+#save-panel .save-row {width:100%;gap:12px;text-align:left;justify-content:flex-start;border-radius:0;background:none;border-bottom:1px solid #ced9d1;min-height:54px;padding:10px 5px}
+#save-panel .save-row:hover {background:#e7eee2}
+#save-panel .save-row i {margin-left:auto;border:solid currentColor;border-width:1.5px 1.5px 0 0;display:block;width:7px;height:7px;transform:rotate(45deg);flex:none}
+#save-panel .save-hint,#save-panel small {display:block;font-size:13px;font-weight:400;color:#526059}
+#save-panel :is(.save-message,.save-warn) {padding:10px 12px;margin:8px 0;background:#fff1d4;color:#633f1d;border-left:3px solid #b17b3c}
+#save-panel .save-message {margin:0;flex:none;max-height:25dvh;overflow:auto}
+#save-panel footer {border-top:1px solid #c7d4c8}
+#save-panel footer button {flex:1}
+#save-panel footer [data-save=apply] {background:var(--cover);color:#fff}
+body:not(.touch) #save-panel>.sheet:not([hidden]) {max-height:calc(84dvh / var(--ui-zoom,1));width:min(540px,calc(100vw / var(--ui-zoom,1) - 28px))}
+body.touch #save-panel>.sheet:not([hidden]) {max-height:min(calc(88dvh / var(--ui-zoom,1)),820px)}
+@media (max-height:480px) {
+ #save-panel>.sheet:not([hidden]) {max-height:96dvh}
+ #save-panel .save-body {padding-block:8px}
+}

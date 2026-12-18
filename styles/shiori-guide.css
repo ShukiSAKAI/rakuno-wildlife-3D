@@ -4,7 +4,7 @@
   background: var(--pasture-pale) url("../assets/shiori-guide.png") center / cover no-repeat;
   box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--rule);
 }
-:is(#detail, #quest, #journal, #shiori) .sg-ask {
+:is(#detail, #quest, #journal, #shiori, #fieldbook) .sg-ask {
   box-sizing: border-box; display: flex; width: 100%; min-width: 0; min-height: 46px;
   align-items: center; gap: 10px; margin: 6px 0; padding: 7px 8px;
   background: var(--pasture-pale); color: var(--cover); border: 0; border-radius: 5px;

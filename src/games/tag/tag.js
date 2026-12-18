@@ -26,6 +26,7 @@ import { reviewFinds } from "./tag-review.js";
 import { askConfirm } from "../../ui/confirm.js";
 import { confirmCopy } from "../../ui/confirm-copy.js";
 import { attachRecords, faceFirstCard, guideHunt, huntNotice, selectionFor } from "../race.js";
+import {matchAlbum} from "./tag-album.js";
 
 const seconds = () => performance.now() / 1000;
 
@@ -373,13 +374,15 @@ export function createTag(ctx) {
       at:Date.now(),records:ctx.records,room:inHall?ctx.roomTalk?.stampRoom:null,
       rows:data,area:area.id,rule,finds,replay,reason,solo
     }));
-    const saved=entry().access==="full" && ["time","caught"].includes(reason) && ctx.bankFinds?.(finds,area.id,!!hunt);
+    const completed=!training && !game.trial && entry().access==="full" && ["time","caught"].includes(reason);
+    const album=completed?matchAlbum(ctx,finds,reason,rule):null;
+    const saved=completed && ctx.bankFinds?.(finds,area.id,!!hunt);
     const resume=origin;
     endTimer=setTimeout(()=>{
       stop(); screen="result"; ctx.panel();
       if(reason==="time"||reason==="caught")sound.play("podium");
       const shown={path,inHall,souvenir,saveReplay:replay?.frames.length && ["time","caught"].includes(reason)?()=>archive("save",replay):null,practice:solo&&!training&&entry().access==="full",rule,area,duration,rows:data,reason,stats:run.summary(),finds,walkAfter:saved&&!training?ctx.walkAfter:null,
-        ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})};
+        album,...(hunt ? {setBonus:huntRules.SET_BONUS,...(completed ? selectionFor(ctx,finds,reason) : {})} : {})};
       // 寄り道などで試合の窓を離れても、「戻る」で同じ成績の画面を開き直せるようにする。
       shown.reopen=()=>{
         if (screen) return false;

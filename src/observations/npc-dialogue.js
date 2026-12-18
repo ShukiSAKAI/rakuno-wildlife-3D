@@ -50,7 +50,7 @@ const replies = {
   ren: "アラシと一緒に何を探しましょう？",
   ryo: "畑の上を飛ぶ鳥、見てみたいです",
   nishimura: "牧草地での調査、手伝えますか？",
-  mitsuki: "グラウンドのそばにも咲いてますか？",
+  mitsuki: "今日はどんな色を探しましょう？",
   hayate: "学内の端まで行ってみようかな",
   saki: "今度は何を描くんですか？",
   kanata: "何を撮りに来たんですか？",
@@ -71,7 +71,12 @@ const replies = {
   sagisawa: "先生、私にも探せるでしょうか？",
   mori: "先生が森で出会いたいのは？",
   mizuki: "先生、水辺で何を調べましょう？",
-  oki: "先生の思い出の一枚、見たいです",
+  oki: "先生と一緒に写真を選びたいです",
+  reika: "同じ高さから、どうやって撮るんですか？",
+  isao: "写真と日付を確かめましょうか",
+  lina: "名前、一緒に読んでみよう",
+  wakaba: "戻るときは反対側も見てみます",
+  komaki: "先生、最初の一本はどこから？",
 };
 
 export function greetings(d, substitute = false) {
@@ -93,7 +98,7 @@ export function questLine(d, state, name, { previous, note, familiar, substitute
     if (dog) return `${name}だ！　${dog}もうれしそう。ほら、しっぽを振ってるよ。`;
     if (note) return teacher ? `${name}の「${note}」に注目したんだね。よく観察したね。`
       : `${name}だ！　「${note}」に気づいたんだね。もう一度、写真を一緒に見てみよう。`;
-    return d.found.replaceAll("{sp}", name);
+    return (d.found||"{sp}を見つけたね。いっしょに野帳に残しておこう。").replaceAll("{sp}", name);
   }
   if (state === "active") {
     if (hint) return teacher ? "地図に印をつけたよ。円の中を、よく観察してごらん。" : "地図に黄色い円を描いたよ。そのあたりを一緒に見てみよう。";

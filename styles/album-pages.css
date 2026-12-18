@@ -1,0 +1,161 @@
+/* 一冊に入れる写真と、相手に見せるページは別々に選ぶ。 */
+#fieldbook .lf-page {
+  --leaf-fog:#e8eee1;
+  container-type:inline-size;
+  overflow-wrap:anywhere;
+  font-size:14px;
+  line-height:1.55;
+  color:var(--ink);
+}
+#fieldbook .fb-head > b + .fb-close {margin-left:auto;}
+#fieldbook .lf-page :is(button,input,summary) {
+  min-height:44px;
+  min-width:0;
+  font:inherit;
+  padding:6px 10px;
+}
+#fieldbook .lf-page button {
+  box-shadow:none;
+  border:1px solid #bdcab6;
+  border-radius:6px;
+  background:var(--leaf-fog);
+  color:var(--cover);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:700;
+  gap:5px;
+}
+#fieldbook .lf-page button .ic { width:19px;height:19px;flex:none; }
+#fieldbook .lf-page button:disabled {opacity:.54;}
+#fieldbook .lf-page button.primary,#fieldbook .lf-page button[aria-pressed=true]:not([data-lf=choose]) {
+  background:var(--pasture);color:#fff;border-color:var(--pasture);
+}
+#fieldbook .lf-page button:enabled:is(:hover,:focus-visible,.aim-over) {outline:2px solid var(--pasture);outline-offset:1px;}
+#fieldbook .lf-page :is(p,h3,h4) {margin:0}
+#fieldbook .lf-top {display:flex; align-items:center;justify-content:space-between;gap:8px; margin-bottom:10px}
+#fieldbook .lf-top h3 {font-size:18px;line-height:1.5;color:var(--cover);}
+#fieldbook .lf-top h3 .ic {width:20px;vertical-align:middle;}
+#fieldbook .lf-top button {font-size:12px;flex:none;}
+#fieldbook .lf-sum {font-size:12px;flex:none;font-weight:bold;color:var(--muted);}
+#fieldbook .lf-intro {
+  display:grid;gap:9px;
+  background:linear-gradient(115deg,#eff2e7 55%,#e9ecdb 55%);
+  border-left:4px solid var(--pasture);
+  border-radius:2px 8px 8px 2px;
+  margin:6px 0 18px;
+  padding:14px;
+}
+#fieldbook .lf-page :is(small,.wx-credit,.lf-note) {display:block;font-size:12px;line-height:1.55;color:var(--muted);}
+#fieldbook .lf-page .lf-note {margin-block:4px;}
+#fieldbook .lf-page :is(.lf-source,.wx-credit) {font-size:11px;overflow-wrap:anywhere;}
+#fieldbook .lf-page a {color:var(--pasture);text-underline-offset:2px;text-decoration:underline}
+#fieldbook .lf-page h4 {font-size:15px;margin-bottom:4px;}
+#fieldbook .lf-samples {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+#fieldbook .lf-samples > div {min-width:0;}
+#fieldbook .lf-samples b {display:block;font-size:13px;line-height:1.4;margin:5px 0;}
+#fieldbook .lf-thumb {
+  position:relative;display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;
+  width:100%;height:auto;background:#dfe7dc;color:#6c8464;border-radius:2px;
+}
+#fieldbook .lf-thumb img {position:absolute;width:100%;height:100%;object-fit:contain;inset:0;}
+#fieldbook .lf-page img[hidden] {display:none}
+#fieldbook .lf-samples .lf-thumb {outline:3px solid var(--print);outline-offset:-1px;box-shadow:0 2px 4px #57512d24;}
+#fieldbook .lf-books article {padding:6px 0 8px;border-top:1px solid var(--rule);}
+#fieldbook .lf-books button {
+  display:grid;width:100%;grid-template-columns:76px 1fr 26px;
+  background:transparent;border:none;gap:14px;text-align:left;padding:4px 0;
+}
+#fieldbook .lf-books .lf-thumb {border-left:6px solid var(--cover);border-radius:2px 6px 6px 2px;box-shadow:0 2px #fbfbf4,0 3px #b9bdac;}
+#fieldbook .lf-search,#fieldbook .lf-name {display:flex;gap:9px;align-items:center;margin-bottom:8px;}
+#fieldbook .lf-page input {flex:1;min-width:0;font-size:16px;border:1px solid #a8b19d;border-radius:5px;background:var(--print);color:var(--ink)}
+#fieldbook .lf-choose {min-height:8em;}
+#fieldbook .lf-grid {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
+  margin-block:10px;
+}
+#fieldbook .lf-grid article {min-width:0;}
+#fieldbook button[data-lf=choose] {
+  width:100%;display:grid;position:relative;grid-template-columns:minmax(0,1fr);padding:4px;
+  background:var(--print);border-color:var(--rule);gap:3px;line-height:1.35;
+}
+#fieldbook button[data-lf=choose][aria-pressed=true] {outline:2px solid var(--pasture);outline-offset:-1px;background:#f4eacf;}
+#fieldbook .lf-grid em:not(:empty) {
+  display:grid;place-items:center;border-radius:50%;
+  position:absolute;top:5px;right:6px;width:25px;height:25px;background:var(--cover);
+  border:2px solid var(--print);color:white;font-style:normal;
+}
+#fieldbook .lf-grid .lf-source {padding:2px;}
+#fieldbook:has(.fb-head) .lf-page.lf-with-controls {
+  display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
+  overflow:hidden;padding-block:0 5px;
+}
+#fieldbook .lf-leaves {min-height:0;overflow:auto;padding:12px 4px 8px;overscroll-behavior:contain;scrollbar-width:thin;}
+#fieldbook .lf-collect {
+  display:flex;align-items:center;justify-content:space-between;
+  gap:8px;padding:8px;background:var(--print);box-shadow:0 -2px #41653931;z-index:1;
+}
+#fieldbook .lf-collect button {flex:1 1 auto;}
+#fieldbook .lf-collect b {text-align:center;min-width:52px;font-size:13px;flex:none;}
+#fieldbook .lf-retitle {margin-bottom:4px;}
+#fieldbook .lf-page summary {cursor:pointer;display:list-item;color:var(--pasture);font-weight:700;padding-inline:2px;}
+#fieldbook .lf-retitle>div {display:flex;gap:6px;align-items:center;margin-bottom:10px}
+#fieldbook .lf-retitle .lf-name {flex:1;min-width:0;margin:0;}
+#fieldbook .lf-read {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+#fieldbook .lf-read button {flex:1 0 auto;}
+#fieldbook .lf-page button.lf-showcase {width:100%;margin-top:5px;margin-bottom:12px;}
+#fieldbook .lf-sort article {border-top:1px solid var(--rule);padding:10px 0;scroll-margin-block:6px;}
+#fieldbook .lf-entry {display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center;margin-bottom:8px;}
+#fieldbook .lf-entry button {border:0;padding:0;min-height:62px;}
+#fieldbook .lf-tools {display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:6px;}
+#fieldbook .lf-tools button {background:var(--print);padding-inline:3px;font-size:13px;}
+#fieldbook .lf-page .lf-erase {margin-top:10px;background:none;border:0;text-decoration:underline;color:#934330;}
+#fieldbook .lf-print {
+  background:var(--print);border:1px solid #b7bfac;
+  box-shadow:0 3px #e8e5d5,0 4px #abb5a4;
+  border-radius:3px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;
+  padding:15px;margin-bottom:14px;
+}
+#fieldbook .lf-window {min-width:0;}
+#fieldbook .lf-window button {width:100%;padding:0;min-height:100px;background:#f1f2eb;border:none;}
+#fieldbook .lf-window img {width:100%;height:clamp(180px,45dvh,430px);object-fit:contain;display:block}
+#fieldbook .lf-text {min-width:0;display:flex;flex-direction:column;gap:6px;align-items:start;}
+#fieldbook .lf-text > b {color:var(--cover);font-size:20px;}
+#fieldbook .lf-text > i {font-family:Georgia,serif;font-size:16px;}
+#fieldbook .lf-class {display:grid;gap:4px;font-size:13px;padding-top:6px;border-top:1px dashed #9fa991;width:100%;}
+#fieldbook .lf-question {padding:10px;border-left:3px solid #b77c38;background:#f8f0df;color:#63451c;}
+#fieldbook .lf-text p {white-space:pre-wrap;}
+#fieldbook .fl-species [data-make-album] {background:none;text-decoration:underline;padding:5px 0;font-size:12px;border:none;box-shadow:none;}
+@media(min-width:560px) {#fieldbook .fl-photos article:only-child [data-album-photo] {grid-row:span 3;}}
+@container (max-width:525px) {
+  #fieldbook .lf-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+  #fieldbook .lf-print {grid-template-columns:1fr;gap:7px;padding:10px;}
+  #fieldbook .lf-window img {height:clamp(142px,28dvh,280px);}
+  #fieldbook .lf-intro {padding:11px;}
+  #fieldbook .lf-read button {font-size:13px;padding-inline:5px;}
+}
+@container (max-width:355px) {
+  #fieldbook .lf-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #fieldbook .lf-samples {gap:7px;}
+  #fieldbook .lf-entry {grid-template-columns:77px 1fr;}
+  #fieldbook .lf-tools button,#fieldbook .lf-collect button {font-size:12px;}
+  #fieldbook .lf-search button {font-size:12px;padding:5px;}
+}
+@media (min-width:535px) and (max-height:485px) {
+  #fieldbook .lf-leaves {padding-top:5px;}
+  #fieldbook .lf-leaves:has(.lf-choose) {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);
+    column-gap:8px;align-content:start;
+  }
+  #fieldbook .lf-leaves:has(.lf-name) .lf-top,
+  #fieldbook .lf-choose > .reader-pager:first-child {display:none;}
+  #fieldbook .lf-name,#fieldbook .lf-search {margin-block:1px;min-width:0;}
+  #fieldbook .lf-choose {grid-column:1 / -1;}
+  #fieldbook .lf-grid {margin-top:5px;}
+  #fieldbook .lf-collect {padding-block:3px;}
+  #fieldbook .lf-window img {height:33dvh;}
+  #fieldbook .lf-print {padding:8px;}
+  #fieldbook .lf-top {margin-bottom:5px; align-self:center;}
+  #fieldbook .lf-top h3 {font-size:15px;}
+  #fieldbook .lf-search button {font-size:12px;padding:5px;}
+}

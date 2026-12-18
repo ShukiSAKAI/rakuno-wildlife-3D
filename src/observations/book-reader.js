@@ -1,15 +1,16 @@
+import {writeProgress} from "../progress/write.js";
 import { icon } from "../ui/icons.js";
 import { dateInJapan } from "../exploration/records.js";
 
 // 表紙は日本時間の一日一回。個人情報や班の画面、仮の展示は端末の続きに残さない。
 export const dayInJapan = (time = Date.now()) => dateInJapan(time);
 const readKey = "rakuno-reader-v1";
-const views = ["album","guide","list","missing"];
+const views = ["album","guide","list","family","missing"];
 export function createReader(store) {
   let data = {};
   try { data = JSON.parse(store.getItem(readKey)) || {}; } catch { /* 端末への保存が許可されていない */ }
   if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
-  const save = () => { try { store.setItem(readKey,JSON.stringify(data)); } catch { /* 今回の散歩では保つ */ } };
+  const save = () => writeProgress({[readKey]:JSON.stringify(data)},store);
   const reader = {
     view: views.includes(data.view) ? data.view : "album",
     hint: data.hint === true,
@@ -37,10 +38,10 @@ export function createReader(store) {
       save();
     },
     controls() {
-      const tabs = views.map((v,i) => `<button type="button" data-layout="${v}" aria-pressed="${v===reader.view}">${["アルバム","図鑑","一覧","未発見"][i]}</button>`);
+      const tabs = views.map((v,i) => `<button type="button" data-layout="${v}" aria-pressed="${v===reader.view}">${["写真","図鑑","一覧","分類","未登録"][i]}</button>`);
       return `<div class="reader-tabs" role="group" aria-label="写真図鑑の見かた">${tabs.join("")}</div>${reader.view==="missing" ?
         `<div class="reader-tabs reader-search-mode" role="group" aria-label="探し方"><button type="button" data-hint="0" aria-pressed="${!reader.hint}">${icon("photo")} 写真で探す</button><button type="button" data-hint="1" aria-pressed="${reader.hint}">${icon("search")} ヒントで探す</button></div>
-        <p class="reader-note">写真を開くだけでは登録されません。お願いを受けて、見つけた一枚を報告しよう。</p>` : ""}`;
+        <p class="reader-note">最初の一枚は、お願いを受けて報告すると野帳に残せます。</p>` : ""}`;
     },
   };
   return reader;

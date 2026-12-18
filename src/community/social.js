@@ -13,7 +13,8 @@ import {drawJourney} from "../games/tag/podium.js";
 import { face, createPortraits } from "./portraits.js";
 import {playCards} from "../ui/play-guide.js";
 import {createObserverCard} from "./observer-card.js";
-import { RECRUIT, PROFILE_FIELDS, PURPOSES } from "./activity.js";
+import { RECRUIT, PURPOSES } from "./activity.js";
+import {audienceSettings} from "./card-audience.js";
 import { createHall } from "./hall.js";
 import { MOODS } from "../exploration/party.js";
 import { t } from "../locale/i18n.js";
@@ -43,11 +44,16 @@ export function createSocial(ctx) {
     const wait = !onlineCount && (onlineStatus === "connecting" || onlineStatus === "retrying");
     onlineEl.classList.toggle("wait", wait);
     const group = net()?.groupKey;
-    const label = group ? t("オンライン {all}人・班 {n}人",{all:onlineCount,n:net().groupSize+1}) : t("オンライン {all}人",{all:onlineCount});
+    const all=t("オンライン {all}人",{all:onlineCount});
+    const label=group?t("オンライン {all}人・班 {n}人",{all:onlineCount,n:net().groupSize+1}):all;
     const text=hall.here?t("オンライン・待機室"):onlineCount?label:t(wait?"オンライン　接続中":"オンライン");
     const rooms=net()?.online && !hall.here && hall.count ? t("対戦募集中 {count}部屋",{count:hall.count}):"";
-    const shortcut=t(ctx.touch?(hall.here?"開く":"一覧を開く"):"O キー");
-    onlineEl.innerHTML=`${icon("online")}<span class="ol-count">${escapeHtml(text)}${rooms?"<small>"+escapeHtml(rooms)+"</small>":""}</span><kbd>${escapeHtml(shortcut)}</kbd>`;
+    const together=ctx.touch && group && onlineCount && !hall.here;
+    const shortcut=t(ctx.touch?(hall.here?"開く":together||rooms?"一覧":"一覧を開く"):"O キー");
+    const team=together?t("班 {n}人",{n:net().groupSize+1}):"";
+    const games=ctx.touch && rooms ? t("募集 {count}室",{count:hall.count}) : rooms;
+    const sub=[team,games].filter(Boolean).map((v,i)=>`<small class="${team&&!i?"ol-team":""}">${escapeHtml(v)}</small>`).join("");
+    onlineEl.innerHTML=`${icon("online")}<span class="ol-count">${escapeHtml(together?all:text)}${sub?`<span class="ol-presence">${sub}</span>`:""}</span><kbd>${escapeHtml(shortcut)}</kbd>`;
     onlineEl.title=t(ctx.touch?"オンライン一覧を開く":"オンライン一覧を開く（英字の O キー）");
     onlineEl.setAttribute("aria-label",[text,rooms,onlineEl.title].filter(Boolean).join("　"));
   }
@@ -71,14 +77,12 @@ export function createSocial(ctx) {
       }).join("")}</section>`;
   }
   let tab=0, detail="", last="", fromHome=false, listOrigin=null;
-  let publishedRevision=ctx.book.revision;
+  let publishedRevision=ctx.book.cardRevision,normal=ctx.book.localProgress;
   function refreshCard(){
     const conn=net();
-    if(publishedRevision===ctx.book.revision)return;
-    publishedRevision=ctx.book.revision;
-    if(!conn.online)return;
-    const fields=conn.fields;
-    if(fields.outings || fields.count || fields.since || fields.badges || fields.skills || fields.favorite)conn.publish();
+    if(publishedRevision===ctx.book.cardRevision&&normal===ctx.book.localProgress)return;
+    publishedRevision=ctx.book.cardRevision;normal=ctx.book.localProgress;
+    if(conn.online&&conn.fields.access!=="self")conn.publish();
   }
   const scrolls=new Map();
   const moods=["散歩や撮影に誘ってください","まずはみんなの様子を見たい","班への招待を止めます","一緒に生き物を探したい","対戦の仲間を募集中","気ままに歩いています"];
@@ -88,7 +92,8 @@ export function createSocial(ctx) {
   const hall=createHall({ctx,btn,invitedRecently:id=>performance.now()-(invited.get("room:"+id)??-1e9)<60000,esc:escapeHtml,root:onlineListEl,
     refresh(){renderOnlineBtn();renderOnlineList();},
     open:()=>toggleOnlineList(true,2,"",null,true),close:()=>toggleOnlineList(false)});
-  const card=createObserverCard(ctx,onlineListEl,btn);
+  const card=createObserverCard(ctx,onlineListEl,btn,portraits.print);
+  const access=audienceSettings({net,root:onlineListEl,btn,book:ctx.book,showToast,changed:()=>hall.syncLook()});
   const past=[];
   function refresh(top=false){
     renderOnlineList();
@@ -112,6 +117,7 @@ export function createSocial(ctx) {
     if(!detail && tab===2 && fromHome && !hall.here && hall.detail){tab=0;fromHome=false;hall.back();return;}
     if(!detail && tab===2 && hall.back())return;
     const prior=past.pop();
+    if(detail==="fields")access.stop();
     if(prior){
       if(detail.endsWith(":edit"))card.release();
       detail=prior.detail;tab=prior.tab;
@@ -196,21 +202,18 @@ export function createSocial(ctx) {
     const teamKeys=[...new Set(peers.map(p=>conn.groupOf(p[4])).filter(Boolean))];
     function row([x,z,name,style,id,mate]) {
       const safe=escapeHtml(id), label=escapeHtml(name), w=x==null?null:whereIs(x,z), mood=conn.moodOf(id), g=conn.groupOf(id);
+      const byline=conn.titleOf(id);
       const team=mate?"同じ班":g?"班"+String.fromCharCode(65+teamKeys.indexOf(g)%26):"";
       if(conn.isBlocked(id))return btn("peer:"+safe,label+" ・ ブロック中","","ol-choice");
-      const line=`<span class="ol-name"><span translate="no">${label}</span><small>${team} ${escapeHtml(callText(id)||conn.activityOf(id)||(w?w.near+"・"+w.far:"散歩を準備中"))}</small></span><em class="ol-badge ol-m${mood}">${icon(symbols[mood])}${MOODS[mood]||MOODS[0]}</em>`;
+      const line=`<span class="ol-name"><span translate="no">${label}</span>${byline?`<small class="oc-byline">${escapeHtml(byline)}</small>`:""}<small>${team} ${escapeHtml(callText(id)||conn.activityOf(id)||(w?w.near+"・"+w.far:"散歩を準備中"))}</small></span><em class="ol-badge ol-m${mood}">${icon(symbols[mood])}${MOODS[mood]||MOODS[0]}</em>`;
       return btn("peer:"+safe,face(style)+line,"","ol-person");
     }
     const callBtn=conn.online && mine!==2 ? btn("recruit",callText()||"仲間を募集","online","ol-recruit") : "";
     if(detail.startsWith("card:")){
       const [,id,sub=""]=detail.split(":");
-      ({body,foot,heading}=card.view(id,sub,()=>peerActions(id)));
+      ({body,foot,heading}=card.view(id,sub,()=>peerActions(id),access.choices()));
     }else if(detail==="fields"){
-      heading="みんなに見せるもの";
-      body=`<p>チェックした項目をオンラインの人に見せます。気分札を「今はひとりで」にすると、班やフレンドへの招待も止められます。</p>
-        <form class="ol-fields">${Object.entries(PROFILE_FIELDS).map(([k,label])=>`<label><input type="checkbox" data-field="${k}" ${conn.fields[k]?"checked":""}>${label}</label>`).join("")}</form>
-        <p>オンライン中は表示名、気分札、散歩中の位置を共有します。</p>`;
-      foot=(conn.enabled?btn("offline","オフラインにする"):"")+btn("back","戻る","back","ol-main");
+      ({heading,body,foot}=access.view());
     }else if(detail==="recruit"){
       heading="募集札";
       body="<p>頭上とオンライン一覧に5分間表示します。名前を選んだ人が班に誘えます。</p>"+
@@ -225,10 +228,10 @@ export function createSocial(ctx) {
       if (tab===3) body+=pending.map(call=>invitationHTML(call)).join("");
       const guest=ctx.photoInvite();
       if(guest && tab===0)body+=`<div class="ol-note">${escapeHtml(guest.name)}さんと集合写真を撮りますか？<div class="hr-row">${btn("pose","参加してポーズを選ぶ","camera","ol-main")}${btn("declinePhoto","見送る")}</div></div>`;
-      if(tab===0)body+='<div class="oc-self">'+moodButton+btn("self","自分のカード","person")+"</div>"+(conn.online?hall.featured():"")+`<div class="ol-between"><h3>${icon("online")}ほかの人　${peers.length}人</h3>${callBtn}</div>`+peers.map(p=>row(p)).join("")+
+      if(tab===0)body+='<div class="oc-self">'+moodButton+btn("self","調査員証","person")+"</div>"+(conn.online?hall.featured():"")+`<div class="ol-between"><h3>${icon("online")}ほかの人　${peers.length}人</h3>${callBtn}</div>`+peers.map(p=>row(p)).join("")+
         (!peers.length ? (conn.online?"<p>今はあなたひとりです。ほかの人が来ると、ここに名前が並びます。</p>":"")+
           guideRibbon("team",ctx.touch,"meeting") : "");
-      if(tab===1)body+=btn("fields","みんなに見せるもの","view","ol-choice")+`<div class="ol-places"><button data-join-page="1">${icon("online")} 班のしおり</button>${conn.groupSize&&conn.supportsGroupChat?`<button data-team-talk>${icon("chat")} 班の会話</button>`:""}</div>`+
+      if(tab===1)body+=btn("fields","調査員証の公開設定","view","ol-choice")+`<div class="ol-places"><button data-join-page="1">${icon("online")} 班のしおり</button>${conn.groupSize&&conn.supportsGroupChat?`<button data-team-talk>${icon("chat")} 班の会話</button>`:""}</div>`+
         (conn.groupKey?peers.filter(p=>p[5]).map(p=>row(p)).join("")+'<button class="ol-leave" data-leave="1">班を抜ける</button>':"<p>「みんな」で名前を選ぶと、班に誘えます。</p>")+meetingList();
       if(tab===1)body+=guideRibbon("team",ctx.touch);
       if(tab===1 && incoming.length)body+="<h3>フレンド申請</h3>"+incoming.map(p=>row(p)).join("");
@@ -280,7 +283,7 @@ export function createSocial(ctx) {
     onlineListEl.dataset.detail=view;
     onlineListEl.classList.toggle("oc-open",detail.startsWith("card:"));
     onlineListEl.innerHTML=last=html;
-    portraits.refresh();drawJourney(onlineListEl);hall.mountPhoto();
+    portraits.refresh();card.mount();drawJourney(onlineListEl);hall.mountPhoto();
     const list=onlineListEl.querySelector(".hr-seats");
     if(list && view===prev)list.scrollTop=seats;
     const input=onlineListEl.querySelector('input[name="message"]');
@@ -295,7 +298,7 @@ export function createSocial(ctx) {
     if(open && !forceHall && waitingInvites(net()).length && !first)initial=0;
     if(!open){
       if(onlineListEl.hidden)return;
-      hall.hide();portraits.stop();card.release();
+      hall.hide();portraits.stop();card.release();access.stop();
       closeSheet(onlineListEl,()=>{shade.hidden=true;ctx.panelClosed();});
       return;
     }
@@ -356,7 +359,12 @@ export function createSocial(ctx) {
       return refresh();
     }
     if(a==="self")return step("card:self");
-    if(a==="fields")return step("fields");
+    if(a==="titles")return ctx.book.chooseTitle(leaveList());
+    if(a==="fields"){access.start();return step("fields");}
+    if(a.startsWith("access:"))return access.act(a.slice(7),{
+      refresh,back(){if(detail==="card:self:share")past.pop();back();},
+      preview:()=>step("card:self:share")
+    });
     if(a==="offline"){
       if(hall.here)return showToast("先に待機室から退出してください。");
       hall.disconnect();ctx.offline();return back();
@@ -440,11 +448,6 @@ export function createSocial(ctx) {
     if (b.dataset.meeting) net().setAttendance(b.dataset.meeting, b.dataset.attendance);
   });
   onlineListEl.addEventListener("change", (e) => {
-    const field=e.target.dataset.field;
-    if(field && Object.hasOwn(PROFILE_FIELDS,field)){
-      net().setFields({...net().fields,[field]:e.target.checked});hall.syncLook();
-      renderOnlineList();return;
-    }
     const c = e.target.closest?.("input[data-arrow]");
     if (!c) return;
     if (c.checked) arrowOff.delete(c.dataset.arrow); else arrowOff.add(c.dataset.arrow);
@@ -555,12 +558,21 @@ export function createSocial(ctx) {
 
   return {
     init,key,hall,refreshCard,
+    fieldsChanged(narrowed){
+      const editing=detail==="fields"||detail==="card:self:share";
+      if(editing)access.start();
+      if(!editing&&!narrowed)return;
+      hall.syncLook();
+      renderOnlineList();
+      showToast(narrowed?"別の画面に合わせて、公開する範囲を狭めました":"別の画面で設定が変わりました。公開する内容をもう一度選んでください。",3600);
+    },
+    drawOwner:portraits.drawOwner,
     openHall(rule,want,bird,invited,origin){
       hall.configure(rule,want,bird,invited);
       toggleOnlineList(true,2,"",origin);
     },
     listEl: onlineListEl, whereIs, renderOnlineBtn, renderOnlineList, toggleOnlineList,
-    placePin, allPins, updateBeacons, showInvite, inviteSent, openPerson, extras:card.extras, groupChanged,
+    placePin, allPins, updateBeacons, showInvite, inviteSent, openPerson, extras:card.extras, awardLabel:card.awardLabel, groupChanged,
     arrowOn: (id) => !arrowOff.has(id),
     // オンラインの人数と、つながり具合（net から知らせを受けたとき）
     setCount(n) { onlineCount = n; renderOnlineBtn(); renderOnlineList(); },

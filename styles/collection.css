@@ -18,11 +18,10 @@
 .ol-meetings button { margin: 0 4px 4px 0; }
 .ol-meetings button[aria-pressed="true"] { background: var(--pasture); color: white; }
 
-/* 野帳の表紙を背表紙からめくる */
+/* 野帳の表紙 */
 .fb-page { position: relative; }
 .fb-cover { min-height: 140px; transform-origin: left center; }
 .fb-open-cover { display: block; margin-top: 10px; }
-.fb-cover-turning { position: absolute; z-index: 2; top: 0; left: 0; width: 100%; box-sizing: border-box; pointer-events: none; }
 
 .fb-cover-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: auto; }
 .fb-cover-actions button { min-height: 44px; }
@@ -32,7 +31,6 @@
   .fb-cover { padding: 14px 12px 12px 19px; }
 }
 .fb-cover-photo { display: block; width: 100%; padding: 0; border: 0; background: transparent; text-align: inherit; }
-.fb-cover-turning { max-width: 310px; left: 50%; translate: -50% 0; }
 #startup-avoid:not([hidden]) { display: grid; gap: 12px; }
 #startup-avoid h2, #startup-avoid p { margin: 0; }
 #startup-avoid-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
@@ -232,21 +230,39 @@
 #preview-return .pr-info .ic { width: 13px; height: 13px; }
 
 /* ---------- 今のをもう一度見せて: グループタブの「見せて」と、頼まれたときの窓（右上のメニューの下にまとめる） ---------- */
-#fieldbook .fb-group-entry .fb-ask { grid-column: 2; justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin-top: 4px;
-  padding: 4px 10px; border: 1px solid var(--pasture); border-radius: 6px; background: #fff; color: var(--pasture); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
-#fieldbook .fb-group-entry .fb-ask:disabled { border-color: #b9c6bd; color: var(--ink-soft); cursor: default; }
-#fieldbook .fb-group-entry .fb-ask .ic { width: 14px; height: 14px; }
-#showme { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(70px + env(safe-area-inset-top)); z-index: 17; max-width: min(320px, calc(100vw - 24px));
-  padding: 10px 12px; border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: var(--win-shadow); font-size: 14px; }
-#showme[hidden] { display: none; }
-#showme p { margin: 0 0 8px; }
-#showme .ic { width: 16px; height: 16px; vertical-align: -3px; }
-#showme .sm-buttons { display: flex; gap: 6px; justify-content: flex-end; }
-#showme button { border: 1px solid #b9c6bd; border-radius: 6px; padding: 6px 12px; font: inherit; font-weight: 700; background: #fff; color: var(--ink); cursor: pointer; touch-action: manipulation; }
-#showme .sm-yes { background: var(--pasture); border-color: var(--pasture); color: #fff; }
-#showme button:focus-visible { outline: 2px solid var(--pasture); outline-offset: 2px; }
-body.touch #showme { top: calc(150px + env(safe-area-inset-top)); max-width: min(240px, 56vw); font-size: 13px; }
-body.touch #showme .sm-buttons { flex-wrap: wrap; }
+#fieldbook .fb-group-entry .fb-ask {
+  display: flex; align-items: center; justify-content:center; min-height: 34px;
+  margin: 5px 0 0; padding: 4px 12px; border:1px solid var(--pasture); border-radius:6px;
+  color: var(--pasture); background: var(--paper); font:inherit; font-size:13px; font-weight:700;
+}
+#fieldbook .fb-group-entry .fb-ask:disabled {border-color:var(--rule);color:var(--ink-soft);cursor:default}
+#fieldbook .fb-group-entry small {display:block;margin-top:4px;color:var(--ink-soft);font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+#fieldbook .fb-group-entry .fb-received {background:var(--paper);padding:0;border:0;box-shadow:0 2px 4px #28372826;border-radius:6px}
+#fieldbook .fb-received img {display:block}
+body.touch #fieldbook .fb-group-entry .fb-ask {min-height:44px}
+#showme {
+  position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(178px + env(safe-area-inset-top)); z-index:17;
+  width:min(304px,calc(100vw - 24px)); box-sizing:border-box; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding:12px; border-radius:10px; border-top:4px solid var(--pasture);
+  background:var(--paper); color:var(--ink); box-shadow:var(--win-shadow); font-size:14px; overflow:auto; overscroll-behavior:contain;
+}
+#showme[hidden],body.tag-active #showme {display:none}
+#showme .sm-paper {display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center}
+#showme .sm-paper img {border-radius:6px;object-fit:cover}
+#showme p {margin:0;line-height:1.55;overflow-wrap:anywhere}
+#showme small {font-size:11px;color:var(--ink-soft);line-height:1.5;overflow-wrap:anywhere}
+#showme small a,#fieldbook .fb-group-entry small a {color:var(--pasture);text-underline-offset:2px}
+#showme .ic {width:16px;height:16px;vertical-align:-3px}
+#showme .sm-buttons {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#showme button {border:1px solid var(--rule);border-radius:6px;padding:5px 4px;min-height:36px;font:inherit;font-weight:700;background:var(--paper);color:var(--ink);touch-action:manipulation}
+#showme .sm-yes {background:var(--pasture);border-color:var(--pasture);color:#fff}
+#showme button:focus-visible {outline:2px solid var(--pasture);outline-offset:2px}
+#showme .sm-ctrl {display:block;text-align:center;margin-top:8px;font-size:12px}
+#showme kbd {font-weight:700;border:1px solid var(--rule);border-radius:4px;padding:1px 4px}
+body.touch #showme {width:min(254px,calc(100vw - 24px));font-size:13px}
+body.touch #showme button {min-height:44px}
+body.touch #showme .sm-ctrl {display:none}
+@media (max-height:480px) {body #showme,body.touch #showme {top:calc(10px + env(safe-area-inset-top))}}
 
 /* ---------- わたしの小さな企画展（68）: コルクの掲示板に貼られたポスター。ここだけは色と傾きでにぎやかにしてよい ---------- */
 :root { --cork: #b98a5a; --dev: #6a3fb5; }
@@ -462,9 +478,13 @@ body.touch #showme .sm-buttons { flex-wrap: wrap; }
 .q-len .ic { width: 13px; height: 13px; flex: none; }
 .q-len.short { background: #e6eee2; color: #2f5a32; }
 .q-len.long { background: #fff6dc; color: #6b4f08; }
-.q-recall { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
-.q-recall img { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; flex: none; }
-.q-recall p { margin: 0; font-size: 14px; }
+.q-recall { display: grid; grid-template-columns: min(43%,156px) minmax(0,1fr); gap: 14px; align-items: center; margin: 10px 0; overflow-wrap: anywhere; }
+.q-recall img { box-sizing: border-box; width: 100%; aspect-ratio: 1; object-fit: contain; padding: 4px; background: white; border: 1px solid var(--rule); border-radius: 5px; }
+#quest .q-recall p { margin: 5px 0; font-size: 14px; line-height: 1.65; }
+.q-recall small { color: var(--pasture); font-size: 12px; font-weight: 700; }
+.q-recall .wx-credit { display: block; font-size: 11px; line-height: 1.65; }
+#quest .q-body:has(.q-recall) + .q-buttons { flex-wrap: wrap; }
+#quest .q-body:has(.q-recall) + .q-buttons button { min-height: 44px; flex: 1 1 auto; overflow-wrap: anywhere; }
 .q-recall-help { font-size: 12px; color: #6d6656; }
 .q-note { display: flex; align-items: center; gap: 5px; font-size: 13px; }
 .q-note .ic { width: 13px; height: 13px; }

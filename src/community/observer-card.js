@@ -2,18 +2,22 @@
 import {speciesName} from "../locale/i18n.js";
 import {icon} from "../ui/icons.js";
 import {esc, photo, credits, credit, dateLabel} from "../exploration/elements.js";
-import {FIELD_NAMES, approvedPhoto, mediaOf, dateInJapan} from "../exploration/records.js";
+import {FIELD_NAMES, approvedPhoto, mediaOf} from "../exploration/records.js";
+import {fields,localFields,cardRecords,rankName,unpackCover} from "./card-records.js";
+import {findAward} from "./card-publication.js";
+import {bookPages} from "./profile-book.js";
+import {createProof} from "./card-proof.js";
+import {readProgress,writeProgress} from "../progress/write.js";
 import {MOODS} from "../exploration/party.js";
 import {stampEvents,stampStore} from "../games/tag/match-stamps.js";
-import {CARD_GREETINGS, profileExtras} from "./activity.js";
+import {CARD_ACCESS,CARD_GREETINGS,profileExtras} from "./activity.js";
 
-const fields=Object.keys(FIELD_NAMES);
 const choices={
   scene:["背景","白樺並木","中央館","牧草地","森"],
   pose:["ポーズ","こちらを向く","手を振る","よろこぶ"],
   color:["ふちの色","若葉","湖","木の実","こむぎ"],
   pattern:["紙の柄","無地","方眼","水玉"],
-  field:["好きな仲間","選ばない",...Object.values(FIELD_NAMES)],
+  field:["得意分野","選ばない",...Object.values(FIELD_NAMES)],
   hello:["ひとこと","選ばない",...CARD_GREETINGS.slice(1)],
 };
 const KEY="walk-observer-card";
@@ -21,11 +25,12 @@ const row=(op,name,caption,glyph)=>`<button type="button" class="ol-choice oc-ro
 const clean=({scene=0,pose=0,color=0,pattern=0,field=0,hello=0,photos=[],pins=[]}={})=>
   ({scene,pose,color,pattern,field,hello,photos,pins});
 function stored(){
-  try{return clean(profileExtras(JSON.parse(localStorage.getItem(KEY))));}catch{return clean();}
+  try{return clean(profileExtras(JSON.parse(readProgress(KEY))));}catch{return clean();}
 }
 
-export function createObserverCard(ctx,root,btn){
+export function createObserverCard(ctx,root,btn,portrait){
   const {net,book,showToast}=ctx;
+  const proof=createProof(root,btn,portrait);
   const badgeList=book.observerBadges();
   let saved=stored(), draft, index, owner="", section="", eligible, earned, page=0,query="";
   const data=()=>draft||saved;
@@ -57,7 +62,7 @@ export function createObserverCard(ctx,root,btn){
       <div><dt>ビンゴの切手</dt><dd>${bingo}枚</dd></div></dl></section>`;
   }
   function publicView(options){
-    const key=JSON.stringify([book.revision,options,data(),ctx.buddy(),book.notebook.bingoStamps]);
+    const key=JSON.stringify([book.cardRevision,book.localProgress,options,data(),ctx.buddy(),book.notebook.bingoStamps]);
     if(previewCache?.key!==key)previewCache={key,card:extras(options,data())};
     return previewCache.card;
   }
@@ -67,30 +72,16 @@ export function createObserverCard(ctx,root,btn){
     return o && ctx.allowed(o)?o:null;
   };
   const records=pairs=>(pairs||[]).map(([id,media])=>approvedPhoto(get(id),media)?get(id):null).filter(Boolean);
+  const displayPhotos=o=>{
+    const extra=unpackCover(o.cover,get)?.record;
+    const list=records(o.photos);
+    if(extra)list.push(extra);
+    return list;
+  };
   const stats=()=>book.badgeLevels();
+  const awardLabel=n=>findAward(book.honours.rows,n);
   function extras(options,card=saved){
-    const {scene,pose,color,pattern,field,hello}=card;
-    const data={scene,pose,color,pattern,field,hello};
-    if(options.outings)data.outings=totals();
-    if(options.look)data.buddy=ctx.buddy();
-    if(options.count)data.count=book.bookCount();
-    if(options.since)data.since=Number(dateInJapan(book.firstPageTime()).slice(0,7).replace("-",""));
-    if(options.badges){
-      const levels=stats();
-      data.badges=Object.values(levels).filter(n=>n>0).length;
-      data.pins=card.pins.map(([id])=>[id,levels[badgeList[id]?.id]]);
-    }
-    if(options.skills){
-      const scores=book.notebook.study.scores();
-      data.skills=fields.map((k,i)=>[i,scores[k]?.gathered,scores[k]?.compared,scores[k]?.recognized])
-        .filter(a=>a.slice(1).some(Boolean));
-    }
-    if(options.favorite && card.photos.length){
-      const owned=new Set((card===draft && eligible || book.observerPhotos()).map(o=>o.id));
-      data.photos=records(card.photos).filter(o=>owned.has(o.id)).map(o=>[o.id,mediaOf(o)]);
-      data.favorite=data.photos[0]?.[0];
-    }
-    return profileExtras(data);
+    return cardRecords(ctx,card,options,totals,get,badgeList);
   }
   function editing(){
     draft=structuredClone(saved);
@@ -107,11 +98,11 @@ export function createObserverCard(ctx,root,btn){
     draft.pins=draft.pins.filter(([i])=>earned[badgeList[i]?.id]>0);
     query="";page=0;
   }
-  function release(){previewCache=null;draft=eligible=earned=null;owner=section="";page=0;query="";}
+  function release(){proof.close();previewCache=null;draft=eligible=earned=null;owner=section="";page=0;query="";}
   function hero(o,name,title,mood,style,activity){
     const buddy=ctx.buddies[o.buddy];
-    return `<div class="oc-hero oc-c${o.color||0} oc-s${o.scene||0}">
-      <div>${title?`<small>${esc(title)}</small>`:""}<strong translate="no">${esc(name)}</strong>
+    return `<div class="oc-hero oc-c${o.color||0} oc-s${o.scene||0}${o.named?" oc-named":""}">
+      <div>${rankName(o)?`<small>${esc(rankName(o))}</small>`:""}<strong translate="no">${esc(name)}</strong>${title?`<small class="oc-label">${esc(title)}</small>`:""}
         <span>${icon("smile")} ${esc(MOODS[mood]||MOODS[0])}</span><small>${esc(activity)}</small></div>
       <canvas width="280" height="280" data-look="${esc(style)}:${o.pose||0}" role="img" translate="no" aria-label="${esc(name)}"></canvas>
       ${buddy?`<img src="assets/ui/mount-${o.buddy}.webp" alt="${esc(buddy)}" title="${esc(buddy)}" />`:""}
@@ -127,24 +118,25 @@ export function createObserverCard(ctx,root,btn){
     return `<h3>${icon("heart")} 好きな生き物</h3><div class="oc-grid">${photos.map(item=>tile(item,"oc:pic/"+item.id)).join("")}</div>${credits(photos)}`;
   }
   const pins=(o,chooser=false)=>(o.pins||[]).map(([id,n])=>{
-    const b=badgeList[id], content=`${icon(b.icon)}<span>${esc(b.name)}<small>第${n}段階</small></span>`;
+    const b=badgeList[id];if(!b)return "";
+    const content=`${icon(b.icon)}<span>${esc(b.name)}<small>第${n}段階</small></span>`;
     return chooser?`<button data-ol="oc:pin/${id}" aria-pressed="${draft.pins.some(a=>a[0]===id)}">${content}</button>`:`<span>${content}</span>`;
   }).join("");
   function facts(o){
     const skills=o.skills||[];
-    const labels=[o.count!=null?`野帳 <b>${o.count}種</b>`:"",o.badges!=null?`バッジ <b>${o.badges}個</b>`:"",
-      o.since?`最初の登録 <b>${Math.floor(o.since/100)}年${o.since%100}月</b>`:""].filter(Boolean);
-    return `<div class="oc-facts">${labels.map(s=>"<span>"+s+"</span>").join("")}</div><div class="oc-pins">${pins(o)}</div>`+
-      (skills.length?`<h3>分野別の成長</h3><table class="wx-growth"><thead><tr><th>分野</th><th>集めた</th><th>比べた</th><th>見分けた</th></tr></thead>
-       <tbody>${skills.map(([i,n,b,k])=>`<tr><th>${esc(FIELD_NAMES[fields[i]])}</th><td>${n}種</td><td>${b}組</td><td>${k}種</td></tr>`).join("")}</tbody></table>`:"");
+    const labels=[o.count!=null?`野帳 <b>${o.count}種</b>`:"",o.records!=null?`写真 <b>${o.records}件</b>`:"",
+      o.badges!=null?`バッジ <b>${o.badges}個</b>`:""].filter(Boolean);
+    const summary=`<div class="oc-facts">${labels.map(s=>"<span>"+s+"</span>").join("")}</div><div class="oc-pins">${pins(o)}</div>`;
+    return bookPages(o,get,summary)+(skills.length?`<details class="oc-learning"><summary>野帳での練習</summary><table class="wx-growth"><thead><tr><th>分野</th><th>集めた</th><th>比べた</th><th>見分けた</th></tr></thead>
+       <tbody>${skills.map(([i,n,b,k])=>`<tr><th>${esc(FIELD_NAMES[fields[i]])}</th><td>${n}種</td><td>${b}組</td><td>${k}種</td></tr>`).join("")}</tbody></table></details>`:"");
   }
   function editPanel(){
     const option=k=>`<label>${choices[k][0]}<select data-oc-key="${k}">${choices[k].slice(1).map((name,i)=>
       `<option value="${i}"${i===draft[k]?" selected":""}>${esc(name)}</option>`).join("")}</select></label>`;
     return `<div class="oc-options">${Object.keys(choices).map(option).join("")}</div>`+
-      row("oc:pick","好きな生き物",draft.photos.length+"/3枚"+(net().fields.favorite?"":" ・ 非公開"),"photo")+
-      row("oc:badges","飾るバッジ",draft.pins.length+"/3個"+(net().fields.badges?"":" ・ 非公開"),"medal")+
-      `<p class="oc-hint">背景、ポーズ、ふち、柄、好きな仲間、ひとことは保存すると公開されます。写真やバッジの公開は「見せるもの」で選べます。</p>`;
+      row("oc:pick","好きな生き物",draft.photos.length+"/3枚"+(net().fields.favorite&&net().fields.access!=="self"?"":" ・ 非公開"),"photo")+
+      row("oc:badges","飾るバッジ",draft.pins.length+"/3個"+(net().fields.badges&&net().fields.access!=="self"?"":" ・ 非公開"),"medal")+
+      `<p class="oc-hint">公開先と見せる項目は「公開設定」で選べます。</p>`;
   }
   function pickList(){
     const pool=query?eligible.filter(o=>o.name.includes(query)):eligible;
@@ -162,68 +154,87 @@ export function createObserverCard(ctx,root,btn){
     return {heading,body:head+`<p class="oc-intro oc-c1" role="status">${message}</p>`,
       foot:btn("back","前の画面に戻る","back","ol-main")};
   }
-  function view(id,sub,actionPanel){
+  function view(id,sub,actionPanel,pending){
     owner=id;section=sub;
     const me=id==="self",conn=net();
-    const o=me?publicView(conn.fields):conn.extrasOf(id);
+    const preview=me&&(sub==="preview"||sub==="share"),opts=sub==="share"?pending:conn.fields;
+    const own=me&&!preview;
+    const o=own?publicView(localFields):me?opts.access==="self"?{}:publicView(opts):conn.extrasOf(id);
     const name=me?ctx.myName():conn.nameOf(id);
-    const title=me?conn.publicTitle:conn.titleOf(id);
-    const style=me?conn.publicStyle:conn.roster().find(a=>a[4]===id)?.[3]||"junkan";
+    const title=own?book.honours.label||book.notebook.outfit.title():me?
+      (opts.access!=="self"&&opts.title&&!book.honours.data.hide?awardLabel(o.award)||conn.ownTitle:""):conn.titleOf(id);
+    const style=me?(own||opts.look?conn.style:"junkan"):conn.roster().find(a=>a[4]===id)?.[3]||"junkan";
     const mood=me?ctx.mood():conn.moodOf(id),activity=me?"":conn.activityOf(id);
-    if(!me && !name)return unavailable("観察者カード","この人は散歩を終えました。");
+    if(!me && !name)return unavailable("調査員証","この人は散歩を終えました。");
     const head=hero(o,name,title,mood,style,activity);
+    if(own&&sub==="print"){
+      const photos=records(o.photos);
+      const pins=(o.pins||[]).flatMap(([i,level])=>badgeList[i]?[{level,label:badgeList[i].name}]:[]);
+      return proof.paper({name,style,title,pose:o.pose||0,color:o.color,pattern:o.pattern,scene:o.scene,
+        rank:rankName(o),named:!!o.named,count:o.count,records:o.records,hello:CARD_GREETINGS[o.hello],
+        field:FIELD_NAMES[fields[o.field-1]],pins,favourites:photos.map(r=>speciesName(r,r.name))});
+    }
     const done=btn("back","選び終わる","check","ol-main");
-    if(sub==="edit")return {heading:"カードを編集",body:head+editPanel(),foot:btn("oc:preview","公開前に確認","view")+btn("oc:save","保存","check","ol-main")};
+    if(sub==="edit")return {heading:"調査員証を編集",body:head+editPanel(),foot:btn("oc:preview","公開前に確認","view")+btn("oc:save","保存","check","ol-main")};
     if(sub==="pick")return {heading:"好きな生き物",body:pickList(),foot:done};
     if(sub==="badges"){
       const badges=badgeList.map(({id},i)=>[i,earned[id]]).filter(a=>a[1]>0);
       return {heading:"バッジを選ぶ",body:badges.length?`<p>3個まで選べます。 ${draft.pins.length} / 3</p><div class="oc-pins">${pins({pins:badges},true)}</div>`:"<p>クエストを報告して野帳に登録すると、最初のバッジが手に入ります。</p>",foot:done};
     }
     if(sub.startsWith("pic/")){
-      const r=records(o.photos).find(item=>item.id===Number(sub.slice(4)));
+      const r=displayPhotos(o).find(item=>item.id===Number(sub.slice(4)));
       if(!r)return unavailable("好きな生き物","この写真は公開されていません。",head);
       const month=Number(r.date?.slice(5,7));
       const season=month&&(["冬","春","夏","秋","冬"][Math.floor(month/3)]);
       return {heading:esc(speciesName(r,r.name)),body:`<figure class="oc-photo">${photo(r,{large:true})}<figcaption>${esc(dateLabel(r.date))}${season?" ・ "+season:""}　学内の観察記録</figcaption>${credit(r)}</figure>
-        ${ctx.guide.entry(r,false)}<p class="oc-hint">カードの写真を見ても野帳には登録されません。気になったら、散歩で探してみてね。</p>`,
+        ${ctx.guide.entry(r,false)}<p class="oc-hint">調査員証の写真を見ても野帳には登録されません。気になったら、散歩で探してみてね。</p>`,
         foot:book.onGoList(r.name)?btn("back","見に行くリストに追加済み","check"):btn("oc:add/"+r.id,"見に行くリストに追加","walk","ol-main")};
     }
     const accent=`oc-paper oc-p${o.pattern||0} oc-c${o.color||0}`;
-    const statsAvailable=o.count!=null||o.since||o.badges!=null||o.skills?.length;
+    const statsAvailable=o.count!=null||o.records!=null||o.cover||o.badges!=null||o.skills?.length||o.levels||o.volumes!=null;
     if(sub==="facts")return statsAvailable
-      ? {heading:"野帳とバッジ",body:head+facts(o),foot:""}
-      : unavailable("野帳とバッジ","今は公開されている記録がありません。",head);
+      ? {heading:me?"自分の野帳":"公開中の野帳",body:head+facts(o),foot:""}
+      : unavailable("野帳","今は公開されている記録がありません。",head);
     const {actions,foot,gestures}=actionPanel();
     if(me&&sub==="outings")return {heading:"交流記録",body:history(totals())+
-      `<div class="ol-fields"><label><input type="checkbox" data-field="outings" ${conn.fields.outings?"checked":""}>件数だけをオンラインで公開する</label></div>
-      <p class="oc-hint">${conn.fields.outings?"件数を公開中":"自分だけに表示中"}。写真や試合の詳細はこの端末にだけ残ります。</p>`+
+      `<p class="oc-hint">${conn.fields.outings&&conn.fields.access!=="self"?CARD_ACCESS[conn.fields.access]+"に件数を公開中":"自分だけに表示中"}。写真や試合の詳しい記録はこの端末にだけ残ります。</p>`+
       row("stamps","試合の切手と集合写真","試合順・生き物別","gift")+
       row("lineStamps","散歩の切手","ビンゴの一列と試合の寄り道","book")+
-      row("fields","公開設定","みんなに見せるもの","view"),foot:btn("back","カードに戻る","back")};
+      row("fields","公開設定","見せる相手と項目","view"),foot:btn("back","調査員証に戻る","back")};
     if(sub==="actions")return {heading:"一緒に遊ぶ・設定",body:head+actions,foot};
     const label=o.field?FIELD_NAMES[fields[o.field-1]]:"";
     const hello=CARD_GREETINGS[o.hello];
-    const intro=[label?"好きな仲間は"+label+"です。":"",hello].filter(Boolean).join(" ");
-    const preview=sub==="preview";
-    return {heading:preview?"公開イメージ":"観察者カード",body:`<section class="${accent}">${head}${ctx.buddies[o.buddy]?`<div class="oc-companion">${icon("paw")} 相棒　<span>${esc(ctx.buddies[o.buddy])}</span></div>`:""}${picks(o,me&&!preview)}
-      ${intro?`<p class="oc-intro">${esc(intro)}</p>`:""}${statsAvailable?(preview?facts(o):row("oc:facts","野帳とバッジを見る","公開している記録と成長","medal")):""}
-      ${me&&!preview?row("oc:outings","交流記録","対戦・観戦・切手・集合写真","gift"):o.outings?history(o.outings):""}
-      ${me?(preview?"":row("fields","みんなに見せるもの","写真・登録数・相棒などの公開設定","view")):
-        (gestures?`<div class="oc-hi"><h3>${icon("gesture")} 近くであいさつ</h3>${gestures}</div>`:"")+
+    const intro=[label?"得意分野は"+label+"です。":"",hello].filter(Boolean).join(" ");
+    const scope=CARD_ACCESS[opts.access];
+    const passage=preview?`<p class="oc-intro oc-c1">${opts.access==="self"?"野帳と調査員証は自分だけ。ほかの人には基本情報が見えます。":scope+"から見た画面です。"}</p>`:"";
+    const reach=own?row("fields","公開設定",scope+"　見せる項目を選ぶ",opts.access==="self"?"lock":"view"):
+      !me&&conn.cardInGroup(id)?`<p class="oc-hint">${icon("online")} この班だけに公開中</p>`:"";
+    const leaf=statsAvailable?(preview?facts(o):row("oc:facts","野帳を開く",
+      own?"装丁、集めた記録と分冊":"見せてくれた記録と成長","book")):"";
+    return {heading:preview?"公開の見え方":own?"わたしの調査員証":"プロフィール",body:passage+`<section class="${accent}">${head}${reach}
+      ${ctx.buddies[o.buddy]?`<div class="oc-companion">${icon("paw")} 相棒　<span>${esc(ctx.buddies[o.buddy])}</span></div>`:""}
+      ${intro?`<p class="oc-intro">${esc(intro)}</p>`:""}
+      ${own&&book.localProgress?row("titles","称号を選ぶ",book.honours.label||"獲得した実績から","medal"):""}
+      ${picks(o,own)}${leaf}
+      ${own?row("oc:print","調査員証を画像で保存",o.named?"名前と金の縁入り":"50種で名前入りに","photo")+
+        row("oc:outings","交流記録","対戦・観戦・切手・集合写真","gift"):o.outings?history(o.outings):""}
+      ${me?"":(gestures?`<div class="oc-hi"><h3>${icon("gesture")} 近くであいさつ</h3>${gestures}</div>`:"")+
         row("oc:actions",conn.isBlocked(id)?"やりとりの設定":"一緒に遊ぶ・設定",conn.isBlocked(id)?"ブロック中":"記念撮影・観察ビンゴ・対戦・ミュート","online")}</section>`,
-        foot:me?(preview?btn("back","編集に戻る","back")+btn("oc:save","保存","check","ol-main"):
-          btn("mood","気分札を変更","smile")+btn("oc:edit","カードを編集","outfit","ol-main")):foot};
+        foot:me?(sub==="share"?btn("back","設定に戻る","back")+btn("access:save","設定を保存","check","ol-main"):
+          preview?btn("back","編集に戻る","back")+btn("oc:save","保存","check","ol-main"):
+          btn("mood","気分札を変更","smile")+btn("oc:edit","証を編集","outfit","ol-main")):foot};
   }
   function action(cmd,{move,reset,refresh}){
     const [op,n]=cmd.split("/");
+    if(op==="download"&&owner==="self"&&section==="print")return proof.download();
     if(op==="save"){
-      try{localStorage.setItem(KEY,JSON.stringify(draft));}catch{return showToast("保存できませんでした。端末の空き容量を確認してください。");}
+      const stored=writeProgress({[KEY]:JSON.stringify(draft)});
       saved=draft;release();net().publish();
-      reset();return showToast("観察者カードを保存しました");
+      reset();return showToast(stored?"調査員証を保存しました":"証を変更しました。端末には未保存です。「散歩のデータ」で保存し直せます。");
     }
     if(op==="edit")editing();
     if(op==="add"){
-      const record=records((owner==="self"?extras(net().fields,data()):net().extrasOf(owner)).photos).find(o=>o.id===+n);
+      const record=displayPhotos(owner==="self"?publicView(localFields):net().extrasOf(owner)).find(o=>o.id===+n);
       if(record)book.addToGoList(record.name);
       return refresh();
     }
@@ -257,5 +268,5 @@ export function createObserverCard(ctx,root,btn){
     root.addEventListener("input",search);
     root.addEventListener("compositionend",search);
   }
-  return {extras,view,action,bind,release};
+  return {extras,awardLabel,view,action,bind,release,mount:proof.mount};
 }

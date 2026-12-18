@@ -60,12 +60,17 @@ window.addEventListener("keydown",e=>{
 if (TOUCH) {
   document.body.classList.add("hud-min");
   // 2本目の指でのタップ: スティックで歩きながら（または見回しながら）でもボタンを押せるようにする。
-  // ブラウザは2本目の指では「クリック」を出さないので、指が触れたときにボタンを押したことにする
+  // 2本目の指で click を補うのは、景色を見たまま使う操作だけ。野帳の写真や窓の中で
+  // 指を広げたときに、タブを切り替えたり次のページを開いたりしない。
+  const simultaneous = [
+    "#t-buttons button","#t-more-menu button","#pick-toggle","#walk-scope button","#drone-hud button",
+    "#tag-hud [data-skill]","#tag-hud .tag-top",".cast-buttons button",".cast-replay button",
+    '[data-ol="hall:next"]','[data-ol="hall:prev"]',
+  ].join(",");
   document.addEventListener("pointerdown", (e) => {
     if (e.isPrimary || e.pointerType !== "touch") return;
-    if (e.target.closest?.("#hint")) return; // 緑の案内は、押した瞬間に main.js が反応する
-    const b = e.target.closest?.("button, .fb-card, [role=tab]");
-    if (!b || b.disabled || b.closest("#stick")) return;
+    const b = e.target.closest?.("button");
+    if (!b || b.disabled || !b.matches(simultaneous)) return;
     e.preventDefault();
     b.click();
   }, true);
@@ -182,9 +187,11 @@ if (TOUCH) {
   menu.setAttribute("aria-label", "そのほかの操作");
   more.setAttribute("aria-controls", menu.id);
   more.setAttribute("aria-expanded", "false");
-  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"]];
+  const mapButton=button("t-open-map",icon("map"),"学内の地図を開く");
+  mapButton.onclick=()=>$("minimap").click();
+  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"], ["t-open-map","学内地図"]];
   for (const [id, label] of items) {
-    const b = $(id);
+    const b = id==="t-open-map"?mapButton:$(id);
     if (!b) continue;
     const cell = document.createElement("label");
     cell.append(b, Object.assign(document.createElement("small"), { textContent: label }));

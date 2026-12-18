@@ -170,13 +170,16 @@ export function createBigMap(opts) {
     });
     // 看板と人が近くにいるときは、タップした場所に近い目印の名前を出す。
     const markerAt = (p) => {
-      const hits = map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], { layers: ["sign-mark", "npc-quiz", "npc-game", "npcs", "npc-report"] });
+      const hits = map.queryRenderedFeatures([[p.x - 12, p.y - 12], [p.x + 12, p.y + 12]], {
+        layers:["sign-mark","npc-quiz","npc-game","npcs","npc-report","npc-report-label","npc-game-label","npc-quiz-label","npc-mark"],
+      });
       const distance = (f) => map.project(f.geometry.coordinates).dist(p);
       return hits.sort((a, b) => distance(a) - distance(b))[0];
     };
     map.on("click", (e) => {
       if (pickCb || performance.now() - pickedAt < 400) return;
       const marker = markerAt(e.point);
+      if (marker?.properties.person && opts.person?.(marker.properties.person)) return;
       const building = marker ? null : map.queryRenderedFeatures(e.point, { layers: ["bld-fill"] })[0];
       if (!marker && !building) return;
       const name = marker ? marker.properties.title || marker.properties.name || t("まだ話していない人")
@@ -201,7 +204,7 @@ export function createBigMap(opts) {
     map.addSource("signs", { type: "geojson", data: fc(opts.signs.map((s) => pt(opts.toLonLat(s.x, s.z), { short: s.short, title: s.title }))) });
 
     // 動くもの（0.25 秒ごとに更新）
-    for (const id of ["obs", "trail", "gps", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
+    for (const id of ["obs", "trail", "route", "gps", "targets", "species", "npcs", "peers", "pins", "me"]) map.addSource(id, { type: "geojson", data: fc([]) });
     // 生き物の記録（場所だけ。分類の色）
     map.addLayer({
       id: "obs", type: "circle", source: "obs",
@@ -214,6 +217,8 @@ export function createBigMap(opts) {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#3d6b35", "line-width": 3, "line-opacity": 0.78, "line-dasharray": [2, 1.5] },
     });
+    map.addLayer({ id:"route", type:"line", source:"route",
+      layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#a95725","line-width":3.5} });
     map.addLayer({ id: "targets-fill", type: "fill", source: "targets", paint: { "fill-color": "rgba(255,210,60,.3)" } });
     map.addLayer({ id: "targets-line", type: "line", source: "targets", paint: { "line-color": "rgba(255,190,0,.95)", "line-width": 2 } });
     map.addLayer({ id: "species", type: "circle", source: "species", paint: { "circle-color": "#2e9b4f", "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
@@ -319,13 +324,16 @@ export function createBigMap(opts) {
       map.getSource("obs").setData(fc((s.obs || []).map((o) => pt(L(o.x, o.z), { c: o.color }))));
     }
     map.getSource("me").setData(fc([pt(L(s.player.x, s.player.z), { rot: (-s.player.yaw * 180) / Math.PI })]));
-    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name, kind, gameLabel]) => pt(L(x, z), { gameLabel: gameLabel || "", m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "", kind: kind || "" }))));
+    map.getSource("npcs").setData(fc(s.npcs.map(([x, z, m, name, kind, gameLabel, person]) => pt(L(x, z), { person: person || "", gameLabel: gameLabel || "", m: m === "!" ? "！" : m === "?" ? "？" : "", name: name || "", kind: kind || "" }))));
     map.getSource("peers").setData(fc(s.peers.map((p) => pt(L(p.x, p.z), { name: p.name }))));
     map.getSource("pins").setData(fc(s.pins.map((p) => pt(L(p.x, p.z), { img: flagFor(p.color), label: p.label || "" }))));
     map.getSource("targets").setData(fc(s.targets.map((t) => circle(L(t.x, t.z), t.r, opts.mPerDegX, opts.mPerDegY))));
     map.getSource("species").setData(fc((s.species?.recs || []).map((r) => pt(L(r.x, r.z)))));
     const lines = (s.trail || []).filter((seg) => seg.length >= 2).map((seg) => seg.map(([x, z]) => L(x, z)));
     map.getSource("trail").setData(fc(lines.length ? [{ type: "Feature", geometry: { type: "MultiLineString", coordinates: lines }, properties: {} }] : []));
+    map.getSource("route").setData(fc(s.route?.length>1?[{type:"Feature",geometry:{
+      type:"LineString",coordinates:s.route.map(([x,z])=>L(x,z)),
+    },properties:{}}]:[]));
     map.getSource("gps").setData(fc(s.gps ? [pt(L(s.gps.x, s.gps.z))] : []));
   }
 
@@ -362,13 +370,25 @@ export function createBigMap(opts) {
       applyMapKey(map,name,visible);
     },
     showAll() { map?.fitBounds(opts.bounds, { padding: 10, duration: 0, bearing: 0 }); },
+    location() {
+      if(!map||!layersReady)return null;
+      const center=map.getCenter();
+      const [x,z]=opts.fromLonLat(center.lng,center.lat);
+      const a=map.project(center),b=map.project(opts.toLonLat(x+100,z));
+      return {x,z,scale:Math.hypot(b.x-a.x,b.y-a.y)/100,angle:-map.getBearing()*Math.PI/180};
+    },
+    restore({x,z,scale,angle}) {
+      const pos=api.location();
+      if(!pos?.scale||!(scale>0))return api.showAll();
+      map.jumpTo({center:opts.toLonLat(x,z),zoom:map.getZoom()+Math.log2(scale/pos.scale),bearing:-angle*180/Math.PI});
+    },
     centerOn(x, z, zoom = 18) { map?.easeTo({ center: opts.toLonLat(x, z), zoom: Math.max(map.getZoom(), zoom) }); },
     // 点がすべて入るように寄せる
     fit(points) {
       if (!map || !points.length) return;
       const ll = points.map((p) => opts.toLonLat(p.x, p.z));
       const lons = ll.map((p) => p[0]), lats = ll.map((p) => p[1]);
-      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 50, maxZoom: 18, duration: 0 });
+      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: {top:30,right:85,bottom:43,left:36}, maxZoom: 18, duration: 0 });
     },
     zoomIn() { map?.zoomIn(); },
     zoomOut() { map?.zoomOut(); },

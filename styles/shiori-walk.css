@@ -143,6 +143,13 @@ body.shiori-speaking > :not(#scene, #shiori-intro, #si-preferences, #wardrobe, .
 #shiori .sn-row small, #shiori .sn-open small {
   max-width:45%; text-align:right; color:var(--pasture); font-size:13px; overflow-wrap:anywhere;
 }
+#shiori .sn-space { display:flex; justify-content:center; gap:8px; padding:10px 0; color:var(--pasture); }
+#shiori .sn-space > * { display:flex; align-items:center; gap:4px; padding:10px 12px; border-radius:5px; font-size:14px; }
+#shiori .sn-space b { background:var(--pasture-pale); }
+#shiori .sn-space span { border:2px dashed var(--rule); }
+#shiori .sh-question { margin:0 auto 10px; text-align:center; overflow-wrap:anywhere; }
+.sh-question img { display:block; margin:0 auto 5px; width:100%; height:min(26dvh,216px); object-fit:contain; border-radius:4px; background:var(--pasture-pale); }
+.sh-question figcaption { font-size:12px; color:var(--ink-soft); }
 #shiori .sn-card {
   margin:10px 0 12px; display:grid; grid-template-columns:minmax(78px,32%) 1fr;
   align-items:center; gap:12px; padding:8px; background:var(--paper); border:1px solid var(--rule);
@@ -153,6 +160,7 @@ body.shiori-speaking > :not(#scene, #shiori-intro, #si-preferences, #wardrobe, .
 .sn-card b { font-size:16px; color:var(--cover); }
 .sn-card small { font-size:12px; color:var(--ink-soft); }
 .sn-card a { color:var(--pasture); font-weight:bold; padding:7px 0; }
+.sn-card small a { padding:0; font-weight:inherit; }
 .sn-card a .ic { width:13px; height:13px; vertical-align:middle; }
 #shiori .sh-title:focus { outline:none; }
 .sn-report { border-block:1px solid var(--rule); color:var(--pasture); font-size:14px; }

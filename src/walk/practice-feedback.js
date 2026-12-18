@@ -51,8 +51,9 @@ export function createPracticeMoment(api) {
   stage.setAttribute("aria-modal","true");
   stage.setAttribute("aria-label","シオリさんと練習");
   stage.innerHTML = `<div class="pm-speech"><b>シオリさん</b><span></span><strong></strong></div>
-    <div class="pm-award"><div class="pm-print"><img alt=""><b></b></div>
-    <div class="pm-stamp">${icon("leaf")}<span></span></div></div>
+    <div class="pm-award"><div class="pm-pair"><div class="pm-print"><img alt=""><b></b></div>
+      <div class="pm-blank" hidden>${icon("leaf")}<b></b><small>次の一枚</small></div></div>
+    <div class="pm-stamp">${icon("leaf")}<div><span></span><small translate="no" class="pm-author"></small></div></div></div>
     <section class="pm-road" hidden><h2>${icon("medal")}野帳のごほうび</h2>
       <div class="pm-scroll" tabindex="0" aria-label="野帳のごほうび一覧"></div></section>
     <div class="pm-foot"><small>あとで「散歩日記」から見返せるよ。</small>
@@ -86,12 +87,19 @@ export function createPracticeMoment(api) {
     pending.readingRewards = true;
     scroll.innerHTML = rewardPage(api.available());
     const intro = scroll.querySelector(".wr-intro");
-    const { name, gain } = pending.report;
+    const { name, gain, space } = pending.report;
+    if (space) {
+      const tip=document.createElement("p");
+      tip.className="pm-another";
+      tip.textContent=`${space.missing}月の空欄は、あとで探そう。もう野帳にいる生き物なら、別の名札のそばで写真を開くと、その一枚も野帳に残るよ。`;
+      intro.after(tip);
+    }
     if (!img.hidden) {
       const copy = img.cloneNode();
       copy.alt = name;
       copy.onerror = () => { copy.hidden = true; };
       intro.prepend(copy);
+      if (pending.report.source) intro.querySelector("div").append(get(".pm-author").cloneNode(true));
     }
     if (gain?.trait) {
       const earned = document.createElement("small");
@@ -120,12 +128,19 @@ export function createPracticeMoment(api) {
     leaving = false;
     first = !!report;
     get(".pm-speech span").textContent = report?.reply || endings[chapter.id] || "できたね！";
-    get(".pm-speech strong").textContent = first ? "野帳を埋めるほど、遊び方も増えるよ。"
+    const space=report?.space;
+    get(".pm-speech strong").textContent = space ? `${space.missing}月のシラカンバはどんな姿かな？`
+      : first ? "野帳を埋めるほど、遊び方も増えるよ。"
       : invitations[next] || (next ? "次の練習に進もう。" : "また一緒に歩こうね。");
     get(".pm-stamp span").textContent = report?.stamp || chapter.title + "　達成";
+    get(".pm-author").textContent = report?.source || "";
     print.hidden = !first;
+    get(".pm-pair").hidden = !first;
+    get(".pm-blank").hidden = !space;
     if (first) {
-      get(".pm-print b").textContent = report.name;
+      get(".pm-print b").textContent = space?`${report.name}・${space.month}月`:report.name;
+      if (space) get(".pm-blank b").textContent=space.missing+"月";
+      img.alt=report.name;
       img.hidden = !report.src;
       img.onerror = () => { img.hidden = true; };
       if (report.src) img.src = report.src;

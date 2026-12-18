@@ -1,7 +1,7 @@
 import {icon} from "./icons.js";
 import {chapters, illustratedSteps} from "./walk-manual.js";
 import {guideConfirm} from "../walk/guide-confirm.js";
-import {scenePrint} from "./trail-guide.js";
+import {scenePrint, outfitPrint} from "./trail-guide.js";
 import {cursorLab, displayPage, bindDisplay, bindCursor} from "./desk-controls.js";
 
 const label={mount:"散歩の支度",outfit:"散歩の支度",ride:"相棒の乗り方",help:"遊び方と設定",
@@ -81,7 +81,7 @@ export function createWalkDesk(api) {
       const dress=view==="outfit";
       const list=dress?styles:mounts, key=dress?outfit:mount, item=list[key];
       const locked=!dress&&!api.canRide();
-      const img=id=>dress?`assets/ui/outfit-${id}.webp`:actorImage(mountKeys,id);
+      const img=id=>dress?outfitPrint(id):actorImage(mountKeys,id);
       const note=dress?item.group:item.fly?"飛ぶ速さ　"+item.run+" m/s":"走る速さ　"+item.run+" m/s";
       html=`${switcher([["mount",icon("paw")+" 相棒"],["outfit",icon("hanger")+" 着替え"]],view)}
         <div class="desk-picture" aria-live="polite"><img src="${img(key)}" alt=""><div>

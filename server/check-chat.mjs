@@ -77,7 +77,7 @@ async function smallGroups(){
   assert.equal(b.log.find(m=>m.t==="gc").id,a.id);
   for(const p of [e,c,d])p.say("外から",{g:a.g,to:groupAudience(a.members)});
   const audience=groupAudience(a.members);
-  await invite(a,e,3);
+  await invite(b,e,3); // 最初の招待から3秒以内。別の班員が呼びかける。
   a.say("古い宛先",{to:audience});
   await until(()=>a.log.some(m=>m.why==="changed"),"顔ぶれの変更");
   e.say("着いた");
@@ -175,8 +175,64 @@ async function profiles() {
   await until(()=>b.has("ivx"),"参加済みの誘いを再使用しない");
   console.log("プロフィールの公開・非公開、招待の宛先・連投制限・複数人の参加を確認しました");
 }
+async function cards(){
+  const [a,b,c,d,e]=await Promise.all(["あさひ","はる","ひかり","ゆき","なつ"].map(name=>connect(name)));
+  await invite(a,b);
+  await invite(c,d);
+  const extra={records:602,photos:[[128,127]],levels:[1,2,3,4,5,0,1,2],volumes:16,
+    cover:[1,0,2,1,0,0,3,1,0],award:4024785170,rank:5,named:1};
+  const pg=(g,extras=extra)=>({t:"pg",g,id:e.id,title:"出さない",extras:{...extras,note:"非公開",t:1,external:3786}});
+  const received=p=>p.log.filter(m=>m.t==="pg");
+  a.send({...pg(a.g),unexpected:"字".repeat(337)});
+  a.send(pg(c.g));
+  c.send(pg(a.g));
+  e.send(pg(a.g));
+  a.send(pg(a.g));
+  await until(()=>b.has("pg"),"班に調査員証が届く");
+  assert.deepEqual(received(b),[{t:"pg",g:a.g,id:a.id,title:"",extras:extra}]);
+  const fresh=await connect("そら");
+  const first=fresh.log.find(m=>m.t==="welcome");
+  assert.equal(first.groupCards,1);
+  assert.ok(!JSON.stringify(first.peers.find(p=>p.id===a.id)).includes("records"));
+  await invite(b,e,3);
+  // 同じ班でも、頼んだ人以外には記録や写真の番号を渡さない。
+  const name="シラカンバ", photo={t:"sa",n:name,to:b.id,o:363264340,media:663095879};
+  const replies=p=>p.log.filter(m=>m.t==="sa"||m.t==="sr");
+  b.send({t:"sr",n:name,to:a.id});
+  await until(()=>a.has("sr"),"選んだ人に写真を頼む");
+  assert.deepEqual(replies(a),[{t:"sr",n:name,id:b.id,to:a.id}]);
+  a.send({...photo,o:0});
+  a.send({...photo,media:-1});
+  a.send({...photo,media:4.2});
+  a.send({...photo,to:c.id});
+  c.send({...photo,g:a.g});
+  a.send({...photo,id:c.id,extra,photo:"別の写真"});
+  a.send({...photo,no:1});
+  await until(()=>replies(b).length>=2,"見せたときと断ったときの返事");
+  assert.deepEqual(replies(b),[{...photo,id:a.id},{t:"sa",n:name,to:b.id,no:1,id:a.id}]);
+  for(const p of [c,d,e,fresh])assert.deepEqual(replies(p),[]);
+  a.send(pg(a.g,{}));
+  await until(()=>e.has("pg")&&received(b).length===2,"班への公開を取り消す");
+  assert.deepEqual(received(e)[0].extras,{});
+  assert.deepEqual(received(b)[1].extras,{});
+  b.send({t:"lg"});
+  await until(()=>!b.g&&a.members.length===2,"脱退");
+  b.send(pg(a.g));
+  a.send(pg(a.g,{count:301}));
+  await until(()=>received(e).length===2,"残った人にだけ届く");
+  assert.deepEqual(received(e)[1].extras,{count:301});
+  assert.equal(received(b).length,2);
+  for(const p of [a,c,d,fresh])assert.deepEqual(received(p),[]);
+  await wait(1100);
+  for(let i=0;i<26;i++)a.send({t:"p",name:"あさひ",extras:{}});
+  await until(()=>a.has("refreshProfile"),"送信上限後の公開設定の再確認");
+  assert.equal(a.log.filter(m=>m.t==="refreshProfile").length,1);
+  for(const other of [b,c,d,e,fresh])assert.ok(!other.has("refreshProfile"));
+  console.log("調査員証の公開、班の照合、参加・脱退・再接続時の非公開、項目と容量の制限を確認しました");
+}
 try {
-  if (process.argv.includes("--profiles")) await profiles();
+  if (process.argv.includes("--cards")) await cards();
+  else if (process.argv.includes("--profiles")) await profiles();
   else if (process.argv.includes("--full")) await simultaneous();
   else await smallGroups();
 } finally {

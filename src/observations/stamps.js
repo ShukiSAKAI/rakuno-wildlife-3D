@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 // スタンプ帳（シオリさんのお願い1のお礼）。名前の付いた場所に行くとスタンプが押され、野帳の「スタンプ」のページに並ぶ。
 // 場所の一覧（spots）は main.js が地図から作る: [{ id, name, icon, pts: [[x, z], ...], r }]
 import { icon } from "../ui/icons.js";
@@ -15,7 +16,7 @@ export const allStamped = (spots, got) => spots.length > 0 && spots.every((s) =>
 export function createStamps(api) {
   let got = {};
   try { got = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { got = {}; }
-  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(got)); } catch { /* 保存できなくても続ける */ } };
+  const persist = () => { writeProgress({[SAVE_KEY]:JSON.stringify(got)}); };
   const today = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
   // 歩いているあいだ、ときどき呼ぶ（スタンプ帳を持っていないときは押さない）
@@ -45,6 +46,7 @@ export function createStamps(api) {
   return {
     check, html,
     get all() { return allStamped(api.spots(), got); },
+    get got() { return api.spots().filter(s=>got[s.id]).length; },
     count: () => `${api.spots().filter((s) => got[s.id]).length}/${api.spots().length}`,
     // 開発者用: 全部押す・全部消す
     devFill(on) { got = on ? Object.fromEntries(api.spots().map((s) => [s.id, today()])) : {}; persist(); },

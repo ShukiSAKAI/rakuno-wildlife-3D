@@ -47,7 +47,9 @@ body:is(.touch) #fieldbook:not([hidden]):has(> .fb-head) { display:flex; flex-di
 #fieldbook .fb-cover .fb-cover-actions { margin:4px 0; gap:5px; }
 #fieldbook .fb-cover-actions .fb-settings-open { min-width:44px; min-height:44px; color:inherit; }
 #fieldbook .fb-cover-actions .fb-open-cover { padding:6px; min-height:44px; background:#efe5c9; border:0; }
-#fieldbook .fb-cover-marks { max-height:42px; overflow:hidden; }
+#fieldbook .fb-cover-marks { align-items:center; gap:5px 10px; line-height:1.4; }
+#fieldbook .fb-cover-marks > span { display:flex; gap:2px; }
+#fieldbook .fb-cover-marks small { font-size:12px; white-space:nowrap; color:inherit; opacity:1; }
 #fieldbook .fb-cover-editor header button { padding:0 7px; width:auto; min-width:44px; min-height:44px; font-size:14px; }
 .reader-tabs, .reader-pager, .reader-total, .reader-progress { display:flex; align-items:center; justify-content:space-between; gap:4px; }
 .reader-tabs { background:#e4e9dc; border-radius:8px; padding:3px; margin-bottom:8px; }
@@ -67,7 +69,14 @@ body:is(.touch) #fieldbook:not([hidden]):has(> .fb-head) { display:flex; flex-di
 #fieldbook .reader-pager select { text-align:center; flex:none; max-width:46%; background:#fff; border:1px solid var(--edge); }
 #fieldbook .reader-pager button:disabled { opacity:.48; }
 #fieldbook .reader-note { color:var(--muted); font-size:13px; margin-block:5px; }
+#fieldbook .fb-today .fb-frame {position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;background:#e6ebde;color:#73886f}
+#fieldbook .fb-today .fb-frame img {position:absolute;inset:0;width:100%;height:100%}
+#fieldbook .fb-today .fb-frame img[hidden] {display:none}
+#fieldbook .fb-today .tp-body {overflow-wrap:anywhere;font-size:14px}
 #fieldbook .fb-page.fb-page-zukan .fb-grid.reader-album { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width:900px) {
+  #fieldbook .fb-page.fb-page-zukan .fb-grid.reader-album { grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+}
 #fieldbook .fb-page-zukan .fb-print { flex-direction:column; gap:3px; }
 #fieldbook .fb-page-zukan .fb-print .fb-frame { aspect-ratio:1.32; overflow:hidden; }
 #fieldbook .fb-print .fb-frame img { width:100%; }
@@ -79,6 +88,24 @@ body:is(.touch) #fieldbook:not([hidden]):has(> .fb-head) { display:flex; flex-di
   padding:8px 3px; background:transparent; border:0; border-bottom:1px solid var(--edge); box-shadow:none; }
 #fieldbook .reader-list .fb-card .fb-frame { grid-column:1; grid-row:1/4; }
 #fieldbook .reader-list .fb-card :is(small,b) { grid-column:2; }
+#fieldbook .reader-list .fb-card.fl-ruled {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center;
+  min-height:48px; padding:7px 8px; font-size:14px; line-height:1.4; color:var(--ink); background:transparent;
+  border:0; border-radius:0; border-bottom:1px dotted var(--rule); box-shadow:none;
+  text-align:left; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+#fieldbook .fl-ruled :is(b,small) {display:block; margin:0; color:inherit}
+#fieldbook .fl-ruled small {font-size:12px; color:var(--muted)}
+#fieldbook .fl-ruled .fl-row-count {max-width:9em; text-align:right; color:var(--pasture); font-size:13px}
+#fieldbook .fl-ruled .fl-row-count .ic {margin-right:4px; color:#914d41; width:15px; height:15px; vertical-align:middle}
+#fieldbook .fl-ruled .fl-row-count small {color:#79501b}
+#fieldbook .reader-list .fl-ruled:is(:focus-visible,:hover) {background:var(--pasture-pale)}
+#fieldbook .reader-list .fl-ruled:focus-visible {outline:2px solid var(--pasture); outline-offset:-2px}
+body.touch #fieldbook .fb-search-wrap {padding-right:2px;gap:4px}
+body.touch #fieldbook .fb-search-wrap .fb-search {height:44px}
+body.touch #fieldbook .fb-search-clear {flex:none;width:44px;height:44px}
+body.touch #fieldbook :is(.fl-path button,.fb-refine .fb-pills button) {min-width:44px}
+body.touch #quiz-zoom .qz-close {width:44px;height:44px;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
 @media (max-width:599px) {
   #fieldbook:not([hidden]):has(> .fb-head) { display:flex; flex-direction:column; }
   #fieldbook .fb-head .fb-saved-link { font-size:12px; }
@@ -90,6 +117,10 @@ body:is(.touch) #fieldbook:not([hidden]):has(> .fb-head) { display:flex; flex-di
 }
 @media (max-width:420px) {
   #fieldbook .fb-head .fb-menu b {display:none;}
+  #fieldbook .fb-head .fb-saved-link .ic {display:none}
+  #fieldbook:has(> .fb-head) > .fb-head {gap:2px}
+  #fieldbook .fb-head .fb-title-sec {font-size:15px;text-wrap:balance;line-height:1.35}
+  :root[data-text-size] #fieldbook .fb-head .fb-saved-link {padding-inline:3px;gap:3px;font-size:min(15px,calc(13px * var(--read-size)))}
   #fieldbook .reader-pager select { font-size:16px; }
 }
 @media (max-width:365px) {

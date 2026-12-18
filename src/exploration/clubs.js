@@ -1,6 +1,7 @@
 import { askConfirm } from "../ui/confirm.js";
+import { icon } from "../ui/icons.js";
 import { confirmCopy } from "../ui/confirm-copy.js";
-import {button,attr,back,row,heading,actions,help,esc,figure,choose,empty,dateLabel,photo,credits,when} from "./elements.js";
+import {button,attr,back,row,heading,actions,help,esc,figure,choose,empty,dateLabel,photo,photoSource,credits,when} from "./elements.js";
 import {FOCUS} from "./party.js";
 import {approvedPhoto,dateInJapan,mediaOf,validDay,savedPhoto} from "./records.js";
 import {reviewedGroups,example,edition} from "./organizations.js";
@@ -134,13 +135,20 @@ export function createClubs(ctx) {
     if(group?.feature && path==="feature")return feature(group);
     if(group?.question && path==="question")return question(group);
     const list=groups(),demo=sample();
+    const first=demo.feature?.items[0]??demo.question;
+    const picture=first&&archive.item(first.id);
     return `<div class="trail-greeting">${scenePrint("board")}<h3>観察会と一枚展</h3></div>`+
       row("go","bingo/new/event","観察会のビンゴ","主催者が三つのお題を選ぶ","star")+
       row("go","clubs/gallery","散歩の一枚展","班で選んだ写真と注目点","photo")+
       (list.length ? heading("サークル・研究室","here") : "")+
       (list.map(g=>row("cl-room",g.id,g.name,nextEvent(g),"here")+collection(g)).join("")||
         (error?button("cl-load","","団体の案内を読み直す"):waiting ? empty("団体の案内を読み込んでいます") : ""))+
-      ((demo.feature||demo.question)?heading("シオリさんと試してみる","book")+help("ここからはゲームの見本です。")+collection(demo):"");
+      (picture?heading("シオリさんと試してみる","book")+
+        `<div class="wx-sample">
+          <button type="button" ${attr("zoom",picture.id)} aria-label="見本の写真を拡大">${photo(picture,{large:true})}${icon("search")}</button>
+          <div><b>${esc(first.look||first.prompt)}</b><small>学内の観察　${dateLabel(picture.date)}</small>
+          <small>${photoSource(picture)}</small><small>ここからはゲームの見本です。</small></div>
+        </div>`+collection(demo):"");
   }
   function action(cmd,v,b) {
     if(cmd==="cl-load")return load().then(refresh);

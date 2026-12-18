@@ -56,72 +56,6 @@ export function sunHat(p, straw) {
   }
 }
 
-export function finishClothes(p, outfit, top, arms) {
-  const dark = thread(top,.62), light = thread(top,1.33);
-  const brass = lambert("#e6b45b");
-  if (outfit === "tshirt") {
-    p.add(cut(dark,[
-      [1.47,.099,.084,.86],[1.482,.102,.086,1.14],[1.495,.079,.073,.97],
-    ],1.48,.98));
-    p.add(patch(thread(top,.91),-.09,1.277,-.131,.108,.116,.012));
-    p.add(patch(dark,-.09,1.33,-.14,.109,.009,.01));
-    p.add(patch(lambert("#718456"),-.136,1.30,-.142,.019,.033,.009));
-    p.add(cut(top,[[.881,.211,.131,.74],[.891,.215,.132,.98],[.907,.213,.131,1.02]],.89,.56));
-  } else if (outfit === "coverall") {
-    p.add(cut(dark,[
-      [.976,.204,.128,.8],[.983,.205,.129,1.18],[1.027,.205,.13,1.05],[1.032,.202,.13,.8],
-    ],1.0,.56,20));
-    p.add(patch(dark,0,1.227,-.135,.022,.394,.012),patch(brass,0,1.363,-.145,.014,.038,.01));
-    p.add(patch(light,0,1.344,.134,.325,.009,.009));
-    for (const sign of [-1,1]) {
-      const x = .106*sign;
-      p.add(patch(top,x,1.002,.128,.026,.071,.013));
-      p.add(patch(dark,x,1.18,-.136,.123,.118,.018));
-      p.add(patch(top,x,1.228,-.147,.13,.032,.014),button(brass,x,1.224,-.159,.009));
-    }
-    // 後ろ姿に小さな野帳。かばんを選んでいるときも腰より下に収まる。
-    p.add(patch(lambert("#5a8765"),.079,.953,.145,.124,.127,.022),
-      patch(lambert("#e8c98e"),.079,1.008,.157,.108,.012,.005),
-      patch(dark,.079,.917,.153,.145,.107,.023),patch(light,.079,.966,.165,.142,.011,.006),
-      patch(lambert("#d9a545"),.125,.972,.166,.014,.068,.006));
-  } else if (outfit === "labcoat" || outfit === "scrubs") {
-    for (const s of [-1,1]) {
-      const lapel = patch(dark,s*.061,1.393,-.126,.036,.173,.021);
-      lapel.rotation.z = -s*.5;
-      p.add(lapel);
-    }
-    if (outfit === "labcoat") {
-      for (let i=0;i<4;i++) p.add(button(lambert("#a3b3ba"),0,1.22-.115*i,-.14,.0125));
-      for (const s of [-1,1]) p.add(patch(thread(top,.92),s*.113,.966,-.131,.129,.126,.017));
-    }
-  } else if (outfit === "fieldvest") {
-    const olive = lambert("#798349");
-    for (const s of [-1,1]) {
-      p.add(patch(olive,s*.116,1.119,-.161,.137,.035,.018),button(brass,s*.116,1.115,-.172,.008));
-      p.add(patch(olive,s*.117,1.38,-.136,.107,.068,.017));
-    }
-  } else if (outfit === "apron") {
-    const band = lambert("#a9562c");
-    p.add(patch(band,0,1.07,-.15,.372,.05,.021));
-    for (const s of [-1,1]) {
-      const strap = patch(band,s*.105,1.382,-.132,.041,.16,.021);
-      strap.rotation.z = s*.38;
-      p.add(strap,button(brass,s*.125,1.31,-.155,.014));
-    }
-    p.add(patch(lambert("#d06b36"),0,.947,-.152,.24,.123,.018));
-  }
-  if (["tshirt","coverall","labcoat","fieldvest","scrubs"].includes(outfit)) {
-    for (const arm of arms) {
-      const short = outfit === "tshirt";
-      const cuff = cut(dark,[
-        [-.265,.072,.077,1],[-.256,.074,.079,1.15],[-.237,.074,.078,.95],
-      ],-.25,.93,12);
-      if (short) arm.add(cuff);
-      else arm.userData.elbow.add(cuff);
-    }
-  }
-}
-
 export function daypack(p, olive) {
   p.userData.daypack = true;
   const cloth = lambert(olive ? "#977953" : "#bd723e");
@@ -206,14 +140,4 @@ export function guideCape(gear, oy) {
   collar.position.set(0,1.496 + oy,0);
   collar.scale.set(1.05,.91,1);
   gear.add(collar);
-  // 留め具は襟の中に埋めず、胸元の丸みに沿わせる。
-  const clasp = button(gold,0,1.409+oy,-.23,.032);
-  const bead = button(cream,0,1.411+oy,-.247,.016);
-  gear.add(clasp,bead);
-  for (const s of [-1,1]) {
-    const leaf = button(gold,.04*s,1.428+oy,-.22,.021);
-    leaf.scale.set(.53,1.37,.24);
-    leaf.rotation.set(-.41,0,-s*.91);
-    gear.add(leaf);
-  }
 }

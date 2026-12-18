@@ -219,38 +219,7 @@ body.touch.pick-open > #pick-toggle small { color: #fff; }
 body.walk-auto-active > #pick-toggle { display: none; }
 
 /* 見つけた瞬間の演出（v0.15.0、IDEAS 115・122・138・139・116・140）。discover.js と main.js の updateNameTags が使う */
-/* 記念カード: 紙の色のカードがめくれて表になり、日付・場所・時間帯のスタンプを見せてから、野帳のボタンへ飛ぶ */
-.dc-card { position: fixed; left: 50%; top: 42%; z-index: 30; width: min(240px, 64vw); pointer-events: none;
-  transform: translate(-50%, -50%); perspective: 800px; }
-.dc-inner { background: var(--paper, #f6f7f3); color: var(--ink, #1c1d1b); border-radius: 10px; box-shadow: var(--win-shadow, 0 10px 30px rgba(0,0,0,.3));
-  padding: 10px 10px 12px; text-align: center; transform: rotateY(90deg) scale(.9); transform-origin: center;
-  transition: transform .45s cubic-bezier(.2, .9, .3, 1.2); backface-visibility: hidden; }
-.dc-card.open .dc-inner { transform: rotateY(0) scale(1); }
-.dc-inner img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
-.dc-nophoto { display: grid; place-items: center; aspect-ratio: 1; background: #e4e8df; border-radius: 6px; }
-.dc-label { margin: 8px 0 2px; font-size: 11px; color: var(--pasture, #3d6b35); display: flex; gap: 4px; justify-content: center; align-items: center; }
-.dc-label .ic { width: 14px; height: 14px; }
-.dc-name { display: block; font-size: 18px; }
-.dc-stamp { display: inline-block; margin-top: 6px; padding: 2px 8px; font-size: 11px; color: var(--pasture, #3d6b35);
-  border: 1.5px solid var(--pasture, #3d6b35); border-radius: 6px; transform: rotate(-4deg); opacity: 0; }
-.dc-card.open .dc-stamp { animation: dc-stamp .35s .55s ease-out forwards; }
-.dc-gain {
-  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 8px;
-  margin-top: 10px; border-block: 1px solid var(--rule); padding: 6px 0; color: var(--pasture); font-size: 13px;
-}
-.dc-gain span { width: 100%; display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--cover); }
-.dc-gain span b { white-space: nowrap; }
-.dc-gain .ic { width: 15px; height: 15px; flex: none; color: var(--pasture); }
-.dc-card.open .dc-gain { animation: page-rise .28s .7s var(--settle) backwards; }
-@media (max-height: 650px) {
-  .dc-card { top: 50%; width: min(310px, 86vw); }
-  .dc-inner :is(img, .dc-nophoto) { width: auto; max-height: 32dvh; margin: auto; }
-}
-@keyframes dc-stamp { from { opacity: 0; transform: rotate(-4deg) scale(1.8); } to { opacity: .9; transform: rotate(-4deg) scale(1); } }
-.dc-card.fly { transition: transform .6s cubic-bezier(.5, 0, .8, .4), opacity .6s ease-in;
-  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.12); opacity: .2; }
-.dc-card.fade { transition: opacity .3s; opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .dc-inner { transform: none; transition: none; } .dc-stamp { opacity: .9; animation: none !important; } }
+/* 登録票は encounters.css で整える。 */
 /* 野帳のボタンがはずむ */
 .dc-bounce { animation: dc-bounce .45s ease-out; }
 @keyframes dc-bounce { 0% { transform: scale(1); } 35% { transform: scale(1.22); } 65% { transform: scale(.94); } 100% { transform: scale(1); } }
@@ -306,16 +275,11 @@ body.walk-auto-active > #pick-toggle { display: none; }
 #pc-book .t-count[hidden] { display: none; }
 #pc-book .t-count.flip { animation: t-count-flip .4s ease-out; }
 body:not(.touch) #questlog #book-btn { display: none; }
-/* 記念カードが出ているあいだ、画面全体を押せなくする透明な覆い（演出は飛ばせない） */
-.dc-shield { position: fixed; inset: 0; z-index: 29; background: transparent; touch-action: none; }
-.dc-shield[hidden] { display: none; }
 .fb-project { margin: 12px 0; padding: 10px 12px; border: 1px solid #9fb2a5; border-radius: 8px; background: #fff; font-size: 14px; }
 .fb-project p { margin: 4px 0; }
 .fb-project .fp-num { font-size: 20px; font-weight: 700; color: #2f5a2c; }
 
 /* ---------- v0.18.0: 豆知識（153・159・160・164・165） ---------- */
-.dc-card .dc-trivia { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: #23392a; text-align: left; }
-.dc-card .dc-draft { display: block; margin-top: 4px; font-size: 10px; color: #6b766e; text-align: left; }
 .tv-block { margin: 12px 0; padding: 10px 12px; border-left: 4px solid #5b7f3a; background: #f4f8ef; border-radius: 0 6px 6px 0; font-size: 14px; }
 .tv-block .tv-title { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
 .tv-block p { margin: 4px 0; line-height: 1.6; }
@@ -408,15 +372,27 @@ body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { 
 .lb-lead { margin: 0 0 12px; font-size: 14px; line-height: 1.6; }
 .lb-card { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
 .lb-card p { margin: 6px 0 0; }
-.lb-pics { display: flex; gap: 8px; overflow-x: auto; }
+.lb-pics { display: flex; gap: 8px; }
+.lb-pics .lb-pic {flex:1;min-width:0;}
 .lb-row { display: flex; gap: 12px; align-items: flex-start; }
 .lb-row p { margin: 0; }
-.lb-pic { margin: 0; flex: none; width: 120px; }
-.lb-pic img, .lb-nophoto { display: flex; align-items: center; justify-content: center; width: 120px; height: 90px; object-fit: cover; border-radius: 6px; background: #eef0ea; }
+.lb-pic { margin: 0; flex: none; width: 32%; }
+.lb-pic img, .lb-nophoto {
+  display: flex; align-items: center; justify-content: center; width:100%; aspect-ratio:4/3;
+  object-fit:contain; border-radius:6px; background:#edf0e9; font-size:12px; color:#536456;
+}
+.lb-nophoto {text-align:center; padding:3px; box-sizing:border-box; text-wrap:balance;}
 .lb-pic figcaption { margin-top: 2px; font-size: 13px; font-weight: 700; }
 .lb-draft, .lb-src { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-soft); }
 .lb-empty { color: var(--ink-soft); }
-@media (max-width: 480px) { .lb-row { flex-direction: column; } }
+@media (max-width: 480px) {
+  #exhibit .lb-body {padding-inline:8px;}
+  .lb-card {padding:7px 8px;}
+  .lb-row {display:block;}
+  .lb-row .lb-pic {width:44%;float:left;margin:0 12px 4px 0;}
+  .lb-row::after {content:"";display:block;clear:both;}
+  .lb-pics {gap:5px;}
+}
 
 /* 188: 名前を考えるのを手伝う */
 .fb-identify, .fb-low { margin: 12px 0; padding: 10px 12px; border: 1px solid #d6dbd2; border-radius: 8px; background: #fff; font-size: 14px; line-height: 1.6; }
@@ -427,18 +403,38 @@ body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { 
 .sp-caution { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--ink); background: rgba(0, 0, 0, 0.04); font-size: 14px; line-height: 1.5; }
 
 /* 生き物掲示板の写真：クレジットと、大きく見る窓 */
-.lb-zoom { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; }
+.lb-zoom { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; width:100%; }
 .lb-zoom:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.lb-credit { display: block; font-size: 11px; line-height: 1.3; opacity: .75; overflow-wrap: anywhere; }
+.lb-credit { display: block; font-size: 11px; line-height: 1.6; color:var(--ink-soft); overflow-wrap: anywhere; }
+#exhibit :is(.lb-credit,.lb-v-credit) a {color:var(--pasture);text-underline-offset:2px;}
+.lb-draft {color:#795324;background:#fbf3db;width:fit-content;padding:2px 6px;border-radius:4px;}
 .lb-viewer { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0,0,0,.72); }
-.lb-v-inner { width: min(100%, 560px); max-height: 100%; overflow-y: auto; padding: 10px; border-radius: 8px; background: #fbfaf5; color: #2b2b2b; }
-.lb-v-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lb-v-inner { width: min(100%, 560px); max-height: 100%; display:flex;flex-direction:column; padding:8px; border-radius:8px; background:#fbfaf5; color:var(--ink); }
+.lb-v-page {overflow-y:auto;min-height:0;overscroll-behavior:contain;}
+.lb-v-head { display: flex; align-items: center; gap:6px; margin-bottom:6px; color:var(--cover);font-size:14px; }
 .lb-v-head b { flex: 1; }
-.lb-v-close { min-width: 40px; min-height: 40px; font-size: 20px; border: 0; background: none; cursor: pointer; }
-.lb-v-img { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: #eef0ea; border-radius: 6px; }
-.lb-v-credit { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+.lb-v-close { min-width: 44px; min-height: 44px; font-size: 20px; border: 0; background: none;cursor:pointer; color:inherit;}
+.lb-v-enlarge {
+  display:block; border:0; position:relative; width:100%; height:min(53dvh,480px); background:#eef0ea;
+  border-radius:6px; padding:0; cursor:zoom-in;
+}
+.lb-v-img { display:block; width:100%; height:100%; object-fit:contain; }
+.lb-v-enlarge span {position:absolute;right:5px;bottom:5px;background:var(--cover);color:#fff;padding:4px 8px;border-radius:5px;}
+.lb-v-enlarge.missing :is(img,span) {visibility:hidden;}
+.lb-v-enlarge.missing::before {content:"写真を読み込めませんでした";position:absolute;inset:0;display:grid;place-items:center;color:var(--ink);}
+.lb-v-credit { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; line-height:1.7; }
 .lb-v-buttons { display: flex; gap: 6px; }
 .lb-v-buttons button { min-height: 44px; padding: 0 10px; border-radius: 6px; border: 1px solid #c9c6b8; background: #fff; cursor: pointer; }
 .lb-v-buttons .lb-v-pick { flex: 1; font-weight: 700; }
-.lb-v-buttons button:disabled { opacity: .55; cursor: default; }
-.lb-v-link { display: inline-block; margin-top: 8px; font-size: 13px; }
+.lb-v-buttons button:disabled { cursor: default; }
+.lb-v-buttons .lb-v-pick:disabled {background:#e8efdf; color:#34543c; opacity:1;}
+.lb-v-buttons button:not(.lb-v-pick):disabled { opacity:.55; }
+.lb-credit a {white-space:nowrap;}
+@media (max-width:480px) and (min-height:501px) {
+  .lb-v-enlarge {height:min(90vw,50dvh);}
+}
+@media(max-height:500px) {
+  .lb-viewer {padding:4px;}
+  .lb-v-enlarge {height:max(95px,calc(88dvh - 192px));}
+  .lb-v-inner {padding:4px;}
+}

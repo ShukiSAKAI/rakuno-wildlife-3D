@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 // 豆知識（IDEAS 153・159・160・164・165）。
 // 文は data/trivia.json にある。はじめは AI の下書き（status: "draft"）で、利用者が確かめて直していく。
 // 下書きの文を出すときは、かならず DRAFT_NOTE を添える。
@@ -38,7 +39,7 @@ export const triviaOf = (name) => {
 export function markRead(name) {
   if (!triviaOf(name) || read.includes(name)) return;
   read.unshift(name);
-  try { localStorage.setItem(READ_KEY, JSON.stringify(read)); } catch { /* 保存できなくても続ける */ }
+  writeProgress({[READ_KEY]:JSON.stringify(read)});
 }
 export const readNames = () => read.filter((n) => triviaOf(n));
 

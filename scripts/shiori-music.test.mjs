@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openingScore } from "../src/shiori/shiori-music.js";
+import { openingScore,endingScore } from "../src/shiori/shiori-music.js";
 
-test("導入曲は映像の後も続き、左右とも音割れや周回時の段差がない", () => {
+for(const [label,make,duration] of [["導入曲",openingScore,32],["修了の曲",endingScore,48]])
+test(label+"は会話中も続き、左右とも音割れや周回時の段差がない", () => {
   const samples = [];
   const ctx = {
     createBuffer(channels, length, sampleRate) {
@@ -10,8 +11,8 @@ test("導入曲は映像の後も続き、左右とも音割れや周回時の�
       return { duration: length / sampleRate, sampleRate, getChannelData: i => samples[i] };
     },
   };
-  const score = openingScore(ctx);
-  assert.equal(score.duration, 32);
+  const score = make(ctx);
+  assert.equal(score.duration, duration);
   assert.equal(samples.length, 2);
   for (const data of samples) {
     assert.ok(Math.abs(data[0] - data.at(-1)) < .002);

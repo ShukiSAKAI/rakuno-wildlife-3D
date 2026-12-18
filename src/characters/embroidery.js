@@ -4,12 +4,12 @@ import { ICONS,iconsReady,monoMask } from "../ui/icons.js";
 import { disposeModel } from "./model-resources.js";
 
 const colors=["#28596c","#7a3e25","#3a624d","#6a4363","#594724","#30466b"];
-function cloth({key,word,glyph}) {
+function cloth({key,word,glyph,tone,bits}) {
   const c=document.createElement("canvas");
   c.width=256;c.height=208;
   const g=c.getContext("2d");
   const index=Array.from(String(key)).reduce((n,char)=>n+char.codePointAt(0),0);
-  g.fillStyle=colors[index%colors.length];
+  g.fillStyle=tone||colors[index%colors.length];
   g.strokeStyle="#f8edd4";g.lineWidth=8;
   g.beginPath();g.roundRect(5,5,246,198,35);g.fill();g.stroke();
   g.lineWidth=3;g.setLineDash([6,5]);g.strokeStyle="#f7d090";
@@ -19,7 +19,14 @@ function cloth({key,word,glyph}) {
   const texture=new THREE.CanvasTexture(c);
   texture.colorSpace=THREE.SRGBColorSpace;
   function stitch(image){
-    g.drawImage(image,75,25,106,106);
+    if(bits===undefined)g.drawImage(image,75,25,106,106);
+    else{
+      g.drawImage(image,84,19,88,88);
+      for(let i=0;i<5;i++){
+        g.fillStyle=(bits&(1<<i))?"#ffe4a3":"#ffffff55";
+        g.beginPath();g.arc(84+i*22,120,7,0,2*Math.PI);g.fill();
+      }
+    }
     for(let y=14;y<195;y+=4){g.fillStyle="#36271934";g.fillRect(13,y,230,1);}
     texture.needsUpdate=true;
   }
@@ -48,7 +55,8 @@ function backpack(person,thread) {
   const holder=new THREE.Group();
   holder.name="walk-stitch";
   const daypack=person.userData.daypack;
-  if(!daypack){
+  const tab=person.userData.stitchTab;
+  if(!daypack&&!tab){
     const bag=new THREE.MeshLambertMaterial({color:0x975d36});
     const strap=new THREE.MeshLambertMaterial({color:0x79553a});
     const pouch=new THREE.Mesh(new RoundedBoxGeometry(.29,.233,.097,2,.033),bag);
@@ -61,7 +69,12 @@ function backpack(person,thread) {
     }
   }
   const label=new THREE.Mesh(new THREE.PlaneGeometry(.177,.144),cloth(thread));
-  label.position.set(0,daypack ? .391 : .263,daypack ? .314 : .265);
+  if(tab){
+    const [x,y,z,size,roll=0,tilt=0]=tab;
+    label.position.set(x,y-.86,z);
+    label.rotation.set(tilt,0,roll);
+    label.scale.setScalar(size);
+  }else label.position.set(0,daypack ? .391 : .263,daypack ? .314 : .265);
   holder.add(label);
   person.userData.rig.upper.add(holder);
   return holder;

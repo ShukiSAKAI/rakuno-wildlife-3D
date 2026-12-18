@@ -98,6 +98,7 @@
 .manual-all summary {padding:10px 0;min-height:44px;cursor:pointer;font-weight:700}
 .desk-slider {display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;margin:6px 0}
 .desk-slider input {grid-column:1/-1;min-height:32px;width:100%;accent-color:var(--tint);margin:0}
+body.touch .desk-slider input {min-height:44px;touch-action:pan-y}
 .desk-flag {display:flex;gap:9px;align-items:center;min-height:44px;border-bottom:1px dotted var(--rule);cursor:pointer}
 .desk-flag input {width:20px;height:20px;accent-color:var(--tint)}
 .lab-field {display:grid;grid-template-columns:1fr 1fr;align-content:space-between;justify-items:start;position:relative;touch-action:none;cursor:none;border-radius:8px;padding:6% 9%;aspect-ratio:1.8;max-height:240px;width:100%;background:linear-gradient(#fff3,#fff3),center/cover url("../assets/ui/guide-walk.webp");overflow:hidden}

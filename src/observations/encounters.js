@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 import { hiddenRecord } from "../games/tag/tag-review.js";
 
 // 初めて自分で開いた写真だけを保存する。依頼の進行や野帳とは別に扱う。
@@ -19,8 +20,8 @@ export function encounters(storage, records) {
   function remember(o) {
     if (!o.name || !o.photo || hiddenRecord(o) || seen.has(o.name) || byId.get(o.id)?.name !== o.name) return false;
     seen.set(o.name, {o, time:Date.now()});
-    try { storage.setItem(key, JSON.stringify([...seen.values()].map(x => [x.o.id, x.time]))); }
-    catch { /* 容量不足でも散歩は続ける */ }
+    writeProgress({[key]:JSON.stringify([...seen.values()].map(x => [x.o.id,x.time]))},storage);
+
     return true;
   }
   return { seen, remember };

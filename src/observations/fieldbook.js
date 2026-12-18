@@ -2,13 +2,25 @@ import { photoLicense, validDay } from "../exploration/records.js";
 import { hiddenRecord, observationDay } from "../games/tag/tag-review.js";
 
 // 野帳に残るのは初回の登録時刻。学内の観察日や端末のタイムゾーンと混ぜない。
+const JST_OFFSET = 9 * 3600_000;
+const END_OF_DATES = Date.UTC(10000, 0, 1) - JST_OFFSET;
+const validRegistration = ms => Number.isFinite(ms) && ms > 0 && ms < END_OF_DATES;
 export function registrationDay(ms) {
-  if (!Number.isFinite(ms) || ms <= 0) return "";
-  const jst = new Date(ms + 9 * 3600_000);
-  return jst.getUTCFullYear() <= 9999 ? jst.toISOString().slice(0, 10) : "";
+  return validRegistration(ms) ? new Date(ms + JST_OFFSET).toISOString().slice(0, 10) : "";
 }
 
 export const currentMonth = () => Number(registrationDay(Date.now()).slice(5, 7));
+
+// 古い野帳に登録日がない種や、まだ仲間に見せてもらっただけの種は先頭に置かない。
+function firstRegistration(entry) {
+  const t = entry.t;
+  return !entry.shown && validRegistration(t) ? t : 0;
+}
+export function registrationOrder(a, b, earliest = false) {
+  const x = firstRegistration(a), y = firstRegistration(b);
+  if (!x || !y) return Number(!x) - Number(!y);
+  return earliest ? x - y : y - x;
+}
 
 function groupByDay(book, visible = () => true) {
   const days = new Map();

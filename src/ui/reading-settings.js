@@ -6,6 +6,7 @@ const defaults = {
   bgm: 100, sfx: 100, bright: 100, text: 1, scale: 1, gfx: "auto",
   cursor: "arrow", cursorSpeed: 100, cursorSize: 100, reduceMotion: false,
   showNames: true, walkPerf: true, matchPerf: false, alwaysCover: false,
+  shortCelebration:false,quietCelebration:false,
 };
 export function readPreferences() {
   let saved;
@@ -26,6 +27,12 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
   // 読み込めない一枚でレイアウトがずれたり、壊れた画像の印が残ったりしないようにする。
   document.addEventListener("error",event=>{
     const img=event.target;
+    if(img.matches?.(".lb-zoom img")){
+      const note=document.createElement("span");
+      note.className="lb-nophoto";note.textContent="写真を読み込めませんでした";
+      img.replaceWith(note);
+      return;
+    }
     if(!img.matches?.(".campus-prints img,.wx-tile img,.wx-pic,.observer-photos img,.ex-frame img,.ex-crop img,.ex-thumbs img")) return;
     img.hidden=true;
     if (img.closest(".oc-print, .oc-photo, .ex-frame, .ex-crop, .ex-thumbs")) {

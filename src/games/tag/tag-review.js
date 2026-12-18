@@ -1,7 +1,7 @@
+import {publicLocation} from "../../exploration/records.js";
 // 試合の札を拾った順にまとめる。月別件数にはキャンパスの観察日を使う。
 const idOK = id => Number.isSafeInteger(id) && id > 0;
-export const hiddenRecord = r => r.obscured || r.private || r.masked || r.photoRestricted ||
-  (r.geoprivacy && r.geoprivacy !== "open");
+export const hiddenRecord = r => !publicLocation(r) || !!r.photoRestricted;
 
 function speciesKey(r) {
   if (!idOK(r?.id) || typeof r.name !== "string" || !r.name.trim() || r.name.trim() === "不明") return null;

@@ -2,7 +2,7 @@ import {liveTime,timeline,poseAt} from "./broadcast.js";
 import {sampleView} from "./replay.js";
 import {seatRider} from "../characters/companion-motion.js";
 import * as THREE from "three";
-import { makePerson } from "../characters/models.js";
+import { makePerson, outfitArrived } from "../characters/models.js";
 import { disposeModel } from "../characters/model-resources.js";
 
 // 選手の位置だけを受け取り、手元の構内を使う。散歩中のカメラや当たり判定には触れない。
@@ -67,13 +67,13 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       if(exact)point.set(exact.x,exact.y,exact.z);
       else point.set(pose.x,Math.max(heightAt(pose.x,pose.z),pose.y),pose.z);
       const style=p[11]||["kankyo","joho","jui","junkan"][slot%4];
-      if(!m||m.style!==style){
+      if(!m||m.style!==style||outfitArrived(m.body)){
         if(m){group.remove(m.body);disposeModel(m.body);}
         const body=makePerson(style);
         const line=m?.line||new THREE.Line(new THREE.BufferGeometry().setFromPoints([point,point]),new THREE.LineBasicMaterial({color:0xfff1ce}));
         line.frustumCulled=false;
         group.add(body,line);
-        m={body,line,style,phase:0,pos:point.clone(),yaw:angle};people.set(key,m);
+        m={body,line,style,phase:m?.phase||0,pos:point.clone(),yaw:angle};people.set(key,m);
       }
       const {body,line,pos}=m;
       if(seek||now-m.last>450)pos.copy(point);

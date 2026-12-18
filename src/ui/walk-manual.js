@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 // 初めての場面と「遊び方と設定」で、同じ場所・道具の絵を使う。
 import {icon} from "./icons.js";
 import {scenePrint, photoMark} from "./trail-guide.js";
@@ -53,5 +54,5 @@ export function guideRibbon(id,touch,token=id){
 // 明示的に見出しを押したときだけ畳んだ状態を覚える。開き直して復習もできる。
 if(typeof document!=="undefined")document.addEventListener("click",event=>{
   const header=event.target.closest?.(".manual-ribbon summary");
-  if(header)try{localStorage.setItem(header.parentElement.dataset.intro,"1");}catch{}
+  if(header)writeProgress({[header.parentElement.dataset.intro]:"1"});
 },true);

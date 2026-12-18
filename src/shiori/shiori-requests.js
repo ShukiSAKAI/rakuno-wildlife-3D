@@ -1,15 +1,10 @@
-// シオリさんのお願い（15こ）。順に1つずつ出し、かなったらシオリさんに報告すると次が出る。
-// 判定に使う ctx: { bookCount, doneTotal（かなえた頼みごとの数）, badges（{ 分類: 5段階の数 }）, posters（貼ったポスターの数）,
-//   seen: [{ t, places: ["pond" など], group: "Aves" など }]（生き物の写真を開いた記録）,
-//   friends: [{ id, call, count, tier }], friendNeed(tier) → 回数, friendOf(id) → { tier }, nearestNpc() → { id, call, ... } }
-// 報酬: title（野帳の表紙の称号）, posters（貼れるポスターの枚数）, item（衣装）, story（看板の話）, gesture（しぐさ）,
-//   intro（新しい人の紹介）, stamps（スタンプ帳）。まだできていない報酬も、受け取った印だけ先に残す。
-// せりふは仮の文。
+// 以前は、次の15件を配列順に一つずつ受けていた。保存してある番号の読み替えに使う。
+// 順番を変えず、8章での配置・説明・手がかりは request-chapters.js に置く。
 
 // 仲良しの段階の名前（quests.js の FRIEND_TIERS と同じ順）
 const TIER_NAME = ["はじめまして", "顔見知り", "なかよし", "親友"];
 
-const seenAfter = (ctx, st, ok) => ctx.seen.some((s) => s.t > st.t && ok(s));
+const seenAfter = (ctx, st, ok) => !!st.found || ctx.seen.some((s) => s.t > st.t && ok(s));
 
 export const REQUESTS = [
   { id: "see1", text: "まずは、生き物を1つ見てきてくれる？ 名札を見つけたら、近くで写真を開いてね。",
@@ -20,27 +15,27 @@ export const REQUESTS = [
     thanks: "きっと喜んでいたよ。見つけた生き物の話、あとで聞かせてね。" },
   { id: "pond", text: "成池のまわりで、生き物を1つ見てきて。池のふちと、少し離れた草地とで、見つかる生き物はちがうかな？",
     check: (ctx, st) => seenAfter(ctx, st, (s) => s.places.includes("pond")),
-    reward: { item: "boots", story: "pond" }, thanks: "水辺に行くなら、長靴があると安心だね。成池の話も、看板に書いておいたよ。" },
-  { id: "poster", text: "本館の白樺並木側の掲示板に、ポスターを1枚貼ってみて。あなたが見た生き物を、ほかの人にも見せてあげよう。",
-    check: (ctx) => ctx.posters >= 1,
-    reward: { posters: 2 }, thanks: "すてきなポスターだね。これからは、2枚まで貼れるようにしておくね。" },
+    reward: { item: "boots", story: "pond" }, thanks: "水辺に行くなら、長靴があると安心だね。私が池でよく見るところも、ここに書いておくね。" },
+  { id: "poster", text: "みんなに見てもらうなら、どの写真がいい？　アルバムに入れた写真を1枚、「見せる」にしてみて。掲示板にポスターを貼ってもいいよ。",
+    check: ctx => ctx.posters >= 1 || ctx.showable > 0,
+    reward: { posters: 2 }, thanks: "選んだ理由を聞いてみたいな。掲示板には、これから2枚までポスターを貼れるよ。" },
   { id: "friend1", friend: 1,
     check: (ctx, st) => (ctx.friendOf(st.target)?.tier || 0) >= 1, thanks: "顔見知りになれたね。また話しに行ってあげて。" },
   { id: "central", text: "中央館のそばで、鳥を1つ見てきて。建物のまわりの木や屋根の上では、どんな鳥が休んでいるかな？",
     check: (ctx, st) => seenAfter(ctx, st, (s) => s.places.includes("central") && s.group === "Aves"),
-    reward: { story: "central" }, thanks: "中央館のまわりにも、鳥はけっこういるでしょう。中央館の話も、看板に書いておいたよ。" },
+    reward: { story: "central" }, thanks: "中央館のどちら側にいた？　私の好きな見晴らしも、書いておくね。" },
   { id: "silver", text: "野帳のどれかのバッジを、シルバーに上げてみて。",
     check: (ctx) => Object.values(ctx.badges).some((v) => v >= 2),
-    reward: { gesture: 1 }, thanks: "シルバー、おめでとう。お祝いに、新しいしぐさを教えるね。" },
+    reward: { gesture: 1 }, thanks: "シルバー、おめでとう。記念撮影で翼を広げてみよう。" },
   { id: "done10", text: "頼みごとを、あわせて10かなえてみて。",
     check: (ctx) => ctx.doneTotal >= 10,
-    reward: { intro: "mystery" }, thanks: "10もかなえたんだね。今度、生き物にくわしい人を紹介するね。" },
+    reward: { intro: "mystery" }, thanks: "10もかなえたんだね。鳥の声に耳をすませているソラさんを紹介するね。" },
   { id: "forest", text: "森の散策路で、きのこか植物を1つ見てきて。木の根もとと、明るい道ばたとでは、生えているものがちがうかな？",
     check: (ctx, st) => seenAfter(ctx, st, (s) => s.places.includes("forest") && (s.group === "Fungi" || s.group === "Plantae")),
     thanks: "森の中は、足もとにもいろいろあるね。" },
   { id: "friend2", friend: 2,
     check: (ctx, st) => (ctx.friendOf(st.target)?.tier || 0) >= 2,
-    reward: { gesture: 2 }, thanks: "なかよしになれたね。お祝いに、もう1つしぐさを教えるね。" },
+    reward: { gesture: 2 }, thanks: "なかよしになれたね。次は枝を見上げて撮ってみよう。" },
   { id: "swf", text: "南西の圃場で、生き物を1つ見てきて。畑のまわりの生き物は、森や池とどうちがうかな？",
     check: (ctx, st) => seenAfter(ctx, st, (s) => s.places.includes("swf")),
     thanks: "圃場のほうまで行ってくれたんだね。" },
@@ -90,10 +85,11 @@ export function requestText(i, st) {
   return `${who}と「${TIER_NAME[r.friend]}」になってみて。${who}の頼みをかなえて、報告しに行くと、仲良くなれるよ。`;
 }
 
-// 1〜n 番のお願いの報酬をまとめる（今遊んでいる人には 15 まで全部）
-export function rewardsUpTo(n) {
+// 旧データの受け取り済みのお礼も含める。自由課題から先に進めても枚数制限を下げない。
+export function rewardsUpTo(n) { return rewardsFor(REQUESTS.slice(0,n)); }
+export function rewardsFor(tasks) {
   const out = { titles: [], posters: 1, items: [], stories: [], gestures: [], intros: [], stamps: false };
-  for (const r of REQUESTS.slice(0, n)) {
+  for (const r of tasks) {
     const w = r.reward || {};
     if (w.title) out.titles.push(w.title);
     if (w.posters) out.posters = Math.max(out.posters, w.posters);
@@ -107,16 +103,16 @@ export function rewardsUpTo(n) {
 }
 
 // 報酬を、窓に出す言葉にする
-const ITEM_NAME = { boots: "長靴（着替えで使える）", match: "シオリさんとおそろいの小物" };
-const STORY_NAME = { pond: "成池の看板の話", central: "中央館の看板の話" };
+const ITEM_NAME = { boots: "水辺の長靴", match: "先輩とおそろいの葉のピン" };
+const STORY_NAME = { pond: "成池の話", central: "中央館の話" };
 export function rewardLines(w = {}) {
   const l = [];
-  if (w.title) l.push(`称号「${w.title}」（野帳の表紙に付く）`);
+  if (w.title) l.push(`称号「${w.title}」`);
   if (w.stamps) l.push("スタンプ帳（野帳に「スタンプ」のページが増える）");
   if (w.posters) l.push(`掲示板に貼れるポスターが ${w.posters}枚に`);
-  if (w.item) l.push(ITEM_NAME[w.item] + (w.item === "match" ? "（準備中）" : ""));
-  if (w.story) l.push(`${STORY_NAME[w.story]}（準備中）`);
-  if (w.gesture) l.push("新しいしぐさ（準備中）");
-  if (w.intro) l.push("生き物にくわしい人の紹介（準備中）");
+  if (w.item) l.push(ITEM_NAME[w.item] + "（着替え）");
+  if (w.story) l.push(STORY_NAME[w.story] + "（お願いの続き）");
+  if (w.gesture) l.push("記念撮影のポーズ「" + (w.gesture === 1 ? "翼を広げる" : "枝を見上げる") + "」");
+  if (w.intro) l.push("鳥にくわしい先輩を紹介");
   return l;
 }

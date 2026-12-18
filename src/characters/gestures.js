@@ -14,8 +14,10 @@ export const GESTURES = {
   point: { name: "指を指す", icon: "point", dur: 2.6 },
   lie: { name: "寝転がる", icon: "sleep", dur: Infinity },
   come: { name: "一緒に行こう", icon: "together", dur: 2.8 },
+  wings: { name: "翼を広げる", icon:"bird", dur:3.25, photo:true },
+  branch: { name: "枝を見上げる", icon:"tree", dur:3.25, photo:true },
 };
-export const GESTURE_KEYS = Object.keys(GESTURES);
+export const GESTURE_KEYS = Object.keys(GESTURES).filter(id=>!GESTURES[id].photo);
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -65,8 +67,8 @@ function sprite(tex, w, h) {
 
 // ---- 案Bの顔テクスチャ（8表情: ふつう・まばたき・うれしい・怒る・悲しい・すやすや・お辞儀・発見） ----
 // 頭（球）の前面にピッタリ沿う部分球面メッシュへ貼る。テクスチャは全員で使い回す
-export function faceTexture(expr = "normal") {
-  return canvasTex("face_" + expr, 256, 256, (g) => {
+export function faceTexture(expr = "normal",style=0) {
+  return canvasTex("face_" + expr+"_"+style, 256, 256, (g) => {
     g.clearRect(0, 0, 256, 256);
     g.lineCap = "round";
     g.lineJoin = "round";
@@ -95,10 +97,29 @@ export function faceTexture(expr = "normal") {
       }
     };
 
+    // 目の開きと眉、そばかす。瞬きや身振りの後にも選んだ顔に戻す。
+    if(style===4)for(const s of [-1,1]){
+      g.fillStyle="#79402b9d";
+      for(const [x,y] of [[65,149],[48,157],[62,164],[79,157]]){
+        g.beginPath();g.arc(128+s*x,y,3.2,0,Math.PI*2);g.fill();
+      }
+    }
+    if((style===5||style===2)&&(expr==="normal"||expr==="blink"))for(const s of [-1,1]){
+      g.strokeStyle="#553527";g.lineWidth=style===5?8:5;
+      g.beginPath();g.moveTo(128+s*39,style===5?96:83);
+      g.quadraticCurveTo(128+s*58,style===5?83:74,128+s*78,84);g.stroke();
+    }
     if (expr === "normal") {
       blush(0.36, 42);
-      ovalEye(68, 112, 19, 30);
-      ovalEye(188, 112, 19, 30);
+      if(style===3){
+        g.strokeStyle="#392416";g.lineWidth=9;
+        for(const x of [68,188]){
+          g.beginPath();g.moveTo(x-18,119);g.quadraticCurveTo(x,98,x+18,119);g.stroke();
+        }
+      }else{
+        const [w,h]=[[19,30],[24,36],[13,19],[17,29],[18,26],[17,22]][style]??[19,30];
+        for(const x of [68,188])ovalEye(x,style===5?120:113,w,h,style===1);
+      }
       // 案Bのゆったりやさしい弧の笑顔
       g.strokeStyle = "#5c3626"; g.lineWidth = 8;
       g.beginPath(); g.arc(128, 156, 35, 0.24 * Math.PI, 0.76 * Math.PI); g.stroke();
@@ -179,7 +200,7 @@ export function faceTexture(expr = "normal") {
 // makePerson で作った部品を、全身 → 上半身（腰が支点）→ 頭（首が支点）の入れ子に組み直す。
 // skip に渡した部品（浮かんでいるドローンなど）は、そのまま残す
 const HIP = 0.86, NECK = 1.52;
-export function rigPerson(p, legs, arms, skip = [], faceMesh = null) {
+export function rigPerson(p, legs, arms, skip = [], faceMesh = null,style=0) {
   const body = new THREE.Group(), upper = new THREE.Group(), head = new THREE.Group();
   upper.position.y = HIP; head.position.y = NECK - HIP;
   for (const c of [...p.children]) {
@@ -205,7 +226,7 @@ export function rigPerson(p, legs, arms, skip = [], faceMesh = null) {
   const setFace = (expr) => {
     if (!faceMesh || expr === curExpr) return;
     curExpr = expr;
-    faceMesh.material.map = faceTexture(expr);
+    faceMesh.material.map = faceTexture(expr,style);
     faceMesh.material.needsUpdate = true;
   };
   return { body, upper, head, legs, arms, fx, setFace, blinkSeed };
@@ -220,6 +241,7 @@ const GESTURE_FACE = {
   point: "focus",
   lie: "sleep",
   come: "happy",
+  wings:"happy",branch:"normal",
 };
 
 // 毎フレーム、歩きや乗るときの基本の姿勢を付けたあとに呼ぶ。g: { id, t0 }、now: 秒、riding: 動物に乗っているか
@@ -246,6 +268,17 @@ export function applyGesture(rig, g, now, riding) {
   const k = def.dur === Infinity ? smooth(0, 0.6, t) : smooth(0, 0.3, t) * (1 - smooth(def.dur - 0.35, def.dur, t));
   const [L, R] = arms; // L: 左腕（-x 側）、R: 右腕（+x 側）。rotation.x は正で前へ、rotation.z は右腕が正で横から上へ
   switch (g.id) {
+    case "wings":
+      L.rotation.set(.09*k,0,-1.43*k);R.rotation.set(.07*k,0,1.51*k);
+      for(const a of arms)if(a.userData.elbow)a.userData.elbow.rotation.x=.21*k;
+      head.rotation.z=.11*k;
+      break;
+    case "branch":
+      head.rotation.set(.37*k,-.32*k,-.08*k);
+      L.rotation.set(.11*k,0,-.13*k);
+      R.rotation.set(1.94*k,-.12*k,.4*k);
+      if(R.userData.elbow)R.userData.elbow.rotation.x=.26*k;
+      break;
     case "bow":
       upper.rotation.x = -0.8 * k; head.rotation.x = -0.25 * k;
       for (const a of arms) a.rotation.x = 0.2 * k;

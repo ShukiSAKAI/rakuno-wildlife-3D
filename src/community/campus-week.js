@@ -1,4 +1,4 @@
-import { dateInJapan, validDay, pictureRights } from "../exploration/records.js";
+import { dateInJapan, validDay, pictureRights, publicLocation, photoLicense, monthOf } from "../exploration/records.js";
 import { credits, esc } from "../exploration/elements.js";
 import { speciesName } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
@@ -7,18 +7,42 @@ const day = 86400000;
 const ymd = ms => new Date(ms).toISOString().slice(0,10);
 const dateLabel = d => Number(d.slice(5,7))+"月"+Number(d.slice(8,10))+"日";
 const latest = key => (a,b) => (b[key]||"").localeCompare(a[key]||"") || b.id-a.id;
+const months=["winter","winter","spring","spring","spring","summer","summer","summer","autumn","autumn","autumn","winter"];
+
+// 観察と追加は別の日。昨日見つかった一枚を、昨日登録された過去の写真より優先する。
+export function dailyPhoto(records, allowed=()=>true, now=Date.now()) {
+  const today=dateInJapan(now), yesterday=dateInJapan(now-day), month=+today.slice(5,7);
+  const candidates=records.filter(o=>allowed(o) && photoLicense(o) && validDay(o.date,now));
+  if (!candidates.length) return null;
+  const options=[
+    ["昨日の観察記録",o=>o.date===yesterday],
+    ["昨日追加された記録",o=>o.added===yesterday],
+    [`いまの時期（${month}月）の記録`,o=>monthOf(o)===month],
+    ["今の季節の記録",o=>months[monthOf(o)-1]===months[month-1]],
+    ["キャンパスの記録",()=>true],
+  ];
+  let hash=2166136261;
+  for (const ch of today) hash=Math.imul(hash ^ ch.charCodeAt(0),16777619);
+  for (const [reason,match] of options) {
+    const rows=candidates.filter(match);
+    if (!rows.length) continue;
+    const named=rows.filter(o=>/[ぁ-んァ-ヶ一-龠]/.test(o.name));
+    const choices=named.length?named:rows;
+    return {obs:choices[(hash>>>0)%choices.length],reason};
+  }
+  return null;
+}
 
 // 日付は学内の暦。端末のタイムゾーンや、散歩の季節・時刻は使わない。
 export function campusWeek(records, allowed=()=>true, now=Date.now()) {
   const today=dateInJapan(now), midnight=Date.parse(today+"T00:00:00Z");
   const monday=midnight-((new Date(midnight).getUTCDay()+6)%7)*day;
   const from=ymd(monday), until=ymd(monday+6*day), year=today.slice(0,4), month=today.slice(5,7);
-  const months=["winter","winter","spring","spring","spring","summer","summer","summer","autumn","autumn","autumn","winter"];
   const all={today,from,until,month:Number(month),season:months[+month-1],field:[],added:[],past:[],previous:[],first:[]};
   const firstBySpecies=new Map(), earlier=new Set();
   const nearbyYear=ymd(midnight-364*day), startYear=ymd(midnight-370*day);
   for (const o of records) {
-    if (!o || o.obscured || o.private || o.masked || (o.geoprivacy && o.geoprivacy!=="open") || !allowed(o)) continue;
+    if (!publicLocation(o) || !allowed(o)) continue;
     if (o.added>=from && validDay(o.added,now)) all.added.push(o);
     if (!validDay(o.date,now)) continue;
     if (o.date>=from) all.field.push(o);

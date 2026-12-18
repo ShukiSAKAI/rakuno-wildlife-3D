@@ -7,8 +7,9 @@
 import { icon } from "../ui/icons.js";
 import { askConfirm } from "../ui/confirm.js";
 import { confirmCopy } from "../ui/confirm-copy.js";
-import { bingoPhoto } from "../exploration/records.js";
-import { credits } from "../exploration/elements.js";
+import { bingoPhoto, photoLicense } from "../exploration/records.js";
+import { openPhotoZoom } from "../observations/photo-zoom.js";
+import { credit, credits, dateLabel } from "../exploration/elements.js";
 import { speciesName } from "../locale/i18n.js";
 import { weekHero, weekPhotos } from "./campus-week.js";
 import { loadLearn, learnHtml, LEARN_TABS, openPhotoViewer } from "./learnboard.js";
@@ -30,7 +31,8 @@ const PAPERS = [["#f6f7f3", "白樺の紙"], ["#fbf3dc", "クリーム"], ["#e3e
 const FASTS = ["画びょう（赤）", "画びょう（黄）", "画びょう（緑）", "マスキングテープ", "クリップ"];
 const LAYOUTS = ["並べる", "散らす", "ポラロイド風"];
 // 掲示板のます目（1ますにポスター1枚）。ますの数はサーバーから届く cols・rows を使う
-const CW = 300, CH = 540;
+// 3枚の写真、出典、反応2段と左右8度の傾きに余裕を持たせる。
+const CW = 400, CH = 760;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const KEY = "exhibitKey", CACHE = "exhibitCache", SEEN = "exhibitSeen";
@@ -64,7 +66,7 @@ export function createExhibition(ctx) {
   const base = ctx.relay.replace(/^ws/, "http").replace(/\/ws$/, "/exhibits");
   const devPass = () => (ctx.dev ? ls.get("devMode") : null);
   const byName = new Map();
-  for (const o of ctx.obs) if (o.photo) { if (!byName.has(o.name)) byName.set(o.name, []); byName.get(o.name).push(o); }
+  for (const o of ctx.obs) if (photoLicense(o)) { if (!byName.has(o.name)) byName.set(o.name, []); byName.get(o.name).push(o); }
   for (const l of byName.values()) l.sort((a, b) => (a.grade === "research" ? 0 : 1) - (b.grade === "research" ? 0 : 1));
   // 展示に指定された写真が掲載できなくなったら、別の日の写真に差し替えない。
   const recOf = (name, oid) => {
@@ -75,13 +77,18 @@ export function createExhibition(ctx) {
     try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
   };
 
-  // 写真の保存係（観察写真だけ）。つながらないときも、前に見たポスターの写真を出せるように
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("../../sw-photos.js").catch(() => {});
-  const keepPhotos = (urls) => { try { navigator.serviceWorker?.controller?.postMessage({ t: "keep", urls }); } catch { /* 残せなくても続ける */ } };
-
+  // 企画展で実際に読み込んだ写真だけを保存する。設置先がサブフォルダーのときもゲーム内に限定。
+  let worker;
+  function enableBoardStorage() {
+    if (worker || !("serviceWorker" in navigator) || location.protocol==="file:") return;
+    const url=new URL("../../sw-photos.js",import.meta.url);
+    worker=navigator.serviceWorker.register(url).catch(()=>{worker=null;});
+  }
+  let inFlight=null,loadedAt=-Infinity,edition=0;
   let data = null, offline = false, mode = "board", draft = null, editId = null;
   let place = null;   // 貼る場所を選んでいるとき: { kind: "new", ex } か { kind: "move", id }
   let view = null;    // 掲示板の見え方 { s: 倍率, x, y }
+  let boardResize;
   let focusId = null; // 次に掲示板を出すとき、まん中に出すポスター
   let filt = { q: "", g: "" }; // 作る画面の種の絞りこみ（検索の文字と分類群）
   const panel = document.createElement("div");
@@ -94,19 +101,32 @@ export function createExhibition(ctx) {
   const maxPosters = () => (data?.dev ? data?.max || 3 : Math.min(data?.max || 3, ctx.posterLimit?.() ?? 3));
   const cols = () => data?.cols || 16, rows = () => data?.rows || 12;
 
-  async function load() {
+  function load(reuse=false) {
+    if (inFlight) return inFlight;
+    if (reuse && data && !offline && performance.now()-loadedAt<10000) return Promise.resolve(data);
+    const start=edition;
+    inFlight=readBoard(start).finally(()=>{inFlight=null;});
+    return inFlight;
+  }
+  function updateData(list) {
+    data=list;
+    offline=false;
+    loadedAt=performance.now();
+    ls.set(CACHE,JSON.stringify(data));
+  }
+  async function readBoard(start) {
     try {
       const q = new URLSearchParams({ k: myKey() }); const d = devPass();
-      // 合言葉は URL に入れない（記録に残らないよう、見出しで送る）
-      const r = await fetch(`${base}?${q}`, { cache: "no-store", headers: d ? { "X-Dev": d } : {}, signal: AbortSignal.timeout?.(8000) }); // 8秒で答えがなければ、つながらないとみなす
+      const r = await fetch(`${base}?${q}`, { cache: "no-store", headers: d ? { "X-Dev": d } : {}, signal: AbortSignal.timeout?.(8000) });
       if (!r.ok) throw new Error(String(r.status));
-      data = await r.json(); offline = false;
-      ls.set(CACHE, JSON.stringify(data));
-      keepPhotos(data.list.flatMap((e) => e.items.map((it) => medium(recOf(it.n, it.o)?.photo))).filter(Boolean));
+      const list=await r.json();
+      // 反応数の古い返信で、その間に貼ったり動かしたポスターを巻き戻さない。
+      if(start===edition)updateData(list);
     } catch {
-      offline = true;
-      try { data = JSON.parse(ls.get(CACHE) || "null"); } catch { data = null; }
-      data ||= { list: [], mine: [], my: {}, dev: false };
+      if (start!==edition) return data;
+      offline=true;
+      data=readNotes(CACHE);
+      if(!Array.isArray(data?.list))data={list:[],mine:[],my:{},dev:false};
     }
     return data;
   }
@@ -117,7 +137,8 @@ export function createExhibition(ctx) {
       const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ k: myKey(), ...(d ? { dev: d } : {}), ...body }), signal: AbortSignal.timeout?.(10000) });
       const j = await r.json();
       if (!r.ok || j.error) { ctx.showToast(ERRORS[j.error] || "うまく送れませんでした", 2600); return false; }
-      data = j; offline = false; ls.set(CACHE, JSON.stringify(data));
+      edition++;
+      updateData(j);
       return true;
     } catch { ctx.showToast("中継サーバーにつながらないので、あとで試してね", 2600); return false; }
   }
@@ -130,7 +151,7 @@ export function createExhibition(ctx) {
     const items = e.items.map((it, k) => {
       const o = recOf(it.n, it.o);
       return `<figure class="ex-ph" data-k="${k}" style="--r:${look.l === 1 ? (k % 2 ? 4 : -3) : 0}deg">
-        <button type="button" ${preview ? "tabindex=\"-1\"" : `data-show="${i}:${k}"`} aria-label="${esc(speciesName(o, it.n))}の記録を見る"><span class="ex-frame">${o?.photo ? `<img src="${esc(medium(o.photo))}" alt="" loading="lazy" draggable="false" style="${imgStyle(it.v)}" />` : icon("photo")}</span></button>
+        <button type="button" ${preview ? "tabindex=\"-1\"" : `data-show="${i}:${k}"`} aria-label="${esc(speciesName(o, it.n))}の記録を見る"><span class="ex-frame">${o?.photo ? `<img ${preview ? "" : 'crossorigin="anonymous"'} src="${esc(medium(o.photo))}${preview?"":"?view=exhibit"}" alt="" loading="lazy" draggable="false" style="${imgStyle(it.v)}" />` : icon("photo")}</span></button>
         <figcaption><b>${esc(speciesName(o, it.n))}</b>${commentText(it.c) ? `<span>${esc(commentText(it.c))}</span>` : ""}</figcaption></figure>`;
     }).join("");
     // 反応: アイコンの1列。数はアイコンの横に。自分のポスターでは押せない（数だけ見える）
@@ -148,7 +169,8 @@ export function createExhibition(ctx) {
       ${e.dev ? `<span class="ex-devband">開発者</span>` : ""}
       <h3>${esc(titleText(e.title))}</h3>
       <div class="ex-items n-${e.items.length}">${items}</div>
-      <p class="ex-by">${esc(e.name || "ゲスト")}${own ? "（あなた）" : ""}${e.held ? `<span class="ex-held">確認中（報告があったため、今はほかの人に見えていません）</span>` : ""}</p>
+      <div class="ex-by"><span>${esc(e.name || "ゲスト")}${own ? "（あなた）" : ""}${e.held ? `<span class="ex-held">確認中（報告があったため、今はほかの人に見えていません）</span>` : ""}</span>
+        ${preview ? "" : `<button type="button" data-photo-info="${i}">写真の出典</button>`}</div>
       <div class="ex-reacts">${reacts}</div>
       ${myR != null && !own && !preview ? `<p class="ex-myr">あなたの反応: ${esc(REACTIONS[myR]?.[1] || "")}</p>` : ""}
       ${preview ? "" : own ? `<div class="ex-own"><button type="button" data-edit="${i}">差し替える</button><button type="button" data-move="${i}">場所を動かす</button><button type="button" data-drop="${i}">取り下げる</button></div>`
@@ -228,6 +250,7 @@ export function createExhibition(ctx) {
     });
   }
   async function showTab(id,y=0) {
+    boardResize?.disconnect();
     const current=++opening;
     boardTab=id;
     if(id==="home") {boardHome();return;}
@@ -235,7 +258,10 @@ export function createExhibition(ctx) {
     panel.querySelector(".ex-close").onclick=()=>close();
     wireBoardTabs();
     if(id!=="exhibit") await loadLearn();
-    else if(!data || offline) await load();
+    else {
+      enableBoardStorage();
+      if (!data || offline) await load();
+    }
     if(panel.hidden || current!==opening) return;
     render();
     const body=panel.querySelector(".lb-body");
@@ -243,6 +269,8 @@ export function createExhibition(ctx) {
   }
   function back() {
     if (panel.hidden) return;
+    const picture=panel.querySelector(".lb-viewer .paper-prev");
+    if(picture)return picture.click();
     if (place) {panel.querySelector(".ex-cancel")?.click(); return;}
     if (mode==="make") {
       const prev=editorHistory.pop();
@@ -266,19 +294,23 @@ export function createExhibition(ctx) {
       ${boardTabsHtml()}<div class="lb-body">${learnHtml(boardTab, ctx.obs || [])}</div>`;
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
-    const body = panel.querySelector(".lb-body");
     panel.querySelectorAll("[data-lb]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       // 写真を選び直したら、読んでいた位置のまま描き直す
-      openPhotoViewer(panel, ctx.obs || [], b.dataset.lb, () => { const y = body.scrollTop; renderLearn(); panel.querySelector(".lb-body").scrollTop = y; });
+      openPhotoViewer(panel, ctx.obs, b.dataset.lb, () => {
+        const y=panel.querySelector(".lb-body").scrollTop;
+        renderLearn();
+        panel.querySelector(".lb-body").scrollTop=y;
+      },openPhotoZoom);
     }));
   }
   function render() {
+    boardResize?.disconnect();
     if(boardTab==="home")return boardHome();
     if (mode === "make") return renderMake();
     if (boardTab !== "exhibit" && !place) return renderLearn();
     const list = data?.list || [];
-    const used = new Set(list.map((e) => e.cell));
+    const used = new Set(list.map((e,i) => e.cell ?? i));
     const n = mine().length, max = maxPosters();
     const C = cols(), R = rows();
     const at = (c) => `left:${(c % C) * CW}px;top:${Math.floor(c / C) * CH}px`;
@@ -298,9 +330,9 @@ export function createExhibition(ctx) {
         <div class="ex-empty">${scenePrint("board")}<b>${offline ? "展示を読み込めませんでした" : "最初の一枚を飾ろう"}</b>
           <span>${offline ? "通信が戻ったら、もう一度開いてね。ほかの話題は今も読めるよ。" : "野帳からお気に入りの生き物を選んで、みんなに紹介してみよう。"}</span></div>
       </div>` : `<div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
-        <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px">
+        <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px;--slot-w:${CW}px;--slot-h:${CH}px">
           ${cells}
-          ${list.map((e, i) => `<div class="ex-slot${place?.kind === "move" && place.id === e.id ? " moving" : ""}" style="${at(e.cell ?? i)}">${posterHtml(e, i)}</div>`).join("")}
+          ${list.map((e, i) => `<div class="ex-slot${place?.kind === "move" && place.id === e.id ? " moving" : ""}" style="${at(e.cell ?? i)}"></div>`).join("")}
         </div>
         <div class="ex-zoom"><button type="button" data-zoom="1.25" aria-label="拡大">${icon("plus")}</button><button type="button" data-zoom="0.8" aria-label="縮小">${icon("minus")}</button><button type="button" data-zoom="fit" aria-label="全体を見る">${icon("fullscreen")}</button></div>
       </div>`}`;
@@ -310,25 +342,109 @@ export function createExhibition(ctx) {
   function setupView(list) {
     const vEl = panel.querySelector(".ex-view"), world = panel.querySelector(".ex-world");
     const W = cols() * CW, H = rows() * CH;
-    const apply = () => { world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; };
-    const minS = () => Math.max(0.04, Math.min(vEl.clientWidth / W, vEl.clientHeight / H) * 0.96);
+    const slots=[...world.querySelectorAll(".ex-slot")];
+    const colsNow=cols();
+    const positions=list.map((e,i)=>{
+      const cell=e.cell??i;
+      return {x:(cell%colsNow)*CW,y:Math.floor(cell/colsNow)*CH};
+    });
+    // 全体図では紙片だけにする。拡大時も見ているあたりだけにボタンと写真を付ける。
+    function fillSlot(i,full){
+      const slot=slots[i], e=list[i];
+      if(slot._full===full)return;
+      slot._full=full;
+      slot.inert=!!place;
+      if(full){
+        slot.innerHTML=posterHtml(e,i);
+        if(!place)wirePoster(slot,list);
+      }else{
+        const b=document.createElement("button");
+        b.type="button";b.className="ex-mini";
+        b.setAttribute("aria-label",(e.name||"ゲスト")+"のポスターを拡大");
+        b.style.setProperty("--sheet-color",PAPERS[e.look?.p]?.[0]||PAPERS[0][0]);
+        b.textContent=titleText(e.title);
+        b.onclick=ev=>{
+          ev.stopPropagation();
+          focusPoster(e,baseS());adjustSize();
+        };
+        slot.replaceChildren(b);
+      }
+    }
+    let frame="";
+    function apply() {
+      world.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.s})`;
+      const s=view.s;
+      const x=Math.floor((-view.x-70)/s/CW),y=Math.floor((-view.y-80)/s/CH);
+      const u=Math.floor(((view.w||0)-view.x+70)/s/CW),v=Math.floor(((view.h||0)-view.y+80)/s/CH);
+      const mini=s<.34;
+      const rect=`${x},${y},${u},${v},${mini}`;
+      if (frame===rect) return;
+      frame=rect;
+      for (let i=0;i<positions.length;i++){
+        const c=positions[i].x/CW,r=positions[i].y/CH;
+        fillSlot(i,!mini && (list.length<=8 || (c>=x && c<=u && r>=y && r<=v)));
+      }
+    }
+    const spaceForOverview=()=>Math.max(vEl.clientWidth*.5,vEl.clientWidth-vEl.querySelector(".ex-zoom").offsetWidth-16);
+    const minS = () => Math.max(0.006,Math.min(spaceForOverview()/W,vEl.clientHeight/H)*.96);
     const centerOn = (fx, fy, s) => { view = { s, x: vEl.clientWidth / 2 - fx * s, y: vEl.clientHeight / 2 - fy * s }; };
     const cellCenter = (c) => [((c % cols()) + 0.5) * CW, (Math.floor(c / cols()) + 0.5) * CH];
-    // 幅の狭い画面では、ポスター1枚がほぼ画面いっぱいになる大きさにする（ボタンを指で押せる大きさに保つ）
-    const narrow = () => vEl.clientWidth < 600;
-    const baseS = () => narrow() ? clamp(vEl.clientWidth / (CW * 1.08), 0.3, 1) : clamp(vEl.clientWidth / (CW * 2.2), 0.3, 0.75);
+    const baseS = () => clamp(vEl.clientWidth/336,.45,1);
     const cellOf = (e) => e.cell ?? list.indexOf(e); // 前の版の一覧（ますの番号がない）でも位置を決められるように
-    const target = focusId && list.find((e) => e.id === focusId);
-    if (target) { centerOn(...cellCenter(cellOf(target)), Math.max(view?.s || 0, baseS())); focusId = null; }
-    else if (!view) {
-      // はじめは、貼られたポスターのまん中（なければ掲示板のまん中）を見せる
-      const ps = list.map((e) => cellCenter(cellOf(e)));
-      // 狭い画面では、まん中だと何もない所になりやすいので、1枚目のポスターを見せる
-      const [fx, fy] = ps.length && narrow() ? ps[0] : ps.length ? [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length] : [W / 2, H / 2];
-      centerOn(fx, fy, baseS());
+    // 大きなポスターは先頭から、小さなものは中央に。横向きでも見出しを隠さない。
+    function focusPoster(e,s) {
+      const [cx,cy]=cellCenter(cellOf(e));
+      const index=list.indexOf(e);
+      fillSlot(index,true);
+      const poster=slots[index].firstElementChild;
+      const mid=38+(poster?.offsetHeight||420)/2;
+      centerOn(cx,cy-CH/2+Math.min(mid,vEl.clientHeight/(2*s)),s);
     }
-    apply();
+    function adjustSize(){
+      const w=vEl.clientWidth,h=vEl.clientHeight;
+      if(!view || !w || !h) return;
+      if(view.fit){
+        view.s=minS();
+        view.x=(spaceForOverview()-W*view.s)/2;
+        view.y=(h-H*view.s)/2;
+      }else if (view.w) {
+        view.x+=(w-view.w)/2;
+        view.y+=(Math.max(0,h-560)-Math.max(0,view.h-560))/2;
+      }
+      view.w=w;view.h=h;
+      apply();
+    }
+    const target = focusId && list.find((e) => e.id === focusId);
+    if (place) {
+      // 今の視野にいちばん近い空き枠を見せ、やめたときは縮尺ごと戻す。
+      const c = view ? [(vEl.clientWidth/2-view.x)/view.s,(vEl.clientHeight/2-view.y)/view.s] : [W/2,H/2];
+      let slot, nearest=Infinity;
+      for (const el of world.querySelectorAll(".ex-cell")) {
+        const [x,y]=cellCenter(+el.dataset.cell);
+        const d=Math.hypot(x-c[0],y-c[1]);
+        if (d<nearest) { nearest=d; slot=el; }
+      }
+      if (slot) {
+        centerOn(...cellCenter(+slot.dataset.cell),baseS());
+        slot.classList.add("suggested");
+      } else {
+        panel.querySelector(".ex-placebar b").textContent="今は空きがありません";
+        panel.querySelector(".ex-placebar span").hidden=true;
+        centerOn(W/2,H/2,minS());
+      }
+    }
+    else if (target) { focusPoster(target,Math.max(view?.s || 0, baseS())); focusId = null; }
+    else if (!view) {
+      // 離れた二枚の中間には何もない。最初は一枚を確実に見せる。
+      focusPoster(list[0],baseS());
+    }
+    adjustSize();
+    if (typeof ResizeObserver!=="undefined") {
+      boardResize = new ResizeObserver(adjustSize);
+      boardResize.observe(vEl);
+    }
     const zoomAt = (f, cx, cy) => {
+      view.fit=false;
       const s = clamp(view.s * f, minS(), 1.6);
       view.x = cx - (cx - view.x) * (s / view.s); view.y = cy - (cy - view.y) * (s / view.s); view.s = s; apply();
     };
@@ -342,6 +458,7 @@ export function createExhibition(ctx) {
     });
     vEl.addEventListener("pointermove", (e) => {
       if (!pts.has(e.pointerId)) return;
+      view.fit=false;
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       const r = vEl.getBoundingClientRect();
       if (pts.size >= 2 && pinch) {
@@ -366,13 +483,31 @@ export function createExhibition(ctx) {
     });
     panel.querySelectorAll("[data-zoom]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
-      if (b.dataset.zoom === "fit") { centerOn(W / 2, H / 2, minS()); apply(); }
+      if (b.dataset.zoom === "fit") { view.fit=true; adjustSize(); }
       else zoomAt(Number(b.dataset.zoom), vEl.clientWidth / 2, vEl.clientHeight / 2);
     }));
     panel.querySelectorAll("[data-goto]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation(); const ex = list.find((x) => x.id === b.dataset.goto);
-      if (ex) { centerOn(...cellCenter(cellOf(ex)), Math.max(view.s, baseS())); apply(); }
+      if (ex) { focusPoster(ex,Math.max(view.s, baseS())); adjustSize(); }
     }));
+  }
+  function posterSources(button,poster){
+    const box=document.createElement("div");
+    box.className="lb-viewer ex-source";
+    box.setAttribute("role","dialog");
+    box.setAttribute("aria-label","写真の出典");
+    box.innerHTML=`<div class="lb-v-inner">
+      <div class="lb-v-head"><button type="button" class="paper-prev">${icon("back")} 戻る</button><b>写真の出典と利用条件</b>
+        <button type="button" class="lb-v-close" aria-label="出典を閉じる">${icon("close")}</button></div>
+      <div class="lb-v-page">${poster.items.map(item=>{
+        const o=recOf(item.n,item.o);
+        return `<p class="lb-v-credit"><b>${esc(speciesName(o,item.n))}</b>${o?"　"+dateLabel(o.date)+" 観察":""}<br>
+          ${o?credit(o,true):"現在、写真は表示できません。"}</p>`;
+      }).join("")}</div></div>`;
+    const exit=()=>{box.remove();button.focus({preventScroll:true});};
+    box.onclick=e=>{if(e.target===box||e.target.closest("button")) exit();};
+    panel.append(box);
+    box.querySelector(".paper-prev").focus({preventScroll:true});
   }
   function wire(list) {
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
@@ -381,12 +516,12 @@ export function createExhibition(ctx) {
     panel.querySelector(".ex-cancel")?.addEventListener("click", e => {
       e.stopPropagation();
       const restore=place?.restore;
+      view = place.prior;
       if (place?.kind === "new") mode = "make";
       place = null;
       render();
       restore?.();
     });
-    const at = (s) => { const [i, k] = s.split(":").map(Number); return [list[i], k]; };
     panel.querySelectorAll("[data-cell]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const cell = Number(b.dataset.cell), p = place;
       const ok = p.kind === "new" ? await send({ op: "put", ex: p.ex, cell }) : await send({ op: "move", id: p.id, cell });
@@ -396,29 +531,33 @@ export function createExhibition(ctx) {
       else { focusId = p.id; ctx.showToast("ポスターを動かしました", 1800); }
       render();
     }));
-    panel.querySelectorAll("[data-show]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [ex, k] = at(b.dataset.show); const o = recOf(ex.items[k].n, ex.items[k].o); if (o) ctx.showDetail(o); }));
-    panel.querySelectorAll("[data-react]").forEach((b) => (b.onclick = async (e) => {
+  }
+  function wirePoster(slot,list) {
+    const at=s=>{const [i,k]=s.split(":").map(Number);return [list[i],k];};
+    for (const b of slot.querySelectorAll("[data-photo-info]"))b.onclick=()=>posterSources(b,list[+b.dataset.photoInfo]);
+    slot.querySelectorAll("[data-show]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [ex, k] = at(b.dataset.show); const o = recOf(ex.items[k].n, ex.items[k].o); if (o) ctx.showDetail(o); }));
+    slot.querySelectorAll("[data-react]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
       const [ex, r] = at(b.dataset.react);
       if (await send({ op: "react", id: ex.id, r: data.my?.[ex.id] === r ? -1 : r })) { render(); panel.querySelector(`[data-react="${b.dataset.react}"]`)?.classList.add("pop"); }
     }));
-    panel.querySelectorAll("[data-report]").forEach((b) => (b.onclick = async (e) => {
+    slot.querySelectorAll("[data-report]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
       const [ex] = at(b.dataset.report);
       if (!await askConfirm(confirmCopy("reportPoster"))) return;
       if (await send({ op: "report", id: ex.id })) { ctx.showToast("報告しました。ありがとうございます", 2200); render(); }
     }));
-    panel.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startMake(list[Number(b.dataset.edit)].id); }));
-    panel.querySelectorAll("[data-move], [data-devmove]").forEach((b) => (b.onclick = (e) => {
+    slot.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); startMake(list[Number(b.dataset.edit)].id); }));
+    slot.querySelectorAll("[data-move], [data-devmove]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation(); if (offline) return ctx.showToast("中継サーバーにつながらないので、あとで試してね", 2400);
-      place = { kind: "move", id: list[Number(b.dataset.move ?? b.dataset.devmove)].id }; render();
+      place = { kind: "move", prior:view, id: list[Number(b.dataset.move ?? b.dataset.devmove)].id }; render();
     }));
-    panel.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = async (e) => {
+    slot.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const ex = list[Number(b.dataset.drop)];
       if (!await askConfirm(confirmCopy("dropPoster"))) return;
       if (await send({ op: "del", id: ex.id })) { markSeen(); ctx.showToast("ポスターを取り下げました", 2000); render(); }
     }));
-    for (const [attr, op] of [["pick", "pick"], ["ok", "ok"], ["del", "del"]]) panel.querySelectorAll(`[data-${attr}]`).forEach((b) => (b.onclick = async (e) => {
+    for (const [attr, op] of [["pick", "pick"], ["ok", "ok"], ["del", "del"]]) slot.querySelectorAll(`[data-${attr}]`).forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const ex = list[Number(b.dataset[attr])];
       if (op === "del" && !await askConfirm(confirmCopy("dropPoster"))) return;
       if (await send({ op, id: ex.id, on: !ex.pick })) { if (op === "del") markSeen(); render(); }
@@ -429,11 +568,11 @@ export function createExhibition(ctx) {
   // 選べる種: 野帳の種。開発者はキャンパスの全部の種
   const choices = () => {
     // 野帳はまとめて読む。写真や紙色を選ぶたびに全種の候補を作り直さない。
-    const book = readNotes("fieldbook1"), seen = readNotes("bingoSeen1");
+    const book = readNotes("fieldbook1"), seen = readNotes("bingoSeen1"), leaves=ctx.leaves();
     const names = [];
     for (const [n, group] of byName) {
       const bingo = !data?.dev && !book[n];
-      const o = bingo ? bingoPhoto(seen[n], recOf(n, seen[n]?.o)) : group[0];
+      const o = bingo ? bingoPhoto(seen[n], recOf(n, seen[n]?.o)) : leaves.cover(n) || group[0];
       if (!o) continue;
       names.push({ n, id:o.id, label:speciesName(o,n), sci:o.sci || "", g:o.group || o.iconic || "",
         notMine:!book[n] && !seen[n], bingo });
@@ -469,6 +608,7 @@ export function createExhibition(ctx) {
     mode = "make"; renderMake(names);
   }
   function renderMake(names = choices()) {
+    boardResize?.disconnect();
     const dev = !!data?.dev;
     const sel = (list, v) => list.map((x, i) => `<option value="${i}"${v === i ? " selected" : ""}>${esc(Array.isArray(x) ? x[1] : x)}</option>`).join("");
     const free = typeof draft.title === "string";
@@ -489,12 +629,18 @@ export function createExhibition(ctx) {
           </div>
           ${draft.items.map((it, k) => {
             const chosen = names.find(x=>x.n===it.n), o = recOf(it.n, it.o);
-            const recs = chosen && !chosen.bingo ? byName.get(it.n).slice(0,24) : [];
+            const ledger=ctx.leaves();
+            // 選択・収集した一枚は、同種の公開記録が多くても先頭の候補に残す。
+            const group=byName.get(it.n)||[];
+            const recs = chosen && !chosen.bingo ?
+              [...new Set([o,...group.filter(ledger.available),...group].filter(Boolean))].slice(0,24):[];
             return `<section class="ex-item">
             <div class="ex-row"><select data-f="n${k}" aria-label="生き物">${speciesOptions(names, it.n)}</select>
               ${draft.items.length > 1 ? `<button type="button" data-rm="${k}" aria-label="この生き物を外す">${icon("minus")} 外す</button>` : ""}</div>
             ${recs.length > 1 ? `<p class="ex-sub">写真を選ぶ（${recs.length}枚）</p><div class="ex-thumbs">${recs.map((r) => `<button type="button" data-ph="${k}:${r.id}" class="${r.id === o?.id ? "on" : ""}" aria-label="この写真を使う" aria-pressed="${r.id === o?.id}"><img src="${esc(r.photo)}" alt="" loading="lazy" /></button>`).join("")}</div>` : ""}
-            <div class="wx ex-credits">${credits(recs.length ? recs : [o])}</div>
+            <div class="wx ex-credits">
+              <small>${o?`${ledger.available(o)?"野帳で集めた写真":chosen?.bingo?"ビンゴの写真":"ほかの公開写真"}　${dateLabel(o.date)} 観察`:"この記録は掲載できません。別の写真を選んでください。"}</small>
+              ${credits(recs.length ? recs : [o])}</div>
             <p class="ex-sub">見せる部分（ドラッグで移動、ピンチ・ホイールで拡大）</p>
             <div class="ex-crop-wrap"><div class="ex-crop" data-crop="${k}">${o?.photo ? `<img src="${esc(medium(o.photo))}" alt="" draggable="false" style="${imgStyle(it.v)}" />` : icon("photo")}</div>
               <div class="ex-crop-tools"><button type="button" data-cz="${k}:1.25" aria-label="拡大">${icon("plus")}</button><button type="button" data-cz="${k}:0.8" aria-label="縮小">${icon("minus")}</button><button type="button" data-creset="${k}">元に戻す</button></div></div>
@@ -566,12 +712,14 @@ export function createExhibition(ctx) {
     setupCrops();
     panel.querySelector(".ex-post").onclick = async (e) => {
       e.stopPropagation();
+      if(draft.items.some(it=>!recOf(it.n,it.o)))
+        return ctx.showToast("現在、表示できない写真があります。選び直してください。",3000);
       const ex = { name: ctx.myName() || "ゲスト", title: draft.title, items: draft.items.map((it) => ({ ...it, v: fixV(it.v).map((x) => Math.round(x * 100) / 100) })), look: draft.look };
       if (editId) {
         if (await send({ op: "put", id: editId, ex })) { markSeen(); focusId = editId; draft = null; mode = "board"; ctx.showToast("ポスターを差し替えました", 2200); render(); }
       } else {
         if ((data.list || []).length >= cols() * rows()) { ctx.showToast("掲示板がいっぱいです。空くまで待ってね", 2600); return; }
-        place = { kind: "new", ex, restore:editingPosition() }; mode = "board"; render();
+        place = { kind: "new", prior:view, ex, restore:editingPosition() }; mode = "board"; render();
       }
     };
   }
@@ -613,23 +761,27 @@ export function createExhibition(ctx) {
     tabHistory.length=0;
     editorHistory.length=0;
     mode="board";place=null;data=null;
+    if (!resume) {view=null; focusId=null;}
     if(panel.hidden){panel.hidden=false;ctx.panelOpened?.();}
     showTab("home");
   }
   function close(keepFree = false) {
     if (panel.hidden) return;
+    boardResize?.disconnect(); boardResize=null;
     opening++;
     panel.hidden = true;
     editorHistory.length=0;
+    if(place)view=place.prior;
     place = draft = null;
     if (keepFree !== true) ctx.panelClosed?.();
   }
   // 遊び始めたとき: 自分のポスターへの反応が増えていたら知らせる
   async function checkNews() {
-    await load();
+    if(!ls.get(KEY))return;
+    await load(true);
     if (offline || !mine().length) return;
     const total = data.list.filter((e) => mine().includes(e.id)).reduce((a, e) => a + sumR(e), 0), seen = Number(ls.get(SEEN) || 0);
-    if (total > seen) ctx.showToast(`あなたの企画展に、新しく反応が${total - seen}つ届きました（酪農学園本館の白樺並木側の掲示板）`, 4500);
+    if (total > seen) (ctx.deferWalkNotice||ctx.showToast)(`あなたの企画展に、新しく反応が${total - seen}つ届きました（酪農学園本館の白樺並木側の掲示板）`, 4500);
     ls.set(SEEN, String(total));
   }
   // シオリさんの「掲示板の話題」: いちばん新しく貼られたポスター（隠れているものは除く）
@@ -639,6 +791,10 @@ export function createExhibition(ctx) {
     return e ? { title: titleText(e.title), name: e.name || "ゲスト", at: e.at || 0, offline } : null;
   }
   // シオリさんのお願い「ポスターを1枚貼る」: 自分が貼っている枚数
-  async function myCount() { await load(); return mine().length; }
+  async function myCount() {
+    if(!ls.get(KEY))return 0;
+    await load(true);
+    return mine().length;
+  }
   return { open, close, back, checkNews, latest, myCount, get isOpen() { return !panel.hidden; } };
 }

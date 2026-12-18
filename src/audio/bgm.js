@@ -1,5 +1,5 @@
 import { activateAudio, getAudio, audioAllowed, currentAudio } from "./sounds.js";
-import { openingScore } from "../shiori/shiori-music.js";
+import { openingScore, endingScore } from "../shiori/shiori-music.js";
 
 export const BGM_TITLES = {
   weekend: "陽気な週末",
@@ -75,25 +75,25 @@ export function createBgm() {
   const mixLevel = () => (ducked ? .55 : .88) * level;
   let retryAt = 0, playback, unconfigured = false;
   let opening, waitingSince = null;
-  function setOpening(on) {
-    if (on === !!opening) return;
+  function setScore(kind) {
+    if ((opening?.kind || "") === kind) return;
     const t = ctx.currentTime;
-    if (!on) {
+    if (opening) {
       const { gain, source } = opening;
       gain.gain.setTargetAtTime(0, t, .18);
       source.stop(t + 1);
       opening = null;
-      return;
     }
+    if (!kind) return;
     const source = ctx.createBufferSource(), gain = ctx.createGain();
-    source.buffer = openingScore(ctx);
+    source.buffer = kind==="ending" ? endingScore(ctx) : openingScore(ctx);
     source.loop = true;
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, ctx.currentTime, .10);
     source.connect(gain).connect(volume);
     source.onended = () => { source.disconnect(); gain.disconnect(); };
     source.start();
-    opening = { source, gain };
+    opening = { source, gain, kind };
   }
 
   async function loadPlayback() {
@@ -226,22 +226,23 @@ export function createBgm() {
       volume.connect(audio.out);
     },
     get paused() { return audioAllowed() && !!ctx && ctx.state !== "running"; },
-    update(season, weather, hour, talking, choice, firstMeeting = false) {
+    update(season, weather, hour, talking, choice, firstMeeting = false, ending = false) {
       if (!enabled || !ctx || !audioAllowed()) return;
       if (!currentAudio(ctx)) {
         this.start();
         if (!ctx) return;
       }
-      const intro = firstMeeting && choice !== "off";
+      const sceneMusic = (firstMeeting || ending) && choice !== "off";
       // 配信が遅い・通信不可のときは端末で合成した曲をつなぎにする。
       const playing = current && ctx.currentTime < current.end;
       const offline = unconfigured || !globalThis.crypto?.subtle;
       if (playing || choice === "off") waitingSince = null;
       else waitingSince ??= performance.now();
       const waiting = offline || retryAt > performance.now() || performance.now() - waitingSince > 4000;
-      setOpening(intro || (!playing && choice !== "off" && (waiting || !!opening)));
-      if (intro || choice === "off") {
-        // 導入曲や消音に切り替えるときは、通常の曲と読み込み中の予約を止める。
+      const bridge=!playing && choice !== "off" && (waiting || !!opening);
+      setScore(sceneMusic && ending ? "ending" : sceneMusic || bridge ? "opening" : "");
+      if (sceneMusic || choice === "off") {
+        // 導入曲・修了の曲や消音に切り替えるときは、通常の曲と読み込み中の予約を止める。
         if (current) {
           const now = ctx.currentTime;
           current.gain.gain.cancelScheduledValues(now);

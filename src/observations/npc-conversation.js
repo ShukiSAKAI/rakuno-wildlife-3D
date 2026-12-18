@@ -1,4 +1,5 @@
 import { icon } from "../ui/icons.js";
+import { pictureCaption } from "../exploration/records.js";
 import { playShiori } from "../audio/sounds.js";
 import { showWalkPhoto } from "../walk/walk-photos.js";
 import { openPhotoZoom } from "./photo-zoom.js";
@@ -45,7 +46,7 @@ function storyPaper(scroll, {storyEntry, story}) {
     const [date,credit] = button.querySelectorAll("small");
     date.textContent = o.date || "";
     credit.translate = false;
-    credit.textContent = [o.user,o.photoCredit].filter(Boolean).join(" · ");
+    credit.textContent = pictureCaption(o);
     function load() {
       button.disabled = true;
       date.textContent = "読み込み中…";
@@ -139,7 +140,19 @@ export function createNpcConversation(el, view, close) {
         photo.disabled = true;
         photo.querySelector(".npc-zoom").textContent = "写真を読み込めませんでした";
       };
-      if (card.url) {
+      if (card.clue) {
+        photo.disabled=true;
+        if(card.piece && card.url) {
+          const part=document.createElement("span");
+          part.className="rq-fragment";
+          img.before(part);
+          part.append(img);
+          img.alt="写真の一部";
+          img.onerror=unavailable;
+          showWalkPhoto(img,card.url);
+        } else img.hidden=true;
+        photo.querySelector(".npc-zoom").textContent=card.piece?"写真の一部":"手がかり";
+      } else if (card.url) {
         img.onerror = unavailable;
         img.onload = () => {
           img.hidden = false;
@@ -159,7 +172,7 @@ export function createNpcConversation(el, view, close) {
   }
 
   function stepFocus(back) {
-    const items = [...el.querySelectorAll("button:enabled, summary, a[href]")]
+    const items = [...el.querySelectorAll("button:enabled, summary, a[href], input:enabled")]
       .filter(node => node.getClientRects().length);
     const index = items.indexOf(document.activeElement);
     const next = index < 0 ? el.querySelector(".primary") : items[(index + (back ? -1 : 1) + items.length) % items.length];

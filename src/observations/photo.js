@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 import { motionPreference } from "../ui/motion.js";
 // 集合写真は班で招待に応じた人だけが参加。画像は各端末で描き、送るのは構図と設定だけ。
 import * as THREE from "three";
@@ -34,6 +35,11 @@ const defaults={a:true,p:true,h:true,u:true,k:true,m:true,b:false,n:true,s:true,
 let showOpts=(()=>{try{return {...defaults,...JSON.parse(localStorage.getItem("photoShow")||"{}")};}catch{return {...defaults};}})();
 // 選んだ要素だけを描画し、見本や撮影が終わるたびに元の表示へ戻す。
 export function createPhoto(ctx) {
+  function poses(){
+    const earned=ctx.extraPoses?.()||[];
+    return [...PHOTO_POSES,...(earned.includes(1)?[["wings","翼を広げる"]]:[]),
+      ...(earned.includes(2)?[["branch","枝を見上げる"]]:[])];
+  }
   const panel = document.createElement("div");
   panel.id = "photo-panel"; panel.hidden = true; panel.setAttribute("role", "dialog");
   document.body.append(panel);
@@ -157,7 +163,7 @@ export function createPhoto(ctx) {
       <label>構図<select name="format">${[["original","画面のまま"],["wide","横長"],["tall","縦長"],["square","正方形"]].map(([v,n])=>`<option value="${v}" ${format===v?"selected":""}>${n}</option>`).join("")}</select></label>
       <label><input type="checkbox" name="frame" ${frame?"checked":""}>野帳の枠</label></div>
       <p class="ph-note">ポーズを選ぶと撮影が始まります。</p>
-      <div class="ph-poses">${PHOTO_POSES.map(([id, name]) => `<button type="button" data-pose="${id}">${esc(name)}</button>`).join("")}</div>
+      <div class="ph-poses">${poses().map(([id, name]) => `<button type="button" data-pose="${id}">${esc(name)}</button>`).join("")}</div>
     `);
     refreshPreview();
     if(g){
@@ -180,13 +186,13 @@ export function createPhoto(ctx) {
     for(const b of panel.querySelectorAll("[data-preset]")) b.onclick=()=>{
       const keys=PRESETS[b.dataset.preset][1];
       for(const c of panel.querySelectorAll("[data-opt]")) c.checked=showOpts[c.dataset.opt]=keys.includes(c.dataset.opt);
-      try { localStorage.setItem("photoShow", JSON.stringify(showOpts)); } catch {}
+      writeProgress({photoShow:JSON.stringify(showOpts)});
       refreshPreview();
     };
     panel.querySelectorAll("[data-opt]").forEach((c) => c.addEventListener("change", () => {
       showOpts[c.dataset.opt] = c.checked;
       refreshPreview();
-      try { localStorage.setItem("photoShow", JSON.stringify(showOpts)); } catch { /* 保存できなくても続ける */ }
+      writeProgress({photoShow:JSON.stringify(showOpts)});
     }));
     panel.querySelectorAll("[data-pose]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
@@ -199,6 +205,7 @@ export function createPhoto(ctx) {
         try{
           const {cam,opts}=composition();
           const shot=shoot(cam,false,opts);
+          ctx.taken?.();
           if(shotId && opts.ids) sendShot(cam,opts);
           preview(shot,null);
         }finally{
@@ -298,7 +305,7 @@ export function createPhoto(ctx) {
     asking=true;
     show(`<div class="ph-head"><b>${esc(remote.name)}さんと集合写真</b><button type="button" class="ph-close">見送る</button></div>
      <p>ポーズを選ぶと参加します。写真は参加者がそれぞれの端末に保存できます。</p>
-     <div class="ph-poses">${PHOTO_POSES.map(([id,name])=>`<button type="button" data-pose="${id}">${name}</button>`).join("")}</div>`);
+     <div class="ph-poses">${poses().map(([id,name])=>`<button type="button" data-pose="${id}">${name}</button>`).join("")}</div>`);
     for(const b of panel.querySelectorAll("[data-pose]"))b.onclick=()=>{
       if(!remote)return;
       remote.accepted=true;remote.pose=b.dataset.pose;

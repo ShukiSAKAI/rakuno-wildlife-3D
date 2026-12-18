@@ -20,6 +20,16 @@ const KEY_HELP = [
     [K("クリック"), "正面の印か、8m以内で一番近い印の写真を開く。もう一度押すと閉じる"],
     [K("Ctrl"), "押しながら印を選ぶ。全画面では白い輪を動かし、放すと見回せる"],
     [K("P"), "目印を写真で表示／玉に戻す"],
+    [K("B"), "15種で双眼鏡。ホイールで2〜10倍に調節し、Bでしまう"],
+    [K("R"), "40種で双眼鏡から近くの未収集の写真を探す"],
+  ]],
+  ["散歩の空の技", [
+    [K("C"), "60種で急降下。糸からも降りられる"],
+    [K("Z"), "90種で滑空。もう一度押すと解除。400種で前進中に加速"],
+    [K("X"), "125種で空中ダッシュ。200種から着地までに2回使える"],
+    [K("F"), "175種から90m先まで。250種から押したまま次の木に向けば続けてもう一度"],
+    [K("I"), "300種で上昇気流。600種から地上で大ジャンプ"],
+    [K("0"), "500種で空中に静止。もう一度押すか4秒たつと解除"],
   ]],
   ["動物と遊ぶ", [
     [K("E"), "そばの動物に乗る／降りる"],
@@ -40,7 +50,7 @@ const KEY_HELP = [
     [K("Enter"), "班の会話を開く・文章を送る。全員へのあいさつは数字で選ぶ"],
     [`${K("G")} → ${K("1")}〜${K("8")}`, "ジェスチャー"],
     [K("Y"), "写真を撮る（グループでは集合写真）"],
-    [K("B"), "アバターの見た目を切り替え"],
+    [K("U"), "アバターの見た目を切り替え"],
   ]],
   ["そのほか", [
     [K("H"), "この操作説明を出す／しまう"],
@@ -50,7 +60,13 @@ const KEY_HELP = [
 ];
 document.querySelector("#start .signposts").innerHTML = signposts();
 document.getElementById("play-map-steps").innerHTML = notebookPath();
-document.getElementById("finger-guide").innerHTML = movementGuide(true);
+document.getElementById("finger-guide").innerHTML = movementGuide(true)+
+  `<details class="aw-keys"><summary>野帳で覚える技</summary>
+    <p>15種で双眼鏡。40種から「未収集を探す」で写真の方角を調べられます。</p>
+    <p>60種から左の「空の技」でボタンを切り替えられます。「跳ぶ」の後に急降下。90種で滑空、125種で空中ダッシュも使えます。</p>
+    <p>100種で「糸」を押すと木や校舎に掛かります。もう一度押すと離れます。250種から次の木を向くと続けてもう一度掛かります。</p>
+    <p>300種で上昇、400種で滑空中にスティックを前に倒すと加速。500種で空中で静止。600種から地面で大跳びができます。</p>
+  </details>`;
 document.getElementById("buddy-guide").innerHTML = buddyGuide(true);
 const keyHelpHtml = KEY_HELP.map(([title, rows]) => {
   const figures = title === "歩く・見る" ? movementGuide(false) : title === "動物と遊ぶ" ? buddyGuide(false) : "";

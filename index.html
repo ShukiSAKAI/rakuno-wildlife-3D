@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>酪農学園大学 いきもの散歩（デモ）</title>
   <!-- ホーム画面に追加したとき、アプリとして全画面で開くための設定（manifest）とアイコン -->
+  <link rel="preload" href="./assets/ui/birch-field.svg" as="image" fetchpriority="high" />
   <link rel="preload" href="./assets/sky-light.png" as="image" crossorigin="anonymous" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#23392a" />
@@ -19,278 +20,377 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" />
-  <link rel="stylesheet" href="styles/base.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/notebook.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/controls.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/panels.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/collection.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/mobile.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/overlays.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/encounters.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/walk.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/fieldbook.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/shiori-walk.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/birch-story.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/shiori-guide.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/tag.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/tag-results.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/npc-conversation.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/practice.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/desk.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/shiori-home.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/companions.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/exploration.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/conversation.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/field-guide.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/online.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/match-hud.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/paper-buttons.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/paper.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/reader.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/observer.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/broadcast.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/play-guide.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/walk-desk.css?v=202612181812" />
-  <link rel="stylesheet" href="styles/reading.css?v=202612181812" />
+  <!-- 表紙と復旧に要るものを先に表示し、散歩中に開くページは準備と並行して読む。 -->
+  <link rel="stylesheet" href="styles/base.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/notebook.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/controls.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/panels.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/collection.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/mobile.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/overlays.css?v=202612190746" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="styles/encounters.css?v=202612190746" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="styles/walk.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/fieldbook.css?v=202612190746" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="styles/shiori-walk.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/birch-story.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/shiori-guide.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/tag.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/tag-results.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/npc-conversation.css?v=202612190746" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="styles/practice.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/desk.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/shiori-home.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/companions.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/exploration.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/conversation.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/field-guide.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/online.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/match-hud.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/paper-buttons.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/paper.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/reader.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/observer.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/broadcast.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/play-guide.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/walk-desk.css?v=202612190746" />
+  <link rel="stylesheet" href="styles/save-panel.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/field-shelf.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/album-pages.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/shiori-requests.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/celebrations.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/awards.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/requests.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/survey.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/reading.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/atelier.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/bindery.css?v=202612190746" />
+  <link rel="stylesheet" disabled data-walk-sheet href="styles/people.css?v=202612190746" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "./src/community/campus-week.js": "./src/community/campus-week.js?v=202612181812",
-      "./src/games/tag/practice-record.js": "./src/games/tag/practice-record.js?v=202612181812",
-      "./src/observations/book-reader.js": "./src/observations/book-reader.js?v=202612181812",
-      "./src/ui/desk-controls.js": "./src/ui/desk-controls.js?v=202612181812",
-      "./src/ui/motion.js": "./src/ui/motion.js?v=202612181812",
-      "./src/ui/reading-settings.js": "./src/ui/reading-settings.js?v=202612181812",
-      "./src/ui/walk-desk.js": "./src/ui/walk-desk.js?v=202612181812",
-      "./src/ui/walk-manual.js": "./src/ui/walk-manual.js?v=202612181812",
-      "./src/locale/translations.js": "./src/locale/translations.js?v=202612181812",
-      "./src/locale/walk-text.js": "./src/locale/walk-text.js?v=202612181812",
-      "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=202612181812",
-      "./src/characters/stride.js": "./src/characters/stride.js?v=202612181812",
-      "./src/characters/tailoring.js": "./src/characters/tailoring.js?v=202612181812",
-      "./src/characters/embroidery.js": "./src/characters/embroidery.js?v=202612181812",
-      "./src/exploration/bingo-page.js": "./src/exploration/bingo-page.js?v=202612181812",
-      "./src/exploration/bingo.js": "./src/exploration/bingo.js?v=202612181812",
-      "./src/exploration/clubs.js": "./src/exploration/clubs.js?v=202612181812",
-      "./src/exploration/collections.js": "./src/exploration/collections.js?v=202612181812",
-      "./src/exploration/compare.js": "./src/exploration/compare.js?v=202612181812",
-      "./src/exploration/back-route.js": "./src/exploration/back-route.js?v=202612181812",
-      "./src/exploration/elements.js": "./src/exploration/elements.js?v=202612181812",
-      "./src/exploration/group-page.js": "./src/exploration/group-page.js?v=202612181812",
-      "./src/exploration/guide.js": "./src/exploration/guide.js?v=202612181812",
-      "./src/exploration/notebook.js": "./src/exploration/notebook.js?v=202612181812",
-      "./src/exploration/organizations.js": "./src/exploration/organizations.js?v=202612181812",
-      "./src/exploration/outfit.js": "./src/exploration/outfit.js?v=202612181812",
-      "./src/exploration/party.js": "./src/exploration/party.js?v=202612181812",
-      "./src/exploration/play.js": "./src/exploration/play.js?v=202612181812",
-      "./src/exploration/records.js": "./src/exploration/records.js?v=202612181812",
-      "./src/exploration/seasons.js": "./src/exploration/seasons.js?v=202612181812",
-      "./src/exploration/storage.js": "./src/exploration/storage.js?v=202612181812",
-      "./src/exploration/study.js": "./src/exploration/study.js?v=202612181812",
-      "./src/exploration/visits.js": "./src/exploration/visits.js?v=202612181812",
-      "./src/world/building-space.js": "./src/world/building-space.js?v=202612181812",
-      "./src/characters/field-clothes.js": "./src/characters/field-clothes.js?v=202612181812",
-      "./src/characters/models.js": "./src/characters/models.js?v=202612181812",
-      "./src/characters/wardrobe-models.js": "./src/characters/wardrobe-models.js?v=202612181812",
-      "./src/audio/sounds.js": "./src/audio/sounds.js?v=202612181812",
-      "./src/audio/bgm.js": "./src/audio/bgm.js?v=202612181812",
-      "./src/shiori/shiori-music.js": "./src/shiori/shiori-music.js?v=202612181812",
-      "./src/world/grove-batches.js": "./src/world/grove-batches.js?v=202612181812",
-      "./src/world/winter-twigs.js": "./src/world/winter-twigs.js?v=202612181812",
-      "./src/world/wayside.js": "./src/world/wayside.js?v=202612181812",
-      "./src/world/water.js": "./src/world/water.js?v=202612181812",
-      "./src/world/sky.js": "./src/world/sky.js?v=202612181812",
-      "./src/world/ground-light.js": "./src/world/ground-light.js?v=202612181812",
-      "./src/world/foot-shade.js": "./src/world/foot-shade.js?v=202612181812",
-      "./src/world/facade-paint.js": "./src/world/facade-paint.js?v=202612181812",
-      "./src/world/farm-roof.js": "./src/world/farm-roof.js?v=202612181812",
-      "./src/world/building-finish.js": "./src/world/building-finish.js?v=202612181812",
-      "./src/world/environment.js": "./src/world/environment.js?v=202612181812",
-      "./src/world/look.js": "./src/world/look.js?v=202612181812",
-      "./src/world/vegetation.js": "./src/world/vegetation.js?v=202612181812",
-      "./src/world/field-plants.js": "./src/world/field-plants.js?v=202612181812",
-      "./src/world/field-layout.js": "./src/world/field-layout.js?v=202612181812",
-      "./src/world/snowprints.js": "./src/world/snowprints.js?v=202612181812",
-      "./src/world/snow-trail.js": "./src/world/snow-trail.js?v=202612181812",
-      "./src/world/ground.js": "./src/world/ground.js?v=202612181812",
-      "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=202612181812",
-      "./src/ui/panel-options.js": "./src/ui/panel-options.js?v=202612181812",
-      "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=202612181812",
-      "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=202612181812",
-      "./src/characters/parts.js": "./src/characters/parts.js?v=202612181812",
-      "./src/characters/animals.js": "./src/characters/animals.js?v=202612181812",
-      "./src/characters/animal-coat.js": "./src/characters/animal-coat.js?v=202612181812",
-      "./src/characters/companion.js": "./src/characters/companion.js?v=202612181812",
-      "./src/characters/companion-rig.js": "./src/characters/companion-rig.js?v=202612181812",
-      "./src/characters/companion-motion.js": "./src/characters/companion-motion.js?v=202612181812",
-      "./src/ui/device.js": "./src/ui/device.js?v=202612181812",
-      "./src/community/contacts.js": "./src/community/contacts.js?v=202612181812",
-      "./src/community/spectator.js": "./src/community/spectator.js?v=202612181812",
-      "./src/community/observer-card.js": "./src/community/observer-card.js?v=202612181812",
-      "./src/community/portraits.js": "./src/community/portraits.js?v=202612181812",
-      "./src/community/broadcast.js": "./src/community/broadcast.js?v=202612181812",
-      "./src/community/watch-controls.js": "./src/community/watch-controls.js?v=202612181812",
-      "./src/community/watch-field.js": "./src/community/watch-field.js?v=202612181812",
-      "./src/community/replay.js": "./src/community/replay.js?v=202612181812",
-      "./src/community/hall.js": "./src/community/hall.js?v=202612181812",
-      "./src/community/room-rules.js": "./src/community/room-rules.js?v=202612181812",
-      "./src/community/activity.js": "./src/community/activity.js?v=202612181812",
-      "./src/community/net.js": "./src/community/net.js?v=202612181812",
-      "./src/community/chat.js": "./src/community/chat.js?v=202612181812",
-      "./src/community/chat-panel.js": "./src/community/chat-panel.js?v=202612181812",
-      "./src/community/group-text.js": "./src/community/group-text.js?v=202612181812",
-      "./src/observations/quests.js": "./src/observations/quests.js?v=202612181812",
-      "./src/observations/stories/birch.js": "./src/observations/stories/birch.js?v=202612181812",
-      "./src/observations/stories/progress.js": "./src/observations/stories/progress.js?v=202612181812",
-      "./src/observations/stories/conversation.js": "./src/observations/stories/conversation.js?v=202612181812",
-      "./src/observations/stories/yuzu.js": "./src/observations/stories/yuzu.js?v=202612181812",
-      "./src/observations/stories/shion.js": "./src/observations/stories/shion.js?v=202612181812",
-      "./src/observations/stories/sora.js": "./src/observations/stories/sora.js?v=202612181812",
-      "./src/observations/encounters.js": "./src/observations/encounters.js?v=202612181812",
-      "./src/observations/npc-dialogue.js": "./src/observations/npc-dialogue.js?v=202612181812",
-      "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=202612181812",
-      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=202612181812",
-      "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=202612181812",
-      "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=202612181812",
-      "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=202612181812",
-      "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=202612181812",
-      "./src/walk/walk-motion.js": "./src/walk/walk-motion.js?v=202612181812",
-      "./src/observations/growth.js": "./src/observations/growth.js?v=202612181812",
-      "./src/ui/icons.js": "./src/ui/icons.js?v=202612181812",
-      "./src/map/map-key.js": "./src/map/map-key.js?v=202612181812",
-      "./src/map/notice-art.js": "./src/map/notice-art.js?v=202612181812",
-      "./src/map/bigmap-gl.js": "./src/map/bigmap-gl.js?v=202612181812",
-      "./src/observations/markers.js": "./src/observations/markers.js?v=202612181812",
-      "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612181812",
-      "./src/map/minimap.js": "./src/map/minimap.js?v=202612181812",
-      "./src/community/social.js": "./src/community/social.js?v=202612181812",
-      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=202612181812",
-      "./src/ui/play-guide.js": "./src/ui/play-guide.js?v=202612181812",
-      "./src/ui/trail-guide.js": "./src/ui/trail-guide.js?v=202612181812",
-      "./src/ui/paper-feedback.js": "./src/ui/paper-feedback.js?v=202612181812",
-      "./src/ui/quickwheel.js": "./src/ui/quickwheel.js?v=202612181812",
-      "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612181812",
-      "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612181812",
-      "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=202612181812",
-      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=202612181812",
-      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=202612181812",
-      "./src/walk/walk-rewards.js": "./src/walk/walk-rewards.js?v=202612181812",
-      "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=202612181812",
-      "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=202612181812",
-      "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=202612181812",
-      "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=202612181812",
-      "./src/characters/gestures.js": "./src/characters/gestures.js?v=202612181812",
-      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=202612181812",
-      "./src/observations/wildlife-models.js": "./src/observations/wildlife-models.js?v=202612181812",
-      "./src/observations/wildlife-motion.js": "./src/observations/wildlife-motion.js?v=202612181812",
-      "./src/observations/wildlife-sites.js": "./src/observations/wildlife-sites.js?v=202612181812",
-      "./src/observations/birch-perches.js": "./src/observations/birch-perches.js?v=202612181812",
-      "./src/games/hunt/hunt-photos.js": "./src/games/hunt/hunt-photos.js?v=202612181812",
-      "./src/games/hunt/hunt-match.js": "./src/games/hunt/hunt-match.js?v=202612181812",
-      "./src/games/hunt/hunt-layout.js": "./src/games/hunt/hunt-layout.js?v=202612181812",
-      "./src/games/race.js": "./src/games/race.js?v=202612181812",
-      "./src/games/tag/tag-primer.js": "./src/games/tag/tag-primer.js?v=202612181812",
-      "./src/games/tag/tag-areas.js": "./src/games/tag/tag-areas.js?v=202612181812",
-      "./src/games/tag/tag-areas-layout.js": "./src/games/tag/tag-areas-layout.js?v=202612181812",
-      "./src/games/tag/tag-guides.js": "./src/games/tag/tag-guides.js?v=202612181812",
-      "./src/games/tag/tag-prize.js": "./src/games/tag/tag-prize.js?v=202612181812",
-      "./src/games/tag/tag-npc.js": "./src/games/tag/tag-npc.js?v=202612181812",
-      "./src/games/tag/tag-map.js": "./src/games/tag/tag-map.js?v=202612181812",
-      "./src/games/tag/tag-flight.js": "./src/games/tag/tag-flight.js?v=202612181812",
-      "./src/games/tag/tag-results.js": "./src/games/tag/tag-results.js?v=202612181812",
-      "./src/games/tag/tag-courses.js": "./src/games/tag/tag-courses.js?v=202612181812",
-      "./src/games/tag/tag-scenes.js": "./src/games/tag/tag-scenes.js?v=202612181812",
-      "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=202612181812",
-      "./src/games/tag/tag-wind.js": "./src/games/tag/tag-wind.js?v=202612181812",
-      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=202612181812",
-      "./src/games/tag/tag-sounds.js": "./src/games/tag/tag-sounds.js?v=202612181812",
-      "./src/games/tag/tag-input.js": "./src/games/tag/tag-input.js?v=202612181812",
-      "./src/games/tag/tag-controls.js": "./src/games/tag/tag-controls.js?v=202612181812",
-      "./src/games/tag/tag-review.js": "./src/games/tag/tag-review.js?v=202612181812",
-      "./src/games/tag/tag-fieldnotes.js": "./src/games/tag/tag-fieldnotes.js?v=202612181812",
-      "./src/games/tag/tag-motion.js": "./src/games/tag/tag-motion.js?v=202612181812",
-      "./src/games/tag/tag-practice.js": "./src/games/tag/tag-practice.js?v=202612181812",
-      "./src/games/tag/tag-trails-layout.js": "./src/games/tag/tag-trails-layout.js?v=202612181812",
-      "./src/games/tag/tag-match.js": "./src/games/tag/tag-match.js?v=202612181812",
-      "./src/games/tag/tag-round.js": "./src/games/tag/tag-round.js?v=202612181812",
-      "./src/games/tag/tag-layout.js": "./src/games/tag/tag-layout.js?v=202612181812",
-      "./src/games/tag/tag-rules.js": "./src/games/tag/tag-rules.js?v=202612181812",
-      "./src/games/tag/tag-standings.js": "./src/games/tag/tag-standings.js?v=202612181812",
-      "./src/games/tag/tag-report.js": "./src/games/tag/tag-report.js?v=202612181812",
-      "./src/games/tag/match-stamps.js": "./src/games/tag/match-stamps.js?v=202612181812",
-      "./src/games/tag/stamp-book.js": "./src/games/tag/stamp-book.js?v=202612181812",
-      "./src/games/tag/team-photo.js": "./src/games/tag/team-photo.js?v=202612181812",
-      "./src/games/tag/podium.js": "./src/games/tag/podium.js?v=202612181812",
-      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=202612181812",
-      "./src/games/tag/tag-session.js": "./src/games/tag/tag-session.js?v=202612181812",
-      "./src/observations/photo.js": "./src/observations/photo.js?v=202612181812",
-      "./src/observations/quiz.js": "./src/observations/quiz.js?v=202612181812",
-      "./src/map/campus-spots.js": "./src/map/campus-spots.js?v=202612181812",
-      "./src/community/exhibition.js": "./src/community/exhibition.js?v=202612181812",
-      "./src/map/drone.js": "./src/map/drone.js?v=202612181812",
-      "./src/locale/guide-text.js": "./src/locale/guide-text.js?v=202612181812",
-      "./src/locale/i18n.js": "./src/locale/i18n.js?v=202612181812",
-      "./src/observations/badges.js": "./src/observations/badges.js?v=202612181812",
-      "./src/observations/discover.js": "./src/observations/discover.js?v=202612181812",
-      "./src/observations/glossary.js": "./src/observations/glossary.js?v=202612181812",
-      "./src/community/learnboard.js": "./src/community/learnboard.js?v=202612181812",
-      "./src/ui/sheet.js": "./src/ui/sheet.js?v=202612181812",
-      "./src/ui/confirm.js": "./src/ui/confirm.js?v=202612181812",
-      "./src/ui/confirm-copy.js": "./src/ui/confirm-copy.js?v=202612181812",
-      "./src/ui/confirm-gate.js": "./src/ui/confirm-gate.js?v=202612181812",
-      "./src/shiori/shiori-requests.js": "./src/shiori/shiori-requests.js?v=202612181812",
-      "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=202612181812",
-      "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=202612181812",
-      "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=202612181812",
-      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=202612181812",
-      "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612181812",
-      "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=202612181812",
-      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=202612181812",
-      "./src/shiori/shiori-home.js": "./src/shiori/shiori-home.js?v=202612181812",
-      "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=202612181812",
-      "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=202612181812",
-      "./src/observations/stamps.js": "./src/observations/stamps.js?v=202612181812",
-      "./src/observations/quest-limit.js": "./src/observations/quest-limit.js?v=202612181812",
-      "./src/observations/trivia.js": "./src/observations/trivia.js?v=202612181812",
-      "./src/world/trees.js": "./src/world/trees.js?v=202612181812",
-      "./src/world/avenue-birch.js": "./src/world/avenue-birch.js?v=202612181812",
-      "./src/world/campus-trees.js": "./src/world/campus-trees.js?v=202612181812",
-      "./src/world/parking-lots.js": "./src/world/parking-lots.js?v=202612181812",
-      "./src/world/parking.js": "./src/world/parking.js?v=202612181812",
-      "./src/world/road-surface.js": "./src/world/road-surface.js?v=202612181812",
-      "./src/world/sports-grounds.js": "./src/world/sports-grounds.js?v=202612181812",
-      "./src/world/sports.js": "./src/world/sports.js?v=202612181812",
-      "./src/world/terrain-paint.js": "./src/world/terrain-paint.js?v=202612181812",
-      "./src/world/surfaces.js": "./src/world/surfaces.js?v=202612181812",
-      "./src/world/map-paint.js": "./src/world/map-paint.js?v=202612181812",
-      "./src/world/ground-textures.js": "./src/world/ground-textures.js?v=202612181812",
-      "./src/world/terrain.js": "./src/world/terrain.js?v=202612181812",
-      "./src/world/view-culling.js": "./src/world/view-culling.js?v=202612181812",
-      "./src/world/woodland.js": "./src/world/woodland.js?v=202612181812",
-      "./src/world/graphics.js": "./src/world/graphics.js?v=202612181812",
-      "./src/ui/graphics-controls.js": "./src/ui/graphics-controls.js?v=202612181812",
-      "./src/locale/i18n-ko-es.js": "./src/locale/i18n-ko-es.js?v=202612181812"
+      "./src/community/campus-week.js": "./src/community/campus-week.js?v=202612190746",
+      "./src/games/tag/practice-record.js": "./src/games/tag/practice-record.js?v=202612190746",
+      "./src/observations/book-reader.js": "./src/observations/book-reader.js?v=202612190746",
+      "./src/ui/desk-controls.js": "./src/ui/desk-controls.js?v=202612190746",
+      "./src/ui/motion.js": "./src/ui/motion.js?v=202612190746",
+      "./src/ui/reading-settings.js": "./src/ui/reading-settings.js?v=202612190746",
+      "./src/progress/save-data.js": "./src/progress/save-data.js?v=202612190746",
+      "./src/progress/save-vault.js": "./src/progress/save-vault.js?v=202612190746",
+      "./src/progress/write.js": "./src/progress/write.js?v=202612190746",
+      "./src/ui/save-panel.js": "./src/ui/save-panel.js?v=202612190746",
+      "./src/progress/field-index.js": "./src/progress/field-index.js?v=202612190746",
+      "./src/progress/field-ledger.js": "./src/progress/field-ledger.js?v=202612190746",
+      "./src/observations/field-shelf.js": "./src/observations/field-shelf.js?v=202612190746",
+      "./src/observations/field-review.js": "./src/observations/field-review.js?v=202612190746",
+      "./src/observations/assignments.js": "./src/observations/assignments.js?v=202612190746",
+      "./src/observations/request-pages.js": "./src/observations/request-pages.js?v=202612190746",
+      "./src/games/tag/tag-album.js": "./src/games/tag/tag-album.js?v=202612190746",
+      "./src/walk/binoculars.js": "./src/walk/binoculars.js?v=202612190746",
+      "./src/observations/marker-plan.js": "./src/observations/marker-plan.js?v=202612190746",
+      "./src/observations/bundle-sheet.js": "./src/observations/bundle-sheet.js?v=202612190746",
+      "./src/map/districts.js": "./src/map/districts.js?v=202612190746",
+      "./src/map/survey.js": "./src/map/survey.js?v=202612190746",
+      "./src/map/chart-paint.js": "./src/map/chart-paint.js?v=202612190746",
+      "./src/map/paper-chart.js": "./src/map/paper-chart.js?v=202612190746",
+      "./src/map/walk-map.js": "./src/map/walk-map.js?v=202612190746",
+      "./src/map/atlas-notes.js": "./src/map/atlas-notes.js?v=202612190746",
+      "./src/observations/field-itinerary.js": "./src/observations/field-itinerary.js?v=202612190746",
+      "./src/map/walking-route.js": "./src/map/walking-route.js?v=202612190746",
+      "./src/map/trail-route.js": "./src/map/trail-route.js?v=202612190746",
+      "./src/progress/honours.js": "./src/progress/honours.js?v=202612190746",
+      "./src/progress/achievements.js": "./src/progress/achievements.js?v=202612190746",
+      "./src/observations/award-page.js": "./src/observations/award-page.js?v=202612190746",
+      "./src/walk/air-tricks.js": "./src/walk/air-tricks.js?v=202612190746",
+      "./src/walk/air-pad.js": "./src/walk/air-pad.js?v=202612190746",
+      "./src/characters/studio.js": "./src/characters/studio.js?v=202612190746",
+      "./src/characters/studio-patterns.js": "./src/characters/studio-patterns.js?v=202612190746",
+      "./src/characters/drape.js": "./src/characters/drape.js?v=202612190746",
+      "./src/characters/designs.js": "./src/characters/designs.js?v=202612190746",
+      "./src/characters/dress-code.js": "./src/characters/dress-code.js?v=202612190746",
+      "./src/characters/field-gear.js": "./src/characters/field-gear.js?v=202612190746",
+      "./src/characters/layers.js": "./src/characters/layers.js?v=202612190746",
+      "./src/characters/collection.js": "./src/characters/collection.js?v=202612190746",
+      "./src/characters/stills.js": "./src/characters/stills.js?v=202612190746",
+      "./src/characters/fitting.js": "./src/characters/fitting.js?v=202612190746",
+      "./src/progress/keepsakes.js": "./src/progress/keepsakes.js?v=202612190746",
+      "./src/progress/wardrobe-record.js": "./src/progress/wardrobe-record.js?v=202612190746",
+      "./src/characters/fitting-page.js": "./src/characters/fitting-page.js?v=202612190746",
+      "./src/progress/paper-stock.js": "./src/progress/paper-stock.js?v=202612190746",
+      "./src/observations/bindery.js": "./src/observations/bindery.js?v=202612190746",
+      "./src/shiori/catalog.js": "./src/shiori/catalog.js?v=202612190746",
+      "./src/observations/stories/campus-albums.js": "./src/observations/stories/campus-albums.js?v=202612190746",
+      "./src/observations/people/everyday.js": "./src/observations/people/everyday.js?v=202612190746",
+      "./src/observations/people/wardrobe.js": "./src/observations/people/wardrobe.js?v=202612190746",
+      "./src/observations/people/actors.js": "./src/observations/people/actors.js?v=202612190746",
+      "./src/observations/people/photographs.js": "./src/observations/people/photographs.js?v=202612190746",
+      "./src/observations/people/profiles.js": "./src/observations/people/profiles.js?v=202612190746",
+      "./src/progress/postbag.js": "./src/progress/postbag.js?v=202612190746",
+      "./src/observations/people/correspondence.js": "./src/observations/people/correspondence.js?v=202612190746",
+      "./src/observations/people/connections.js": "./src/observations/people/connections.js?v=202612190746",
+      "./src/observations/people/directory.js": "./src/observations/people/directory.js?v=202612190746",
+      "./src/observations/people/stationery.js": "./src/observations/people/stationery.js?v=202612190746",
+      "./src/progress/leaflets.js": "./src/progress/leaflets.js?v=202612190746",
+      "./src/observations/album-pages.js": "./src/observations/album-pages.js?v=202612190746",
+      "./src/shiori/request-chapters.js": "./src/shiori/request-chapters.js?v=202612190746",
+      "./src/shiori/request-log.js": "./src/shiori/request-log.js?v=202612190746",
+      "./src/shiori/request-pages.js": "./src/shiori/request-pages.js?v=202612190746",
+      "./src/shiori/celebrations.js": "./src/shiori/celebrations.js?v=202612190746",
+      "./src/shiori/celebration-pages.js": "./src/shiori/celebration-pages.js?v=202612190746",
+      "./src/community/card-publication.js": "./src/community/card-publication.js?v=202612190746",
+      "./src/community/card-records.js": "./src/community/card-records.js?v=202612190746",
+      "./src/community/card-audience.js": "./src/community/card-audience.js?v=202612190746",
+      "./src/community/profile-book.js": "./src/community/profile-book.js?v=202612190746",
+      "./src/community/card-print.js": "./src/community/card-print.js?v=202612190746",
+      "./src/community/card-proof.js": "./src/community/card-proof.js?v=202612190746",
+      "./src/characters/pattern-code.js": "./src/characters/pattern-code.js?v=202612190746",
+      "./src/characters/studio-trunk.js": "./src/characters/studio-trunk.js?v=202612190746",
+      "./src/world/campus-map.js": "./src/world/campus-map.js?v=202612190746",
+      "./src/observations/marker-cache.js": "./src/observations/marker-cache.js?v=202612190746",
+      "./src/observations/photo-exchange.js": "./src/observations/photo-exchange.js?v=202612190746",
+      "./src/observations/people/recollection.js": "./src/observations/people/recollection.js?v=202612190746",
+      "./src/ui/walk-desk.js": "./src/ui/walk-desk.js?v=202612190746",
+      "./src/ui/walk-manual.js": "./src/ui/walk-manual.js?v=202612190746",
+      "./src/locale/translations.js": "./src/locale/translations.js?v=202612190746",
+      "./src/locale/walk-text.js": "./src/locale/walk-text.js?v=202612190746",
+      "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=202612190746",
+      "./src/characters/stride.js": "./src/characters/stride.js?v=202612190746",
+      "./src/characters/tailoring.js": "./src/characters/tailoring.js?v=202612190746",
+      "./src/characters/embroidery.js": "./src/characters/embroidery.js?v=202612190746",
+      "./src/exploration/bingo-page.js": "./src/exploration/bingo-page.js?v=202612190746",
+      "./src/exploration/bingo.js": "./src/exploration/bingo.js?v=202612190746",
+      "./src/exploration/clubs.js": "./src/exploration/clubs.js?v=202612190746",
+      "./src/exploration/collections.js": "./src/exploration/collections.js?v=202612190746",
+      "./src/exploration/compare.js": "./src/exploration/compare.js?v=202612190746",
+      "./src/exploration/back-route.js": "./src/exploration/back-route.js?v=202612190746",
+      "./src/exploration/elements.js": "./src/exploration/elements.js?v=202612190746",
+      "./src/exploration/group-page.js": "./src/exploration/group-page.js?v=202612190746",
+      "./src/exploration/guide.js": "./src/exploration/guide.js?v=202612190746",
+      "./src/exploration/notebook.js": "./src/exploration/notebook.js?v=202612190746",
+      "./src/exploration/organizations.js": "./src/exploration/organizations.js?v=202612190746",
+      "./src/exploration/outfit.js": "./src/exploration/outfit.js?v=202612190746",
+      "./src/exploration/party.js": "./src/exploration/party.js?v=202612190746",
+      "./src/exploration/play.js": "./src/exploration/play.js?v=202612190746",
+      "./src/exploration/records.js": "./src/exploration/records.js?v=202612190746",
+      "./src/exploration/seasons.js": "./src/exploration/seasons.js?v=202612190746",
+      "./src/exploration/storage.js": "./src/exploration/storage.js?v=202612190746",
+      "./src/exploration/study.js": "./src/exploration/study.js?v=202612190746",
+      "./src/exploration/visits.js": "./src/exploration/visits.js?v=202612190746",
+      "./src/world/building-space.js": "./src/world/building-space.js?v=202612190746",
+      "./src/characters/field-clothes.js": "./src/characters/field-clothes.js?v=202612190746",
+      "./src/characters/models.js": "./src/characters/models.js?v=202612190746",
+      "./src/characters/wardrobe-models.js": "./src/characters/wardrobe-models.js?v=202612190746",
+      "./src/audio/sounds.js": "./src/audio/sounds.js?v=202612190746",
+      "./src/audio/bgm.js": "./src/audio/bgm.js?v=202612190746",
+      "./src/shiori/shiori-music.js": "./src/shiori/shiori-music.js?v=202612190746",
+      "./src/world/grove-batches.js": "./src/world/grove-batches.js?v=202612190746",
+      "./src/world/winter-twigs.js": "./src/world/winter-twigs.js?v=202612190746",
+      "./src/world/wayside.js": "./src/world/wayside.js?v=202612190746",
+      "./src/world/water.js": "./src/world/water.js?v=202612190746",
+      "./src/world/sky.js": "./src/world/sky.js?v=202612190746",
+      "./src/world/ground-light.js": "./src/world/ground-light.js?v=202612190746",
+      "./src/world/foot-shade.js": "./src/world/foot-shade.js?v=202612190746",
+      "./src/world/facade-paint.js": "./src/world/facade-paint.js?v=202612190746",
+      "./src/world/farm-roof.js": "./src/world/farm-roof.js?v=202612190746",
+      "./src/world/building-finish.js": "./src/world/building-finish.js?v=202612190746",
+      "./src/world/environment.js": "./src/world/environment.js?v=202612190746",
+      "./src/world/look.js": "./src/world/look.js?v=202612190746",
+      "./src/world/vegetation.js": "./src/world/vegetation.js?v=202612190746",
+      "./src/world/field-plants.js": "./src/world/field-plants.js?v=202612190746",
+      "./src/world/field-layout.js": "./src/world/field-layout.js?v=202612190746",
+      "./src/world/snowprints.js": "./src/world/snowprints.js?v=202612190746",
+      "./src/world/snow-trail.js": "./src/world/snow-trail.js?v=202612190746",
+      "./src/world/ground.js": "./src/world/ground.js?v=202612190746",
+      "./src/ui/panel-pointer.js": "./src/ui/panel-pointer.js?v=202612190746",
+      "./src/ui/panel-options.js": "./src/ui/panel-options.js?v=202612190746",
+      "./src/ui/dev-checks.js": "./src/ui/dev-checks.js?v=202612190746",
+      "./src/ui/title-tour.js": "./src/ui/title-tour.js?v=202612190746",
+      "./src/characters/parts.js": "./src/characters/parts.js?v=202612190746",
+      "./src/characters/animals.js": "./src/characters/animals.js?v=202612190746",
+      "./src/characters/animal-coat.js": "./src/characters/animal-coat.js?v=202612190746",
+      "./src/characters/companion.js": "./src/characters/companion.js?v=202612190746",
+      "./src/characters/companion-rig.js": "./src/characters/companion-rig.js?v=202612190746",
+      "./src/characters/companion-motion.js": "./src/characters/companion-motion.js?v=202612190746",
+      "./src/ui/device.js": "./src/ui/device.js?v=202612190746",
+      "./src/community/contacts.js": "./src/community/contacts.js?v=202612190746",
+      "./src/community/spectator.js": "./src/community/spectator.js?v=202612190746",
+      "./src/community/observer-card.js": "./src/community/observer-card.js?v=202612190746",
+      "./src/community/portraits.js": "./src/community/portraits.js?v=202612190746",
+      "./src/community/broadcast.js": "./src/community/broadcast.js?v=202612190746",
+      "./src/community/watch-controls.js": "./src/community/watch-controls.js?v=202612190746",
+      "./src/community/watch-field.js": "./src/community/watch-field.js?v=202612190746",
+      "./src/community/replay.js": "./src/community/replay.js?v=202612190746",
+      "./src/community/hall.js": "./src/community/hall.js?v=202612190746",
+      "./src/community/room-rules.js": "./src/community/room-rules.js?v=202612190746",
+      "./src/community/activity.js": "./src/community/activity.js?v=202612190746",
+      "./src/community/net.js": "./src/community/net.js?v=202612190746",
+      "./src/community/chat.js": "./src/community/chat.js?v=202612190746",
+      "./src/community/chat-panel.js": "./src/community/chat-panel.js?v=202612190746",
+      "./src/community/group-text.js": "./src/community/group-text.js?v=202612190746",
+      "./src/observations/quests.js": "./src/observations/quests.js?v=202612190746",
+      "./src/observations/stories/birch.js": "./src/observations/stories/birch.js?v=202612190746",
+      "./src/observations/stories/progress.js": "./src/observations/stories/progress.js?v=202612190746",
+      "./src/observations/stories/conversation.js": "./src/observations/stories/conversation.js?v=202612190746",
+      "./src/observations/stories/yuzu.js": "./src/observations/stories/yuzu.js?v=202612190746",
+      "./src/observations/stories/shion.js": "./src/observations/stories/shion.js?v=202612190746",
+      "./src/observations/stories/sora.js": "./src/observations/stories/sora.js?v=202612190746",
+      "./src/observations/encounters.js": "./src/observations/encounters.js?v=202612190746",
+      "./src/observations/npc-dialogue.js": "./src/observations/npc-dialogue.js?v=202612190746",
+      "./src/observations/npc-conversation.js": "./src/observations/npc-conversation.js?v=202612190746",
+      "./src/characters/conversation-view.js": "./src/characters/conversation-view.js?v=202612190746",
+      "./src/characters/conversation-gesture.js": "./src/characters/conversation-gesture.js?v=202612190746",
+      "./src/observations/fieldbook.js": "./src/observations/fieldbook.js?v=202612190746",
+      "./src/observations/fieldbook-pages.js": "./src/observations/fieldbook-pages.js?v=202612190746",
+      "./src/observations/photo-zoom.js": "./src/observations/photo-zoom.js?v=202612190746",
+      "./src/walk/walk-motion.js": "./src/walk/walk-motion.js?v=202612190746",
+      "./src/observations/growth.js": "./src/observations/growth.js?v=202612190746",
+      "./src/ui/icons.js": "./src/ui/icons.js?v=202612190746",
+      "./src/map/map-key.js": "./src/map/map-key.js?v=202612190746",
+      "./src/map/notice-art.js": "./src/map/notice-art.js?v=202612190746",
+      "./src/map/bigmap-gl.js": "./src/map/bigmap-gl.js?v=202612190746",
+      "./src/observations/markers.js": "./src/observations/markers.js?v=202612190746",
+      "./src/observations/marker-photo.js": "./src/observations/marker-photo.js?v=202612190746",
+      "./src/map/minimap.js": "./src/map/minimap.js?v=202612190746",
+      "./src/community/social.js": "./src/community/social.js?v=202612190746",
+      "./src/ui/keyhelp.js": "./src/ui/keyhelp.js?v=202612190746",
+      "./src/ui/play-guide.js": "./src/ui/play-guide.js?v=202612190746",
+      "./src/ui/trail-guide.js": "./src/ui/trail-guide.js?v=202612190746",
+      "./src/ui/paper-feedback.js": "./src/ui/paper-feedback.js?v=202612190746",
+      "./src/ui/quickwheel.js": "./src/ui/quickwheel.js?v=202612190746",
+      "./src/characters/avatar-editor.js": "./src/characters/avatar-editor.js?v=202612190746",
+      "./src/ui/devmode.js": "./src/ui/devmode.js?v=202612190746",
+      "./src/walk/walk-photos.js": "./src/walk/walk-photos.js?v=202612190746",
+      "./src/walk/walk-lessons.js": "./src/walk/walk-lessons.js?v=202612190746",
+      "./src/walk/walk-guide.js": "./src/walk/walk-guide.js?v=202612190746",
+      "./src/walk/walk-rewards.js": "./src/walk/walk-rewards.js?v=202612190746",
+      "./src/walk/practice-feedback.js": "./src/walk/practice-feedback.js?v=202612190746",
+      "./src/walk/practice-rhythm.js": "./src/walk/practice-rhythm.js?v=202612190746",
+      "./src/walk/guide-confirm.js": "./src/walk/guide-confirm.js?v=202612190746",
+      "./src/walk/tutorial.js": "./src/walk/tutorial.js?v=202612190746",
+      "./src/characters/gestures.js": "./src/characters/gestures.js?v=202612190746",
+      "./src/observations/wildlife.js": "./src/observations/wildlife.js?v=202612190746",
+      "./src/observations/wildlife-models.js": "./src/observations/wildlife-models.js?v=202612190746",
+      "./src/observations/wildlife-motion.js": "./src/observations/wildlife-motion.js?v=202612190746",
+      "./src/observations/wildlife-sites.js": "./src/observations/wildlife-sites.js?v=202612190746",
+      "./src/observations/birch-perches.js": "./src/observations/birch-perches.js?v=202612190746",
+      "./src/games/hunt/hunt-photos.js": "./src/games/hunt/hunt-photos.js?v=202612190746",
+      "./src/games/hunt/hunt-match.js": "./src/games/hunt/hunt-match.js?v=202612190746",
+      "./src/games/hunt/hunt-layout.js": "./src/games/hunt/hunt-layout.js?v=202612190746",
+      "./src/games/race.js": "./src/games/race.js?v=202612190746",
+      "./src/games/tag/tag-primer.js": "./src/games/tag/tag-primer.js?v=202612190746",
+      "./src/games/tag/tag-areas.js": "./src/games/tag/tag-areas.js?v=202612190746",
+      "./src/games/tag/tag-areas-layout.js": "./src/games/tag/tag-areas-layout.js?v=202612190746",
+      "./src/games/tag/tag-guides.js": "./src/games/tag/tag-guides.js?v=202612190746",
+      "./src/games/tag/tag-prize.js": "./src/games/tag/tag-prize.js?v=202612190746",
+      "./src/games/tag/tag-npc.js": "./src/games/tag/tag-npc.js?v=202612190746",
+      "./src/games/tag/tag-map.js": "./src/games/tag/tag-map.js?v=202612190746",
+      "./src/games/tag/tag-flight.js": "./src/games/tag/tag-flight.js?v=202612190746",
+      "./src/games/tag/tag-results.js": "./src/games/tag/tag-results.js?v=202612190746",
+      "./src/games/tag/tag-courses.js": "./src/games/tag/tag-courses.js?v=202612190746",
+      "./src/games/tag/tag-scenes.js": "./src/games/tag/tag-scenes.js?v=202612190746",
+      "./src/games/tag/tag.js": "./src/games/tag/tag.js?v=202612190746",
+      "./src/games/tag/tag-wind.js": "./src/games/tag/tag-wind.js?v=202612190746",
+      "./src/games/tag/tag-world.js": "./src/games/tag/tag-world.js?v=202612190746",
+      "./src/games/tag/tag-sounds.js": "./src/games/tag/tag-sounds.js?v=202612190746",
+      "./src/games/tag/tag-input.js": "./src/games/tag/tag-input.js?v=202612190746",
+      "./src/games/tag/tag-controls.js": "./src/games/tag/tag-controls.js?v=202612190746",
+      "./src/games/tag/tag-review.js": "./src/games/tag/tag-review.js?v=202612190746",
+      "./src/games/tag/tag-fieldnotes.js": "./src/games/tag/tag-fieldnotes.js?v=202612190746",
+      "./src/games/tag/tag-motion.js": "./src/games/tag/tag-motion.js?v=202612190746",
+      "./src/games/tag/tag-practice.js": "./src/games/tag/tag-practice.js?v=202612190746",
+      "./src/games/tag/tag-trails-layout.js": "./src/games/tag/tag-trails-layout.js?v=202612190746",
+      "./src/games/tag/tag-match.js": "./src/games/tag/tag-match.js?v=202612190746",
+      "./src/games/tag/tag-round.js": "./src/games/tag/tag-round.js?v=202612190746",
+      "./src/games/tag/tag-layout.js": "./src/games/tag/tag-layout.js?v=202612190746",
+      "./src/games/tag/tag-rules.js": "./src/games/tag/tag-rules.js?v=202612190746",
+      "./src/games/tag/tag-standings.js": "./src/games/tag/tag-standings.js?v=202612190746",
+      "./src/games/tag/tag-report.js": "./src/games/tag/tag-report.js?v=202612190746",
+      "./src/games/tag/match-stamps.js": "./src/games/tag/match-stamps.js?v=202612190746",
+      "./src/games/tag/stamp-book.js": "./src/games/tag/stamp-book.js?v=202612190746",
+      "./src/games/tag/team-photo.js": "./src/games/tag/team-photo.js?v=202612190746",
+      "./src/games/tag/podium.js": "./src/games/tag/podium.js?v=202612190746",
+      "./src/games/tag/tag-ui.js": "./src/games/tag/tag-ui.js?v=202612190746",
+      "./src/games/tag/tag-session.js": "./src/games/tag/tag-session.js?v=202612190746",
+      "./src/observations/photo.js": "./src/observations/photo.js?v=202612190746",
+      "./src/observations/quiz.js": "./src/observations/quiz.js?v=202612190746",
+      "./src/map/campus-spots.js": "./src/map/campus-spots.js?v=202612190746",
+      "./src/community/exhibition.js": "./src/community/exhibition.js?v=202612190746",
+      "./src/map/drone.js": "./src/map/drone.js?v=202612190746",
+      "./src/locale/guide-text.js": "./src/locale/guide-text.js?v=202612190746",
+      "./src/locale/i18n.js": "./src/locale/i18n.js?v=202612190746",
+      "./src/observations/badges.js": "./src/observations/badges.js?v=202612190746",
+      "./src/observations/discover.js": "./src/observations/discover.js?v=202612190746",
+      "./src/observations/glossary.js": "./src/observations/glossary.js?v=202612190746",
+      "./src/community/learnboard.js": "./src/community/learnboard.js?v=202612190746",
+      "./src/ui/sheet.js": "./src/ui/sheet.js?v=202612190746",
+      "./src/ui/confirm.js": "./src/ui/confirm.js?v=202612190746",
+      "./src/ui/confirm-copy.js": "./src/ui/confirm-copy.js?v=202612190746",
+      "./src/ui/confirm-gate.js": "./src/ui/confirm-gate.js?v=202612190746",
+      "./src/shiori/shiori-requests.js": "./src/shiori/shiori-requests.js?v=202612190746",
+      "./src/shiori/shiori-intro.js": "./src/shiori/shiori-intro.js?v=202612190746",
+      "./src/shiori/shiori-arrival.js": "./src/shiori/shiori-arrival.js?v=202612190746",
+      "./src/shiori/shiori-walk.js": "./src/shiori/shiori-walk.js?v=202612190746",
+      "./src/shiori/shiori-notes.js": "./src/shiori/shiori-notes.js?v=202612190746",
+      "./src/shiori/shiori-guide.js": "./src/shiori/shiori-guide.js?v=202612190746",
+      "./src/shiori/shiori-guide-ui.js": "./src/shiori/shiori-guide-ui.js?v=202612190746",
+      "./src/shiori/shiori.js": "./src/shiori/shiori.js?v=202612190746",
+      "./src/shiori/shiori-home.js": "./src/shiori/shiori-home.js?v=202612190746",
+      "./src/shiori/birch-story.js": "./src/shiori/birch-story.js?v=202612190746",
+      "./src/shiori/birch-sky.js": "./src/shiori/birch-sky.js?v=202612190746",
+      "./src/observations/stamps.js": "./src/observations/stamps.js?v=202612190746",
+      "./src/observations/quest-limit.js": "./src/observations/quest-limit.js?v=202612190746",
+      "./src/observations/trivia.js": "./src/observations/trivia.js?v=202612190746",
+      "./src/world/trees.js": "./src/world/trees.js?v=202612190746",
+      "./src/world/avenue-birch.js": "./src/world/avenue-birch.js?v=202612190746",
+      "./src/world/campus-trees.js": "./src/world/campus-trees.js?v=202612190746",
+      "./src/world/parking-lots.js": "./src/world/parking-lots.js?v=202612190746",
+      "./src/world/parking.js": "./src/world/parking.js?v=202612190746",
+      "./src/world/road-surface.js": "./src/world/road-surface.js?v=202612190746",
+      "./src/world/sports-grounds.js": "./src/world/sports-grounds.js?v=202612190746",
+      "./src/world/sports.js": "./src/world/sports.js?v=202612190746",
+      "./src/world/terrain-paint.js": "./src/world/terrain-paint.js?v=202612190746",
+      "./src/world/surfaces.js": "./src/world/surfaces.js?v=202612190746",
+      "./src/world/map-paint.js": "./src/world/map-paint.js?v=202612190746",
+      "./src/world/ground-textures.js": "./src/world/ground-textures.js?v=202612190746",
+      "./src/world/terrain.js": "./src/world/terrain.js?v=202612190746",
+      "./src/world/view-culling.js": "./src/world/view-culling.js?v=202612190746",
+      "./src/world/woodland.js": "./src/world/woodland.js?v=202612190746",
+      "./src/world/graphics.js": "./src/world/graphics.js?v=202612190746",
+      "./src/ui/graphics-controls.js": "./src/ui/graphics-controls.js?v=202612190746",
+      "./src/locale/i18n-ko-es.js": "./src/locale/i18n-ko-es.js?v=202612190746"
     } }
   </script>
-  <link rel="modulepreload" href="./main.js?v=202612181812" />
+  <link rel="modulepreload" href="./main.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/ui/save-panel.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/locale/i18n.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/characters/studio-patterns.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/characters/models.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/world/woodland.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/characters/studio.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/world/terrain.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/progress/field-ledger.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/observations/people/actors.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/ui/icons.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/community/hall.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/ui/sheet.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/shiori/shiori.js?v=202612190746" />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin />
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js" crossorigin />
-  <link rel="preload" href="data/osm.json?v=202612181812" as="fetch" crossorigin />
-  <link rel="preload" href="data/dem.json?v=202612181812" as="fetch" crossorigin />
-  <link rel="preload" href="data/observations.json?v=202612181812" as="fetch" crossorigin />
+  <link rel="preload" href="data/campus-grid.bin?v=202612190746" as="fetch" crossorigin />
+  <link rel="preload" href="data/observations.json?v=202612190746" as="fetch" crossorigin />
+  <link rel="preload" href="data/quests.json?v=202612190746" as="fetch" crossorigin />
+  <link rel="preload" href="data/landcover.json?v=202612190746" as="fetch" crossorigin />
+  <link rel="preload" href="data/boundary.json?v=202612190746" as="fetch" crossorigin />
   <!-- 必ず使う分岐の入口だけを本体と並行で読み、深い参照の順番待ちを減らす。 -->
-  <link rel="modulepreload" href="./src/exploration/notebook.js?v=202612181812" />
-  <link rel="modulepreload" href="./src/games/tag/tag.js?v=202612181812" />
-  <link rel="modulepreload" href="./src/characters/animals.js?v=202612181812" />
-  <link rel="modulepreload" href="./src/observations/quests.js?v=202612181812" />
-  <link rel="modulepreload" href="./src/games/hunt/hunt-layout.js?v=202612181812" />
-  <link rel="modulepreload" href="./src/observations/wildlife.js?v=202612181812" />
-  <link rel="modulepreload" href="./src/community/social.js?v=202612181812" />
-  <!-- 森の大きな2本は、地図・本体を先に通して空いた回線で受け取る。 -->
+  <link rel="modulepreload" href="./src/exploration/notebook.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/characters/animals.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/observations/quests.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/games/hunt/hunt-layout.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/observations/wildlife.js?v=202612190746" />
+  <link rel="modulepreload" href="./src/community/social.js?v=202612190746" />
+  <!-- 一番大きな木だけ先に受け取る。残りは地形を描く間に読み込む。 -->
   <link rel="preload" href="./assets/models/woodland/elm-tree.glb" as="fetch" crossorigin fetchpriority="low" />
-  <link rel="preload" href="./assets/models/woodland/magnolia-tree.glb" as="fetch" crossorigin fetchpriority="low" />
 </head>
 <body>
   <section id="startup" aria-labelledby="startup-title">
@@ -318,7 +418,11 @@
       <details id="startup-detail" hidden><summary>エラーの詳細</summary><p translate="no"></p></details>
       <div id="startup-audio" class="audio-mode"></div>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
-      <button type="button" class="ver-pill" aria-label="バージョンと更新履歴を見る"><span translate="no">v0.10.0</span> 更新履歴</button>
+      <p id="save-status" role="status" hidden></p>
+      <div class="startup-links">
+      <button type="button" id="startup-data" aria-haspopup="dialog">データ管理</button>
+      <button type="button" class="ver-pill" aria-label="バージョンと更新履歴を見る"><span translate="no"></span> 更新履歴</button>
+      </div>
       <form id="startup-avoid" hidden>
         <header class="prep-head">
           <button type="button" class="paper-prev" id="startup-back"><i data-icon="back"></i>戻る</button>
@@ -363,6 +467,7 @@
         <button type="button" id="walk-prepare" aria-haspopup="dialog"><i data-icon="outfit"></i><span>散歩の支度<small>相棒・着替え</small></span></button>
         <button type="button" id="walk-help" aria-haspopup="dialog"><i data-icon="controls"></i><span>遊び方と設定<small>操作・見え方</small></span></button>
       </div>
+      <button type="button" id="walk-data" aria-haspopup="dialog"><i data-icon="book"></i>データ管理<small>書き出し・引き継ぎ</small></button>
       <details class="fold">
       <summary><i data-icon="online"></i>みんなと一緒に歩く（オンライン）</summary>
       <div class="online-row online-start">
@@ -501,6 +606,8 @@
         <div class="reading-prefs">
           <label>画面の表示倍率<input data-reading="scale" type="range" min="90" max="120" step="5"><output></output></label>
           <label><input data-reading="reduceMotion" type="checkbox">画面の動きを減らす</label>
+          <label><input data-reading="shortCelebration" type="checkbox">野帳に登録したときのお祝いを短くする</label>
+          <label><input data-reading="quietCelebration" type="checkbox">お祝いは名前と進み具合だけにする</label>
           <label><input data-reading="alwaysCover" type="checkbox">野帳を毎回表紙から開く</label>
           <label><input data-reading="showNames" type="checkbox">ほかの人の名前を表示する</label>
           <label><input data-reading="walkPerf" id="walk-perf" type="checkbox">散歩中の FPS と通信時間を表示</label>
@@ -563,7 +670,7 @@
       <label id="settings-language"><span>言語</span> <select id="settings-language-choice"></select></label>
       <div class="pause-foot">
         <button type="button" id="return-to-title" class="link-btn">タイトルに戻る</button>
-        <button type="button" id="ver-btn" class="ver-pill" aria-label="バージョンと更新履歴を見る"><span translate="no">v0.10.0</span> 更新履歴</button>
+        <button type="button" id="ver-btn" class="ver-pill" aria-label="バージョンと更新履歴を見る"><span translate="no"></span> 更新履歴</button>
       </div>
       <p class="sub">キャンパスを歩いて、iNaturalist に記録された生き物を探そう（デモ版）</p>
       <!-- 正式公開時に外す: テスト用の仮文章についての案内 -->
@@ -601,6 +708,7 @@
     <button id="t-chat" data-icon="chat" aria-label="チャット"><small class="t-lab" aria-hidden="true">会話</small></button>
     <button id="t-jump" data-icon="jump" aria-label="上昇（ワシで飛んでいるとき）" hidden><small class="t-lab" aria-hidden="true">上昇</small></button>
     <button id="t-view" data-icon="view" aria-label="視点を切り替える"><small class="t-lab" aria-hidden="true">視点</small></button>
+    <button id="t-lens" data-icon="binoculars" aria-label="双眼鏡で下見" hidden><small class="t-lab" aria-hidden="true">双眼鏡</small></button>
     <button id="t-auto" aria-label="自動で歩く" data-icon="play"><small class="t-lab" aria-hidden="true">自動</small></button>
     <button id="t-home" data-icon="here" aria-label="白樺並木の前（はじめの場所）に戻る"></button>
     <button id="t-call" aria-label="るーるるるる（動物を呼び寄せる）" data-icon="call"></button>
@@ -616,6 +724,7 @@
     <div id="keyhint" class="pc-only" aria-label="よく使うキー">
       <span><kbd>WASD</kbd>歩く</span><span><kbd>Shift</kbd>走る</span><span><kbd>Space</kbd><b id="walk-jump-label">ジャンプ</b><small>（長押しでクイック）</small></span>
       <span><kbd>V</kbd>視点</span><span><kbd>E</kbd>話す・乗る</span><span><kbd>クリック</kbd>観察</span>
+      <span id="walk-lens-key" hidden><kbd>B</kbd>双眼鏡</span>
       <span class="walk-after-photo"><kbd>N</kbd>地図</span><span class="walk-after-photo"><kbd>J</kbd>クエスト</span><span class="walk-after-photo"><kbd>K</kbd>野帳</span>
       <span><kbd>O</kbd>オンライン一覧</span><span id="walk-web-key" hidden><kbd>F</kbd>糸</span><span><kbd>Ctrl</kbd>マウスで選ぶ</span><span><kbd>H</kbd>すべての操作</span>
     </div>
@@ -629,8 +738,26 @@
       <span class="bm-you"><i class="me" aria-hidden="true"></i>あなた</span>
       <button type="button" id="bm-show-key" aria-controls="bm-key" aria-expanded="false"><i data-icon="search" aria-hidden="true"></i>地図の印<small>4/4</small></button>
       <button type="button" id="bigmap-close" aria-label="閉じる">×</button></div>
+    <div id="bm-atlas">
+      <button type="button" data-atlas="districts"><i data-icon="compass"></i>エリア</button>
+      <button type="button" data-atlas="filters"><i data-icon="search"></i>探す条件</button>
+      <button type="button" data-atlas="mini"><i data-icon="map"></i>ミニマップ</button>
+    </div>
+    <section id="bm-route" aria-label="道案内" hidden>
+      <div><b></b><small></small></div>
+      <div>
+        <button type="button" data-style="road">道沿い</button>
+        <button type="button" data-style="direct">直線</button>
+        <button type="button" data-nav="pause">一時停止</button>
+        <button type="button" data-nav="stop">終了</button>
+      </div>
+    </section>
     <div class="bm-wrap">
-      <div id="bigmap-gl"></div>
+      <div id="bigmap-gl">
+        <canvas id="bm-chart" aria-label="キャンパスの絵本地図"></canvas>
+        <button type="button" id="bm-place" hidden></button>
+        <div id="bm-remote" hidden></div>
+      </div>
       <div id="bm-state" role="status" hidden><span></span><button type="button" hidden>もう一度読み込む</button></div>
       <p class="bm-pin-help">
         <span data-icon="here" aria-hidden="true"></span>
@@ -658,6 +785,8 @@
     </div>
     <p id="bm-mode" hidden></p>
     <p id="bm-species" hidden></p>
+    <p class="bm-scope">散歩用の見取り図です。建物や道は実際と異なる場合があります。</p>
+    <section id="bm-notes" hidden></section>
     <div id="bm-key" hidden>
       <div class="bm-legend" role="group" aria-label="地図に表示するもの">
         <div class="bm-key-head"><b>地図に表示するもの</b><button type="button" class="bm-show-all">すべて表示</button></div>
@@ -739,6 +868,31 @@
   </footer>
   <div id="licenses" hidden role="dialog" aria-label="出典・ライセンス"></div>
 
+  <script>
+    // 5工程のうち最初の1目盛りを、本編のファイルが届いた割合で進める。時間では進めない。
+    (() => {
+      const progress=document.getElementById("startup-progress");
+      if(typeof PerformanceObserver==="undefined")return;
+      const map=JSON.parse(document.querySelector('script[type="importmap"]').textContent);
+      const files=new Set(Object.values(map.imports).filter(ref=>ref.startsWith("./src/")).map(ref=>new URL(ref,document.baseURI).href));
+      const total=files.size;
+      const arrivals=new PerformanceObserver(entries=>{
+        if(progress.hidden||progress.value>=1)return arrivals.disconnect();
+        const before=files.size;
+        for(const entry of entries.getEntries())files.delete(entry.name);
+        if(files.size!==before){
+          const part=Math.floor(24*(total-files.size)/(total+1))/24;
+          if(part>progress.value)progress.value=part;
+        }
+      });
+      try{arrivals.observe({type:"resource",buffered:true});}catch{return;}
+      const stop=new MutationObserver(()=>{
+        if(progress.value<1&&!progress.hidden)return;
+        arrivals.disconnect();stop.disconnect();
+      });
+      stop.observe(progress,{attributeFilter:["hidden","value"]});
+    })();
+  </script>
   <script type="module">
     import { setupLanguage } from "./src/locale/i18n.js";
     setupLanguage(document.getElementById("language-choice"), document.getElementById("settings-language-choice"));
@@ -805,17 +959,21 @@
       if (event.error && (progress.value < progress.max || !startup.hidden || document.getElementById("shiori-intro")?.open))
         showStartupFailure("3D画面を準備できませんでした。再読み込みしてください。", event.error);
     });
-    import("./main.js?v=202612181812").catch((error) => {
+    import("./src/ui/save-panel.js").then(({startSaveGuard})=>startSaveGuard()).then(ready=>{
+      if (ready) return import("./main.js?v=202612190746");
+      clearTimeout(slow);
+      checkProgress.disconnect();
+    }).catch((error) => {
       console.error(error);
       showStartupFailure(error.startupMessage || "ゲームを読み込めませんでした。通信状況を確認して再読み込みしてください。", error);
     });
   </script>
   <!-- スマホの画面の整理（ボタンを折りたたむ）と、全画面・ホーム画面に追加の案内 -->
-  <script type="module" src="src/ui/ui-motion.js?v=202612181812"></script>
-  <script type="module" src="src/ui/mobile-ui.js?v=202612181812"></script>
+  <script type="module" src="src/ui/ui-motion.js?v=202612190746"></script>
+  <script type="module" src="src/ui/mobile-ui.js?v=202612190746"></script>
   <!-- 出典・ライセンスの一覧（下のバーのボタンで開く） -->
-  <script type="module" src="src/ui/licenses.js?v=202612181812"></script>
+  <script type="module" src="src/ui/licenses.js?v=202612190746"></script>
   <!-- バージョン表示と更新履歴（CHANGELOG.md を読む） -->
-  <script type="module" src="src/ui/changelog.js?v=202612181812"></script>
+  <script type="module" src="src/ui/changelog.js?v=202612190746"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 import { motionPreference } from "../ui/motion.js";
 import { icon } from "../ui/icons.js";
+import { photoSource } from "../exploration/elements.js";
 import { playShiori } from "../audio/sounds.js";
 import { showWalkPhoto, warmPhoto } from "../walk/walk-photos.js";
 import { openPhotoZoom } from "../observations/photo-zoom.js";
@@ -77,7 +78,7 @@ export function openBirchStory({api, el, paint, esc, wire, dayKey, story, lookUp
       return `<figure><button type="button" class="birch-photo" data-photo="${key}">
         <img alt="${esc(o.name)}" hidden><span></span></button>
         <figcaption><b>${esc(o.name)}</b> <time>${esc(o.date)}</time>
-        <small translate="no">${esc([o.user,o.photoCredit].filter(Boolean).join(" · "))}</small></figcaption></figure>`;
+        <small translate="no">${photoSource(o)}</small></figcaption></figure>`;
     }).join("")}</div>` + (visible.some(k => !album[k].original) ? note("前の写真に代えて、同じ種類の別の記録を開いています。") : "");
   }
   const oldPage = name => `<section class="birch-leaf"><h4>入学した日</h4><p>${firstLine}</p>

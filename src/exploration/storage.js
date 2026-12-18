@@ -1,3 +1,4 @@
+import {writeProgress} from "../progress/write.js";
 import { MOODS, isIndex } from "./party.js";
 import {LINES,THEMES,MODES,completed} from "./bingo.js";
 import {dateInJapan,validDay} from "./records.js";
@@ -75,7 +76,7 @@ export function loadNotes(store) {
   return state;
 }
 export function saveNotes(store,data) {
-  try { store.setItem(FIELD_KEY,JSON.stringify(data)); return true; } catch { return false; }
+  return writeProgress({[FIELD_KEY]:JSON.stringify(data)},store);
 }
 
 export function keepLines(state,round,time=Date.now()) {

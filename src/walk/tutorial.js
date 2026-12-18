@@ -1,3 +1,4 @@
+import {readProgress,writeProgress} from "../progress/write.js";
 // はじめて遊ぶ人向けの操作の練習（チュートリアル）。
 // 最初の一枚を報告したら walk-guide に引き継ぐ。中断した手順は目次に残す。
 import { playShiori } from "../audio/sounds.js";
@@ -226,7 +227,7 @@ export function createTutorial(api) {
     for (const b of document.querySelectorAll(".tu-glow")) b.classList.remove("tu-glow");
     el.hidden = true; i = -1;
     api.endPractice?.();
-    if (api.savePractice?.() !== false && !api.progressPreview?.()) try { localStorage.setItem(DONE_KEY, "1"); } catch {}
+    if (api.savePractice?.() !== false && !api.progressPreview?.()) writeProgress({[DONE_KEY]:"1"});
   }
   function next() {
     if (i < 0) return;
@@ -349,7 +350,7 @@ export function createTutorial(api) {
   }
 
   return {
-    get seen() { try { return api.progressPreview?.() || localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } },
+    get seen() { return !!api.progressPreview?.() || readProgress(DONE_KEY) === "1"; },
     get running() { return i >= 0; },
     stop() { if (i >= 0) finish(); },
     get step() { return i >= 0 ? list[i]?.id || "" : ""; },

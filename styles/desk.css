@@ -95,6 +95,7 @@ body:not(.touch) :is(#shiori .sh-head,#spot-panel .sp-head,#tour-quiz .tq-head) 
 :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
   background: var(--paper-ruled), var(--paper);
   color: var(--ink);
+  scroll-padding-block:72px 12px;
 }
 body.touch :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
   padding-bottom: calc(14px + env(safe-area-inset-bottom));
@@ -103,7 +104,7 @@ body.touch :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
   margin-block: 8px 4px; background: #b8b9a9;
 }
 :is(#shiori .sh-head,#spot-panel .sp-head,#tour-quiz .tq-head) {
-  position: relative; padding-bottom: 11px; color: var(--cover);
+  position: sticky; top:0; z-index:4; padding-bottom: 11px; color: var(--cover);
   background-color: var(--paper); border-bottom: 1px dashed #b4beaa;
 }
 #shiori .sh-head::after {

@@ -41,8 +41,10 @@ test("今日の写真がなくても会話や野帳を開ける", () => {
   assert.doesNotMatch(menu, /<img|undefined|null/);
 });
 
+const photo={id:73,name:"ツグミ",photo:"https://inaturalist-open-data.s3.amazonaws.com/photos/73/small.jpg",
+  user:"observer",photoCredit:"no rights reserved",photoRestricted:false,obscured:false};
 test("おすすめの写真、月、場所、撮影者と解説に同じ記録を使う", () => {
-  const rec = { id:73, name:"ツグミ", date:"2025-10-30", photo:"/photo-73.jpg", user:"observer", photoCredit:"credit" };
+  const rec = {...photo,date:"2025-10-30"};
   const api = {
     walk:{ answers:{} }, photoAttrs:url => `src="${url}"`,
     place:o => { assert.equal(o,rec); return "C8号館付近"; },
@@ -54,13 +56,14 @@ test("おすすめの写真、月、場所、撮影者と解説に同じ記録�
     }},
   };
   const menu = home({api,pick:{name:rec.name,rec}});
-  assert.match(menu,/src="\/photo-73.jpg"/);
+  assert.ok(menu.includes(rec.photo));
   assert.match(menu,/ツグミ/);
   const {card} = createShioriNotes({api,esc:String});
   const detail = card(rec);
-  assert.match(detail,/src="\/photo-73.jpg"/);
+  assert.ok(detail.includes(rec.photo));
   assert.match(detail,/10月 · C8号館付近/);
-  assert.match(detail,/observer · credit/);
+  assert.match(detail,/observer<\/bdi> · .*CC0/);
+  assert.ok(detail.includes('href="https://www.inaturalist.org/photos/73"'));
   assert.match(detail,/data-guide-id="73"/);
   assert.match(detail,/href="\/record\/73"/);
 });
@@ -68,9 +71,12 @@ test("おすすめの写真、月、場所、撮影者と解説に同じ記録�
 test("位置をずらした記録に最寄りの施設を表示しない", () => {
   const api = {walk:{answers:{}}, photoAttrs:()=>"", observationLink:()=>"", place:()=>assert.fail("場所を推測しない")};
   const {card} = createShioriNotes({api,esc:String});
-  for(const flags of [{moved:true},{obscured:true}]) {
-    const html = card({name:"ツグミ",photo:"/a.jpg",...flags});
-    assert.match(html,/観察月不明 · 学内/);
-    assert.doesNotMatch(html,/undefined|Invalid Date/);
+  const html = card({...photo,moved:true});
+  assert.match(html,/観察月不明 · 学内/);
+  assert.doesNotMatch(html,/undefined|Invalid Date/);
+  for(const flags of [{photoRestricted:true},{obscured:true},{geoprivacy:"private"},{photoCredit:""}]) {
+    const rec={...photo,...flags};
+    assert.equal(card(rec),"");
+    assert.doesNotMatch(home({api,pick:{name:rec.name,rec}}),/<img/);
   }
 });

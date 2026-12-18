@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createShioriWalk, guidePhoto, walkAccess } from "../src/shiori/shiori-walk.js";
+import { birchSpace, createShioriWalk, guidePhoto, walkAccess, recallQuestion } from "../src/shiori/shiori-walk.js";
+
+test("思い出す一問は自分の写真を出し、他の記録がある場所を誤答にしない",()=>{
+  const record = id=>({id, name:id<3?"ツグミ":"学内の鳥", user:"observer", photoCredit:"no rights reserved",
+    photo:`https://inaturalist-open-data.s3.amazonaws.com/photos/${id}/small.jpg`,
+    obscured:false,photoRestricted:false,place:"地点"+id});
+  const campus=Array.from({length:15},(_,i)=>record(i+1));
+  // 13か所から毎回、異なる2か所を選ぶ。答えの候補が少ない日は休む。
+  const one=campus[1],day="2026-12-19",near=o=>o.place;
+  const q=recallQuestion([one],campus,near,day);
+  assert.equal(q.record,one);
+  assert.equal(q.answer,one.place);
+  assert.ok(q.choices.includes(q.answer));
+  assert.equal(new Set(q.choices).size,3);
+  assert.ok(!q.choices.includes(campus[0].place));
+  assert.deepEqual(q,recallQuestion([one],campus,near,day));
+  assert.equal(recallQuestion([one],campus.slice(0,3),near,day),null);
+  for(const extra of [{moved:true},{photoRestricted:true},{obscured:true},{place:""}]){
+    const bad={...record(20),...extra};
+    assert.equal(recallQuestion([bad],[...campus,bad],near,day),null);
+  }
+});
 
 function memory(data = {}) {
   return { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
@@ -9,6 +30,23 @@ const birch = { id: 24, name: "シラカンバ", group: "Plantae", date: "2026-1
 const bird = { ...birch, id: 28, name: "ヤマガラ", group: "Aves", x: 5 };
 const obs = [bird, birch];
 const make = (storage, options = {}) => createShioriWalk({ storage, obs, ...options });
+
+test("シラカンバの初報告で、次の写真は観察月だけを教える",()=>{
+  const leaf=(id,date)=>({...birch,id,date,photo:`https://inaturalist-open-data.s3.amazonaws.com/photos/${id}/medium.jpg`,
+    user:"example",photoCredit:"no rights reserved",photoRestricted:false,obscured:false});
+  const spring=leaf(3,"2026-05-20"),snow=leaf(4,"2026-12-10");
+  const book={rows:()=>[spring,snow],available:()=>true,owns:()=>false};
+  assert.deepEqual(birchSpace(spring,book),{month:5,missing:12});
+  assert.deepEqual(birchSpace(snow,book),{month:12,missing:5});
+  for(const first of [bird,undefined,leaf(6,"2026-01-01")])assert.equal(birchSpace(first,book),null);
+  assert.equal(birchSpace(snow,{...book,owns:()=>true}),null);
+  assert.equal(birchSpace(snow,{...book,available:()=>false}),null);
+  assert.equal(birchSpace(snow,{...book,rows:()=>[snow]}),null);
+  assert.equal(birchSpace(snow,book,o=>o!==spring),null);
+  assert.equal(birchSpace(snow,book,o=>o!==snow),null);
+  spring.photoRestricted=true;
+  assert.equal(birchSpace(snow,book),null);
+});
 
 test("授業用URLでは最初から遊べる。通常版の初回案内や報告の実績は変えない", () => {
   const storage = memory();

@@ -426,7 +426,7 @@ body.touch #fieldbook:not([hidden]):has(> .fb-head) > .fb-head { margin-inline:0
 #bigmap #bigmap-close { flex:none; width:44px; height:44px; }
 #bigmap #bm-key:not([hidden]) {
   display:flex; align-items:flex-start; justify-content:flex-end; position:absolute; inset:0;
-  z-index:5; background:rgb(17 34 25 / .43); padding:5px; border-radius:inherit;
+  z-index:9; background:rgb(17 34 25 / .43); padding:5px; border-radius:inherit;
 }
 #bigmap #bm-key .bm-legend {
   width:min(340px,100%); flex:none; display:block; max-height:100%; overflow:auto; overscroll-behavior:contain;
@@ -463,9 +463,21 @@ body:not(.touch) #bigmap .bm-help { display:flex; align-items:center; justify-co
   #bigmap .bm-head b { font-size:14px; }
   #bigmap #bm-show-key { font-size:12px; }
 }
+body.touch #bigmap #bm-cal-play {width:44px}
+body.touch #bigmap #bm-cal-month {height:44px; min-width:48px; margin-block:0; touch-action:pan-y}
 @media(min-height:600px) {
   body.touch #bigmap .bm-tools button { width:44px; height:44px; }
   body.touch #bigmap :is(#bm-cal,#bm-bases-row) button { min-height:44px; }
+}
+@media(max-height:599px) {
+  body.touch #bigmap #bm-cal {padding-block:1px}
+  body.touch #bigmap #bm-cal button {min-height:44px}
+}
+@media (max-height:599px) and (max-width:539px) {
+  body.touch #bigmap .bm-tools {display:grid;grid-template-columns:repeat(2,44px);right:4px;top:4px}
+  body.touch #bigmap .bm-tools button {width:44px;height:44px}
+  body.touch #bigmap .bm-tools #bm-pin {grid-column:2}
+  body.touch #bigmap #bm-bases-row button {min-height:44px}
 }
 #detail .detail-photo:has(#d-state:not([hidden])) { background:var(--pasture-pale); }
 #detail .detail-photo:has(#d-state:not([hidden])) > :is(img,span) { visibility:hidden; }

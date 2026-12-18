@@ -1,0 +1,103 @@
+/* 並木の思い出はシオリさんの便箋にまとめる。特装本を開くときだけ夜明けの藍色を使う。 */
+#shiori .scn-page {
+  --scn-ink:var(--cover); --scn-pale:var(--pasture-pale); --scn-gold:#855721;
+  display:grid; gap:12px; grid-template-columns:minmax(0,1fr); padding:8px 4px 2px; font-size:14px;
+  color:var(--ink); line-height:1.6; overflow-wrap:anywhere;
+}
+#shiori .scn-finale { --scn-ink:#343f61; --scn-pale:#e5e9f1; }
+#shiori .scn-page :is(h3,p,figure,div) { margin:0; }
+#shiori .scn-title { color:var(--scn-ink); font-size:clamp(18px,4.8vw,22px); line-height:1.45; outline:0; }
+#shiori .scn-tag { display:flex; gap:9px; align-items:center; color:var(--scn-ink); font-weight:bold; }
+#shiori .scn-tag i { display:grid; place-items:center; background:var(--scn-pale); width:30px; height:30px; border-radius:50%; }
+#shiori .scn-tag::after { content:""; flex:1; border-top:1px dashed var(--rule); }
+#shiori .scn-tag b { order:1; color:var(--scn-gold); font-size:15px; font-variant-numeric:tabular-nums; }
+#shiori .scn-say { display:flex; align-items:center; gap:12px; }
+#shiori .scn-say .sg-portrait { width:44px; height:44px; flex:none; background-color:var(--scn-pale); border:2px solid white; box-shadow:0 0 0 1px var(--rule); }
+#shiori .scn-say span {
+  padding:10px 13px; background:var(--scn-pale); color:var(--scn-ink); border-radius:3px 12px 12px; font-size:15px;
+}
+#shiori .scn-page button:not(.sh-back,.sh-bye) { min-height:46px; cursor:pointer; font:inherit; }
+#shiori .scn-act,#shiori .scn-prize {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  background:transparent; color:var(--scn-ink); font-weight:bold; padding:9px; border:1px solid var(--rule); border-radius:7px;
+}
+#shiori .scn-page button.scn-act { font-weight:bold; }
+#shiori .scn-act.scn-primary { background:var(--pasture); color:white; border-color:var(--cover); box-shadow:0 2px var(--cover); }
+#shiori .scn-prize { background:#f6ecd4; color:#674115; border:0; }
+#shiori .scn-page .sh-buttons { margin-top:0; }
+#shiori .scn-print {
+  display:grid; grid-template-columns:minmax(96px,40%) minmax(0,1fr); align-items:center; gap:14px; position:relative;
+  border:1px solid #d7d6c9; border-radius:5px; padding:8px; background:#fffef9; box-shadow:0 3px 6px #33443210;
+}
+#shiori .scn-print>div { display:grid; place-items:center; min-height:88px; background:var(--scn-pale); border-radius:3px; }
+#shiori .scn-print img { width:100%; height:clamp(104px,20dvh,170px); object-fit:contain; }
+#shiori .scn-print figcaption { display:grid; gap:5px; font-size:13px; min-width:0; line-height:1.55; }
+#shiori .scn-print figcaption b { color:var(--scn-ink); font-size:18px; }
+#shiori .scn-print figcaption small { color:var(--scn-gold); font-size:12px; }
+#shiori .scn-page :is(.wx-credit,.wx-sources) { color:var(--ink-soft); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+#shiori .scn-page .wx-credit a { color:var(--pasture); text-underline-offset:2px; }
+#shiori .scn-step {
+  width:100%; padding:8px; background:none; color:var(--scn-ink); border:none; border-top:1px solid var(--rule);
+  display:grid; grid-template-columns:50px 1fr auto; gap:12px; text-align:left; align-items:center;
+}
+#shiori .scn-step>span:nth-child(2) { font-weight:bold; }
+#shiori .scn-step>span:nth-child(2) small { display:block; font-size:13px; font-weight:400; color:var(--ink-soft); }
+#shiori .scn-step>i { display:grid; place-items:center; color:var(--ink-soft); }
+#shiori .scn-page button:disabled { cursor:default; }
+#shiori .scn-stamp {
+  display:flex; flex:none; width:49px; height:49px; box-sizing:border-box; transform:rotate(-6deg);
+  flex-direction:column; line-height:1.12; white-space:nowrap;
+  justify-content:center; align-items:center; gap:1px; font-weight:bold; font-size:15px; color:var(--scn-gold);
+  border:3px double currentColor; border-radius:50%; background:#fcf6e5;
+}
+#shiori .scn-stamp small { font-size:11px; }
+#shiori .scn-letter {
+  position:relative; overflow:hidden; border-top:5px solid #3d4662; color:var(--scn-ink);
+  padding:16px 18px 18px; border-radius:3px; background:#fffcf3;
+  box-shadow:inset 0 -1px #ded4bc,0 2px 5px #39250417; font-size:16px;
+}
+#shiori .scn-letter p { padding-bottom:10px; line-height:1.9; }
+#shiori .scn-letter b { display:block; text-align:right; color:var(--scn-gold); }
+#shiori .scn-letter > .ic { position:absolute; bottom:8px; left:12px; color:var(--scn-gold); width:28px; height:28px; }
+#shiori .scn-search { display:flex; align-items:center; gap:9px; color:var(--scn-ink); }
+#shiori .scn-search input { flex:1; min-width:0; font-size:16px; padding:0 8px; height:44px; border-radius:6px; border:1px solid var(--rule); }
+#shiori .scn-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+#shiori .scn-grid button {
+  display:flex; flex-direction:column; align-items:center; color:var(--scn-ink); padding:4px; gap:5px;
+  border:1px solid var(--rule); border-radius:4px; background:#fffef9; overflow-wrap:anywhere;
+}
+#shiori .scn-grid button b { font-size:13px; line-height:1.4; }
+#shiori .scn-grid i { display:grid; place-items:center; width:100%; height:clamp(64px,13dvh,104px); background:var(--scn-pale); position:relative; }
+#shiori .scn-grid i img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:var(--scn-pale); }
+#shiori .scn-grid i .ic { color:var(--ink-soft); }
+#shiori .scn-grid small { margin-top:auto; font-size:11px; color:var(--ink-soft); }
+#shiori .scn-library .reader-pager { margin:9px 0; }
+#shiori .scn-certificate {
+  padding:9px; background:linear-gradient(135deg,#323f59,#464d6c); color:var(--scn-ink);
+  border-radius:5px; box-shadow:0 4px 12px #23352820;
+}
+#shiori .scn-certificate>div {
+  position:relative; text-align:center; border:4px double #ac884f; background:#fffdf6;
+  padding:14px 12px 18px; display:grid; justify-items:center; gap:8px; line-height:1.65;
+}
+#shiori .scn-certificate .ic { width:34px; height:34px; color:var(--scn-gold); }
+#shiori .scn-certificate .scn-title { letter-spacing:.1em; font-size:clamp(20px,5vw,26px); padding-left:.1em; }
+#shiori .scn-certificate strong { font-size:18px; border-bottom:1px solid #b69b6f; padding:2px 8px; max-width:100%; overflow-wrap:anywhere; }
+#shiori .scn-certificate small { color:#745325; font-size:12px; }
+#shiori .scn-certificate .scn-stamp { position:absolute; right:10px; bottom:12px; }
+@media (max-width:370px) {
+  #shiori .scn-page { padding-inline:0; gap:9px; }
+  #shiori .scn-say span { font-size:14px; }
+  #shiori .scn-grid { gap:5px; }
+  #shiori .scn-certificate p { font-size:13px; }
+  #shiori .scn-print { gap:9px; grid-template-columns:36% 1fr; }
+  #shiori .scn-print figcaption b { font-size:16px; }
+}
+@media (hover:hover) {
+  #shiori .scn-page button:not(:disabled):is(.scn-step,.scn-act:not(.scn-primary),[data-scn-pick]):hover { background:var(--scn-pale); }
+  #shiori .scn-page button.scn-primary:hover { background:var(--cover); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) #shiori .scn-finale .scn-stamp { animation:scn-sign .33s ease-out both; }
+  @keyframes scn-sign { from { opacity:0; transform:rotate(4deg) scale(1.2); } }
+}

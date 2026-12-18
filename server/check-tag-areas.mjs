@@ -7,7 +7,7 @@ import { connectRoom } from "../src/games/tag/tag-session.js";
 import { getArea } from "../src/games/tag/tag-areas.js";
 import { arenaSlots, drawStarts } from "../src/games/tag/tag-match.js";
 import { makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
-import { planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
+import { planPrizes, prizeNow, RALLY, shareOf } from "../src/games/tag/tag-prize.js";
 
 const relay = localRelay();
 const duration = 60;
@@ -57,7 +57,7 @@ async function play(rule,areaId,trails=false) {
   host.room.start();
   await waitFor(()=>group.every(p=>p.start));
   const {players,seed,prep} = host.start;
-  assert.equal(host.start.v,trails?9:rule==="hunt"?7:8);
+  assert.equal(host.start.v,trails?10:rule==="hunt"?7:8);
   assert.ok(players.every(p=>!p.bot));
   const spawns=trails ? drawStarts(seed,areaId,size) : getArea(areaId,rule).spawns;
   const hunt = rule==="hunt" && makeHunt(seed,areaId);
@@ -92,17 +92,29 @@ async function play(rule,areaId,trails=false) {
     await waitFor(()=>group.every(p=>p.end),duration*1000+10000);
     assert.equal(host.end.reason,"time");
     assert.equal(host.end.rows.length,size);
-    assert.equal(host.picks.length,1);
-    const [pick] = host.picks;
-    assert.equal(pick.pick,target.slot);
-    if (trails) assert.equal(pick.effect,"rally");
-    const winner = host.end.rows.find(r=>r.id===pick.id);
-    assert.equal(winner.n,1+(pick.extra?.length ?? 0));
+    const winners=host.picks.length;
+    if(trails)assert.ok(winners>0 && winners<=size);
+    else assert.equal(winners,1);
+    assert.equal(new Set(host.picks.map(p=>p.id)).size,winners);
+    for(const pick of host.picks){
+      assert.equal(pick.pick,target.slot);
+      const row=host.end.rows.find(r=>r.id===pick.id);
+      assert.equal(row.n,1+(pick.extra?.length ?? 0));
+      if(trails){
+        // 第10版以降は同じ役の人で点と引き寄せ枚数を分ける。
+        assert.equal(pick.effect,"rally");
+        assert.equal(pick.n,winners);
+        assert.equal(pick.points,shareOf(target.prize,winners));
+        assert.equal(row.prizePoints,pick.points);
+        assert.ok(pick.extra.length<=Math.ceil(RALLY.count/winners));
+      }else if(target.prize)assert.equal(row.prizePoints,target.prize);
+    }
     if (target.prize) {
       for (const p of group) assert.deepEqual(p.picks,host.picks);
-      assert.equal(host.end.rows.filter(r=>r.n).length,1);
-      assert.equal(winner.prizePoints,target.prize);
+      assert.equal(host.end.rows.filter(r=>r.n).length,winners);
       if (hunt) {
+        const [pick]=host.picks;
+        const winner=host.end.rows.find(r=>r.id===pick.id);
         const score = newHuntScore();
         for (const slot of [pick.pick,...pick.extra]) assert.ok(takeHunt(hunt,score,slot));
         assert.equal(winner.points,score.points);

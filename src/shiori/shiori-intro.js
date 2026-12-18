@@ -169,12 +169,14 @@ export function createShioriIntro(api) {
     disposeModel(guest);
     guest = null;
   }
-  function updateGuest() {
-    if (guest && guest.userData.style === api.style()) return;
-    removeGuest();
-    guest = makePerson(api.style());
-    guest.scale.setScalar(.96);
-    scene.add(guest);
+  function updateGuest(show = true) {
+    const style = api.style();
+    if (!guest || guest.userData.style !== style) {
+      removeGuest();
+      guest = makePerson(style);
+      guest.scale.setScalar(.96);
+    }
+    if (show && !guest.parent) scene.add(guest);
   }
   function fit() {
     if (!el.open) return;
@@ -326,6 +328,11 @@ export function createShioriIntro(api) {
   return {
     get open() { return el.open; },
     get firstMeeting() { return !replay; },
+    prepareCast() {
+      if (el.open) return;
+      person ??= makeShiori({ bagInFront: true });
+      updateGuest(false);
+    },
     start(again = false, resume = false) {
       if (el.open) return;
       person ??= makeShiori({ bagInFront: true });

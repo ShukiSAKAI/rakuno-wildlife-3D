@@ -3,6 +3,7 @@ import {makePerson} from "../../characters/models.js";
 import {disposeModel} from "../../characters/model-resources.js";
 import {cleanStyle} from "../../community/activity.js";
 import {setupImageSave} from "../../observations/photo.js";
+import {readProgress,writeProgress} from "../../progress/write.js";
 
 
 const defaults={cast:1,pose:1,line:0,delay:0,angle:0,height:0,zoom:38,blur:0,light:100,grid:false,border:true,hd:true,time:0,weather:0};
@@ -131,6 +132,9 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
     shoot.textContent="撮影する";
     status.textContent=cast.length?cast.length+"人":"写す人を選んでください";
     shoot.disabled=!cast.length||!bg.naturalWidth;
+    if(cast.some(actor=>actor.userData.dressing)){
+      status.textContent="服を用意しています…";shoot.disabled=true;
+    }
   }
   function update(){
     if(disposed)return;
@@ -149,6 +153,13 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
         }
         return actor;
       });
+      const group=cast;
+      const task=group.find(actor=>actor.userData.dressing)?.userData.dressing;
+      if(task)task.then(ok=>{
+        if(disposed||group!==cast)return;
+        if(ok){signature="";update();}
+        else status.textContent="服を読み込めませんでした。通信を確認してください。";
+      });
     }
     $(".team-preview").classList.toggle("thirds",settings.grid);
     save.replaceChildren();idle();
@@ -157,8 +168,8 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
   }
   fields.forEach(el=>el.oninput=update);
   $("[data-store]").onclick=()=>{
-    try{localStorage.setItem(key,JSON.stringify(settings));status.textContent="設定を保存しました";}
-    catch{status.textContent="保存できませんでした";}
+    status.textContent=writeProgress({[key]:JSON.stringify(settings)})?"設定を保存しました":
+      "端末に保存できません。「散歩のデータ」から保存し直せます。";
   };
   $("[data-default]").onclick=()=>apply(defaults);
   function capture(){
@@ -190,7 +201,7 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
     },1000);
   };
   let saved;
-  try{saved=JSON.parse(localStorage.getItem(key));}catch{}
+  try{saved=JSON.parse(readProgress(key));}catch{}
   apply(saved);
   bg.onload=update;
   bg.onerror=()=>{if(!disposed)status.textContent="背景を読み込めませんでした";};

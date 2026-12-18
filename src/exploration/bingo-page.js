@@ -5,7 +5,10 @@ import { completed, slotsFor, isPaired, MODES, LINES, THEMES, searchAreas,linesA
 import { CLUES } from "./party.js";
 import { letterLevel } from "./group-page.js";
 import { AREA_NAMES,areaIndex,savedPhoto } from "./records.js";
-import { esc,attr,back,button,row,heading,help,empty,actions,choose,photo,credits,figure,credit,dateLabel } from "./elements.js";
+import { esc,attr,back,button,row,heading,help,empty,actions,choose,photo,credits,figure,clueSource,dateLabel } from "./elements.js";
+
+const visibleCredits=(ctx,photos)=>credits(photos.filter(o=>o && letterLevel(ctx,o.id)),undefined,
+  o=>letterLevel(ctx,o.id)===1);
 
 const tips={
   shared:"ひとつのマスに一枚。交点を残して、二列同時をねらおう。",
@@ -85,7 +88,7 @@ function pairHint(ctx,r) {
   const showHint=ctx.hint && partner;
   return `<section class="wx-pair">
     <b>${p?"写真係":"地図係"} · ${r.turn}枚発見</b>
-    ${p||showHint ? goal ? `<div class="wx-crop">${photo(goal,{large:true,mask:true})}</div>${credit(goal,true)}` : empty("苦手な分類か、公開が終わった写真です。お題を替えられます。") : ""}
+    ${p||showHint ? goal ? `<div class="wx-crop">${photo(goal,{large:true,mask:true})}</div>${clueSource(goal,true)}` : empty("苦手な分類か、公開が終わった写真です。お題を替えられます。") : ""}
     ${!p||showHint ? row("range","","地図で範囲を見る",AREA_NAMES[zone] || "候補エリア","map") : ""}
     ${partner ? (showHint ? help("シオリさん「二つの手がかりを重ねて探そう。」") : button("hint","","シオリさんに聞く")) :
       `<details><summary>仲間にヒントを送る</summary>${actions(...CLUES.map((label,i)=>button("clue",i,label)))}</details>
@@ -149,7 +152,7 @@ function cardHTML(ctx,r) {
     ${!options.length && !blocked && placed<9 ? help(ctx.ui.touch?"マスを押すとヒントが出るよ。35m以内で名札の上の写真か、丸い目印をタップ。":"マスを押すとヒントが出るよ。35m以内で写真か丸い目印をクリック。"):""}
     ${hit.length?row("go","souvenirs","一列の記念を見る","三枚の写真を日記に残したよ","gift"):""}
     ${ctx.play.team() && ctx.live.host===ctx.net().myId && filled.some(Boolean) && r.mode!=="race" ? row("go","clubs/gallery","散歩の一枚展へ","班の一枚を選んで期間限定で展示","photo"):""}
-    ${credits([...filled,o].filter(x=>x && letterLevel(ctx,x.id)))}`;
+    ${visibleCredits(ctx,[...filled,o])}`;
 }
 function placedPhoto(ctx,o) {
   return o && letterLevel(ctx,o.id)<2 ? row("cardNote",o.id,"発見の手紙","手がかりを見る","chat") : figure(o);
@@ -195,6 +198,6 @@ export function souvenirs(ctx) {
           const level=letterLevel(ctx,o.id);
           return `<button type="button" ${attr(level<2?"cardNote":"zoom",o.id)} class="${o.id===s.cross?"wx-postmark":""}">${level?photo(o,{mask:level<2}):icon("chat")}<small>${level<2?"手紙を見る":esc(o.name)}</small></button>`;
         }).join("")}</div>
-        ${s.cross?help("交点の一枚で、二列以上がそろいました。"):""}${credits(photos.filter(o=>o && letterLevel(ctx,o.id)))}</article>`;
+        ${s.cross?help("交点の一枚で、二列以上がそろいました。"):""}${visibleCredits(ctx,photos)}</article>`;
     }).join("") + row("go","bingo","ビンゴを開く","","star");
 }

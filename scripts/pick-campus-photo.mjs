@@ -1,10 +1,6 @@
 // 生き物の記録そのものと、個々の写真の許諾を混同しない。
-import {pictureRights} from "../src/exploration/records.js";
-
-export function publicLocation(o) {
-  return !o.obscured && !o.private && !o.masked &&
-    [o.geoprivacy,o.taxon_geoprivacy].every(x=>!x || x==="open");
-}
+import {pictureRights,publicLocation} from "../src/exploration/records.js";
+export {publicLocation};
 
 export function pickCampusPhoto(o) {
   const photos=Array.isArray(o.photos) ? o.photos : [];

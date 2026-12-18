@@ -14,8 +14,8 @@ const melody = [
 ];
 
 // 音色ごとに一音だけ計算し、再生速度で音程を変える。余韻は次の周回の頭に重ねる。
-export function openingScore(ctx) {
-  const rate = 24000, count = chords.length * 2 * rate;
+function instruments(ctx,seconds) {
+  const rate = 24000, count = Math.round(seconds*rate);
   const buffer = ctx.createBuffer(2, count, rate);
   const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
   function timbre(bell) {
@@ -42,6 +42,11 @@ export function openingScore(ctx) {
       right[k] += y*(1.76-pan);
     }
   }
+  return {play,buffer};
+}
+
+export function openingScore(ctx) {
+  const {play,buffer}=instruments(ctx,chords.length*2);
   chords.forEach(([bass, low, mid, high], bar) => {
     const t = bar*2;
     play(t, bass, .26);
@@ -55,6 +60,55 @@ export function openingScore(ctx) {
       play(t+i/3+.032, note, i ? .22 : .27, true);
       play(t+i/3+.370, note, .035, true);
     });
+  });
+  return buffer;
+}
+
+// 「まだ白いページ」 4分の3拍子、四分音符を毎分75拍。
+// 最初の三音は並木の出会い。八小節目で鍵盤から弦に渡し、最後に二人で同じ音へ戻る。
+const lastPages=[
+  [[50,57,62,66],[74,0,76,78,0,69]],
+  [[49,57,61,64],[73,0,0,0,76]],
+  [[47,54,57,62],[74,0,0,69,71]],
+  [[42,54,57,61],[69,0,0,0,66]],
+  [[43,55,59,62],[67,0,71,74]],
+  [[42,54,57,62],[76,78,0,0,74]],
+  [[40,52,59,64],[71,0,69,67,0,64]],
+  [[45,52,57,62],[69,0,0,73]],
+  [[47,54,59,62],[66,0,69,71,0,73]],
+  [[50,54,57,64],[74,0,0,0,69]],
+  [[43,50,59,62],[67,0,71,74,0,76]],
+  [[45,52,57,61],[76,0,0,0,73]],
+  [[43,55,59,62],[74,0,76,78,0,79]],
+  [[42,54,57,62],[81,0,0,0,78]],
+  [[40,52,55,59],[76,0,74,71]],
+  [[45,52,57,61],[69,0,0,73,76]],
+  [[43,55,59,62],[74,0,71,67]],
+  [[45,52,57,64],[69,0,73,76,0,73]],
+  [[50,57,62,66],[74]],
+  [[50,57,62,64],[0,0,0,0,69]],
+];
+export function endingScore(ctx){
+  const {play,buffer}=instruments(ctx,lastPages.length*2.4);
+  lastPages.forEach(([[bass,low,mid,high],lead],i)=>{
+    const time=i*2.4,answer=i>=8&&i<12;
+    play(time,bass,.235);
+    play(time+.406,low,.12);
+    play(time+.80,mid,.14);
+    play(time+.843,high,.105);
+    if(i!==18){
+      play(time+1.59,i%2?mid:low,.11);
+      if(i%4!==3)play(time+1.99,high,.078);
+    }
+    lead.forEach((n,k)=>{
+      if(!n)return;
+      const at=time+k*.4+.037;
+      play(at,n,k ? .207 : .27,!answer);
+      play(at+.28,n,.034,true);
+      if(i>=12&&i<=18&&!k)play(at+.024,n-12,.104);
+    });
+    if(answer)play(time+1.62,high+12,.1,true);
+    if(i===18)play(time+1.626,66,.10,true);
   });
   return buffer;
 }

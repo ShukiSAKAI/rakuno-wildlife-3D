@@ -98,6 +98,51 @@ function paper() {
   return canvas;
 }
 
+// 名前や記録の状態で変わるのは紙の余白だけ。写真の画素を読んだり、記号で覆ったりしない。
+const ink={quest:"#dfaa37",done:"#8aa094",seek:"#fffef9",outside:"#cdcbbb"};
+export function decoratePhoto(canvas,{status,weight,leaf,star,count,stamp}) {
+  const g=canvas.getContext("2d");
+  g.save();
+  g.beginPath();
+  g.rect(0,0,320,296);g.rect(24,32,272,224);g.rect(124,279,72,17);g.clip("evenodd");
+  g.clearRect(0,0,320,296);
+  g.drawImage(mount,0,0);
+  const color=ink[status];
+  g.strokeStyle=color;g.lineWidth=8;
+  if(status==="seek"){g.shadowBlur=9;g.shadowColor="#fffad4";}
+  rounded(g,16,11,288,268,11);
+  g.stroke();g.shadowBlur=0;
+  if(weight&&status!=="done"){
+    g.strokeStyle=status==="quest"?"#91661d":weight===2?"#81678e":"#789380";
+    g.lineWidth=weight===2?4:2;
+    rounded(g,21,29,278,230,7);g.stroke();
+    if(weight===2){g.lineWidth=2;rounded(g,16,23,288,242,9);g.stroke();}
+  }
+  g.lineJoin=g.lineCap="round";
+  if(star){
+    g.fillStyle="#e7b344";g.strokeStyle="#805911";g.lineWidth=2;
+    const starMark=new Path2D("M269 4L274 12L283 14L276 21L277 30L269 26L260 30L262 21L255 14L264 12Z");
+    g.fill(starMark);g.stroke(starMark);
+  }
+  if(leaf){
+    g.fillStyle="#437554";g.fill(new Path2D("M36 26Q30 6 63 7Q60 35 36 26Z"));
+    g.strokeStyle="#fffce8";g.lineWidth=2;g.stroke(new Path2D("M37 26L54 14"));
+  }
+  if(count>1){
+    g.fillStyle="#2f493e";rounded(g,120,3,80,28,5);g.fill();
+    g.fillStyle="white";g.font="bold 24px sans-serif";g.textAlign="center";g.fillText("×"+count,160,26);
+  }
+  if(status==="quest"){
+    g.fillStyle="#efc557";rounded(g,24,260,81,33,3);g.fill();
+    g.textAlign="left";g.fillStyle="#493821";g.font="bold 22px sans-serif";g.fillText("依頼",42,284);
+  }else if(stamp){
+    g.textAlign="left";g.strokeStyle=g.fillStyle="#40664d";g.lineWidth=2;
+    rounded(g,24,260,92,32,5);g.stroke();
+    g.font="bold 23px sans-serif";g.fillText(stamp,32,284);
+  }
+  g.restore();
+}
+
 export function mountPhoto(img, color) {
   mount ??= paper();
   const canvas = document.createElement("canvas");
@@ -105,12 +150,18 @@ export function mountPhoto(img, color) {
   const g = canvas.getContext("2d");
   g.drawImage(mount, 0, 0);
   g.save();
-  rounded(g, 24, 20, 272, 250, 5);
+  rounded(g, 24, 32, 272, 224, 5);
   g.clip();
-  const scale = Math.max(272 / img.width, 250 / img.height);
-  const w = img.width * scale, h = img.height * scale;
-  g.imageSmoothingQuality = "high";
-  g.drawImage(img, 160 - w / 2, 145 - h / 2, w, h);
+  if (img) {
+    const scale = Math.max(272 / img.width, 224 / img.height);
+    const w = img.width * scale, h = img.height * scale;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 160 - w / 2, 144 - h / 2, w, h);
+  } else {
+    g.fillStyle="#e0e8d8";g.fillRect(24,32,272,224);
+    g.strokeStyle=color;g.lineWidth=8;g.lineJoin="round";
+    g.stroke(new Path2D("M87 85H233V203H87Z M87 178L128 137L158 166L194 127L233 170 M136 114a12 12 0 1 1-24 0a12 12 0 1 1 24 0"));
+  }
   g.lineWidth = 4;
   g.strokeStyle = "rgba(27,34,23,.28)";
   g.stroke();

@@ -29,11 +29,11 @@ test('6種類の気分札と、旧版で招待を断った設定を保持する'
 
 test("見せる写真や種類数は初期状態で非公開。受け取るのは種類ごとに上限のある番号だけ",()=>{
   const fields=shareOptions();
-  for (const key of ["count","favorite","skills","since","badges"]) assert.equal(fields[key],false);
+  for (const key of ["count","favorite","skills","badges","rank","records","volumes","cover","title"]) assert.equal(fields[key],false);
   const extras=profileExtras({hello:2,scene:0,buddy:6,private:"メモ",x:50,photos:[[1,2],[1,3],["2",1]],
     pins:[[0,5],[1,0],[20,6]],skills:[[10,13,4,0],[11,4,0,0],[0,-1,0,0]],since:202612});
-  assert.deepEqual(extras,{hello:2,scene:0,buddy:6,photos:[[1,2]],pins:[[0,5]],skills:[[10,13,4,0]],since:202612});
-  for (const since of [202613,202600,"202612","2026-12-01",1.1,-1,null]) {
+  assert.deepEqual(extras,{hello:2,scene:0,buddy:6,photos:[[1,2]],pins:[[0,5]],skills:[[10,13,4,0]]});
+  for (const since of [202612,202613,202600,"202612","2026-12-01",1.1,-1,null]) {
     assert.deepEqual(profileExtras({photos:[[1,2],[2,3],[3,4],[4,5]],since,pins:[[1,2,3]],skills:[[1,0,0,0,1]]}),{});
   }
 });
@@ -54,4 +54,19 @@ test("交流記録は初期状態で非公開。5件の整数以外は中継し�
   for(const outings of [[1,2,3,4,"名前"],[1,2,3],[-1,0,0,0,0],[1,1,0,0,1e6]])
     assert.deepEqual(profileExtras({outings}),{});
   assert.deepEqual(profileExtras({outings:[3,2,1,1,0],room:"secret"}),{outings:[3,2,1,1,0]});
+});
+
+import {gesturePacket,receiveGesture} from "../src/community/activity.js";
+test("photo gestures carry a compatible pose and no caller-supplied fields",()=>{
+  for(const id of ["wings","branch"]){
+    const packet=gesturePacket(id);
+    assert.equal(receiveGesture(packet),id);
+    assert.ok(["joy","point"].includes(packet.g));
+    assert.deepEqual(Object.keys(packet),["g","photo"]);
+  }
+  assert.equal(receiveGesture({g:"bow",photo:"wings"}),"bow");
+  for(const bad of ["constructor",[],null,{},false,4,"a".repeat(1600)]){
+    assert.equal(gesturePacket(bad),null);
+    assert.equal(receiveGesture({g:bad,photo:bad}),null);
+  }
 });

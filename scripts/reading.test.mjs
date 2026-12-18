@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { campusWeek, weekPhotos } from "../src/community/campus-week.js";
+import { campusWeek, weekPhotos, dailyPhoto } from "../src/community/campus-week.js";
 import { photoLicense } from "../src/exploration/records.js";
 import { collectionCounts, createReader, dayInJapan, pageOf } from "../src/observations/book-reader.js";
 import { campusCalendar, monthPhoto, seasonIdeas } from "../src/observations/fieldbook.js";
@@ -11,6 +11,22 @@ import { readPreferences } from "../src/ui/reading-settings.js";
 const sample = JSON.parse(readFileSync(new URL("../data/observations.json",import.meta.url))).observations.find(o=>photoLicense(o));
 const entry = (id, date, name="鳥", props={}) => ({...sample,id,date,added:date,name,iconic:"Aves",...props});
 const ids = list=>list.map(o=>o.id);
+
+test("今日の一枚は学内の暦で選び、昨日追加された昔の記録と、昨日の観察を区別する",()=>{
+  const now=Date.parse("2026-12-31T15:00:00Z");
+  const old=entry(1,"2024-06-20","木",{added:"2026-12-31"});
+  const recent=entry(2,"2026-12-31");
+  const winter=entry(3,"2025-01-10"), spring=entry(4,"2025-03-10");
+  const rows=[old,winter,spring,recent];
+  assert.deepEqual(dailyPhoto(rows,undefined,now),{obs:recent,reason:"昨日の観察記録"});
+  assert.deepEqual(dailyPhoto(rows,o=>o!==recent,now),{obs:old,reason:"昨日追加された記録"});
+  assert.equal(dailyPhoto(rows,undefined,now-1).obs,recent);
+  assert.equal(dailyPhoto(rows,undefined,now+86400000).obs,winter);
+  assert.equal(dailyPhoto([winter,spring],undefined,now-1).obs,winter);
+  assert.equal(dailyPhoto([old],()=>false,now),null);
+  for(const invalid of [{masked:true},{obscured:true},{date:"2026-02-29"},{date:"2029-10-05"},{photoRestricted:true}])
+    assert.equal(dailyPhoto([{...old,...invalid}],undefined,now),null);
+});
 
 test("写真がない記録を読込中の表示から区別し、利用できない写真を取得しない",()=>{
   const day="2026-12-16";

@@ -1,10 +1,11 @@
 import { WALK_GOALS } from "../shiori/shiori-walk.js";
 import { WALK_SKILLS } from "../observations/growth.js";
+import { mementos } from "../progress/honours.js";
 import { icon } from "../ui/icons.js";
 import { t } from "../locale/i18n.js";
 
 // 目標の数は対戦の参加条件と散歩の技で共用する。招待は常時解放に含めない。
-const goals = [
+const activities = [
   { count:1, label:"野帳の一枚目" },
   { count:WALK_GOALS.tag, mode:"tag", label:"生き物収集鬼ごっこ", short:"鬼ごっこ",
     hint:"白樺並木の入口で、カケルさんに話しかけよう。" },
@@ -15,15 +16,31 @@ const goals = [
     : skill)
 ];
 
-export function rewardProgress({count, tag, hunt, event, firstSeen}) {
+// 同じ日に技と記念品の両方が届く場合は、道のりでは一行にまとめる。
+const goals=activities.map(o=>({...o}));
+for(const [count,,label] of mementos){
+  if(count===Infinity)continue;
+  const pair=goals.find(s=>s.count===count);
+  if(pair)pair.gift=label;
+  else goals.push({count,label,keepsake:true});
+}
+goals.sort((a,b)=>a.count-b.count);
+
+export function rewardProgress({count, tag, hunt, event, firstSeen, collection}) {
   const access = {tag, hunt};
-  const steps = goals.map(goal => ({
+  const remain=collection?.total>0 ? Math.max(0,collection.total-collection.got) : null;
+  const steps = goals.filter(goal=>remain===null||goal.count<=count+remain).map(goal => ({
     ...goal, done:count >= goal.count, playable:!!access[goal.mode]
   }));
-  const next = event ? null : steps.find(step => !step.done && !step.playable);
+  // 以前の掲載分で技の登録数が多くても、修了までは今の写真を数える。
+  if(remain!==null)steps.push({final:true,count:count+remain,label:"特別な野帳と修了証",
+    hint:"写真図鑑のすべての種を登録したら、シオリさんに会いに行こう。",
+    done:!!collection.finished||remain===0,playable:false});
+  const next = event ? null : steps.find(step => !step.done && (!step.playable || step.gift));
+  const target=next?.playable?next.gift:next?.short||next?.label;
   const text = event ? "体験会で遊ぶ" : !next ? "すべての目標を達成！"
     : count === 0 ? (firstSeen ? "一枚目を報告しよう" : "最初の一枚を見つけよう")
-    : t("あと{n}種で{goal}", { n:next.count-count, goal:t(next.short || next.label) });
+    : t("あと{n}種で{goal}", { n:next.count-count, goal:t(target) });
   return { steps, next, text };
 }
 
@@ -38,9 +55,10 @@ export function rewardPage(status) {
     <p>${intro}</p>
     <p class="wr-online">${icon("online")}<span>「みんなと一緒に歩く」をオンにすると、オンラインで散歩できるよ。友だちと対戦するときは同じ合言葉で。ひとりでも練習できるよ。</span></p>
     <ol>${steps.map(step => `<li class="${step.done ? "wr-done" : ""}" ${step===next ? 'aria-current="step"' : ""}>
-      <i>${step.done ? icon("check") : ""}</i><b>${t("{n}種",{n:step.count})}</b>
-      <div><b>${step.label}</b>${step===next ? "<em>次の目標</em>" : ""}
+      <i>${step.done ? icon("check") : ""}</i><b>${step.final?"全種":t("{n}種",{n:step.count})}</b>
+      <div><b>${step.label}</b>${step===next&&!step.playable ? "<em>次の目標</em>" : ""}
       ${step.done ? '<span class="wr-read">達成</span>' : step.playable ? '<span class="wr-read">遊べるよ</span>' : ""}
+      ${step.gift ? `<small class="wr-gift">記念品　${step.gift}${step===next&&step.playable?"<em>次の目標</em>":""}</small>` : ""}
       ${step.hint ? `<small>${step.hint}</small>` : ""}</div></li>`).join("")}</ol>
     <p>散歩の技は、野帳の「ランク」で「散歩で能力を使う」をオンにして試してね。</p>
   </div>`;

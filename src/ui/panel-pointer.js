@@ -12,7 +12,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if (dialog) return dialog;
     const moment = document.getElementById("practice-moment");
     if (moment && !moment.hidden && !moment.classList.contains("pm-leaving")) return moment;
-    return document.querySelector(":is(#online-list,#tag-panel,#photo-panel,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
+    return document.querySelector(":is(#pin-stack,#online-list,#tag-panel,#photo-panel,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || document.querySelector("#start:not(.hidden)");
   }
   function beginAim() {
@@ -42,7 +42,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
   function scrollReading(e) {
     if (options.scroll(e, aimed)) return;
     let node = document.elementFromPoint(aimed.x, aimed.y);
-    const view = node?.closest(".ex-view, .zoom-stage, .maplibregl-canvas, .fb-framing-preview:has(img)");
+    const view = node?.closest(".ex-view, .zoom-stage, .maplibregl-canvas, #bm-chart, .fb-framing-preview:has(img)");
     if (view) {
       view.dispatchEvent(new WheelEvent("wheel", {bubbles:true, clientX:aimed.x, clientY:aimed.y, deltaY:e.deltaY, cancelable:true}));
       return;
@@ -91,7 +91,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     stopScroll();
     // 固定を解除した窓では通常のスクロールもブラウザ側で止まっている。
     if (e.ctrlKey && !document.pointerLockElement && e.target instanceof Element &&
-        !e.target.closest(".ex-view, .zoom-stage, .maplibregl-canvas") && readingPanel()) {
+        !e.target.closest(".ex-view, .zoom-stage, .maplibregl-canvas, #bm-chart") && readingPanel()) {
       scrollByWheel(scrollTarget(e.target), e);
     }
   }, true);
@@ -105,7 +105,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     }
     if (e.button !== 1 || !aimed || !inPanel() || !document.pointerLockElement) return;
     const hit = document.elementFromPoint(aimed.x, aimed.y);
-    if (hit?.closest(".ex-view, .zoom-stage, .maplibregl-canvas")) return;
+    if (hit?.closest(".ex-view, .zoom-stage, .maplibregl-canvas, #bm-chart")) return;
     const node = scrollTarget(hit);
     if (!node) return;
     consumedClick = true;
@@ -160,7 +160,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if (el.matches("input,textarea,select")) {
       el.focus();
     } else if (document.activeElement?.matches("input,textarea,select")) document.activeElement.blur();
-    if (el.closest(".ex-view, .zoom-stage, .maplibregl-canvas, .fb-framing-preview:has(img), #wardrobe canvas") && !el.closest(".ex-zoom")) {
+    if (el.closest(".ex-view, .zoom-stage, .maplibregl-canvas, #bm-chart, .fb-framing-preview:has(img)") && !el.closest(".ex-zoom")) {
       panelDrag = el;
       panelPointer("pointerdown");
     } else {
@@ -177,8 +177,10 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
   addEventListener("mouseup", e => {
     if (e.target.matches?.(".maplibregl-canvas")) return;
     if (e.button !== 0 || !panelDrag) return;
-    panelPointer("pointerup");
     const target = panelDrag;
+    panelPointer("pointerup");
+    // 地図の印などは離した瞬間に別の画面へ移る。元の面へクリックを重ねない。
+    if (target !== panelDrag) return;
     panelDrag = null;
     if (!aimed || target.matches("input[type=range]")) return;
     target.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));

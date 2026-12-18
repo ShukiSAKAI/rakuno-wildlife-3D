@@ -222,7 +222,7 @@ export function playUi(kind) {
     filter.type = "bandpass";
     filter.frequency.setValueAtTime(back ? 2600 : 900, at);
     filter.frequency.exponentialRampToValueAtTime(back ? 850 : 3200, at+.13);
-    envelope(gain, at, .036, .012, .106, .059);
+    envelope(gain, at, .036, .012, .106, kind==="page"?.043:.059);
     page.connect(filter).connect(gain).connect(sink);
     page.start(at);
   }
@@ -235,7 +235,7 @@ export function playUi(kind) {
     osc.start(at+delay);
     osc.stop(at+delay+.13);
   };
-  note(back ? 392 : 523.25, 0, .042);
+  note(back ? 392 : 523.25, 0, kind==="page"?.026:.042);
   if (kind === "open") note(783.99, .055, .028);
 }
 

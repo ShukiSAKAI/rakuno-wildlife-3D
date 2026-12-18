@@ -16,6 +16,7 @@ test("開発者の散歩は登録なしでも全技を使え、能力の設定�
     for (const enabled of [true, false]) {
       assert.deepEqual(walkMobility(g.state, enabled, true), {
         jumps: 4, jumpLabel: "四段ジャンプ", web: true, next: null,
+        air: {lens:true,scan:true,dive:true,glide:true,dash:2,reach:90,chain:true,lift:true,fast:true,hold:true,leap:true},
       });
     }
     assert.deepEqual(g.state, before);
@@ -41,7 +42,7 @@ test("散歩の技は野帳の種類数から復元し、新しく覚えたと�
     assert.equal(g.state.mobility.web, web);
     assert.deepEqual(createGrowth(groupOf, [...names, "トビ"]).state.mobility, g.state.mobility);
     assert.equal(g.register("エゾリス").skill, null);
-    if (count === 150) assert.equal(g.state.mobility.next, null);
+    if (count === 150) assert.equal(g.state.mobility.next.count,175);
   }
 });
 

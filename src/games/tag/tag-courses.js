@@ -1,3 +1,4 @@
+import {readProgress,writeProgress} from "../../progress/write.js";
 import {speciesOf} from "./tag-rules.js";
 
 // 練習の記録は同じ会場・同じ種目で比較する。対戦の得点や野帳には渡さない。
@@ -224,7 +225,7 @@ export const courseTime=ms=>(Math.ceil(ms/10)/100).toFixed(2)+"秒";
 export const courseKey=(area,id,practical=false)=>(practical?"tagCourse2.":"tagCourse1.")+area+"."+id;
 export function bestRun(area,id,practical=false){
   try{
-    const b=JSON.parse(localStorage.getItem(courseKey(area,id,practical)));
+    const b=JSON.parse(readProgress(courseKey(area,id,practical)));
     if(Number.isInteger(b?.ms) && b.ms>0 && b.ms<=120000 && Array.isArray(b.path)
       && b.path.length<=601 && b.path.every((pos,i)=>Array.isArray(pos)&&pos.length===5
         && pos.every(Number.isFinite)&&pos[0]>=0&&pos[0]<=b.ms&&(!i||pos[0]>b.path[i-1][0])))return b;
@@ -307,14 +308,15 @@ export function courseRun(course,area){
         ghost.x=a[1]+(b[1]-a[1])*f;ghost.y=a[2]+(b[2]-a[2])*f;ghost.z=a[3]+(b[3]-a[3])*f;
         ghost.yaw=a[4];ghost.speed=Math.hypot(b[1]-a[1],b[3]-a[3])*1000/(b[0]-a[0]);
         ghost.dist=Math.hypot(p.x-ghost.x,p.z-ghost.z,p.y-ghost.y);
-        world.place(ghost,false,ghost.dist<1.5,dt);
-      }else world.remove(ghost.id);
+        world?.place?.(ghost,false,ghost.dist<1.5,dt);
+      }else world?.remove?.(ghost.id);
     }
     const result=step(p,s,dt,ms);
     const elapsed=Math.max(1,Math.round(ms));
     if(result.done && elapsed<=120000 && (!best || best.ms>elapsed)){
-      try{localStorage.setItem(courseKey(area,course.id,course.practical),JSON.stringify({ms:elapsed,path}));result.record=true;}
-      catch{result.unsaved=true;}
+      const key=courseKey(area,course.id,course.practical);
+      if(writeProgress({[key]:JSON.stringify({ms:elapsed,path})}))result.record=true;
+      else result.unsaved=true;
     }
     return result;
   }
