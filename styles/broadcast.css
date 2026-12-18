@@ -59,6 +59,10 @@ body #online-list.sheet .cast-buttons button[aria-pressed=true]{background:#f4db
 body.touch .cast-tip,.clean-view .cast-tip{display:none}
 @media(max-width:1060px){.cast-tip{display:none}}
 body:has(#online-list:not([hidden],.cast-cursor,.show-table) .hr-map:not(.overhead)) #crosshair.choosing{opacity:0}
+/* 別の窓から戻り、マウスが再固定される前も、観戦の映像に矢印を重ねない。 */
+body:not(.touch):has(#online-list:not([hidden],.cast-cursor,.show-table) .hr-map:not(.overhead)),
+body:not(.touch) #online-list:not(.cast-cursor,.show-table) .hr-map:not(.overhead){cursor:none}
+#online-list :is(.cast-line,.cast-news){pointer-events:none}
 
 #online-list .cast-replay{position:absolute;bottom:calc(var(--edge) + 70px);left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,1fr);width:min(292px,94vw);gap:2px;padding:4px;background:#173428ed;color:white;border-radius:12px;text-align:center}
 #online-list .cast-replay small{grid-column:1/-1;font-variant-numeric:tabular-nums}

@@ -1,4 +1,4 @@
-import { activateAudio, getAudio, audioAllowed } from "./sounds.js";
+import { activateAudio, getAudio, audioAllowed, currentAudio } from "./sounds.js";
 import { openingScore } from "../shiori/shiori-music.js";
 
 export const BGM_TITLES = {
@@ -34,6 +34,19 @@ const LOOKAHEAD = 8;
 const PUBLISHED_ORIGIN = "https://shukisakai.github.io";
 const PUBLISHED_PLAYBACK = "https://rakuno-campus-bgm.parus-exuvia.workers.dev/playback.json";
 
+// 再生する曲の実効値（RMS）を32サンプルおきに測り、導入曲と同程度にそろえる。
+function trackGain(channels, start, end) {
+  let power = 0, count = 0;
+  for (const data of channels) {
+    for (let i = start; i < end; i += 32) {
+      power += data[i] * data[i];
+      count++;
+    }
+  }
+  // 静かな曲も約2倍まで。曲中の強弱は保つ。
+  return power ? Math.min(1.9, .108 / Math.sqrt(power / count)) : 1;
+}
+
 function prepareTrack(buffer, loop) {
   const rate = buffer.sampleRate;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
@@ -41,7 +54,7 @@ function prepareTrack(buffer, loop) {
   const audible = (i) => channels.some((samples) => Math.abs(samples[i]) > 0.002);
   while (start < end && !audible(start)) start++;
   while (end > start && !audible(end - 1)) end--;
-  if (start === end) return { start: 0, loopStart: 0, end: buffer.duration };
+  if (start === end) return { start: 0, loopStart: 0, end: buffer.duration, gain: 1 };
   const fade = loop ? Math.floor(Math.min(2.5 * rate, (end - start) / 4)) : 0;
   if (fade) {
     for (const samples of channels) {
@@ -52,13 +65,14 @@ function prepareTrack(buffer, loop) {
       }
     }
   }
-  return { start: start / rate, loopStart: (start + fade) / rate, end: end / rate };
+  return { start: start / rate, loopStart: (start + fade) / rate, end: end / rate, gain: trackGain(channels, start, end) };
 }
 
 export function createBgm() {
   const queues = new Map();
   const unavailable = new Set();
-  let ctx, volume, current, requested, ducked = false, level = 1;
+  let ctx, volume, current, requested, ducked = false, level = 1, enabled = true;
+  const mixLevel = () => (ducked ? .55 : .88) * level;
   let retryAt = 0, playback, unconfigured = false;
   let opening, waitingSince = null;
   function setOpening(on) {
@@ -115,6 +129,15 @@ export function createBgm() {
     return track;
   }
 
+  function release() {
+    // 先読みした曲や切り替え中の曲も、効果音の出力には残さない。
+    requested = null;
+    volume?.disconnect?.();
+    for (const voice of [opening, current, current?.previous]) voice?.source.stop();
+    current = opening = volume = ctx = null;
+    waitingSince = null;
+    ducked = false;
+  }
   async function switchTrack(request) {
     const { track, scene, after } = request;
     try {
@@ -130,6 +153,7 @@ export function createBgm() {
       if (!response.ok) throw new Error(`BGM: ${response.status}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
       const audio = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, config.key, bytes.subarray(12));
+      if (requested !== request) return;
       const buffer = await ctx.decodeAudioData(audio);
       if (requested !== request) return;
       const loop = !scene;
@@ -145,7 +169,7 @@ export function createBgm() {
         const level = Math.min(1, Math.max(0, (now - old.start) / FADE), (old.end - now) / FADE);
         start = level > 0 ? Math.min(now + FADE, old.end) : Math.max(now, old.start);
         old.gain.gain.cancelScheduledValues(now);
-        old.gain.gain.setValueAtTime(level, now);
+        old.gain.gain.setValueAtTime(level * old.scale, now);
         if (level > 0) old.gain.gain.linearRampToValueAtTime(0, start);
         old.source.stop(start);
       }
@@ -158,9 +182,9 @@ export function createBgm() {
       const fade = loop ? FADE : Math.min(FADE, (end - start) / 2);
       gain.gain.setValueAtTime(0, now);
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(1, start + fade);
+      gain.gain.linearRampToValueAtTime(range.gain, start + fade);
       if (!loop) {
-        gain.gain.setValueAtTime(1, end - fade);
+        gain.gain.setValueAtTime(range.gain, end - fade);
         gain.gain.linearRampToValueAtTime(0, end);
       }
       source.connect(gain).connect(volume);
@@ -171,7 +195,7 @@ export function createBgm() {
         try { localStorage.setItem(`rakuno-bgm-last-${scene}`, track); } catch {}
       }
       const previous = after && start > now ? { ...after, previous: null } : null;
-      current = { track, source, gain, start, end, request, previous };
+      current = { track, source, gain, scale: range.gain, start, end, request, previous };
     } catch (error) {
       if (requested === request) { requested = null; retryAt = performance.now() + 15000; }
       console.warn("BGM:", error);
@@ -179,10 +203,15 @@ export function createBgm() {
   }
 
   return {
+    setEnabled(on) {
+      enabled = on;
+      if (!enabled) release();
+    },
     // BGM の音量（0〜1。設定で変える）
-    setLevel(v) { level = v; if (volume) volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.1); },
+    setLevel(v) { level = v; if (volume) volume.gain.setTargetAtTime(mixLevel(), ctx.currentTime, 0.1); },
     start() {
-      if (!audioAllowed()) return;
+      if (!enabled || !audioAllowed()) return;
+      if (ctx && !currentAudio(ctx)) release();
       if (new URLSearchParams(location.search).get("bgm") === "off") return;
       if (!(window.AudioContext || window.webkitAudioContext)) return;
       let audio;
@@ -193,12 +222,16 @@ export function createBgm() {
       } catch { return; }
       ctx = audio.ctx;
       volume = ctx.createGain();
-      volume.gain.value = 0.18 * level;
+      volume.gain.value = mixLevel();
       volume.connect(audio.out);
     },
     get paused() { return audioAllowed() && !!ctx && ctx.state !== "running"; },
     update(season, weather, hour, talking, choice, firstMeeting = false) {
-      if (!ctx || !audioAllowed()) return;
+      if (!enabled || !ctx || !audioAllowed()) return;
+      if (!currentAudio(ctx)) {
+        this.start();
+        if (!ctx) return;
+      }
       const intro = firstMeeting && choice !== "off";
       // 配信が遅い・通信不可のときは端末で合成した曲をつなぎにする。
       const playing = current && ctx.currentTime < current.end;
@@ -220,11 +253,11 @@ export function createBgm() {
         requested = null;
         return;
       }
-      if (offline) return;
       if (ducked !== talking) {
         ducked = talking;
-        volume.gain.setTargetAtTime((ducked ? 0.11 : 0.18) * level, ctx.currentTime, 0.14);
+        volume.gain.setTargetAtTime(mixLevel(), ctx.currentTime, 0.14);
       }
+      if (offline) return;
       const night = hour >= 20 || hour < 5;
       const scene = ["rain", "snow", "fog"].includes(weather) ? weather : night ? "night" : season;
       const auto = !Object.hasOwn(BGM_TITLES, choice);

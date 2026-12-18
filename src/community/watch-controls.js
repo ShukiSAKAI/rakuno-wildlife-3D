@@ -1,8 +1,10 @@
 // 観戦中だけ入力を受け、散歩の視点や移動キーには渡さない。
-export function watchControls(root, act) {
+export function watchControls(root, act, resumeWatch) {
   const held=new Set(), fingers=new Map();
+  let tap=0, restorePending=false;
   const cam={held, reset(){
     held.clear();fingers.clear();this.picks=[];this.stick=null;
+    tap=0;restorePending=false;
     Object.assign(cam,{yaw:null,pitch:.48,distance:11,free:null,clean:false,auto:false,pair:null,left:null,news:{quiet:performance.now()+5000}});
   }};
   cam.reset();
@@ -23,10 +25,25 @@ export function watchControls(root, act) {
   };
   addEventListener("keydown",down,true);
   addEventListener("keyup",e=>held.delete(e.code),true);
-  addEventListener("blur",()=>{held.clear();fingers.clear();cam.stick=null;root.classList.remove("cast-cursor");});
+  function leaveWindow(){
+    held.clear();
+    fingers.clear();
+    cam.stick=null;
+    tap=0;
+    root.classList.remove("cast-cursor");
+  }
+  addEventListener("blur",leaveWindow);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveWindow();});
+  document.addEventListener("pointerlockchange",()=>{
+    restorePending=!document.pointerLockElement && !!active();
+  });
   addEventListener("keydown",e=>{if(e.key==="Control" && active())root.classList.add("cast-cursor");},true);
   addEventListener("keyup",e=>{if(e.key==="Control")root.classList.remove("cast-cursor");},true);
-  const field=e=>!e.ctrlKey && active() && (e.target.matches?.(".hr-map")||document.pointerLockElement&&!root.classList.contains("show-table")&&!root.matches(":has(.hr-map.overhead)"));
+  const field=e=>{
+    if(root.hidden || e.ctrlKey || root.classList.contains("show-table") || root.classList.contains("cast-cursor"))return false;
+    const map=active();
+    return map && !map.classList.contains("overhead") && (document.pointerLockElement || e.target===map);
+  };
   addEventListener("wheel",e=>{
     if(!field(e))return;
     e.preventDefault();e.stopImmediatePropagation();
@@ -40,10 +57,17 @@ export function watchControls(root, act) {
   addEventListener("mousedown",e=>{
     if(!field(e)||e.ctrlKey||e.sourceCapabilities?.firesTouchEvents)return;
     if(e.button!==0&&e.button!==2)return;
-    e.preventDefault();e.stopImmediatePropagation();act(e.button===0?"next":"prev");
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // 復帰の最初のクリックはカメラを戻す。固定が使えない環境でも次から選手を切り替えられる。
+    if(restorePending && !document.pointerLockElement && resumeWatch){
+      restorePending=false;
+      resumeWatch();
+      return;
+    }
+    act(e.button===0?"next":"prev");
   },true);
   addEventListener("contextmenu",e=>{if(field(e))e.preventDefault();},true);
-  let tap=0;
   root.addEventListener("pointerdown",e=>{
     if(e.target.matches("[data-lift],[data-stick]")){
       e.target.setPointerCapture(e.pointerId);

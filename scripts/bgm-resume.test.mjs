@@ -69,4 +69,25 @@ test("音の中断から復帰でき、配信がなくても曲をつなぎ、�
   assert.ok(theme.stopped);
   update("auto");
   assert.ok(sources.at(-1).loop && sources.length === 3);
+
+  // 自分の音楽に切り替えると曲だけが止まり、次の更新でも鳴り出さない。
+  music.setEnabled(false);
+  sound.enableGameAudio(true, true);
+  music.start();
+  update("auto", true);
+  assert.equal(sources.length, 3);
+  assert.ok(sources.at(-1).stopped);
+  assert.ok(sound.getSfxOutput());
+  sound.setSfxVolume(0);
+  listeners.dispatchEvent(new Event("pageshow"));
+  assert.equal(sound.getSfxOutput(), null);
+  assert.equal(context.state, "suspended");
+  sound.setSfxVolume(.75);
+  assert.equal(context.state, "running");
+  assert.ok(sound.getSfxOutput().gain.value > 0);
+  music.setEnabled(true);
+  sound.enableGameAudio(true);
+  music.start();
+  update("auto", true);
+  assert.ok(sources.at(-1).loop && sources.length === 4);
 });

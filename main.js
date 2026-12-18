@@ -23,7 +23,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { makeCow, makeHorse, makeBear, makeDeer, makeDog, makePerson, makeShiori, seasonalStyle, AVATAR_STYLES, decodeLook, encodeLook, OUTFITS, makeWhiteTailedEagle, makeStellersSeaEagle, makeBicycle, seatRider } from "./src/characters/models.js";
 import { disposeModel } from "./src/characters/model-resources.js";
-import { enableGameAudio, playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
+import { enableGameAudio, activateAudio, audioPaused, playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
 import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
 import { grassMask } from "./src/world/ground.js";
 import { createSnowprints } from "./src/world/snowprints.js";
@@ -839,14 +839,18 @@ function syncAudioMode() {
     for (const b of box.querySelectorAll("button")) {
       b.setAttribute("aria-pressed",String((b.value==="personal")===personalMusic));
     }
-    box.querySelector("small").textContent=personalMusic?"BGMと効果音を止めて遊びます":"BGMと効果音は設定どおり";
+    box.querySelector("small").textContent=personalMusic?"BGMはオフ。効果音は設定で調整できます":"BGMと効果音は設定どおり";
   }
-  for (const el of [bgmChoice,document.getElementById("pref-bgm"),document.getElementById("pref-sfx")]) el.disabled=personalMusic;
+  for (const el of [bgmChoice,document.getElementById("pref-bgm")]) el.disabled=personalMusic;
 }
 function startSound() {
   soundStarted=true;
-  enableGameAudio(!personalMusic);
-  if(!personalMusic)bgm.start();
+  bgm.setEnabled(!personalMusic);
+  enableGameAudio(true, personalMusic);
+  if (!personalMusic) bgm.start();
+  else {
+    try { activateAudio(); } catch { /* 音を出せない端末でも散歩は続ける */ }
+  }
 }
 function chooseSound(own) {
   personalMusic=own;
@@ -857,14 +861,15 @@ function chooseSound(own) {
 }
 for(const box of audioModes){
   box.innerHTML=`<div><button type="button" value="game">${icon("sound")}<span>ゲームの音</span></button>
-    <button type="button" value="personal">${icon("mute")}<span>自分の音楽</span></button></div><small></small>`;
+    <button type="button" value="personal">${icon("whistle")}<span>自分の音楽</span></button></div><small></small>`;
   for(const b of box.querySelectorAll("button")) b.onclick=()=>chooseSound(b.value==="personal");
 }
 syncAudioMode();
 const audioResume = document.getElementById("audio-resume");
-audioResume.onclick = () => bgm.start();
+audioResume.onclick = startSound;
 function checkAudio() {
-  const show = bgm.paused && uiPrefs.bgm > 0 && bgmChoice.value !== "off" && startupEl.hidden;
+  const audible = uiPrefs.sfx > 0 || (!personalMusic && uiPrefs.bgm > 0 && bgmChoice.value !== "off");
+  const show = soundStarted && audible && audioPaused() && startupEl.hidden;
   if (show) {
     const layer = document.querySelector("#shiori-intro[open]") || document.body;
     if (audioResume.parentElement !== layer) layer.append(audioResume);
@@ -893,7 +898,7 @@ const bgmBtn = document.getElementById("t-bgm");
 let bgmBefore = "auto";
 try { bgmBefore = localStorage.getItem("rakuno-bgm-before") || "auto"; } catch {}
 function showBgmState() {
-  const off = bgmChoice.value === "off";
+  const off = personalMusic || bgmChoice.value === "off";
   if (!bgmBtn) return;
   bgmBtn.disabled=personalMusic;
   setHTML(bgmBtn, icon(off ? "mute" : "sound"));
@@ -920,6 +925,8 @@ let photoEscapeAt = -Infinity;
 // 全画面の散歩中だけ短い Esc をゲームで扱う。窓ごとの再固定を避ける。
 let escapeRequested = false;
 function syncWalkEscape() {
+  // ブラウザが固定を外した間も、開いた窓にはゲームと同じ形のカーソルを出す。
+  document.body.classList.toggle("free-pointer", !TOUCH && !document.pointerLockElement);
   if (TOUCH || !navigator.keyboard?.lock) return;
   const wanted = !!document.fullscreenElement && !!document.pointerLockElement;
   if (wanted === escapeRequested) return;
@@ -1010,7 +1017,7 @@ startEl.querySelector(".paper-prev").onclick=()=>helpFold.open ? foldConfirm.ask
 startEl.querySelector("h1 [aria-label]").onclick=()=>playBtn.click();
 playBtn.onclick = () => {
   pauseOrigin=null;
-  bgm.start();
+  startSound();
   if (!walkAutoChoice.checked && firstWalk.first && !tutorial.running) {
     startEl.classList.add("hidden");
     intro.start();
@@ -1040,9 +1047,14 @@ controls.addEventListener("lock", () => {
     else if (!pointer.position) beginAim();
   }
 });
+let windowAway = false;
+addEventListener("blur", () => { windowAway = true; });
+addEventListener("focus", () => { windowAway = false; });
 controls.addEventListener("unlock", () => {
   clearWalkLock();
   if (tag?.playing) {
+    // ウィンドウの切り替えを試合の退出操作として扱わない。
+    if (windowAway || document.hidden || !document.hasFocus()) return;
     // ブラウザが Esc で固定を解除しても、まだ試合は終えない。
     if (!confirming()) tag.quit();
     return;
@@ -2158,6 +2170,11 @@ const renderSpectator=createSpectator({scene,renderer,heightAt,blockedAt,prepare
 const social = createSocial({
   renderer,
   panelOpened, panelClosed, mood:()=>quests.notebook.mood,
+  resumeWatch() {
+    if (TOUCH || document.pointerLockElement) return;
+    uiFree = true;
+    requestWalkLock();
+  },
   photo:back=>photo.openMenu(back), photoInvite:()=>photo.invitation, replyPhoto:answer=>photo.reply(answer), game:(mode,returnTo)=>tag.open(mode,returnTo),
   book:quests,guide:fieldGuide,gesture:playGesture,allowed:recommendObservation,
   buddy:()=>firstWalk.buddy && buddy?MOUNT_KEYS.indexOf(buddy.kind):undefined,
@@ -3115,8 +3132,19 @@ const quick = createQuickWheel({
 });
 document.addEventListener("mousemove", (e) => { if (quick.open) quick.move(e.movementX, e.movementY); });
 function cancelWalkActions() { quick.cancel(); walkMotion.release(); }
-addEventListener("blur", cancelWalkActions);
-document.addEventListener("visibilitychange", () => { if (document.hidden) cancelWalkActions(); });
+function leaveWalkWindow() {
+  // 別のアプリで離したキーの keyup は届かない。走り続ける設定は保持する。
+  cancelWalkActions();
+  for (const code in keys) keys[code] = false;
+  lastShift = -Infinity;
+  if (ctrlFree) {
+    ctrlFree = false;
+    ctrlHint.hidden = true;
+    photoCursor = !controls.isLocked && !uiFree;
+  }
+}
+addEventListener("blur", leaveWalkWindow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) leaveWalkWindow(); });
 addEventListener("keydown", (e) => {
   if (tag?.busy) { tag.key(e); return; }
   if (!social.listEl.hidden && !social.listEl.classList.contains("closing")) { social.key(e); return; }
@@ -3545,7 +3573,7 @@ if (TOUCH) {
 // 画面中央の目印をクリックで詳細
 const ray = new THREE.Raycaster();
 // 全画面では視点用のマウスを解放せず、中央の点を動かして印を選ぶ。
-// 通常ウィンドウや、拡大写真・メニューの操作にはブラウザのカーソルを使う。
+// 固定を外したあとも、拡大写真やメニューでは設定で選んだ形のカーソルを使う。
 let ctrlFree = false;
 let ctrlPickCount = 0; // Ctrl+クリックで詳細を開いた回数（チュートリアルで使う）
 const ctrlHint = document.getElementById("ctrl-hint");
@@ -3632,7 +3660,7 @@ addEventListener("mousedown", (e) => {
   if (tag?.busy) {
     // 固定前の最初のクリックから糸・加速を使える。固定後は固定先がクリックを受け取る。
     if (!tag.playing || !tag.mouse(e, renderer.domElement, document.pointerLockElement)) return;
-    if (!controls.isLocked) controls.lock();
+    if (!controls.isLocked) requestWalkLock();
     return;
   }
   if (e.button !== 0) return;
@@ -6050,6 +6078,7 @@ function finishStartup() {
 function leaveTitle() {
   startupNext.hidden = true;
   startupEl.hidden = true;
+  syncWalkEscape();
   startEl.inert = false;
   playBtn.disabled = tutorialAgain.disabled = false;
   updateSignposts();
@@ -6094,7 +6123,13 @@ function checkStartupFrame() {
     intro.start(false, true);
     return;
   }
-  if (resume === mode) { soundStarted=true;enableGameAudio(!personalMusic);openStartupSetup(1);return; }
+  if (resume === mode) {
+    soundStarted = true;
+    bgm.setEnabled(!personalMusic);
+    enableGameAudio(true, personalMusic);
+    openStartupSetup(1);
+    return;
+  }
   startupNext.hidden = false;
   document.getElementById("title-motion").hidden = false;
 }

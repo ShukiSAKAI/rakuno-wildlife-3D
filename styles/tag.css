@@ -311,8 +311,9 @@ body.touch #tag-hud .tag-skills :is(.tag-ready, .tag-used, .pressed) { border-co
 body.touch .tag-skills :is([data-skill=boost], [data-skill=jump]) .ic { width: 30px; height: 30px; }
 .touch [data-skill=boost] { left: 0; }
 .touch [data-skill=jump] { right: 0; }
-.touch [data-skill=hide] { left: 0; bottom: calc(var(--primary) + var(--gap)); }
-.touch [data-skill=dive] { right: 0; bottom: calc(var(--primary) + var(--gap)); }
+/* 右手でジャンプや糸を押したまま、左手で急降下する。 */
+.touch [data-skill=hide] { right: 0; bottom: calc(var(--primary) + var(--gap)); }
+.touch [data-skill=dive] { left: 0; bottom: calc(var(--primary) + var(--gap)); }
 .touch [data-skill=sense] { left: calc(var(--primary) + var(--gap)); bottom: 0; }
 .touch [data-skill=swoop] { right: calc(var(--primary) + var(--gap)); bottom: 0; }
 .touch [data-skill=flight] { left: calc(var(--primary) + var(--gap)); bottom: calc(var(--primary) + var(--gap)); }
@@ -662,3 +663,5 @@ body.touch #tag-hud { --map-d: clamp(82px, 27vw, 112px); }
 .tag-draw-cards>div { position:relative;flex:1;min-width:0 }
 .tag-draw-cards img { width:100%;height:100% }
 .tag-draw-cards small { position:absolute;inset:auto 0 0;padding:5px 0;background:rgb(18 42 29 / .87);color:var(--paper);font-size:12px;border-radius:0 0 6px 6px }
+
+body.free-pointer:has(#tag-hud:not([hidden])) #scene { cursor: none; }

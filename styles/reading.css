@@ -134,3 +134,15 @@ body:not(.touch) :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot
 :root:not(:lang(ja)) #fieldbook .week-tabs button {
   white-space:normal;min-width:0;overflow-wrap:anywhere;line-height:1.25;
 }
+
+/* 固定解除中はOSが動かすカーソルを使う。入力欄の文字選択と地図のドラッグは残す。 */
+body.free-pointer {
+  --paper-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='13' fill='%2323392a' fill-opacity='.33' stroke='%2323392a'/%3E%3Ccircle cx='14' cy='14' r='11.5' fill='none' stroke='%23f6f7f2' stroke-width='2'/%3E%3Ccircle cx='14' cy='14' r='4' fill='%23f6f7f2' stroke='%2323392a' stroke-width='2'/%3E%3C/svg%3E") 14 14, auto;
+  cursor: var(--paper-cursor);
+}
+:root[data-cursor=arrow] body.free-pointer {
+  --paper-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='27'%3E%3Cpath d='M1 2L20 16L13 17L17 24L12 26L8 19L1 24Z' fill='white' stroke='%2310251f' stroke-width='2'/%3E%3C/svg%3E") 1 2, auto;
+}
+body.free-pointer :is(button, a, select, summary, [role=button], .sheet):not(.lab-field *) {
+  cursor: var(--paper-cursor) !important;
+}

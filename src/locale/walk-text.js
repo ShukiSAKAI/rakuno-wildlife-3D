@@ -10,7 +10,7 @@ export const walkText = {
   "この部屋では観戦できません。":["Spectating is off in this room.","此房間不開放觀戰。","此房间不开放观战。","Bilik ini tidak membenarkan penonton.","관전할 수 없는 방입니다.","Esta sala no admite espectadores."],
   "ゲームの音":["Game audio","遊戲聲音","游戏声音","Audio permainan","게임 소리","Audio del juego"],
   "自分の音楽":["My music","自己的音樂","自己的音乐","Muzik saya","내 음악","Mi música"],
-  "BGMと効果音を止めて遊びます":["Game music and effects are muted.","關閉遊戲音樂和音效。","关闭游戏音乐和音效。","Muzik dan kesan bunyi dimatikan.","게임 음악과 효과음을 끕니다.","Se silencian la música y los efectos del juego."],
+  "BGMはオフ。効果音は設定で調整できます":["Game music off. Adjust effects in settings.","關閉遊戲音樂。音效可在設定中調整。","关闭游戏音乐。音效可在设置中调整。","Muzik permainan dimatikan. Laraskan kesan bunyi dalam tetapan.","게임 음악은 끄고 효과음은 설정에서 조절해요.","Música del juego desactivada. Ajusta los efectos en los ajustes."],
   "BGMと効果音は設定どおり":["Use the game volume settings.","使用設定的遊戲音量。","使用设置的游戏音量。","Gunakan tetapan bunyi permainan.","설정한 음량으로 재생합니다.","Se usa el volumen configurado."],
   "観戦できる試合":["Watch live","可觀戰的比賽","可观战的比赛","Tonton langsung","관전 가능한 경기","Partidas en directo"],
   "CPU戦を観戦":["Watch CPU match","觀看電腦對戰","观看电脑对战","Tonton CPU","CPU 경기 관전","Ver partida de CPU"],

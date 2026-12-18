@@ -1,54 +1,117 @@
 // 効果音。録音は使わず、ブラウザの Web Audio で音を合成する。
 // ブラウザは、ユーザーがキーやボタンを押したあとでないと音を出さないので、呼び出しは操作の中から行う。
 let ctx = null, out = null, sfx = null, sfxLevel = 1;
+const SFX_GAIN = 1.85;
 // タイトルで「遊ぶ」を押すまでは、操作音でも端末の音声出力を取得しない。
-let enabled = false, away = false, ownsSession = false;
-export const audioAllowed = () => enabled && !away && !document.hidden;
+let enabled = false, personal = false, away = false, frozen = false;
+let recoveryTimer, stalledAt = null, primed = false;
+const stalled = () => stalledAt !== null && ctx.currentTime === stalledAt;
+export const audioAllowed = () => enabled && !away && !frozen && !document.hidden && (!personal || sfxLevel > 0);
+export const currentAudio = context => !!ctx && context === ctx && ctx.state !== "closed";
+export const audioPaused = () => audioAllowed() && !!ctx && (stalled() || ctx.state !== "running");
 function session(on) {
-  if (ownsSession === on) return;
-  try { if (navigator.audioSession) navigator.audioSession.type = on ? "playback" : "auto"; } catch {}
-  ownsSession = on;
+  // 自分の音楽を選んだときは、最初の効果音より前に他のアプリと混ぜる設定にする。
+  const type = on ? (personal ? "ambient" : "playback") : "auto";
+  try {
+    const a = navigator.audioSession;
+    if (a && a.type !== type) a.type = type;
+  } catch { /* 端末の既定の出力を使う */ }
 }
 function silence() {
+  clearTimeout(recoveryTimer);
+  stalledAt = null;
   if (out) out.gain.value = 0;
-  if (ctx && ctx.state !== "closed") ctx.suspend().catch(() => {});
+  // 素早く戻ったとき、表示後に suspend が完了する場合もある。
+  const current = ctx;
+  if (current && current.state !== "closed") {
+    current.suspend().then(() => { if (ctx === current && audioAllowed()) wake(); }, () => {});
+  }
   session(false);
 }
-export function enableGameAudio(on) {
-  enabled = on;
-  if (!on) silence();
+export function enableGameAudio(on, mix = false) {
+  enabled = on && !!(window.AudioContext || window.webkitAudioContext);
+  personal = mix;
+  if (!audioAllowed()) silence();
   else wake();
 }
-// 効果音の音量（0〜1）
-export function setSfxVolume(v) { sfxLevel = v; if (sfx) sfx.gain.value = v; }
+// 設定した0％はモードを切り替えてもそのままにする。
+export function setSfxVolume(v) {
+  const was = sfxLevel;
+  sfxLevel = v;
+  if (sfx) sfx.gain.value = v * SFX_GAIN;
+  if (enabled && personal && !!was !== !!v) v ? wake() : silence();
+}
 function audio() {
   if (!audioAllowed()) return null;
-  if (!ctx) {
+  if (!ctx || ctx.state === "closed") {
     session(true);
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    out = ctx.createGain(); // すべての音はここを通ってスピーカーへ（録画のときはここから音を分ける）
-    out.connect(ctx.destination);
-    sfx = ctx.createGain(); // 効果音だけの音量（設定で変える）
-    sfx.gain.value = sfxLevel;
+    primed = false;
+    stalledAt = null;
+    out = ctx.createGain();
+    // 効果音と曲のピークが重なったところだけ抑える。音量設定は各経路で独立。
+    if (ctx.createDynamicsCompressor) {
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -7;
+      limiter.knee.value = 4;
+      limiter.ratio.value = 16;
+      limiter.attack.value = .002;
+      limiter.release.value = .18;
+      const trim = ctx.createGain();
+      trim.gain.value = .83;
+      out.connect(limiter).connect(trim).connect(ctx.destination);
+    } else out.connect(ctx.destination);
+    sfx = ctx.createGain();
+    sfx.gain.value = sfxLevel * SFX_GAIN;
     sfx.connect(out);
+    ctx.onstatechange = () => {
+      if (ctx.state === "interrupted" && audioAllowed()) scheduleCheck();
+    };
   }
-  wake();
+  if (ctx.state !== "running" || out.gain.value === 0) wake();
   return ctx;
 }
-// アプリを切り替えたり、画面を閉じて戻ったりすると、ブラウザは音を止める。
-// 戻ってきたとき・画面に触れたときに、音を出し直す（ブラウザは、画面に触れたあとでないと音を出さない）
 function wake() {
   if (!audioAllowed() || !ctx || ctx.state === "closed") return;
   session(true);
   out.gain.value = 1;
   if (ctx.state !== "running") ctx.resume().catch(() => {});
 }
+// 復帰直後は画面の表示と音声の再開が前後する。遅れて中断された場合と、
+// running のまま再生位置が止まった場合を区別し、後者だけ出力をつなぎ直す。
+function scheduleCheck(retry = true) {
+  clearTimeout(recoveryTimer);
+  const current = ctx, time = current.currentTime;
+  recoveryTimer = setTimeout(() => {
+    if (ctx !== current || !audioAllowed() || ctx.state === "closed") return;
+    const frozenClock = ctx.state === "running" && ctx.currentTime === time;
+    if (!frozenClock && ctx.state === "running") return;
+    if (!retry) {
+      if (frozenClock) stalledAt = time;
+      return;
+    }
+    if (frozenClock) ctx.suspend().then(wake, wake);
+    else wake();
+    scheduleCheck(false);
+  }, retry ? 420 : 900);
+}
+function restore() {
+  if (!ctx || !audioAllowed()) return;
+  wake();
+  scheduleCheck();
+}
 // タップ中に音の出力を始める。最初の描画や通信が終わるまで待たない。
-let primed = false;
 export function activateAudio() {
+  // 再開とつなぎ直しの両方で時計が止まっていた場合だけ、次の操作で作り直す。
+  if (audioAllowed() && stalled()) {
+    ctx.onstatechange = null;
+    out.gain.value = 0;
+    ctx.close().catch(() => {});
+    ctx = null;
+    stalledAt = null;
+  }
   const context = audio();
-  if (!context) return;
-  if (primed && context.state === "running") return;
+  if (!context || (primed && context.state === "running")) return;
   const source = context.createBufferSource();
   source.buffer = context.createBuffer(1, 1, context.sampleRate);
   source.connect(out);
@@ -56,13 +119,25 @@ export function activateAudio() {
   source.start();
   primed = true;
 }
-addEventListener("focus", wake);
-for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, wake, { capture: true, passive: true });
-document.addEventListener("visibilitychange", () => document.hidden ? silence() : wake());
+function gesture() {
+  if (!ctx || !audioAllowed()) return;
+  if (!primed || stalled() || ctx.state === "closed") {
+    activateAudio();
+    scheduleCheck();
+  } else if (ctx.state !== "running") wake();
+}
+addEventListener("focus", restore);
+for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, gesture, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return silence();
+  // 端末によっては pageshow より先に表示が戻る。
+  away = false;
+  restore();
+});
 addEventListener("pagehide", () => { away = true; silence(); });
-addEventListener("pageshow", () => { away = false; wake(); });
-document.addEventListener("freeze", silence);
-document.addEventListener("resume", wake);
+addEventListener("pageshow", () => { away = frozen = false; restore(); });
+document.addEventListener("freeze", () => { frozen = true; silence(); });
+document.addEventListener("resume", () => { frozen = false; restore(); });
 // 録画用: 音の部品（AudioContext と、すべての音が通る出口）を渡す。BGM やナレーションを同じ経路で鳴らすため
 export function getAudio() {
   if (!audio()) return null;

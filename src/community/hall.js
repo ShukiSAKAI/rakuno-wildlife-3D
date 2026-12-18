@@ -85,7 +85,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     if(page==="studio"&&el)releaseStudio=mountStudio(el,ctx.renderer,studio);
   }
   let autoFollow=false, snapshot=[], caught, inGame=null, watchRoom="";
-  const camera=watchControls(root,act);
+  const camera=watchControls(root,act,ctx.resumeWatch);
   let practicing=false,nextWarm=0;
   const trainees=new Map();
   let heat,heatTimer,pendingDrill,boardKey,boardRows=[],onBoard;
