@@ -1242,7 +1242,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     }
     if (finds.length) {
       page.querySelector("[data-finds]").onclick = () => review();
-      page.querySelector("[data-after-match]")?.addEventListener("click",()=>{ leave();data.walkAfter(); });
+      page.querySelector("[data-after-match]")?.addEventListener("click",()=>{
+        const top=page.scrollTop;
+        leave();
+        data.walkAfter(()=>{
+          if (!data.reopen?.()) return false;
+          page.scrollTop=top;
+        });
+      });
       showHuntPhotos(page.querySelector(".hunt-photos"), finds, escape, review);
     }
     page.querySelector("[data-repeat]")?.addEventListener("click",()=>{

@@ -4749,7 +4749,7 @@ tag = createTag({
   roomTalk:social.hall,
   trainingChanged:value=>social.hall.training(value),
   bankFinds:(finds,area,hunt)=>quests.notebook.visits.finish(finds,area,hunt),
-  walkAfter:()=>quests.notebook.show("visit"),
+  walkAfter:back=>quests.from(back,()=>quests.notebook.show("visit")),
   scene, camera, player, eye: EYE, stick, groundAt, blockedAt, buildingFootprints,
   treeHooks,
   terrain: minimap.terrain,

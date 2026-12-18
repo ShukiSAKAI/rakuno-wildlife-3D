@@ -34,6 +34,7 @@ import { encounters } from "./encounters.js";
 import { activeTotal, limitActive } from "./quest-limit.js";
 import { firstMeeting, greetings, questLine, reception, conversationPhoto } from "./npc-dialogue.js";
 import { createNpcConversation } from "./npc-conversation.js";
+import { inPageBack } from "../exploration/back-route.js";
 
 const TALK_DIST = 3.5;     // 話しかけるボタンが出る距離 (m)
 const CLICK_TALK_DIST = 14; // 人をクリック・タップして話しかけられる距離 (m)
@@ -1538,6 +1539,7 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
     action();
     if (bookEl.hidden) {back?.();return;}
     bookOrigin=back;
+    nameOriginBack();
   }
   let dayPage = 0;
   let weekTab="field", weekPage=0;
@@ -2025,7 +2027,8 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
   function returnOrigin() {
     const next=bookOrigin;
     closeBook(true);
-    next();
+    // 元の窓を開き直せなかったときは、開いたままの扱いを残さない。
+    if (next()===false) ui.closePanel();
   }
   function goBackInBook() {
     if (bookEl.classList.contains("toc-open")) return setToc(false);
@@ -2224,7 +2227,16 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
     bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-walk">${notebook.content(bookSec)}</div>`;
     wireBook();
   }
+  // ほかの窓から開いた最初のページでは、紙面の「戻る」も開いた窓へ戻るので、行き先の名前を出さない。
   function renderBook() {
+    drawBook();
+    nameOriginBack();
+  }
+  function nameOriginBack() {
+    if (bookEl.hidden || bookTrail.length || !bookOrigin) return;
+    for (const b of bookEl.querySelectorAll(".wx-back")) if (b.lastChild?.nodeType === Node.TEXT_NODE) b.lastChild.textContent = "戻る";
+  }
+  function drawBook() {
     const desk = currentDesk();
     if (!desk && !progressBeforePreview && !notebook.route && !document.documentElement.hasAttribute("data-check-paper")) reader.visit(bookSec);
     if (desk) bookEl.dataset.desk = desk[0];
@@ -3126,6 +3138,12 @@ export function createQuests({ scene, makePerson, makeDog, seasonalStyle, initia
 
   const notebook=createNotebook({
     canOpen:canOpenBook,keepBingoPhoto,
+    goBack(path) {
+      const way=inPageBack({previous:bookTrail.at(-1),origin:!!bookOrigin,target:path});
+      if (way==="origin") returnOrigin();
+      else if (way==="history") goBackInBook();
+      return way!=="target";
+    },
     beforeRoute(path,v) {
       const prev=notebook.snapshot();
       if (path!==prev.route || v!==prev.value) rememberPage();

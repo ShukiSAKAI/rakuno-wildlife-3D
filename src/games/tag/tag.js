@@ -343,11 +343,21 @@ export function createTag(ctx) {
       rows:data,area:area.id,rule,finds,replay,reason,solo
     }));
     const saved=entry().access==="full" && ["time","caught"].includes(reason) && ctx.bankFinds?.(finds,area.id,!!hunt);
+    const resume=origin;
     endTimer=setTimeout(()=>{
       stop(); screen="result"; ctx.panel();
       if(reason==="time"||reason==="caught")sound.play("podium");
-      ui.result({path,inHall,souvenir,saveReplay:replay?.frames.length && ["time","caught"].includes(reason)?()=>archive("save",replay):null,practice:solo&&!training&&entry().access==="full",rule,area,duration,rows:data,reason,stats:run.summary(),finds,walkAfter:saved?ctx.walkAfter:null,
-        ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})});
+      const shown={path,inHall,souvenir,saveReplay:replay?.frames.length && ["time","caught"].includes(reason)?()=>archive("save",replay):null,practice:solo&&!training&&entry().access==="full",rule,area,duration,rows:data,reason,stats:run.summary(),finds,walkAfter:saved&&!training?ctx.walkAfter:null,
+        ...(hunt ? {setBonus:huntRules.SET_BONUS,...(entry().access === "full" ? selectionFor(ctx,finds,reason) : {})} : {})};
+      // 寄り道などで試合の窓を離れても、「戻る」で同じ成績の画面を開き直せるようにする。
+      shown.reopen=()=>{
+        if (screen) return false;
+        origin=resume; huntMenu=rule==="hunt";
+        screen="result"; ctx.panel();
+        ui.result(shown,true);
+        return true;
+      };
+      ui.result(shown);
     },1550);
     sound.play(reason === "alone" || reason === "disband" ? "alone" : "finish");
   }

@@ -124,6 +124,8 @@ export function createNotebook(env) {
   }
   function click(b,e) {
     const {wx:cmd,v}=b.dataset;
+    // 紙面の「戻る」は、たどってきた道か開いた窓へ戻せるときはそちらを優先する。
+    if (b.classList.contains("wx-back") && env.goBack?.(cmd==="go" ? v : null)) return;
     if (cmd==="go") return go(v);
     if (cmd==="rank") return env.open("rank");
     if (cmd==="groupChat") {
