@@ -1344,7 +1344,8 @@ export function makePerson(style = "junkan") {
   let smoothLookY = 0, smoothLookX = 0;
   let prevAir = false, prevVy = 0;
 
-  p.userData.animate = (phase, amp, rideHalfWidth = 0, extra = null) => {
+  const walkPose = p.userData.walkPose = {};
+  p.userData.animate = (phase, amp, rideHalfWidth = 0, extra = null, recorded = null) => {
     const now = performance.now() / 1000;
     const dt = Math.min(0.05, Math.max(0.001, now - lastT));
     lastT = now;
@@ -1357,29 +1358,36 @@ export function makePerson(style = "junkan") {
 
     // 待機 ↔ 歩き ↔ 走り・ジャンプ・視線の切り替わりをフレームレート非依存でなめらかに補間
     const targetAmp = rideHalfWidth ? 0 : Math.max(0, amp || 0);
-    smoothAmp = THREE.MathUtils.damp(smoothAmp, targetAmp, targetAmp > smoothAmp ? 12 : 9, dt);
+    // 再生中の速度や一時停止の長さにかかわらず、描画した姿勢を使う。
+    smoothAmp = recorded?.amp ?? THREE.MathUtils.damp(smoothAmp, targetAmp, targetAmp > smoothAmp ? 12 : 9, dt);
     const isAir = !!(extra?.air && !rideHalfWidth);
     const swoop = extra?.swoopPose || 0;
     const vy = extra?.vy || 0;
     if (prevAir && !isAir) landBounce = Math.min(1, Math.max(0.35, Math.abs(prevVy) / 9));
     prevAir = isAir; prevVy = vy;
-    smoothAir = THREE.MathUtils.damp(smoothAir, isAir ? 1 : 0, 14, dt);
-    landBounce = THREE.MathUtils.damp(landBounce, 0, 11, dt);
+    smoothAir = recorded?.jump ?? THREE.MathUtils.damp(smoothAir, isAir ? 1 : 0, 14, dt);
+    landBounce = recorded?.landing ?? THREE.MathUtils.damp(landBounce, 0, 11, dt);
 
     const hasLook = extra && typeof extra.lookYaw === "number";
     const idleYaw = Math.sin(now * 0.52 + idleSeed) * 0.13 * Math.sin(now * 0.21 + idleSeed * 1.7);
     const idlePitch = Math.sin(now * 0.78 + idleSeed) * 0.032;
     const targetLookY = hasLook ? THREE.MathUtils.clamp(extra.lookYaw, -0.68, 0.68) : (smoothAmp < 0.05 ? idleYaw : 0);
     const targetLookX = hasLook ? THREE.MathUtils.clamp(extra.lookPitch || 0, -0.25, 0.25) : (smoothAmp < 0.05 ? idlePitch : 0);
-    smoothLookY = THREE.MathUtils.damp(smoothLookY, targetLookY, hasLook ? 7 : 3.5, dt);
-    smoothLookX = THREE.MathUtils.damp(smoothLookX, targetLookX, 5, dt);
+    smoothLookY = recorded?.lookY ?? THREE.MathUtils.damp(smoothLookY, targetLookY, hasLook ? 7 : 3.5, dt);
+    smoothLookX = recorded?.lookX ?? THREE.MathUtils.damp(smoothLookX, targetLookX, 5, dt);
 
     // 基準姿勢をリセットしてから自然な待機・歩行・走行・ジャンプを組み立てる
     rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0);
     rig.upper.position.y = 0.86; rig.upper.rotation.set(0, 0, 0); rig.upper.scale.set(1, 1, 1);
     rig.head.rotation.set(0, 0, 0);
 
-    const breath = Math.sin(now * 2.1 + idleSeed);
+    const breath = recorded?.breath ?? Math.sin(now * 2.1 + idleSeed);
+    walkPose.amp = smoothAmp;
+    walkPose.jump = smoothAir;
+    walkPose.landing = landBounce;
+    walkPose.lookX = smoothLookX;
+    walkPose.lookY = smoothLookY;
+    walkPose.breath = breath;
     for (const leg of legs) leg.userData.ankle.rotation.x = 0;
     if (rideHalfWidth && extra?.seatZ != null) {
       poseCycling(legs, extra);

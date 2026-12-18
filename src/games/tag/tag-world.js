@@ -236,7 +236,7 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
   const racers = new Map();
   const mounts = new Map();
   // 自分と相手で同じワシを描く。初めて飛んだときにだけ用意し、試合が終わるまで再利用する。
-  function placeMount(p, dt) {
+  function placeMount(p, dt, recorded) {
     let pair = mounts.get(p.id);
     if (!pair) {
       if (!p.f) return null;
@@ -261,11 +261,11 @@ export function createTagWorld({scene, camera, cards, groundAt, player, blockedA
     const bank = THREE.MathUtils.clamp(turn * .13, -.4,.4);
     bird.visible = true;
     bird.position.set(p.x,p.y,p.z);
-    bird.rotation.set(THREE.MathUtils.damp(bird.rotation.x,tilt,6,dt), p.yaw,
-      THREE.MathUtils.damp(bird.rotation.z,bank,6,dt),"YXZ");
+    bird.rotation.set(recorded?.tilt ?? THREE.MathUtils.damp(bird.rotation.x,tilt,6,dt), p.yaw,
+      recorded?.bank ?? THREE.MathUtils.damp(bird.rotation.z,bank,6,dt),"YXZ");
     const flap = climb > 3;
-    bird.userData.phase += dt * (flap ? 9 : 2.5);
-    bird.userData.animate(bird.userData.phase, flap ? .45 : .05, undefined, dt);
+    bird.userData.phase = recorded?.wing ?? (bird.userData.phase + dt * (flap ? 9 : 2.5));
+    bird.userData.animate(bird.userData.phase, flap ? .45 : .05, undefined, dt, recorded);
     return bird;
   }
   function hideRacer(id) {

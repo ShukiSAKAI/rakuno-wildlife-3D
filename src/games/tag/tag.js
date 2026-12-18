@@ -21,7 +21,7 @@ import { connectRoom } from "./tag-session.js";
 import { getSfxOutput } from "../../audio/sounds.js";
 import { createTagSounds } from "./tag-sounds.js";
 import {keepStamp,makeStamp} from "./match-stamps.js";
-import {recordRound,archive} from "../../community/replay.js";
+import {recordRound,recordView,archive} from "../../community/replay.js";
 import { reviewFinds } from "./tag-review.js";
 import { askConfirm } from "../../ui/confirm.js";
 import { confirmCopy } from "../../ui/confirm-copy.js";
@@ -333,7 +333,7 @@ export function createTag(ctx) {
     }
     if(!m.course && !m.training && (solo || inHall && ctx.roomTalk?.watchAllowed)){
       game.replay={id:Date.now(),self:m.self,rule:m.rule,duration:m.duration,seed:m.seed,size:cards.length,
-        area:m.areaId,frames:[],picks:[],start:0,partial:!solo&&!hunt,outfit:ctx.roomTalk?.outfit||null};
+        area:m.areaId,v:m.v,frames:[],picks:[],partial:!solo&&!hunt,outfit:ctx.roomTalk?.outfit||null};
     }
     screen="play"; clear(); ui.play(area.id,eagle,m.training,m.course);
     if(m.training||inHall)ui.startTalk(m.training);
@@ -739,9 +739,9 @@ export function createTag(ctx) {
     const prize=special && !g.claimed;
     g.world.showCards(me,g.run,now,prize,g.focusPrize,g.live);
     me.visual=state.visual;
-    recordRound(g,elapsed,at,state.visual);
     if(g.training)warmup(g,me,dt);
     const radar=nearby(g,me,dt,now,yaw,at,pursuitEnabled);
+    recordRound(g,elapsed,at,state.visual);
     if (now>=g.nextHud) {
       drawMap(g,now,prize);
       const tm=g.run.timers;
@@ -828,6 +828,9 @@ export function createTag(ctx) {
     get practiceStatus() {
       return {desk:screen ? (huntMenu ? "hunt" : "tag") : "", playing:!!game,
         solo:!!game?.solo, picked:!!game?.run.taken.size, result:screen==="result"};
+    },
+    captureView(camera,yaw,phase,pose,air,swoop,mode){
+      if(screen==="play" && game?.replay)recordView(game,camera,yaw,phase,pose,air,swoop,mode);
     },
     get mount(){return game?.mount;}, get busy(){return !!screen;}, get playing(){return !!game;}};
 }

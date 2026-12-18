@@ -5075,6 +5075,8 @@ function tick() {
   raceFlight = THREE.MathUtils.damp(raceFlight, tag.mount ? 1 : 0, 6, dt);
   const groundRide = riding && !tag.playing && viewMode === 1 && !typeOf(riding).fly && !typeOf(riding).bike;
   ridePull = THREE.MathUtils.damp(ridePull, groundRide ? (innerWidth < innerHeight ? 1.29 : .77) : 0, 9, dt);
+  let isAir = false;
+  const stride = Math.min(0.7, speedNow * 0.12);
   if (mount) {
     // 乗っている動物の背中の上に、動物と同じ傾きで座る
     seatRider(avatar, mount);
@@ -5083,8 +5085,8 @@ function tick() {
     avatar.position.set(player.x, footY, player.z);
     if (speedNow > 0.8 && avatar.userData.gesture) avatar.userData.stopGesture(); // 歩き出したらやめる
     const groundNow = groundAt(player.x, player.z, footY);
-    const isAir = !onGround && (footY > groundNow + 0.25 || vy > 0.4);
-    avatar.userData.animate(walkPhase, Math.min(0.7, speedNow * 0.12), 0, { air: isAir, vy, swoopPose });
+    isAir = !onGround && (footY > groundNow + 0.25 || vy > 0.4);
+    avatar.userData.animate(walkPhase, stride, 0, { air: isAir, vy, swoopPose });
   }
   if (gestureViewBack !== null && !avatar.userData.gestureActive()) { viewMode = gestureViewBack; gestureViewBack = null; }
 
@@ -5134,6 +5136,7 @@ function tick() {
     camera.lookAt(camTarget);
   }
 
+  if (tag.playing) tag.captureView(camera, bodyYaw, walkPhase, avatar.userData.walkPose, isAir, swoopPose, viewMode);
   const now = performance.now();
   if (!tag.playing && now - lastHud > 250) {
     bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value);

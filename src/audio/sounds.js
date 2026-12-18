@@ -4,7 +4,7 @@ let ctx = null, out = null, sfx = null, sfxLevel = 1;
 const SFX_GAIN = 1.85;
 // タイトルで「遊ぶ」を押すまでは、操作音でも端末の音声出力を取得しない。
 let enabled = false, personal = false, away = false, frozen = false;
-let recoveryTimer, stalledAt = null, primed = false;
+let recoveryTimer, sleepTimer, muted = false, stalledAt = null, primed = false;
 const stalled = () => stalledAt !== null && ctx.currentTime === stalledAt;
 export const audioAllowed = () => enabled && !away && !frozen && !document.hidden && (!personal || sfxLevel > 0);
 export const currentAudio = context => !!ctx && context === ctx && ctx.state !== "closed";
@@ -17,16 +17,43 @@ function session(on) {
     if (a && a.type !== type) a.type = type;
   } catch { /* 端末の既定の出力を使う */ }
 }
+// 音声側の時計で音を絞る。画面が先に休止してもフェードは最後まで進む。
+function fadeOutput(level, seconds) {
+  const gain = out.gain, t = ctx.currentTime;
+  if (!gain.linearRampToValueAtTime) {
+    gain.value = level;
+    return false;
+  }
+  if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t);
+  else {
+    const value = gain.value;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(value, t);
+  }
+  if (seconds) gain.linearRampToValueAtTime(level, t + seconds);
+  else gain.setValueAtTime(level, t);
+  return seconds > 0;
+}
 function silence() {
   clearTimeout(recoveryTimer);
   stalledAt = null;
-  if (out) out.gain.value = 0;
-  // 素早く戻ったとき、表示後に suspend が完了する場合もある。
+  if (!ctx || ctx.state === "closed") return;
+  if (muted) return;
+  muted = true;
   const current = ctx;
-  if (current && current.state !== "closed") {
-    current.suspend().then(() => { if (ctx === current && audioAllowed()) wake(); }, () => {});
+  function park() {
+    if (ctx !== current || !muted || current.state === "closed") return;
+    // 先に出力を休止し、端末の出力モードを再生中に切り替えない。
+    current.suspend().then(() => {
+      if (ctx !== current) return;
+      if (audioAllowed()) wake();
+      else session(false);
+    }, () => {});
   }
-  session(false);
+  // 音量がゼロの区間も再生し、圧縮器と端末の出力バッファに最後の音が残らないようにする。
+  if (fadeOutput(0, current.state === "running" ? .022 : 0)) {
+    sleepTimer = setTimeout(park, 85);
+  } else park();
 }
 export function enableGameAudio(on, mix = false) {
   enabled = on && !!(window.AudioContext || window.webkitAudioContext);
@@ -46,6 +73,7 @@ function audio() {
   if (!ctx || ctx.state === "closed") {
     session(true);
     ctx = new (window.AudioContext || window.webkitAudioContext)();
+    muted = false;
     primed = false;
     stalledAt = null;
     out = ctx.createGain();
@@ -68,13 +96,17 @@ function audio() {
       if (ctx.state === "interrupted" && audioAllowed()) scheduleCheck();
     };
   }
-  if (ctx.state !== "running" || out.gain.value === 0) wake();
+  if (ctx.state !== "running" || muted) wake();
   return ctx;
 }
 function wake() {
   if (!audioAllowed() || !ctx || ctx.state === "closed") return;
   session(true);
-  out.gain.value = 1;
+  if (muted) {
+    clearTimeout(sleepTimer);
+    muted = false;
+    fadeOutput(1, .055);
+  }
   if (ctx.state !== "running") ctx.resume().catch(() => {});
 }
 // 復帰直後は画面の表示と音声の再開が前後する。遅れて中断された場合と、
@@ -87,7 +119,11 @@ function scheduleCheck(retry = true) {
     const frozenClock = ctx.state === "running" && ctx.currentTime === time;
     if (!frozenClock && ctx.state === "running") return;
     if (!retry) {
-      if (frozenClock) stalledAt = time;
+      if (frozenClock) {
+        stalledAt = time;
+        // 操作を待たずに再作成を一度だけ試す。許可されなければ次の入力で再開する。
+        try { activateAudio(); } catch { /* 端末が再生を保留している */ }
+      } else wake();
       return;
     }
     if (frozenClock) ctx.suspend().then(wake, wake);
@@ -97,15 +133,17 @@ function scheduleCheck(retry = true) {
 }
 function restore() {
   if (!ctx || !audioAllowed()) return;
-  wake();
+  if (ctx.state === "closed") {
+    try { activateAudio(); } catch { return; }
+  } else wake();
   scheduleCheck();
 }
 // タップ中に音の出力を始める。最初の描画や通信が終わるまで待たない。
 export function activateAudio() {
-  // 再開とつなぎ直しの両方で時計が止まっていた場合だけ、次の操作で作り直す。
+  // 再開とつなぎ直しの両方で時計が止まっていた場合だけ作り直す。
   if (audioAllowed() && stalled()) {
     ctx.onstatechange = null;
-    out.gain.value = 0;
+    fadeOutput(0, 0);
     ctx.close().catch(() => {});
     ctx = null;
     stalledAt = null;

@@ -1,4 +1,5 @@
 import {liveTime,timeline,poseAt} from "./broadcast.js";
+import {sampleView} from "./replay.js";
 import {seatRider} from "../characters/companion-motion.js";
 import * as THREE from "three";
 import { makePerson } from "../characters/models.js";
@@ -10,7 +11,7 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
   const group=new THREE.Group(), people=new Map(), point=new THREE.Vector3();
   let looking, lift=0, distance=11;
   let tape,world,lastTime,clock;
-  const pose={},present=new Set(),near=[];
+  const pose={},localPose={},present=new Set(),near=[];
   function render(tracking,dt) {
     if(tape!==tracking?.tape){
       world?.dispose();world=null;tape=tracking?.tape;
@@ -38,6 +39,8 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
     const path=timeline(tape,now);
     const seek=now<lastTime || now-lastTime>450;
     const id=focus[6], snap=looking!==id || seek;
+    const own=live?null:sampleView(tape.track,now,localPose);
+    const recorded=own && camera.recorded && id===tape.self && !camera.auto && !camera.free;
     const elapsed=Math.min(.12,Math.max(0,(now-lastTime||0)/1000));
     const blend=snap || !live ? 1 : 1-Math.exp(-elapsed*32);
     lastTime=now;
@@ -59,8 +62,10 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       }
       near.push(p);
       let m=people.get(key);
-      const state=poseAt(path,slot,p,pose,live), angle=pose.yaw;
-      point.set(pose.x,Math.max(heightAt(pose.x,pose.z),pose.y),pose.z);
+      const exact=key===tape.self?own:null;
+      const state=poseAt(path,slot,p,pose,live), angle=exact?.yaw??pose.yaw;
+      if(exact)point.set(exact.x,exact.y,exact.z);
+      else point.set(pose.x,Math.max(heightAt(pose.x,pose.z),pose.y),pose.z);
       const style=p[11]||["kankyo","joho","jui","junkan"][slot%4];
       if(!m||m.style!==style){
         if(m){group.remove(m.body);disposeModel(m.body);}
@@ -72,18 +77,22 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       }
       const {body,line,pos}=m;
       if(seek||now-m.last>450)pos.copy(point);
-      body.visible=true;m.last=now;
-      const step=pos.distanceTo(point)*blend;
+      body.visible=!(recorded && exact && !exact.mode);
+      m.last=now;
+      const step=Math.hypot(point.x-pos.x,point.z-pos.z)*blend;
       pos.lerp(point,blend);
       const turn=angle-m.yaw;
-      m.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-elapsed*14));
-      m.actor={x:pos.x,y:pos.y,z:pos.z,id:key,yaw:m.yaw,vy:pose.vy,f:state[10],it:!!state[3],visual:state[13],free:camera.free};
-      const bird=world?.placeMount(m.actor,elapsed);
-      if(bird)seatRider(body,bird);
+      m.yaw=snap||!live?angle:m.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-elapsed*14));
+      m.actor={x:pos.x,y:pos.y,z:pos.z,id:key,yaw:m.yaw,vy:exact?.vy??pose.vy,f:exact?.f??state[10],it:!!state[3],visual:state[13],free:camera.free};
+      const bird=world?.placeMount(m.actor,elapsed,exact);
+      if(bird)seatRider(body,bird,exact);
       else{
         body.position.copy(pos);body.rotation.set(0,m.yaw,0);
-        m.phase+=Math.min(elapsed*16,step*1.4);
-        body.userData.animate(m.phase,Math.min(.7,step*.1/Math.max(.001,elapsed)),0,{air:pos.y-heightAt(pos.x,pos.z)>.4,vy:m.actor.vy});
+        if(exact)body.userData.animate(exact.phase,exact.amp,0,exact,exact);
+        else if(elapsed || snap){
+          m.phase+=Math.min(elapsed*16,step*1.4);
+          body.userData.animate(m.phase,Math.min(.7,step*.1/Math.max(.001,elapsed)),0,{air:pos.y-heightAt(pos.x,pos.z)>.4,vy:m.actor.vy});
+        }
       }
       if(state[13]?.length===6){
         line.visible=true;
@@ -113,12 +122,21 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
     const ratio=source.width/source.height;
     const zoom=width/height;
     const previous=view.fov;
-    view.fov=2*Math.atan(.55*Math.max(1,zoom/ratio))*180/Math.PI;
+    view.fov=recorded?own.fov:2*Math.atan(.55*Math.max(1,zoom/ratio))*180/Math.PI;
     if(camera.free)view.fov=THREE.MathUtils.clamp(view.fov*Math.sqrt(camera.distance/11),20,115);
     if(view.aspect!==ratio||previous!==view.fov){view.aspect=ratio;view.updateProjectionMatrix();}
     const dx=Math.sin(camera.yaw),dz=Math.cos(camera.yaw),flat=Math.cos(camera.pitch),rise=Math.sin(camera.pitch);
     const free=camera.free, keys=camera.held;
-    if(free){
+    if(recorded){
+      view.position.set(pos.x+own.cx,pos.y+own.cy,pos.z+own.cz);
+      view.quaternion.set(own.qx,own.qy,own.qz,own.qw).normalize();
+      // 手動に切り替えたときも、直前のカメラの方向・距離を引き継ぐ。
+      const flatDistance=Math.hypot(own.cx,own.cz);
+      camera.yaw=flatDistance<.01?own.yaw:Math.atan2(own.cx,own.cz);
+      camera.pitch=flatDistance<.01 ? .1 : Math.atan2(own.cy-1.35,flatDistance);
+      distance=camera.distance=THREE.MathUtils.clamp(Math.hypot(flatDistance,own.cy-1.35),1.6,150);
+      lift=0;
+    }else if(free){
       if(free.x==null)Object.assign(free,{x:pos.x+dx*10,y:pos.y+7,z:pos.z+dz*10});
       const step=Math.min(.1,dt)*(keys.has("ShiftLeft")||keys.has("ShiftRight")?65:16);
       const side=camera.stick?.x??(keys.has("KeyD")-keys.has("KeyA")),back=camera.stick?.y??(keys.has("KeyS")-keys.has("KeyW"));
@@ -165,6 +183,7 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       let small=0;
       const overlaps=(x,y,wd,ht)=>placed.some(r=>Math.abs(r.x-x)*2<r.w+wd+4 && Math.abs(r.y-y)*2<r.h+ht+2);
       for(const {p,d} of order){
+        if(recorded && p===focus)continue;
         const loc=people.get(p[6]).body.position;
         point.copy(loc);point.y+=2.55;point.project(view);
         if(point.z>1 || point.z<0)continue;

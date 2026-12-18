@@ -147,6 +147,8 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
           page="studio";refresh();return;
         }
         tape=data;page="live";autoFollow=true;
+        camera.reset();
+        camera.recorded=!!tape.track?.length;
         replay={room:{config:tape,area:tape.area},speed:1,paused:false,t:0,last:performance.now(),end:tape.frames.at(-1).t};
         refresh();advance();
         return;
@@ -584,7 +586,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     return {heading:practiceWatch?"練習を観戦":replay?"リプレイ":"観戦中",body:`<canvas class="hr-map" width="560" height="500" aria-label="観戦"></canvas>
       <div class="cast-line${practiceWatch?" practice-line":""}"><b>${practiceWatch?practiceWatch.label+"　"+AREAS[c.areas[0]].label:RULES[c.rule]+"　"+venue(r)}</b><time></time><span data-field></span></div>
       <span class="cast-tip">${practiceWatch?"左右クリック 選手切替":"C 自動観戦"}　Ctrl ボタン操作　H 表示切替</span><div class="cast-news" role="status" hidden></div>
-      <div class="cast-buttons">${practiceWatch?"":button("auto","自動","telescope")}${button("rank",practiceWatch?"選手":"順位","medal")}${button("sky","全体を見る","","cast-pc")}${button("fly","自由","camera","cast-pc")}${button("center","背後へ","","cast-pc")}${button("view","視点","camera","cast-phone")}${r.chat&&!practiceWatch?button("cheer","応援","heart"):""}</div>
+      <div class="cast-buttons">${replay && tape.track?.length?button("original","自分の視点"):""}${practiceWatch?"":button("auto","自動","telescope")}${button("rank",practiceWatch?"選手":"順位","medal")}${button("sky","全体を見る","","cast-pc")}${button("fly","自由","camera","cast-pc")}${button("center","背後へ","","cast-pc")}${button("view","視点","camera","cast-phone")}${r.chat&&!practiceWatch?button("cheer","応援","heart"):""}</div>
       ${replay?`<div class="cast-replay"><small data-replay></small>${button("rewind","−5秒")}${button("pause","停止")}${button("forward","＋5秒")}${button("speed","1倍")}</div>`:""}
       <div class="cast-flight"><div data-stick>移動</div><button data-lift="KeyE">上昇</button><button data-lift="KeyQ">下降</button></div><div class="hr-rank"></div><div class="cast-top" hidden></div>`,foot:button("prev","前へ")+'<div class="cast-name"><small data-mode>観戦中</small><b data-live-score>選手を確認中…</b></div>'+main("next","次の選手")};
   }
@@ -717,6 +719,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     if(time.textContent!==display)time.textContent=display;
     news.hidden=!(performance.now()<camera.news.until);
     if(!news.hidden && news.textContent!==camera.news.text)news.textContent=camera.news.text;
+    $('[data-ol="hall:original"]')?.setAttribute("aria-pressed",String(camera.recorded));
     $('[data-ol="hall:auto"]')?.setAttribute("aria-pressed",String(camera.auto));
     const onis=rows.filter(p=>p[3]).length;
     const field=$("[data-field]"), countText=practiceWatch?rows.length+"人":onis?"鬼 "+onis+"人　逃走 "+(rows.length-onis)+"人":rows.length+"人";
@@ -819,6 +822,48 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       advance(op==="rewind"?-5000:op==="forward"?5000:0);
       return;
     }
+    // 保存した試合は部屋に入っていなくても視点を操作できる。
+    if(page==="live" && op==="original" && replay && tape.track?.length){
+      target=tape.self;
+      camera.recorded=true;
+      camera.auto=false;camera.free=null;camera.pair=null;camera.stick=null;
+      root.classList.remove("show-table");
+      draw(snapshot);return;
+    }
+    else if(page==="live" && op==="auto"){
+      if(practiceWatch)return;
+      camera.recorded=false;
+      camera.auto=!camera.auto;
+      camera.nextCut=0;camera.pair=null;camera.free=null;
+      if(camera.auto){camera.pitch=.46;camera.distance=11;}
+      root.classList.remove("show-table");
+      draw(snapshot);return;
+    }
+    // スマホは「背後へ → 自由 → 全体」を1つのボタンで順に切り替える。全体から戻るときは前に追っていた選手へ。
+    else if(page==="live" && op==="view"){
+      const next=camera.free?"sky":!target?"center":"fly";
+      if(next==="sky")lastTarget=target;
+      if(next==="center"&&snapshot.some(p=>p[6]===lastTarget))target=lastTarget;
+      return act(next);
+    }
+    else if(page==="live" && op==="rank"){root.classList.toggle("show-table");draw(snapshot);return;}
+    else if(page==="live" && op==="clean"){camera.clean=root.classList.toggle("clean-view");return;}
+    else if(page==="live" && ["prev","next","follow","sky","center","fly"].includes(op)){
+      if(!snapshot.length)return;
+      const i=snapshot.findIndex(p=>p[6]===target);
+      root.classList.remove("show-table");
+      camera.recorded=false;
+      camera.stick=null;camera.auto=false;camera.pair=null;
+      camera.free=op==="fly"&&!camera.free?{}:null;
+      if(op==="center"){camera.yaw=null;camera.pitch=.48;camera.distance=11;}
+      if(op==="sky")target=null;
+      else if(op==="follow")target=val;
+      else if(op==="next"||op==="prev"||i<0){
+        const index=op==="prev"?Math.max(0,i)-1:i+1;
+        target=snapshot[(index+snapshot.length)%snapshot.length][6];
+      }
+      draw(snapshot);return;
+    }
     if(op==="retry") connect();
     else if(op==="directory")return back();
     else if(op==="rule") filter=val;
@@ -875,38 +920,6 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       practiceTimer=setTimeout(()=>{if(practiceWatch){back();warn("練習の映像を受信できませんでした。");}},6000);
     }
     else if(op==="watch"){stopWatch();page="live";send("watch",{value:true});}
-    else if(page==="live" && op==="auto"){
-      if(practiceWatch)return;
-      camera.auto=!camera.auto;
-      camera.nextCut=0;camera.pair=null;camera.free=null;
-      if(camera.auto){camera.pitch=.46;camera.distance=11;}
-      root.classList.remove("show-table");
-      draw(snapshot);return;
-    }
-    // スマホは「背後へ → 自由 → 全体」を1つのボタンで順に切り替える。全体から戻るときは前に追っていた選手へ。
-    else if(page==="live" && op==="view"){
-      const next=camera.free?"sky":!target?"center":"fly";
-      if(next==="sky")lastTarget=target;
-      if(next==="center"&&snapshot.some(p=>p[6]===lastTarget))target=lastTarget;
-      return act(next);
-    }
-    else if(page==="live" && op==="rank"){root.classList.toggle("show-table");draw(snapshot);return;}
-    else if(page==="live" && op==="clean"){camera.clean=root.classList.toggle("clean-view");return;}
-    else if(page==="live" && ["prev","next","follow","sky","center","fly"].includes(op)){
-      if(!snapshot.length)return;
-      const i=snapshot.findIndex(p=>p[6]===target);
-      root.classList.remove("show-table");
-      camera.stick=null;camera.auto=false;camera.pair=null;
-      camera.free=op==="fly"&&!camera.free?{}:null;
-      if(op==="center"){camera.yaw=null;camera.pitch=.48;camera.distance=11;}
-      if(op==="sky")target=null;
-      else if(op==="follow")target=val;
-      else if(op==="next"||op==="prev"||i<0){
-        const index=op==="prev"?Math.max(0,i)-1:i+1;
-        target=snapshot[(index+snapshot.length)%snapshot.length][6];
-      }
-      draw(snapshot);return;
-    }
     else if(op==="exit"||op==="groupWalk"){
       returnToGroup=op==="groupWalk";
       if(exitChoice())page="exitChoice";

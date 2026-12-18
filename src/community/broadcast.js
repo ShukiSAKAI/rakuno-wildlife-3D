@@ -19,33 +19,64 @@ export function timeline(tape,time){
   const index=frameIndex(frames,time);
   const center=frames[index];
   // 選手自身の記録は端末時刻、観客席の記録は準備時間込みの中継時刻。
-  const at=!tape.self && Number.isFinite(center.ms)?center.ms+TIMES.prep+time-center.t:time;
+  const at=tape.self ? time+(frames[0].rows[0]?.[9]??0)
+    : Number.isFinite(center.ms)?center.ms+TIMES.prep+time-center.t:time;
   return {frames,index,at};
 }
 
+function continuous(a,b){
+  if(!a || !b)return false;
+  const span=b[9]-a[9];
+  return span>0 && span<=450 && Math.hypot(b[1]-a[1],b[2]-a[2])<=span*.09;
+}
+
+// 記録間の速度もつなぐ。折り返しでは速度をゼロにし、記録を越えて進まない。
+function slope(a,b){
+  return a*b>0 ? 2*a*b/(a+b) : 0;
+}
+function curved(a,b,before,after,key,f,span,out){
+  const d=b[key]-a[key];
+  const start=before?.[key]!=null?slope(d,(a[key]-before[key])*span/(a[9]-before[9])):d;
+  const end=after?.[key]!=null?slope(d,(after[key]-b[key])*span/(after[9]-b[9])):d;
+  const k=3*d-2*start-end, l=start+end-2*d;
+  if(key===7)out.vy=(start+f*(2*k+3*f*l))*1000/span;
+  return a[key]+f*(start+f*(k+f*l));
+}
+
 export function poseAt({frames,index,at},slot,row,out,live){
-  let left,right,previous;
+  let left,right,previous,next;
   for(let i=Math.max(0,index-3);i<=Math.min(index+4,frames.length-1);i++){
     const rows=frames[i].rows;
     const r=rows[slot]?.[6]===row[6]?rows[slot]:rows.find(q=>q[6]===row[6]);
     if(!r||!Number.isFinite(r[9]))continue;
-    if(r[9]>at){right=r;break;}
+    if(r[9]>at){
+      if(!right){right=r;if(live)break;}
+      else if(r[9]>right[9]){next=r;break;}
+      continue;
+    }
     if(left && r[9]>left[9])previous=left;
     left=r;
   }
   let a=left||right||row,b=right;
   if(!b && previous && live){b=a;a=previous;}
   const span=b?b[9]-a[9]:0;
-  const smooth=span>0 && span<=450 && Math.hypot(b[1]-a[1],b[2]-a[2])<=span*.09;
+  const smooth=continuous(a,b);
   if(!smooth)a=left||right||row;
   const f=smooth?Math.max(0,Math.min(at-a[9],span+(live?COAST:0))/span):0;
   out.x=a[1];out.z=a[2];out.y=a[7]??-100;out.yaw=a[8];out.vy=0;
   if(smooth){
-    out.x+=(b[1]-a[1])*f;
-    out.z+=(b[2]-a[2])*f;
-    if(a[7]!=null && b[7]!=null){
-      out.y+=(b[7]-a[7])*f;
-      out.vy=(b[7]-a[7])*1000/span;
+    if(live){
+      out.x+=(b[1]-a[1])*f;
+      out.z+=(b[2]-a[2])*f;
+      if(a[7]!=null && b[7]!=null){
+        out.y+=(b[7]-a[7])*f;
+        out.vy=(b[7]-a[7])*1000/span;
+      }
+    }else{
+      const before=continuous(previous,a)?previous:null,after=continuous(b,next)?next:null;
+      out.x=curved(a,b,before,after,1,f,span,out);
+      out.z=curved(a,b,before,after,2,f,span,out);
+      if(a[7]!=null && b[7]!=null)out.y=curved(a,b,before,after,7,f,span,out);
     }
     const turn=b[8]-a[8];
     out.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,f);

@@ -5,7 +5,7 @@ import {motionPreference} from "../../ui/motion.js";
 
 export function podium(rows,esc){
   const top=[rows[1],rows[0],rows[2]].filter(Boolean);
-  const tags=top.map(p=>`<div class="podium-name"><b>${p.rank}位　${p.points}点</b><bdi>${esc(p.name)}</bdi></div>`).join("");
+  const tags=top.map(p=>`<div class="podium-name${p.me?" tag-me":""}"><b>${p.rank}位　${p.points}点</b><bdi>${esc(p.name)}</bdi></div>`).join("");
   return `<section class="podium" aria-label="表彰台">
     <canvas width="660" height="306" data-cast="${top.map(p=>cleanStyle(p.style)).join(",")}" data-podium="${top.map(p=>p.rank).join(",")}" aria-hidden="true"></canvas>
     <div class="podium-names">${tags}</div>

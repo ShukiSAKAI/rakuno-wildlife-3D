@@ -145,7 +145,6 @@ body:not(.touch) #tag-panel .sheet-grip { display: none; }
 .tag-tally dl > div + div { border-left: 1px dashed var(--rule); }
 .tag-tally small { display: block; font-size: 11px; color: var(--ink-soft); }
 .tag-tally dd { margin: 0; font-weight: 700; color: var(--pasture); }
-.tag-me { background: var(--pasture-pale); color: var(--pasture); font-weight: 700; }
 .tag-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 0 16px; margin: 0 0 10px; }
 .tag-pairs div, .tag-guide .tag-pairs > div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--rule); }
 .tag-guide .tag-pairs dt, .tag-guide .tag-pairs dd { white-space: nowrap; }

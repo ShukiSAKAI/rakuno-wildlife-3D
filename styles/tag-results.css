@@ -105,3 +105,15 @@
 .stamp-book a{color:var(--cover);display:inline-flex;min-height:44px;align-items:center}
 [data-print-photo] img{width:100%;display:block}
 @media(min-width:620px){.stamp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.stamp-head{grid-template-columns:230px 1fr;gap:30px}}
+
+/* 表彰台に入らない試合でも、一覧と内訳では同じ金色を目印にする。 */
+#tag-panel .tag-me, #tag-panel .tag-finish h3 {
+  color: #ffdc78;
+  background: #223e33;
+  font-weight: 700;
+}
+#tag-panel .tag-me :is(th, td, b, small, h3, dd, .tag-bonus),
+#tag-panel .tag-finish h3 b { color: inherit; }
+#tag-panel .tag-me th { box-shadow: inset 3px 0 #eebf55; padding-inline-start: 8px; }
+#tag-panel .tag-tally.tag-me { padding-inline: 6px; border-radius: 6px; }
+#tag-panel .podium-name.tag-me { border-radius: 5px; outline: 1px solid #ffdc78; }

@@ -5,7 +5,7 @@ import {createTagWorld} from "../games/tag/tag-world.js";
 
 export function watchField(opts,tape,rows,huntRules){
   const {area:areaId,seed,rule,duration,size}=tape;
-  const hunt=rule==="hunt", v=hunt?7:9;
+  const hunt=rule==="hunt", v=tape.v??(hunt?7:9);
   const field=hunt?huntRules.makeHunt(seed,areaId):makeField({...opts,seed,areaId,v,avoid:opts.avoid()});
   const {cards}=field;
   if((!tape.practice&&cards.length!==size) || (!hunt&&!field.complete))return null;

@@ -107,7 +107,7 @@ function breakdown(r) {
   const seconds = Math.floor(r.ms / 1000);
   const item = (label, count, pts) =>
     `<div><dt>${label}<small>${escape(count)}</small></dt><dd>${pts}点</dd></div>`;
-  return `<section class="tag-tally">
+  return `<section class="tag-tally${r.me ? " tag-me" : ""}">
     <h3><bdi>${escape(r.name)}${r.me ? "（自分）" : ""}</bdi><span>${escape(r.points)}点</span></h3>
     <dl>
       ${item("逃走", seconds+"秒", seconds*POINTS.second)}
@@ -973,7 +973,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       return;
     }
     if (badge.hidden) badge.hidden = false;
-    badge.classList.toggle("tag-reveal", chase && s.roleLeft > 0);
+    badge.classList.toggle("tag-reveal", !touch && chase && s.roleLeft > 0);
     const names = s.oniNames;
     const identity=s.rule==="normal" && names.length>5 ? (s.it ? "it" : "runner") : s.oniId;
     if (chase && identity !== lastOni) {
@@ -1161,7 +1161,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     const escaped = r => (Math.floor(r.ms / 100) / 10).toFixed(1)+"秒";
     const huntTally = r => {
       const {cards, sets} = huntPoints(r, data.setBonus);
-      return `<section class="tag-tally">
+      return `<section class="tag-tally${r.me ? " tag-me" : ""}">
         <h3><bdi>${escape(r.name)}${r.me ? "（自分）" : ""}</bdi><span>${escape(r.points)}点</span></h3>
         <dl><div><dt>札と追加点</dt><dd>${cards}点</dd></div>
           <div><dt>${escape(r.sets)}組完成</dt><dd>${sets}点</dd></div></dl>
@@ -1314,6 +1314,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     }
   }
   function roleFlash(event,it,value=POINTS.catch) {
+    if (touch) return;
     clearTimeout(flashTimer);
     flash.classList.toggle("it",it);
     flash.innerHTML="<small>"+(event==="caught"?"捕まえた！　＋"+value+"点":"捕まった！")+"</small>"+

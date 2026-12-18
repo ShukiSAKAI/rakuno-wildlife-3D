@@ -148,17 +148,20 @@ function quadruped(node,kind,cfg,rider) {
   };
 }
 
-function wings(node,cfg,rider) {
+function wings(node,cfg,rider,state) {
   const {body,head,neck,tail}=node;
   let open=0,flap=0;
   const sides=[-1,1].map(s=>{
     const side=s<0?"L":"R";
     return {s,wing:node["wing"+side],tip:node["tip"+side],foot:node["talon"+side],ankle:node["ankle"+side]};
   });
-  return (phase,amp,t,dt,air)=>{
-    open=clamp(open+(air?2.08:-1.72)*dt);
+  return (phase,amp,t,dt,air,recorded)=>{
+    // 再生位置を飛ばしたときも、その時点の翼と座面を同時に戻す。
+    open=recorded?.open ?? clamp(open+(air?2.08:-1.72)*dt);
     const f=ease(open);
-    flap=mix(flap,clamp((amp-.05)*2.5),1-exp(-6*dt));
+    flap=recorded?.flap ?? mix(flap,clamp((amp-.05)*2.5),1-exp(-6*dt));
+    t=recorded?.wingTime ?? t;
+    state.open=open;state.flap=flap;state.wingTime=t;
     const stroke=sin(phase-.125*cos(phase));
     const recover=.5+.5*cos(phase);
     // 翼端が靴の下を抜けるまで、羽ばたきの位相を肩にも手首にも伝えない。
@@ -207,7 +210,8 @@ function wings(node,cfg,rider) {
 export function bindCompanion(data,kind,nodes,delay) {
   const cfg = sizes[kind];
   const rider = {lean:0,sway:0,forward:0,bird:!cfg.hz};
-  const pose = cfg.hz ? quadruped(nodes,kind,cfg,rider) : wings(nodes,cfg,rider);
+  if(!cfg.hz)data.wingState={};
+  const pose = cfg.hz ? quadruped(nodes,kind,cfg,rider) : wings(nodes,cfg,rider,data.wingState);
   Object.assign(data,{rider,companion:kind,saddleY:cfg.saddleY,seatZ:cfg.seatZ,halfWidth:cfg.halfWidth});
   const {body,pad} = nodes;
   if (pad) {
@@ -220,20 +224,20 @@ export function bindCompanion(data,kind,nodes,delay) {
     };
   }
   let lastTime;
-  data.animate = (phase,amp,t=performance.now()/1000,dt) => {
+  data.animate = (phase,amp,t=performance.now()/1000,dt,recorded) => {
     const delta = Math.max(0,Math.min(.1,dt ?? (lastTime == null ? 0 : t-lastTime)));
     lastTime = t;
     if (pad) pad.visible=false;
-    data.seatBob=pose(phase,amp,t+delay,delta,data.flying);
+    data.seatBob=pose(phase,amp,t+delay,delta,data.flying,recorded);
   };
 }
 
-export function seatRider(person,mount) {
+export function seatRider(person,mount,recorded) {
   const {cycle,seatZ,seatBob,saddleY,halfWidth,rider}=mount.userData;
   const height=saddleY+(seatBob??0)-person.userData.seatOffset+.05;
   const offset=cycle?.seatZ ?? ((seatZ??0)-(rider?.forward??0));
   person.position.set(0,height,offset).applyQuaternion(mount.quaternion).add(mount.position);
   person.rotation.copy(mount.rotation);
   mount.userData.mountSeat?.(height,offset);
-  person.userData.animate(0,0,halfWidth,cycle??rider);
+  person.userData.animate(0,0,halfWidth,cycle??rider,recorded);
 }

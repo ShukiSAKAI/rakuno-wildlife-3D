@@ -5,17 +5,21 @@ export function watchControls(root, act, resumeWatch) {
   const cam={held, reset(){
     held.clear();fingers.clear();this.picks=[];this.stick=null;
     tap=0;restorePending=false;
-    Object.assign(cam,{yaw:null,pitch:.48,distance:11,free:null,clean:false,auto:false,pair:null,left:null,news:{quiet:performance.now()+5000}});
+    Object.assign(cam,{yaw:null,pitch:.48,distance:11,free:null,clean:false,recorded:false,auto:false,pair:null,left:null,news:{quiet:performance.now()+5000}});
   }};
   cam.reset();
   const active=()=>!root.hidden && root.querySelector(".hr-map");
+  function manual(){
+    if(cam.recorded)root.querySelector('[data-ol="hall:original"]')?.setAttribute("aria-pressed","false");
+    cam.recorded=false;cam.auto=false;cam.pair=null;
+  }
   function turn(dx,dy){
     if(cam.yaw==null)return;
-    cam.auto=false;cam.pair=null;
+    manual();
     cam.yaw-=dx*.005;
     cam.pitch=Math.min(1.54,Math.max(-.65,cam.pitch+dy*.005));
   }
-  function zoom(k){cam.auto=false;cam.pair=null;cam.distance=Math.max(1.6,Math.min(150,cam.distance*k));}
+  function zoom(k){manual();cam.distance=Math.max(1.6,Math.min(150,cam.distance*k));}
   const down=e=>{
     if(!active() || e.ctrlKey || e.metaKey || e.altKey)return;
     const op={KeyC:"auto",KeyR:"center",KeyM:"sky",Space:"fly",Tab:"rank",KeyH:"clean",ArrowLeft:"prev",ArrowRight:"next"}[e.code];
