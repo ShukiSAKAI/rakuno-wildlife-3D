@@ -16,7 +16,7 @@ test("開発者の散歩は登録なしでも全技を使え、能力の設定�
     for (const enabled of [true, false]) {
       assert.deepEqual(walkMobility(g.state, enabled, true), {
         jumps: 4, jumpLabel: "四段ジャンプ", web: true, next: null,
-        air: {lens:true,scan:true,dive:true,glide:true,dash:2,reach:90,chain:true,lift:true,fast:true,hold:true,leap:true},
+        air: {lens:true,scan:true,reach:90,chain:true,leap:true},
       });
     }
     assert.deepEqual(g.state, before);

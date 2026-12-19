@@ -661,7 +661,7 @@ body.touch #walk-coach.wc-small { width:max-content; }
 body.touch:has(#t-more-menu:not([hidden]),#chat:not([hidden]),#gestures:not([hidden])) #walk-coach,
 body.touch.pick-open #walk-coach, body.touch.filters-open #walk-coach { visibility:hidden; }
 body .wc-focus { outline:3px solid var(--pasture) !important; outline-offset:-3px; box-shadow:0 0 0 2px var(--paper) !important; }
-body .wc-focus:is(#t-auto,#t-stop,#pick-toggle,#t-ride,#t-book,#t-view,#stick,#t-quest,#t-more,#t-jump,#t-hop,#t-web) {
+body .wc-focus:is(#t-pace,#t-stop,#pick-toggle,#t-ride,#t-book,#stick,#t-quest,#t-more,#t-open-map,#t-jump,#t-hop,#t-web) {
   outline-offset:2px; box-shadow:0 0 0 6px var(--paper) !important;
 }
 :is(#fieldbook,#journal,#quest,#tag-panel,#photo-panel,#tour-menu,#bigmap,#detail) .wc-inline {

@@ -1,4 +1,4 @@
-import { motionPreference } from "./motion.js";
+import { installWalkTools } from "./walk-tools.js";
 // スマホ・タブレット（タッチ操作）の画面を整理する。
 // 画面の部品が重なって見にくいので、ふだんは表示を減らし、ボタンで開け閉めする。
 // ボタンは main.js が付けた働きをそのまま使い、置き場所を移して折りたたむだけにする。
@@ -159,62 +159,13 @@ if (TOUCH) {
     }, 0);
   }
   // ---- 散歩中のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
-  const tb = $("t-buttons");
-  if ($("t-run")) $("t-run").hidden = true;
-  const questBtn = button("t-quest", `${icon("quest")}<small class="t-lab" aria-hidden="true">クエスト</small><span class="t-badge">0/5</span>`, "クエストを開く");
-  questBtn.onclick = () => $("journal-btn")?.click();
   const bookBtn = button("t-book", `${icon("book")}<small translate="no">${pocketLabel(1)}</small>`, "野帳を開く");
   document.addEventListener("languagechange", () => {
     showBuddy();
     bookBtn.querySelector("small").textContent = pocketLabel(1);
   });
   bookBtn.onclick = () => $("book-btn")?.click();
-  const syncQuestBadge = () => {
-    const m = $("journal-btn")?.textContent?.match(/\d+\s*\/\s*\d+/);
-    const b = questBtn.querySelector(".t-badge");
-    if (b && m) b.textContent = m[0].replace(/\s+/g, "");
-  };
-  new MutationObserver(syncQuestBadge).observe(hud, { childList: true, subtree: true, characterData: true });
-  syncQuestBadge();
-  const more = button("t-more", icon("more")+'<small class="t-lab" aria-hidden="true">ほか</small>', "そのほかの操作");
-  for (const el of [$("t-ride"), $("t-stop"), $("t-jump"), $("t-view"), $("t-chat"), questBtn, bookBtn, $("t-auto"), more]) {
-    if (el) tb.append(el);
-  }
-  const menu = document.createElement("div");
-  menu.id = "t-more-menu";
-  menu.hidden = true;
-  menu.setAttribute("role", "group");
-  menu.setAttribute("aria-label", "そのほかの操作");
-  more.setAttribute("aria-controls", menu.id);
-  more.setAttribute("aria-expanded", "false");
-  const mapButton=button("t-open-map",icon("map"),"学内の地図を開く");
-  mapButton.onclick=()=>$("minimap").click();
-  const items = [["t-home", "戻る"], ["t-call", "呼び寄せる"], ["t-tour", "遊覧"], ["t-gesture", "しぐさ"], ["t-bgm", "BGM"], ["t-photo", "写真"], ["t-open-map","学内地図"]];
-  for (const [id, label] of items) {
-    const b = id==="t-open-map"?mapButton:$(id);
-    if (!b) continue;
-    const cell = document.createElement("label");
-    cell.append(b, Object.assign(document.createElement("small"), { textContent: label }));
-    menu.append(cell);
-  }
-  // 相棒のボタンは、メニューに入れず、左下のスティックのすぐ上にいつも出す（すぐ選べて、2回押しで呼べる）
-  document.body.append(menu, pickBtn);
-  const toggleMore = (open) => {
-    menu.hidden = !open;
-    if (open && !motionPreference.matches) {
-      [...menu.children].forEach((row,i)=>row.animate(
-        [{opacity:0,transform:"translateY(6px)"},{opacity:1,transform:"translateY(0)"}],
-        {duration:165,delay:20*Math.floor(i/2),fill:"backwards",easing:"ease-out"}));
-    }
-    more.classList.toggle("on", open);
-    more.setAttribute("aria-expanded", String(open));
-  };
-  more.onclick = () => toggleMore(menu.hidden);
-  // メニューの中のボタンを押したら、メニューを閉じる（ボタンの働きは main.js がそのまま行う）
-  menu.addEventListener("click", (e) => {
-    if (e.target.closest("button")) toggleMore(false);
-  }, true);
-
+  installWalkTools({button,bookBtn,pickBtn});
 }
 
 // ---- 全画面表示（Android など）・ホーム画面に追加する案内（iPhone） ----

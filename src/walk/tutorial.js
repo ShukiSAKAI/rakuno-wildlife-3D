@@ -49,7 +49,7 @@ export function createTutorial(api) {
     },
     {
       buddy: true, title: "相棒に乗ろう",
-      text: T ? "相棒が来たら、動物をタップするか、下に出る緑の案内（「〇〇に乗る」）をタップすると乗れます。" : "相棒のそばで E キーを押すか、Ctrl を押しながら動物をクリックすると乗れます。",
+      text: T ? "相棒が来たら、動物をタップするか、右の「乗る」をタップすると乗れます。" : "相棒のそばで E キーを押すか、Ctrl を押しながら動物をクリックすると乗れます。",
       target: "#hint, #t-ride",
       done: () => api.riding(),
     },
@@ -84,14 +84,14 @@ export function createTutorial(api) {
     ...(T ? [
       {
         title: "自動で歩く",
-        text: "右下の ▶（光っているボタン）を押すと、向いている方へ歩き続けます。画面をなぞると曲がれます。",
-        target: "#t-auto",
+        text: "右下の「道具」で「自動歩行」を押すと、向いている方へ歩き続けます。画面をなぞると曲がれます。",
+        target: "#t-more,#tool-auto",
         done: () => api.autoMove() === 1,
       },
       {
         title: "自動で走る",
-        text: "歩いている間に、同じボタンをもう一度押すと、走り続けます。",
-        target: "#t-auto",
+        text: "歩いている間に、左の「走る」を押すと、走り続けます。",
+        target: "#t-pace",
         done: () => api.autoMove() === 2,
       },
       {
@@ -109,9 +109,9 @@ export function createTutorial(api) {
       core: true,
       id: "shiori",
       title: "シオリさんに話しかけよう",
-      text: T ? "白樺並木の前（はじめの場所）に、緑のケープのシオリさんが立っています。足もとの矢印の方へ歩き、シオリさんをタップするか、下の緑の案内をタップして話しかけましょう。"
+      text: T ? "白樺並木の前（はじめの場所）に、緑のケープのシオリさんが立っています。足もとの矢印の方へ歩き、シオリさんをタップするか、右の「話す」をタップして話しかけましょう。"
         : "白樺並木の前（はじめの場所）に、緑のケープのシオリさんが立っています。足もとの矢印の方へ歩き、そばで E キーを押して話しかけましょう。",
-      target: "#hint",
+      target: T ? "#t-ride" : "#hint",
       start: () => ({ n: api.shioriTalks() }),
       done: (s) => api.shioriTalks() > s.n,
       last: true,
@@ -340,9 +340,9 @@ export function createTutorial(api) {
         answer: () => "「" + api.photoName() + "」だね！　" + (T ? "写真をタップして、模様や周りの景色も見てみて。" : "Ctrl を押しながら写真をクリックすると、大きく見られるよ。") },
       { id:"notice", title:"写真の手がかり", textMore:api.photoStory,
         help:"同じ場所に行っても、また会えるとは限らないの。もしあの枝に鳥がいたら、少し離れて見てね。餌はあげずに、鳥が自分で何を探すか見てみよう。" },
-      { id:"return", title:"並木の入口へ", text: T ? "わたしのところまで戻ってみよう。「ほか」から「戻る」を選ぶと近道だよ。" :
+      { id:"return", title:"並木の入口へ", text: T ? "わたしのところまで戻ってみよう。「道具」から「並木に戻る」を選ぶと近道だよ。" :
           "わたしのところまで戻ってみよう。L キーを押すと並木の入口までひとっ飛びだよ。",
-        target:"#t-more,#t-home", textMore:api.distanceHome, done:api.atHome, autoNext:true,
+        target:"#t-more,#tool-home", textMore:api.distanceHome, done:api.atHome, autoNext:true,
         help:"歩いて戻るなら、黄色い矢印をたどってね。白樺並木の入口にいる、緑のケープがわたしだよ。" },
       { ...back, title: "一緒に振り返ろう",
         help: T ? "緑のケープが目印だよ。近くまで来たら、話しかけるボタンからでも大丈夫。" : "緑のケープが目印だよ。迷ったら L キーで入口に戻れるよ。" },

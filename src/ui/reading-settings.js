@@ -5,13 +5,20 @@ import { confirmCopy } from "./confirm-copy.js";
 const defaults = {
   bgm: 100, sfx: 100, bright: 100, text: 1, scale: 1, gfx: "auto",
   cursor: "arrow", cursorSpeed: 100, cursorSize: 100, reduceMotion: false,
-  showNames: true, walkPerf: true, matchPerf: false, alwaysCover: false,
+  showNames: true, walkPerf: true, walkDisplay: "normal", miniSize: "normal", wideLabels: true, matchPerf: false, alwaysCover: false,
   shortCelebration:false,quietCelebration:false,
 };
-export function readPreferences() {
+export function readPreferences(touch=false) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem("uiPrefs")); } catch { /* 初期値 */ }
   const prefs = { ...defaults, ...saved };
+  if (touch) {
+    // 従来の設定にはスマホ専用の初期値がない。初回だけ静かな表示で始める。
+    if (!saved?.walkDisplay) prefs.walkPerf=false;
+    if (!saved?.miniSize) prefs.wideLabels=false;
+  }
+  if (!["small","normal","large","off"].includes(prefs.miniSize)) prefs.miniSize="normal";
+  if (!["simple","normal","full"].includes(prefs.walkDisplay)) prefs.walkDisplay="normal";
   if (!["arrow","circle"].includes(prefs.cursor)) prefs.cursor=defaults.cursor;
   for (const [key,v] of Object.entries(defaults)) if (typeof v==="boolean" && typeof prefs[key]!=="boolean") prefs[key]=v;
   for (const [key, min, max] of [["bgm",0,100],["sfx",0,100],["bright",60,160],["scale",.9,1.2],["text",.9,1.3],["cursorSpeed",50,250],["cursorSize",75,175]]) {
@@ -21,7 +28,7 @@ export function readPreferences() {
 }
 
 // 散歩の支度・設定・最初の案内が同じ要素を使う。リセットしても野帳や通信設定は変えない。
-export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
+export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSizeChanged }) {
   const byId = id => document.getElementById(id);
   const root = document.documentElement;
   // 読み込めない一枚でレイアウトがずれたり、壊れた画像の印が残ったりしないようにする。
@@ -50,6 +57,8 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
     root.style.setProperty("--ui-zoom", prefs.scale);
     root.style.setProperty("--read-size", prefs.text);
     root.dataset.cursor = prefs.cursor;
+    root.dataset.walkDisplay = prefs.walkDisplay;
+    root.dataset.miniSize = prefs.miniSize;
     root.style.setProperty("--aim-size", prefs.cursorSize / 100);
     root.toggleAttribute("data-text-size",prefs.text !== 1);
     reduceGameMotion(prefs.reduceMotion);
@@ -76,6 +85,7 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
     const button = el.tagName === "BUTTON";
     el.addEventListener(button ? "click" : "input", () => {
       prefs[key] = button ? el.value : el.type === "checkbox" ? el.checked : Number(el.value) / (key === "scale" ? 100 : 1);
+      if (key === 'miniSize') miniSizeChanged?.(prefs.miniSize);
       apply();
       save();
     });
@@ -91,12 +101,21 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics }) {
   byId("reset-reading").onclick = async () => {
     if (!await askConfirm(confirmCopy("resetReading"))) return;
     Object.assign(prefs,defaults);
+    if (document.body.classList.contains("touch")) prefs.walkPerf=prefs.wideLabels=false;
     delete prefs.customGraphics;
     byId("bgm-choice").value = "auto";
     byId("bgm-choice").dispatchEvent(new Event("change"));
     apply();
+    miniSizeChanged?.(prefs.miniSize);
     resetGraphics();
     save();
   };
   apply();
+  // 地図側から表示を変えた場合も、設定には同じ状態を表示する。
+  return function syncMiniSize(hidden) {
+    if ((prefs.miniSize === "off") === hidden) return;
+    prefs.miniSize = hidden ? "off" : "normal";
+    apply();
+    save();
+  };
 }

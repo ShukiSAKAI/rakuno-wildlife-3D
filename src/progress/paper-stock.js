@@ -64,6 +64,10 @@ const rows={
     ["band","茶色の帯",10,"clock","#654330"],
   ],
   stamp:[
+    ["willow","柳の芽","willow","leaf","#577a35"],["tracks","雪うさぎ","tracks","paw","#5d738f"],
+    ["cloud","ひつじ雲","cloud","cloud","#476e86"],["grove","夏の林","seasons","tree","#347357"],
+    ["sunset","夕焼け","gold","sun","#b45335"],["harvest","秋の実り","trek","leaf","#974530"],
+    ["winter","冬の星","senior","star","#444574"],
     ["sky","朝の渡り",30,"bird","#456c87"],["bud","若芽の便り",30,"leaf","#4d7353"],
     ["night","林の星空",30,"star","#505074"],["steps","雪の足あと",30,"paw","#884d35"],
     ...Object.entries(volumes).map(([v,name])=>[v,name+"の記念切手",v+".5",imprints[v],"#87602b"]),

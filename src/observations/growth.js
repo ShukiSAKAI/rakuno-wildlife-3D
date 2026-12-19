@@ -18,19 +18,12 @@ export const WALK_SKILLS = [
   { count: 15, label: "双眼鏡", lens:true, hint:"遠くの写真を下見できます。しまってから、写真のそばで開こう。" },
   { count: 30, label: "二段ジャンプ", jumps: 2, hint:"空中でもう一度ジャンプできます。" },
   { count: 40, label: "未収集の記録さがし", scan:true, hint:"双眼鏡で、近くの未収集の写真がある方角を調べられます。" },
-  { count: 60, label: "急降下", dive:true, hint:"空中や糸で移動中に使うと、すばやく降りられます。" },
   { count: 75, label: "三段ジャンプ", jumps: 3 },
-  { count: 90, label: "滑空", glide:true, hint:"空中でゆっくり降りながら、向いた方向へ滑ります。" },
   { count: 100, label: "糸", web: true },
-  { count: 125, label: "空中ダッシュ", dash:1, hint:"空中で一度だけ、前へひとっ飛び。" },
   { count: 150, label: "四段ジャンプ", jumps: 4 },
   { count: 175, label: "長い糸", reach:90, hint:"木や校舎に糸が90m先まで届きます。" },
-  { count: 200, label: "連続ダッシュ", dash:2, hint:"着地までに2回、空中ダッシュができます。" },
   { count: 250, label: "糸のかけ継ぎ", chain:true, hint:"糸で移動中に次の木や校舎を向くと、糸が続けてもう一度掛かります。" },
-  { count: 300, label: "上昇気流", lift:true, hint:"空中で一度だけ風に乗って大きく上昇します。" },
-  { count: 400, label: "高速滑空", fast:true, hint:"滑空中、前へ進むとさらに加速します。" },
-  { count: 500, label: "空中で静止", hold:true, hint:"最長4秒、その場で景色を見渡せます。" },
-  { count: 600, label: "大ジャンプ", leap:true, hint:"地面からひと跳びで高く上がれます。" },
+  { count: 600, label: "大ジャンプ", leap:true, hint:"いつものジャンプが、四段目まで毎回高くなります。" },
 ];
 function mobilityFor(count) {
   let jumps = 1, jumpLabel = "ジャンプ", web = false;

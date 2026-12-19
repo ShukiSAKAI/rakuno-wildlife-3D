@@ -126,3 +126,12 @@ body.touch #tag-hud .tag-readout .tag-midway {width:min(222px,100%,100vw - var(-
 @media (max-height:480px) {
   #tag-hud:not(.show-stats):has(.tag-midway.announcing) .tag-readout > div:not(.tag-midway,.tag-oni) {display:none;}
 }
+
+/* 練習中は「待機室へ」などの文字の分も地図との間に空ける。 */
+@media (orientation:landscape) and (max-height:520px) {
+  body.touch #tag-hud:is(.is-training,.is-drill) .tag-map {top:0;right:82px}
+  body.touch #tag-hud:is(.is-training,.is-drill) .tag-map > span {position:absolute;top:54px;right:-82px;max-width:76px}
+}
+@media (max-width:350px) {
+  body.touch #tag-hud .tag-skills {--primary:66px;--small:50px;--gap:9px}
+}

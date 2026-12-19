@@ -376,7 +376,7 @@ export function createWalkGuide(api) {
       target=api.target(id);
     }
     if (id==="quest" && s.reportedJob && i===1) {
-      text="もう届けてくれたんだね！　"+(T?"「クエスト」を押して":"J を押して")+"依頼の一覧も見ておこう。";
+      text="もう届けてくれたんだね！　"+(T?"左上の依頼欄を押して":"J を押して")+"依頼の一覧も見ておこう。";
     }
     if (waitRelease==="resetRun") {
       text=T ? "もう走ってるね。四角いボタンでいったん止まろう。" : "走る速さになってるね。Shift を2回押して、いったん歩く速さに戻そう。";
@@ -396,6 +396,7 @@ export function createWalkGuide(api) {
     set(field(".wc-stop"),(T?"":"X　")+"あとで");
     field(".wc-index").hidden=false;
     notes.hidden=false;
+    if (T && focus==="#minimap" && !$("#minimap").getClientRects().length) focus=s.hudOpen?"#t-open-map":"#hud-toggle";
     const button=focus && focus.split(",").map(sel=>$(sel)).reverse().find(el=>el?.getClientRects().length&&!el.closest("[hidden]"));
     const pcButton = focus==="#t-book" ? $("#pc-book") : null;
     mark(reply ? null : T ? button : pcButton);

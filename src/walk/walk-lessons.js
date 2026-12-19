@@ -26,16 +26,16 @@ export function walkLessons(touch) {
   const key = (pc, mobile) => touch ? mobile : pc;
   const step = (title, text, check, focus, goal) => ({ title, text, check, focus, goal });
   const chapter = (id, title, icon, steps) => ({ id, title, icon, steps });
-  const home = () => step("並木の入口に戻ろう", key("L を押してみて。迷ったときも白樺並木の前に戻れるよ。", "右下の「ほか」を開いて「戻る」を押そう。白樺並木の前に戻れるよ。"),
-    (s,b) => s.homes > b.homes, "#t-more,#t-home");
+  const home = () => step("並木の入口に戻ろう", key("L を押してみて。迷ったときも白樺並木の前に戻れるよ。", "右下の「道具」を開いて「並木に戻る」を押そう。白樺並木の前に戻れるよ。"),
+    (s,b) => s.homes > b.homes, "#t-more,#tool-home");
   const talk = key("そばで E を押そう。","近づいて、話しかけるボタンを押そう。");
   const openBook = key("K を押して野帳を開こう。", "右下の「野帳」を押そう。");
-  const openJournal = key("J を押してみて。","「クエスト」を押してね。");
+  const openJournal = key("J を押してみて。","左上の依頼欄を押してね。");
   const section = (id,title,why) => step("「"+title+"」を開こう",
     s => why + (s.book ? "「"+title+"」に切り替えてみよう。" : openBook), s=>s.book === id && !s.species, ".fb-sec-"+id);
   const call = key("Q で口笛を吹くと、相棒が来てくれるよ。","左下の「相棒」をすばやく2回押すと、相棒が来るよ。");
-  const ride = key("近くに来たら E で乗ろう。","近くに来たら、相棒か右の動物のボタンを押そう。");
-  const stopRide = key("E をもう一度押すと降りられるよ。","右の下矢印を押すと降りられるよ。");
+  const ride = key("近くに来たら E で乗ろう。","近くに来たら、相棒か右の「乗る」を押そう。");
+  const stopRide = key("E をもう一度押すと降りられるよ。","右の「降りる」を押すと降りられるよ。");
   const travel = (id,title,detail) => step(title, detail + key("近づいて E で読もう。","近づいて「読む」を押そう。"),
     s=>s.spot === id, "#t-ride", id);
   const game = (id,title,person,aim,rules) => chapter(id,title,id === "tag" ? "run" : "leaf",[
@@ -64,8 +64,8 @@ export function walkLessons(touch) {
       step("並木で走ってみよう",key("Shift を押しながら W で数歩走ろう。","左下の丸を端まで倒して走ろう。"),
         (s,b)=>s.ran-b.ran>=1.8,"#stick"),
       ...(touch ? [
-        step("自動で歩く","左手を離して右下の三角を押そう。向いた方へ進むよ。",s=>s.auto>0,"#t-auto"),
-        step("自動で走る","同じボタンをもう一度。画面をなぞると曲がれるよ。",s=>s.auto===2,"#t-auto"),
+        step("自動で歩く","左手を離し、右下の「道具」から「自動歩行」を押そう。向いた方へ進むよ。",s=>s.auto>0,"#t-more,#tool-auto"),
+        step("自動で走る","左の「走る」を押そう。画面をなぞると曲がれるよ。",s=>s.auto===2,"#t-pace"),
         step("その場で止まる","四角い停止ボタンを押そう。スティックを動かしても止まるよ。",s=>s.auto===0,"#t-stop")
       ] : [
         step("走る速さに固定","いったん手を離して、Shift をトン、トンと2回。次は W だけで走れるよ。",s=>s.lock),
@@ -76,7 +76,7 @@ export function walkLessons(touch) {
       home()
     ]),
     chapter("quest","依頼を受けて報告する","quest",[
-      step("頼みごとを聞こう",s=>s.job ? s.job.call+"がいるよ。"+talk : "今は受けられる依頼がないみたい。"+key("Z で次の練習に進もう。","「ほか」から「依頼をとばす」を押そう。"),s=>!!s.job?.accepted,"#t-ride","job"),
+      step("頼みごとを聞こう",s=>s.job ? s.job.call+"がいるよ。"+talk : "今は受けられる依頼がないみたい。"+key("Z で次の練習に進もう。","練習の「ほか」から「依頼をとばす」を押そう。"),s=>!!s.job?.accepted,"#t-ride","job"),
       step("依頼の写真を確認",openJournal+" 探す生き物と、頼んだ人がわかるよ。",s=>s.journal,"#t-quest"),
       step("写真の手がかり","名前と写真を覚えたら窓を閉じよう。迷ったらここで地図のヒントも探せるよ。",s=>!s.journal,".j-close"),
       step("生き物を探そう",s=>s.job ? "「"+s.job.name+"」の印に近づいて写真を開こう。"+openJournal+" 依頼の条件も確認できるよ。" : "依頼が変わったら、もう一度受けよう。",s=>s.job?.found),
@@ -95,14 +95,14 @@ export function walkLessons(touch) {
       step("ゆっくり旋回",key("A か D を押して、並木が横に見えるまで曲がってみよう。","スティックを左右に倒して曲がろう。"),(s,b)=>s.turned-b.turned>=0.14,"#stick"),
       step("前へ加速",key("W で加速、S で減速できるよ。少し加速してみて。","スティックを前に倒すと加速、手前で減速。少し加速しよう。"),(s,b)=>s.accelerated-b.accelerated>=0.2,"#stick"),
       step("高さを下げる",key("C を押して、少し下降しよう。","地面の方に視線を向けると、高さを下げられるよ。"),(s,b)=>s.descended-b.descended>=0.12),
-      step("着陸しよう",key("E を1回押すと自動で着陸するよ。","下矢印のボタンを1回押してね。")+" もう一度押すと取り消せるよ。",s=>!s.riding,"#t-ride"),
+      step("着陸しよう",key("E を1回押すと自動で着陸するよ。","「着陸」を1回押してね。")+" もう一度押すと取り消せるよ。",s=>!s.riding,"#t-ride"),
       home()
     ]),
     chapter("tour","ワシの自動遊覧","tour",[
-      step("行き先を選ぼう",key("T で遊覧飛行の行き先を開こう。","右下の「ほか」から「遊覧」を開こう。")+" ワシを呼ぶ前でも使えるよ。",s=>s.tourMenu || s.touring,"#t-more,#t-tour"),
+      step("行き先を選ぼう",key("T で遊覧飛行の行き先を開こう。","右下の「道具」から「遊覧飛行」を開こう。")+" ワシを呼ぶ前でも使えるよ。",s=>s.tourMenu || s.touring,"#t-more,#tool-tour"),
       step("上空から校舎を探そう","「大学をぐるっと巡る」を選んでみよう。ほかの行き先を選んでもいいよ。",s=>s.touring,"[data-go=loop]"),
       step("自分で飛んでみよう", key("もう一度 T を押すと、自分で操れるよ。","左のスティックを動かすと、自分で操れるよ。"),s=>!s.touring,"#stick"),
-      step("好きな場所で降りる",key("E を1回押して着陸しよう。","下矢印のボタンを1回押して着陸しよう。"),s=>!s.riding,"#t-ride"),
+      step("好きな場所で降りる",key("E を1回押して着陸しよう。","「着陸」を1回押して着陸しよう。"),s=>!s.riding,"#t-ride"),
       home()
     ]),
     chapter("places","掲示板と案内板を読む","here",[
@@ -111,8 +111,8 @@ export function walkLessons(touch) {
       travel("board-info1","正門側の案内板","案内所の掲示板で散歩のコースを調べよう。")
     ]),
     chapter("map","視点・地図・写真の印","map",[
-      step("目線を変えよう",key("V で視点を変えてみて。ホイールで距離も調整できるよ。","「視点」で目線を変えよう。指2本でカメラの距離も変えられるよ。"),(s,b)=>s.view!==b.view,"#t-view"),
-      step("全体図を開こう",key("N を押してみよう。","右上のミニマップを押してみて。")+" 現在地と白樺並木を見比べよう。",s=>s.map,"#minimap"),
+      step("目線を変えよう",key("V で視点を変えてみて。ホイールで距離も調整できるよ。","「道具」の「視点」で目線を変えよう。指2本でカメラの距離も変えられるよ。"),(s,b)=>s.view!==b.view,"#t-more,#tool-view"),
+      step("全体図を開こう",key("N を押してみよう。","右上のミニマップを押してみて。隠しているときは左上の情報から「学内の地図」を開こう。")+" 現在地と白樺並木を見比べよう。",s=>s.map,"#minimap"),
       step("今いる場所を探す","右の的のボタンを押してみて。自分の位置が真ん中に戻るよ。",(s,b)=>s.centered>b.centered,"#bm-me"),
       step("季節で見比べる","下のつまみを動かして、気になる月を選ぼう。その月に記録された場所が残るよ。",s=>s.map && s.month>0,"#bm-cal-month"),
       step("一年分に戻す","点が集まるのはどのあたりかな？ 「すべて」で一年分に戻そう。",s=>s.map && !s.month,"#bm-cal-all"),
@@ -136,13 +136,13 @@ export function walkLessons(touch) {
       step("現地で見つけたら","写真と場所、日付を残すと見返せるよ。読み終えたら右上の × で閉じよう。",s=>!s.recordGuide && !s.book,".fb-close")
     ]),
     chapter("wildlife","動物を呼ぶ・見送る","call",[
-      step("どんな動物が来るかな",key("R を押すと近くの動物がついてくるよ。","「ほか」の「呼び寄せる」を押すと、近くの動物がついてくるよ。"),s=>s.followers>0,"#t-more,#t-call"),
-      step("森へ帰そう",key("もう一度 R で見送ろう。","もう一度「ほか」から「呼び寄せる」を押して見送ろう。")+" 本物の野生動物は呼び寄せず、離れた所からそっと見守ってね。",s=>s.followers===0,"#t-more,#t-call")
+      step("どんな動物が来るかな",key("R を押すと近くの動物がついてくるよ。","「道具」の「呼び寄せる」を押すと、近くの動物がついてくるよ。"),s=>s.followers>0,"#t-more,#tool-call"),
+      step("森へ帰そう",key("もう一度 R で見送ろう。","もう一度「道具」から「呼び寄せる」を押して見送ろう。")+" 本物の野生動物は呼び寄せず、離れた所からそっと見守ってね。",s=>s.followers===0,"#t-more,#tool-call")
     ]),
     chapter("portrait","しぐさと記念写真","camera",[
-      step("手を振ってみよう",key("G を押してしぐさの一覧を開いてね。","右下の「ほか」から「しぐさ」を押そう。")+" 好きなしぐさであいさつしてみよう。",s=>s.gestures,"#t-more,#t-gesture"),
+      step("手を振ってみよう",key("G を押してしぐさの一覧を開いてね。","右下の「道具」から「しぐさ」を押そう。")+" 好きなしぐさであいさつしてみよう。",s=>s.gestures,"#t-more,#tool-gesture"),
       step("好きなしぐさを選ぶ","しぐさを一つ選んでみよう。",s=>!s.gestures),
-      step("並木を背景に",key("V で自分が見える視点にして Y を押そう。","「視点」で自分が見えるようにして、「ほか」の「写真」を押そう。")+" グループで開くと集合写真になるよ。",s=>s.portrait,"#t-more,#t-photo"),
+      step("並木を背景に",key("V で自分が見える視点にして Y を押そう。","「道具」の「視点」で自分が見えるようにして、「記念撮影」を押そう。")+" グループで開くと集合写真になるよ。",s=>s.portrait,"#t-more,#tool-photo"),
       step("記念写真を撮る","ポーズを選ぶと3秒後に撮影。保存は自分で選べるよ。撮らずに閉じても大丈夫。",s=>!s.portrait,".ph-close")
     ]),
     ...(touch ? [] : [chapter("keys","ジャンプと操作の早見表","controls",[

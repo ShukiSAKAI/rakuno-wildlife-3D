@@ -180,3 +180,9 @@ body #online-list.sheet:has(.hr-depart) .ol-body{flex:0 1 auto}
 #online-list .oc-outings dl{margin:0;display:grid;gap:0 20px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
 #online-list .oc-outings dl div{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #dbe1d2}
 #online-list .oc-outings dd{margin:0;font-weight:700;color:#385734;font-variant-numeric:tabular-nums}
+
+body.touch #online-list.sheet :is(.hr-seat>button,.hr-row button,button.hr-talk,.hr-filter button) {min-height:44px}
+body.touch #online-list.sheet .hr-row {gap:8px}
+@media (orientation:landscape) and (max-height:480px) {
+  body.touch #online-list .hr-place+.hr-scene {height:78px}
+}

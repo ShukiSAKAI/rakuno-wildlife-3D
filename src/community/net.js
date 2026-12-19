@@ -535,7 +535,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
         lastActivity=value;send({t:"activity",value});
       }
     },
-    update(dt, showPeers = true) {
+    update(dt, showPeers = true, eye = null) {
       const now = performance.now();
       walking=showPeers;
       if(showPeers)updateLabels(now);
@@ -589,14 +589,26 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
           p.mesh.rotation.set(0, c.yaw, 0);
           p.mesh.userData.animate(p.phase, Math.min(0.7, (s.sp || 0) * 0.12));
         }
+        // 合流した人の頭や背中がカメラをふさぐ間も、移動の補間は止めない。
+        if (eye && eye.y > c.y-.5 && eye.y < p.mesh.position.y+2.7 &&
+            (eye.x-c.x)**2 + (eye.z-c.z)**2 < (p.mount ? 1.6 : 1.15)**2) {
+          p.mesh.visible = false;
+          if (p.mount) p.mount.mesh.visible = false;
+        }
       }
     },
-    // ミニマップなどに使う他の人の位置（[x, z, 名前, 見た目, id, 同じグループか]）
+    hideLabels(hide){
+      for(const p of peers.values()){
+        hide(p.label);
+        hide(p.mesh.userData.chatBubble?.sprite);
+      }
+    },
     hidePeople(hide,ids){for(const [id,p] of peers)if(!ids?.includes(id)){hide(p.mesh);hide(p.mount?.mesh);}},
     portraitBody(id){return peers.get(id)?.mesh;},
     roster() { return [...peers].map(([id,p])=>[p.cur?.x,p.cur?.z,p.name,p.style,id,group.has(id)]); },
     titleOf,
     activityOf(id) {return peers.get(id)?.activity||"";},
+    // ミニマップなどに使う他の人の位置（[x, z, 名前, 見た目, id, 同じグループか]）
     positions() { return [...peers.entries()].filter(([id, p]) => p.cur && !p.away && !blocked.has(id)).map(([id, p]) => [p.cur.x, p.cur.z, p.name, p.style, id, group.has(id)]); },
     // グループ
     get supportsWalk() { return supportsWalk && this.online; },

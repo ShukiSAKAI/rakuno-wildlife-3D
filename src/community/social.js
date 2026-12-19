@@ -228,7 +228,7 @@ export function createSocial(ctx) {
       if (tab===3) body+=pending.map(call=>invitationHTML(call)).join("");
       const guest=ctx.photoInvite();
       if(guest && tab===0)body+=`<div class="ol-note">${escapeHtml(guest.name)}さんと集合写真を撮りますか？<div class="hr-row">${btn("pose","参加してポーズを選ぶ","camera","ol-main")}${btn("declinePhoto","見送る")}</div></div>`;
-      if(tab===0)body+='<div class="oc-self">'+moodButton+btn("self","調査員証","person")+"</div>"+(conn.online?hall.featured():"")+`<div class="ol-between"><h3>${icon("online")}ほかの人　${peers.length}人</h3>${callBtn}</div>`+peers.map(p=>row(p)).join("")+
+      if(tab===0)body+='<div class="oc-self">'+moodButton+btn("self","調査員証","person")+"</div>"+(ctx.touch && conn.online?`<div class="ol-places"><button data-team-talk>${icon("chat")} 会話を開く</button></div>`:"")+(conn.online?hall.featured():"")+`<div class="ol-between"><h3>${icon("online")}ほかの人　${peers.length}人</h3>${callBtn}</div>`+peers.map(p=>row(p)).join("")+
         (!peers.length ? (conn.online?"<p>今はあなたひとりです。ほかの人が来ると、ここに名前が並びます。</p>":"")+
           guideRibbon("team",ctx.touch,"meeting") : "");
       if(tab===1)body+=btn("fields","調査員証の公開設定","view","ol-choice")+`<div class="ol-places"><button data-join-page="1">${icon("online")} 班のしおり</button>${conn.groupSize&&conn.supportsGroupChat?`<button data-team-talk>${icon("chat")} 班の会話</button>`:""}</div>`+

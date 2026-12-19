@@ -94,8 +94,8 @@ function miniPage({atlas,requests}){
   return `<div class="at-page"><h4>右上の小さな地図</h4>
     <div class="at-pref">${Object.entries(miniModes).map(([k,text])=>radio("mini",k,text,{
       auto:"仲間・依頼・探す条件に合わせて切り替える",walk:"看板や知り合い、見つけた写真の位置",search:"歩いた場所の分布と見つけた写真",
-      tasks:"依頼人とヒントの範囲",group:"ほかの人と集合の目印",off:requests.touch?"「ほか」の学内地図から再表示できます":"Nキーで全体図から再表示できます",
-    }[k],mini===k)).join("")}</div>
+      tasks:"依頼人とヒントの範囲",group:"ほかの人と集合の目印",off:requests.touch?"左上の情報の「学内の地図」から再表示できます":"Nキーで全体図から再表示できます",
+    }[k],(requests.touch && document.documentElement.dataset.miniSize==="off"?"off":mini)===k)).join("")}</div>
     <h4>写真の下の名前</h4>
     <div class="at-pref">${Object.entries(names).map(([k,text])=>radio("names",k,text,"",label===k)).join("")}</div>
     <p class="at-guide">名前を伏せる依頼では、近づいても名札が付きません。</p></div>`;
@@ -209,7 +209,11 @@ export function atlasNotes(ctx){
       if(o)snap.requests.take(o);
       ctx.changed();render();return;
     }
-    if(d.pref){atlas.set({[d.pref]:d.value});ctx.changed();render();return;}
+    if(d.pref){
+      atlas.set({[d.pref]:d.value});
+      if(d.pref==="mini")ctx.miniChanged?.(d.value);
+      ctx.changed();render();return;
+    }
     if(page.kind!=="filters")return;
     let message="";
     if(d.use!=null)page.form={...atlas.data.saved[d.use]};

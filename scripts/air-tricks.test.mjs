@@ -1,70 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createGrowth} from "../src/observations/growth.js";
-import {airTricks,scanDirection} from "../src/walk/air-tricks.js";
+import {walkJumpSpeed,walkFall,scanDirection} from "../src/walk/air-tricks.js";
 import {compassName} from "../src/walk/binoculars.js";
 
 const skills=count=>createGrowth(()=>"Fungi",Array.from({length:count},(_,i)=>"菌"+i)).state.mobility.air;
-const power=skills(600);
-
-test("野帳で順に使えるようになる。糸と多段ジャンプは従来の判定に任せる",()=>{
-  for(const [n,key] of [[15,"lens"],[40,"scan"],[60,"dive"],[90,"glide"],[125,"dash"],[175,"reach"],
-    [250,"chain"],[300,"lift"],[400,"fast"],[500,"hold"],[600,"leap"]]) {
+test("双眼鏡と糸の成長を保ち、散歩は常時有効な技だけを解放する",()=>{
+  for(const [n,key] of [[15,"lens"],[40,"scan"],[175,"reach"],[250,"chain"],[600,"leap"]]) {
     assert.ok(!skills(n-1)[key]);
     assert.ok(skills(n)[key]);
   }
-  assert.equal(skills(199).dash,1);
-  assert.equal(skills(200).dash,2);
-  assert.ok(!power.jumps&&!power.web);
+  assert.deepEqual(Object.keys(skills(600)),["lens","scan","reach","chain","leap"]);
 });
 
-test("地面からの大ジャンプと空中での上昇は別。技を切り替えても回数が戻らない",()=>{
-  const a=airTricks();
-  assert.equal(a.activate("lift",skills(599),true,0),null);
-  for(const name of ["glide","dive","hold","dash"])assert.equal(a.activate(name,power,true,0),null);
-  assert.ok(a.activate("lift",power,true,0)>10);
-  assert.ok(a.activate("lift",power,false,-5)>10);
-  a.cancel();
-  assert.equal(a.activate("lift",power,false,-2),null);
-  assert.equal(a.activate("dash",power,false,0),0);
-  assert.equal(a.activate("dash",power,false,0),null);
-  a.activate("glide",power,false,0);
-  assert.equal(a.activate("dash",power,false,-3),0);
-  a.cancel();
-  assert.equal(a.activate("dash",power,false,0),null);
-  a.land();
-  assert.equal(a.activate("dash",power,false,-4),0);
-  assert.equal(a.left.lift,true);
-});
-
-test("描画頻度にかかわらずダッシュは8.84m。静止は累計4秒まで",()=>{
-  for(const dt of [.05,1/60,1/120]){
-    const a=airTricks();a.activate("dash",power,false,0);
-    let distance=0;
-    for(let i=0;i<1/dt;i++){distance+=dt*a.velocity(dt,power,true);a.vertical(dt,0,1);}
-    assert.ok(Math.abs(distance-8.84)<.001);
-    assert.equal(a.current,"");
-    assert.equal(a.activate("hold",power,false,-20),0);
-    for(let i=0;i<2/dt;i++)assert.equal(a.vertical(dt,0,1),0);
-    a.cancel();
-    assert.equal(a.activate("hold",power,false,-1),0);
-    for(let i=0;i<=2/dt;i++)a.vertical(dt,0,1);
-    assert.equal(a.current,"");
-    assert.equal(a.activate("hold",power,false,-1),null);
-  }
-});
-test("急降下から滑空に切り替え、前進で高速滑空。通常時の重力に戻せる",()=>{
-  const a=airTricks();let v=a.activate("dive",power,false,4);
-  for(let i=0;i<12;i++)v=a.vertical(.05,v,1);
-  assert.ok(v < -23);
-  a.activate("glide",power,false,v);
-  for(let i=0;i<12;i++)v=a.vertical(.05,v,1);
-  assert.ok(v>=-2.12&&v<0);
-  assert.equal(a.velocity(.05,power,false),a.velocity(.05,skills(399),true));
-  assert.ok(a.velocity(.05,power,true)>a.velocity(.05,power,false));
-  a.activate("glide",power,false,v);
-  assert.equal(a.velocity(.05,power,true),0);
-  assert.ok(a.vertical(.05,v,1)<v);
+test("600種からどの段でも大ジャンプ。鳥の効果は落下だけに効く",()=>{
+  assert.equal(walkJumpSpeed(skills(599),1.1),5.5);
+  assert.equal(walkJumpSpeed(skills(600),1.1),11.8);
+  assert.equal(walkFall(.05,2,.8),walkFall(.05,2,1));
+  assert.ok(walkFall(.05,-2,.8)>walkFall(.05,-2,1));
 });
 
 test("下見は既知の写真・表示対象外・位置を動かした札・伏せた依頼を飛ばして方角だけ示す",()=>{

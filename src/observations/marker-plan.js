@@ -30,6 +30,8 @@ export function describePins(records,leaves,goals,now=Date.now()) {
   }
   return map;
 }
+// 同じ種を登録していても、まだ持っていない一枚は未収集。
+export const markerRank = info => info?.active ? 0 : info?.owns ? 2 : 1;
 export function pinPriority(o,s,seasonMatch) {
   // 名前を伏せた難問は順番や枠からも答えを示さない。
   if(s?.active)return 0;

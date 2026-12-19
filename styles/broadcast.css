@@ -91,3 +91,12 @@ body #online-list.sheet.clean-view .cast-top,body #online-list.sheet.flying:has(
 
 /* スマホでは視点のボタンを1つにまとめる。PC は「全体を見る・自由・背後へ」を並べたまま。 */
 body:not(.touch) #online-list .cast-buttons .cast-phone,body.touch #online-list .cast-buttons .cast-pc{display:none!important}
+
+/* 指で直接選べる順位表。横持ちで高さが足りないときは「順位」から選ぶ。 */
+body.touch #online-list.sheet .cast-top:not([hidden]) {width:min(180px,100vw - 136px)}
+body.touch #online-list.sheet .cast-top button {min-height:44px;grid-template-columns:2.35em minmax(0,1fr) auto}
+body.touch #online-list.sheet .cast-buttons {gap:6px}
+@media (max-height:410px) {
+  body.touch #online-list.sheet .cast-top:not([hidden]) {display:none}
+  body.touch #online-list.sheet:has(.cast-top:not([hidden])) .cast-news {top:calc(var(--top) + 63px)}
+}

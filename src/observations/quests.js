@@ -1055,7 +1055,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       if(s.paused)body='<p class="q-warn">前のお願いをお休み中だよ。クエストの「止めているクエスト」から確認してね。</p>';
       if(!full)body=`<section class="rq-choices"><b>ほかのお願いから選ぶ</b><div class="rq-options"></div></section>`+body;
       buttons = full ? [["わかった", close]] : [[deposited(q.name)?"控えた写真で受ける":"引き受ける", () => { acceptQuest(s,q.name); close(); }], ["あとで", close]];
-      ui.showBubble(n.mesh, "ちょっといいかな？");
+      if (!ui.touch) ui.showBubble(n.mesh, "ちょっといいかな？");
     } else if (now === "active") {
       const question = face ? "" : `<p>${esc(requestLabel(q,n))}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>`;
       body = question + targetCard(q, s.hint, lv, face && n);
@@ -1430,7 +1430,26 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     if(course?.stops.slice(course.i).some(stop=>!npcs.some(n=>n.def.id===stop.npc && courseReady(n) &&
       current(n).records.some(o=>o.x===stop.x && o.z===stop.z))))course=null;
     shareActive();
-    logEl.innerHTML = `<div class="ql-buttons"><button type="button" id="journal-btn">${icon("quest")} ${esc(t("クエスト"))} ${activeCount()}/${MAX_ACTIVE}<kbd>J</kbd></button><button type="button" id="book-btn">${icon("book")} 野帳を開く<kbd>K</kbd></button></div>` + npcs.filter((n) => unlocked(n) && ["active", "found"].includes(state(n))).map((n) => {
+    const requests = npcs.filter(n => unlocked(n) && ["active","found"].includes(state(n)));
+    if (ui.touch) {
+      const n=requests[0], found=n && state(n)==="found", q=n && current(n);
+      const picture=q && (found || clueOf(q,n).show) && !q.sample?.photoRestricted && q.sample?.photo;
+      const name=q ? (found ? speciesName(q.sample,q.name) : requestLabel(q,n)) : "";
+      const label=name ? (found ? name+"を報告" : name+"を探す") : t("クエスト");
+      const thumb=picture ? `<img ${photoAttrs(picture,"32px")} alt="">` : icon(found?"check":"quest");
+      let mobile=document.getElementById("t-quest");
+      if(!mobile){
+        mobile=document.createElement("button");
+        mobile.id="t-quest";
+        mobile.onclick=e=>{e.stopPropagation();toggleJournal();};
+        document.getElementById("hud-bar").after(mobile);
+      }
+      mobile.classList.toggle("has-request",!!q);
+      mobile.innerHTML=`${thumb}<span>${esc(label)}</span>${requests.length>1?"<b>+"+(requests.length-1)+"</b>":""}<i aria-hidden="true">›</i>`;
+      const img=mobile.querySelector("img");
+      if (img) img.onerror=()=>{ img.insertAdjacentHTML("afterend",icon(found?"check":"quest")); img.remove(); };
+    }
+    logEl.innerHTML = `<div class="ql-buttons"><button type="button" id="journal-btn">${icon("quest")} ${esc(t("クエスト"))} ${activeCount()}/${MAX_ACTIVE}<kbd>J</kbd></button><button type="button" id="book-btn">${icon("book")} 野帳を開く<kbd>K</kbd></button></div>` + requests.map((n) => {
       const q = current(n), found = state(n) === "found";
       const label = t(found ? "{name}を見つけた。{person}に報告しよう" : "探す：{name}（依頼：{person}）", {
         name: found ? speciesName(q.sample,q.name) : requestLabel(q,n), person: getLanguage() === "ja" ? callName(n) : npcDisplayName(n.def),
@@ -3218,12 +3237,9 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         ${mobility.web ? `<b>${icon("spider")} ${esc(t("糸"))}</b>` : ""}
         ${nextMove ? `<span>${esc(nextMove)}</span>` : ""}
       </div>
-      ${moves.dive?`<details class="aw-keys"><summary>${icon("bird")} 空の技の使い方</summary>
-        <p>${ui.touch?"左の「空の技」で操作ボタンを切り替えます。":"各キーを空中で押します。"}着地すると回数が戻ります。</p>
-        ${[["C","急降下","dive","糸からも降りる"],["Z","滑空","glide",moves.fast?"前進で加速。もう一度押すと解除":"もう一度押すと解除"],
-          ["X","空中ダッシュ","dash",moves.dash+"回"],["I","上昇","lift","1回だけ風に乗る"],["0","静止","hold","最長4秒"],["I","大跳び","leap","地面から高く跳ぶ"]]
-          .filter(([, ,k])=>moves[k]).map(([k,name,,detail])=>`<div>${ui.touch?"":`<kbd>${k}</kbd>`}<b>${name}</b>${detail}</div>`).join("")}
-        ${moves.reach?`<p>糸は90m先まで届きます。${moves.chain?"糸が離れる前に次の木を向くと、続けてもう一度掛かります。":""}</p>`:""}
+      ${moves.reach?`<details class="aw-keys"><summary>散歩の技</summary>
+        ${moves.leap?"<p>いつものジャンプで四段目まで高く跳べます。</p>":""}
+        <p>糸は90m先まで届きます。${moves.chain?"糸が離れる前に次の木を向くと、続けてもう一度掛かります。":""}</p>
       </details>`:""}
       <ul>${rows}</ul>
       <p>右の生き物を図鑑に登録すると、星がついて能力がさらに伸びます。</p>
@@ -4393,10 +4409,16 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         const want = d < 9 && !n.idle.seated ? Math.atan2(-dx, -dz) : n.yaw;
         let dy = want - n.mesh.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         n.mesh.rotation.y += dy * Math.min(1, dt * 4);
-        if (d < 7 && !n.greeted && q && s !== "active" && !throughLens && !talking) {
+        const quiet = ui.touch && (throughLens || eye && eye.y - n.mesh.position.y > 12);
+        const bubble=n.mesh.userData.chatBubble?.sprite;
+        if(bubble)bubble.visible=!throughLens && !quiet;
+        n.label.visible = !throughLens && (!ui.touch || (!quiet && d < 16));
+        if (d < 7 && !n.greeted && !quiet && q && s !== "active" && !throughLens && !talking) {
           n.greeted = true;
           if (!n.isDog && !n.idle.habit && !motionPreference.matches) n.greetAt = t;
-          if(t>=nextHello){
+          if(t>=nextHello && (!ui.touch || (!met.has(n.def.id) && !n.saidHello) || (s==="found" && n.saidReport!==q.name))) {
+            n.saidHello=true;
+            if(s==="found")n.saidReport=q.name;
             ui.showBubble(n.mesh,n.isDog?"ワン！":s==="found"?"見つかった？":friendTier(n)>=2?"あ、また来てくれたね！":n.idle.seated?"ひと休み？":"おーい！");
             const msg=n.mesh.userData.chatBubble?.sprite;
             if(msg)msg.position.y=n.label.position.y+.63;

@@ -8,7 +8,7 @@ import {markerCache} from "./marker-cache.js";
 import {campusPoints,displayRecord} from "../exploration/records.js";
 import { icon } from "../ui/icons.js";
 import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit, decoratePhoto } from "./marker-photo.js";
-import { groupPins, pinStyle } from "./marker-plan.js";
+import { groupPins, pinStyle, markerRank } from "./marker-plan.js";
 
 export function createMarkers(ctx) {
   const { scene, camera, obsData, GROUPS, groupOf, toXZ, heightAt, insideBuilding, buildingsAt, env, SEASONS, showToast, player, onRebuild } = ctx;
@@ -197,9 +197,9 @@ export function createMarkers(ctx) {
           relative.set(o.x,o.y+markerTop(o),o.z).project(camera);
           if(Math.abs(relative.z)>=1 || Math.abs(relative.x)>1.15 || Math.abs(relative.y)>1.3)return;
         }
-        want.push({o,i,d2});
+        want.push({o,i,d2,rank:markerRank(state(o))});
       });
-      want.sort((a, b) => a.d2 - b.d2);
+      want.sort((a,b) => a.rank-b.rank || a.d2-b.d2);
       if (want.length > PHOTO.max) want.length = PHOTO.max;
     }
     const ids = new Set(want.map(({ o }) => o.id));
