@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { queueRange } from "./buffer-range.js";
 
 // 地面・道路・建物は頂点・法線・当たり判定をそのままに、描く三角形の番号だけを絞る。
 // 区画ごとにメッシュを増やさず、各材質につき1回で描く。
@@ -12,50 +13,63 @@ function tileSurface(mesh, size) {
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   }
   const index = geometry.index;
-  const tiles = new Map();
+  // 三角形ごとに文字列と可変長配列を作らず、区画の必要量を先に数える。
+  // 同じ区画の番号が続く地面や屋根では地図を引き直す必要もない。
+  const tiles = new Map(), cells = [];
+  const lookup = new Uint32Array(index.count / 3);
   const p = new THREE.Vector3();
+  let key, tile;
   for (let i = 0; i < index.count; i += 3) {
     const a = index.array[i];
-    const key = Math.floor(position.getX(a) / size) + "," + Math.floor(position.getZ(a) / size);
-    let tile = tiles.get(key);
-    if (!tile) {
-      tile = { bounds: new THREE.Box3(), indices: [], visible: false };
-      tiles.set(key, tile);
+    const coord = Math.floor(position.getX(a) / size) * 65536 + Math.floor(position.getZ(a) / size);
+    if (key !== coord) {
+      key = coord;
+      tile = tiles.get(key);
+      if (!tile) {
+        tile = { bounds: new THREE.Box3(), id: cells.length, count: 0, offset: -1 };
+        tiles.set(key, tile);
+        cells.push(tile);
+      }
     }
+    tile.count += 3;
+    lookup[i / 3] = tile.id;
     // 区画をまたぐ三角形も、3頂点すべてを含む箱で判定する。
     for (let j = i; j < i + 3; j++) {
-      const v = index.array[j];
-      tile.indices.push(v);
-      tile.bounds.expandByPoint(p.fromBufferAttribute(position, v));
+      tile.bounds.expandByPoint(p.fromBufferAttribute(position, index.array[j]));
     }
   }
-  const cells = [...tiles.values()];
-  for (const tile of cells) tile.indices = new index.array.constructor(tile.indices);
+  for (const cell of cells) {
+    cell.indices = new index.array.constructor(cell.count);
+    cell.count = 0;
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    const cell = cells[lookup[i / 3]];
+    cell.indices[cell.count++] = index.array[i];
+    cell.indices[cell.count++] = index.array[i+1];
+    cell.indices[cell.count++] = index.array[i+2];
+  }
   index.setUsage(THREE.DynamicDrawUsage);
   geometry.setDrawRange(0, 0);
 
   return (frustum, shadowCenter, shadowRadius) => {
-    let changed = false;
+    let count = 0, start = Infinity, end = 0;
     const casts = mesh.castShadow && shadowRadius > 0;
-    for (const tile of cells) {
-      const visible = frustum.intersectsBox(tile.bounds) ||
-        (casts && tile.bounds.distanceToPoint(shadowCenter) < shadowRadius);
-      if (visible !== tile.visible) changed = true;
-      tile.visible = visible;
-    }
-    if (!changed) return;
-    let count = 0;
-    for (const tile of cells) {
-      if (!tile.visible) continue;
-      index.array.set(tile.indices, count);
-      count += tile.indices.length;
+    for (const cell of cells) {
+      if (!frustum.intersectsBox(cell.bounds) &&
+          !(casts && cell.bounds.distanceToPoint(shadowCenter) < shadowRadius)) {
+        cell.offset = -1;
+        continue;
+      }
+      if (cell.offset !== count) {
+        index.array.set(cell.indices, count);
+        cell.offset = count;
+        start = Math.min(start, count);
+        end = count + cell.count;
+      }
+      count += cell.count;
     }
     geometry.setDrawRange(0, count);
-    index.clearUpdateRanges();
-    if (count) {
-      index.addUpdateRange(0, count);
-      index.needsUpdate = true;
-    }
+    queueRange(index,start,end);
   };
 }
 

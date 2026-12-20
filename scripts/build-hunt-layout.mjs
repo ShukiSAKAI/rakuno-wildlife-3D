@@ -36,7 +36,7 @@ function onStream(x,z,pts) {
   }
   return false;
 }
-const {heightAt}=createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W});
+const {heightAt}=createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W,water});
 const round = value => +value.toFixed(3);
 const places=[];
 for (const o of campusPoints(observations)) {

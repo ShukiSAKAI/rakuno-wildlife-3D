@@ -5,6 +5,8 @@ import * as THREE from "three";
 export const FACE = {
   roof: 0, plaster: 1, brick: 2, campus: 3, library: 4, hall: 5, stable: 6, glasshouse: 7,
   town: 8, trim: 9, entrance: 10, shutter: 11, skylight: 12, deck: 13,
+  arena: 14, stair: 15, dorm: 16, lounge: 17, clinic: 18, screen: 19,
+  paired: 20, school: 21, classroom: 22,
 };
 export function facadePaint() {
   const n = 256, layers = Object.keys(FACE).length;
@@ -141,6 +143,102 @@ export function facadePaint() {
     for (let i=1;i<14;i+=3) rect(1,y+i,8,1,"#a8aaa2");
   }
   keep(FACE.deck);
+
+  // 健民館1。上階を縦に区切る目地と、階段室の細長い窓。1枚で全階を覆う。
+  for (const face of [FACE.arena, FACE.stair]) {
+    slab();
+    rect(0, 0, n, 198, grad(0, 198, ["#e2e6e7", "#fffffd", "#e4e6e3"]));
+    for (let x = 0; x < n; x += 32) rect(x, 0, 1, 198, "#ccd0cf");
+    if (face === FACE.stair) {
+      for (let x = 15; x < n; x += 50) {
+        rect(x, 2, 28, 196, "#47545f");
+        for (let y = 9; y < 192; y += 48) {
+          rect(x + 2, y, 24, 41, grad(y, 41, ["#385061", "#7698ad", "#547684"]));
+          rect(x + 1, y + 26, 26, 2, frost);
+        }
+      }
+    } else {
+      rect(0, 0, 13, 198, "#353f42");
+      rect(13, 0, 5, 198, "#707a7b");
+      rect(18, 0, 6, 198, "#fffef8");
+    }
+    rect(0, 198, n, 58, grad(198, 58, ["#737a78", "#b1b7b2", "#acb1ad"]));
+    for (let x = 0; x < n; x += 64) rect(x, 198, 1, 58, "#858b88");
+    for (let x = 20; x < n; x += 80) {
+      rect(x, 210, 54, 26, "#435053");
+      rect(x+3, 212, 48, 22, grad(212, 22, ["#345060", "#91adba"]));
+      rect(x+26, 211, 2, 24, graphite);
+      rect(x-1, 236, 56, 1, frost);
+    }
+    keep(face);
+  }
+
+  // 清温寮の小窓。縦枠と水切りを白く残す。
+  slab();
+  glazing(68,66,120,99,2,0,"#e0e3de");
+  rect(60,167,136,2,"#938b7e");
+  keep(FACE.dorm);
+
+  // 酪農学園ホールの上階。ガラスの上下を濃い銅色の外装板で挟む。
+  rect(0,0,n,n,grad(0,n,["#98837d","#715855","#5c4540"]));
+  for (let x=0; x<n; x+=64) {
+    rect(x,0,2,n,"#473b33");
+    rect(x+2,0,2,n,"#a49786");
+  }
+  glazing(-1,71,258,119,3,0,"#453c36");
+  rect(0,189,n,7,"#433b36");
+  rect(0,196,n,24,grad(196,24,["#3f342a8f","#42362b00"]));
+  keep(FACE.lounge);
+
+  slab();
+  glazing(46,38,164,121,2,0,"#dce4e2");
+  for (const x of [42,205]) rect(x,35,9,133,"#fbfcfa");
+  keep(FACE.clinic);
+  // 動物医療センターの上階は、細かい穴のある外装で日差しを遮る。
+  rect(0,0,n,n,"#d1d1cf");
+  for (let x=0;x<n;x+=16) {
+    rect(x,0,1,n,"#bdbcb9");
+    rect(x+1,0,1,n,"#e2e2df");
+    for (let y=0; y<255; y+=32) {
+      rect(x+6,y+10,4,13,"#8c8b83");
+      rect(x+7,y+11,2,11,"#444843");
+      rect(x+6,y+23,5,1,"#f0efec");
+    }
+  }
+  keep(FACE.screen);
+  // C2号館の淡い外壁と、桃色の帯で縦につながる二列の窓。
+  rect(0,0,n,n,grad(0,n,["#f5f2ed","#f8f7f5","#e8e3df"]));
+  for (const x of [44,159]) {
+    rect(x-2,0,56,n,"#bda199");
+    rect(x,0,53,n,"#e6c3b5");
+    glazing(x,47,53,117,1,0,"#b1a4a1");
+    rect(x,123,53,3,"#ededee");
+    rect(x-6,0,5,n,"#d3cfc9");
+  }
+  keep(FACE.paired);
+
+  // 講堂を挟む二棟。細い窓二枚の間に赤れんがの壁が入る。
+  slab();
+  rect(31,0,194,n,"#e7e3db");
+  rect(36,34,184,181,"#b9856e");
+  for (let y=34;y<215;y+=7) {
+    for (let x=81+(y%2)*6;x<174;x+=12) {
+      const tint = Math.round(noise()*22);
+      rect(x,y,11,6,`rgb(${202+tint},${120+tint},${91+tint})`);
+    }
+  }
+  for (const x of [37,179]) {
+    rect(x-4,0,48,n,"#d4cfc4");
+    glazing(x,36,40,174,1,34,"#c9c5b8");
+    rect(x,183,40,3,"#ede8df");
+  }
+  keep(FACE.school);
+  rect(0,0,n,n,"#f5f4ee");
+  rect(19,0,218,n,"#dccab6");
+  rect(21,0,214,n,"#fffefa");
+  glazing(26,31,204,129,2,77,"#c4c4c1");
+  rect(25,173,206,34,"#bc8373");
+  keep(FACE.classroom);
 
   const map = new THREE.DataArrayTexture(pixels, n, n, layers);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;

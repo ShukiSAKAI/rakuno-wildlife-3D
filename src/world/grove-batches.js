@@ -1,42 +1,54 @@
 import * as THREE from "three";
+import { queueRange } from "./buffer-range.js";
 
 // 幹や葉の種類ごとに近景と遠景を各一回で描く。同じ並びが続く間は配置を送り直さない。
-function batch(parent, label, geometry, material, capacity, receiveShadow) {
+export function treeBatch(parent, label, geometry, material, capacity, receiveShadow, tint = true) {
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = label;
   mesh.frustumCulled = false;
   mesh.receiveShadow = receiveShadow;
   mesh.userData.shadowSet = true;
   mesh.visible = false;
-  mesh.setColorAt(0,new THREE.Color());
+  if (tint) mesh.setColorAt(0,new THREE.Color());
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
   parent.add(mesh);
   const order = [];
-  let length = 0, changed = false;
+  let length = 0, start = Infinity, end = 0;
   function append(tree) {
     if (order[length] !== tree) {
       order[length] = tree;
       mesh.setMatrixAt(length,tree.matrix);
-      mesh.setColorAt(length,tree.tint);
-      changed = true;
+      if (tint) mesh.setColorAt(length,tree.tint);
+      start = Math.min(length,start);
+      end = length+1;
+    }
+    length++;
+  }
+  // 下草は一株ずつ行列と色のオブジェクトを保たず、区画の数値列を使う。
+  function appendGrass(tile,index) {
+    const id = tile.first+index;
+    if (order[length] !== id) {
+      order[length] = id;
+      const m = mesh.instanceMatrix.array;
+      for (let i=0; i<16; i++) m[length*16+i] = tile.data[index*17+i];
+      const tone = tile.data[index*17+16];
+      mesh.instanceColor.setXYZ(length,tone,tone,tone);
+      start = Math.min(length,start);
+      end = length+1;
     }
     length++;
   }
   function finish() {
     mesh.count = length;
     mesh.visible = length > 0;
-    if (changed) {
-      for (const a of [mesh.instanceMatrix,mesh.instanceColor]) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(0,length*a.itemSize);
-        a.needsUpdate = true;
-      }
-    }
+    queueRange(mesh.instanceMatrix,start,end);
+    queueRange(mesh.instanceColor,start,end);
     length = 0;
-    changed = false;
+    start = Infinity;
+    end = 0;
   }
-  return { mesh, append, finish };
+  return { mesh, append, appendGrass, finish, invalidate() { order.length = 0; } };
 }
 
 export function groveBatches({parent, label, geometry, distant, material, count, receiveShadow, twigs, twigMaterial}) {
@@ -47,8 +59,8 @@ export function groveBatches({parent, label, geometry, distant, material, count,
     local.union(twigs.near.boundingSphere);
   }
   local.radius *= 1.05; // 風で揺れる葉の余白
-  const close = batch(parent,label,geometry,material,count,receiveShadow);
-  const far = batch(parent,label,distant,material,count,receiveShadow);
+  const close = treeBatch(parent,label,geometry,material,count,receiveShadow);
+  const far = treeBatch(parent,label,distant,material,count,receiveShadow);
   const regions = [];
   function region() {
     const bounds = new THREE.Sphere(), trees = [];
@@ -67,20 +79,25 @@ export function groveBatches({parent, label, geometry, distant, material, count,
     close.mesh.geometry = showTwigs ? twigs.near : geometry;
     far.mesh.geometry = showTwigs ? twigs.far : distant;
   }
-  function detail(x,z,radius,shadow) {
-    close.mesh.castShadow = shadow;
-    for (const region of regions) {
-      for (const tree of region.trees) tree.near = (x-tree.x)**2 + (z-tree.z)**2 < radius*radius;
-    }
+  let reach = 60, shadowAllowed = false;
+  function detail(radius,shadow) {
+    shadowAllowed = shadow;
+    reach = radius;
   }
-  function cull(frustum,center,radius) {
-    const shadows = close.mesh.castShadow && radius > 0;
+  function cull(frustum,camera,lightView) {
+    const shadows = shadowAllowed && lightView;
+    close.mesh.castShadow = false;
+    const zoom = camera.zoom || 1;
     if (visible) for (const {bounds,trees} of regions) {
-      if (!frustum.intersectsSphere(bounds) && !(shadows && bounds.distanceToPoint(center) < radius)) continue;
+      if (!frustum.intersectsSphere(bounds) && !(shadows && shadows.intersectsSphere(bounds))) continue;
       for (const tree of trees) {
-        if (frustum.intersectsSphere(tree.sphere) || (shadows && tree.near && tree.sphere.distanceToPoint(center) < radius)) {
-          (tree.near ? close : far).append(tree);
-        }
+        const seen = frustum.intersectsSphere(tree.sphere);
+        if (!seen && !shadows) continue;
+        const threshold = (tree.near ? reach*1.12 : reach)*(seen ? zoom : 1);
+        tree.near = tree.sphere.center.distanceToSquared(camera.position) < threshold*threshold;
+        const casts = tree.near && shadows && shadows.intersectsSphere(tree.sphere);
+        if (casts) close.mesh.castShadow = true;
+        if (seen || casts) (tree.near ? close : far).append(tree);
       }
     }
     close.finish();

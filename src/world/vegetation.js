@@ -5,7 +5,8 @@
 // 弧を描く立体草・作物・季節の野花は自分のまわりだけに置いて風で揺らす（createVegetation）。
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { addGrassSway } from "./look.js";
+import { addGrassSway, fadePlants } from "./look.js";
+import { queueRange } from "./buffer-range.js";
 import { tintPatch, patchAt } from "./ground.js";
 import { fieldFrame, spacing, visitPlot } from "./field-layout.js";
 import { detailPlant } from "./field-plants.js";
@@ -371,10 +372,10 @@ function createFlowerGeo() {
 
 // 植え直した時だけ、畝の並びに沿って連続する株を束ねる。
 // 元の位置と色を保持し、見える束が変わった時だけ描画用の配列に詰め直す。
-function plantBatches(mesh, reach = 0, lawn = false) {
+function plantBatches(mesh, reach, lawn = false) {
   const batches = [];
   const p = new THREE.Vector3();
-  const size = lawn ? 12 : reach ? 6 : 16;
+  const size = lawn || reach > 20 ? 12 : 6;
   const padding = lawn ? new THREE.Vector3(.41,.45,.41) : new THREE.Vector3(1.7,3.5,1.7);
   const matrices = mesh.instanceMatrix.array.slice(0,mesh.count*16);
   const colors = mesh.instanceColor?.array.slice(0,mesh.count*3);
@@ -392,17 +393,17 @@ function plantBatches(mesh, reach = 0, lawn = false) {
       bounds: bounds.expandByVector(padding),
       matrices: matrices.subarray(i * 16, end * 16),
       colors: colors?.subarray(i * 3, end * 3),
-      visible: true,
+      offset: -1,
     });
     i = end;
   }
   return (frustum, camera) => {
-    let changed = false;
+    let count = 0, start = Infinity, end = 0;
     for (const batch of batches) {
       const { bounds } = batch;
       const above = camera.y - bounds.max.y;
       let visible = frustum.intersectsBox(bounds);
-      if (visible && reach) {
+      if (visible) {
         const x = Math.max(0, bounds.min.x - camera.x, camera.x - bounds.max.x);
         const z = Math.max(0, bounds.min.z - camera.z, camera.z - bounds.max.z);
         visible = x*x + z*z < reach*reach;
@@ -413,26 +414,22 @@ function plantBatches(mesh, reach = 0, lawn = false) {
         const dz = Math.max(Math.abs(camera.z - bounds.min.z), Math.abs(camera.z - bounds.max.z));
         visible = above * above < 0.85 ** 2 * (above * above + dx * dx + dz * dz);
       }
-      if (visible !== batch.visible) changed = true;
-      batch.visible = visible;
-    }
-    if (!changed) return;
-    let count = 0;
-    for (const batch of batches) {
-      if (!batch.visible) continue;
-      mesh.instanceMatrix.array.set(batch.matrices, count * 16);
-      if (batch.colors) mesh.instanceColor.array.set(batch.colors, count * 3);
-      count += batch.matrices.length / 16;
+      if (!visible) { batch.offset = -1; continue; }
+      const next = count + batch.matrices.length / 16;
+      if (batch.offset !== count) {
+        batch.offset = count;
+        mesh.instanceMatrix.array.set(batch.matrices, count * 16);
+        if (batch.colors) mesh.instanceColor.array.set(batch.colors, count * 3);
+        start = Math.min(start, count);
+        end = next;
+      }
+      count = next;
     }
     mesh.count = count;
     mesh.visible = count > 0;
-    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
-      if (!attribute) continue;
-      attribute.clearUpdateRanges();
-      if (count) {
-        attribute.addUpdateRange(0, count * attribute.itemSize);
-        attribute.needsUpdate = true;
-      }
+    if (end > start) {
+      queueRange(mesh.instanceMatrix,start,end);
+      queueRange(mesh.instanceColor,start,end);
     }
   };
 }
@@ -458,8 +455,9 @@ const FLOWER_PALETTE = {
 // greenAt(x, z): その場所の地面の色（線形の [r, g, b]）。芝・草地でなければ null（芝の草を置かない）
 // lawn: 芝の草を置く範囲 { radius (m), spacing (m) }。null なら置かない
 export function createVegetation({ scene, polys, heightAt, blocked = () => false, blockedLawn = blocked, greenAt = null, lawn = null }) {
-  const R = 130;           // 自分のまわり何 m まで立体を置くか
-  const MOVE = 35;         // これだけ動いたら置き直す
+  const MOVE = 26;
+  // 配置し直す距離と株ごとの位置の揺らぎは、見える範囲の外へ余分に用意する。
+  const range = { pasture: 80, field: 84, corn: 98, paddy: 60, weeds: 78, flowers: 45 };
   const textures = {
     grass: cardTexture("grass"),
     weeds: cardTexture("weeds"),
@@ -496,11 +494,13 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     meshes[kind] = mesh;
   }
 
+  for (const [kind, mesh] of Object.entries(meshes)) fadePlants(mesh.material, {value:range[kind]});
   nearPlants.stubble = detailPlant(scene, "stubble", reach, 3000);
   // 季節の野花（牧草地・雑草群落に点在）
   const FLOWER_MAX = 4500;
   const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   addGrassSway(flowerMat, 0.14);
+  fadePlants(flowerMat, {value:range.flowers});
   const flowerMesh = new THREE.InstancedMesh(createFlowerGeo(), flowerMat, FLOWER_MAX);
   flowerMesh.count = 0; flowerMesh.frustumCulled = false;
   flowerMesh.receiveShadow = true; flowerMesh.castShadow = false; flowerMesh.userData.shadowSet = true;
@@ -516,7 +516,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     // カメラから遠い草ほど小さくして消す。消える距離は株ごとに ±35% ばらつかせ、くっきりした輪に見えないようにする。
     // 高い所から見下ろしたときの星形は、addGrassSway の中で消す
     const sway = mat.onBeforeCompile;
-    const fadeFrom = (L.radius * 0.38).toFixed(2), fadeTo = (L.radius * 0.7).toFixed(2);
+    const fadeFrom = (L.radius * 0.34).toFixed(2), fadeTo = ((L.radius-L.move)/1.35).toFixed(2);
     mat.onBeforeCompile = (shader) => {
       sway(shader);
       shader.vertexShader = shader.vertexShader
@@ -568,12 +568,8 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       }
     }
     lawnMesh.count = n;
-    lawnMesh.instanceMatrix.clearUpdateRanges();
-    lawnMesh.instanceColor?.clearUpdateRanges();
-    lawnMesh.instanceMatrix.needsUpdate = true;
-    if (lawnMesh.instanceColor) lawnMesh.instanceColor.needsUpdate = true;
     lawnMesh.visible = lawnOn && n > 0;
-    if (n) lawnCull = plantBatches(lawnMesh, L.radius * .95, true);
+    if (n) lawnCull = plantBatches(lawnMesh, L.radius - L.move, true);
   }
 
   const inPoly = (x, z, pts) => {
@@ -628,7 +624,6 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     }
     for (const mesh of Object.values(nearPlants)) {
       mesh.visible = mesh.count > 0;
-      if (mesh.count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
     }
     detailBatches = Object.values(nearPlants).filter(mesh => mesh.count).map(mesh => plantBatches(mesh, reach));
   }
@@ -641,7 +636,8 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
 
     for (const a of areas) {
       const p = PLANTS[a.kind], h = p.h[look];
-      if (!h || a.maxX < px - R || a.minX > px + R || a.maxZ < pz - R || a.minZ > pz + R) continue;
+      const R = range[a.kind] + MOVE + 2;
+      if (!h || !nearby(a,px,pz,R)) continue;
       const mesh = meshes[a.kind];
       const colHex = p.color[look];
       if (colHex) baseCol.set(colHex);
@@ -670,7 +666,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
           }
 
           // 牧草地・雑草群落のところどころに季節の野花を咲かせる
-          if (palette && (a.kind === "pasture" || a.kind === "weeds") && flowerCount < FLOWER_MAX && r3 > 0.95 && (x-px)**2+(z-pz)**2 < 75**2) {
+          if (palette && (a.kind === "pasture" || a.kind === "weeds") && flowerCount < FLOWER_MAX && r3 > 0.95 && (x-px)**2+(z-pz)**2 < (range.flowers+MOVE+1)**2) {
             const fs = (0.72 + r1 * 0.45) * (a.kind === "weeds" ? 1.2 : 1.0);
             m.compose(
               pos.set(x + (r1 - 0.5) * 0.5, y + 0.02, z + (r2 - 0.5) * 0.5),
@@ -684,22 +680,15 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       });
     }
 
+    batches = [];
     for (const [kind, mesh] of Object.entries(meshes)) {
       mesh.count = counts[kind];
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.visible = mesh.count > 0;
+      if (mesh.count) batches.push(plantBatches(mesh,range[kind]));
     }
     flowerMesh.count = flowerCount;
-    flowerMesh.instanceMatrix.needsUpdate = true;
-    if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
     flowerMesh.visible = flowerCount > 0;
-    const plants = [...Object.values(meshes), flowerMesh];
-    for (const mesh of plants) {
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceColor?.clearUpdateRanges();
-    }
-    batches = plants.filter(mesh => mesh.count).map(mesh => plantBatches(mesh));
+    if (flowerCount) batches.push(plantBatches(flowerMesh,range.flowers));
   }
 
   return {
@@ -707,21 +696,19 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
       return meadows.some(a => nearby(a,x,z,0) && inPoly(x,z,a.pts)) && !blocked(x,z);
     },
     cull(frustum, camera) {
-      if (lawnOn) lawnCull?.(frustum, camera);
-      if (lawnOn) for (const update of batches) update(frustum, camera);
-      if (lawnOn) for (const update of detailBatches) update(frustum, camera);
+      if (!lawnOn) return;
+      // 観戦や撮影では、自分の位置と映す場所が違う。描画直前の視点を使う。
+      const { x, z } = camera;
+      if (Math.hypot(x-cx,z-cz) > MOVE) rebuild(x,z);
+      if (Math.hypot(x-detailX,z-detailZ) > 5) rebuildDetail(x,z);
+      if (lawnMesh && Math.hypot(x-lawnCx,z-lawnCz) > L.move) rebuildLawn(x,z);
+      lawnCull?.(frustum, camera);
+      for (const update of batches) update(frustum, camera);
+      for (const update of detailBatches) update(frustum, camera);
     },
     setSeason(l) { look = l; cx = cz = detailX = detailZ = lawnCx = lawnCz = Infinity; },
-    update(px, pz, camera) {
-      if (Math.hypot(px - cx, pz - cz) > MOVE) rebuild(px, pz);
-      if (lawnOn && Math.hypot(camera.x-detailX,camera.z-detailZ) > 5) rebuildDetail(camera.x,camera.z);
-      if (lawnMesh) {
-        // 隠しているあいだ（鳥になって飛ぶときなど）は置き直さず、また見せるときに置き直す
-        if (!lawnOn) lawnCx = lawnCz = Infinity;
-        else if (Math.hypot(px - lawnCx, pz - lawnCz) > L.move) rebuildLawn(px, pz);
-      }
-    },
     setVisible(v) {
+      if (lawnOn === v) return;
       lawnOn = v;
       if (lawnMesh) lawnMesh.visible = v && lawnMesh.count > 0;
       for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0;

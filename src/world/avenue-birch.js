@@ -1,6 +1,7 @@
 // 白樺並木専用。幹と小枝は冬も残し、葉だけを季節で切り替える。
 import * as THREE from "three";
 import { addLeafSway, softenTrees } from "./look.js";
+import { treeBatch } from "./grove-batches.js";
 
 function texture(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -164,7 +165,11 @@ function makeBirch(rand, variant, distant) {
     radii.push((0.248 - 0.231 * t ** 1.55) * (1 + 0.59 * Math.exp(-y * 3.7)));
     shades.push(y < 0.3 ? "#a69a85" : t > 0.87 ? "#978679" : "#ffffff");
   }
-  woodPath(trunk, stem, radii, distant ? 8 : 16, shades, variant * 0.28);
+  // 遠くでも同じ幹の曲がりをたどる。連続する細い継ぎ目を間引く。
+  if (distant) {
+    const reduce = arr => arr.filter((_, i) => i === 0 || i === 2 || i % 3 === 1 || i === arr.length-1);
+    woodPath(trunk,reduce(stem),reduce(radii),6,reduce(shades),variant*.28);
+  } else woodPath(trunk,stem,radii,12,shades,variant*.28);
 
   // 枝先から葉を広げる。途中で向きを変え、斜め下から見たときにも厚みを残す。
   function spray(p, angle, size, rise) {
@@ -201,7 +206,8 @@ function makeBirch(rand, variant, distant) {
         p.y + lift * (t + Math.sin(t * Math.PI) * 0.24), p.z + Math.sin(a) * reach * t));
     }
     const r = 0.095 - 0.061 * f;
-    woodPath(limbs, limb, [r, r * 0.7, r * 0.42, 0.009], distant ? 4 : 6, ["#ede9df", "#c0b5a7", "#776758", "#49392e"]);
+    if (distant) woodPath(limbs, [p,limb[1],limb[3]], [r,r*.68,.01], 3, ["#ede9df","#c0b5a7","#49392e"]);
+    else woodPath(limbs, limb, [r, r * 0.7, r * 0.42, 0.009], 6, ["#ede9df", "#c0b5a7", "#776758", "#49392e"]);
     for (let j = 0; j < 6; j++) {
       const start = limb[1 + Math.floor(j / 2)];
       const a = az + (j % 2 ? 1 : -1) * between(0.34, 1.35);
@@ -210,7 +216,7 @@ function makeBirch(rand, variant, distant) {
       const joint = start.clone().add(new THREE.Vector3(Math.cos(a) * len * 0.56, dy * 0.54 + 0.085, Math.sin(a) * len * 0.56));
       const tip = start.clone().add(new THREE.Vector3(Math.cos(a + 0.21) * len, dy, Math.sin(a + 0.21) * len));
       if (distant) {
-        woodPath(limbs, [start, tip], [0.018, 0.003], 3, ["#695544", "#392c26"]);
+        winterTwigs.push([start,tip]);
       } else {
         woodPath(limbs, [start, joint, tip], [0.018, 0.011, 0.004], 3, ["#695544", "#47392e", "#392c26"]);
         // 落葉しても枝の輪郭が途切れないように、外側には細く下がる枝と短い脇枝を残す。
@@ -237,7 +243,8 @@ function makeBirch(rand, variant, distant) {
   // 葉の中に隠れる枝は末尾にまとめ、落葉時だけ描画範囲を広げる。
   const leafyCount = limbs.indices.length;
   for (const twig of winterTwigs) {
-    woodPath(limbs, twig, [0.007, 0.004, 0.0008], 3, ["#574637", "#44352c", "#392c26"]);
+    if (distant) woodPath(limbs,twig,[.018,.003],3,["#695544","#392c26"]);
+    else woodPath(limbs, twig, [0.007, 0.004, 0.0008], 3, ["#574637", "#44352c", "#392c26"]);
   }
   const branches = geometry(limbs);
   branches.userData.leafyCount = leafyCount;
@@ -293,60 +300,74 @@ export function createBirchPlanter(seeded) {
 function plantBirches(scene, spots, heightAt, name, shapes, materials, rand, hooks, seats) {
   const colors = { spring: "#bada79", summer: "#78a44e", autumn: "#efc339" };
   const parts = ["trunk", "branches", "leaves"];
-  const groups = [];
+  const trees = shapes.map(() => []);
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
   const rotation = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  // 道沿いを区切って、視界に入る区間だけ描けるようにする。
+  // 鳥の止まり木も糸の掛け先も、各区間の成木の高さに合わせる。
   for (let start = 0; start < spots.length; start += 24) {
     const section = spots.slice(start, start + 24);
-    const lod = new THREE.LOD();
-    const [cx, cz] = section[Math.floor(section.length / 2)];
-    lod.position.set(cx, heightAt(cx, cz), cz);
-    const levels = [0, 88].map((distance) => {
-      const group = new THREE.Group();
-      group.position.copy(lod.position).negate();
-      lod.addLevel(group, distance, 0.12);
-      return group;
-    });
-    scene.add(lod);
     shapes.forEach((shape, v) => {
-      const points = section.filter((_, i) => (i + Math.floor(i / 4)) % shapes.length === v);
-      if (!points.length) return;
-      const meshes = levels.map((level, l) => shape[l].map((geo, j) => {
-        const mesh = new THREE.InstancedMesh(geo, materials[j], points.length);
-        mesh.name = name + ":" + parts[j];
-        level.add(mesh);
-        return mesh;
-      }));
-      const tones = points.map(([x, z], i) => {
-        const k = 0.85 + 0.26 * rand();
+      for (let i=0; i<section.length; i++) {
+        if ((i+Math.floor(i/4))%shapes.length !== v) continue;
+        const [x,z,relative=1] = section[i];
+        const k = relative*(0.85 + 0.26 * rand());
         position.set(x, heightAt(x, z) - 0.16, z);
         rotation.setFromAxisAngle(up, rand() * 2 * Math.PI);
         scale.set(k, k * (0.94 + 0.12 * rand()), k * (0.91 + 0.18 * rand()));
         matrix.compose(position, rotation, scale);
         hooks?.push(shape[0][1].userData.hook.clone().applyMatrix4(matrix));
         seats?.push(shape[0][1].userData.spur.clone().applyMatrix4(matrix));
-        for (const level of meshes) for (const mesh of level) mesh.setMatrixAt(i, matrix);
-        return { light: 0.88 + 0.24 * rand(), hue: (rand() - 0.5) * 0.036 };
-      });
-      for (const level of meshes) groups.push({ leaves: level[2], tones });
+        const sphere = new THREE.Sphere(new THREE.Vector3(0,8,0),10).applyMatrix4(matrix);
+        trees[v].push({ sphere, matrix:matrix.clone(), tint:new THREE.Color(),
+          light:.88+.24*rand(), hue:(rand()-.5)*.036, near:false });
+      }
     });
   }
+  const groups = [];
+  shapes.forEach((shape,v) => {
+    const points = trees[v];
+    if (!points.length) return;
+    const levels = shape.map(geometries => geometries.map((geo,j) =>
+      treeBatch(scene,name+":"+parts[j],geo,materials[j],points.length,true,j === 2)));
+    groups.push({points, levels});
+  });
 
-  const col = new THREE.Color();
-  return (season, bare) => {
-    for (const [near] of shapes) {
-      const branches = near[1];
+  let bare = false;
+  function update(season, winter) {
+    bare = winter;
+    for (const shape of shapes) for (const [,branches] of shape) {
       branches.setDrawRange(0, bare ? Infinity : branches.userData.leafyCount);
     }
-    for (const { leaves, tones } of groups) {
-      leaves.visible = !bare;
-      if (bare) continue;
-      tones.forEach(({ light, hue }, i) => {
-        col.set(colors[season]).offsetHSL(hue, 0, 0).multiplyScalar(light);
-        leaves.setColorAt(i, col);
-      });
-      leaves.instanceColor.needsUpdate = true;
+    if (bare) return;
+    for (const {points,levels} of groups) {
+      for (const tree of points) tree.tint.set(colors[season]).offsetHSL(tree.hue,0,0).multiplyScalar(tree.light);
+      for (const level of levels) level[2].invalidate();
     }
-  };
+  }
+  return { update, cull(frustum,camera,lightView) { cullAvenues(groups,bare,frustum,camera,lightView); } };
+}
+
+// 長い並木を一列まとめて切り替えない。双眼鏡では同じ倍率で詳細範囲も広げる。
+export function cullAvenues(groups, bare, frustum, camera, lightView) {
+  const zoom = camera.zoom || 1;
+  for (const {points,levels,winterTwigs} of groups) {
+    let closeShadow = false, farShadow = false;
+    for (const tree of points) {
+      const casts = lightView?.intersectsSphere(tree.sphere);
+      const seen = frustum.intersectsSphere(tree.sphere);
+      if (!casts && !seen) continue;
+      const cutoff = (tree.near ? 63 : 54)*(seen ? zoom : 1);
+      tree.near = tree.sphere.center.distanceToSquared(camera.position) < cutoff*cutoff;
+      if (casts && tree.near) closeShadow = true;
+      if (casts && !tree.near) farShadow = true;
+      const level = levels[tree.near ? 0 : 1];
+      level[0].append(tree);
+      if (!winterTwigs || bare) level[1].append(tree);
+      if (!bare) level[2].append(tree);
+    }
+    for (const level of levels) for (const part of level) {
+      part.mesh.castShadow = level === levels[0] ? closeShadow : farShadow;
+      part.finish();
+    }
+  }
 }

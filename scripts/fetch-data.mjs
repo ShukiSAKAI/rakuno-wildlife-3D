@@ -5,6 +5,8 @@ import { existsSync } from "node:fs";
 import {pickCampusPhoto,publicLocation} from "./pick-campus-photo.mjs";
 import {getPublicJSON} from "./public-record-queue.mjs";
 import {packGround} from "./pack-ground.mjs";
+import { campusFeatures } from "./campus-survey.mjs";
+import {campusElevation} from "./elevation.mjs";
 
 const PROJECT_ID = 265479; // 酪農学園大学の生き物マップ
 const PLACE_ID = 224150;   // Rakuno Gakuen University
@@ -130,6 +132,7 @@ const q = `[out:json][timeout:60];
   relation["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["building:part"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["highway"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
+  way["amenity"="bench"]["material"="concrete"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["natural"~"water|wood"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["landuse"~"forest|grass|meadow|farmland"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
   way["waterway"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
@@ -200,86 +203,12 @@ if (!osm) {
 }
 await mkdir(OUT, { recursive: true });
 await writeFile(RAW, JSON.stringify(osm));
-const features = { buildings: [], roads: [], water: [], woods: [], fields: [], waterways: [] };
-for (const el of osm.elements) {
-  const tags = el.tags || {};
-  const rings = el.type === "way"
-    ? [el.geometry]
-    : (el.members || []).filter((m) => m.role === "outer" && m.geometry).map((m) => m.geometry);
-  for (const g of rings) {
-    if (!g) continue;
-    const pts = g.map((p) => [p.lon, p.lat]);
-    if (tags.building || tags["building:part"]) {
-      const lv = parseFloat(tags["building:levels"]);
-      const h = parseFloat(tags.height);
-      // 渡り廊下などの「宙に浮いた部分」: building:min_level（何階分あいているか）や min_height (m)
-      const minLv = parseFloat(tags["building:min_level"]);
-      const minH = parseFloat(tags.min_height) || (minLv ? minLv * 3.5 : 0);
-      features.buildings.push({ pts, name: tags.name || "", height: h || (lv ? lv * 3.5 : null), minHeight: minH || 0, kind: tags.building || "part", part: !!tags["building:part"] && !tags.building });
-    } else if (tags.highway) features.roads.push({ pts, kind: tags.highway, name: tags.name || "", ...(tags.tunnel ? { tunnel: tags.tunnel } : {}) });
-    else if (tags.waterway) features.waterways.push({ pts });
-    else if (tags.natural === "water") features.water.push({ pts });
-    else if (tags.natural === "wood" || tags.landuse === "forest") features.woods.push({ pts });
-    else if (tags.landuse) features.fields.push({ pts, kind: tags.landuse });
-  }
-}
+const features = campusFeatures(osm, place.geometry_geojson.coordinates);
 console.log("osm", Object.fromEntries(Object.entries(features).map(([k, v]) => [k, v.length])));
 
-// ---------- 4. 国土地理院 標高タイル（DEM5A、無い所は DEM10B） ----------
-const Z = 15;
-const lon2x = (lon) => ((lon + 180) / 360) * 2 ** Z;
-const lat2y = (lat) => {
-  const r = (lat * Math.PI) / 180;
-  return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** Z;
-};
-const x0 = Math.floor(lon2x(bbox.west)), x1 = Math.floor(lon2x(bbox.east));
-const y0 = Math.floor(lat2y(bbox.north)), y1 = Math.floor(lat2y(bbox.south));
-const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256;
-const grid = new Array(W * H).fill(null);
-async function tile(layer, x, y) {
-  const res = await fetch(`https://cyberjapandata.gsi.go.jp/xyz/${layer}/${Z}/${x}/${y}.txt`, { headers: { "User-Agent": UA } });
-  if (!res.ok) return null;
-  return (await res.text()).trim().split("\n").map((l) => l.split(",").map((v) => (v === "e" ? null : +v)));
-}
-// 5m の標高は場所によって種類が違う（A: 航空レーザー、B・C: 航空写真など）。キャンパスは B だけ。
-// 10m（DEM10B）はズーム14までしか配信されていないので、1つ上の階層のタイルから読む
-async function tile10(x, y) {
-  const t = await tile("dem10b", x >> 1, y >> 1);
-  if (!t) return null;
-  const ox = (x & 1) * 128, oy = (y & 1) * 128;
-  return Array.from({ length: 256 }, (_, j) => Array.from({ length: 256 }, (_, i) => t[oy + (j >> 1)]?.[ox + (i >> 1)] ?? null));
-}
-const demSource = {};
-for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-  const layers = [await tile("dem5a", tx, ty), await tile("dem5b", tx, ty), await tile("dem5c", tx, ty), await tile10(tx, ty)];
-  const names = ["dem5a", "dem5b", "dem5c", "dem10b"];
-  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-    let v = null;
-    for (let k = 0; k < layers.length && v == null; k++) {
-      v = layers[k]?.[j]?.[i] ?? null;
-      if (v != null) demSource[names[k]] = (demSource[names[k]] || 0) + 1;
-    }
-    grid[((ty - y0) * 256 + j) * W + (tx - x0) * 256 + i] = v;
-  }
-  await sleep(200);
-}
-console.log("標高の出どころ（マス数）", demSource, "欠損", grid.filter((v) => v == null).length);
-// 欠損を周囲の平均で埋める
-const valid = grid.filter((v) => v != null);
-const mean = valid.reduce((s, v) => s + v, 0) / valid.length;
-for (let i = 0; i < grid.length; i++) if (grid[i] == null) grid[i] = mean;
-// 2 ピクセルおきに間引いて軽くする（約 7m 間隔）
-const S = 2, w = W / S, h = H / S;
-const small = [];
-for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) small.push(Math.round(grid[j * S * W + i * S] * 10) / 10);
-const n = 2 ** Z;
-const dem = {
-  w, h, data: small,
-  west: (x0 / n) * 360 - 180, east: ((x1 + 1) / n) * 360 - 180,
-  north: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y0) / n))) * 180) / Math.PI,
-  south: (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y1 + 1)) / n))) * 180) / Math.PI,
-};
-console.log("dem", w, "x", h, "min", small.reduce((a, b) => Math.min(a, b)), "max", small.reduce((a, b) => Math.max(a, b)));
+// ---------- 4. 国土地理院 標高タイル（更新が続くPNG版） ----------
+const dem = await campusElevation(bbox);
+console.log("dem", dem.w, "x", dem.h);
 const mapData=packGround(features,dem);
 
 await mkdir(OUT, { recursive: true });

@@ -1,5 +1,16 @@
 // 試合の移動に必要な標高と壁だけを使う。地図を調べる範囲は1辺32mの区画に絞る。
-import { heights, walls } from "./npc-data.js";
+import { grid, rows, walls, ridges } from "./npc-data.js";
+import { sampleTerrain } from "../../src/world/terrain-sample.js";
+import { roofHeight } from "../../src/world/farm-roof.js";
+
+// 中継の起動時に一度だけ標高の差分を戻す。標高は10cm単位で格納する。
+const heights = new Int16Array((grid.nx+1)*(grid.nz+1));
+for (let j=0; j<=grid.nz; j++) {
+  const [first,encoded]=rows[j], delta=atob(encoded);
+  const start=j*(grid.nx+1);
+  heights[start]=first;
+  for (let i=0; i<grid.nx; i++) heights[start+i+1]=heights[start+i]+delta.charCodeAt(i)-128;
+}
 
 const cells=new Map();
 const cell=n=>Math.floor(n/32);
@@ -22,6 +33,13 @@ const buildingFootprints=walls.map(row=>{
   return b;
 });
 
+for (const [i,dx,dz,mid,rise,slope,x,z,end,run,ramp] of ridges) {
+  const roof = {dx,dz,mid,rise,slope,peak:[x,z]};
+  if (run!=null) roof.ends={mid:end,run,slope:ramp};
+  else if (end!=null) roof.arc=end;
+  buildingFootprints[i].gable=roof;
+}
+
 function inside(x,z,b) {
   if (x<b.minX || x>b.maxX || z<b.minZ || z>b.maxZ) return false;
   let hit=false;
@@ -34,18 +52,18 @@ function inside(x,z,b) {
 }
 function blockedAt(x,z,y) {
   const local=cells.get(key(cell(x),cell(z)));
-  if (local) for (const b of local) if (b.top>y+.6 && inside(x,z,b)) return true;
+  if (local) for (const b of local) if (inside(x,z,b) && roofHeight(b,x,z)>y+.6) return true;
   return false;
 }
 function groundAt(x,z,y=-Infinity) {
-  const u=Math.min(300,Math.max(0,(x+1600)/10)), v=Math.min(300,Math.max(0,(z+1570)/10));
-  const i=Math.min(299,Math.floor(u)), j=Math.min(299,Math.floor(v));
-  const a=heights[j], b=heights[j+1], f=u-i, g=v-j;
-  let ground=((a[i]*(1-f)+a[i+1]*f)*(1-g)+(b[i]*(1-f)+b[i+1]*f)*g)/4;
+  let ground=sampleTerrain(grid,x,z,heights)/10;
   if (y===-Infinity) return ground;
   const local=cells.get(key(cell(x),cell(z)));
-  if (local) for (const wall of local)
-    if (wall.top>ground && wall.top<=y+.6 && inside(x,z,wall)) ground=wall.top;
+  if (local) for (const wall of local) {
+    if (!inside(x,z,wall)) continue;
+    const roof = roofHeight(wall,x,z);
+    if (roof>ground && roof<=y+.6) ground=roof;
+  }
   return ground;
 }
 

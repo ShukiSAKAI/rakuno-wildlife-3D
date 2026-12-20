@@ -3,15 +3,19 @@ import * as THREE from "three";
 // 落葉後に残る太い枝の先を探す。元の樹形に合わせ、幹から離れた場所には生やさない。
 function outerTips(tree, base, height) {
   const points = [], center = new THREE.Vector3(), bounds = new THREE.Box3();
-  tree.traverse(part => {
-    if (!part.isMesh || !/bark|trunk|wood/i.test(part.material.name)) return;
-    const pos = part.geometry.attributes.position;
+  function collect(geometry, matrix) {
+    const pos = geometry.attributes.position;
     for (let i=0; i<pos.count; i++) {
-      const p = new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(part.matrixWorld);
+      const p = new THREE.Vector3().fromBufferAttribute(pos,i);
+      if (matrix) p.applyMatrix4(matrix);
       if (p.y < base + height*.44) continue;
       points.push(p);
       bounds.expandByPoint(p);
     }
+  }
+  if (tree.isBufferGeometry) collect(tree);
+  else tree.traverse(part => {
+    if (part.isMesh && /bark|trunk|wood/i.test(part.material.name)) collect(part.geometry,part.matrixWorld);
   });
   if (!points.length) return [];
   bounds.getCenter(center);

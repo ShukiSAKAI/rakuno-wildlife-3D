@@ -1,16 +1,17 @@
 import * as THREE from "three";
+import { ridges } from "./hill-profile.js";
 
-// 北海道の広い空。水平線の低い丘と林は遠景用のシルエットで、地形や地図には使わない。
+// 地形の描画範囲より先は、大学を基準にした稜線で奥行きを表す。
+// 3段の標高差に、手前の防風林の細かい凹凸だけを足す。
 function distantRidges() {
-  const size = 2048;
+  const raw=atob(ridges), size=raw.length/3;
   const data = new Uint8Array(size*4);
-  for (let i=0;i<size;i++) {
-    const a=i*2*Math.PI/size;
-    const n=(k,p=0)=>Math.sin(a*k+p);
-    data[4*i] = 144 + 28*n(5) + 24*n(9,1) + 13*n(15,4) + 8*n(24) + 5*n(51) + 3*n(130);
-    data[4*i+1] = 95 + 22*n(4,2) + 10*n(12,7) + 9*n(31) + 4*n(70) + 2*n(208);
-    data[4*i+2] = 38 + 7*n(9) + 5*n(23) + 3*n(78) + 6*n(151) + 5*n(305) + 5*n(734);
-    data[4*i+3] = 255;
+  for (let i=0; i<size; i++) {
+    const a=(i+.5)*2*Math.PI/size;
+    data[4*i] = raw.charCodeAt(3*i);
+    data[4*i+1] = raw.charCodeAt(3*i+1);
+    data[4*i+2] = raw.charCodeAt(3*i+2);
+    data[4*i+3] = 14+4*Math.sin(a*27)+3*Math.sin(a*78)+4*Math.sin(a*187)+3*Math.sin(a*590);
   }
   const map = new THREE.DataTexture(data,size,1);
   map.magFilter = map.minFilter = THREE.LinearFilter;
@@ -89,29 +90,34 @@ export function makeSky(mist, shared) {
           col = mix(col,vec3(1.55,1.48,1.19),disk*uMoon.w*(1.-density));
         }
 
-        vec3 hills = texture2D(uRanges, vec2(bearing,.5)).rgb * .098;
+        vec4 profile = texture2D(uRanges,vec2(bearing,.5)) * (255./4096.);
+        vec3 hills = profile.rgb;
+        hills.b += profile.a;
         // 上空からは霧の縁で樹冠が丘に重なる。木の先まで霞を残し、白抜きの枝を作らない。
         float rise = smoothstep(.005,.038,uDrop);
         float flight = smoothstep(.035,.085,uDrop);
-        float above = d.y + min(uDrop,.104) * (1.-.6*rise);
-        float air = (1.-uOvercast) * smoothstep(-.024+.016*rise,.012+.011*rise,above)
-                  * (1.-.26*flight);
+        // 大学の上空に上がると手前の丘ほど下がって見える。
+        float depth = min(uDrop,.32) * rise;
+        float above = d.y + depth*.04;
+        float air = (1.-uOvercast) * smoothstep(-.024,.012,above+depth*.21);
         vec3 mist = mix(uHorizon,vec3(.76,.46,.42),warmth*.52);
         vec3 rock = mix(vec3(.002,.007,.019),vec3(.18,.36,.56),uDay);
         col = mix(uHorizon,col,smoothstep(-.035,.047,d.y + min(uDrop,.035)));
         col = mix(col,mix(mist,rock,.51),air*(1.-smoothstep(hills.r-.002,hills.r+.002,above)));
-        col = mix(col,mix(mist,rock,.7),air*(1.-smoothstep(hills.g-.001,hills.g+.001,above)));
-        col = mix(col,mix(mist,rock*vec3(.57,.79,.7),.82),air*(1.-smoothstep(hills.b-.001,hills.b+.001,above)));
-        // 見下ろすときだけ、遠くの山と地表の霞のあいだに低い林を重ねる。
-        float belt = hills.b + (hills.r-hills.g)*.19;
-        float breakLine = smoothstep(belt-.002,belt+.002,above+.017*flight);
-        vec3 forest = mix(uMist,rock*vec3(.51,.73,.68),.41*(1.-uOvercast));
-        col = mix(col,forest,flight*(1.-breakLine));
+        col = mix(col,mix(mist,rock,.66),air*(1.-smoothstep(hills.g-.001,hills.g+.001,above+depth*.046)));
+        float foothill = above+depth*.17;
+        vec3 cedar = rock*vec3(.59,.82,.69);
+        col = mix(col,mix(mist,cedar,.74),air*(1.-smoothstep(hills.b-.001,hills.b+.001,foothill)));
+        // 林を見下ろすときは、谷あいの明るい霞をはさんで地表につなげる。
+        float belt = .87*hills.b + profile.a*.6;
+        float trees = above+depth*(.206+.77*hills.g+4.*profile.a);
+        vec3 valley = mix(col,mix(mist,cedar,.56),flight*smoothstep(-.014,.043,-foothill));
+        col = mix(valley,mix(mist,cedar,.8),(1.-uOvercast)*flight*(1.-smoothstep(belt-.002,belt+.003,trees)));
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
-        // 地形や枝と同じ順で、明るさを整えた後に霞を重ねる。夜も遠くの木だけ白く浮かない。
-        float haze = d.y + min(uDrop,.105)*(.18+.29*flight);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb,uMist,rise*(1.-smoothstep(.001,.026,haze)));
+        // 和らげた遠景の色を、地面や木を描き終える距離で霧と一致させる。
+        float haze = 1.-smoothstep(-depth*.38,.009-depth*.09,d.y);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb,uMist,rise*haze);
         #include <colorspace_fragment>
       }`,
   });

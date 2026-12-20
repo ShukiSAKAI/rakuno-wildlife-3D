@@ -34,7 +34,8 @@ export function buildingParts(osm,toXZ) {
 export function buildingHeight(b) {
   // 屋根だけの建物（ひさし・車寄せ）は高さ約3.5mの薄い板、渡り廊下などは minHeight の高さから上だけを描く
   const roofOnly = b.kind === "roof";
-  const totalHeight = b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
+  // 中央館は一律の階高からの推定値を補正する。散歩と試合の座標表で共有。
+  const totalHeight = b.name === "中央館" && !b.part ? 39 : b.height || (roofOnly ? ROOF_H : DEFAULT_BUILDING_H);
   const h = b.name === "中央館" ? totalHeight - CENTRAL_ROOF_OPENING : totalHeight;
   const minH = roofOnly ? Math.max(b.minHeight || 0, h - 0.4) : Math.min(b.minHeight || 0, h - 0.5);
   return {roofOnly,totalHeight,h,minH};
@@ -44,9 +45,10 @@ export function buildingSpace(osm,toXZ,buildingFootprints) {
   // 当たり判定用に 50m 四方の区画へ振り分け
   const CELL = 50, cells = new Map();
   const cellKey = (i, j) => i * 100000 + j;
+  // 視点だけが壁から少し離れるため、区画をまたぐ壁際も同じ候補に含める。
   for (const f of buildingFootprints.filter((f) => f.solid))
-    for (let i = Math.floor(f.minX / CELL); i <= Math.floor(f.maxX / CELL); i++)
-      for (let j = Math.floor(f.minZ / CELL); j <= Math.floor(f.maxZ / CELL); j++) {
+    for (let i = Math.floor((f.minX-.3) / CELL); i <= Math.floor((f.maxX+.3) / CELL); i++)
+      for (let j = Math.floor((f.minZ-.3) / CELL); j <= Math.floor((f.maxZ+.3) / CELL); j++) {
         const k = cellKey(i, j);
         if (!cells.has(k)) cells.set(k, []);
         cells.get(k).push(f);
@@ -73,6 +75,60 @@ export function buildingSpace(osm,toXZ,buildingFootprints) {
     );
   const cellAt=(x,z)=>cells.get(cellKey(Math.floor(x/CELL),Math.floor(z/CELL))) || [];
   return {insideBuilding,buildingsAt,nearPassage,cellAt};
+}
+
+// レンズの手前で壁が切れないようにする。プレイヤーの位置や衝突判定は変えない。
+export function clearCameraWall(eye, cellAt, roofHeight, margin = .23) {
+  for (const f of cellAt(eye.x,eye.z)) {
+    const {x,y,z}=eye;
+    if (x<f.minX-margin || x>f.maxX+margin || z<f.minZ-margin || z>f.maxZ+margin ||
+        y>roofHeight(f,x,z)+.15) continue;
+    let best=margin*margin, ux=0, uz=0;
+    const ring=f.pts;
+    for (let i=0, j=ring.length-1; i<ring.length; j=i++) {
+      const [a,b]=ring[j], dx=ring[i][0]-a, dz=ring[i][1]-b;
+      const len=dx*dx+dz*dz;
+      if (!len) continue;
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/len));
+      const px=x-a-dx*t, pz=z-b-dz*t, dist=px*px+pz*pz;
+      if (dist<1e-12) {
+        // 壁と同じ座標では点から壁へ向かう向きを決められない。
+        // 辺の中点から左右を調べ、輪郭の時計回り・反時計回りの両方に対応する。
+        const r=margin/Math.sqrt(len);
+        const sign=pointInPoly(a+dx*.5+dz*r,b+dz*.5-dx*r,ring) ? -1 : 1;
+        eye.x+=dz*r*sign;
+        eye.z-=dx*r*sign;
+        best=0;
+        break;
+      }
+      if (dist<best) { best=dist; ux=px; uz=pz; }
+    }
+    if (best>=margin*margin || best<1e-12) continue;
+    const sign=pointInPoly(x,z,ring) ? -1 : 1;
+    const scale=sign*margin/Math.sqrt(best)-1;
+    eye.x+=ux*scale;
+    eye.z+=uz*scale;
+  }
+}
+
+// 障害物に当たった区間だけを細かく調べる。壁の近くで視点が50cmずつ跳ぶのを防ぐ。
+export function cameraReach(target, dir, full, lift, inside) {
+  const slope=lift/full-dir.y;
+  const blocked=d=>inside(target.x-dir.x*d,target.y+slope*d,target.z-dir.z*d);
+  let a=0;
+  const step=full>40 ? 1.5 : .5;
+  const limit=full+.24;
+  while (a<limit) {
+    let b=Math.min(limit,a+step);
+    if (!blocked(b)) { a=b; continue; }
+    for (let i=0;i<7;i++) {
+      const m=(a+b)*.5;
+      if (blocked(m)) b=m;
+      else a=m;
+    }
+    return Math.max(.02,a-.24);
+  }
+  return full;
 }
 
 export function exteriorMarker(insideBuilding,buildingsAt){

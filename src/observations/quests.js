@@ -31,6 +31,7 @@ import { motionPreference } from "../ui/motion.js";
 // 進み具合（見つけた種・受けているクエスト）は季節ごとにブラウザへ保存する（オンラインの他の人とは共有しない）。
 import * as THREE from "three";
 import { figureAnchor, residents, neighbours, posture, positionBenches } from "./people/actors.js";
+import { reachesAnchor, roadsideSpot } from "../world/approach.js";
 import {appearance} from "./people/wardrobe.js";
 import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
@@ -153,7 +154,7 @@ const callName = (n) => n.def.call || (n.def.name.endsWith("先生") ? n.def.nam
 //   questsChanged(list)（受けているクエストが変わった。グループに知らせる）, teamQuests() → [{ id, name, list: [{ n, r }] }], sendFound(生き物, x, z) }
 // areas: { forest, field, pasture, water } → 多角形（[x, z] の点の列）の配列。inArea(x, z): NPC を置いてよい範囲（大学の敷地）
 // roads: 道（[x, z] の点の列）の配列。toXZ(経度, 緯度) → [x, z]。home: 白樺並木の前（はじめの場所）
-export function createQuests({ scene, makePerson, makeDog, initialSeason, heightAt, obs, buildings, isFree, blocked, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null }) {
+export function createQuests({ scene, makePerson, makeDog, initialSeason, heightAt, obs, buildings, isFree, blocked, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null, clearPath = () => true }) {
   const storage=progressStorage();
   const storyProgress = createProgress(storage, text => ui.showToast(text, 3000));
   const birch = createBirchNotebook(storage);
@@ -197,6 +198,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
 
   // ---- NPC を置く。建物のまわりで、ほかの NPC や動物と 4m 以上離れた所を探す ----
   const taken = occupied.map((p) => [...p]);
+  const canStand = (x,z)=>isFree(x,z) && inArea(x,z) && clearPath(x,z) && !areas.water?.some(p=>pip(x,z,p));
   function placeNear(f) {
     for (const dist of [5, 8, 11, 14]) {
       const cands = [[f.cx, f.maxZ + dist], [f.cx, f.minZ - dist], [f.maxX + dist, f.cz], [f.minX - dist, f.cz],
@@ -232,8 +234,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   function placeRoad(rand, A) {
     const segs = [];
     for (const r of roads) for (let k = 0; k + 1 < r.length; k++) {
-      const [ax, az] = r[k], [bx, bz] = r[k + 1];
-      if (!A || Math.hypot((ax + bx) / 2 - A.x, (az + bz) / 2 - A.z) <= A.r) segs.push([ax, az, bx, bz]);
+      if (reachesAnchor(r[k],r[k+1],A,3)) segs.push([...r[k],...r[k+1]]);
     }
     for (let t = 0; t < 600 && segs.length; t++) {
       const [ax, az, bx, bz] = segs[Math.floor(rand() * segs.length)];
@@ -253,7 +254,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     const midZ = (box.z0 + box.z1) / 2;
     const polys = (areas[kind] || []).filter((p) => p.length > 2).filter((p) => {
       const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
-      if (A && Math.hypot(cx - A.x, cz - A.z) > A.r + 150) return false;
+      if (A && !p.some((v,k)=>reachesAnchor(v,p[(k+1)%p.length],A,5))) return false;
       if (!side) return true;
       // x は東、z は南
       return { west: cx < midX, east: cx > midX, northeast: cx > midX && cz < midZ, southwest: cx < midX && cz > midZ }[side] ?? true;
@@ -269,7 +270,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       for (const sgn of [1, -1]) {
         const x = x0 + nx * inward * sgn, z = z0 + nz * inward * sgn;
         if (pip(x, z, p) !== (kind === "forest")) continue;
-        if (!(A ? Math.hypot(x - A.x, z - A.z) <= A.r + 150 : inArea(x, z)) || !isFree(x, z)) continue;
+        if (!near(x,z,A) || !isFree(x,z)) continue;
         if (!taken.every(([a, b]) => Math.hypot(a - x, b - z) > 15)) continue;
         taken.push([x, z]);
         return [x, z];
@@ -285,9 +286,10 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       const a = school ? Math.atan2(sx-school.cx,sz-school.cz)+(rand()-.5)*1.86 : rand()*Math.PI*2;
       const ex = sx + Math.sin(a) * L, ez = sz + Math.cos(a) * L;
       let ok = true;
-      for (let k = 1; k <= 10 && ok; k++) {
-        const x = sx + (ex - sx) * k / 10, z = sz + (ez - sz) * k / 10;
-        ok = isFree(x,z) && inArea(x,z) && !areas.water?.some(p=>pip(x,z,p)) &&
+      const steps = Math.max(10,Math.ceil(L));
+      for (let k = 1; k <= steps && ok; k++) {
+        const x = sx + (ex - sx) * k / steps, z = sz + (ez - sz) * k / steps;
+        ok = canStand(x,z) &&
           (!school||!taken.some(([a,b])=>(a!==sx||b!==sz)&&Math.hypot(a-x,b-z)<3.3));
       }
       if (ok) return [[sx, sz], [ex, ez]];
@@ -301,17 +303,20 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     // 目安の場所: anchor（[経度, 緯度]）か "home"（白樺並木）。radius m のまわりに置く
     const A = def.anchor === "home" && homeXZ ? { x: homeXZ[0], z: homeXZ[1], r: def.radius || 60 }
       : Array.isArray(def.anchor) && toXZ ? (([x, z]) => ({ x, z, r: def.radius || 150 }))(toXZ(def.anchor[0], def.anchor[1])) : null;
-    let spot = def.place ? placeIn(def.place, rand, def.side, A) : null, home = null, where = null;
-    // at: はじめの場所からのずれ [dx, dz]（m）。ふさがっていれば、まわりの空いた所へ
-    if (!spot && Array.isArray(def.at) && homeXZ) {
+    let spot = null, home = null, where = null;
+    // 道の本数が変わっても、指定した待ち合わせ先（出発点からの東・南の距離）を優先する。
+    if (Array.isArray(def.at) && homeXZ) {
       const [hx, hz] = [homeXZ[0] + def.at[0], homeXZ[1] + def.at[1]];
       for (let r = 0; r <= 6 && !spot; r += 1.5) for (let k = 0; k < 8 && !spot; k++) {
         const x = hx + Math.cos(k * Math.PI / 4) * r, z = hz + Math.sin(k * Math.PI / 4) * r;
-        if (isFree(x, z)) spot = [x, z];
+        if (isFree(x, z) && (!def.place || taken.every(([u,v])=>Math.hypot(x-u,z-v)>4))) spot = [x,z];
         if (r === 0) break;
       }
-      if (spot) where = def.spotName || "白樺並木";
+      if (spot && def.place) taken.push(spot);
+      else if (spot) where = def.spotName || "白樺並木";
     }
+    if (!spot && def.place) spot = placeIn(def.place, rand, def.side, A);
+    if (!spot && A && def.place && def.place!=="road") spot=placeRoad(rand,A);
     if (where) { /* 置き場所の名前は決まっている */ } else if (spot) {
       const nb = nearestBuilding(spot[0], spot[1]).f;
       where = def.spotName || (nb ? (PLACE_LABEL[def.place] ? `${nb.name}近くの${PLACE_LABEL[def.place]}` : `${nb.name}の近く`) : PLACE_LABEL[def.place] || "キャンパス");
@@ -319,6 +324,12 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       for (const h of [...homes, buildings[(i * 7) % buildings.length]]) { spot = placeNear(h); if (spot) { home = h; break; } }
     }
     spot ||= [0, 0];
+    const safeSpot = roadsideSpot(spot,canStand,taken);
+    if (safeSpot !== spot) {
+      const i = taken.findIndex(([x,z])=>x===spot[0] && z===spot[1]);
+      if (i>=0) taken[i]=safeSpot;
+      spot=safeSpot;
+    }
     // 犬からの依頼（kind: "dog"）: 話しかける相手は犬。飼い主（style）がそばについて歩く
     const isDog = def.kind === "dog";
     const mesh = isDog ? makeDog(def.breed) : figureAnchor(i);
@@ -352,7 +363,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       lucky: dev || def.chance === undefined || Math.random() < def.chance, style };
   });
 
-  neighbours(npcs,(x,z)=>isFree(x,z)&&inArea(x,z)&&!areas.water?.some(p=>pip(x,z,p)),heightAt);
+  neighbours(npcs,canStand,heightAt);
   const cast=residents(npcs,makePerson);
   cast.season(initialSeason,ui.weather?.());
   positionBenches(npcs,blocked,occupied,heightAt);
@@ -4359,6 +4370,8 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       return npcs.filter((n) => unlocked(n) && state(n) === "found").map((n) => ({ x: n.mesh.position.x, z: n.mesh.position.z, name: callName(n) }));
     },
     gameDesks:()=>npcs.filter(n=>n.def.game==="tag"||n.def.id==="taikai").map(n=>[n.mesh.position.x,n.mesh.position.z]),
+    // 未解放の人も含め、看板や動物を重ねない。遊びの進み具合で場所が変わらないようにする。
+    meetingPlaces:()=>npcs.map(n=>[n.mesh.position.x,n.mesh.position.z]),
     npcPositions() {
       return npcs.filter(unlocked).map((n) => {
         const s = state(n);

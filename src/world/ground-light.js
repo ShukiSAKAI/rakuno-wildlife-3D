@@ -1,10 +1,11 @@
 import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import { rippleMap } from "./ground-textures.js";
+import { GROUND } from "./road-surface.js";
 
 // 根元と壁際の陰、樹冠がさえぎる光を起動時に一度だけ地図に焼く。
 // 描画の軽い設定でも影のためにもう一度シーン全体を描かずに済む。
-function makeShadeMap(campus, footprints, forest, birches, woodland, lamps, small) {
+function makeShadeMap(campus, footprints, forest, birches, woodland, lamps, small, seats, shrubs) {
   let west = Infinity, north = Infinity, east = -Infinity, south = -Infinity;
   for (const line of campus) for (const [x, z] of line) {
     west = Math.min(west, x); north = Math.min(north, z);
@@ -43,7 +44,13 @@ function makeShadeMap(campus, footprints, forest, birches, woodland, lamps, smal
   }
   forest.forEachTree(tree);
   for (const [x, z] of birches.spots) tree(x, z, true);
+  for (const [x, z] of [...birches.saplings,...birches.lilacs]) mark(x,z,1.45,201,88,0,true);
+  for (const [x, z] of birches.planes) tree(x, z, true);
   woodland?.forEachTree(tree);
+  for (const [x,z,r] of shrubs) mark(x,z,1.85*r,253,100);
+  for (const [[x,z],[u,v]] of seats) {
+    for (let i=0; i<=5; i++) mark(x+(u-x)*i/5,z+(v-z)*i/5,1.7,246,0);
+  }
   for (const f of footprints) {
     if (!f.campus || !f.solid) continue;
     for (let i = 1; i < f.pts.length; i++) {
@@ -83,6 +90,52 @@ const wetRoad = `
     return mix(dry,wet,uWeather.y * edge);
   }`;
 
+// 元の道路と同じ描画で済ませる。遠くは目地を弱め、細い線のちらつきを抑える。
+function surfacePaint(wide) {
+  return `
+  if (vFinish == ${GROUND.ditch}.) {
+    // 圃場の端の細い排水路。中央の湿った底、暗い片岸、草の残る土手。
+    // 雨の日は中央を広く、積雪時は雪のへこみだけにする。
+    vec2 soil = texture2D(uRipple,vEarth.xz*.12).rg;
+    float bank = vMapUv.x-.5+.058*(soil.y-.5);
+    float d = abs(bank);
+    float ripple = .013+.15*min(.55,fwidth(vMapUv.x));
+    float low = .054+.034*soil.x+.056*uWeather.y;
+    float shade = .64+.46*smoothstep(-.03,.17,bank);
+    vec3 edge = mix(vec3(.189,.122,.065),vec3(.21,.253,.08),smoothstep(.18,.49,d+.145*(soil.x-.5)));
+    vec3 bottom = mix(vec3(.047,.081,.08),vec3(.132,.21,.224),soil.y);
+    vec3 channel = mix(bottom,edge*shade,smoothstep(low-ripple,low+ripple,d));
+    vec3 snow = mix(vec3(.38,.45,.54),vec3(.72,.78,.84),smoothstep(.03,.49,d));
+    diffuseColor.rgb = uRoadSnow ? snow : channel*(.83+.33*soil.x);
+  } else if (vFinish > .5 && (!uRoadSnow || vFinish == ${GROUND.porch}.)) {
+    vec2 grain = texture2D(uRipple,vEarth.xz*.44).rg;
+    float dist = min(vMapUv.x, 1.-vMapUv.x);
+    float center = smoothstep(.016,.096,dist);
+    float grit = .76 + .3*grain.x + .17*grain.y;
+    if (vFinish == ${GROUND.dirt}.) {
+      vec2 soil = texture2D(uRipple,vEarth.xz*.025).rg;
+      float rut = 1.-smoothstep(.035,.12,abs(dist-.3+.042*(soil.x-.5)));
+      vec3 sand = mix(vec3(.216,.164,.096),vec3(.48,.394,.274),soil.y);
+      diffuseColor.rgb = sand*grit*(.75+.25*center-.15*rut);
+    } else if (vFinish == ${GROUND.asphalt}.) {
+      diffuseColor.rgb = vec3(.202,.215,.218)*grit*(.74+.26*center);
+    } else {
+      bool stepWay = vFinish == ${GROUND.steps}.;
+      bool stone = vFinish == ${GROUND.stone}.;
+      vec2 tile = vMapUv * (stepWay ? vec2(1.,19.) : stone ? vec2(${wide ? 14 : 7}.,31.) : vec2(9.,12.));
+      float lineWidth = max(.022, min(.45,fwidth(tile.y)*.62));
+      float contrast = (1.-smoothstep(.11,.55,lineWidth));
+      if (stone) tile.x += .5*mod(floor(tile.y),2.);
+      vec2 edge = abs(fract(tile)-.5);
+      float joint = smoothstep(.47-lineWidth,.47,max(edge.y,stepWay ? 0. : edge.x));
+      float tone = fract(dot(floor(tile), vec2(.7632,.4409)));
+      float lip = stepWay ? .18*(1.-smoothstep(.01,.21,fract(tile.y))) : 0.;
+      vec3 paving = stone ? vec3(.354,.248,.177) : vec3(.366,.36,.334);
+      diffuseColor.rgb = paving*grit*(1.+contrast*(.21*(tone-.5)-.31*joint+lip));
+    }
+  }`;
+}
+
 function parkingPaint(bays) {
   return `if (uLotSnow) {
     float exposed = smoothstep(.036,.185,diffuseColor.r);
@@ -105,8 +158,8 @@ function parkingPaint(bays) {
   }`;
 }
 
-export function addGroundLight({ surfaces, campus, footprints, forest, birches, woodland, lamps, small }) {
-  const { map, bounds, lampMap, underLeaves } = makeShadeMap(campus, footprints, forest, birches, woodland, lamps, small);
+export function addGroundLight({ surfaces, campus, footprints, forest, birches, woodland, lamps, small, seats = [], shrubs = [] }) {
+  const { map, bounds, lampMap, underLeaves } = makeShadeMap(campus, footprints, forest, birches, woodland, lamps, small, seats, shrubs);
   const weather = new THREE.Vector2(), noise = rippleMap();
   const cast = new THREE.Vector4(), sunDir = new THREE.Vector3(), drift = new THREE.Vector3();
   const reduced = motionPreference;
@@ -131,6 +184,30 @@ export function addGroundLight({ surfaces, campus, footprints, forest, birches, 
       }
       shader.vertexShader = "varying vec3 vEarth;\n" + shader.vertexShader.replace(
         "#include <begin_vertex>", "#include <begin_vertex>\nvEarth = position;");
+      if (finish === "road" || finish === "path") {
+        shader.uniforms.uRoadSnow = surfaces.groundWinter;
+        shader.vertexShader = "attribute float roadFinish; flat varying float vFinish;\n" +
+          shader.vertexShader.replace("vEarth = position;", "vEarth = position; vFinish = roadFinish;");
+        shader.fragmentShader = "uniform bool uRoadSnow; flat varying float vFinish;\n" +
+          shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n"+surfacePaint(finish === "road"));
+      }
+      if (finish === "road") {
+        // 幹線道路よりも構内の通りに圧雪が残る。轍は締まった暗い雪にする。
+        shader.vertexShader = "attribute float packedSnow; varying float vPackedSnow;\n" +
+          shader.vertexShader.replace("vEarth = position;", "vEarth = position; vPackedSnow = packedSnow;");
+        shader.fragmentShader = "varying float vPackedSnow;\n" +
+          shader.fragmentShader.replace("#include <map_fragment>", `
+          #include <map_fragment>
+          if (uRoadSnow && vPackedSnow > .0) {
+            vec2 granular = texture2D(uRipple,vEarth.xz*.48).rg;
+            vec2 oldSnow = texture2D(uRipple,vEarth.xz*.028).rg;
+            float lane = abs(abs(vMapUv.x-.5)-.17 + (oldSnow.g-.5)*.067);
+            float rut = 1.-smoothstep(.023,.077,lane + .013*granular.x);
+            vec3 pack = vec3(.68,.75,.81) * (.67+.18*granular.r+.2*oldSnow.r+.12*granular.g);
+            pack *= 1. - rut*(.15+.14*oldSnow.y);
+            diffuseColor.rgb = mix(diffuseColor.rgb,pack,vPackedSnow*(.76+.14*oldSnow.y));
+          }`);
+      }
       // 足もとには砂粒と色むら。雪の日の駐車場は白線を隠し、車の下の暗さだけを残す。
       if (lot || finish === "pitch") {
         shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
@@ -174,6 +251,7 @@ export function addGroundLight({ surfaces, campus, footprints, forest, birches, 
   shade(surfaces.groundMesh, "ground");
   shade(surfaces.roadMesh, "road");
   shade(surfaces.pathMesh, "path");
+  shade(surfaces.crossings, "paint");
   for (const pitch of surfaces.pitches) shade(pitch, "pitch");
   function update(sun, winter, rain, night, time) {
     weather.set((lamps.light || 0) * (.06 + .94 * night), winter ? 0 : rain);

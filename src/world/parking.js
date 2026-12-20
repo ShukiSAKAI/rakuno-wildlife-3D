@@ -141,7 +141,7 @@ export function createParking({ scene, terrain, toXZ, surfaceAt, keepClear, shad
   let state = 424;
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (const { pts, rows } of parkingLots) {
-    if (!rows.length) continue;
+    // 車列のない小区画も、地図と同じ輪郭で斜面に沿わせて舗装する。
     const corners = pts.map(p => toXZ(...p));
     const cars = [], directions = new Float32Array(maxRows * 4), lengths = new Float32Array(maxRows);
     const mesh = paintSurface(terrain, corners, "#777b7e", g => {
@@ -172,7 +172,7 @@ export function createParking({ scene, terrain, toXZ, surfaceAt, keepClear, shad
         }
         g.restore();
       }
-    }, "parking:lines", 384);
+    }, "parking:lines", rows.length ? 384 : 1);
     shadeParking(mesh, { directions, lengths, pitch });
     group.add(mesh);
     if (cars.length) {

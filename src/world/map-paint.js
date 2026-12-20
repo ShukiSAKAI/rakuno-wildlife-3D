@@ -2,7 +2,7 @@ import { paintLandcover } from "./vegetation.js";
 import { grounds } from "./sports-grounds.js";
 import { groundColor } from "./sports.js";
 import { parkingLots } from "./parking-lots.js";
-import { ROAD_W } from "./road-surface.js";
+import { roadWidth } from "./road-surface.js";
 
 export function createMapPainter({ terrain, toXZ, land, osm }) {
   const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, nx: SEG_X, nz: SEG_Z } = terrain;
@@ -23,7 +23,7 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
         const dzdx = ((d[y * w + x1] - d[y * w + x0]) * 1.4) / ((x1 - x0) * dxM || 1);
         const dzdz = ((d[y1 * w + x] - d[y0 * w + x]) * 1.4) / ((y1 - y0) * dzM || 1);
         let nx = -dzdx, ny = 1, nz = -dzdz;
-        const nl = Math.hypot(nx, ny, nz) || 1;
+        const nl = Math.sqrt(nx*nx + 1 + nz*nz);
         nx /= nl; ny /= nl; nz /= nl;
         const dot = nx * lx + ny * ly + nz * lz;
         // 平地(dot≈0.62)を基準に、日なたを白、日陰を黒のやわらかいアルファで表現
@@ -107,8 +107,11 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
       }
     });
 
-    for (const field of grounds) poly(field.pts, winter ? "#edf1f4" : groundColor(field));
-    for (const lot of parkingLots) poly(lot.pts, winter ? "#cbd2d6" : "#777b7e");
+    // 立体の区画は地面に重ねる。真下の粗い画像にも塗ると縁の外まで舗装がにじむ。
+    for (const field of grounds) {
+      if (!opts.surface || winter || field.kind==="paddock") poly(field.pts,winter ? "#edf1f4" : groundColor(field));
+    }
+    if (!opts.surface) for (const lot of parkingLots) poly(lot.pts,winter ? "#cbd2d6" : "#777b7e");
 
     // 池と水路（浅瀬の岸辺グラデーション付き）
     osm.water.forEach((f) => {
@@ -118,7 +121,7 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
       pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b)));
       g.closePath();
       // 立体の水面を重ねる地面には、境界ににじんでも自然な岸の色だけを塗る。
-      g.fillStyle = winter ? "#dce5e9" : opts.surface ? "#a0966a" : "#4b8cb8";
+      g.fillStyle = winter ? "#dce5e9" : opts.surface ? (f.basin ? "rgba(130,118,73,.21)" : "#a0966a") : "#4b8cb8";
       g.fill();
       if (!opts.buildings && !opts.surface) {
         g.strokeStyle = winter ? "rgba(235,244,250,.8)" : "rgba(138,168,128,.75)";
@@ -127,29 +130,34 @@ export function createMapPainter({ terrain, toXZ, land, osm }) {
       }
       g.restore();
     });
-    osm.waterways.forEach((f) => line(f.pts, winter ? "#bfd2de" : "#5594c0", Math.max(1, 3 / mpp)));
+    for (const f of osm.waterways) {
+      if (f.covered || (f.kind==="ditch" && opts.surface)) continue;
+      line(f.pts, winter ? "#bfd2de" : "#5594c0", Math.max(1,(f.kind==="ditch" ? .9 : 3)/mpp));
+    }
 
     // 道を地面にも塗ると、立体の道の両脇に舗装の色がにじむ。平面図だけに描く。
     if (!opts.surface) {
       const minL = opts.minLine || 0.5;
+      for (const r of osm.roads) if (r.plaza) poly(r.pts, winter ? "#c9cfd4" : "#d8ccb2");
       osm.roads.forEach((r) => {
-        const w = ROAD_W[r.kind] || 2.2;
+        if (r.plaza) return;
+        const w = roadWidth(r);
         const pw = Math.max(minL, w / mpp);
         line(r.pts, w > 3 ? "rgba(50,54,50,.48)" : "rgba(92,78,56,.34)", pw + Math.max(1.6, 1.4 / mpp));
         if (w > 3) line(r.pts, winter ? "#d6dce0" : "#d9d4c7", pw + Math.max(0.8, 0.7 / mpp));
       });
       osm.roads.forEach((r) => {
-        const w = ROAD_W[r.kind] || 2.2;
+        const w = roadWidth(r);
         const col = w > 3
           ? (winter ? "#9aa2a8" : "#6b7075")
           : (winter ? "#c9cfd4" : "#d8ccb2");
-        line(r.pts, col, Math.max(minL, w / mpp));
+        if (!r.plaza) line(r.pts, col, Math.max(minL, w / mpp));
       });
       if (!winter) {
         g.save();
         g.setLineDash([Math.max(3, 5 / mpp), Math.max(3, 6 / mpp)]);
         osm.roads.forEach((r) => {
-          if (ROAD_W[r.kind] >= 7) line(r.pts, "rgba(244,240,224,.55)", Math.max(0.8, 0.3 / mpp));
+          if (roadWidth(r) >= 7) line(r.pts, "rgba(244,240,224,.55)", Math.max(0.8, 0.3 / mpp));
         });
         g.restore();
       }

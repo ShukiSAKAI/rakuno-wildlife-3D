@@ -1,20 +1,21 @@
 import * as THREE from "three";
 import { addGrassSway } from "./look.js";
 
-// 水際で地面を突き抜けないよう、地形と同じ対角線、同じ頂点で水面を張る。
-// 反射用の法線だけを水平に置く。移動や対戦で使う標高には触れない。
-function bed(grid, pts, size) {
+// 池は岸で水平面を隠す。水の流れる場所では地面と同じ対角線で傾斜をたどる。
+function bed(grid, pts, size, level) {
   const { x0, z0, dx, dz, nx, nz, heights } = grid;
   const xs = pts.map(p => (p[0] - x0) / dx), zs = pts.map(p => (p[1] - z0) / dz);
   const a = Math.max(0, Math.floor(Math.min(...xs)) - 1), b = Math.max(0, Math.floor(Math.min(...zs)) - 1);
   const w = Math.min(nx, Math.ceil(Math.max(...xs)) + 1) - a;
   const h = Math.min(nz, Math.ceil(Math.max(...zs)) + 1) - b;
   if (w <= 0 || h <= 0) return null;
-  const geo = new THREE.PlaneGeometry(w * dx, h * dz, w, h);
+  const cols=level==null?w:1, rows=level==null?h:1;
+  const geo = new THREE.PlaneGeometry(w * dx, h * dz, cols, rows);
   const p = geo.attributes.position;
-  for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) {
-    const k = j * (w + 1) + i;
-    p.setXYZ(k, x0 + (a + i) * dx, heights[(b + j) * (nx + 1) + a + i] + .022, z0 + (b + j) * dz);
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    const k = j * (cols + 1) + i;
+    const y = level ?? heights[(b + j) * (nx + 1) + a + i];
+    p.setXYZ(k, x0 + (a + i*w/cols) * dx, y + .022, z0 + (b + j*h/rows) * dz);
   }
   geo.deleteAttribute("normal");
   const canvas = document.createElement("canvas");
@@ -42,7 +43,7 @@ function bed(grid, pts, size) {
 }
 
 // 岸をすべて囲まず、草むらの間から水に近づけるように点在させる。
-function waterside(scene, pts, heightAt) {
+function waterside(scene, pts, heightAt, level) {
   let seed = 251;
   const pick = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -70,16 +71,29 @@ function waterside(scene, pts, heightAt) {
   addGrassSway(rush, .12);
   const rock = new THREE.MeshLambertMaterial();
   const clumps = [], stones = [];
+  const winding = Math.sign(pts.reduce((a, [x,z], i) => {
+    const [xx,zz] = pts[(i+1)%pts.length];
+    return a + x*zz - z*xx;
+  }, 0));
   for (let i = 1; i < pts.length; i++) {
     const [x,z] = pts[i-1], dx = pts[i][0] - x, dz = pts[i][1] - z;
     const length = Math.hypot(dx,dz);
-    for (let d = pick()*4; d < length; d += 4 + pick()*5) {
-      const grass = pick() < .77;
-      const count = grass ? 6 + Math.floor(pick()*17) : 3 + Math.floor(pick()*6);
-      const size = .64 + pick()*.68;
+    for (let d = pick()*3; d < length; d += 2.5 + pick()*4) {
+      const grass = pick() < .86;
+      const count = grass ? 12 + Math.floor(pick()*21) : 3 + Math.floor(pick()*6);
+      const size = .80 + pick()*.95;
+      // 急な岸では地面が水面を隠す。元の輪郭から水の見える所まで株を寄せる。
+      let inset = 0;
+      if (level != null) {
+        const x0 = x + dx*d/length, z0 = z + dz*d/length;
+        while (inset < 13 && heightAt(x0-dz*inset/length*winding,z0+dx*inset/length*winding)>level+.09) {
+          inset += .4;
+        }
+        if (inset >= 13) continue;
+      }
       for (let k = 0; k < count; k++) {
         const along = (d + (pick()-.5) * (grass ? 4 : 1.8)) / length;
-        const across = (pick() - .5) * 1.5 / length;
+        const across = (winding*inset + (pick() - .5) * 1.85) / length;
         const px = x + dx*along - dz*across, pz = z + dz*along + dx*across;
         const m = new THREE.Matrix4().makeRotationY(pick()*Math.PI*2);
         const s = size * (.55 + pick() * .78);
@@ -185,9 +199,9 @@ const fragmentShader = `
     float light = .08 + uDay * (.92 - uOvercast*.29);
     vec3 woods = mix(vec3(.035,.117,.102),vec3(.21,.124,.048),uFall) * light;
     sky = mix(sky, woods, min(.94,trees * 1.15));
-    vec3 pool = mix(vec3(.178,.343,.237),vec3(.025,.198,.247),smoothstep(.0,.96,deep));
+    vec3 pool = mix(vec3(.21,.253,.103),vec3(.089,.146,.073),smoothstep(.0,.96,deep));
     pool *= light * (.88 + .25*mottle);
-    vec3 color = mix(pool, sky, .1 + .71 * pow(1.-min(1.,h),3.));
+    vec3 color = mix(pool, sky, .048 + .63 * pow(1.-min(1.,h),3.));
     float flash = max(0.,dot(ray,uSunDir));
     color += uSunColor * uSun * (1.-trees) * (.15 * pow(flash,60.) + 1.5*pow(flash,780.));
     if (uMoon.w > .01) {
@@ -222,7 +236,7 @@ export function createWaterSurfaces({ scene, terrain, osm, toXZ, inCampus, groun
     const pts = site.pts.map(p => toXZ(...p));
     if (pts.length < 3) continue;
     const campus = pts.some(p => inCampus(...p));
-    const patch = bed(terrain, pts, campus ? 512 : 256);
+    const patch = bed(terrain, pts, campus ? 512 : 256, terrain.waterLevels.get(site));
     if (!patch) continue;
     const material = new THREE.ShaderMaterial({
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...u, uOutline: { value: patch.outline } },
@@ -231,7 +245,7 @@ export function createWaterSurfaces({ scene, terrain, osm, toXZ, inCampus, groun
     const water = new THREE.Mesh(patch.geo, material);
     water.userData.shadowSet = true;
     scene.add(water);
-    if (campus) shoreColors.push(waterside(scene, pts, terrain.heightAt));
+    if (campus) shoreColors.push(waterside(scene, pts, terrain.heightAt, terrain.waterLevels.get(site)));
   }
   return {
     update(season, weather) {

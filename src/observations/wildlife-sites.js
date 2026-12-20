@@ -41,7 +41,7 @@ for (const [asset,t] of Object.entries(visitors)) {
 }
 
 // 案内板と同じ成池の輪郭を使う。岸に近い側で、周回できる円が収まる場所を探す。
-export function pondRoute(pts,inside) {
+export function pondRoute(pts,inside,onWater) {
   if(!pts?.length) return null;
   const [x0,z0]=pts[0];
   for(let d=8;d<55;d+=2){
@@ -54,14 +54,24 @@ export function pondRoute(pts,inside) {
         const t=Math.min(1,Math.max(0,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz||1)));
         return Math.hypot(x-u-dx*t,z-v-dz*t)>7.2;
       });
-      if(clear) return [x,z];
+      if (!clear) continue;
+      // 水際の急な土手は地図の輪郭より内側に出る。泳ぐ楕円と体長ぶんを水面に収める。
+      if (onWater) {
+        let wet = onWater(x,z);
+        for (let k=0;k<32 && wet;k++) {
+          const t = k*Math.PI/16;
+          wet = onWater(x+7*Math.cos(t),z+5*Math.sin(t));
+        }
+        if (!wet) continue;
+      }
+      return [x,z];
     }
   }
   return null;
 }
 
-export function wildlifeSites({pond,inside,toXZ,home,avenue,grass,clear}) {
-  const pool=pondRoute(pond,inside);
+export function wildlifeSites({pond,inside,toXZ,home,avenue,grass,clear,onWater}) {
+  const pool=pondRoute(pond,inside,onWater);
   const edge=toXZ(141.51104,43.07231); // 南縁緑地の散策路入口
   const [dx,dz]=avenue;
   let patch=0;

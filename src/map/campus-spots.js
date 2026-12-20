@@ -74,13 +74,14 @@ function makeSpotMesh({ id, kind, short }) {
   return g;
 }
 
-// ctx: { scene, buildings, waterPolys, heightAt, isFree, occupied, home, obs, seasonNow, photoAttrs, showDetail, warpToObs, panelOpened, panelClosed }
+// ctx: { scene, buildings, waterPolys, heightAt, insideBuilding, isFree, occupied, home, obs, seasonNow, photoAttrs, showDetail, warpToObs, panelOpened, panelClosed }
 export function createCampusSpots(ctx) {
   const spots = [];
   const occupied = (ctx.occupied || []).map((p) => [p[0], p[1]]);
-  const isClear = (x, z) => ctx.isFree(x, z)
+  const unoccupied = (x, z) => !ctx.insideBuilding(x,z)
     && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 5)
     && occupied.every(([ox, oz]) => Math.hypot(ox - x, oz - z) > 5);
+  const isClear = (x,z) => unoccupied(x,z) && ctx.isFree(x,z);
 
   function findNearBuilding(f, extraDist = 5) {
     if (!f) return null;
@@ -92,16 +93,21 @@ export function createCampusSpots(ctx) {
         [f.maxX + dist * 0.7, f.minZ - dist * 0.7], [f.minX - dist * 0.7, f.minZ - dist * 0.7],
       ];
       for (const [x, z] of cands) {
-        if (isClear(x, z)) return [x, z];
+        // 広い棟の反対側に回る前に、元の並びから数歩離れた路肩を探す。
+        if (!unoccupied(x,z)) continue;
+        const place = findClearNear(x,z,6);
+        if (place) return place;
       }
     }
-    return [f.cx, f.maxZ + extraDist + 4];
+    return findClearNear(f.cx, f.maxZ + extraDist + 4);
   }
-  function findClearNear(x0, z0) {
-    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [5, 3], [-5, 3], [5, -3], [-5, -3]]) {
-      if (isClear(x0 + dx, z0 + dz)) return [x0 + dx, z0 + dz];
+  function findClearNear(x0, z0, radius=18) {
+    if (isClear(x0,z0)) return [x0,z0];
+    for (let r=1; r<=radius; r++) for (let i=0; i<16; i++) {
+      const x=x0+r*Math.cos(i*Math.PI/8), z=z0+r*Math.sin(i*Math.PI/8);
+      if (isClear(x,z)) return [x,z];
     }
-    return [x0, z0];
+    return null;
   }
 
   const byName = (name) => ctx.buildings.find((b) => b.name === name);
@@ -136,9 +142,9 @@ export function createCampusSpots(ctx) {
   }, findClearNear(ctx.home.x + 5, ctx.home.z - 2));
 
   placeSpot({
-    id: "sign-barn", kind: "sign", short: "解説：牛舎と牧草地", title: "牛舎・牧草地の解説看板",
+    id: "sign-barn", kind: "sign", rot: -0.84, short: "解説：牛舎と牧草地", title: "牛舎・牧草地の解説看板",
     body: "大学の実習農場では乳牛の飼育や牧草の栽培が行われています。開けた牧草地や畑のまわりは、林とはちがう鳥や昆虫、草花が見つかる大切な環境です。実際のキャンパスでは牛舎や畑の中には入らず、道の外から観察しましょう。",
-  }, findNearBuilding(byName("インテリジェント牛舎"), 6));
+  }, (ctx.farmRoad && findClearNear(...ctx.farmRoad,6)) || findNearBuilding(byName("フリーストール牛舎"), 6));
 
   // 大学構内の池（成池）のほとり
   const mainPond = (ctx.waterPolys || []).slice().sort((a, b) => b.length - a.length)[0];
@@ -244,13 +250,13 @@ export function createCampusSpots(ctx) {
   // ---- なぞ解き散歩（50）: キャンパスの4か所を手がかりで巡る ----
   const RIDDLE_KEY = "riddleWalk1";
   const centralBld = byName("中央館");
-  const barnBld = byName("インテリジェント牛舎");
+  const barnSign = spots.find(s => s.id === "sign-barn");
   const pondPt = mainPond?.[0];
   const RIDDLES = [
     { name: "白樺並木", x: ctx.home.x, z: ctx.home.z, r: 18, clue: "白い幹がならぶ大学のシンボル。春は新緑、冬は雪景色が映える並木道の入口へ向かおう。" },
     centralBld ? { name: "中央館", x: centralBld.cx, z: centralBld.cz, r: 30, clue: "キャンパスの中でひときわ高くそびえる建物。屋上からは大学じゅうを見渡せる場所のそばへ行こう。" } : null,
     pondPt ? { name: "成池", x: pondPt[0], z: pondPt[1], r: 28, clue: "水鳥やトンボ、水辺の草花が集まる、大学構内の静かな池のほとりへ向かおう。" } : null,
-    barnBld ? { name: "インテリジェント牛舎", x: barnBld.cx, z: barnBld.cz, r: 32, clue: "乳牛たちが暮らし、牧草地が広がる実習エリア。インテリジェント牛舎のそばへ向かおう。" } : null,
+    barnSign ? { name: "牛舎と牧草地", x: barnSign.x, z: barnSign.z, r: 24, clue: "片側に牧草地、反対側に乳牛のいる牛舎。正門から続く並木道で、農場の解説看板を探そう。" } : null,
   ].filter(Boolean);
 
   let riddle = (() => {

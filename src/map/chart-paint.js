@@ -55,7 +55,8 @@ export function chartPaint(g,options) {
   for(const points of water)path(points,true,feature("ponds"));
   for(const r of osm.roads) {
     if(r.tunnel||r.pts.length<2)continue;
-    const width=Math.round(roadWidths[r.kind]||2);
+    if(r.plaza){path(toWorld(r.pts),true,feature("terrace"));continue;}
+    const width=Math.round(r.width??roadWidths[r.kind]??2);
     if(!roads.has(width))roads.set(width,new Path2D());
     path(toWorld(r.pts),false,roads.get(width));
   }
@@ -96,6 +97,7 @@ export function chartPaint(g,options) {
     stroke(specks,"#54866877",.65/scale);
     g.restore();
     for(const [width,p] of roads)stroke(p,"#8c886b9a",width+1.9/scale);
+    fill("terrace","#fcf4dc");
     for(const [width,p] of roads)stroke(p,width>3?"#fffbea":"#fcf4dc",Math.max(width,.95/scale));
     fill("ponds","#80bdc8");
     if(features.has("ponds"))stroke(features.get("ponds"),"#f1fcff",1.5/scale);

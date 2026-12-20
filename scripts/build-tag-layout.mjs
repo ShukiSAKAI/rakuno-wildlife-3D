@@ -3,9 +3,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createTerrain } from "../src/world/terrain.js";
 import { ROAD_W } from "../src/world/road-surface.js";
+import { buildingParts } from "../src/world/building-space.js";
+import { campusHalls, campusStructure } from "../src/world/campus-halls.js";
+import { roofHeight } from "../src/world/farm-roof.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
-const {bbox} = read("observations"), {roads,buildings} = read("osm");
+const {bbox} = read("observations"), {roads,buildings,water} = read("osm");
 const lon0=(bbox.west+bbox.east)/2, lat0=(bbox.south+bbox.north)/2;
 const toXZ=(lon,lat)=>[(lon-lon0)*111320*Math.cos(lat0*Math.PI/180), (lat0-lat)*111320];
 function inside(x,z,pts) {
@@ -16,35 +19,68 @@ function inside(x,z,pts) {
   }
   return hit;
 }
-const {heightAt} = createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W});
+const terrain = createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W,water});
+const {heightAt} = terrain;
 const cx=-435, cz=108;
 const forBots=process.argv.includes("--npc");
-const near=buildings.map(b=>({...b,pts:b.pts.map(([x,y])=>toXZ(x,y))}))
-  .filter(b=>b.pts.some(([x,z])=>forBots ? Math.hypot(x+100,z+70)<1550 : Math.hypot(x-cx,z-cz)<240));
-const parts=near.filter(b=>b.part);
-const area=pts=>Math.abs(pts.reduce((a,[x,z],i)=>{const [u,v]=pts[(i+1)%pts.length];return a+x*v-z*u;},0)/2);
-const center=pts=>[0,1].map(k=>pts.reduce((sum,p)=>sum+p[k],0)/pts.length);
-const solid=near.filter(b=>b.kind!=="roof" && !(b.minHeight>=2.2) && (b.part ||
-  parts.filter(p=>inside(...center(p.pts),b.pts)).reduce((a,p)=>a+area(p.pts),0)<area(b.pts)*.9))
-  .map(b=>({pts:b.pts,top:Math.min(...b.pts.map(([x,z])=>heightAt(x,z)))+
-    (b.name==="中央館" ? (b.part ? b.height || 9 : 39)-3.2 : b.height || 9)}));
+const boundary=read("boundary");
+const polys=(boundary.type==="Polygon"?[boundary.coordinates]:boundary.coordinates).map(([ring])=>ring.map(p=>toXZ(...p)));
+const inCampus=(x,z)=>polys.some(p=>inside(x,z,p));
+const {hasParts}=buildingParts({buildings},toXZ);
+const library=readFileSync(new URL("../assets/models/halls.glb",import.meta.url));
+const models=JSON.parse(library.toString("utf8",20,20+library.readUInt32LE(12))).nodes;
+const halls=campusHalls(buildings,toXZ,heightAt,Object.fromEntries(models.map(n=>[n.name,true])));
+const solid=[];
+for (const b of buildings) {
+  const pts=b.pts.map(p=>toXZ(...p));
+  if (!pts.some(([x,z])=>forBots ? Math.hypot(x+100,z+70)<1550 : Math.hypot(x-cx,z-cz)<240)) continue;
+  if (pts.length<4 || (!b.part && hasParts(pts))) continue;
+  const {fp}=campusStructure(b,pts,halls,inCampus,heightAt);
+  if (fp.solid) solid.push(fp);
+}
+solid.push(...halls.caps);
 // node scripts/build-tag-layout.mjs --npc で中継用の地面と校舎だけを更新する。
 if (forBots) {
-  // 標高を10m間隔で、壁の輪郭を10cm単位で保存する。観察情報は含めない。
+  // 学内全域の会場を含む格子だけ切り出す。本体と同じ三角形で補間できるよう
+  // 起点と間隔は変えない。各行は最初の標高と、東隣との高低差（1バイト）を保存する。
+  const {dx,dz,x0,z0,heights}=terrain;
+  const west=Math.floor((-1600-x0)/dx), east=Math.ceil((1400-x0)/dx);
+  const north=Math.floor((-1570-z0)/dz), south=Math.ceil((1430-z0)/dz);
+  if (west<0 || north<0 || east>terrain.nx || south>terrain.nz)
+    throw Error("会場が標高の範囲外です");
+  const grid={x0:x0+west*dx,z0:z0+north*dz,dx,dz,nx:east-west,nz:south-north};
   const rows=[];
-  for (let z=-1570;z<=1430;z+=10) {
-    const row=[];
-    for (let x=-1600;x<=1400;x+=10) row.push(Math.round(heightAt(x,z)*4));
-    rows.push(row);
+  for (let j=north;j<=south;j++) {
+    const start=j*(terrain.nx+1)+west;
+    const first=Math.round(heights[start]*10), row=Buffer.alloc(grid.nx);
+    let prev=first;
+    for (let i=1; i<=grid.nx; i++) {
+      const h=Math.round(heights[start+i]*10);
+      if (!Number.isSafeInteger(h) || Math.abs(h)>32767) throw Error("標高の範囲を確認してください");
+      row.writeUInt8(128+h-prev,i-1);
+      prev=h;
+    }
+    rows.push([first,row.toString("base64")]);
   }
   const structures=solid.map(b=>[Math.round(b.top*10),...b.pts.flat().map(a=>Math.round(a*10))]);
+  // 棟の向きと傾きだけを保存。描画用の頂点や色は中継に持ち込まない。
+  const ridges = [];
+  for (const [i,b] of solid.entries()) if (b.gable) {
+    const {dx,dz,mid,rise,slope,ends,peak}=b.gable;
+    const values=[i,dx,dz,mid,rise,slope,...peak];
+    if (ends) values.push(ends.mid,ends.run,ends.slope);
+    else if (b.gable.arc) values.push(b.gable.arc);
+    ridges.push(values.map(v=>+v.toFixed(6)));
+  }
   const table=a=>"[\n"+a.map(r=>JSON.stringify(r)).join(",\n")+"\n]";
   writeFileSync(new URL("../server/src/npc-data.js",import.meta.url),
-    "// scripts/build-tag-layout.mjs --npc で生成。標高は四分の一メートル、建物はデシメートル単位。\n"+
-    "export const heights="+table(rows)+";\nexport const walls="+table(structures)+";\n");
+    "// scripts/build-tag-layout.mjs --npc で生成。標高の差分と建物の輪郭は10cm単位。\n"+
+    "export const grid="+JSON.stringify(grid)+";\nexport const rows="+table(rows)+";\n"+
+    "export const walls="+table(structures)+";\n"+
+    "export const ridges="+table(ridges)+";\n");
   process.exit(0);
 }
-const topAt=(x,z)=>Math.max(heightAt(x,z), ...solid.filter(b=>inside(x,z,b.pts)).map(b=>b.top));
+const topAt=(x,z)=>Math.max(heightAt(x,z), ...solid.filter(b=>inside(x,z,b.pts)).map(b=>roofHeight(b,x,z)));
 const open=(x,z)=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>topAt(x+dx,z+dz)<=heightAt(x,z)+.6);
 
 const spawns=[], places=[];

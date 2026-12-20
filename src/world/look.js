@@ -106,6 +106,25 @@ export function addGrassSway(material, amount = 0.14) {
   };
   material.customProgramCacheKey = () => `grassSway2_${amount.toFixed(3)}`;
 }
+// 大きな区画を出し入れする前に、一株ずつばらつきを持たせて地面に沈める。
+// 手前では元の大きさと揺れを保つ。reach はカメラからの水平距離。
+export function fadePlants(material, reach) {
+  const sway = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = shader => {
+    sway(shader);
+    shader.uniforms.uPlantReach = reach;
+    shader.vertexShader = "uniform float uPlantReach;\n" + shader.vertexShader.replace(
+      "#include <project_vertex>", `{
+        vec2 root = instanceMatrix[3].xz;
+        float meters = length(root - cameraPosition.xz);
+        float limit = uPlantReach * (.85 + .15 * fract(dot(root,vec2(.61,.37))));
+        transformed *= 1. - smoothstep(.65*limit,limit,meters);
+      }
+      #include <project_vertex>`);
+  };
+  material.customProgramCacheKey = () => key + "-fadePlants";
+}
+
 export function updateLook(elapsed) { windTime.value = elapsed; }
 
 // カメラから主人公までの距離。通常の描画と影の深度を保ち、手前の枝葉だけを間引く。

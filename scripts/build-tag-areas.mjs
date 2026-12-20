@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createTerrain } from "../src/world/terrain.js";
 import { ROAD_W } from "../src/world/road-surface.js";
 import { SPAWNS } from "../src/games/tag/tag-layout.js";
-import { walls } from "../server/src/npc-data.js";
+import { npcTerrain } from "../server/src/npc-terrain.js";
+import { roofHeight } from "../src/world/farm-roof.js";
 import { RECORDS } from "../src/games/hunt/hunt-layout.js";
 
 const read = name => JSON.parse(readFileSync(new URL("../data/"+name+".json",import.meta.url)));
@@ -22,7 +23,7 @@ function inside(x,z,pts) {
   }
   return hit;
 }
-const {heightAt}=createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W});
+const {heightAt}=createTerrain({dem:read("dem"),toXZ,inside,roads,widths:ROAD_W,water});
 const inCampus=(x,z)=>campus.some(([outer,...holes])=>inside(x,z,outer)&&!holes.some(h=>inside(x,z,h)));
 // 建物と水面は外周からも離す。水路は線なので両岸に余白を取る。
 const obstacles=[...buildings,...water,...waterways].map(f=>{
@@ -151,7 +152,7 @@ writeFileSync(new URL("../src/games/tag/tag-areas-layout.js",import.meta.url),so
   "// 追加の出発地点 [正面の札番号, 東, 高さ, 南, 向き]。\nexport const CAMPUS_EXTRA = "+table(extraStarts(layouts.campus,-390,100))+";\n");
 
 // 鬼ごっこの追加地点。旧版と争奪戦で使う配置表とは分ける。
-const roofs=walls.map(([h,...v])=>({y:h/10,pts:Array.from({length:v.length/2},(_,i)=>[v[2*i]/10,v[2*i+1]/10])}));
+const roofs=npcTerrain.buildingFootprints;
 function trails(id,{x,z,radius,places}) {
   const extra=[], starts=[], wide=id==="campus";
   const far=(a,b,rows,d)=>rows.every(([u,,v])=>(u-a)**2+(v-b)**2>d*d);
@@ -160,12 +161,15 @@ function trails(id,{x,z,radius,places}) {
     if (!far(a,b,extra,onRoof?(wide?40:30):25) || !far(a,b,places,onRoof?10:25)) return;
     extra.push([round(a),round(y),round(b),Number(!onRoof)]);
   };
-  for (const {pts,y} of roofs) {
+  for (const roof of roofs) {
+    const {pts}=roof;
     const a=pts.reduce((s,p)=>s+p[0],0)/pts.length, b=pts.reduce((s,p)=>s+p[1],0)/pts.length;
-    if (Math.hypot(a-x,b-z)>radius || y<heightAt(a,b)+2) continue;
+    if (Math.hypot(a-x,b-z)>radius || roofHeight(roof,a,b)<heightAt(a,b)+2) continue;
     for (const [u,v] of [[a,b],...pts.map(([i,j])=>[(a+i)/2,(b+j)/2])]) {
+      const y=roofHeight(roof,u,v);
       if ([[0,0],[3,0],[-3,0],[0,3],[0,-3]].every(([i,j])=>inside(u+i,v+j,pts)) &&
-          !roofs.some(r=>r.y>y && inside(u,v,r.pts))) add(u,v,y,true);
+          !roofs.some(r=>r!==roof && u>=r.minX && u<=r.maxX && v>=r.minZ && v<=r.maxZ &&
+            roofHeight(r,u,v)>y && inside(u,v,r.pts))) add(u,v,y,true);
     }
   }
   const roofCount=extra.length;

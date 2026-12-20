@@ -1,27 +1,52 @@
 import * as THREE from "three";
 import { enhanceGround } from "./ground.js";
-import { sampleTerrain } from "./terrain.js";
+import { sampleTerrain, terrainNormals } from "./terrain.js";
 import { roadSurface, ROAD_W } from "./road-surface.js";
 import { createSports } from "./sports.js";
 import { makeGroundMicro, makeRoadTex } from "./ground-textures.js";
 import { createMapPainter } from "./map-paint.js";
 
-export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook, small = false }) {
-  const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, nx: SEG_X, nz: SEG_Z, heightAt: surfaceAt } = terrain;
-  const groundGeo = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, SEG_X, SEG_Z);
-  groundGeo.rotateX(-Math.PI / 2);
-  groundGeo.translate((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
-  const gp = groundGeo.attributes.position;
-  const groundUv1 = new Float32Array(gp.count * 2);
-  for (let i = 0; i < gp.count; i++) {
-    const gx = gp.getX(i), gz = gp.getZ(i);
-    gp.setY(i, terrain.heights[i]);
-    // 第2UVチャネル(uv1): 7.5mごとにタイルする地面の細かな質感（草地・土・雪面）用
-    groundUv1[i * 2] = gx / 7.5;
-    groundUv1[i * 2 + 1] = gz / 7.5;
+// 傾斜を保つため頂点の間隔は約5m。平面を生成・回転・平行移動してから
+// 作り直す代わりに、必要な数だけ直接確保して、同じ対角線で面を張る。
+function makeTerrainGeometry({ x0, z0, nx, nz, dx, dz, heights }) {
+  const row = nx + 1, count = heights.length;
+  const positions = new Float32Array(count * 3);
+  const uv = new Float32Array(count * 2), micro = new Float32Array(count * 2);
+  const indices = new Uint32Array(nx * nz * 6);
+  let n = 0;
+  for (let j = 0, i = 0; j <= nz; j++) {
+    const z = z0 + j * dz;
+    for (let k = 0; k <= nx; k++, i++) {
+      const x = x0 + k * dx;
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = heights[i];
+      positions[i * 3 + 2] = z;
+      uv[i * 2] = k / nx;
+      uv[i * 2 + 1] = 1 - j / nz;
+      micro[i * 2] = x / 7.5;
+      micro[i * 2 + 1] = z / 7.5;
+      if (j === nz || k === nx) continue;
+      indices[n++] = i;
+      indices[n++] = i + row;
+      indices[n++] = i + 1;
+      indices[n++] = i + row;
+      indices[n++] = i + row + 1;
+      indices[n++] = i + 1;
+    }
   }
-  groundGeo.setAttribute("uv1", new THREE.BufferAttribute(groundUv1, 2));
-  groundGeo.computeVertexNormals();
+  const geo = new THREE.BufferGeometry();
+  geo.parameters = { widthSegments: nx, heightSegments: nz };
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute("uv1", new THREE.BufferAttribute(micro, 2));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.setAttribute("normal", new THREE.BufferAttribute(terrainNormals({ heights, dx, dz, nx, nz }), 3));
+  return geo;
+}
+
+export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, landLook, small = false }) {
+  const { heightAt: surfaceAt } = terrain;
+  const groundGeo = makeTerrainGeometry(terrain);
   const drawMapCanvas = createMapPainter({ terrain, toXZ, land, osm });
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   // ここに載せるのは広い色面だけ。細かな畝や道、芝の質感は手前で別に描く。
@@ -54,8 +79,9 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
   const fields = createSports({ scene, terrain: groundGeo, toXZ, surfaceAt });
   fields.setWinter(initWinter);
 
-  function buildRoadRibbons(paved) {
-    const { positions, uvs, indices } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved);
+  function buildRoadRibbons(paved, marking = false) {
+    const { positions, uvs, indices, snow, finishes } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved,
+      marking, osm.buildings, osm.waterways, pts=>THREE.ShapeUtils.triangulateShape(pts.map(([x,z])=>new THREE.Vector2(x,z)),[]));
     // 分割線を挟んでも明るさが連続するよう、地面と同じ向きの法線を使う。
     const normals = new Float32Array(positions.length);
     for (let i = 0; i < positions.length; i += 3) {
@@ -66,6 +92,8 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    if (snow) geo.setAttribute("packedSnow", new THREE.Uint8BufferAttribute(snow,1,true));
+    if (finishes) geo.setAttribute("roadFinish", new THREE.Uint8BufferAttribute(finishes,1));
     geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
     geo.setIndex(indices);
     return geo;
@@ -85,7 +113,21 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
   });
   const roadMesh = new THREE.Mesh(buildRoadRibbons(true), roadMat);
   const pathMesh = new THREE.Mesh(buildRoadRibbons(false), pathMat);
-  for (const m of [roadMesh, pathMesh]) {
+  const ink = document.createElement("canvas");
+  ink.width = ink.height = 64;
+  const g = ink.getContext("2d");
+  g.fillStyle = "#ebe8da";
+  g.fillRect(0, 16, 64, 32);
+  const stripes = new THREE.CanvasTexture(ink);
+  stripes.wrapT = THREE.RepeatWrapping;
+  stripes.colorSpace = THREE.SRGBColorSpace;
+  stripes.anisotropy = maxAniso;
+  const crossings = new THREE.Mesh(buildRoadRibbons(true, true), new THREE.MeshLambertMaterial({
+    map: stripes, alphaTest: .55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }));
+  crossings.name = "横断歩道と車線";
+  crossings.visible = !initWinter;
+  for (const m of [roadMesh, pathMesh, crossings]) {
     m.userData.shadowSet = true;
     m.castShadow = false;
     m.receiveShadow = true;
@@ -96,6 +138,7 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     const winter = season === "winter";
     setCrop(season);
     groundWinter.value = winter;
+    crossings.visible = !winter;
     fields.setWinter(winter);
     drawMapCanvas(groundSize, { season, surface: true, canvas: groundTex.image });
     groundTex.needsUpdate = true;
@@ -107,7 +150,7 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     roadMat.map = winter ? roadTextures.paved.winter : roadTextures.paved.normal;
     pathMat.map = winter ? roadTextures.path.winter : roadTextures.path.normal;
   }
-  return { groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, drawMapCanvas, setSeason,
+  return { groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, crossings, drawMapCanvas, setSeason,
     pitches: fields.surfaces,
     setFlatCrops(flat) { crops.z = flat ? 1 : 0; },
   };

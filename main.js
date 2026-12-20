@@ -4,7 +4,7 @@ import { motionPreference } from "./src/ui/motion.js";
 import { askConfirm, confirming } from "./src/ui/confirm.js";
 import { confirmCopy } from "./src/ui/confirm-copy.js";
 import { buildingMaterials, createBuildingFinish } from "./src/world/building-finish.js";
-import { roofHeight } from "./src/world/farm-roof.js";
+import { barnFrame, roofHeight } from "./src/world/farm-roof.js";
 import { addGroundLight } from "./src/world/ground-light.js";
 import { addFootShade } from "./src/world/foot-shade.js";
 import { createWayside } from "./src/world/wayside.js";
@@ -32,19 +32,22 @@ import { createSnowprints } from "./src/world/snowprints.js";
 import { createEnvironment, SEASONS, TIME_MODES, WEATHERS, seasonOfMonth, isAutoWeather, randomWeatherFor } from "./src/world/environment.js";
 import { createVegetation, classifyFields, PLANT_KINDS } from "./src/world/vegetation.js";
 import { createForest, createBirchAvenue, createStreetLamps } from "./src/world/trees.js";
+import { birchWalk as AVENUE, roadClearance, seatRows } from "./src/world/approach.js";
 import { createWaterSurfaces } from "./src/world/water.js";
 import { createWoodland, loadWoodlandModels } from "./src/world/woodland.js";
+import { loadCampusLandmarks, loadHalls, placeHalls, placeGallery, placeLandmarks, windowLight } from "./src/world/landmarks.js";
+import { campusHalls, campusStructure } from "./src/world/campus-halls.js";
 import { createViewCulling, createViewFrustum } from "./src/world/view-culling.js";
 import { createGraphics, limitScenery } from "./src/world/graphics.js";
 import { setupGraphicsControls } from "./src/ui/graphics-controls.js";
-import { coniferLookup } from "./src/world/campus-trees.js";
+import { coniferLookup, trunkSpacing } from "./src/world/campus-trees.js";
 import { grounds } from "./src/world/sports-grounds.js";
 import { createTerrain } from "./src/world/terrain.js";
-import { ROAD_W } from "./src/world/road-surface.js";
+import { ROAD_W, roadWidth, DITCH_WIDTH, openDitch } from "./src/world/road-surface.js";
 import { parkingLots } from "./src/world/parking-lots.js";
 import { createParking } from "./src/world/parking.js";
 import { GESTURES, GESTURE_KEYS } from "./src/characters/gestures.js";
-import { DEFAULT_BUILDING_H, PASS_H, CENTRAL_ROOF_OPENING, pointInPoly, buildingParts, buildingHeight, buildingSpace } from "./src/world/building-space.js";
+import { DEFAULT_BUILDING_H, CENTRAL_ROOF_OPENING, pointInPoly, buildingParts, buildingSpace, clearCameraWall, cameraReach } from "./src/world/building-space.js";
 import { createNet, nameLabel } from "./src/community/net.js";
 import { createStitching } from "./src/characters/embroidery.js";
 import { phraseText, showBubble } from "./src/community/chat.js";
@@ -182,6 +185,8 @@ const optionalData = (name, fallback) => fetch(withV("data/" + name + ".json"), 
 // 対戦の受付は地形と森を描く間に読み込む。入力や通信の初期化までにそろえる。
 const tagReady = import("./src/games/tag/tag.js").catch(error => ({error}));
 let forestAssets = loadWoodlandModels().catch(error => ({error}));
+let campusModels = loadCampusLandmarks(withV("./assets/models/landmarks.glb"));
+let hallModels = loadHalls(withV("./assets/models/halls.glb"));
 const canopyReady = optionalData("canopy", null);
 import {loadGroundMap} from "./src/world/campus-map.js";
 const campusData=Promise.all([
@@ -216,9 +221,6 @@ function nextStage(value, label) {
 // 表紙で使わない紙面のスタイルは、地図データが届いてから地形づくりと並行で読む。
 for (const link of document.querySelectorAll("link[data-walk-sheet]")) link.disabled = false;
 await nextStage(1, "道と建物を描いています");
-// OSM の階数から出した高さ（1階 3.5m）が実物と合わない建物は、ここで直す (m)
-const HEIGHT_OVERRIDES = { 中央館: 39 };
-for (const b of osm.buildings) if (HEIGHT_OVERRIDES[b.name] && !b.part) b.height = HEIGHT_OVERRIDES[b.name];
 
 // 経緯度 → ローカル座標 (m)。x=東, z=南（three.js では -z が北）
 const bbox = obsData.bbox;
@@ -344,7 +346,7 @@ function keepSnowInWinter() {
 keepSnowInWinter();
 
 // --- 地面: 地形メッシュ + OSM と傾斜陰影（Hillshade）を描いたテクスチャ ---
-const terrain = createTerrain({ dem, toXZ, inside: pointInPoly, roads: osm.roads, widths: ROAD_W });
+const terrain = createTerrain({ dem, toXZ, inside: pointInPoly, roads: osm.roads, widths: ROAD_W, water: osm.water });
 const { x0: gx0, z0: gz0, x1: gx1, z1: gz1, heightAt } = terrain;
 const surfaceAt = heightAt;
 const landLook = () => (env.settings.season === "all" ? "summer" : env.settings.season);
@@ -372,7 +374,7 @@ function readGreen() {
   // 地面と別に描く道は、草がはみ出さないように帯より広く除く。
   g.lineCap = g.lineJoin = "round";
   for (const r of osm.roads) {
-    g.lineWidth = (((ROAD_W[r.kind] || 2.2) * 1.04 + 0.8) / (gx1 - gx0)) * greenSize;
+    g.lineWidth = ((roadWidth(r) * 1.04 + 0.8) / (gx1 - gx0)) * greenSize;
     g.beginPath();
     r.pts.forEach(([lon, lat], k) => { const [x, z] = toXZ(lon, lat); g[k ? "lineTo" : "moveTo"](((x - gx0) / (gx1 - gx0)) * greenSize, ((z - gz0) / (gz1 - gz0)) * greenSize); });
     g.stroke();
@@ -430,15 +432,20 @@ const campusPolys = (boundary.type === "Polygon" ? [boundary.coordinates] : boun
 const inCampus = (x, z) => campusPolys.some((p) => pointInPoly(x, z, p));
 
 // 建物は 1 つのジオメトリにまとめて描く（8000 棟以上あるため）
-const buildingGeos = [];
-const finish = createBuildingFinish(heightAt);
+const nearRoad = roadClearance(osm.roads, ROAD_W, toXZ);
+let finish = createBuildingFinish(heightAt, osm.buildings, nearRoad, toXZ);
+finish.railings(osm.roads);
 const architecture = buildingMaterials(env.skyLight);
+campusModels = await campusModels;
+hallModels = await hallModels;
+let halls = campusHalls(osm.buildings,toXZ,heightAt,hallModels);
+const courtShrubs=placeHalls(scene,hallModels,architecture.landmarks,halls.sites,heightAt);
 const {hasParts,partsMaxH}=buildingParts(osm,toXZ);
 // 大学公式の施設写真をもとに、中央館の連続窓と本館の独立した窓を描き分ける。
 // https://www.rakuno.ac.jp/outline/initiatives/facility.html
 const landmarkFacades = {
-  中央館: { wall: "#cba389", roof: "#ad9282", frame: "#423d39", glass: "#5f7b86", rows: 10, bay: 9.5, width: 0.79, panes: 5 },
-  酪農学園本館: { wall: "#a66358", roof: "#785e54", frame: "#d8d1bd", glass: "#64777b", rows: 4, bay: 5.5, width: 0.55, panes: 2 },
+  中央館: { wall: "#cba389", roof: "#6f9888", frame: "#423d39", glass: "#5f7b86", rows: 10, bay: 9.5, width: 0.79, panes: 5 },
+  酪農学園本館: { wall: "#bd8678", roof: "#9e8178", frame: "#e1ded1", glass: "#64777b", rows: 4, bay: 5.5, width: 0.55, panes: 2, porch: true },
 };
 const facadeMaterial = architecture.landmarks;
 const windowPanels = new Map();
@@ -454,12 +461,13 @@ function addCentralEntranceAndSign(front, base, height) {
   facade.rotation.y = angle;
   const parts = [];
   const style = landmarkFacades.中央館;
-  function box(x, y, z, w, h, d, color) {
+  function box(x, y, z, w, h, d, color, roomX) {
     const geometry = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
     const colors = new Float32Array(geometry.attributes.position.count * 3);
     const tint = new THREE.Color(color);
     for (let i = 0; i < geometry.attributes.position.count; i++) tint.toArray(colors, i * 3);
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    windowLight(geometry, roomX != null, roomX ?? x, y, z);
     parts.push(geometry);
   }
   function lettering(text, y, z, w, h, color) {
@@ -497,7 +505,7 @@ function addCentralEntranceAndSign(front, base, height) {
     for (let i = 0; i < panes; i++) {
       const px = cx + (i + 0.5) * pane - width / 2;
       const glass = i % 2 ? "#81999f" : "#718c96";
-      box(px, y + (brickSill ? tall * 0.14 : 0), 0.082, pane - 0.11, tall * (brickSill ? 0.65 : 0.91), 0.028, glass);
+      box(px, y + (brickSill ? tall * 0.14 : 0), 0.082, pane - 0.11, tall * (brickSill ? 0.65 : 0.91), 0.028, glass, cx);
       if (brickSill) box(px, y - tall * 0.36, 0.082, pane - 0.11, tall * 0.24, 0.028, "#ab8774");
     }
   }
@@ -514,7 +522,7 @@ function addCentralEntranceAndSign(front, base, height) {
   const door = opening * 0.46;
   box(0, ground + 1.34, 0.16, door, 2.68, 0.17, "#252725");
   for (const side of [-1, 1]) {
-    box(side * door * 0.25, ground + 1.26, 0.256, door * 0.47, 2.40, 0.028, "#597078");
+    box(side * door * 0.25, ground + 1.26, 0.256, door * 0.47, 2.40, 0.028, "#597078", 0);
     box(side * 0.15, ground + 1.14, 0.3, 0.05, 0.52, 0.05, "#c4c8c5");
     box(side * opening * 0.35, ground + 1.63, 1.55, 0.19, 3.26, 0.19, "#303233");
   }
@@ -537,12 +545,13 @@ function addLandmarkWindows(name, pts, base, height, style) {
   const floor = height / (rows + 1);
   const frameColor = new THREE.Color(style.frame), glassColor = new THREE.Color(style.glass);
   let frontWidth = 0, frontX = 0, frontZ = 0, frontAngle = 0;
-  function panel(x, y, z, width, tall, angle, color) {
+  function panel(x, y, z, width, tall, angle, color, offset = 0) {
     const geometry = new THREE.PlaneGeometry(width, tall);
     geometry.rotateY(angle).translate(x, y, z);
     const colors = new Float32Array(12);
     for (let i = 0; i < 4; i++) color.toArray(colors, i * 3);
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    windowLight(geometry,color === glassColor,x-offset*Math.cos(angle),y,z+offset*Math.sin(angle));
     panels.push(geometry);
   }
   for (let i = 1; i < pts.length; i++) {
@@ -561,16 +570,22 @@ function addLandmarkWindows(name, pts, base, height, style) {
     }
     const bays = Math.max(1, Math.round(length / style.bay));
     const bayWidth = length / bays;
-    const width = bayWidth * style.width, tall = floor * 0.56;
+    const tower = name === "中央館";
+    const width = bayWidth * style.width, tall = tower ? 2.05 : floor * 0.56;
     const paneWidth = width / style.panes;
-    for (let row = 0; row < rows; row++) {
-      const y = base + floor * (row + 1);
-      for (let bay = 0; bay < bays; bay++) {
-        const along = (bay + 0.5) * bayWidth;
-        panel(ax + dx * along + nx * 0.035, y, az + dz * along + nz * 0.035, width, tall, angle, frameColor);
+    for (let bay = 0; bay < bays; bay++) {
+      const along = (bay + 0.5) * bayWidth;
+      const x=ax + dx*along, z=az + dz*along;
+      // 上り坂の側面では、左右の端が地中に入る窓を省く。階高は正面とそろえる。
+      const threshold = Math.max(heightAt(x,z),heightAt(x-dx*width/2,z-dz*width/2),
+        heightAt(x+dx*width/2,z+dz*width/2)) + tall*.5 + .15;
+      for (let row = 0; row < rows; row++) {
+        const y = base + (tower ? 1.525 + (height-7.2)/8 * row : floor * (row + 1));
+        if (y < threshold) continue;
+        panel(x + nx * 0.035, y, z + nz * 0.035, width, tall, angle, frameColor);
         for (let pane = 0; pane < style.panes; pane++) {
           const at = along + (pane + 0.5) * paneWidth - width / 2;
-          panel(ax + dx * at + nx * 0.045, y, az + dz * at + nz * 0.045, paneWidth - 0.09, tall - 0.14, angle, glassColor);
+          panel(ax + dx * at + nx * 0.045, y, az + dz * at + nz * 0.045, paneWidth - 0.09, tall - 0.14, angle, glassColor, side*(along-at));
         }
       }
     }
@@ -582,6 +597,7 @@ function addLandmarkWindows(name, pts, base, height, style) {
 for (const b of osm.buildings) {
   const pts = b.pts.map(([lon, lat]) => toXZ(lon, lat));
   if (pts.length < 4) continue;
+  const hall = halls.custom.get(b);
   // 外形を省く建物も、名前と位置（ラベル・「〇〇付近」・スタート地点）には使う
   if (!b.part && hasParts(pts)) {
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
@@ -593,50 +609,34 @@ for (const b of osm.buildings) {
       let base = Infinity;
       for (const [x, z] of pts) base = Math.min(base, heightAt(x, z));
       const s = makeLabel(b.name);
-      s.position.set(fp.cx, base + (partsMaxH(pts) || b.height || DEFAULT_BUILDING_H) + 5, fp.cz);
+      s.position.set(fp.cx, (hall?.labelY ?? (halls.floors.get(b) ?? base) + (partsMaxH(pts) || b.height || DEFAULT_BUILDING_H)) + 5, fp.cz);
       scene.add(s); labelSprites.push(s);
     }
     continue;
   }
-  const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const {roofOnly,totalHeight,h,minH}=buildingHeight(b);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: h - minH + (minH ? 0 : 3.8), bevelEnabled: false });
-  geo.rotateX(-Math.PI / 2);
-  let base = Infinity, highest = -Infinity;
-  for (const [x, z] of pts) {
-    const ground = heightAt(x, z);
-    base = Math.min(base, ground);
-    highest = Math.max(highest, ground);
-  }
-  // 坂の上側で渡り廊下の底が通路を塞ぐ場合は、そちらを基準に床下の高さを確保する。
-  if (!roofOnly && minH >= PASS_H && base + minH < highest + PASS_H) base = highest;
-  geo.translate(0, minH ? base + minH : base - 3.8, 0);
-  const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
-  const fp = { pts, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), name: b.name, kind: b.kind };
-  fp.solid = minH < PASS_H; // 下を人が通れる高さがあれば、ぶつからない
-  fp.top = base + h;        // 屋上の高さ（カメラが建物に入り込まないようにするため）
-  fp.cx = (fp.minX + fp.maxX) / 2; fp.cz = (fp.minZ + fp.maxZ) / 2;
-  fp.campus = inCampus(fp.cx, fp.cz);
+  const {fp,low,base,highest,totalHeight,h,minH}=campusStructure(b,pts,halls,inCampus,heightAt);
   buildingFootprints.push(fp);
   // 本館は地図上で複数棟に分かれているため、外周内の部位にも同じ外壁を使う。
   const landmarkName = b.part && mainHallOutline && pointInPoly(fp.cx, fp.cz, mainHallOutline)
     ? mainHall.name : b.name;
   const landmark = landmarkFacades[landmarkName];
-  finish.paint(geo, fp, base, highest, minH, landmark);
-  buildingGeos.push(geo);
+  // 門、塔、建設中の棟は地図の輪郭と判定を保ち、外見だけ専用モデルで描く。
+  const gallery = b.gallery && placeGallery(scene,hallModels?.galleryBay,architecture.landmarks,pts,base+minH,finish.supports);
+  if (!gallery && !hall?.top && (!campusModels || (b.kind !== "gatepost" && b.name !== "希望の塔" && !barnFrame(fp))))
+    finish.paint(fp, base, highest, minH, landmark, halls.areas.get(b), low);
   if (landmark) addLandmarkWindows(landmarkName, pts, base + minH, h - minH, landmark);
   if (b.name && fp.campus) {
     const s = makeLabel(b.name);
-    s.position.set(fp.cx, base + totalHeight + 5, fp.cz);
+    s.position.set(fp.cx, (hall?.labelY ?? base + totalHeight) + 5, fp.cz);
     scene.add(s); labelSprites.push(s);
   }
 }
-const eaves = finish.trim();
-if (eaves) buildingGeos.push(eaves);
-const buildingMesh = new THREE.Mesh(mergeGeometries(buildingGeos), architecture.walls);
+buildingFootprints.push(...halls.caps);
+hallModels = null;
+halls = null;
+const buildingMesh = new THREE.Mesh(mergeGeometries([finish.geometry(),finish.trim()].filter(Boolean)), architecture.walls);
+finish = null;
 scene.add(buildingMesh);
-buildingGeos.forEach((g) => g.dispose());
-buildingGeos.length = 0;
 for (const [name, panels] of windowPanels) {
   if (!panels.length) continue;
   // 窓を1棟1メッシュにまとめ、壁の影は受けるが板自体の影は計算しない。
@@ -675,9 +675,13 @@ const insideBuilding3D = (x, y, z) =>
 // 道の位置は OSM の way 344951870。並木の木は 2025〜2033年に順に植え替えている（2026年にはライラックも植樹）
 // ---------------------------------------------------------------
 // 白樺並木の道（国道12号側 → 本館側）
-const AVENUE = [[141.506867, 43.0763135], [141.5069866, 43.0762162], [141.5091391, 43.0744222]];
-const birches = createBirchAvenue({ scene, osm, avenue: AVENUE, roadWidths: ROAD_W, toXZ, heightAt, insideBuilding });
-const lamps = createStreetLamps({ scene, osm, avenue: AVENUE, roadWidths: ROAD_W, toXZ, heightAt, inCampus, insideBuilding });
+const {birches, lamps} = (() => {
+  const common = {scene,avenue:AVENUE,nearRoad,toXZ,heightAt,insideBuilding};
+  const birches = createBirchAvenue({...common, models:campusModels});
+  const trees = [...birches.spots,...birches.saplings,...birches.planes,...birches.lilacs];
+  const lamps = createStreetLamps({...common,osm,roadWidths:ROAD_W,inCampus,trees});
+  return {birches, lamps};
+})();
 {
   // 名前の札（並木の中ほど）
   const mid = birches.mid;
@@ -710,7 +714,16 @@ const makeBlocked = () => {
   g.fillStyle = g.strokeStyle = "#000"; g.lineCap = g.lineJoin = "round";
   const fill = f => { path(f.pts); g.closePath(); g.fill(); g.lineWidth = 1; g.stroke(); };
   for (const f of [...osm.water, ...osm.buildings, ...grounds, ...parkingLots]) fill(f);
-  for (const r of osm.roads) { path(r.pts); g.lineWidth = ((ROAD_W[r.kind] || 2.2) + 2) / RES; g.stroke(); }
+  for (const f of osm.seats ?? []) fill(f);
+  for (const f of osm.waterways) if (openDitch(f)) {
+    path(f.pts);
+    g.lineWidth=DITCH_WIDTH/RES;
+    g.stroke();
+  }
+  for (const r of osm.roads) {
+    if (r.plaza) { fill(r); continue; }
+    path(r.pts); g.lineWidth = (roadWidth(r) + 2) / RES; g.stroke();
+  }
   // 道や建物は一度だけ描く。1画素に「常に除外」「林だけ除外」の2種類の判定を収める。
   const cells = new Uint8Array(W * H);
   function mark(mask) {
@@ -729,6 +742,16 @@ const makeBlocked = () => {
 // 芝の短い草だけは林の中にも置く。
 const blockedMask = makeBlocked();
 const blocked = blockedMask(2), blockedLawn = blockedMask(1);
+const chapelSeats = campusModels?.stoneSeat ? seatRows(osm.seats,toXZ) : [];
+placeLandmarks({
+  scene, models: campusModels, toXZ, heightAt, material: facadeMaterial,
+  seats: chapelSeats,
+  tower: buildingFootprints.find(fp => fp.name === "希望の塔"),
+  barn: buildingFootprints.find(barnFrame),
+  hasGate: buildingFootprints.filter(fp => fp.kind === "gatepost").length === 2,
+  clear: (x,z) => greenAt(x,z) && !insideBuilding(x,z),
+});
+campusModels = null;
 await nextStage(2, "木や草を植えています");
 const canopy = await canopyReady;
 // 衛星データを取得できなかったときだけ、仮の混交林を描く。
@@ -744,6 +767,7 @@ const woodland = await createWoodland({
 forestAssets = null;
 const forest = createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBuilding, isConifer, replaced: woodland?.replaces });
 const groundLight = addGroundLight({
+  seats: chapelSeats, shrubs:courtShrubs,
   surfaces, campus: campusPolys, footprints: buildingFootprints, forest, birches, woodland, lamps, small: TOUCH,
 });
 const waters = createWaterSurfaces({ scene, terrain, osm, toXZ, inCampus, groundLight, sky: env.skyLight });
@@ -799,8 +823,12 @@ scene.onBeforeRender = (_renderer, scene, camera) => {
   surfaces.setFlatCrops(!graphics.settings.grass);
   const shadowRadius = shadowReach();
   const frustum = cullSurfaces(camera, scene.fog?.far ?? camera.far, sun.target.position, shadowRadius);
-  forest.cull(frustum, sun.target.position, shadowRadius);
-  woodland?.cull(frustum, sun.target.position, shadowRadius);
+  // 双眼鏡や空撮では、視界内と太陽から見た影の範囲が大きく異なる。
+  if (shadowRadius) sun.shadow.updateMatrices(sun);
+  const lightView = shadowRadius ? sun.shadow.getFrustum() : null;
+  forest.cull(frustum, camera, lightView);
+  birches.cull(frustum, camera, lightView);
+  woodland?.cull(frustum, camera, lightView);
   veg.cull(frustum, camera.position);
 };
 function updateLand() {
@@ -1211,13 +1239,42 @@ function addCow(x, z, yaw, kind = "cow") {
   cows.push(c);
   return c;
 }
-// 牛舎のそばに1頭ずつ、ほかにスタート地点の近くにも1頭置く
-const freeSpotNear = (f, skip = 0) => {
-  for (const [x, z] of [[f.cx, f.maxZ + 5], [f.cx, f.minZ - 5], [f.maxX + 5, f.cz], [f.minX - 5, f.cz]])
-    if (!insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3) && skip-- <= 0) return [x, z];
+const campusPools = osm.water
+  .map(w => ({ pts:w.pts.map(p=>toXZ(...p)), level:terrain.waterLevels.get(w) }))
+  .filter(w => w.pts.some(p=>inCampus(...p)))
+  .sort((a,b)=>b.pts.length-a.pts.length);
+const campusWater = campusPools.map(w=>w.pts), campusPond = campusPools[0];
+// 牛の体長や掲示板の端まで平らな地面に収め、車道、低い枝、水面から離す。
+const {openSite,clearPath} = (() => {
+  const posts = trunkSpacing(3.2);
+  forest.forEachTree(posts.remember);
+  woodland?.forEachTree(posts.remember);
+  for (const group of [birches.spots,birches.saplings,birches.planes,birches.lilacs,lamps.spots]) {
+    for (const [x,z] of group) posts.remember(x,z);
+  }
+  function openSite(x,z,ux=1,uz=0) {
+    if (!inCampus(x,z) || nearRoad(x,z,1.55) || posts.near(x,z)) return false;
+    const y = heightAt(x,z);
+    for (const d of [0,-1.25,1.25]) {
+      const u = x+d*ux, v = z+d*uz;
+      if (insideBuilding(u,v) || Math.abs(heightAt(u,v)-y) > .15 ||
+          campusWater.some(w => pointInPoly(u,v,w))) return false;
+    }
+    return true;
+  }
+  const clearPath = (x,z)=>!nearRoad(x,z,.65,.95,true) && !posts.near(x,z,1.1);
+  return {openSite,clearPath};
+})();
+function freeSpotNear(f) {
+  for (const [x,z] of [[f.cx,f.maxZ+5], [f.cx,f.minZ-5], [f.maxX+5,f.cz], [f.minX-5,f.cz]]) {
+    for (let d=0;d<=7;d+=2) for (let i=0; i<(d?8:1); i++) {
+      const u=x+d*Math.cos(i*Math.PI/4), v=z+d*Math.sin(i*Math.PI/4);
+      if (openSite(u,v) && openSite(u,v,0,1) && !cows.some(c=>Math.hypot(c.x-u,c.z-v)<4)) return [u,v];
+    }
+  }
   return null;
-};
-for (const f of buildingFootprints.filter((f) => f.campus && (f.kind === "cowshed" || /牛舎/.test(f.name || ""))).slice(0, 8)) {
+}
+for (const f of buildingFootprints.filter((f) => f.campus && !barnFrame(f) && (f.kind === "cowshed" || /牛舎/.test(f.name || ""))).slice(0, 8)) {
   const s = freeSpotNear(f);
   if (s) addCow(s[0], s[1], Math.random() * Math.PI * 2);
 }
@@ -1340,28 +1397,28 @@ function whistle() {
 }
 
 // ---- 野生動物（鳥・ネズミ・ウサギ・昆虫・フクロウなど。wildlife.js） ----
-const campusWater = osm.water.map(w => w.pts.map(([lon,lat])=>toXZ(lon,lat)))
-  .filter(pts=>pts.some(([x,z])=>inCampus(x,z))).sort((a,b)=>b.length-a.length);
-const wildlife = (() => {
+const wildlifeSpot = (() => {
   const xs = campusPolys.flat().map((p) => p[0]), zs = campusPolys.flat().map((p) => p[1]);
   const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  const spot = () => {
+  return (clear = null) => {
     for (let i = 0; i < 300; i++) {
       const x = ax + Math.random() * (bx - ax), z = az + Math.random() * (bz - az);
-      if (inCampus(x, z) && !insideBuilding(x, z)) return [x, z];
+      if (inCampus(x, z) && !insideBuilding(x, z) && (!clear || clear(x,z))) return [x, z];
     }
     return null;
   };
-  // 野生のエゾシカ（近づけば乗れる）
-  for (let n = 0; n < 4; n++) { const s = spot(); if (s) addCow(s[0], s[1], Math.random() * Math.PI * 2, "deer"); }
+})();
+const wildlife = (() => {
   const perches = branchPairs(birches.seats, HOME, avDir);
   addPerchBranches(scene, perches);
+  const waterLevel = campusPond?.level;
   const site = wildlifeSites({
-    pond:campusWater[0],inside:pointInPoly,toXZ,home:HOME,avenue:avDir,
+    pond:campusPond?.pts,inside:pointInPoly,toXZ,home:HOME,avenue:avDir,
+    onWater: waterLevel == null ? null : (x,z) => Math.abs(heightAt(x,z)-waterLevel)<.01,
     grass:(x,z)=>veg.meadowAt(x,z)||greenAt(x,z),
     clear:(x,z)=>inCampus(x,z)&&!blockedLawn(x,z)&&!insideBuilding(x,z),
   });
-  return createWildlife({ scene, heightAt, insideBuilding, spot, site, branchPairs:perches,
+  return createWildlife({ scene, heightAt, insideBuilding, spot:wildlifeSpot, site, branchPairs:perches,
     forceAll: new URLSearchParams(location.search).get("wild") === "all" });
 })();
 const critters = wildlife.list.filter(c=>c.t.callSpeed);
@@ -1949,6 +2006,7 @@ const quests = createQuests({
   toXZ, homeXZ: [HOME.x, HOME.z],
   // NPC は建物の外で、牛などの動物やスタート地点と重ならない所に立たせる
   isFree: (x, z) => !insideBuilding(x, z) && !insideBuilding(x, z - 1.3) && !insideBuilding(x, z + 1.3),
+  clearPath,
   occupied: [...cows.map((c) => [c.x, c.z]), [player.x, player.z]],
   config: questConfig, dev: DEV,
   inSeason: (o, season) => season === "all" || SEASONS[season].months.includes(Number(o.date?.slice(5, 7))),
@@ -2161,21 +2219,12 @@ resetBtn.onclick = async (e) => {
   setTimeout(() => (resetBtn.textContent = "クエストの進み具合をリセット"), 2500);
 };
 // E キー・話しかけるボタン: そばに NPC や掲示板・解説看板があれば開く。いなければ動物に乗る／降りる
-// 企画展（68）の掲示板: 白樺並木の本館側の端の近く、道の脇の芝生。板の面は並木の道と平行にし、表を道に向ける。
-// 道路や建物にかからない所まで、道から横にずらして置く
+// 企画展の掲示板は白樺並木の本館側の端に置き、表を道に向ける。
 const exhibitSpot = (() => {
-  const segDist = (x, z, [ax, az], [bx, bz]) => {
-    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
-    return Math.hypot(x - ax - dx * t, z - az - dz * t);
-  };
-  const roads = osm.roads.filter((r) => !r.tunnel && r.kind !== "steps").map((r) => ({ hw: (ROAD_W[r.kind] || 2.2) / 2, pts: r.pts.map(([lon, lat]) => toXZ(lon, lat)) }));
-  const clear = (x, z) => !insideBuilding(x, z) && roads.every((r) => r.pts.every((a, i) => i === 0 || segDist(x, z, r.pts[i - 1], a) > r.hw + 1.2));
   const side = [-avDir[1], avDir[0]]; // 道に直角な向き
   for (const along of [6, 4, 8, 10, 2, 12]) for (const s of [1, -1]) for (let off = 5; off <= 16; off += 0.5) {
     const x = avE[0] + avDir[0] * along + side[0] * off * s, z = avE[1] + avDir[1] * along + side[1] * off * s;
-    // 板の幅（両端 1.5m）も道路と建物にかからないこと
-    if (!clear(x, z) || !clear(x + avDir[0] * 1.5, z + avDir[1] * 1.5) || !clear(x - avDir[0] * 1.5, z - avDir[1] * 1.5)) continue;
+    if (!openSite(x,z,avDir[0],avDir[1])) continue;
     let rot = Math.atan2(-avDir[1], avDir[0]); // 板の横（ローカル X）を道に合わせる
     if (Math.sin(rot) * -side[0] * s + Math.cos(rot) * -side[1] * s < 0) rot += Math.PI; // 表（ローカル +Z）を道へ
     return { x, z, rot };
@@ -2198,7 +2247,9 @@ const exhibition = createExhibition({
   // 貼れる枚数はシオリさんのお願いでふえる（シオリさんの準備ができる前は上限まで）
   posterLimit: () => { try { return shiori.rewards().posters; } catch { return 3; } },
 });
+const meetingPlaces = quests.meetingPlaces();
 const campusSpots = createCampusSpots({
+  farmRoad: toXZ(141.5098613,43.0759507),
   exhibitSpot, openExhibition: () => exhibition.open(),
   recommendObservation,
   progressPreview: () => devProgressPreview,
@@ -2206,8 +2257,9 @@ const campusSpots = createCampusSpots({
   buildings: buildingFootprints.filter((f) => f.name && f.campus),
   waterPolys: campusWater,
   heightAt,
-  isFree: (x, z) => !insideBuilding(x, z),
-  occupied: quests.npcPositions().map(([x, z]) => [x, z]),
+  insideBuilding,
+  isFree: (x,z) => openSite(x,z) && !cows.some(c => c !== buddy && Math.hypot(c.x-x,c.z-z)<3.6),
+  occupied: meetingPlaces,
   home: HOME,
   obs: allObs,
   seasonNow: realSeason,
@@ -2219,6 +2271,17 @@ const campusSpots = createCampusSpots({
   panelClosed: () => panelClosed(),
 });
 const mapSigns = campusSpots.list();
+// 起動のたびに出会う場所が変わるエゾシカは、待ち合わせ先をすべて決めてから置く。
+{
+  const clear = (x,z) => openSite(x,z) && openSite(x,z,0,1)
+    && !meetingPlaces.some(([u,v])=>Math.hypot(x-u,z-v)<5)
+    && !mapSigns.some(s=>Math.hypot(x-s.x,z-s.z)<5)
+    && !cows.some(c=>Math.hypot(x-c.x,z-c.z)<5);
+  for (let n=0;n<4;n++) {
+    const s = wildlifeSpot(clear);
+    if (s) addCow(s[0],s[1],Math.random()*Math.PI*2,"deer");
+  }
+}
 const drone = createDrone({
   scene, camera, head,
   central: buildingFootprints.find((f) => f.name === "中央館" && f.campus),
@@ -3064,13 +3127,15 @@ function finishCampusEvent() {
   url.searchParams.delete("event");
   location.replace(url.href);
 }
-const pondSign = mapSigns.find(s => s.id === "sign-pond");
+// 看板を水際から安全な陸側へ移しても、従来のお願いと訪問判定の範囲は変えない。
+const pondAnchor = campusPond?.pts[0];
+const pondCenter = pondAnchor && {x:pondAnchor[0]+3,z:pondAnchor[1]+3};
 const centralHall = buildingFootprints.find(f => f.name === "中央館" && f.campus);
 const SHIORI_NEAR = { pond: 60, shore: 120, central: 100, forest: 25, swf: 120 };
 function matchesWalkSite(o, key) {
   if (key === "central") return centralHall && Math.hypot(o.x - centralHall.cx, o.z - centralHall.cz) < SHIORI_NEAR.central;
-  if (!pondSign) return false;
-  const d = Math.hypot(o.x - pondSign.x, o.z - pondSign.z);
+  if (!pondCenter) return false;
+  const d = Math.hypot(o.x - pondCenter.x, o.z - pondCenter.z);
   return key === "pond" ? d < SHIORI_NEAR.pond :
     key === "shore" && d >= SHIORI_NEAR.pond && d < SHIORI_NEAR.shore;
 }
@@ -3195,14 +3260,16 @@ const stampSpots = (() => {
     if (list) return list;
     const bld = (name) => buildingFootprints.find((f) => f.name === name && f.campus);
     const at = (name, ic, f, r) => (f ? { id: name, name, icon: ic, pts: [[f.cx, f.cz]], r } : null);
-    const pond = pondSign;
+    const pond = pondCenter;
+    const barn = campusSpots.list().find(s => s.id === "sign-barn");
     list = [
       { id: "白樺並木", name: "白樺並木", icon: "tree", pts: [[HOME.x, HOME.z]], r: 18 },
       at("中央館", "here", bld("中央館"), 30),
       pond ? { id: "成池", name: "成池", icon: "rain", pts: [[pond.x, pond.z]], r: 30 } : null,
       at("黒澤記念講堂", "here", bld("黒澤記念講堂"), 28),
       at("希望の塔", "here", bld("希望の塔"), 20),
-      at("インテリジェント牛舎", "paw", bld("インテリジェント牛舎"), 32),
+      // 場所と表示名を更新しても、これまでに押したスタンプのキーは変えない。
+      barn ? { id:"インテリジェント牛舎", name:"牛舎と牧草地", icon:"paw", pts:[[barn.x,barn.z]], r:24 } : null,
       walkCourses.forest ? { id: "森の散策路", name: "森の散策路", icon: "leaf", pts: walkCourses.forest.path.map((p) => [p.x, p.z]), r: 15 } : null,
       { id: "南西の圃場", name: "南西の圃場", icon: "flower", pts: [toXZ(141.5062, 43.0684)], r: 60 },
     ].filter(Boolean);
@@ -5057,6 +5124,7 @@ function showNearbyAction(verb, art) {
   setHTML(rideBtn, `${art}<small class="t-lab" aria-hidden="true">${escapeHtml(label)}</small>`);
 }
 const camTarget = new THREE.Vector3(), camDir = new THREE.Vector3();
+let wallReach = Infinity;
 const flyCamDir = new THREE.Vector3(0, -0.2, -1).normalize(); // 飛行中のカメラの向き（なめらかに追う）
 let elapsed = 0;
 
@@ -5567,6 +5635,7 @@ function tick() {
   if (gestureViewBack !== null && !avatar.userData.gestureActive()) { viewMode = gestureViewBack; gestureViewBack = null; }
 
   // カメラ（傾斜での細かな上下揺れを smoothCamY で吸収し、画面酔いを防ぐ）
+  if (drone.active || viewMode === 0 || isBird()) wallReach = Infinity;
   if (drone.active) {
     drone.update(dt, keys, stick, yawOf, elapsed);
   } else if (viewMode === 0) {
@@ -5574,6 +5643,7 @@ function tick() {
     else smoothCamY = THREE.MathUtils.damp(smoothCamY, player.y, 16, dt);
     camera.position.set(player.x, smoothCamY, player.z);
     camera.quaternion.copy(head.quaternion);
+    clearCameraWall(camera.position,cellAt,roofHeight);
   } else if (isBird()) {
     const f = flatFwd(yaw);
     camera.position.set(player.x - f.x * 120, player.y + 160, player.z - f.z * 120);
@@ -5593,23 +5663,19 @@ function tick() {
       flyCamDir.lerp(new THREE.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)), Math.min(1, dt * 3)).normalize();
       camDir.copy(flyCamDir);
     } else flyCamDir.copy(camDir);
-    // 自分からカメラの位置へ 0.5m ずつ確かめ、建物に入る手前で止める
     // ワシの両翼と着地先が見えるよう、離陸時だけ少し引いて上から追う。
     const pull = viewMode === 1 ? ridePull * Math.min(1,zoom) : 0;
     const full = v.dist * zoom + 5 * raceFlight + pull, lift = camLift(v, full) + 2.7 * raceFlight + .32 * pull;
-    const step = full > 40 ? 2 : 0.5;
-    let d = 0.5;
-    for (; d <= full; d += step) {
-      const k = d / full;
-      if (insideBuilding3D(camTarget.x - camDir.x * d, camTarget.y - camDir.y * d + lift * k, camTarget.z - camDir.z * d)) break;
-    }
-    // 障害物のない所では乗り降りの間も 0.5 m 刻みに跳ねないようにする。
-    if (pull > .001 && d > full) d = (Math.floor((full-pull)/step)+1)*step+pull;
-    d = Math.max(0.8, Math.min(full, d - 0.6));
+    // 壁までの距離が短ければ目の高さに寄る。壁を抜けたときだけゆっくり引く。
+    const clear = cameraReach(camTarget,camDir,full,lift,insideBuilding3D);
+    const d = wallReach < clear-.01 ? THREE.MathUtils.damp(wallReach,clear,14,dt) : clear;
+    wallReach = d < full-.01 ? d : Infinity;
     camera.position.copy(camTarget).addScaledVector(camDir, -d);
     camera.position.y += lift * (d / full);
     camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.5);
     camera.lookAt(camTarget);
+    clearCameraWall(camera.position,cellAt,roofHeight);
+    if (d < .71) avatar.visible = false;
   }
 
   if (tag.playing) tag.captureView(camera, bodyYaw, walkPhase, avatar.userData.walkPose, isAir, swoopPose, viewMode);
@@ -5722,7 +5788,6 @@ function tick() {
   }
   const showGrass = graphics.settings.grass && !isBird();
   veg.setVisible(showGrass);
-  if (showGrass) veg.update(player.x, player.z, camera.position);
   woodland?.updateView(player.x, player.z, graphics.settings);
   updateLook(elapsed);
   if (!tag.playing) {
@@ -6297,7 +6362,6 @@ const intro = createShioriIntro({
       scene.fog.far = Math.max(900, scene.fog.far);
     }
     followSun(position.x, heightAt(position.x, position.z), position.z, sky);
-    if (!sky && graphics.settings.grass) veg.update(position.x, position.z, position);
     updateLook(elapsed);
   },
   mode: TOUCH ? "touch" : "pc",

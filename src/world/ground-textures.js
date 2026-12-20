@@ -127,11 +127,25 @@ export function makeRoadTex(kind, winter, maxAniso) {
       }
       // 左右の縁石（明石＋内側の細い影溝）
       const curbW = 24;
-      g.fillStyle = "#d5d0c3"; g.fillRect(0, 0, curbW, S); g.fillRect(S - curbW, 0, curbW, S);
-      g.fillStyle = "rgba(46,48,46,0.45)"; g.fillRect(curbW, 0, 7, S); g.fillRect(S - curbW - 7, 0, 7, S);
-      // 縁石のブロック目地
-      g.fillStyle = "rgba(95,90,82,0.35)";
-      for (let y = 0; y < S; y += 64) { g.fillRect(0, y, curbW, 2); g.fillRect(S - curbW, y, curbW, 2); }
+      for (const side of [0,1]) {
+        g.setTransform(side ? -1 : 1, 0, 0, 1, side ? S : 0, 0);
+        g.fillStyle = "#999a93"; g.fillRect(0, 0, curbW, S);
+        g.fillStyle = "#30363795"; g.fillRect(curbW, 0, 5, S);
+        g.fillStyle = "#80858365"; g.fillRect(curbW+5, 0, 16, S);
+        for (let y = 0; y < S; y += 64) {
+          g.fillStyle = rand() < .5 ? "#c4c1b6" : "#c9c5ba";
+          g.fillRect(0, y, curbW-2, 62);
+          g.fillStyle = "#faf3db55"; g.fillRect(curbW-5,y,3,62);
+        }
+        // 片側ずつ場所をずらして溝のふたを描く。
+        const y = side ? 325 : 70;
+        g.fillStyle = "#474e4c"; g.fillRect(curbW+1, y, 20, 44);
+        for (let k=0; k<8; k++) {
+          g.fillStyle = "#252f31"; g.fillRect(curbW+3, y+2+k*5, 16, 3);
+          g.fillStyle = "#959c96"; g.fillRect(curbW+3, y+5+k*5, 16, 1);
+        }
+      }
+      g.resetTransform();
     }
   } else {
     // 歩道・園路

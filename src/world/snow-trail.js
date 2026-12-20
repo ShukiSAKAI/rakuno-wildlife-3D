@@ -1,3 +1,5 @@
+import { roadWidth } from "./road-surface.js";
+
 // 実際に進めた距離で歩幅を刻む。移動開始前の座標を使い、ワープした先まで線を引かない。
 export function createStride(plant) {
   let phase = 0, side = -1;
@@ -22,7 +24,7 @@ export function createStride(plant) {
 export function snowMask({ roads, widths, excluded, toXZ, inside }) {
   const sections = [], areas = [];
   for (const road of roads) {
-    const width = widths[road.kind];
+    const width = roadWidth(road,widths);
     if (!(width > 3) || road.tunnel) continue;
     const pts = road.pts.map(p => toXZ(...p));
     for (let i = 1; i < pts.length; i++) {

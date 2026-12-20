@@ -20,7 +20,7 @@ export function readGrid({format,features,terrain}){
   }
   const dem={w,h,data:data.map(v=>v/10),...boundary};
   const osm={};
-  for(const key of sets){
+  for(const key of features.seats ? [...sets,"seats"] : sets){
     let x=0,y=0;
     const [labels,paths]=features[key];
     osm[key]=paths.map(row=>{
