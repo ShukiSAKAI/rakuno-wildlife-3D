@@ -71,7 +71,7 @@
 #questlog #journal-btn { border-radius: 6px; background: var(--hay); color: var(--ink); box-shadow: var(--shadow); }
 
 /* 指で押すボタン: 白樺の紙の色に表紙の緑。押しているものは牧草の緑 */
-#t-buttons button, #t-pause, #t-more-menu button, body.touch #pick-toggle {
+#t-buttons button, :is(#t-pause,#t-info), #t-more-menu button, body.touch #pick-toggle {
   background: rgba(246, 247, 243, .92); color: var(--cover); border: 1px solid rgba(35, 57, 42, .14); box-shadow: var(--shadow);
 }
 #t-buttons button.on, #t-more-menu button.on { background: var(--pasture); border-color: var(--pasture); color: #fff; }
@@ -160,7 +160,7 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
 
 /* ---------- 質感: 画面に浮かぶ部品は、すりガラスのように後ろの景色をぼかして透かす ---------- */
 #filters button, #nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint,
-#t-buttons button, #t-pause, #t-more-menu, body.touch #pick-toggle, #gestures, #chat, #picker button {
+#t-buttons button, :is(#t-pause,#t-info), #t-more-menu, body.touch #pick-toggle, #gestures, #chat, #picker button {
   background-color: rgba(246, 247, 243, .7);
   -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
   border-color: rgba(255, 255, 255, .55);
@@ -260,8 +260,8 @@ body.touch button, body.touch #minimap { touch-action: manipulation; }
 .ic-m { display: inline-block; background: currentColor; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
 .mono-icons-unavailable .ic-m { background: none; text-align: center; }
 .mono-icons-unavailable .ic-m::before { content: "◇"; }
-#t-buttons button .ic, #t-pause .ic, #t-more-menu button .ic, #pick-toggle .ic, #picker button .ic { display: block; margin: auto; width: 26px; height: 26px; }
-#t-pause .ic { width: 24px; height: 24px; }
+#t-buttons button .ic, :is(#t-pause,#t-info) .ic, #t-more-menu button .ic, #pick-toggle .ic, #picker button .ic { display: block; margin: auto; width: 26px; height: 26px; }
+:is(#t-pause,#t-info) .ic { width: 24px; height: 24px; }
 #picker button .ic { width: 30px; height: 30px; }
 #t-buttons button, #t-more-menu button, #picker button, #pick-toggle { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .bm-tools button .ic { width: 18px; height: 18px; display: block; margin: auto; }

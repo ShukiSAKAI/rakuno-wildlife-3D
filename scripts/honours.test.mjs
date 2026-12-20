@@ -159,8 +159,12 @@ test("a single player can exchange the entire catalog without time, district or 
   const earned=h.points,rank=h.data.rank,total=products.reduce((n,o)=>n+o.price,0);
   const {names,extra,finished}=h.data.totals;
   assert.ok(total<=names+extra+finished);
-  for(const gift of [...stationery,...clothing].filter(o=>o.gift))
-    assert.equal(owns(h,gift),!["shiori.pond","shiori.stamps"].includes(gift.gift),gift.name);
+  // 全種を登録しても、依頼・研究・季節の手紙は報告を済ませるまで未達のまま。
+  const needsReport=new Set(["shiori.pond","shiori.stamps","project.campus","project.thesis",
+    "season.spring","season.summer","season.autumn","season.winter"]);
+  const gifts=[...stationery,...clothing].filter(o=>o.gift);
+  for(const gift of gifts)assert.equal(owns(h,gift),!needsReport.has(gift.gift),gift.name);
+  for(const condition of needsReport)assert.ok(gifts.some(o=>o.gift===condition),condition);
   for(const o of products){
     assert.equal(exchange(h,o.key),true,o.key);
     assert.equal(exchange(h,o.key),false,o.key);
@@ -174,8 +178,10 @@ test("a single player can exchange the entire catalog without time, district or 
   assert.equal(next.points,h.points);
   // 先輩の二つのお礼は野帳を埋めるだけでは出ず、報告後に受け取れる。
   for(const [id,points] of [["shiori.pond",20],["shiori.stamps",100]]){
-    const item=clothing.find(o=>o.gift===id);
-    assert.ok(item&&next.special(id,points)&&owns(next,item));
-    assert.ok(owns(honours({raw:structuredClone(next.data)}),item));
+    assert.ok(next.special(id,points));
+    for(const item of gifts.filter(o=>o.gift===id)){
+      assert.ok(owns(next,item));
+      assert.ok(owns(honours({raw:structuredClone(next.data)}),item));
+    }
   }
 });

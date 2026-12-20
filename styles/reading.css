@@ -110,7 +110,6 @@ body:not(.touch) :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot
     line-height:1.37;
   }
   #fieldbook .week-tabs button{padding-inline:1px}
-  #fieldbook .reader-tabs.week-tabs {grid-template-columns:1.4fr 1fr 1fr 1fr 1fr}
   #walk-desk header {gap:6px;padding-inline:7px}
   #shiori .sh-head {gap:5px}
 }

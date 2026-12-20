@@ -58,7 +58,7 @@ test("交流記録は初期状態で非公開。5件の整数以外は中継し�
 
 import {gesturePacket,receiveGesture} from "../src/community/activity.js";
 test("photo gestures carry a compatible pose and no caller-supplied fields",()=>{
-  for(const id of ["wings","branch"]){
+  for(const id of ["wings","branch","listen"]){
     const packet=gesturePacket(id);
     assert.equal(receiveGesture(packet),id);
     assert.ok(["joy","point"].includes(packet.g));

@@ -26,7 +26,7 @@ for(const [count,,label] of mementos){
 }
 goals.sort((a,b)=>a.count-b.count);
 
-export function rewardProgress({count, tag, hunt, event, firstSeen, collection}) {
+export function rewardProgress({count, tag, hunt, event, firstSeen, collection, reported}) {
   const access = {tag, hunt};
   const remain=collection?.total>0 ? Math.max(0,collection.total-collection.got) : null;
   const steps = goals.filter(goal=>remain===null||goal.count<=count+remain).map(goal => ({
@@ -39,7 +39,7 @@ export function rewardProgress({count, tag, hunt, event, firstSeen, collection})
   const next = event ? null : steps.find(step => !step.done && (!step.playable || step.gift));
   const target=next?.playable?next.gift:next?.short||next?.label;
   const text = event ? "体験会で遊ぶ" : !next ? "すべての目標を達成！"
-    : count === 0 ? (firstSeen ? "一枚目を報告しよう" : "最初の一枚を見つけよう")
+    : count === 0 ? (reported ? "写真図鑑に1種登録しよう" : firstSeen ? "一枚目を報告しよう" : "最初の一枚を見つけよう")
     : t("あと{n}種で{goal}", { n:next.count-count, goal:t(target) });
   return { steps, next, text };
 }

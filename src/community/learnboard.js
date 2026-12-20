@@ -4,6 +4,7 @@ import {writeProgress} from "../progress/write.js";
 import { icon } from "../ui/icons.js";
 import { speciesName } from "../locale/i18n.js";
 import { photoLicense } from "../exploration/records.js";
+import {fieldNotes,sourceLink} from "../exploration/field-notes.js";
 import { photoSource, credit } from "../exploration/elements.js";
 import { showWalkPhoto } from "../walk/walk-photos.js";
 
@@ -87,11 +88,17 @@ export function learnHtml(kind, obs) {
       : `<span class="lb-nophoto">${icon("photo")}</span>`}<figcaption>${esc(o ? speciesName(o, name) : name)}</figcaption>
       ${o?.photo ? `<small class="lb-credit">${photoSource(o)}</small>` : ""}</figure>`;
   };
+  const explanation=e=>{
+    const entry=e.names?.length===2 && fieldNotes.twins.names.every(n=>e.names.includes(n)) ? fieldNotes.twins :
+      e.name===fieldNotes.origin.names[0] ? fieldNotes.origin : null;
+    if(entry && e.status==="draft")return `<p>${esc(entry.text)}</p><small class="lb-src">${sourceLink(entry)}</small>`;
+    return `<p>${esc(e.text)}</p>${note(e)}`;
+  };
   const note = (e) => `${e.status === "draft" ? `<small class="lb-draft">${DRAFT}</small>` : ""}${e.source ? `<small class="lb-src">出典：${esc(e.source)}</small>` : ""}`;
   if (kind === "pairs") return `<p class="lb-lead">キャンパスで、よく取りちがえる生き物の組です。写真を見くらべて、どこがちがうか探してみましょう。</p>
-    ${d.pairs.map((e) => `<section class="lb-card"><div class="lb-pics">${e.names.map(pic).join("")}</div><p>${esc(e.text)}</p>${note(e)}</section>`).join("")}`;
+    ${d.pairs.map((e) => `<section class="lb-card"><div class="lb-pics">${e.names.map(pic).join("")}</div>${explanation(e)}</section>`).join("")}`;
   if (kind === "aliens") return `<p class="lb-lead">ほかの国や地域から、人が持ちこんだ生き物（外来種）です。どこから来て、なぜ気にかけられているのかを知り、見つけたら記録してみましょう。記録は、広がり方を知る手がかりになります。</p>
-    ${d.aliens.map((e) => `<section class="lb-card lb-row">${pic(e.name)}<div><p>${esc(e.text)}</p>${note(e)}</div></section>`).join("")}`;
+    ${d.aliens.map((e) => `<section class="lb-card lb-row">${pic(e.name)}<div>${explanation(e)}</div></section>`).join("")}`;
   return `<p class="lb-lead">先生や、生き物にくわしい人に、その生き物を見るときにどこを見るかを一言ずつ書いてもらいます。</p>
     ${d.experts.length ? d.experts.map((e) => `<section class="lb-card lb-row">${pic(e.name)}<div><p>${esc(e.text)}</p><small class="lb-src">${esc(e.by || "")}${e.source ? `・出典：${esc(e.source)}` : ""}</small></div></section>`).join("")
       : `<p class="lb-empty">まだありません。書いてくれる人を探しています。</p>`}`;

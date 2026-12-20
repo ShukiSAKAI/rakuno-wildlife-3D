@@ -48,7 +48,7 @@ export function createGuide(ctx,candidates,fields){
     const count=pages.filter(Boolean).length;
     list=pick===10?[]:candidates(ctx).filter(o=>!pages.some((x,i)=>i!==pick && x?.name===o.name)).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
     const first=chosen||list[0];
-    return (count===10?`<div class="wx-stripe"><small>卒業制作　全十種</small><b>一冊、完成！</b></div>`+actions(button("readPage",0,"一枚ずつ読む","primary"))
+    return (count===10?`<div class="wx-stripe"><small>卒業制作　全十種</small><b>一冊、完成！</b></div>`+actions(button("readPage",0,"一枚ずつ読む","primary"),button("go","study/projects/thesis","卒業研究へ"))
         :help("あと"+(10-count)+"種。後輩に見せたい順に並べよう。"+(count<pages.length?"表示できない写真は入れ替えられます。":"")))+
       (pick<10?`<div class="wx-page-edit">
         <label class="wx-select">和名で探す<input type="search" data-wx-input="pageQuery" maxlength="40" placeholder="ひらがなでも"></label>

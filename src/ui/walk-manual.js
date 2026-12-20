@@ -40,14 +40,15 @@ export function illustratedSteps(id,touch,large=false) {
   const [,title,steps]=chapters[id];
   return `<ol class="manual-steps${large?" manual-large":""}" aria-label="${title}">
     ${steps.map(([image,name,key,tap,glyph,why],i)=>`<li>
-      ${scenePrint(image,mark(glyph,key,touch))}
+      ${scenePrint(image,mark(glyph,key,touch)+(large&&glyph==="view"?photoMark():""))}
       <div><b><i>${i+1}</i> ${name}</b><strong>${touch?tap:key}</strong>${large?`<p>${why}</p>`:""}</div></li>`).join("")}</ol>`;
 }
 export function guideRibbon(id,touch,token=id){
   const storageKey="walkHelp1."+token;
   let viewed=false;
   try{viewed=localStorage.getItem(storageKey)==="1";}catch{}
-  return `<details class="manual-ribbon" data-intro="${storageKey}" ${viewed?"":"open"}>
+  const mode=typeof document!=="undefined" && document.documentElement.dataset.guidance;
+  return `<details class="manual-ribbon" data-intro="${storageKey}" ${viewed||mode==="free"||mode==="known"?"":"open"}>
     <summary>${icon("info")}${chapters[id][1]}<small>3つの手順</small></summary>
     ${illustratedSteps(id,touch)}</details>`;
 }

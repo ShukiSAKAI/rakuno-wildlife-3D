@@ -31,6 +31,26 @@ const bird = { ...birch, id: 28, name: "ヤマガラ", group: "Aves", x: 5 };
 const obs = [bird, birch];
 const make = (storage, options = {}) => createShioriWalk({ storage, obs, ...options });
 
+test("写真図鑑の対象外の最初の出会いも覚えて、写真の変更・非公開後は出さない",()=>{
+  const o={...bird,name:"カラス属",photo:"https://inaturalist-open-data.s3.amazonaws.com/photos/419/small.jpg",
+    user:"例",photoCredit:"no rights reserved",obscured:false,photoRestricted:false};
+  const storage=memory(), start=make(storage,{obs:[o,birch]});
+  start.begin(true);start.observe(o,[],2,false);
+  assert.equal(start.firstNote,o);
+  assert.equal(start.report(()=>assert.fail("種の登録を求めない")),0);
+  assert.equal(start.reported,true);
+  start.observe(birch,[],2,true);
+  const again=make(storage,{obs:[o,birch]});
+  assert.equal(again.firstNote,o);
+  assert.deepEqual(again.pending(),[birch]);
+  for(const change of [{photo:o.photo.replace("419","219")},{geoprivacy:"private"},{name:"別の仲間"},{photoRestricted:true}]){
+    assert.equal(make(storage,{obs:[{...o,...change}]}).firstNote,null);
+  }
+  const regular=make(memory(),{obs:[o]});
+  regular.observe(o,[],2,true);
+  assert.equal(regular.firstNote,null);
+});
+
 test("シラカンバの初報告で、次の写真は観察月だけを教える",()=>{
   const leaf=(id,date)=>({...birch,id,date,photo:`https://inaturalist-open-data.s3.amazonaws.com/photos/${id}/medium.jpg`,
     user:"example",photoCredit:"no rights reserved",photoRestricted:false,obscured:false});

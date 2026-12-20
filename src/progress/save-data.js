@@ -3,6 +3,7 @@ import { mapsKey,validAtlas } from "../map/districts.js";
 import { HONOURS_KEY,validHonours } from "./honours.js";
 import { closetKey,validCloset } from "./wardrobe-record.js";
 import { validBinding } from "./paper-stock.js";
+import { validProjects } from "../exploration/project-records.js";
 import { postKey, validPost } from "./postbag.js";
 import { validRequestSave } from "../shiori/request-log.js";
 
@@ -43,7 +44,7 @@ function textFields(key,v) {
   let list,field,limit;
   if(key==="rakuno-wardrobe-presets") [list,field,limit]=[v,"title",24];
   if(key==="rakuno-fieldbook-presets") [list,field,limit]=[v,"name",24];
-  if(key==="walk-notes-v1"&&obj(v.pairs)) [list,field,limit]=[Object.values(v.pairs),"answer",160];
+  if(key==="walk-notes-v1") [list,field,limit]=[["pairs","projects"].flatMap(k=>obj(v[k])?Object.values(v[k]):[]),"answer",160];
   if(!list)return;
   const rows=new WeakSet(list.filter(obj));
   return (row,k)=>k===field && rows.has(row) && typeof row[k]==="string" && row[k].length<=limit;
@@ -63,7 +64,7 @@ function validateValue(key,v) {
     case HONOURS_KEY: return validHonours(v);
     case closetKey: return validCloset(v);
     case postKey: return validPost(v);
-    case "walk-notes-v1": return validBinding(v.binding);
+    case "walk-notes-v1": return validBinding(v.binding) && validProjects(v.projects);
     case "fieldbook1":
       return Object.values(v).every(b=>obj(b) && (b.n==null || count(b.n)) &&
         (b.t==null || (count(b.t) && b.t<=8.64e15)) && (b.o==null || count(b.o)) &&
@@ -82,7 +83,12 @@ function validateValue(key,v) {
       return v.every(obj);
     case "walkPracticeBest1": case "walkEncounters1":
       return v.every(entry=>Array.isArray(entry) && entry.length===2 && count(entry[1]));
-    case "shioriWalk1": return [v.recent,v.pending].every(a=>a==null || Array.isArray(a));
+    case "shioriWalk1": {
+      const note=v.firstNote;
+      return [v.recent,v.pending].every(a=>a==null || Array.isArray(a)) &&
+        (note==null || obj(note)&&count(note.id)&&note.id>0&&note.id===v.photos?.first&&
+          count(note.media)&&note.media>0&&typeof note.name==="string"&&note.name.length<=180);
+    }
     case "shiori": return validRequestSave(v);
     case "quizStats1": return Object.values(v).every(count);
     default: return true;

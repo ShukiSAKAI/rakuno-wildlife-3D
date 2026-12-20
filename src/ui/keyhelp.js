@@ -51,6 +51,7 @@ const KEY_HELP = [
   ]],
   ["そのほか", [
     [K("Tab"), "散歩中に機能一覧を開く／閉じる。Ctrl を押さずにマウスで選べます"],
+    [K("I"), "散歩中にインフォメーションを開く／閉じる。次の行動や遊び方を選べます"],
     [K("H"), "この操作説明を出す／しまう"],
     [K("Backspace"), "マウスを固定したまま、野帳や写真を閉じる"],
     [K("Esc"), "ひとつ前の画面に戻る。散歩中は一時停止して設定を開く"],
@@ -59,7 +60,8 @@ const KEY_HELP = [
 document.querySelector("#start .signposts").innerHTML = signposts();
 document.getElementById("play-map-steps").innerHTML = notebookPath();
 document.getElementById("finger-guide").innerHTML = movementGuide(true)+
-  `<details class="aw-keys"><summary>野帳で覚える技</summary>
+  `<p>次に何をするか迷ったら右上の「i」をタップ。しまったときは「道具」の下にあります。</p>
+  <details class="aw-keys"><summary>野帳で覚える技</summary>
     <p>15種で「道具」に双眼鏡。40種から「未収集を探す」で写真の方角を調べられます。</p>
     <p>「跳ぶ」を押すたびにジャンプ。30種で二段、75種で三段、150種で四段、600種からは毎回大ジャンプになります。</p>
     <p>100種で「糸」を押すと木や校舎に掛かります。もう一度押すと離れます。250種から次の木を向くと続けてもう一度掛かります。</p>

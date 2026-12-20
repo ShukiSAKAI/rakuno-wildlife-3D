@@ -111,6 +111,7 @@ export function rewardLines(w = {}) {
   if (w.stamps) l.push("スタンプ帳（野帳に「スタンプ」のページが増える）");
   if (w.posters) l.push(`掲示板に貼れるポスターが ${w.posters}枚に`);
   if (w.item) l.push(ITEM_NAME[w.item] + "（着替え）");
+  if (w.item==="boots") l.push("水面の観察帳（野帳の表紙）");
   if (w.story) l.push(STORY_NAME[w.story] + "（お願いの続き）");
   if (w.gesture) l.push("記念撮影のポーズ「" + (w.gesture === 1 ? "翼を広げる" : "枝を見上げる") + "」");
   if (w.intro) l.push("鳥にくわしい先輩を紹介");

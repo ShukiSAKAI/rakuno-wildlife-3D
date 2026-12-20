@@ -6,7 +6,7 @@ const everyday=["bow","wave","joy","angry","sad","point","lie","come"];
 // 追加のポーズは古い端末でも再生できる身ぶりを添える。本人のお礼や達成情報は送らない。
 export function gesturePacket(id){
   if(id==="wings")return {g:"joy",photo:id};
-  if(id==="branch")return {g:"point",photo:id};
+  if(id==="branch"||id==="listen")return {g:"point",photo:id};
   return everyday.includes(id)?{g:id}:null;
 }
 export function receiveGesture({g,photo}){

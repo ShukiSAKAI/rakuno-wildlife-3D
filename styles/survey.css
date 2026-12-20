@@ -45,7 +45,7 @@ body.touch #t-buttons #t-lens {
 .lens-steps .ic { width:20px; height:20px; }
 .lens-steps output { min-width:58px; text-align:center; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; }
 body:not(.touch) .lens-steps button { display:none; }
-body.using-lens :is(#t-buttons,#t-buttons button,#stick,#hud,#pick-toggle,#bottom-hud,#side-buttons,#map,#minimap,#crosshair,#name-tags,.name-tag,#t-pause,#t-more-menu,#hud-bar,#perf-readout,#hint,#t-online,#here,#guide-arrow,#quest-warm,#chat-log,#walk-guide,#mini-map,#online) {
+body.using-lens :is(#t-buttons,#t-buttons button,#stick,#hud,#pick-toggle,#bottom-hud,#side-buttons,#map,#minimap,#crosshair,#name-tags,.name-tag,:is(#t-pause,#t-info),#t-more-menu,#hud-bar,#perf-readout,#hint,#t-online,#here,#guide-arrow,#quest-warm,#chat-log,#walk-guide,#mini-map,#online) {
   visibility:hidden !important; pointer-events:none !important;
 }
 @media (orientation:landscape) and (max-height:520px) {

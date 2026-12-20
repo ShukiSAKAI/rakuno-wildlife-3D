@@ -128,4 +128,10 @@ export const newClothes=[
   prize("scholar","上級調査員の上着","常緑 生成り 茶 chief none seniorBoot",wool("oxford tie breast seams buttons toolRoll",{wrist:"cuffKnit"},"c2a15c d69b36 295140","smock"),"senior",{pin:"chief"}),
   prize("meridian","朝日の観測者","深藍 ベージュ 茶",wax("mandarin wheat waistband shoulder",{wrist:"cuffKnit",bottom:"jeans"},"eece7c e28735 594424"),"brass",{neck:"goldGlass",pin:"oldGold"}),
   prize("graduate","名誉調査員の式服","深藍 黒 黒 alumni",wool("graduation festoon lapel tie",{sleeve:"wide"},"f4d890 dfb655 813542","longcoat hemPlacket"),"final"),
+
+  // 手紙を報告したら翌年以降も着られる。以前の保存番号を保つため、四季の末尾ではなく全体の末尾に足す。
+  season("budLetter","並木の若葉シャツ","若葉 生成り 茶",cotton("oxford breast slashes buttons",{bottom:"rolled"},"faf4ce 548357 8dc073"),"season.spring"),
+  season("lakeLetter","水辺のセーラー","薄荷 紺 白",cotton("sailorNeck waterline bow",{sleeve:"short",bottom:"short"},"246281 fcfcda e68f63"),"season.summer"),
+  season("inkLetter","三色の秋のコート","れんが くるみ 茶",wool("coatTop sash wheat buttons",{wrist:"cuffKnit"},"d6aa56 e2d7a8 76502b","longcoat"),"season.autumn"),
+  season("snowLetter","雪あかりの編み込み","紺 深藍 灰",knit("winter stars turtleneck",{wrist:"cuffKnit",bottom:"cargo"},"fbefdf 83b4ce 224575"),"season.winter"),
 ];

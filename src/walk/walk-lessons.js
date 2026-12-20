@@ -11,12 +11,13 @@ export function lessonLock(id, s) {
   if (id === "jump" && !s.multi) return "野帳に30種類";
   if (id === "web" && !s.web) return "野帳に100種類";
   if (!s.reported && !s.legacy) return "最初の報告後";
+  if (id==="remember" && !s.count) return "写真を1枚登録";
   return "";
 }
 
-// 初回は日記から実際の散歩へ。未解放の練習や対戦は解放時の案内に任せる。
+// 初回は野帳から次の依頼まで。その先の練習は目次や解放時の案内から選ぶ。
 export function nextWalkLesson(id, available, done) {
-  const route = ["book","pace","quest","buddy","flight","places","map","observe","field"];
+  const route = ["book","quest"];
   const at = route.indexOf(id);
   if (at < 0) return;
   return route.slice(at+1).find(key => !done[key] && !lessonLock(key,available));
@@ -33,6 +34,15 @@ export function walkLessons(touch) {
   const openJournal = key("J を押してみて。","左上の依頼欄を押してね。");
   const section = (id,title,why) => step("「"+title+"」を開こう",
     s => why + (s.book ? "「"+title+"」に切り替えてみよう。" : openBook), s=>s.book === id && !s.species, ".fb-sec-"+id);
+  // 寄り道は目次から選び、本物のページで確かめる。交換、採点、班への送信は求めない。
+  const visit=(id,title,glyph,page,label,selector,action,tip)=>({
+    ...chapter(id,title,glyph,[
+      step("野帳を開こう",openBook,s=>!!s.book,"#t-book"),
+      section(page,label,""),
+      step(title,action,s=>s.book===page&&!s.species&&s.bookTopic===id,selector),
+      step("散歩に戻ろう",tip+" 読んだら右上の × で閉じよう。",s=>!s.book&&!s.bookDesk,".fb-close")
+    ]),page
+  });
   const call = key("Q で口笛を吹くと、相棒が来てくれるよ。","左下の「相棒」をすばやく2回押すと、相棒が来るよ。");
   const ride = key("近くに来たら E で乗ろう。","近くに来たら、相棒か右の「乗る」を押そう。");
   const stopRide = key("E をもう一度押すと降りられるよ。","右の「降りる」を押すと降りられるよ。");
@@ -58,8 +68,25 @@ export function walkLessons(touch) {
       section("season","季節の野帳","今の季節に学内で見つかった生き物を見てみよう。"),
       section("go","見に行く","次の散歩で探したい子は、ここで見返せるよ。"),
       section("rank","ランク","写真を報告すると、散歩の能力が育つんだ。"),
-      step("散歩を続けよう", key("K か右上の × で野帳を閉じよう。","右上の × で野帳を閉じよう。")+"次は並木で走ってみよう。",s=>!s.book,".fb-close")
+      step("散歩を続けよう", key("K か右上の × で野帳を閉じよう。","右上の × で野帳を閉じよう。")+"次は依頼を選ぼう。",s=>!s.book,".fb-close")
     ]),
+    chapter("quest","依頼を受けて報告する","quest",[
+      step("頼みごとを聞こう",s=>s.job ? s.job.call+"がいるよ。"+talk : "今は受けられる依頼がないみたい。"+key("Z で次の練習に進もう。","練習の「ほか」から「依頼をとばす」を押そう。"),s=>!!s.job?.accepted,"#t-ride","job"),
+      step("依頼の写真を確認",openJournal+" 探す生き物と、頼んだ人がわかるよ。",s=>s.journal,"#t-quest"),
+      step("写真の手がかり","名前と写真を覚えたら窓を閉じよう。迷ったらここで地図のヒントも探せるよ。",s=>!s.journal,".j-close"),
+      step("生き物を探そう",s=>s.job ? "「"+s.job.name+"」の印に近づいて写真を開こう。"+openJournal+" 依頼の条件も確認できるよ。" : "依頼が変わったら、もう一度受けよう。",s=>s.job?.found),
+      step("依頼した人に報告",s=>(s.job?.call || "依頼した人")+"に写真を見せよう。"+talk,s=>s.reportedJob,"#t-ride","job")
+    ]),
+    visit("collect","テーマ別に集める","leaf","tally","集めた記録","[data-count-tab=themes]",
+      "「テーマ」を開こう。","北海道の生き物や渡り鳥の中に、野帳に残した子はいるかな？"),
+    visit("remember","写真で名前を思い出す","photo","review","写真で練習","[data-drill=hide]",
+      "「名前を隠して思い出す」を選んでね。","形や色を見て、分かるところまでで大丈夫。名前を確かめた後の自己採点は自由だよ。"),
+    visit("points","ごほうびとポイント","gift","rank","ランク","[data-award=wallet]",
+      "調査ポイントの数字を押そう。","どんな遊びで点が増えたかな？　欲しい品は目標に一つだけ選べるよ。"),
+    visit("research","研究テーマを探す","telescope","study","見比べる",'[data-v="study/projects"]',
+      "「研究プロジェクト」を開いてみよう。","比べてみたいテーマはある？　野帳にある写真をそのまま使えるよ。"),
+    visit("together","班で協力する","together","bingo","ビンゴ",'[data-v="bingo/new/duo"]',
+      "「班で協力」を開いてみよう。","写真係は見た目を、地図係は探す場所を伝えよう。今は始めなくていいよ。"),
     chapter("pace","走る・忍び足・戻る","run",[
       step("並木で走ってみよう",key("Shift を押しながら W で数歩走ろう。","左下の丸を端まで倒して走ろう。"),
         (s,b)=>s.ran-b.ran>=1.8,"#stick"),
@@ -74,13 +101,6 @@ export function walkLessons(touch) {
       ]),
       step("音を立てずに近づこう",key("移動キーを離して右クリックを長押し。ゆっくり前へ進むよ。","スティックを離し、景色を長押ししてみて。忍び足で前に進むよ。"),(s,b)=>s.crept-b.crept>=0.25),
       home()
-    ]),
-    chapter("quest","依頼を受けて報告する","quest",[
-      step("頼みごとを聞こう",s=>s.job ? s.job.call+"がいるよ。"+talk : "今は受けられる依頼がないみたい。"+key("Z で次の練習に進もう。","練習の「ほか」から「依頼をとばす」を押そう。"),s=>!!s.job?.accepted,"#t-ride","job"),
-      step("依頼の写真を確認",openJournal+" 探す生き物と、頼んだ人がわかるよ。",s=>s.journal,"#t-quest"),
-      step("写真の手がかり","名前と写真を覚えたら窓を閉じよう。迷ったらここで地図のヒントも探せるよ。",s=>!s.journal,".j-close"),
-      step("生き物を探そう",s=>s.job ? "「"+s.job.name+"」の印に近づいて写真を開こう。"+openJournal+" 依頼の条件も確認できるよ。" : "依頼が変わったら、もう一度受けよう。",s=>s.job?.found),
-      step("依頼した人に報告",s=>(s.job?.call || "依頼した人")+"に写真を見せよう。"+talk,s=>s.reportedJob,"#t-ride","job")
     ]),
     chapter("buddy","相棒を呼ぶ・乗る・変える","paw",[
       step("相棒を呼ぼう",call,(s,b)=>s.calls>b.calls || s.onBuddy,"#pick-toggle"),

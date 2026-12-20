@@ -102,6 +102,14 @@ export const TITLES = Object.freeze({
 export const cleanTitle = k => typeof k==="string" && Object.hasOwn(TITLES,k) ? k : "";
 export const dateInJapan = time => Number.isFinite(time) && time > 0 && time < 8640000000000000 - 32400000
   ? new Date(time + 32400000).toISOString().slice(0, 10) : "";
+// 週の区切りは端末の所在地、散歩の季節を問わず日本時間の月曜日。
+export function weekStart(t=Date.now()) {
+  const day=dateInJapan(t);
+  if(!day)return "";
+  const d=new Date(day+"T00:00:00Z");
+  d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+  return d.toISOString().slice(0,10);
+}
 export function validDay(day, now = Date.now()) {
   if (typeof day !== "string" || !/^\d{4}-\d\d-\d\d$/.test(day) || day > dateInJapan(now) || day < "1900-01-01") return false;
   const ms = Date.parse(day + "T00:00:00Z");

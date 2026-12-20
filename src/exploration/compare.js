@@ -1,3 +1,4 @@
+import {participation,identification,projectId} from "./field-notes.js";
 import { askConfirm } from "../ui/confirm.js";
 import { confirmCopy } from "../ui/confirm-copy.js";
 import {button,actions,attr,row,back,help,heading,esc,figure,photo,credit,credits,empty,dateLabel,when} from "./elements.js";
@@ -112,22 +113,22 @@ function dates(ctx,o) {
   const now=dateInJapan(Date.now()),name=o.name,days=ctx.state.dates[name]||[];
   return `${goBack(ctx,o)}${heading(name+"の実地メモ","book")}
     <div class="wx-brief"><b>ゲームで初めて登録</b>　${labelDay(dateInJapan(ctx.book()[name]?.t))}
-      <p><b>現地で自分が観察</b>　${days.length?days.map(dateLabel).join("、"):"—"}</p></div>
-    ${help("学内で自分の目で見た日を、手元の野帳に残せます。この端末だけに保存し、班にも外部にも送りません。")}
+      <p><b>自分で見た日のメモ</b>　${days.length?days.map(dateLabel).join("、"):"記入なし"}</p></div>
+    ${help("現地で見た日は、後から記入できます。このメモは自分の控えです。外部への投稿や、ポイントの付与はありません。")}
     ${when("観察日","day",now,"1900-01-01",now)}
     ${actions(button("addDay",o.id,"この日を記す","primary"))}
     ${days.length?`<details><summary>日付の訂正</summary>${days.map(d=>row("dropDay",d,dateLabel(d),"手元の記録から削除","close")).join("")}</details>`:""}
     <details><summary>学内の観察に参加するには</summary>
-    ${help("下のリンクから公式サイトにログインして、学内プロジェクトへの参加を選びます。自分で見た生き物は、公式のアプリかウェブサイトから記録してください。")}
-    ${help("ここに書いた日付は手元のメモです。ゲームからの投稿や、公式の記録との照合は行いません。")}</details>
-    <a href="https://www.inaturalist.org/projects/265479" target="_blank" rel="noopener noreferrer">学内プロジェクトを見る</a>`;
+    ${help("公式サイトで学内プロジェクトへの参加を選びます。自分で見た生き物は、観察した日と場所、公開範囲を確かめて、公式アプリかサイトから投稿します。")}
+    ${help(identification)}${help(participation)}</details>
+    <a href="https://www.inaturalist.org/projects/${projectId}" target="_blank" rel="noopener noreferrer">学内プロジェクトを見る</a>`;
 }
-function markedPhoto(ctx,o) {
+export function markedPhoto(ctx,o,readOnly=false) {
   const p=ctx.marks[o.id], foundDay=gameDay(o,ctx.book(),ctx.state);
   return `<div class="wx-frame">
-    <button type="button" class="wx-mark" data-point-pick ${attr("mark",o.id)} disabled aria-label="${monthOf(o)}月の写真で気になる場所を示す" aria-pressed="${!!p}">
+    ${readOnly?'<div class="wx-mark wx-fixed">':`<button type="button" class="wx-mark" data-point-pick ${attr("mark",o.id)} disabled aria-label="${esc(o.name)}　${monthOf(o)}月の写真で気になる場所を示す" aria-pressed="${!!p}">`}
       <span class="wx-mat">${photo(o,{large:true})}<span class="wx-point" ${validMark(p)?`style="left:${p[0]}%;top:${p[1]}%"`:"hidden"}></span></span>
-    </button>
+    ${readOnly?"</div>":"</button>"}
     <b>${dateLabel(o.date)} 観察</b><small>ゲームで発見<br>${labelDay(foundDay)}</small>
     ${credit(o)}<button type="button" class="wx-btn" ${attr("enlarge",o.id)}>拡大</button>
   </div>`;
@@ -207,7 +208,10 @@ export function compareAction(ctx,cmd,v,b,e) {
     const box=image.getBoundingClientRect();
     if(!box.width || !box.height) return;
     const point= (n,base,size)=>Math.min(100,Math.max(0,Math.round((n-base)/size*100)));
-    const pos=e.detail || e.clientX || e.clientY ? [point(e.clientX,box.left,box.width),point(e.clientY,box.top,box.height)]:[50,50];
+    const pointer=e.detail || e.clientX || e.clientY;
+    if(pointer && (e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom))
+      return notice("余白の内側にある写真を押して、気になるところを示そう。");
+    const pos=pointer ? [point(e.clientX,box.left,box.width),point(e.clientY,box.top,box.height)]:[50,50];
     ctx.marks[o.id]=pos;
     const ring=b.querySelector(".wx-point");
     ring.style.left=pos[0]+"%";ring.style.top=pos[1]+"%";ring.hidden=false;

@@ -1,6 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGraphics, limitScenery } from "../src/world/graphics.js";
+import { createGraphics, limitScenery, readingFrames } from "../src/world/graphics.js";
+
+test("読み物が開く間と閉じた直後は毎回描き、開いている間だけ背景を毎秒4回に抑える",()=>{
+  const draw=readingFrames();
+  for(let i=0;i<250;i+=10)assert.equal(draw(i,true),true);
+  const painted=[];
+  for(let i=250;i<2250;i+=10)if(draw(i,true))painted.push(i);
+  assert.deepEqual(painted,[490,740,990,1240,1490,1740,1990,2240]);
+  for(let i=2250;i<=2500;i+=5)assert.equal(draw(i,false),true);
+  assert.equal(draw(2501,true),true);
+});
+
+test("画面サイズや解像度の変更、描画機能の復帰で古い背景を残さない",()=>{
+  const draw=readingFrames();
+  draw(0,true);draw(240,true);
+  assert.equal(draw(260,true),false);
+  assert.equal(draw(261,true,true),true);
+  assert.equal(draw(270,true),true);
+  assert.equal(draw(2,true),true);
+  assert.equal(draw(1000,true),true);
+  assert.equal(draw(1001,true),false);
+  assert.equal(draw(1002,false),true);
+});
 
 function samples(graphics, ms, count) {
   for (let i = 0; i < count; i++) graphics.sample(ms);

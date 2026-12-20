@@ -5,6 +5,7 @@ import { closeSheet } from "../ui/sheet.js";
 import { photoLicense } from "../exploration/records.js";
 import { esc, photoSource } from "../exploration/elements.js";
 import { giftNote, owns, exchange, exchangeCopy } from "../progress/keepsakes.js";
+import {goalButton} from "../ui/keepsake-goal.js";
 import { bindingOf, neatTitle, chosenPaper, findPaper, paperSections, labels, paperShelves } from "../progress/paper-stock.js";
 import { showWalkPhoto } from "../walk/walk-photos.js";
 
@@ -139,6 +140,12 @@ export function bindBook({outfit,a,title,cover,record,x,y,zoom,canVisit,names,ok
     submit.textContent=!item?"この装丁にする":item.slot!==slot?"未入手の品へ":item.gift?"記念品":item.price+"点で交換";
     submit.disabled=!ok()||!!item&&item.slot===slot&&!enough;
     submit.classList.toggle("bd-buy",!!item);
+    $(".bd-bottom .wish-pick")?.remove();
+    const goal=goalButton(a,item,ok,()=>{
+      refresh();
+      $(".bd-bottom .wish-pick")?.focus({preventScroll:true});
+    });
+    if(goal)status.after(goal);
     $(".bd-undo").disabled=(start[slot]||"")===value;
   }
   function leave(saved){

@@ -28,6 +28,14 @@ body.touch #minimap {
   top:var(--wp-top); right:calc(10px + env(safe-area-inset-right)); touch-action:none;
   box-shadow:0 0 0 2px #fffef3d9,var(--wp-shadow);
 }
+body.touch #t-info {
+  top:calc(var(--wp-top) + var(--wp-map) + 7px); right:calc(61px + env(safe-area-inset-right));
+  width:44px;height:44px;
+}
+html[data-info-away] #t-info {display:none!important}
+html[data-mini-size=off] body.touch #t-info,body.touch:has(#minimap.map-quiet) #t-info {
+  top:calc(var(--wp-top) + 51px);right:calc(9px + env(safe-area-inset-right));
+}
 body.touch #t-pause {
   top:calc(var(--wp-top) + var(--wp-map) + 7px); right:calc(9px + env(safe-area-inset-right));
   width:44px; height:44px;
@@ -35,7 +43,7 @@ body.touch #t-pause {
 html[data-mini-size=off] body.touch #t-pause,body.touch:has(#minimap.map-quiet) #t-pause {top:var(--wp-top);right:calc(9px + env(safe-area-inset-right))}
 body.touch #flight-height {
   position:fixed;z-index:6;top:calc(var(--wp-top) + var(--wp-map) + 10px);
-  right:calc(60px + env(safe-area-inset-right)); padding:5px 7px;border-radius:6px;
+  right:calc(111px + env(safe-area-inset-right)); padding:5px 7px;border-radius:6px;
   background:#183327dc;color:#fff;font-size:12px;pointer-events:none;
 }
 body.touch.hud-min #hud {
@@ -136,6 +144,8 @@ body.touch #t-more-menu button {
   color:inherit; background:#ffffff1a; box-shadow:none;font-size:13px;font-weight:bold;
 }
 body.touch #t-more-menu #tool-pin[aria-pressed=true] {background:#fff2ce;color:#354732;}
+body.touch #t-more-menu #tool-info {flex:none;flex-direction:row;margin:0 12px 9px;gap:8px;background:#e1edda;color:#254835}
+body.touch #t-more-menu #tool-info .ic {width:20px;height:20px;margin:0}
 #tool-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:9px 12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;}
 body.touch #t-more-menu #tool-grid button {
   position:relative;flex-direction:column;gap:4px;padding:8px 2px;border-radius:0;
@@ -153,7 +163,7 @@ body.touch #t-more-menu #tool-grid .ic {width:23px;height:23px;}
 #tool-note {padding:7px 10px 12px; text-align:center; font-size:12px; color:#3a4b37;}
 #scene-return {position:fixed;z-index:20;right:calc(9px + env(safe-area-inset-right));top:calc(9px + env(safe-area-inset-top));color:#fffef2;background:#19352cda;
   min-height:44px;padding:8px 12px;border:1px solid #fff9e47a;border-radius:8px;}
-body.walk-scenery :is(#hud,#minimap,#t-pause,#t-buttons,#bottom-hud,#side-buttons,#pick-toggle,#hint,#crosshair,#keyhint,#edge-arrows,#flight-height,.name-tag,#perf-readout,#compass,#reticle,#stick:not(.scenery-stick)) {visibility:hidden !important;pointer-events:none !important;}
+body.walk-scenery :is(#hud,#minimap,:is(#t-pause,#t-info),#t-buttons,#bottom-hud,#side-buttons,#pick-toggle,#hint,#crosshair,#keyhint,#edge-arrows,#flight-height,.name-tag,#perf-readout,#compass,#reticle,#stick:not(.scenery-stick)) {visibility:hidden !important;pointer-events:none !important;}
 body.touch.walk-scenery #stick.scenery-stick {bottom:auto;}
 @media(max-width:359px),(max-height:590px) {
   body.touch {--wp-size:46px;--wp-step:55px;--wp-edge:10px;--wp-stick:96px;--wp-low:calc(39px + env(safe-area-inset-bottom));}
@@ -166,12 +176,13 @@ body.touch.walk-scenery #stick.scenery-stick {bottom:auto;}
   body.touch {--wp-map:80px;--wp-low:calc(35px + env(safe-area-inset-bottom));}
   body.touch.hud-min #hud {
     flex-direction:row;flex-wrap:wrap; align-items:flex-start;
-    max-width:calc(100vw - var(--wp-map) - 94px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-width:calc(100vw - var(--wp-map) - 145px - env(safe-area-inset-left) - env(safe-area-inset-right));
   }
   body.touch.hud-min #hud #t-quest {max-width:180px}
   body.touch.hud-min #hud > #online:not(:empty) {min-height:44px}
   body.touch.hud-min #hud :is(#t-quest,#online)::after {inset:0}
   body.touch #t-pause {top:var(--wp-top);right:calc(18px + var(--wp-map) + env(safe-area-inset-right))}
+  body.touch #t-info {top:var(--wp-top);right:calc(69px + var(--wp-map) + env(safe-area-inset-right))}
   body.touch #flight-height {right:calc(10px + env(safe-area-inset-right))}
   body.touch #t-buttons #t-fixed button:first-child:not(:last-child) {bottom:calc(var(--wp-low) + var(--wp-stick) + 17px);left:calc(var(--wp-left) + 105px)}
   body.touch #t-buttons #t-chat {right:calc(2 * var(--wp-step) + 9px);bottom:0;}
@@ -182,4 +193,20 @@ body.touch.walk-scenery #stick.scenery-stick {bottom:auto;}
 }
 
 body.touch #toast.brief {pointer-events:none}
+/* 依頼の手がかりは写真と距離計を空ける。縦では操作ボタンの上、横では左右のボタンの間へ。 */
+body.touch #toast.quest-note {
+  top:auto;
+  bottom:calc((var(--wp-low) + var(--wp-stick) + var(--wp-size) + 40px) / var(--ui-zoom,1));
+}
+@media(orientation:portrait) {
+  body.touch:has(#t-fixed button + button) #toast.quest-note {
+    bottom:calc((var(--wp-low) + var(--wp-stick) + 133px) / var(--ui-zoom,1));
+  }
+}
+@media(orientation:landscape) {
+  body.touch #toast.quest-note {
+    bottom:calc((var(--wp-low) + 8px) / var(--ui-zoom,1));
+    max-width:min(380px,calc((100vw - 408px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--ui-zoom,1)));
+  }
+}
 body.walk-scenery #toast.brief,body.touch.tools-open #toast.brief {visibility:hidden}

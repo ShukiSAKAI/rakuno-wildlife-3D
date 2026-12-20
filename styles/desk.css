@@ -160,13 +160,13 @@ body.touch :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
 #shiori [data-replay] .sh-print, #shiori [data-note="first"] .sh-print, #tour-quiz .tq-head b > .ic {
   background: var(--clay-wash); color: var(--clay);
 }
-#shiori .sh-row[data-note="report"] {
+#shiori .sh-row:is([data-note="report"],[data-note="practice"]) {
   margin: 6px 0 10px; padding-inline: 10px; color: #fffaf1; background: var(--clay);
   border-radius: 6px; border: none; box-shadow: 0 2px #733b27;
 }
-#shiori .sh-row[data-note="report"] small { color: #fff4d4; }
-#shiori .sh-row[data-note="report"] .sh-print { color: var(--clay); background: #fff4d9; }
-#shiori .sh-row[data-note="report"]::after { border-color: #fff6dc; }
+#shiori .sh-row:is([data-note="report"],[data-note="practice"]) small { color: #fff4d4; }
+#shiori .sh-row:is([data-note="report"],[data-note="practice"]) .sh-print { color: var(--clay); background: #fff4d9; }
+#shiori .sh-row:is([data-note="report"],[data-note="practice"])::after { border-color: #fff6dc; }
 #shiori .sh-row:focus-visible, #shiori .sh-buttons button:focus-visible { outline: 2px solid #cd8e24; outline-offset: -2px; }
 #shiori .sh-buttons { gap: 10px; padding: 1px 1px 4px; background: transparent; }
 #shiori .sh-buttons button { min-height: 44px; padding-inline: 15px; }
@@ -202,8 +202,8 @@ body.touch :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
 #tour-quiz .tq-opt-group > span { color: var(--cover); font-weight: bold; }
 #tour-quiz .tq-go { background: var(--meadow); box-shadow: 0 2px 0 #214a3e; }
 @media (hover:hover) {
-  #shiori .sh-row:not([data-note="report"]):hover, #spot-panel .sp-rec:hover { background: var(--pasture-pale); }
-  #shiori .sh-row[data-note="report"]:hover { background: #8e4026; }
+  #shiori .sh-row:not([data-note="report"],[data-note="practice"]):hover, #spot-panel .sp-rec:hover { background: var(--pasture-pale); }
+  #shiori .sh-row:is([data-note="report"],[data-note="practice"]):hover { background: #8e4026; }
 }
 @media (max-width: 360px) {
   #shiori .sh-row { gap: 6px; }

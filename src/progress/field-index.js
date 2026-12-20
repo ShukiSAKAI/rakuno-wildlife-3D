@@ -1,4 +1,4 @@
-import { areaIndex, dateInJapan, monthOf, photoLicense } from "../exploration/records.js";
+import { areaIndex, dateInJapan, monthOf, photoLicense, weekStart } from "../exploration/records.js";
 
 // 既存の野帳と同じ和名を見出しにする。同じ和名の亜種を別々の宿題にしない。
 const jp = /[ぁ-んァ-ヶ一-龠]/;
@@ -13,16 +13,11 @@ export const volumeOf = o => o?.iconic==="Amphibia" || o?.iconic==="Reptilia" ? 
   Object.hasOwn(volumes,o?.iconic) ? o.iconic : "Other";
 export const searchWord = s => String(s??"").normalize("NFKC").trim().toLowerCase()
   .replace(/[ァ-ヶ]/g, c=>String.fromCharCode(c.charCodeAt(0)-96));
-export const weekStart = t => {
-  const day = dateInJapan(t);
-  if (!day) return "";
-  const d = new Date(day+"T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() - (d.getUTCDay()+6)%7);
-  return d.toISOString().slice(0,10);
-};
+export {weekStart};
+export const bookName=name=>typeof name==="string"&&jp.test(name)&&!unclassified.test(name);
 export function canCollect(o, exclude) {
   return !!photoLicense(o) && Number.isFinite(o.x) && Number.isFinite(o.z)
-    && jp.test(o.name) && !unclassified.test(o.name) && !exclude?.has(o.name);
+    && bookName(o.name) && !exclude?.has(o.name);
 }
 
 // 学内に公開されている目印の数が少ないほど、ゲームで探しにくい。野生での希少度とは別。

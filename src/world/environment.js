@@ -200,7 +200,7 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
     return TIME_MODES[settings.time]?.hour ?? 13;
   }
 
-  function update(dt) {
+  function update(dt, redraw = true) {
     t += dt;
     if (settings.time === "fast") {
       gameHour += dt * FAST / 3600;
@@ -297,7 +297,8 @@ export function createEnvironment({ scene, camera, sun, hemi }) {
       sun.color.lerp(new THREE.Color("#ff6a3a"), 0.6 * k);
     }
 
-    // 雨と雪
+    // 雨と雪の位置は種と現在時刻だけで復元できる。読書中も上の時刻や天候は進める。
+    if (!redraw) return;
     const cx = camera.position.x - BOX / 2, cy = camera.position.y - H / 2, cz = camera.position.z - BOX / 2;
     rain.visible = rainAmt > 0.02;
     if (rain.visible) {

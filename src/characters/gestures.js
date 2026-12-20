@@ -16,6 +16,7 @@ export const GESTURES = {
   come: { name: "一緒に行こう", icon: "together", dur: 2.8 },
   wings: { name: "翼を広げる", icon:"bird", dur:3.25, photo:true },
   branch: { name: "枝を見上げる", icon:"tree", dur:3.25, photo:true },
+  listen: { name:"耳をすます", icon:"sound", dur:3.6, gift:"project.campus" },
 };
 export const GESTURE_KEYS = Object.keys(GESTURES).filter(id=>!GESTURES[id].photo);
 
@@ -247,7 +248,9 @@ const GESTURE_FACE = {
 // 毎フレーム、歩きや乗るときの基本の姿勢を付けたあとに呼ぶ。g: { id, t0 }、now: 秒、riding: 動物に乗っているか
 export function applyGesture(rig, g, now, riding) {
   const { body, upper, head, legs, arms, fx, setFace, blinkSeed } = rig;
-  for (const s of [...fx.notes, ...fx.tears, fx.anger, fx.bubble]) s.visible = false;
+  for (const s of fx.notes) s.visible=false;
+  for (const s of fx.tears) s.visible=false;
+  fx.anger.visible=fx.bubble.visible=false;
   if (!g) {
     // 平常時: 約 4.5 秒おきに一瞬だけ自然なまばたきをする
     if (setFace) {
@@ -268,6 +271,15 @@ export function applyGesture(rig, g, now, riding) {
   const k = def.dur === Infinity ? smooth(0, 0.6, t) : smooth(0, 0.3, t) * (1 - smooth(def.dur - 0.35, def.dur, t));
   const [L, R] = arms; // L: 左腕（-x 側）、R: 右腕（+x 側）。rotation.x は正で前へ、rotation.z は右腕が正で横から上へ
   switch (g.id) {
+    case "listen": {
+      // 右手は持ち物用。左のひじを前に出してから、手のひらを耳の横に添える。
+      const lift=smooth(0,.58,t)*(1-smooth(def.dur-.52,def.dur,t));
+      L.rotation.set(1.73*lift,-.26*lift,-.72*lift);
+      if(L.userData.elbow)L.userData.elbow.rotation.x=2.41*lift;
+      R.rotation.set(.07*lift,0,.13*lift);
+      head.rotation.set(.05*lift,(.11+.06*Math.sin(2.4*t))*lift,.12*lift);
+      break;
+    }
     case "wings":
       L.rotation.set(.09*k,0,-1.43*k);R.rotation.set(.07*k,0,1.51*k);
       for(const a of arms)if(a.userData.elbow)a.userData.elbow.rotation.x=.21*k;

@@ -10,10 +10,11 @@ import { checkSection } from "../src/progress/save-data.js";
 import { closetKey,validLook,validCloset,fittingNotes,outfitsBySeason } from "../src/progress/wardrobe-record.js";
 
 test("new outfits have unique cuts, old accessories only replace the slot they occupy",()=>{
-  assert.deepEqual(collectionGroups.map(g=>newClothes.filter(item=>item.group===g).length),[20,15,15,15,20,10,5]);
-  assert.equal(new Set(newClothes.map(o=>o.id)).size,100);
+  assert.deepEqual(collectionGroups.map(g=>newClothes.slice(0,100).filter(item=>item.group===g).length),[20,15,15,15,20,10,5]);
+  assert.deepEqual(newClothes.slice(100).map(c=>c.gift),["season.spring","season.summer","season.autumn","season.winter"]);
+  assert.equal(new Set(newClothes.map(o=>o.id)).size,104);
   const cut=o=>JSON.stringify({...o.pattern,inks:null});
-  assert.equal(new Set(newClothes.map(cut)).size,100);
+  assert.equal(new Set(newClothes.map(cut)).size,104);
   assert.equal(new Set(clothing.map(o=>o.key)).size,clothing.length);
   assert.equal(overlapSlot("binoculars"),"neck");
   assert.equal(overlapSlot("bugnet"),"back");

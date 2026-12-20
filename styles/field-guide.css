@@ -223,6 +223,20 @@ body.touch #fieldbook:not([hidden]):has(> .fb-head) > .fb-head { margin-inline:0
 #journal .j-directions .j-to .ic { width:17px; height:17px; }
 #journal .j-hosts .j-directions { grid-template-columns:68px minmax(0,1fr) auto; min-height:65px; }
 #journal .j-hosts .trail-print { aspect-ratio:1.35; }
+#journal .j-routes {margin-bottom:15px;}
+#journal .j-routes>.j-directory {padding:0;margin:0;border:0;border-radius:0;background:none;}
+#journal .j-routes>.j-directory>summary, #journal .j-routes>.j-directions {
+  display:grid;grid-template-columns:24px minmax(0,1fr) 18px;gap:10px;align-items:center;
+  min-height:56px;width:100%;box-sizing:border-box;margin:0;padding:10px 8px;font-size:15px;text-align:left;
+  color:var(--ink);line-height:1.45;list-style:none;background:transparent;border:0;border-bottom:1px dashed #27413240;border-radius:0;
+}
+#journal .j-routes>.j-directory>summary::-webkit-details-marker {display:none}
+#journal .j-routes>.j-directory>summary::after {display:none}
+#journal .j-routes>.j-directory[open]>summary {background:#e5eddf}
+#journal .j-routes>.j-directory[open]>summary>.ic:last-child {transform:rotate(90deg)}
+#journal .j-routes>.j-directory>summary small,#journal .j-routes>.j-directions small {display:block;font-size:13px;font-weight:400;color:#41594d}
+#journal .j-routes>.j-directory>summary .ic,#journal .j-routes>.j-directions .ic {width:20px;height:20px;color:var(--cover)}
+#journal [data-j-special] p,.rq-options .rq-benefit {font-size:14px;line-height:1.65}
 #journal .j-hosts .trail-print img { object-position:50% 18%; }
 #journal .j-directions[aria-pressed="true"],#journal .j-near { border-radius:5px; background:var(--pasture-pale); }
 #journal .j-near { border:1px solid #b2c6aa; padding:9px 12px; margin-block:9px; }

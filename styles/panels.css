@@ -242,14 +242,29 @@ body.touch #shiori .sh-buttons button, body.touch #shiori .sh-chips button, body
 #tour-quiz .tq-zoom-tip .ic { width: 12px; height: 12px; }
 
 #tour-quiz .tq-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-#tour-quiz .tq-choice { padding: 10px 12px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
+#tour-quiz .tq-evidence {
+  display:flex; align-items:center; gap:12px; text-align:left; padding:8px 12px;
+  font:inherit;font-weight:650; width:100%; color:var(--cover); background:var(--paper);
+  border:1px solid var(--rule); border-radius:6px; min-height:44px;
+}
+#tour-quiz .tq-evidence small { display:block; margin-top:3px; font-weight:400 }
+#tour-quiz .tq-choice.tq-hold {background:none;color:var(--cover);border:1px dashed var(--rule);font-size:14px}
+#tour-quiz .tq-answer:is(.held,.tq-explanation) {background:var(--paper);border-color:var(--rule)}
+#tour-quiz .tq-explanation dl {margin:8px 0}
+#tour-quiz .tq-explanation dt {margin-top:8px;font-size:14px;font-weight:700;color:var(--cover)}
+#tour-quiz .tq-explanation dd {margin:0;overflow-wrap:anywhere}
+@media (max-height:610px) {
+  #tour-quiz .tq-answer.tq-explanation {padding-block:6px;line-height:1.45}
+  #tour-quiz .tq-explanation :is(dl,dt) {margin-block:4px 0}
+}
+#tour-quiz .tq-choice { min-height:44px; overflow-wrap:anywhere; padding: 10px 12px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
   font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
 body:not(.touch) #tour-quiz .tq-choice:hover:not(:disabled) { background: var(--pasture-pale); }
 #tour-quiz .tq-credit a, .sg-credits a, .birch-album figcaption a, .npc-credit a,
 .tag-species figcaption a, .sh-question .wx-credit a { color:var(--pasture); text-underline-offset:2px; }
 #tour-quiz .tq-choice.correct { background: var(--pasture); color: #fff; border-color: var(--pasture); }
 #tour-quiz .tq-choice.wrong { background: #fbeae8; color: #8c2a22; border-color: #c95a50; }
-#tour-quiz .tq-answer { margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: #fff; border: 1px solid #c5d0c8; }
+#tour-quiz .tq-answer { line-height:1.58; margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: #fff; border: 1px solid #c5d0c8; }
 #tour-quiz .tq-answer.ok { border-color: var(--pasture); background: var(--pasture-pale); }
 #tour-quiz .tq-answer b { display: block; font-size: 15px; color: var(--cover); }
 #tour-quiz .tq-answer small { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-soft); }

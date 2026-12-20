@@ -6,6 +6,7 @@ import { confirmCopy } from "../ui/confirm-copy.js";
 import { getLanguage, optionName, t } from "../locale/i18n.js";
 import { fittingNotes, outfitsBySeason } from "../progress/wardrobe-record.js";
 import { exchange, exchangeCopy, giftNote, owns } from "../progress/keepsakes.js";
+import {goalButton} from "../ui/keepsake-goal.js";
 import { decodeLook, encodeLook, LOOK_PARTS, AVATAR_STYLES } from "./models.js";
 import { makeStills } from "./stills.js";
 import { allPatterns, openTrunk } from "./studio.js";
@@ -67,6 +68,11 @@ export function createAvatarEditor(api) {
     label.textContent=(api.dev?"開発用　":"")+(target!==item?target.name+"　":"")+
       (target.price&&!canBuy?"通常の散歩で交換できます":canBuy?"所持 "+a.points+"点"+(shortage>0?"　あと"+shortage+"点":""):condition(target));
     note.append(label);
+    const goal=goalButton(a,target,()=>!busy&&api.canBuy()&&api.honours()===a,()=>{
+      display();
+      note.querySelector(".wish-pick")?.focus({preventScroll:true});
+    });
+    if(goal)note.append(goal);
     if(canBuy){
       const button=document.createElement("button");
       button.className="wd-buy";

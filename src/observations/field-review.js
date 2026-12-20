@@ -1,7 +1,7 @@
 import { icon } from "../ui/icons.js";
 import { esc,photoSource,clueSource } from "../exploration/elements.js";
-import { AREA_NAMES,areaIndex,photoLicense } from "../exploration/records.js";
-import { volumes } from "../progress/field-index.js";
+import { AREA_NAMES,areaIndex,photoLicense,monthOf,validDay,dateInJapan,weekStart } from "../exploration/records.js";
+import { volumes,seasonIndex } from "../progress/field-index.js";
 import { leafLabels } from "./field-shelf.js";
 
 function shuffled(items,random) {
@@ -18,12 +18,24 @@ function candidates(j,visible,mode,group="") {
     (mode!=="review" || j.data.review[o.id]) && (mode!=="crop" || photoLicense(o)?.label==="CC0"));
 }
 
+// 同じ月を優先し、なければ同じ季節から。日時は現実の日本時間。
+export function seasonReview(selected,now=Date.now()){
+  const month=+dateInJapan(now).slice(5,7);
+  const rows=selected.filter(o=>photoLicense(o)&&seasonIndex(monthOf(o))===seasonIndex(month)&&validDay(o.date,now));
+  const same=rows.filter(o=>monthOf(o)===month);
+  const pool=same.length?same:rows;
+  if(pool.length)return pool[Math.floor(Date.parse(weekStart(now))/604800000)%pool.length];
+}
+
 // 収集した写真だけを出題。選択肢にまだ本人が知らない種名は入れない。
 export function practice(j,visible,mode,group="",id=0,random=Math.random) {
   const available=candidates(j,visible,mode,group);
-  const list=shuffled(available,random);
-  const ordered=id ? list.filter(o=>o.id===id) : list;
-  const names=[...new Set(candidates(j,visible,"all").map(o=>o.name))];
+  if(mode==="season"){
+    const one=seasonReview(available);
+    return {queue:one?[{id:one.id,options:[]}]:[],mode:"hide",group,i:0,correct:0};
+  }
+  const ordered=id?available.filter(o=>o.id===id):shuffled(available,random);
+  const names=mode==="hide"?[]:[...new Set(candidates(j,visible,"all").map(o=>o.name))];
   const queue=[],asked=new Set();
   for (const o of ordered) {
     if(asked.has(o.name) && mode!=="review")continue;
@@ -54,7 +66,7 @@ const prompt = (mode,title,n,ic) => `<button type="button" class="fl-link" data-
 export function reviewPage(j,visible,s,group,ask) {
   if (!s?.queue.length) {
     const all=candidates(j,visible,"all");
-    const selected=candidates(j,visible,"all",group);
+    const selected=group?all.filter(o=>j.index.volumesByName.get(o.name)===group):all;
     const n=selected.length;
     return `<div class="fl-shelf fl-review">
       <h3>どの子か覚えてる？</h3>
@@ -63,6 +75,7 @@ export function reviewPage(j,visible,s,group,ask) {
         <option value="">全分冊</option>${Object.entries(volumes)
           .filter(([k])=>all.some(o=>j.index.volumesByName.get(o.name)===k))
           .map(([k,n])=>`<option value="${k}" ${group===k?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
+        ${seasonReview(selected)?prompt("season","今の季節の一枚を思い出す",1,"leaf"):""}
         ${prompt("quiz","写真から名前を選ぶ",n,"photo")}
         ${prompt("hide","名前を隠して思い出す",n,"book")}
         ${prompt("crop","一部分だけで見分ける",candidates(j,visible,"crop",group).length,"search")}

@@ -6,7 +6,7 @@ const defaults = {
   bgm: 100, sfx: 100, bright: 100, text: 1, scale: 1, gfx: "auto",
   cursor: "arrow", cursorSpeed: 100, cursorSize: 100, reduceMotion: false,
   showNames: true, walkPerf: true, walkDisplay: "normal", miniSize: "normal", wideLabels: true, matchPerf: false, alwaysCover: false,
-  shortCelebration:false,quietCelebration:false,
+  shortCelebration:false,quietCelebration:false, guidance:"auto", hideWalkInfo:false,
 };
 export function readPreferences(touch=false) {
   let saved;
@@ -19,6 +19,7 @@ export function readPreferences(touch=false) {
   }
   if (!["small","normal","large","off"].includes(prefs.miniSize)) prefs.miniSize="normal";
   if (!["simple","normal","full"].includes(prefs.walkDisplay)) prefs.walkDisplay="normal";
+  if (!["full","auto","free","known"].includes(prefs.guidance)) prefs.guidance="auto";
   if (!["arrow","circle"].includes(prefs.cursor)) prefs.cursor=defaults.cursor;
   for (const [key,v] of Object.entries(defaults)) if (typeof v==="boolean" && typeof prefs[key]!=="boolean") prefs[key]=v;
   for (const [key, min, max] of [["bgm",0,100],["sfx",0,100],["bright",60,160],["scale",.9,1.2],["text",.9,1.3],["cursorSpeed",50,250],["cursorSize",75,175]]) {
@@ -42,11 +43,12 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
     }
     if(!img.matches?.(".campus-prints img,.wx-tile img,.wx-pic,.observer-photos img,.ex-frame img,.ex-crop img,.ex-thumbs img")) return;
     img.hidden=true;
-    if (img.closest(".oc-print, .oc-photo, .ex-frame, .ex-crop, .ex-thumbs")) {
+    if (img.closest(".rq-observe,#journal .j-card,.oc-print,.oc-photo,.ex-frame,.ex-crop,.ex-thumbs")) {
       const note = document.createElement("small");
       note.className = "photo-load-error";
-      note.textContent = img.closest(".ex-thumbs") ? "読込失敗" : "写真を読み込めませんでした";
-      img.replaceWith(note);
+      note.textContent = img.closest(".ex-thumbs") ? "読込失敗" : img.closest(".j-card") ? "写真を表示できません" : "写真を読み込めませんでした";
+      if (img.closest(".rq-observe")) img.nextElementSibling?.append(note);
+      else img.replaceWith(note);
     } else if (img.closest(".campus-prints")) {
       img.parentElement.classList.add("missing");
       img.parentElement.textContent="写真を読み込めませんでした";
@@ -58,6 +60,8 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
     root.style.setProperty("--read-size", prefs.text);
     root.dataset.cursor = prefs.cursor;
     root.dataset.walkDisplay = prefs.walkDisplay;
+    root.dataset.guidance = prefs.guidance;
+    root.toggleAttribute("data-info-away",prefs.hideWalkInfo);
     root.dataset.miniSize = prefs.miniSize;
     root.style.setProperty("--aim-size", prefs.cursorSize / 100);
     root.toggleAttribute("data-text-size",prefs.text !== 1);

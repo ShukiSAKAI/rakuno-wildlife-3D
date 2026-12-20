@@ -203,12 +203,12 @@ body:has(#chat:not([hidden]), #gestures:not([hidden]), #t-more-menu:not([hidden]
   --walk-paper: linear-gradient(155deg, #fffefa, #f8f2dc);
   --walk-ink: #264a47;
 }
-body.touch #t-buttons button, body.touch #t-pause, body.touch #pick-toggle {
+body.touch #t-buttons button, body.touch :is(#t-pause,#t-info), body.touch #pick-toggle {
   box-shadow: var(--paper-rim);
   background-image: linear-gradient(160deg, rgb(255 255 255 / .2), transparent 70%);
 }
 body.touch #t-buttons :is(#t-hop,#t-jump,#t-chat,#t-view,#t-more,#t-auto,#t-web):not(.on),
-body.touch #t-pause, body.touch:not(.pick-open) #pick-toggle {
+body.touch :is(#t-pause,#t-info), body.touch:not(.pick-open) #pick-toggle {
   background: var(--walk-paper); color: var(--walk-ink);
 }
 body.touch #t-buttons :is(#t-hop,#t-jump,#t-chat,#t-view,#t-more,#t-auto):not(.on) .t-lab,
@@ -234,7 +234,7 @@ body.touch #t-buttons button:has(.t-lab) { gap: 3px; }
 body.touch #t-buttons .t-lab { font-size: 11px; }
 body.touch #t-buttons #t-more .ic { width: 23px; height: 17px; }
 body.touch #t-buttons #t-more.on, body.touch #t-buttons #t-auto.on { background: var(--meadow); color: white; }
-body.touch #t-pause .ic { width: 23px; height: 23px; }
+body.touch :is(#t-pause,#t-info) .ic { width: 23px; height: 23px; }
 body.touch #hud #hud-toggle, body.touch #hud-season { min-height: 44px; }
 body.touch #hud-bar { background: var(--cloth); }
 body.touch #knob {
@@ -410,7 +410,7 @@ body.touch:lang(ms) #t-buttons #t-chat .t-lab { font-size: 9px; }
 
 /* 小さい画面で最初の説明が移動操作を覆わないよう、地図とボタンの間に収める。 */
 @media (orientation: portrait) and (max-height: 665px) {
-  body.touch #t-pause { top: calc(56px + env(safe-area-inset-top)); right: calc(127px + env(safe-area-inset-right)); }
+  body.touch :is(#t-pause,#t-info) { top: calc(56px + env(safe-area-inset-top)); right: calc(127px + env(safe-area-inset-right)); }
   body.touch #tutorial:not(.folded) {
     --guide-top: calc(128px + env(safe-area-inset-top));
     top: var(--guide-top); max-height: calc(100dvh - var(--guide-top) - 310px - env(safe-area-inset-bottom));
@@ -422,7 +422,7 @@ body.touch:lang(ms) #t-buttons #t-chat .t-lab { font-size: 9px; }
 }
 @media (orientation: portrait) and (max-height: 590px) {
   body.touch #minimap { width: 90px; height: 90px; }
-  body.touch #t-pause { right: calc(106px + env(safe-area-inset-right)); }
+  body.touch :is(#t-pause,#t-info) { right: calc(106px + env(safe-area-inset-right)); }
   body.touch #tutorial:not(.folded) { --guide-top: calc(108px + env(safe-area-inset-top)); }
 }
 
@@ -441,7 +441,7 @@ body.touch:lang(ms) #t-buttons #t-chat .t-lab { font-size: 9px; }
 }
 @media (orientation: landscape) and (max-height: 345px) {
   body.touch #minimap { width: 68px; height: 68px; }
-  body.touch #t-pause { right: calc(86px + env(safe-area-inset-right)); }
+  body.touch :is(#t-pause,#t-info) { right: calc(86px + env(safe-area-inset-right)); }
 }
 
 /* 散歩の札は景色の上で読む。野帳・展示から開いた写真は従来の大きさ。 */
@@ -637,6 +637,10 @@ body.tour-mode #start #tut-again { display:none; }
   padding:11px 6px; align-items:center; color:var(--cover); min-height:50px;
 }
 #walk-index .wi-body small { font-size:12px; color:var(--pasture); text-align:right; }
+#walk-index .wi-pages { border-block:1px solid var(--rule); }
+#walk-index .wi-pages summary { padding:10px 6px; color:var(--cover); font-size:14px; font-weight:700; cursor:pointer; line-height:1.6; }
+#walk-index .wi-pages small { display:block; text-align:left; padding-left:18px; font-weight:400; }
+#walk-index .wi-pages button { padding-left:16px; }
 #walk-index .wi-body button:disabled { color:var(--ink-soft); cursor:default; font-weight:400; }
 #walk-index .wi-body button:disabled small { color:inherit; font-weight:400; }
 #walk-index .wi-body button:enabled:is(:hover,:focus-visible), #walk-coach button:hover { background:var(--pasture-pale); }

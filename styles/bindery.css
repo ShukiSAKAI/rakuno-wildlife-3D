@@ -156,6 +156,25 @@
 #bindery .bd-bottom span{flex:1;font-size:13px;font-weight:600;line-height:1.55;color:#394633}
 #bindery .bd-bottom button{padding-inline:11px}
 #bindery .bd-bottom .bd-buy{background:#f4d293;color:#463114}
+#bindery .bd-bottom .wish-pick,#wardrobe .wd-trying .wish-pick {
+  background:#f6f4e9;color:var(--cover);border:1px solid #556852;min-height:44px;flex:none;
+  padding:6px 9px;line-height:1.35;font-size:14px;
+}
+#bindery .bd-bottom .wish-pick[aria-pressed=true],#wardrobe .wd-trying .wish-pick[aria-pressed=true] {background:#365f46;color:white}
+#wardrobe .wd-trying:has(.wish-pick) {flex-wrap:wrap}
+#wardrobe .wd-trying:has(.wish-pick) span {flex:1 1 70px;overflow-wrap:anywhere;line-height:1.5}
+#wardrobe .wd-trying .wd-buy {min-height:44px}
+#fieldbook .wish-row,#shiori .wish-row {
+  display:flex;gap:8px;align-items:center;background:#e5eddc;border-left:3px solid var(--cover);margin:8px 0;padding:4px;
+}
+#fieldbook .wish-row button,#shiori .wish-row button {
+  display:flex;align-items:center;gap:8px;min-height:46px;line-height:1.5;padding:6px;
+  white-space:normal;text-align:left;color:#214830;background:transparent;border:0;font-size:15px;
+}
+#fieldbook .wish-row [data-goal-open],#shiori .wish-row [data-goal-open] {flex:1;min-width:0}
+#fieldbook .wish-row [data-goal-clear],#shiori .wish-row [data-goal-clear] {text-decoration:underline;min-width:46px}
+.wish-row span {display:grid;overflow-wrap:anywhere}
+.wish-row small {font-size:13px;font-weight:500}
 #bindery .bd-bottom button:disabled{opacity:.6;cursor:default}
 @media(hover:hover){
   #bindery .bd-options button:hover,#bindery .bd-slots button:hover{background:#f7ead1}
@@ -169,6 +188,8 @@
   #bindery .bd-left small{margin-top:7px}
   #bindery .bd-bottom{display:grid;grid-template-columns:1fr 1.7fr;padding-inline:8px;gap:6px}
   #bindery .bd-bottom span{grid-column:1/-1;font-size:12px}
+  #bindery .bd-bottom:has(.wish-pick) {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #bindery .bd-bottom:has(.wish-pick) button {padding-inline:3px;min-height:44px;font-size:13px}
   #bindery .bd-head{padding:4px 7px;gap:6px}
   #bindery .bd-head b{font-size:15px}
   #bindery nav,#bindery .bd-slots{padding:4px 5px;gap:2px}

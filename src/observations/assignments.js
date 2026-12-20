@@ -1,11 +1,13 @@
 import {areaIndex,AREA_NAMES,dateInJapan,monthOf,photoLicense,mediaOf} from "../exploration/records.js";
 import {volumes,volumeOf,seasonIndex,seasons} from "../progress/field-index.js";
+import {annualPicks} from "../exploration/annual-calendar.js";
 
 export const DIFFICULTIES = Object.freeze({
   first:"はじめて",easy:"やさしい",normal:"ふつう",hard:"むずかしい",expert:"調査員向け"
 });
 export const difficultyOrder=Object.keys(DIFFICULTIES);
 export const hidesName=mode=>mode==="hard" || mode==="expert";
+export const maskedTask=(mode,kind)=>hidesName(mode)||kind==="piece"||kind==="riddle";
 export const photoClue=mode=>mode==="first" || mode==="easy";
 export const fullName=(name, mode, found=false)=>found || !hidesName(mode) ? name : "名前は報告のお楽しみ";
 export const distance=(o,p)=>p ? Math.hypot(o.x-p.x,o.z-p.z) : Infinity;
@@ -45,7 +47,7 @@ export const makeTrail=(kind,records)=>({
 export const targetOf=(plan,records)=>records[Math.min(plan?.step===1?1:0,records.length-1)];
 export const specialKinds=Object.freeze({
   group:"分類で探す",area:"この場所で",season:"季節の一枚",compare:"二枚を見比べる",
-  years:"年をまたいで",piece:"写真の一部から",relay:"二地点を巡る",research:"調査記録を読む",
+  years:"年をまたいで",piece:"写真の一部から",riddle:"生き物当て",relay:"二地点を巡る",research:"調査記録を読む",
 });
 export const regularKinds=Object.freeze({
   near:"ちょっとそこまで",new:"まだ見ぬ一種",extra:"もう一枚の記録",today:"今日のおすすめ",
@@ -65,6 +67,7 @@ export function purpose(plan,records) {
     case "years": return next ? o.date.slice(0,4)+"年と"+next.date.slice(0,4)+"年。どんな景色の違いがあるかな？"+stage:"";
     case "relay": return "別の場所で写った二枚。順番に訪ねよう。"+stage;
     case "piece": return "写真の切れ端と同じ模様や色を探してね。";
+    case "riddle": return "仲間と名前の文字数から、どんな生き物か想像してみよう。予想したら写真の目印を探して、近くで答え合わせ。";
     case "research": return "研究用になった記録を開こう。写真のどこに注目すると見分けやすいかな？";
     case "extra":return "まだ野帳にない日付や場所の一枚を探そう。";
     case "held":return "この一枚は確認済み。あとは担当の人に見せよう。";
@@ -94,6 +97,11 @@ export function specials(list) {
     first("research",records.find(o=>o.grade==="research"));
     first("piece",records.find(o=>photoLicense(o)?.label==="CC0"));
   }
+  // 当てものは、最初に紹介する通常のカードとは別に自分で選べる。
+  const shown=new Set([...choices.values()].map(p=>p.name));
+  const guesses=list.filter(r=>r.records[0]?.name?.length>1);
+  const guess=guesses.find(r=>!shown.has(r.records[0].name))||guesses.at(-1);
+  if(guess)first("riddle",guess.records[0]);
   return [...choices.values()];
 }
 // 近さと未登録を両立し、同じ種が何度も選択肢に並ばないようにする。
@@ -129,11 +137,18 @@ export function optionsFor({n,quest,leaves,pos,now=Date.now(),allowed=()=>true})
   }
   if(special.length) {
     const rotated=special.slice(day%special.length).concat(special.slice(0,day%special.length));
-    add(rotated.find(p=>!picked.has(p.name)));
+    add(rotated.find(p=>p.kind!=="riddle"&&!picked.has(p.name)));
   }
   if(cards.length<3) {
     const row=daily.find(r=>!picked.has(r.name));
     if(row)add(makeTrail("today",[row.records[0]]));
+  }
+  const quiz=special.findIndex(p=>p.kind==="riddle");
+  if(quiz>=0){
+    const shown=new Set([...cards,...special.filter(p=>p.kind!=="riddle")].map(p=>p.name));
+    const hidden=daily.filter(r=>r.name.length>1&&!shown.has(r.name));
+    const row=hidden.find(r=>r.fresh)||hidden[0]||daily.find(r=>r.name.length>1&&!picked.has(r.name));
+    if(row)special[quiz]=makeTrail("riddle",[row.records[0]]);
   }
   return {cards,special,entries};
 }
@@ -146,23 +161,18 @@ export function lowerDifficulty(s,mode) {
   if(difficultyOrder.indexOf(mode)<difficultyOrder.indexOf(s.challenge))s.challenge=mode;
 }
 
-// 端末が別の地域でも日本の日付を基準にする。公開記録のない週を未来の一枚で埋めない。
-export function suggestions(leaves,visible,now=Date.now()) {
+// 今週の候補と、プレイヤーがまだ歩いていない場所は別々に選ぶ。
+export function suggestions(leaves,visible,now=Date.now(),selections) {
+  const choices=annualPicks(leaves.index,visible,now,selections);
   const today=dateInJapan(now);
-  const month=Number(today.slice(5,7));
-  const salt=hash(today);
-  const rows=leaves.index.list.filter(o=>visible(o)&&o.date&&o.date<=today&&monthOf(o));
-  const choices=[],seen=new Set(),used=new Set();
-  const score=o=>Math.min(Math.abs(monthOf(o)-month),12-Math.abs(monthOf(o)-month))*20+
-    (leaves.owns(o)?10:leaves.registered(o.name)?4:0);
-  const ranked=rows.map(o=>({o,value:score(o),random:hash(o.name+":"+salt+":"+o.id)}))
-    .sort((a,b)=>a.value-b.value || a.random-b.random);
-  const add=o=>{if(!seen.has(o.name)&&choices.length<3){choices.push(o);used.add(volumeOf(o));seen.add(o.name);}};
-  for(const {o,value} of ranked)if(!used.has(volumeOf(o))&&value<20)add(o);
-  for(const {o} of ranked) {if(choices.length===3)break;add(o);}
-  const regions=AREA_NAMES.map((name,i)=>{
-    const all=rows.filter(o=>areaIndex(o)===i);
-    return {name,id:i,total:all.length,got:all.filter(leaves.owns).length};
-  }).filter(r=>r.total&&r.got<r.total).sort((a,b)=>a.got/a.total-b.got/b.total || b.total-a.total);
-  return {month,choices,regions};
+  const areas=AREA_NAMES.map((name,id)=>({name,id,total:0,got:0}));
+  for(const o of leaves.index.list){
+    if(!visible(o)||!o.date||o.date>today||!monthOf(o))continue;
+    const a=areas[areaIndex(o)];
+    if(!a)continue;
+    a.total++;
+    if(leaves.owns(o))a.got++;
+  }
+  const regions=areas.filter(r=>r.total&&r.got<r.total).sort((a,b)=>a.got/a.total-b.got/b.total||b.total-a.total);
+  return {month:Number(today.slice(5,7)),choices,regions};
 }

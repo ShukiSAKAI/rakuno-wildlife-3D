@@ -167,6 +167,30 @@
 .wx-point { position:absolute; transform:translate(-50%,-50%); width:26px; height:26px; border:3px solid white; border-radius:50%;
   box-shadow:inset 0 0 0 2px #853718,0 0 0 2px #853718; pointer-events:none; }
 .wx-frame { font-size:14px; min-width:0; }
+.wx .wx-project-photos>div {min-width:0;overflow-wrap:anywhere}
+.wx .wx-project-photos>div>b {display:block;line-height:1.45;margin-bottom:8px}
+.wx .wx-project-photos:has(>div:only-child){grid-template-columns:1fr;background:none;max-width:340px;margin-inline:auto}
+.wx .wx-project-photos .wx-fixed {cursor:default}
+.wx .wx-project-choice {border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));padding:0;gap:4px 12px;margin:16px 0 12px;min-width:0}
+.wx .wx-project-choice legend {font-weight:700;line-height:1.65;margin:0 0 6px;padding:0}
+.wx .wx-project-choice label {display:flex;align-items:center;gap:9px;min-height:46px;font-size:15px;padding:0 6px;cursor:pointer;border-bottom:1px dashed #25483540}
+.wx .wx-project-choice input {accent-color:var(--moss);flex:none;width:19px;height:19px}
+.wx .wx-project-choice label:has(:checked) {background:#e3eddf}
+.wx .wx-project-note {display:grid;gap:5px;margin:14px 0;font-size:14px}
+.wx .wx-project-note textarea {width:100%;box-sizing:border-box;font-size:16px}
+.wx .wx-actions .wx-select:has([data-wx-input=projectGroup]) {min-width:190px;flex:3;gap:4px}
+.wx .wx-select select[data-wx-input=projectGroup] {flex:1}
+.wx .wx-actions .wx-btn[data-wx=pr-group] {flex:0 0 auto}
+.wx .wx-project-group {border-bottom:1px solid #25483536}
+.wx .wx-project-group summary {line-height:1.55;min-height:46px}
+.wx .wx-project-photos .wx-point {width:18px;height:18px;border-width:2px}
+.wx .wx-two.wx-inks {grid-template-columns:1fr;background:none}
+.wx .wx-inks>div {display:grid;grid-template-columns:34% 1fr;gap:10px;align-items:start}
+.wx .wx-inks .wx-swatches {margin:0;grid-template-columns:repeat(auto-fit,minmax(min(78px,100%),1fr))}
+.wx .wx-inks .wx-swatches button {min-height:44px}
+.wx .wx-evidence {line-height:1.7}
+.wx .wx-evidence a,.lb-src a {color:var(--moss);text-decoration:underline}
+.wx .wx-evidence a {display:inline-block;padding:10px 0}
 .wx-spread { gap:18px; background:linear-gradient(to right,transparent 49.7%,#d5d5c3 49.95%,#fff 50.3%,transparent 50.5%); }
 .wx-months { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 .wx .wx-month { display:flex; flex-direction:column; justify-content:center; gap:5px; align-items:center;

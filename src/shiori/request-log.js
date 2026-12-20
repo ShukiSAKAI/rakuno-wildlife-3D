@@ -140,5 +140,9 @@ export function preserveRequests(s,{enabled,context,save,grant,clock=Date.now}) 
     if(!s.trail||s.trail!==log)keep();
     for(const id of Object.keys(log.done))grant?.(byId.get(id));
   }
-  return {log,total,done,assess,suggested,read,focus,noteSeen,report,firstPage,mark,rewards,gifts,restore};
+  const received=()=>requests.filter(r=>done(r.id)).flatMap(r=>{
+    const label=rewardLines(r.reward)[0]||(r.points?"調査ポイント　＋"+r.points+"点":"");
+    return label?[{id:r.id,title:r.title,label}]:[];
+  });
+  return {log,total,done,received,assess,suggested,read,focus,noteSeen,report,firstPage,mark,rewards,gifts,restore};
 }

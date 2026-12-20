@@ -51,10 +51,18 @@
 #quest.npc-talk .npc-photo img[hidden] { display:none; }
 #journal .j-card>div { min-width:0; flex:1; }
 #journal .j-card .rq-next { margin-block:6px; }
+/* 失敗した写真も同じ幅で残し、地図から戻った後の読み位置を守る。 */
+#journal .j-card .photo-load-error {
+  display:grid; place-items:center; padding:3px; box-sizing:border-box;
+  background:var(--paper); color:var(--ink-soft); font-size:12px; line-height:1.4; text-align:center;
+}
+#journal .j-card>.photo-load-error { flex:none; width:84px; height:84px; }
+#journal .j-area { width:100%; }
+#journal .j-area small { display:block; font-weight:400; color:var(--ink-soft); }
 #quest-diff button { white-space:normal; line-height:1.45; }
 @media (max-width:420px) {
   .rq-pick button { font-size:13px; padding:7px 8px; }
-  #journal .j-card>img,#journal .j-card .rq-fragment { width:60px; height:60px; }
+  #journal .j-card>img,#journal .j-card>.photo-load-error,#journal .j-card .rq-fragment { width:60px; height:60px; }
 }
 
 #tag-panel .tag-add-batch { position:sticky; bottom:0; background:var(--paper); padding:6px; border-top:1px solid var(--rule); }
@@ -66,3 +74,15 @@
 
 .rq-park .rq-week { width:100%; margin-block:4px; }
 .rq-park .rq-week span { margin-left:auto; }
+.rq-calendar h4 { margin:.6em 0 .25em; color:var(--cover); font-size:1.05em }
+.rq-calendar .rq-observe { margin-block:10px; line-height:1.55 }
+.rq-calendar .rq-observe p { margin:.12em 0; font-weight:600 }
+.rq-calendar .rq-observe small { line-height:1.5; font-size:13px }
+.rq-calendar .rq-observe .rq-check { text-align:left; word-break:normal; overflow-wrap:anywhere; cursor:default }
+.rq-calendar .rq-observe button.rq-check { cursor:pointer }
+.rq-calendar .rq-observe .rq-next { min-height:44px; flex:none }
+.rq-calendar .rq-observe .wx-credit { display:block; overflow-wrap:anywhere; font-size:12px; color:var(--ink-soft) }
+.rq-calendar .rq-observe .wx-credit a { color:var(--cover) }
+.rq-calendar .rq-firsts { margin-block:9px;line-height:1.55 }
+.rq-calendar .rq-firsts small {font-size:13px;line-height:1.55}
+.rq-calendar .rq-firsts summary {min-height:44px;align-content:center;cursor:pointer}

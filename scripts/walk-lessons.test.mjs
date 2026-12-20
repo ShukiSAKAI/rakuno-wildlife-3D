@@ -5,17 +5,37 @@ import { walkAccess } from "../src/shiori/shiori-walk.js";
 
 const lesson = (id,touch=false) => walkLessons(touch).find(c=>c.id===id).steps;
 
-test("野帳から散歩と依頼へ進み、相棒の解放後も対戦は自動で始めない", () => {
+test("野帳の寄り道はどれからでも選べる。別の項目や相談窓を開いても練習は達成しない",()=>{
+  for(const touch of [true,false]){
+    const extras=walkLessons(touch).filter(c=>c.page);
+    assert.deepEqual(extras.map(c=>c.id),["collect","remember","points","research","together"]);
+    for(const {id,page,steps} of extras){
+      assert.ok(lessonLock(id,{count:1}));
+      assert.equal(lessonLock(id,{reported:true,count:1}),"");
+      assert.equal(lessonLock(id,{legacy:true,count:2}),"");
+      const [open,choose,read,exit]=steps;
+      assert.equal(steps.length,4);
+      assert.ok(open.check({book:"cover"}));
+      assert.ok(choose.check({book:page}));
+      assert.ok(!choose.check({book:page,species:true}));
+      assert.ok(!read.check({book:page,bookTopic:"other"}));
+      assert.ok(!read.check({book:"cover",bookTopic:id}));
+      assert.ok(read.check({book:page,bookTopic:id}));
+      assert.ok(!exit.check({book:"",bookDesk:true}));
+      assert.ok(exit.check({book:""}));
+    }
+  }
+  assert.ok(lessonLock("remember",{legacy:true,count:0}));
+});
+
+test("最初の野帳から次の依頼まで案内し、その先の練習は本人が選ぶ", () => {
   const first={reported:true, count:1};
   const after={...first,buddy:true,tag:true,hunt:true};
   assert.equal(nextWalkLesson("book",{},{}),undefined);
-  assert.equal(nextWalkLesson("book",first,{}),"pace");
-  assert.equal(nextWalkLesson("pace",first,{}),"quest");
-  assert.equal(nextWalkLesson("quest",first,{}),"places");
-  assert.equal(nextWalkLesson("quest",after,{buddy:true}),"flight");
-  assert.equal(nextWalkLesson("tag",after,{}),undefined);
-  const path=["quest","buddy","flight","places","map","observe","field"];
-  for (const [i,id] of path.entries()) assert.equal(nextWalkLesson(id,after,{}),path[i+1]);
+  assert.equal(nextWalkLesson("book",first,{}),"quest");
+  assert.equal(nextWalkLesson("book",first,{quest:true}),undefined);
+  for(const c of walkLessons(false).filter(c=>c.id!=="book"))
+    assert.equal(nextWalkLesson(c.id,after,{}),undefined);
 });
 
 test("目次は両端末で共通の練習に戻れる。早見表はPCだけ", () => {

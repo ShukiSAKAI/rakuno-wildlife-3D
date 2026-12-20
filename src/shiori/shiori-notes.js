@@ -192,7 +192,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         if (act === "say") walk.answer(id, arg);
         const before = api.bookCount();
         const firstPage = id === "first" && !walk.reported;
-        const added = firstPage || act === "report" ? report() : [];
+        const added = firstPage || act === "report" ? report(firstPage) : [];
         const n = added.length;
         const thanks = firstPage && n === 1 ? "" :
           n ? `野帳に${n}種類、書き込んだよ。` : "";
@@ -204,12 +204,13 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
           before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
         if (firstPage && walk.reported) {
           const src = show(first) ? document.querySelector("#shiori .sn-card img")?.currentSrc || first.photo : "";
-          const stamp = (n > 1 ? `野帳に${n}種類を登録` : "野帳の一枚目") +
+          const diaryOnly=!!walk.firstNote&&!n;
+          const stamp = (diaryOnly?"散歩日記に最初の出会い":n > 1 ? `野帳に${n}種類を登録` : "野帳の一枚目") +
             (added[0]?.gain ? "　+"+XP*n+" XP" : "");
           const space=nextMonth(first);
           const guided = api.firstReport({
             name:first?.name || "最初の一枚", src, source:src?pictureCaption(first):"",
-            reply:space && arg==="face" ? "ほんとだ。顔に見えてきたよ。" : response, stamp,
+            reply:space && arg==="face" ? "ほんとだ。顔に見えてきたよ。" : response, stamp, diaryOnly,
             gain:added.find(item => item.photo.name === first?.name)?.gain,
             note:unlocked, space
           });

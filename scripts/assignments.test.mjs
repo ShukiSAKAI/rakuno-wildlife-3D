@@ -5,6 +5,7 @@ import {fieldIndex} from "../src/progress/field-index.js";
 import {fieldLedger} from "../src/progress/field-ledger.js";
 import {deskFor,assignedRecords,targetOf,specials,optionsFor,makeTrail,purpose,suggestions,lowerDifficulty,bonus,allowedFor,specialKinds} from "../src/observations/assignments.js";
 import {matchAlbum} from "../src/games/tag/tag-album.js";
+import {clueFor} from "../src/observations/request-pages.js";
 const now=Date.parse("2026-12-18T14:55Z");
 const o=(id,name="植物ア",extra={})=>({name,iconic:"Plantae",id,x:id*100,z:2,date:"2026-12-15",
   obscured:false,photoRestricted:false,user:"reporter",photoCredit:"no rights reserved",
@@ -33,6 +34,17 @@ test("a held photo can be reported across seasons, never if masked or replaced",
   s.trail.kind="near";
   assert.equal(resolve(field),null);
 });
+test("生き物当ては他のカードで答えを明かしていない一種を優先する",()=>{
+  const idx=fieldIndex(Array.from({length:11},(_,i)=>o(i+100,"植物"+String.fromCharCode(65+i))));
+  const leaves=fieldLedger(idx,()=>({}),{},()=>now);
+  for(let i=0;i<7;i++){
+    const {cards,special}=optionsFor({n:{def:{id:"desk"},cands:idx.names},leaves,
+      quest:name=>({records:idx.byName.get(name)}),pos:{x:80,z:0},now:now-i*86400000});
+    const quiz=special.find(p=>p.kind==="riddle");
+    assert(quiz);
+    assert(![...cards,...special].some(p=>p!==quiz&&p.name===quiz.name));
+  }
+});
 test("only reachable tasks are proposed, with no duplicate names",()=>{
   const n={def:{id:"desk"},cands:field.names};
   const leaves=fieldLedger(field,()=>({"植物ア":{n:1,t:now,o:1}}),{},()=>now);
@@ -48,7 +60,15 @@ test("only reachable tasks are proposed, with no duplicate names",()=>{
   assert.equal(targetOf(years,both).id,both[1].id);
   assert.match(purpose(years,both),/2\/2/);
   const only=specials([{records:[{...records[0],photoCredit:"(c) me, some rights reserved (CC BY-NC)"}]}]);
-  assert.deepEqual(only.map(p=>p.kind),["group","area","season"]);
+  assert.deepEqual(only.map(p=>p.kind),["group","area","season","riddle"]);
+});
+test("生き物当てはどの難しさでも、答えと写真を先に表示しない",()=>{
+  const photo=o(18,"シラカンバ");
+  for(const mode of ["first","easy","normal","hard","expert"]) {
+    const clue=clueFor(photo,mode,"riddle");
+    assert.ok(clue.hidden && !clue.show && !clue.piece);
+    assert.doesNotMatch(clue.title+clue.hint,/シラカンバ/);
+  }
 });
 test("difficulty bonuses cannot be increased retroactively",()=>{
   const s={active:"花エ",challenge:"expert"};assert.equal(bonus(s),5);
@@ -58,14 +78,15 @@ test("difficulty bonuses cannot be increased retroactively",()=>{
   for(const kind of ["held","free"])assert.equal(bonus({...s,trail:{kind}}),0);
   lowerDifficulty(s,"normal");assert.equal(bonus(s),0);
 });
-test("suggestions use the campus day and omit hidden and future photos",()=>{
-  const rows=fieldIndex([...records,o(6,"未来の一枚",{date:"2027-01-01"})]);
+test("weekly suggestions are restricted to eligible species, never hidden or future photos",()=>{
+  const rows=fieldIndex([...records,o(6,"ツグミ",{date:"2027-01-01",taxonId:145087}),
+    o(7,"ツグミ",{taxonId:145087,date:"2024-12-02"}),o(8,"ナナカマド",{taxonId:363884,date:"2024-12-05"})]);
   const ledger=fieldLedger(rows,()=>({}),{},()=>now);
-  const pick=()=>suggestions(ledger,r=>r.id!==4,now);
+  const pick=()=>suggestions(ledger,r=>r.id!==8,now);
   assert.equal(pick().month,12);
-  assert.equal(pick().choices.length,3);
+  assert.deepEqual(pick().choices.map(p=>p.o.id),[7]);
   assert.deepEqual(pick(),pick());
-  assert(!pick().choices.some(o=>o.id===4||o.id===6));
+  assert.equal(suggestions(ledger,()=>false,now).choices.length,0);
 });
 test("the same three slots persist across a match, duplicates and remote photos cannot enter",()=>{
   const log=[], matches=records.map(r=>({picks:[r,r]}));

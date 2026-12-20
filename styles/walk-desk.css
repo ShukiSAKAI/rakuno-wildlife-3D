@@ -10,6 +10,18 @@
   color:var(--ink);font:inherit;padding:0;margin:0;overflow:hidden;line-height:1.55;
 }
 #walk-desk::backdrop {background:#0c211cb0}
+#walk-desk[data-view=info] .desk-line:first-child, #walk-desk[data-view=explain] .desk-line[aria-pressed=true] {
+  background:var(--tint-light);border-radius:7px;border-color:transparent;
+}
+#walk-desk .wi-key {display:flex;gap:10px;align-items:flex-start;line-height:1.65}
+#walk-desk .wi-key .ic {margin-top:2px;color:var(--tint)}
+#walk-desk[data-view=how] summary {font-size:15px;font-weight:bold;color:var(--tint);min-height:44px;box-sizing:border-box;padding:10px 0;cursor:pointer;border-top:1px solid #25483526}
+#walk-desk[data-view=how] details[open] p {margin:0 0 16px;line-height:1.75}
+#walk-desk[data-view=how] [data-go=help] {width:100%;margin-top:12px}
+#fieldbook .fb-head button[data-how],#journal .j-head button[data-how] {
+  flex:none;width:44px;height:44px;color:inherit;background:transparent;display:grid;place-items:center;border:0;cursor:pointer;padding:0;
+}
+#fieldbook [data-how] .ic,#journal [data-how] .ic {width:22px;height:22px}
 #walk-desk[data-accent=blue] {--tint:#39566d;--tint-light:#e2ecf0}
 #walk-desk>.sheet {display:flex;flex-direction:column;min-height:0;background:var(--paper);overflow:hidden;box-shadow:0 4px 22px #13242042;padding:0}
 #walk-desk:not([open]) {display:none}
@@ -85,6 +97,12 @@
 .manual-large li {display:grid!important;grid-template-columns:minmax(110px,44%) minmax(0,1fr);gap:12px;border-bottom:1px solid var(--rule)}
 .manual-large b,.manual-large strong {font-size:15px}
 .manual-large strong {font-weight:bold;color:var(--tint)}
+.manual-large :is(.tp-shiori,.trail-marker)::before {
+  content:""; position:absolute; background:var(--paper); width:24%; aspect-ratio:1.65;
+  clip-path:polygon(0 34%,55% 34%,55% 0,100% 50%,55% 100%,55% 66%,0 66%);
+}
+.manual-large .tp-shiori::before {left:8%;top:24%}
+.manual-large .trail-marker::before {width:90%;right:120%;top:24%}
 .manual-ribbon {font-size:14px;margin:0 0 9px;border-bottom:1px dashed var(--rule)}
 .manual-ribbon summary {cursor:pointer;display:flex;gap:6px;align-items:center;min-height:44px;font-weight:700;color:#2c5247}
 .manual-ribbon summary small {margin-left:auto}

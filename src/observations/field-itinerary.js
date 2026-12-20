@@ -1,10 +1,12 @@
-import {esc,credit,photo} from "../exploration/elements.js";
+import {esc,credit,photo,clueSource} from "../exploration/elements.js";
+import {discreet} from "../exploration/annual-calendar.js";
 import {monthOf} from "../exploration/records.js";
 import {district,districts,habitats} from "../map/districts.js";
 import {seasonIndex,seasons} from "../progress/field-index.js";
 import {icon} from "../ui/icons.js";
 
 // 現地に向けた手がかりはゲームで選んだ季節や目印の移動先とは分ける。
+export const tripLocation=o=>!o.moved&&!o.obscured&&!o.photoRestricted&&!discreet(o.name);
 export function tripInfo(records,atlas,month) {
   const frequency=new Map(),months=new Set(),places=new Set();
   let now=0;
@@ -12,7 +14,7 @@ export function tripInfo(records,atlas,month) {
     const m=monthOf(o);
     if(m)months.add(m);
     if(m===month)now++;
-    if(o.obscured||o.moved||o.photoRestricted)continue;
+    if(!tripLocation(o))continue;
     const row=atlas.details.get(o.id);
     if(!row)continue;
     if(habitats[row.place])places.add(habitats[row.place]);
@@ -29,11 +31,12 @@ export function tripInfo(records,atlas,month) {
 export function neighbors(saved,records,atlas,month,allowed) {
   const exclude=new Set(saved),around=new Set(),found=[];
   for(const name of saved) {
+    if(discreet(name))continue;
     const trip=tripInfo(records(name),atlas,month);
     for(const d of trip.zones)if(!trip.now||d.current)around.add(d.id);
   }
   for(const id of around)for (const o of atlas.byArea.get(id)||[]) {
-    if(monthOf(o)!==month||o.moved||o.obscured||o.photoRestricted||exclude.has(o.name)||!allowed(o))continue;
+    if(monthOf(o)!==month||!tripLocation(o)||exclude.has(o.name)||!allowed(o))continue;
     found.push({o,id});exclude.add(o.name);
     if(found.length===3)return found;
   }
@@ -46,17 +49,18 @@ function seasonLabel(months){
 }
 export function fieldHints({name,record,trip,remaining,registered,asked,mayOpen,known,take,desk,mayMap,canSee,done}) {
   const months=monthText(trip.months);
-  const location=mayMap&&placeText(trip.zones);
+  const broad=discreet(name),location=!broad&&mayMap&&placeText(trip.zones);
+  const clues=[seasonLabel(trip.months),...(broad?[]:trip.places.slice(0,2))].filter(Boolean);
   return `<section class="fi-clues">
     <h4>${icon("compass")} ${registered?remaining?"次の一枚へ":"集めた一枚をたどる":"探す手がかり"}</h4>
-    <p>${[seasonLabel(trip.months),...trip.places.slice(0,2)].filter(Boolean).join("　")}${remaining?`　未収集 <b>${remaining}件</b>`:""}</p>
+    <p>${clues.join("　")}${remaining?`　未収集 <b>${remaining}件</b>`:""}</p>
     ${months?`<small>過去の観察月　${months}</small>`:""}
-    ${location?`<p>${location}</p>`:""}
+    ${broad?"<p>詳しい場所は案内していません。道からそっと観察しよう。</p>":location?`<p>${location}</p>`:""}
     ${desk?`<small>${asked?"依頼人":"相談先"}　${esc(desk)}</small>`:""}
     ${registered?"":`<p>${done?"報告すると図鑑に登録できます。":asked?"クエストを開くと、手がかりを読み返せます。":take?"見つけた一枚を使ってお願いを受けられます。":"近くで写真を開き、お願いを受けて報告しよう。"}</p>`}
     <div class="fi-buttons">
-      ${location?`<button type="button" class="fb-map" data-trip-map="${esc(name)}">${icon("map")} 探しに行く</button>`:
-        `<button type="button" data-land="districts">${icon("map")} エリアを選ぶ</button>`}
+      ${location?`<button type="button" class="fb-map" data-trip-map="${esc(name)}">${icon("map")} ${registered?"学内の分布を見る":"探しに行く"}</button>`:
+        broad?"":`<button type="button" data-land="districts">${icon("map")} エリアを選ぶ</button>`}
       ${take?`<button type="button" data-claim="${record.id}">${icon("quest")} この一枚で受ける</button>`:""}
       ${!registered&&mayOpen?`<button type="button" data-trip-quests>${icon("quest")} ${done?"報告先を見る":"クエスト"}</button>`:""}
       ${known&&canSee?`<button type="button" data-trip-picture="${record.id}">${icon("photo")} 写真を開く</button>`:""}
@@ -81,24 +85,25 @@ export function travelLinks(atlas,count,month) {
 }
 
 export function outingCard({name,label,record,trip,month,dates,known,saved,registered,mayMap}) {
-  const months=monthText(trip.months),where=placeText(trip.zones);
+  const broad=discreet(name);
+  const months=monthText(trip.months),where=broad?"詳しい場所は案内していません。":placeText(trip.zones);
   const active=trip.now>0;
   return `<li class="fi-item">
     <div class="fi-pick">
-      <button type="button" class="go-record" data-name="${esc(name)}">
+      ${broad?'<div class="go-record">':`<button type="button" class="go-record" data-name="${esc(name)}">`}
         ${photo(record)}
         <span><b>${esc(label)}</b>
         ${where?`<small>${where}</small>`:""}
         ${months?`<small>${months}</small>`:""}
-        ${active?`<em>過去の${month}月　${trip.now}件</em>`:""}</span></button>
+          ${active?`<em>過去の${month}月　${trip.now}件</em>`:""}</span>${broad?"</div>":"</button>"}
       ${saved?`<button type="button" class="go-del" data-n="${esc(name)}">外す</button>`:
         `<button type="button" class="go-add" data-n="${esc(name)}">${icon("plus")} 追加</button>`}
     </div>
-    ${record?.photo?credit(record):""}
+    ${record?.photo?(broad?clueSource(record):credit(record)):""}
     ${saved?`<div class="fi-tools">
-      ${mayMap?`<button type="button" data-trip-map="${esc(name)}">${icon("map")} 地図</button>`:""}
+      ${mayMap&&!broad?`<button type="button" data-trip-map="${esc(name)}">${icon("map")} 地図</button>`:""}
       ${record?`<button type="button" data-noted="${record.id}">${icon("book")} ${dates.length?"観察　"+esc(dates[0].replaceAll("-","/")):"現地で見た日を記す"}</button>`:""}
-      ${!registered?`<button type="button" data-trace="${esc(name)}">${icon("search")} ${known?"報告先":"ゲームで探す"}</button>`:""}
+      ${!registered&&!broad?`<button type="button" data-trace="${esc(name)}">${icon("search")} ${known?"報告先":"ゲームで探す"}</button>`:""}
     </div>`:""}
   </li>`;
 }

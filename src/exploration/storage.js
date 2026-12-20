@@ -1,4 +1,5 @@
 import {writeProgress} from "../progress/write.js";
+import {validProject} from "./project-records.js";
 import { MOODS, isIndex } from "./party.js";
 import {LINES,THEMES,MODES,completed} from "./bingo.js";
 import {dateInJapan,validDay} from "./records.js";
@@ -25,6 +26,7 @@ export function validCard(card) {
 // 一部のページを復元できないときも、ほかのページと従来の野帳は使えるようにする。
 function restorePages(state) {
   const keep=(key,ok)=>{for (const [k,v] of Object.entries(state[key])) if(!ok(v,k)) delete state[key][k];};
+  keep("projects",(v,k)=>validProject(v,k));
   keep("dates",(days,k)=>{
     if (!Array.isArray(days)) return false;
     state.dates[k]=[...new Set(days.filter(d=>validDay(d)))].sort().reverse();
@@ -54,7 +56,7 @@ export function loadNotes(store) {
   let data = {};
   try { data=JSON.parse(store.getItem(FIELD_KEY)) || {}; } catch { /* 初回や保存できない端末 */ }
   const state = {
-    dates:{}, seen:{}, pairs:{}, seasonal:{}, leaves:{}, reports:{}, correct:{}, first:{}, growth:{},
+    dates:{}, seen:{}, pairs:{}, projects:{}, seasonal:{}, leaves:{}, reports:{}, correct:{}, first:{}, growth:{},
     trail:{}, binding:{}, friend:{}, topic:{}, read:{}, journal:{}, days:{},
     stamps:[], souvenirs:[], match:[], pages:[], picks:[], pickMedia:{},
     mood:0, filter:0, mine:null, active:"auto", hand:{}, teamHand:{}, title:"", thread:"", featured:0,

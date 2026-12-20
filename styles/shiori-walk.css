@@ -47,6 +47,8 @@ body.shiori-speaking > :not(#scene, #shiori-intro, #si-preferences, #wardrobe, .
 .si-actions, .si-foot, #si-preferences header { display:flex; gap:10px; align-items:center; }
 .si-actions:not(:empty) { margin-top:12px; }
 .si-actions button { flex:auto; }
+.si-guidance {display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;width:100%;font-size:14px}
+.si-guidance select {background:var(--paper);color:var(--cover);border-radius:6px;min-width:0;min-height:44px;flex:auto;font-size:16px;border:1px solid var(--cover);padding:4px;}
 .si-foot {
   position:absolute; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom));
   width:min(440px,calc(100% - 24px)); box-sizing:border-box; justify-content:space-between;
@@ -286,10 +288,11 @@ body :is(#tutorial,#walk-coach,#walk-index,#start,#keyhelp,#shiori-intro) .guide
 .guide-confirm button:focus-visible { outline:2px solid var(--hay); outline-offset:2px; }
 #fieldbook .fb-sections > .wc-inline { flex:none; width:auto; margin:4px 0; padding:6px 8px; }
 #fieldbook .fb-head .wc-focus { outline-color:var(--hay) !important; }
-#shiori [data-note="practice"] { background:var(--pasture); color:white; padding-inline:12px; border-radius:6px; }
-#shiori [data-note="practice"] :is(.ic,small) { color:inherit; }
 @media (orientation:portrait) {
   /* 地図が開くまではその空間を使い、並木の写真を隠さない。 */
+  body.touch.shiori-first:has(#tutorial.tu-paired:not([hidden])) #t-info {
+    top:calc(8px + env(safe-area-inset-top)); right:calc(62px + env(safe-area-inset-right));
+  }
   body.touch.shiori-first:has(#tutorial.tu-paired:not([hidden])) #t-pause {
     top:calc(8px + env(safe-area-inset-top)); right:calc(10px + env(safe-area-inset-right));
   }

@@ -38,7 +38,8 @@ export function createPhoto(ctx) {
   function poses(){
     const earned=ctx.extraPoses?.()||[];
     return [...PHOTO_POSES,...(earned.includes(1)?[["wings","翼を広げる"]]:[]),
-      ...(earned.includes(2)?[["branch","枝を見上げる"]]:[])];
+      ...(earned.includes(2)?[["branch","枝を見上げる"]]:[]),
+      ...(earned.includes(3)?[["listen","耳をすます"]]:[])];
   }
   const panel = document.createElement("div");
   panel.id = "photo-panel"; panel.hidden = true; panel.setAttribute("role", "dialog");

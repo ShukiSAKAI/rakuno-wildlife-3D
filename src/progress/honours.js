@@ -43,7 +43,7 @@ export function validHonours(v){
     record(v.totals,count,Object.keys(incomeSources))&&record(v.levels,level,Object.keys(volumes))&&
     record(v.stats,count,statKeys)&&record(v.special,n=>count(n)&&n>=20&&n<=100)&&
     record(v.purchases,paid)&&sum(v.purchases)<=sum(v.totals)&&record(v.earned,time)&&
-    (v.title===""||validId(v.title))&&typeof v.hide==="boolean"&&
+    (v.goal==null||validId(v.goal))&&(v.title===""||validId(v.title))&&typeof v.hide==="boolean"&&
     (v.legacy===null||record(v.legacy,count,legacyKeys)&&legacyKeys.every(k=>count(v.legacy[k])));
 }
 export function readHonours(){
@@ -131,6 +131,13 @@ export function honours({raw,save,clock=Date.now,evaluate,priorGift}) {
   function buy(item) {
     if(!validId(item?.key)||!paid(item.price)||Object.hasOwn(data.purchases,item.key)||item.price>account(data).points)return false;
     data.purchases[item.key]=item.price;
+    if(data.goal===item.key)delete data.goal;
+    dirty=true;store();return true;
+  }
+  function setGoal(key) {
+    if(key===(data.goal||"") || key!==""&&(!validId(key)||has(key)))return false;
+    if(key)data.goal=key;
+    else delete data.goal;
     dirty=true;store();return true;
   }
   function title(id) {
@@ -140,11 +147,12 @@ export function honours({raw,save,clock=Date.now,evaluate,priorGift}) {
   const has=key=>{
     if(Object.hasOwn(data.purchases,key))return true;
     if(key==="shiori.pond"||key==="shiori.stamps")return Object.hasOwn(data.special,key)||!!priorGift?.(key);
+    if(/^season\.(spring|summer|autumn|winter)$/.test(key)||key==="project.thesis"||key==="project.campus")return !!priorGift?.(key);
     const goal=mementos.find(m=>m[1]===key)?.[0];
     if(!goal)return false;
     return goal===Infinity?!!metrics.full:data.totals.names>=goal*10;
   };
-  return {data,refresh,special,event,buy,title,has,
+  return {data,refresh,special,event,buy,title,has,setGoal,
     get rows(){return rows;},get metrics(){return metrics;},get revision(){return revision;},
     get label(){return rows.find(r=>r.id===data.title&&data.earned[r.id]!=null)?.title||"";},
     get points(){return account(data).points;},

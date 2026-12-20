@@ -47,13 +47,13 @@ export function validLetter(key,letter,archive) {
     def.label.every((_,i)=>typeof COLORS[letter.colors?.[i]]?.[1]==="string");
   return pics[0].taxonId===pics[1].taxonId;
 }
-function strip(colors) {
+export function strip(colors,label="秋の三色") {
   if(!Array.isArray(colors) || colors.length!==3 || !colors.every(i=>COLORS[i]))return "";
-  return '<span class="wx-band" aria-label="秋の三色">'+colors.map(i=>`<i style="background:${COLORS[i][1]}" title="${COLORS[i][0]}"></i>`).join("")+"</span>";
+  return '<span class="wx-band" aria-label="'+esc(label)+'">'+colors.map(i=>`<i style="background:${COLORS[i][1]}" title="${COLORS[i][0]}"></i>`).join("")+"</span>";
 }
-function ink(index,letter) {
+export function ink(index,letter,cmd="se-ink") {
   return `<div class="wx-swatches">${COLORS.map(([name,color],c)=>
-    `<button type="button" ${attr("se-ink",index+","+c)} aria-pressed="${letter.colors[index]===c}"><i style="background:${color}"></i>${name}</button>`).join("")}</div>`;
+    `<button type="button" ${attr(cmd,index+","+c)} aria-pressed="${letter.colors[index]===c}"><i style="background:${color}"></i>${name}</button>`).join("")}</div>`;
 }
 
 export function createSeasons(ctx) {
@@ -143,7 +143,7 @@ export function createSeasons(ctx) {
     } else action=help("散歩の季節が"+d.season+"になったら受けられます。");
     return heading(d.season+" ・ "+d.name,"leaf")+
       '<div class="wx-letter"><b>シオリさんから</b><p>'+d.line+'</p></div>'+action+
-      (l||accepting?slots:"")+
+      (ctx.gift?.("season."+key)??"")+(l||accepting?slots:"")+
       heading("四季の手紙","book")+Object.entries(LETTERS).filter(([k])=>k!==key).map(([k,x])=>
         row("se-show",k,x.season+" ・ "+x.name,"","leaf",state.seasonal[k]?.sent?"報告済み":state.seasonal[k]?"続きから":k===current()?"受付中":"")).join("");
   }
@@ -171,7 +171,7 @@ export function createSeasons(ctx) {
       const selected=archive.item(l.ids[key==="spring"?l.front:key==="summer"?1:0]);
       if (!ctx.seasonReport(selected))return notice("今は報告できません。散歩に戻ってからもう一度試してね。");
       for(const id of l.ids)state.leaves[id]=true;
-      l.sent=Date.now();save();go("letters",key);
+      l.sent=Date.now();save();ctx.onGift?.();go("letters",key);
     }
   }
   return {page,action,entry,info,offer,allowed,strip:()=>state.seasonal.autumn?.sent?strip(state.seasonal.autumn.colors):""};

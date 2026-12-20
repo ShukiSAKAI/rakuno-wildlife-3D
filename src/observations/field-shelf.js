@@ -10,7 +10,7 @@ import { LINEAGE } from "../games/hunt/hunt-layout.js";
 import { pageOf, wirePager } from "./book-reader.js";
 
 const bar = ({got,total})=>`<span class="fl-line"><i style="width:${Math.min(100,100*got/Math.max(1,total))}%"></i></span>`;
-const tally = (v,unit)=>`<span class="fl-tally"><b>${v.got}</b> / ${v.total}${unit}</span>`;
+const tally = (v,unit)=>`<span class="fl-tally"><b>${v.got}</b> / <span>${v.total}${unit}</span></span>`;
 const day=t=>dateInJapan(t) ? dayLabel(dateInJapan(t)) : "日付不明";
 const volumeColors={Aves:"#3f6474",Plantae:"#56733d",Insecta:"#86651d",Mammalia:"#805544",
   Herps:"#327060",Fungi:"#94563f",Arachnida:"#685879",Other:"#4f6867"};
@@ -62,19 +62,20 @@ export function albumStrip(leaves,recent,dates) {
       saved?`<button type="button" class="fl-link" data-ledger="review">${icon("photo")} 写真で思い出す</button>`:""}
     </section>`;
 }
-export function progressPage(leaves,visible,dates,tab,notePage=0) {
+export function progressPage(leaves,visible,dates,tab,notePage=0,collection=null) {
   const c=leaves.counts(),data=leaves.data;
   const physical=Object.keys(dates).filter(n=>dates[n].length && visible(n));
   const archived=Object.keys(data.completed).length;
-  const section=(id,label)=>`<button type="button" data-count-tab="${id}" aria-pressed="${tab===id}">${label}</button>`;
+  const section=(id,label)=>`<button type="button" data-count-tab="${id}" aria-pressed="${tab===id||id==="cards"&&["postage","thanks"].includes(tab)}">${label}</button>`;
   const caps=`<div class="fl-sums">${leafTags("種の登録",c.species,'data-slice="registered"',"種")}
     ${leafTags("観察記録",c.records,'data-slice="photos"') }
     ${leafTags("全記録完成",c.complete,'data-slice="complete"',"種")}</div>
-    <div class="reader-tabs fl-choices">${[["volume","分冊"],["area","場所"],["month","季節"],["year","年"],["physical","実地"]].map(([id,label])=>section(id,label)).join("")}</div>`;
+    <div class="reader-tabs fl-choices">${[["volume","分冊"],["themes","テーマ"],["cards","記念"],["area","場所"],["month","季節"],["year","年"],["physical","実地"]].map(([id,label])=>section(id,label)).join("")}</div>`;
   const sorted = o=>Object.keys(o).sort((a,b)=>Number(a)-Number(b));
   const button=(k,key,label)=>leafTags(label,c[k][key],`data-slice="${k}.${key}"`);
   let body="";
-  if(tab==="volume") {
+  if(collection!=null)body=collection;
+  else if(tab==="volume") {
     body=`<h4>分類ごとの分冊</h4><div class="fl-volumes">${Object.entries(volumes).filter(([k])=>c.volume[k]).map(([k,label])=>{
       const species=c.volume[k], rec=c.groupRecords[k];
       return `<button type="button" data-slice="volume.${k}" style="--spine:${volumeColors[k]}">
@@ -96,8 +97,8 @@ export function progressPage(leaves,visible,dates,tab,notePage=0) {
     const entry=n=>leaves.registered(n)
       ? `<button type="button" class="fl-link" data-field-note="${esc(n)}">${icon("leaf")} ${esc(n)}<small>${esc(dates[n][0])}　${dates[n].length}日</small></button>`
       : `<details><summary>${esc(n)}　実地メモのみ</summary>${dates[n].map(esc).join("、")}</details>`;
-    body=`<h4>自分で観察した日　${physical.length}種</h4>
-      <p>キャンパスで生き物を見た日のメモです。本人が書いた日付を表示し、ゲームの登録数には含めません。</p>
+    body=`<h4>現地での観察メモ　${physical.length}種</h4>
+      <p>キャンパスで生き物を見た日のメモです。本人が書いた日付を表示し、ゲームの登録数や報酬には含めません。本人の記録との照合はまだ使えません。</p>
       ${physical.length?pager+rows.map(entry).join("")+pager:
        `<button type="button" class="fl-link" data-ledger="zukan">${icon("book")} 写真図鑑から種を選んで実地メモへ</button>`}`;
   }
@@ -193,7 +194,7 @@ export function speciesShelf(name,leaves,dates,page=0) {
     ${lineageText?`<p>${esc(lineageText)}</p>`:""}
     <div class="fl-seasons">${s.season.map(({got,total},i)=>
       `<span class="${!total?"none":got===total?"filled":""}">${seasons[i]}　${total?got+"/"+total:"—"}${total&&got===total?icon("check"):""}</span>`).join("")}</div>
-    ${dates[name]?.length?`<p>実地メモ　${esc(dates[name][0])}${dates[name].length>1?`　計${dates[name].length}日`:""}</p>`:""}
+
     ${s.stamp?`<p class="fl-seal">${icon("medal")} ${s.stamp.t?day(s.stamp.t)+"に":""}全${s.stamp.n}件を完成${s.added?`　新着 ${s.added}件`:""}</p>`:""}
     ${folio(name,leaves,s,list,photo)}
     ${s.total>s.got?`<p>まだの季節や場所も探そう。近くで別の写真を開くと記録が増えます。</p>`:""}
@@ -210,7 +211,7 @@ export function speciesShelf(name,leaves,dates,page=0) {
       <label>見分ける手がかりや次に見たいこと<textarea rows="3" maxlength="140" data-memo>${esc(leaves.read(name))}</textarea></label>
       <small>この端末と書き出したセーブファイルだけに保存します。</small><output aria-live="polite"></output>
     </details>
-    ${list.length?`<button type="button" class="fl-link" data-recall="${list[0].id}">${icon("search")} 名前を隠して思い出す</button>`:""}
+
     </section>`;
 }
 export function wireSpeciesShelf(el,leaves,name,{save,refresh,zoom,recall,turn,patch}) {
@@ -237,7 +238,7 @@ export function wireSpeciesShelf(el,leaves,name,{save,refresh,zoom,recall,turn,p
     const o=leaves.index.byId.get(+b.dataset.albumPhoto);
     if(leaves.available(o))zoom(o);
   };
-  const q=section.querySelector("[data-recall]");
+  const q=el.querySelector("[data-recall]");
   if(q)q.onclick=()=>recall(+q.dataset.recall);
   wirePager(section,turn);
 }

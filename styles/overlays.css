@@ -138,7 +138,10 @@ body.touch #t-buttons .t-lab { font-size: 10px; font-weight: 700; line-height: 1
 /* 生き物の場所を見ているあいだ（ワープ中）は、クエストの一覧を隠す */
 body.touch.previewing #hud > #questlog { display: none; }
 /* あたたかい・つめたいの目盛りは、左上の列のクエストの一覧のすぐ上に置く */
-body.touch #hud > .q-warm { position: sticky; top: 0; z-index: 1; transform: none; order: 2; align-self: flex-start; pointer-events: none; }
+body.touch #hud > .q-warm {
+  position: sticky; left: auto; top: 0; z-index: 1; transform: none; order: 2; align-self: flex-start;
+  flex-direction: column; gap: 3px; padding: 4px 8px 6px; border-radius: 8px;
+}
 /* 左上の列は、左下のボタン（PC は iNaturalist の入口などの列、スマホは相棒のボタン）の上端までに収める。--hud-max は main.js が入れる */
 body:not(.touch) #hud { max-height: var(--hud-max, calc(100dvh - 304px)); }
 body.touch #hud { max-height: var(--hud-max, calc(100dvh - 188px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
@@ -162,7 +165,7 @@ body.touch #hud { max-height: var(--hud-max, calc(100dvh - 188px - env(safe-area
 :is(.sheet, #journal, #fieldbook, #detail, #start .card, #keyhelp, #licenses) { overscroll-behavior: contain; }
 
 /* 起動時はゲームで描いた景色を表紙の向こうにそのまま見せる。 */
-body:has(#startup:not([hidden])) > :is(#start, #hud, #minimap, #stick, #pick-toggle, #t-buttons, #t-pause,
+body:has(#startup:not([hidden])) > :is(#start, #hud, #minimap, #stick, #pick-toggle, #t-buttons, :is(#t-pause,#t-info),
  #side-buttons, #bottom-hud, #crosshair:not(.choosing), #edge-arrows, #name-tags, #toast, #tutorial) { visibility: hidden; }
 #startup {
   inset: 0; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
@@ -422,11 +425,11 @@ body.touch #hud-bar { background: var(--cover); max-width: 100%; position: stick
 body.touch #hud-season { min-height: 42px; }
 body.touch #hud-now { gap: 6px; padding: 0 8px; }
 body.touch #hud #filters-toggle { min-height: 40px; }
-body.touch #t-buttons button, body.touch #pick-toggle, body.touch #t-pause {
+body.touch #t-buttons button, body.touch #pick-toggle, body.touch :is(#t-pause,#t-info) {
   box-shadow: 0 2px 0 rgb(35 57 42 / .42), var(--shadow); border: 1px solid var(--faint-line);
 }
 body.touch #t-buttons button:not(.on):not(#t-book, #t-quest, #t-stop, #t-ride),
-body.touch #t-pause, body.touch #pick-toggle { background: rgb(246 247 243 / .93); color: var(--cover); }
+body.touch :is(#t-pause,#t-info), body.touch #pick-toggle { background: rgb(246 247 243 / .93); color: var(--cover); }
 body.touch #t-buttons #t-book { border: 2px solid var(--paper); background: var(--cover); }
 body.touch #t-buttons #t-quest { border: 2px solid var(--hay-pale); }
 body.touch #stick { border: 2px solid rgb(246 247 243 / .66); background: rgb(35 57 42 / .19); }
@@ -449,7 +452,7 @@ body.touch #t-more-menu {
   body.touch #hud #hud-season { padding-inline: 6px; }
   body.touch #minimap { width: 92px; height: 92px; }
   body.touch #hud { max-width: calc(100vw - 116px); }
-  body.touch #t-pause { top: calc(112px + env(safe-area-inset-top)); }
+  body.touch :is(#t-pause,#t-info) { top: calc(112px + env(safe-area-inset-top)); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   body.touch:not(.hud-min) #hud { max-height: max(78px, var(--hud-max, 120px) - 42px); }
@@ -464,7 +467,7 @@ body.touch #t-more-menu {
   }
   body.touch #t-more-menu { right: calc(164px + env(safe-area-inset-right)); bottom: calc(42px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 70px); }
   body.touch #minimap { width: 88px; height: 88px; }
-  body.touch #t-pause { top: calc(8px + env(safe-area-inset-top)); right: calc(110px + env(safe-area-inset-right)); }
+  body.touch :is(#t-pause,#t-info) { top: calc(8px + env(safe-area-inset-top)); right: calc(110px + env(safe-area-inset-right)); }
   body.touch #t-buttons { gap: 4px; grid-template-rows: repeat(3, 48px); bottom: calc(31px + env(safe-area-inset-bottom)); }
   body.touch #t-buttons button, body.touch #t-buttons #t-book, body.touch #t-buttons #t-quest { width: 47px; height: 47px; }
   body.touch #t-buttons #t-book .ic { width: 20px; height: 20px; }
@@ -472,12 +475,12 @@ body.touch #t-more-menu {
 
 /* 読む画面は散歩の表示から独立させ、見出しと閉じるボタンを揃える。 */
 body:has(#start:not(.hidden), #journal:not([hidden]), #fieldbook:not([hidden]), #bigmap:not([hidden]), .sheet:not([hidden]), #exhibit:not([hidden]), #tour-quiz:not([hidden]), #keyhelp:not([hidden]))
- > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #credits, #bottom-hud, #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing)) {
+ > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, :is(#t-pause,#t-info), #credits, #bottom-hud, #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing)) {
   visibility: hidden;
 }
 body:has(#start:not(.hidden), #fieldbook:not([hidden]) .fb-page-cover) #toast { visibility: hidden; }
 /* 鬼ごっこでは向いた方へ自動で進む。散歩のスティックは受付から退出まで隠す。 */
-body.tag-active > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, #t-pause, #bottom-hud,
+body.tag-active > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, :is(#t-pause,#t-info), #bottom-hud,
   #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing), #toast, #ctrl-hint, #chatlog, #legend-banner) { display: none !important; }
 #journal, #fieldbook, #bigmap, #exhibit, #spot-panel, #tour-quiz, #keyhelp, #licenses,
 #photo-panel, #summary-card, #invite, #quest.sheet {

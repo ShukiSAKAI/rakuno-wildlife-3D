@@ -1,17 +1,18 @@
 import {esc,photo,credit,dateLabel,clueSource} from "../exploration/elements.js";
-import {AREA_NAMES,areaIndex,photoLicense} from "../exploration/records.js";
+import {AREA_NAMES,areaIndex,photoLicense,FIELD_NAMES} from "../exploration/records.js";
 import {volumes,volumeOf,searchWord} from "../progress/field-index.js";
 import {icon} from "../ui/icons.js";
+import {seasonStart} from "../exploration/annual-calendar.js";
 import {LINEAGE} from "../games/hunt/hunt-layout.js";
-import {photoClue,hidesName,makeTrail,purpose,regularKinds,specialKinds} from "./assignments.js";
+import {photoClue,maskedTask,makeTrail,purpose,regularKinds,specialKinds,DIFFICULTIES} from "./assignments.js";
 
 export function clueFor(o,mode,kind="") {
-  const partial=mode==="expert" || kind==="piece";
+  const partial=kind==="piece" || mode==="expert"&&kind!=="riddle";
   const rank=(LINEAGE[o.taxonId] || LINEAGE[o.spId] || []).filter(Boolean);
   const group=rank.slice(0,2).join("・") || volumes[volumeOf(o)];
-  const hidden=hidesName(mode) || kind==="piece";
+  const hidden=maskedTask(mode,kind);
   const piece=partial && photoLicense(o)?.label==="CC0";
-  const show=!partial && photoClue(mode);
+  const show=!hidden && photoClue(mode);
   const chars=[...o.name];
   // 体色・生態を未確認のまま書かない。照合済みの分類、名前の形、記録上の共通点だけを手掛かりに。
   const hint=piece ? group+"　写真の一部" :
@@ -102,8 +103,15 @@ export function connectParked(root,ctx,preview) {
   }
 }
 
-export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo,study}) {
+export function requestBenefit(hidden,records,registered,owned){
+  if(hidden)return "初登録なら調査ポイント10点、同じ種類の新しい写真は1件4点";
+  if(!registered(records[0].name))return "野帳に初登録で調査ポイント10点";
+  return records.some(r=>!owned(r))?"新しい写真1件につき調査ポイント4点":"登録済みの写真。報告すると依頼主と仲よくなれます";
+}
+
+export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo,study,owned=()=>false,registered=()=>false}) {
   const {cards,special,entries}=options();
+  if(study===3)special.sort((a,b)=>Number(b.kind==="riddle")-Number(a.kind==="riddle"));
   if(!cards.length){panel.innerHTML="<p>この季節のお願いは、いまのところありません。</p>";return;}
   const byId=new Map(entries.flatMap(e=>e.records.map(o=>[o.id,o])));
   const list=[];
@@ -117,8 +125,9 @@ export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo
       <button type="button" class="rq-check" data-offer="${i}" aria-expanded="false">
       ${clueImage(o,clue)}<span><b>${esc(title)}</b><small>${esc(free ? AREA_NAMES[areaIndex(o)] : clue.hidden?clue.hint:clue.title)}</small></span>${icon("right")}</button>
       <div hidden>${description?`<p>${esc(description)}</p>`:""}${clueCredit(o,clue)}
+        <p class="rq-benefit">${esc(DIFFICULTIES[free?"easy":mode])}　目印を${records.length}か所で開いて報告<br>${requestBenefit(clue.hidden,records,registered,owned)}</p>
         ${canTake?`<button type="button" class="rq-start" data-take="${i}">このお願いを受ける</button>`:
-        `<button type="button" class="rq-next" data-visit>${icon("here")} ${esc(who)}に会いに行く</button>`}
+        `<button type="button" class="rq-next" data-visit="${i}">${icon("here")} ${esc(who)}に会いに行く</button>`}
       </div></div>`;
   }
   panel.innerHTML=`<p>${canTake?"一つ選んで、内容を確かめよう。":"今は下見ができるよ。受けるときは会いに来てね。"}</p>
@@ -164,7 +173,7 @@ export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo
       if(closed)b.nextElementSibling.scrollIntoView({block:"nearest"});
       return;
     }
-    if(b.hasAttribute("data-visit"))return walkTo();
+    if(b.hasAttribute("data-visit"))return walkTo(list[Number(b.dataset.visit)]);
     if(canTake && b.hasAttribute("data-take")){
       clear(panel);
       choose(list[Number(b.dataset.take)]);
@@ -172,17 +181,37 @@ export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo
   };
 }
 
-export function weeklyPicks({choices,regions,month},theme,week,canFind) {
-  return `<p>今週は「${esc(theme.title)}」。${esc(theme.tip)}</p>
-    <b>本日の3種</b><p>大学の暦で、今の季節に近い記録から選んだよ。同じ場所で今も出会えるとは限りません。</p>
-    ${choices.map(o=>`<div class="rq-row">
-      <button class="rq-check" type="button" data-row-view="${o.id}">${photo(o)}<span><b>${esc(o.name)}</b>
-      <small>${dateLabel(o.date)}の観察　${AREA_NAMES[areaIndex(o)]}</small>
-      <small>${canFind(o)?"この季節で探せます":"散歩の季節を変えると探せます"}</small></span></button>
-      <button class="rq-next" type="button" data-row-keep="${o.id}">見に行く<br>に追加</button></div>`).join("")}
-    ${regions.length?`<p>${icon("map")} ${regions[0].got?"記録が少ない場所":"まだ記録がない場所"}　
-      <b>${esc(regions[0].name)}</b>　${regions[0].got} / ${regions[0].total}件</p>`:""}
-    ${[["season",month+"月の観察カレンダー"],["field","今週の学内観察"],["previous","前年の同じころ"],["added","今週の新着（追加日順）"]].map(([id,title])=>
-    `<button class="rq-check rq-week" data-visit-week="${id}" type="button">${icon("book")} ${title}
-      <span>${week[id]?week[id].length+"件":""}</span></button>`).join("")}`;
+export function weeklyPicks({choices,regions,month},week,canFind,saved,focus){
+  const pick=({o,subject})=>{
+    const added=saved(o.name);
+    const info=week.range?.get(o.name);
+    const start=info&&seasonStart(info.rows,subject,week.today);
+    const period=subject.group==="鳥"?"この渡来期":"今年";
+    const when=start?`<p>${esc(o.name)}　${period}の初記録 <b>${dateLabel(start.first)}</b>
+      <small>対象期間　${dateLabel(start.from)}〜${dateLabel(start.until)}</small></p>`:"";
+    if(when)firsts.push(when);
+    const line=`${photo(o)}<span><b>${esc(o.name)}</b>
+      <small>${esc(subject.theme)}</small><small>${dateLabel(o.date)} 観察</small></span>`;
+    return `<div class="rq-observe">
+      <div class="rq-row">
+      ${subject.broad?`<div class="rq-check">${line}</div>`:`<button type="button" class="rq-check" data-row-view="${o.id}">${line}</button>`}
+      <button class="rq-next" type="button" data-row-keep="${o.id}" aria-label="${esc(o.name)}を${added?"追加済み":"見に行くリストに追加"}" ${added?"disabled":""}>${added?"追加済み":"見に行く<br>に追加"}</button>
+      </div>
+      <p>${esc(subject.tip)}</p>
+      <small>${subject.broad?"詳しい場所の案内は控えています。":canFind(o)?"今のゲームの季節で探せます。":"この写真はゲームの別の季節に出ます。"}</small>
+      ${subject.broad?clueSource(o):credit(o)}</div>`;
+  };
+  const firsts=[];
+  const date=d=>Number(d.slice(5,7))+"月"+Number(d.slice(8))+"日";
+  const links=[["go","見に行くリスト"],["season",month+"月の生き物"],["field","今週の学内観察"],["added","今週の新着"],["previous","前年の同じころ"]];
+  return `<h4>${date(week.from)}〜${date(week.until)}　今週の${choices.length?choices.length+"種":"観察"}</h4>
+    <p>${choices.length?"実際のキャンパスで探すヒントです。見られる時期は年によって変わります。":"今週の候補はありません。学内の観察記録から次の一種を探せます。"}</p>
+    ${choices.map(pick).join("")}
+    ${firsts.length?`<details class="rq-firsts"><summary>学内での最初の観察を振り返る</summary>
+      <small>${dateLabel(week.asOf)}までに収録した公開記録での最初の日です。後から記録が加わると変わります。開花や繁殖を確認した日とは限りません。</small>
+      ${firsts.join("")}</details>`:""}
+    ${links.map(([id,title])=>`<button class="rq-check rq-week" data-visit-week="${id}" type="button">${icon(id==="go"?"leaf":"book")} ${title}
+      <span>${Array.isArray(week[id])?week[id].length+"件":""}</span></button>`).join("")}
+    <button type="button" class="rq-check rq-week" data-visit-week="focus">${icon("compass")} ゲームで深める分野 <span>${esc(FIELD_NAMES[focus]||"おまかせ")}</span></button>
+    ${regions.length?`<p>${icon("map")} 野帳で写真が少ない場所　<b>${esc(regions[0].name)}</b>　${regions[0].got} / ${regions[0].total}件</p>`:""}`;
 }

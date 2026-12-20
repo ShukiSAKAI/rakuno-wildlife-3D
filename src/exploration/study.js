@@ -5,6 +5,7 @@ import { createGuide } from "./guide.js";
 import { t } from "../locale/i18n.js";
 import { nameMatches,lineagePages,fieldLocations,dayOfWeekStart,fieldCounts,obtained,monthSeries } from "./collections.js";
 import { comparePage,compareAction,speciesLink,openPair,firstSpread } from "./compare.js";
+import {projectAction,projectPage} from "./project-page.js";
 
 const backHome=()=>back("go","見比べる","study");
 const collectNames=ctx=>Object.keys(ctx.book()).filter(n=>obtained(ctx.book(),n));
@@ -25,6 +26,7 @@ function home(ctx) {
     ${row("go","study/saved","残した見開き","二枚の写真と、気になったところ","book",t("{n}組",{n:Object.keys(state.pairs).length}))}
     ${row("go","study/spot","好きな場所の一年",active||"ひとつの場所を決めて、月ごとに集めよう","map")}
     ${row("go","study/family","名前の隣人","同じ科や属の仲間","tree")}
+    ${row("go","study/projects","研究プロジェクト","写真を比べて報告を残す","telescope")}
     ${ctx.visits?.entry()||""}`;
 }
 function listing(ctx) {
@@ -82,7 +84,7 @@ function families(ctx) {
     `<label class="wx-select">和名・科・属<input data-wx-input="familyQuery" value="${esc(query)}" maxlength="40" placeholder="ひらがなでも探せます"></label>`+
     actions(button("familyFind","","探す","primary"),query?button("familyAll","","すべて見る"):"")+
     (list.length?help((offset+1)+"〜"+Math.min(offset+12,list.length)+" / "+list.length+"組"):empty("該当する組がありません。名前の一部でも探せます。"))+
-    list.slice(offset,offset+12).map(([name,items])=>`<details><summary>${esc(name)} ・ ${items.size}種</summary>${[...items.values()].map(o=>viewLink(o)).join("")}</details>`).join("")+
+    list.slice(offset,offset+12).map(([name,items])=>`<details><summary>${esc(name)} ・ ${items.size}種</summary>${row("pr-rank",name,"仲間探し","野帳の写真を並べて比べる","telescope")}${[...items.values()].map(o=>viewLink(o)).join("")}</details>`).join("")+
     actions(offset?button("familyPage",offset-12,"前へ"):"",offset+12<list.length?button("familyPage",offset+12,"次へ"):"");
 }
 function growthPage(ctx) {
@@ -131,6 +133,7 @@ export function createStudy(ctx) {
     return count?`<button type="button" class="wx-sticky" ${attr("fresh",o.id)}>新しい写真が ${count}枚</button>`:"";
   }
   function view(path){
+    if(path==="projects"||path.startsWith("projects/"))return projectPage(ctx,path.split("/")[1]);
     switch(path){
       case "":return home(ctx);
       case "list":return listing(ctx);
@@ -147,6 +150,7 @@ export function createStudy(ctx) {
     }
   }
   function action(cmd,v,b,e) {
+    if(cmd.startsWith("pr-")||cmd==="mark"&&ctx.route.startsWith("study/projects/"))return projectAction(ctx,cmd,v,b,e);
     if (cmd==="find" || cmd==="resetList") {
       ctx.filterField=cmd==="find"?read("field"):"all";
       ctx.query=cmd==="find"?read("speciesQuery").trim():"";ctx.offset=0;return refresh();

@@ -1,16 +1,17 @@
 import {icon} from "./icons.js";
 import {chapters, illustratedSteps} from "./walk-manual.js";
+import {infoTitles, infoPage, guidanceModes} from "./walk-information.js";
 import {guideConfirm} from "../walk/guide-confirm.js";
 import {scenePrint, outfitPrint} from "./trail-guide.js";
 import {cursorLab, displayPage, bindDisplay, bindCursor} from "./desk-controls.js";
 
-const label={mount:"散歩の支度",outfit:"散歩の支度",ride:"相棒の乗り方",help:"遊び方と設定",
+const label={...infoTitles,mount:"散歩の支度",outfit:"散歩の支度",ride:"相棒の乗り方",help:"遊び方と設定",
   steps:"3つの手順",controls:"操作の一覧",cursor:"カーソルの調整",display:"表示と動き"};
 const tips={cow:"並木道をのんびり",horse:"広い圃場を駆ける",bear:"大きな背中でお散歩",deer:"森の近くを軽やかに",
   ojiro:"白い尾と淡い頭",oowashi:"白い肩と大きなくちばし",bike:"ベルを鳴らして出発"};
 const actorImage =(keys,key)=>`assets/ui/mount-${keys.indexOf(key)}.webp`;
 const action = (key,symbol,title,main=false)=>`<button type="button" data-go="${key}" class="${main?"desk-main":""}">${icon(symbol)}${title}</button>`;
-const row = (key,symbol,title,note)=>`<button type="button" data-go="${key}" class="desk-line">${icon(symbol)}<span>${title}<small>${note}</small></span></button>`;
+const row = (key,symbol,title,note,pressed)=>`<button type="button" data-go="${key}" class="desk-line"${pressed==null?"":` aria-pressed="${pressed}"`}>${icon(symbol)}<span>${title}<small>${note}</small></span></button>`;
 function switcher(items,current,attr="go") {
   return `<div class="desk-tabs">${items.map(([id,title])=>`<button type="button" data-${attr}="${id}" aria-pressed="${current===id}">${title}</button>`).join("")}</div>`;
 }
@@ -30,14 +31,15 @@ export function createWalkDesk(api) {
   const body=dlg.querySelector(".desk-body"), foot=dlg.querySelector("footer");
   const confirm=guideConfirm(dlg.querySelector(".desk-alert"),touch);
   const stack=[], mountKeys=Object.keys(mounts), suitKeys=Object.keys(styles);
-  let state, tearDown, origin, mount, outfit, control, chapter;
+  let state, tearDown, origin, mount, outfit, control, chapter, topic;
   function remember(){return {...state,top:body.scrollTop};}
-  function open(view="mount"){
+  function open(view="mount",screen="walk"){
     if(dlg.open)return navigate(view);
     origin=document.activeElement;
     stack.length=0;
     control=touch?"touch":"pc";
     chapter="walk";
+    topic=screen;
     mount=api.buddy();
     outfit=api.outfit();
     state={view};
@@ -45,6 +47,7 @@ export function createWalkDesk(api) {
     body.parentElement.hidden=false;
     dlg.showModal();
     api.onOpen();
+    if(view==="info")body.querySelector(".desk-line")?.focus({preventScroll:true});
   }
   function navigate(view){
     if(view===state.view)return;
@@ -77,7 +80,12 @@ export function createWalkDesk(api) {
     dlg.dataset.accent=helpViews.has(view)||view==="display"?"blue":"teal";
     dlg.querySelector("h2").textContent=label[view];
     let html="",actions="";
-    if(view==="mount"||view==="outfit"){
+    if(Object.hasOwn(infoTitles,view)){
+      html=infoPage(view,{touch,prefs,topic,...(["info","purpose"].includes(view)?api.information():{})},row,action);
+      actions=view==="info" ? action("explain","settings",guidanceModes[prefs.guidance][0])+
+        (touch ? action("hideInfo","info",prefs.hideWalkInfo?"「i」を右上に戻す":"「i」を道具にしまう") : "") :
+        action("back","back","戻る");
+    } else if(view==="mount"||view==="outfit"){
       const dress=view==="outfit";
       const list=dress?styles:mounts, key=dress?outfit:mount, item=list[key];
       const locked=!dress&&!api.canRide();
@@ -121,7 +129,7 @@ export function createWalkDesk(api) {
       actions=action("back","back","手順に戻る")+action("learn","play","練習の目次",true);
     } else if(view==="controls"){
       html=switcher([["pc","パソコン"],["touch","スマホ"]],control,"device");
-      actions=action("back","back","遊び方に戻る",true);
+      actions=action("back","back",stack.at(-1)?.view==="info"?"案内に戻る":"遊び方に戻る",true);
     } else if(view==="cursor"){
       html=cursorLab(prefs);
       actions=action("cursorDefault","back","初期値に戻す")+action("back","check","決定",true);
@@ -146,6 +154,19 @@ export function createWalkDesk(api) {
   function choose(key){
     if(confirm.open)return;
     if(key==="close"||key==="back")return exit(key==="back");
+    if(key==="hideInfo"||key.startsWith("mode-")){
+      api.guideSetting(key==="hideInfo"?{hideWalkInfo:!prefs.hideWalkInfo}:{guidance:key.slice(5)});
+      draw();
+      dlg.querySelector('[data-go="'+key+'"]')?.focus({preventScroll:true});
+      return;
+    }
+    if(key==="do-dress")return navigate("outfit");
+    if(key.startsWith("do-")){
+      const view=state.view;
+      close();
+      api.destination(key.slice(3),()=>open(view));
+      return;
+    }
     if(key==="call"){
       const failure=api.pick(mount);
       if(failure){body.querySelector(".desk-hint").textContent=failure;return;}
@@ -183,7 +204,7 @@ export function createWalkDesk(api) {
   dlg.addEventListener("cancel",e=>{e.preventDefault();if(!confirm.open)exit(true);});
   dlg.addEventListener("keydown",e=>{
     e.stopPropagation();
-    if(e.key==="Escape"||e.code==="KeyH"){
+    if(e.key==="Escape"||e.code==="KeyH"||(e.code==="KeyI"&&state.view==="info"&&!e.ctrlKey&&!e.metaKey&&!e.altKey)){
       e.preventDefault();
       if(!e.repeat&&!confirm.open)exit(true);
     }

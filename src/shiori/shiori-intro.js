@@ -2,6 +2,7 @@ import { motionPreference } from "../ui/motion.js";
 // 並木で最初に声をかける場面。散歩中のカメラと人の位置は変えない。
 import * as THREE from "three";
 import { icon } from "../ui/icons.js";
+import { guidanceModes } from "../ui/walk-information.js";
 import { scenePrint, movementGuide, photoMark } from "../ui/trail-guide.js";
 import { photoLicense } from "../exploration/records.js";
 import { credit, photo, esc } from "../exploration/elements.js";
@@ -268,8 +269,15 @@ export function createShioriIntro(api) {
       next.textContent = "支度できた！";
     } else if (id === "walk") {
       line = "あの白い木まで行ってみよう。\n近くで見ると、どんな模様があるかな？";
-      next.textContent = "一緒に歩く";
-      button("ひとりで歩く", leaveAlone, false);
+      const label=document.createElement("label"), mode=document.createElement("select");
+      label.className="si-guidance";
+      for(const [id,[name]] of Object.entries(guidanceModes)) mode.add(new Option(name,id));
+      mode.value=api.guidance();
+      label.append("案内の詳しさ",mode);
+      actions.append(label);
+      const update=()=>{ next.textContent=["free","known"].includes(mode.value)?"自分で歩く":"一緒に歩く"; };
+      mode.onchange=update;
+      update();
     }
     text.textContent = line;
     talk.classList.toggle("si-turning", i === 0 && !reduced.matches);
@@ -291,7 +299,11 @@ export function createShioriIntro(api) {
     if (!replay && accept) playShiori("leave");
   }
   function advance() {
-    if (index + 1 === pages.length) return close(!replay);
+    if (index + 1 === pages.length) {
+      const mode=actions.querySelector("select")?.value;
+      if(!replay && mode) api.guideSetting({guidance:mode});
+      return close(!replay && !["free","known"].includes(mode));
+    }
     if (pages[index].id === "gift") api.rename(nick.value.trim());
     show(index + 1);
   }
@@ -316,7 +328,7 @@ export function createShioriIntro(api) {
       if (!e.repeat) arrival.end();
       return;
     }
-    if (e.isComposing || e.keyCode === 229 || e.target.closest("button,a")) return;
+    if (e.isComposing || e.keyCode === 229 || e.target.closest("button,a,select")) return;
     if (e.repeat && e.target !== nick) { e.preventDefault(); return; }
     if (e.target === nick && e.key !== "Enter") return;
     if (["Enter", "Space", "KeyZ"].includes(e.code)) {

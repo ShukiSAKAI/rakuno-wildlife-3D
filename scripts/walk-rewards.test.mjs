@@ -5,6 +5,7 @@ import { createGrowth } from "../src/observations/growth.js";
 
 test("最初の写真を開いたら報告を案内する。報告前は登録数に含めない", () => {
   assert.equal(rewardProgress({count:0}).text,"最初の一枚を見つけよう");
+  assert.equal(rewardProgress({count:0,reported:true}).text,"写真図鑑に1種登録しよう");
   const ready=rewardProgress({count:0, firstSeen:true});
   assert.equal(ready.text,"一枚目を報告しよう");
   assert.equal(ready.next.count,1);

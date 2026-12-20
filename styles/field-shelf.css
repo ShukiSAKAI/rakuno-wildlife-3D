@@ -50,6 +50,10 @@
 #fieldbook .fl-counts {display:grid; grid-template-columns:repeat(auto-fit,minmax(196px,1fr)); gap:8px;}
 #fieldbook .fl-count .fl-line {grid-column:1/-1}
 #fieldbook .fl-sums .fl-count {grid-template-columns:1fr; justify-items:stretch}
+#fieldbook .fl-tally>span {white-space:nowrap}
+@media (max-width:360px) {
+  #fieldbook .fl-sums .fl-tally {display:flex;align-items:baseline;gap:2px;flex-wrap:wrap;letter-spacing:-.025em}
+}
 #fieldbook .fl-volumes {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
 #fieldbook .fl-volumes button {
   display:grid; gap:6px; grid-template-columns:1fr; min-width:0; min-height:96px; color:var(--ink); background:#fffef8;
@@ -104,6 +108,48 @@
 #fieldbook .fl-review [disabled] {opacity:.56;}
 #fieldbook .fl-review .sg-ask {margin:6px 0;}
 #fieldbook .fb-info dl small {display:block; line-height:1.45;}
+#fieldbook .fb-info :is(.fl-learning details,.fl-reference,.fl-timeline,.fl-related) {
+  border-block-end:1px dashed #2548354d; font-size:14px; line-height:1.65; overflow-wrap:anywhere;
+}
+#fieldbook .fb-info :is(.fl-learning details,.fl-reference,.fl-timeline,.fl-related)>summary {
+  min-height:46px; padding:11px 0; font-weight:700; color:var(--cover); cursor:pointer;
+}
+#fieldbook .fl-learning a {display:block;color:var(--cover);text-decoration:underline;padding-block:10px}
+#fieldbook .fl-learning .fl-skills summary>span {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:7px;}
+#fieldbook .fl-skills summary span span {display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:500;
+  border-bottom:3px solid #d4d6cb; padding-block:3px;gap:2px;line-height:1.45}
+#fieldbook .fl-skills summary span .earned {background:#e4eddc;border-color:var(--cover);font-weight:700}
+#fieldbook .fl-skills ul {padding-left:18px;font-size:14px}
+#fieldbook .fl-question>div:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:6px;}
+#fieldbook .fl-question button {min-height:46px;padding:6px;line-height:1.45;background:#e3eadd;color:var(--cover);font-size:15px}
+#fieldbook .fl-question output:not(:empty) {display:block;padding-block:10px;color:var(--cover);font-size:15px}
+#fieldbook :is(.fl-related,.fl-skills) .fl-link {min-height:46px;gap:6px;font-size:15px;white-space:normal}
+#fieldbook .fl-timeline small {display:block;margin-block:6px;font-size:13px}
+#fieldbook .fl-themes details {border-bottom:1px solid #25483530}
+#fieldbook .fl-themes summary {font-size:15px;font-weight:bold;min-height:48px;line-height:1.5;cursor:pointer;padding:13px 0;color:var(--cover)}
+#fieldbook .fl-themes a {display:block;min-height:44px;padding-block:9px;font-size:13px;color:var(--moss);text-decoration:underline}
+#fieldbook .fl-themes .fl-link {min-height:48px;line-height:1.6}
+#fieldbook .fl-themes .fl-link small {max-width:55%;font-size:13px}
+#fieldbook .fl-cards,#fieldbook .fl-postage {display:grid;gap:10px;margin-block:12px}
+#fieldbook .fl-cards {grid-template-columns:repeat(auto-fill,minmax(min(158px,100%),1fr))}
+#fieldbook .fl-cards article {background:var(--print);border:1px solid #25483535;padding:6px;overflow-wrap:anywhere;align-self:start}
+#fieldbook .fl-cards button {display:grid;width:100%;gap:5px;color:var(--ink);line-height:1.55;background:none;text-align:left;font-size:15px}
+#fieldbook .fl-cards img {width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#edece3}
+#fieldbook .fl-cards small {font-size:12px;line-height:1.5}
+#fieldbook .fl-cards time {white-space:nowrap}
+#fieldbook .fl-cards button {padding:0 0 5px}
+#fieldbook .fl-themes summary,.fl-themes a {line-height:1.55}
+@media (max-width:360px) {
+  #fieldbook .reader-tabs.fl-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:auto}
+  #fieldbook .reader-tabs.fl-choices button {min-height:44px}
+  #fieldbook .fl-themes .fl-link small {max-width:100%}
+}
+#fieldbook .fl-cards a {color:var(--cover);text-decoration:underline}
+#fieldbook .fl-postage {grid-template-columns:repeat(auto-fill,minmax(min(109px,100%),1fr))}
+#fieldbook .fl-postage button {display:flex;flex-direction:column;align-items:center;gap:8px;background:#fffefa;padding:10px 5px;line-height:1.5;
+  border:2px dashed #25483560;min-height:94px;overflow-wrap:anywhere;color:var(--cover);font-size:14px}
+#fieldbook .fl-gift-menu .fl-link[aria-pressed=true]{background:#e1ecdf;font-weight:bold}
+#fieldbook .fl-gift-menu .fl-link{min-height:46px}
 @media (hover:hover) {
   #fieldbook :is(.fl-link:not(.fl-main),.fl-count,.fl-volumes button,.fl-options button,.fl-strip):hover {background:#dce8d0}
 }

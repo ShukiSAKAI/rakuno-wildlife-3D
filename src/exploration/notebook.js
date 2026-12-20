@@ -210,7 +210,11 @@ export function createNotebook(env) {
     document.getElementById("online-mood").value=String(value);
   }
   el.addEventListener("load",e=>{
-    if (e.target?.matches?.("img.wx-pic")) e.target.classList.add("wx-ready");
+    if (e.target?.matches?.("img.wx-pic")) {
+      // 全画面共通のエラー処理が隠した一枚を、別サイズで読み直したときに戻す。
+      if(e.target.dataset.retry)e.target.hidden=false;
+      e.target.classList.add("wx-ready");
+    }
     const b=e.target.closest?.(".wx-mark");
     if (b && e.target.naturalWidth) b.disabled=false;
   },true);
@@ -303,6 +307,12 @@ export function createNotebook(env) {
     setMood, get mood(){return state.mood;},
     get route(){return ctx.route;},
     get fieldDates(){return state.dates;},
+    get projectReports(){return state.projects;},
+    earned(key) {
+      if(key.startsWith("season."))return !!state.seasonal[key.slice(7)]?.sent;
+      if(key.startsWith("project."))return !!state.projects[key.slice(8)];
+      return false;
+    },
     snapshot:()=>({route:ctx.route,value:ctx.value}),
     restore(saved) {
       ctx.route=saved.route;

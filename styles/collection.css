@@ -486,6 +486,17 @@ body.touch #showme .sm-ctrl {display:none}
 #quest .q-body:has(.q-recall) + .q-buttons { flex-wrap: wrap; }
 #quest .q-body:has(.q-recall) + .q-buttons button { min-height: 44px; flex: 1 1 auto; overflow-wrap: anywhere; }
 .q-recall-help { font-size: 12px; color: #6d6656; }
+#quest .q-body:has(.q-notice) + .q-buttons {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; flex-shrink:0;
+}
+#quest .q-body:has(.q-notice) + .q-buttons button {
+  min-width:0; min-height:44px; line-height:1.5; padding:9px; overflow-wrap:anywhere; text-align:left;
+}
+#quest .q-body:has(.q-notice) + .q-buttons button:last-child {grid-column:1/-1; text-align:center}
+@media (max-height:480px) {
+  #quest:has(.q-notice) {overflow-y:auto}
+  #quest:has(.q-notice) .q-body {flex:none;overflow:visible}
+}
 .q-note { display: flex; align-items: center; gap: 5px; font-size: 13px; }
 .q-note .ic { width: 13px; height: 13px; }
 #fieldbook .fb-spotmap { margin: 6px 0 10px; }

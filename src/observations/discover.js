@@ -7,7 +7,8 @@ import { rewardProgress } from "../walk/walk-rewards.js";
 import { esc } from "../exploration/elements.js";
 import { dateInJapan,photoLicense } from "../exploration/records.js";
 
-const BLOCKING = "#tag-hud:not([hidden]), [role=dialog]:not([hidden]), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
+// 「道具」は親だけを隠す。内側の role=dialog が残っても登録票を止めない。
+const BLOCKING = "#tag-hud:not([hidden]), dialog[open], [role=dialog]:not([hidden],[hidden] *,dialog:not([open]) *), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
 const shortDay=t=>dateInJapan(t).replaceAll("-",".");
 export function cardTime({extra=false,short=false,quiet=false}={}){
   return extra?520:short?950:quiet?1380:2040;

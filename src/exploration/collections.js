@@ -9,10 +9,7 @@ export const gameDay=(o,book,state)=>{
   const b=book[o.name];
   return dateInJapan(state.seen[o.id]) || (b?.o===o.id && b.n===1 ? dateInJapan(b.t) : "");
 };
-export function dayOfWeekStart(now=Date.now()) {
-  const t=Date.parse(dateInJapan(now)+"T00:00:00Z");
-  return new Date(t-((new Date(t).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
-}
+export {weekStart as dayOfWeekStart} from "./records.js";
 export function noteDay(state, name, day, now=Date.now()) {
   if (!validDay(day,now)) return false;
   const days=Array.isArray(state.dates[name])?state.dates[name]:[];

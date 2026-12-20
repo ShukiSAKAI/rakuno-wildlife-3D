@@ -4,6 +4,8 @@ import { dateInJapan } from "../exploration/records.js";
 import { rewardLines } from "./shiori-requests.js";
 import { chapters, requests, shortcuts, fieldFacts } from "./request-chapters.js";
 import { preserveRequests } from "./request-log.js";
+import {product,giftNote,owns} from "../progress/keepsakes.js";
+import { LENS_UNLOCK } from "../walk/binoculars.js";
 
 const caption=({completed,ready,active,started,unlocked,progress})=>
   completed?"報告済み":!unlocked?"これから":ready?"報告できる":active?"今ここ":started?"途中":progress;
@@ -77,18 +79,34 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
       <h4>一緒に進めよう</h4>${part(true)}
       <h4>寄り道 <small>好きな順でどうぞ</small></h4>${part(false)}`;
   }
+  function reward(r,done){
+    const items=rewardLines(r.reward);
+    if(r.points)items.push("調査ポイント　＋"+r.points+"点");
+    const gifts={pond:["boots.bank","paper.fabric-pond"],stamps:["pin.senpai"]}[r.id]||[];
+    const other={central:"outfit.tit",birdPages:"hat.birder",forest:"neck.ivy"}[r.id];
+    const related=product(other);
+    const look=key=>click(`data-rq-look="${key}"`,icon(key.startsWith("paper.")?"book":"hanger")+" "+esc(product(key).name)+(key.startsWith("paper.")?"の表紙を見る":"を試着"));
+    let html=items.length?`<div class="rq-gift"><strong>${icon("gift")} ${done?"受け取ったお礼":"報告のお礼"}</strong>
+      ${items.map(l=>`<span>${esc(l)}</span>`).join("")}</div>`:"";
+    html+=gifts.map(look).join("");
+    if(r.reward?.gesture&&done)html+='<p class="rq-note">道具の「記念撮影」でポーズを選べます。</p>';
+    if(r.id==="birdPages")html+=`<p class="rq-note">野帳に${LENS_UNLOCK}種登録すると、道具の双眼鏡で遠くを見られます。PCでは B キーでも開けます。</p>`;
+    if(related){
+      const a=api.honours();
+      const note=owns(a,related)?"受け取り済み":related.price?"調査ポイント"+related.price+"点と交換":giftNote(a,related.gift);
+      html+=`<p class="rq-note">関連する装い　${esc(note)}</p>`+look(other);
+    }
+    return html;
+  }
   function thank(r){
     const time=trail.log.done[r.id];
     const answer=r.talk?.options[trail.log.answers[r.id]];
-    const items=[...rewardLines(r.reward),...(r.points?["調査ポイント　＋"+r.points+"点"]:[])];
     return `<p class="rq-accepted">${icon("check")} 報告済み ${time?dateInJapan(time).replaceAll("-","/"):""}</p>
       ${answer?`<b>${r.talk.question}</b><p class="rq-answer">${answer[0]}</p>`:""}
       <p class="rq-message">${answer?answer[1]+"<br>":""}${esc(r.thanks)}</p>
-      ${items.length?`<div class="rq-gift"><strong>${icon("gift")} 受け取ったお礼</strong>
-        ${items.map(l=>`<span>${esc(l)}</span>`).join("")}</div>`:""}
+      ${reward(r,true)}
       ${r.reward?.story?`<h4>${district(r.zone).short}の話</h4><p>${tip[r.id]}</p>${areaRow(r,"地図を開く")}`:""}
       ${r.reward?.intro?click('data-rq-who="sora"',icon("person")+" 鳥にくわしいソラさん"):""}
-      ${r.reward?.item?click(`data-rq-look="${r.id==="pond"?"boots.bank":"pin.senpai"}"`,icon("hanger")+" 着替えで見る"):""}
       <p class="rq-note">${r.rule}</p>`;
   }
   function destination(a){
@@ -102,7 +120,11 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
     const a=trail.assess(id,ctx);
     const {r,completed,progress,start,ready,active,unlocked}=a;
     const head=`<small>第${r.chapter}章　${r.main?"一緒に進めよう":"寄り道"}</small><h3>${r.title}</h3>`;
-    if(completed)return head+thank(r);
+    const project={siblings:"family",genus:"genus"}[id]||
+      (completed&&({beyond:"campus",stamps:"campus",goldLeaf:"thesis",nextSpring:"thesis"})[id]);
+    const label={campus:"キャンパス生物相調査へ",thesis:"卒業研究へ"}[project]||"野帳の仲間を比べる";
+    const compare=project?click(`data-rq-project="${project}"`,icon("telescope")+" "+label):"";
+    if(completed)return head+thank(r)+compare;
     if(!unlocked){
       const need=chapters[r.chapter-1].min;
       return head+`<p class="rq-message">${need>ctx.bookCount?`野帳に${need}種登録すると、この章に進めるよ。`:"この章の「一緒に進めよう」を上から順に進めてね。"}</p>
@@ -117,8 +139,8 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
       <div class="rq-condition"><b>${r.rule}</b><small>${ready?"報告できるよ":active?"進めているお願い":a.started?"途中から再開できるよ":r.fresh?"引き受けてから数えるよ":"これまでの分も数えるよ"}${progress?"　"+progress:""}</small></div>
       ${act}
       ${!active&&!ready&&trail.log.active?'<p class="rq-note">今のお願いの続きも、後でできるよ。</p>':""}
-      ${ready||!available?"":destination(a)}
-      ${r.points?`<p class="rq-note">報告すると調査ポイントを${r.points}点もらえます。</p>`:""}`;
+      ${compare||(!ready&&available?destination(a):"")}
+      ${reward(r,false)}`;
   }
 
   function visit(key){
@@ -146,6 +168,7 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
       if(k.rqChapter)return follow(()=>page(+k.rqChapter));
       if(k.rq)return follow(()=>page(n,k.rq));
       if(k.rqTo)return visit(k.rqTo);
+      if(k.rqProject)return elsewhere(back=>api.openStudy("study/projects/"+k.rqProject,back));
       if(k.rqWho&&api.person(k.rqWho))return elsewhere(back=>api.showPerson(k.rqWho,back));
       if(k.rqLook)return elsewhere(back=>api.tryLook(k.rqLook,back));
       if(k.rqPlace)return elsewhere(back=>api.showPlace(k.rqPlace,back));

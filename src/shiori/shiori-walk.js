@@ -1,5 +1,5 @@
 import {writeProgress} from "../progress/write.js";
-import {monthOf,photoLicense} from "../exploration/records.js";
+import {monthOf,photoLicense,mediaOf,approvedPhoto} from "../exploration/records.js";
 // 気づいた写真と、報告して野帳に登録した写真を分ける。古い15件の順番には触れない。
 const KEY = "shioriWalk1";
 export const NEAR_RADIUS = 30;
@@ -104,6 +104,16 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     delete state.answers.return;
   }
   const photo = k => find(state.photos[k]);
+  // 属や科など、写真図鑑の種数には入らない最初の出会いは散歩日記で見返す。
+  const firstNote=()=>{
+    const o=photo("first"), note=state.firstNote;
+    return note&&o&&note.id===o.id&&note.name===o.name&&approvedPhoto(o,note.media)?o:null;
+  };
+  if(saved?.firstNote){
+    const {id,name,media}=saved.firstNote;
+    if(id===state.photos.first && typeof name==="string" && Number.isSafeInteger(media)&&media>0)
+      state.firstNote={id,name,media};
+  }
   const pending = () => state.pending.map(find).filter(o => o && !known(o.name));
   if (!saved) persist();
 
@@ -114,6 +124,7 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     get active() { return state.active; },
     get seen() { return !!state.photos.first || state.reported; },
     get reported() { return state.reported; },
+    get firstNote() { return firstNote(); },
     get answers() { return state.answers; },
     get map() { return freeStart || preview() || this.seen; },
     get buddy() { return freeStart || preview() || (!event && helped()); },
@@ -127,7 +138,11 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
       if (preview() || !o?.photo || !o.name || !Number.isFinite(distance) || distance > NEAR_RADIUS ||
         (legacy && !state.active)) return;
       state.active = true;
-      if (!photo("first")) state.photos.first = o.id; // 別の写真を続けて見ても、一枚目は変えない。
+      if (!photo("first")) {
+        state.photos.first = o.id; // 別の写真を続けて見ても、一枚目は変えない。
+        delete state.firstNote;
+        if(!event&&!eligible&&photoLicense(o))state.firstNote={id:o.id,name:o.name,media:mediaOf(o)};
+      }
       if (!event) {
         state.recent = [o.id, ...state.recent.filter(id => id !== o.id)].slice(0, 10);
         if (places.includes("central") && o.group === "Aves") state.photos.central ??= o.id;

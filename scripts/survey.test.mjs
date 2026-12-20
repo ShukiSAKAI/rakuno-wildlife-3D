@@ -3,7 +3,7 @@ import test from "node:test";
 import {chartFrame} from "../src/map/chart-paint.js";
 import {chooseMini,defaultAtlas,district,districtAt,districts,validAtlas} from "../src/map/districts.js";
 import {createAtlas,distribution,mapReveal,passesFilter,precisePin} from "../src/map/survey.js";
-import {tripInfo,neighbors} from "../src/observations/field-itinerary.js";
+import {tripInfo,neighbors,fieldHints,tripLocation} from "../src/observations/field-itinerary.js";
 
 const records=[
   {name:"春の鳥",x:-534,z:-99,date:"2025-05-01",id:1},
@@ -106,4 +106,21 @@ test("見に行く候補は現実の月とエリアが重なるものだけ。�
   assert.deepEqual(neighbors([a.name],rows,atlas,6,()=>true).map(p=>p.o),[c]);
   assert.deepEqual(neighbors([a.name],rows,atlas,4,()=>true),[]);
   assert.deepEqual(neighbors([a.name],rows,atlas,6,o=>o!==c),[]);
+});
+test("現地向けに詳しい場所を案内しない対象は、登録後も分布や近隣の候補に使わない",()=>{
+  const {atlas}=sample();
+  const normal=tripInfo([a,b],atlas,6);
+  assert.match(fieldHints({name:a.name,trip:normal,registered:true,mayMap:true}),/data-trip-map/);
+  for(const name of ["エゾアカガエル","オオワシ"]){
+    const rows=[{...a,name},{...b,name}];
+    assert(!rows.some(tripLocation));
+    const trip=tripInfo(rows,atlas,6);
+    assert.deepEqual(trip.months,[5,6]);
+    assert.deepEqual(trip.places,[]);
+    assert.deepEqual(trip.zones,[]);
+    assert.deepEqual(neighbors([name],()=>rows,atlas,6,()=>true),[]);
+    const html=fieldHints({name,trip:normal,registered:true,mayMap:true});
+    assert.match(html,/詳しい場所は案内していません/);
+    assert.doesNotMatch(html,/data-trip-map|data-land/);
+  }
 });

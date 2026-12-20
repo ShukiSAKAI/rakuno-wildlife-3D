@@ -1,4 +1,5 @@
 import {icon} from "../ui/icons.js";
+import {goalRow} from "../ui/keepsake-goal.js";
 import {esc} from "../exploration/elements.js";
 import {paperShelves} from "../progress/paper-stock.js";
 import {products,clothing,giftNote,owns} from "../progress/keepsakes.js";
@@ -41,8 +42,9 @@ export function displayRack(a,art,{section,filter,index}){
 export function catalog(a,art,basket,lines,old){
   if(!a)return "";
   return `<section class="sc">
-    <header><div><b>交換カタログ</b><small>交換する前に試してみよう</small></div>
+    <header><div><b>交換カタログ</b><small>試着して目標を一つ選べます</small></div>
       <strong>調査ポイント <b>${a.points}</b> 点</strong></header>
+    ${goalRow(a,true)}
     <div class="sc-counter">
       <button type="button" data-fitting>${art("outfit.rowing")}<span>服を試す<small>着替えと小物</small></span>${icon("outfit")}</button>
       <button type="button" data-binding>${swatch(paperShelves.fabric[0])}<span>野帳を飾る<small>しおりと装丁</small></span>${icon("book")}</button>

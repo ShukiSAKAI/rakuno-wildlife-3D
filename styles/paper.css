@@ -115,9 +115,9 @@ button.paper-prev,#exhibit .ex-head :is(.ex-back,.ex-prev),#tour-quiz .tq-head .
 #fieldbook .cover-index button+button { background:#264837; color:white; }
 #fieldbook :is(.cover-index,.cover-tabs) { margin:0 auto 12px; max-width:438px; }
 #fieldbook .cover-index { margin-top:20px; }
-#fieldbook .week-tabs { margin-block:11px; gap:1px; }
-#fieldbook .week-tabs button { font-size:13px; padding:2px; }
-#fieldbook .week-tabs button:first-child { flex:1.7; }
+#fieldbook .week-tabs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-block:11px;gap:3px; }
+#fieldbook .week-tabs button { font-size:13px; padding:2px; min-height:44px;white-space:normal; }
+#fieldbook .week-tabs+.reader-note {font-size:14px;line-height:1.65;margin-block:10px}
 #fieldbook .fb-page-new .fb-season-banner { margin-top:20px; }
 #fieldbook .fb-page-new .week-empty { padding:12px; margin:6px 0; background:#f3ebd9; color:#63472e; border-radius:4px; }
 #fieldbook>.fb-page-walk .wx>.wx-back:first-of-type { display:none; }

@@ -15,9 +15,9 @@ export function createWalkGuide(api) {
   const T = api.touch, chapters = walkLessons(T), $ = sel => document.querySelector(sel);
   const chapter = id => chapters.find(c => c.id === id);
   const moment = createPracticeMoment(api), clock = practiceClock();
-  const headings = {basics:"散歩の基本", buddy:"相棒と出かける", places:"構内を歩いて探す",
+  const headings = {basics:"最初の一枚から次の依頼まで", pace:"歩き方と相棒", places:"構内を歩いて探す",
     tag:"みんなで遊ぶ", field:"散歩をもっと楽しむ", jump:"野帳のごほうび"};
-  const scenes = {basics:"walk", buddy:"buddy", places:"board", tag:"team", field:"forest", jump:"book"};
+  const scenes = {basics:"walk", pace:"buddy", places:"board", tag:"team", field:"forest", jump:"book"};
   const storeKey = "walkPractice1-" + (T ? "touch" : "pc");
   const ledger = { done:{}, at:{}, offered:{}, bookVersion:2 };
   try {
@@ -202,6 +202,7 @@ export function createWalkGuide(api) {
     if (n>=c.steps.length || n<0) n=0;
     // 保存した所へ戻る。押しっぱなしの操作や、閉じた窓だけはもう一度開いてもらう。
     fold(false);
+    if(c.page&&n>0&&s.book!==c.page)n=1;
     enter(resumePosition(id,n,s,T));
     poll=setInterval(check,110);
   }
@@ -228,7 +229,14 @@ export function createWalkGuide(api) {
     if (pending.started) {
       const {report,chapter} = pending;
       pending=null;
-      if (report) return enter(0);
+      if (report) {
+        if (api.guidance()==="auto" && api.openFirstLeaf()) {
+          // 最初の一枚を読んだだけでは、任意の野帳の練習は始めたことにしない。
+          delete ledger.at.book;
+          return stop();
+        }
+        return enter(0);
+      }
       stop();
       return nextOffer(chapter.id);
     }
@@ -315,20 +323,49 @@ export function createWalkGuide(api) {
     if (s.recordGuide && id==="field") {
       return inlineGuide($("#fieldbook .fb-page-join"),current.steps.at(-1).text,$("#fieldbook .fb-close"));
     }
-    if (s.book && (id==="book" || id==="field")) {
+    if (s.book && (id==="book" || id==="field" || current.page)) {
       const book=$("#fieldbook");
-      if (s.book==="cover" && !s.species) {
+      if (current.page&&i===3) {
+        focus=".fb-close";
+      } else if (s.book==="cover" && !s.species) {
         text="表紙の写真か「表紙をめくる」を押してみて。";
         focus=".fb-open-cover";
       } else if (s.species && focus!==".fb-back") {
         text="「戻る」で一覧に戻ろう。";
         focus=".fb-back";
+      } else if (current.page&&i===2) {
+        if (s.book!==current.page){
+          focus=".fb-sec-"+current.page;
+        } else if (!book.querySelector(focus)){
+          // 既存のビンゴや研究を途中で開いた人を、折り返せる場所へ案内する。
+          const setup=book.querySelector('[data-wx="mode"][data-v="setup"],[data-v="bingo/setup"]');
+          if (id==="together"&&setup){
+            return inlineGuide(book.querySelector(".fb-page"),"「遊び方を選ぶ」で班の説明を探そう。今の盤は残るよ。",setup);
+          }
+          if(id==="remember"&&!book.querySelector("[data-drill]")){
+            text="練習に使える一枚がないよ。写真を登録してから、もう一度やってみよう。";
+            focus=".fb-close";
+          } else {
+            text="「戻る」で前のページへ。";
+            focus=".fb-back";
+          }
+        }
       } else if (id==="field" && i===2 && s.book!=="go") {
         text="「見に行く」を開こう。";
         focus=".fb-sec-go";
       } else if (id==="book" && (i===2 || i===3) && s.book!=="diary" && !s.species) {
         text="「散歩日記」に戻ってみよう。";
         focus=".fb-sec-diary";
+      }
+      if (focus===".fb-sec-bingo"&&!book.querySelector(focus)){
+        const viaRank=book.querySelector(".fb-open-bingo");
+        if (viaRank){
+          text="「ビンゴを開く」を押そう。";
+          focus=".fb-open-bingo";
+        } else {
+          text="ランクのページからビンゴを選べるよ。";
+          focus=".fb-sec-rank";
+        }
       }
       if (focus?.startsWith(".fb-sec-")) {
         const menuButton=book.querySelector(".fb-menu");
@@ -346,7 +383,11 @@ export function createWalkGuide(api) {
         } else text="左の目次から選んでね。"+text;
       }
       const host=book.querySelector(".fb-cover:not(.fb-cover-turning)") || book.querySelector(".fb-page");
-      return inlineGuide(host,text,focus && book.querySelector(focus));
+      const button=focus&&book.querySelector(focus);
+      const reveal=current.page&&i===2&&!reply&&button&&button!==highlight&&host?.contains(button);
+      inlineGuide(host,text,button);
+      if(reveal)button.scrollIntoView({block:"nearest"});
+      return;
     }
     if (s.journal && id==="quest") return inlineGuide($("#journal .j-head")?.parentElement,
       s.reportedJob ? "次に引き受けた依頼もここで見返せるよ。確認したら × で閉じよう。" : "写真と名前を見比べてね。迷ったら地図のヒントを使えるよ。確認したら × で閉じよう。",$("#journal .j-close"));
@@ -360,7 +401,7 @@ export function createWalkGuide(api) {
     }
     if (api.panel()) return hide();
     inline.remove();
-    if ((id==="book" || id==="field") && !s.book && i>0) { text=T?"もう一度「野帳」を開こう。":"K でもう一度野帳を開こう。";focus="#t-book"; }
+    if ((id==="book" || id==="field" || current.page) && !s.book && i>0) { text=T?"もう一度「野帳」を開こう。":"K でもう一度野帳を開こう。";focus="#t-book"; }
     if (id==="tour" && i===1 && !s.tourMenu) {text=current.steps[0].text;focus=current.steps[0].focus;}
     if (id==="map" && i>=2 && i<5 && !s.map) {text=current.steps[1].text; focus="#minimap";}
     if (id==="map" && T && focus==="#filters-toggle" && !s.hudOpen) {text="天気の左にある三本線を押して、もう一度情報を開こう。"; focus="#hud-toggle";}
@@ -412,19 +453,23 @@ export function createWalkGuide(api) {
     const status = api.available();
     const achieved = id => ledger.done[id] || (id==="basics" && status.reported);
     const count = chapters.filter(c=>achieved(c.id)).length;
-    const intro = status.reported || status.legacy ? "試したい項目を選んでね。「あとで」を押すと、ここから続きを練習できるよ。" :
+    const lessonRow=c=>{
+      const lock=lessonLock(c.id,status), index=ledger.at[c.id];
+      const note=lock || (Number.isInteger(index) ? (c.id==="basics" ? "続きから" : "続き "+(index+1)+"/"+c.steps.length) : achieved(c.id) ? icon("check")+" もう一度" : "始める");
+      const heading=headings[c.id] ? `<h3>${scenePrint(scenes[c.id])}${headings[c.id]}</h3>` : "";
+      return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
+    };
+    const extras=chapters.filter(c=>c.page);
+    const open=extras.some(c=>Number.isInteger(ledger.at[c.id]));
+    const pages=`<details class="wi-pages" ${open?"open":""}><summary>野帳で試す練習　${extras.filter(c=>achieved(c.id)).length} / ${extras.length}
+      <small>収集・識別・ごほうび・研究・班</small></summary>${extras.map(lessonRow).join("")}</details>`;
+    const intro = status.reported || status.legacy ? "気になる練習だけ、好きな順でどうぞ。「あとで」で中断しても、ここから続けられるよ。" :
       "まずは並木で写真を一枚見つけて、わたしに見せてね。次は野帳の開き方から一緒に練習しよう。";
     menu.innerHTML = `<header><button type="button" class="wi-back">${icon("back")}戻る</button><span class="sg-portrait" aria-hidden="true"></span><h2 id="wi-title">シオリさんと練習</h2>
       <button type="button" class="wi-close" aria-label="閉じる">${icon("close")}</button></header>
       <div class="wi-body"><p class="wi-stamp">${icon("leaf")} 練習の達成　${count} / ${chapters.length}
         <progress aria-hidden="true" value="${count}" max="${chapters.length}"></progress></p><p>${intro}</p>
-      ${chapters.map(c=>{
-        const lock = lessonLock(c.id,status);
-        const index=ledger.at[c.id];
-        const note = lock || (Number.isInteger(index) ? (c.id==="basics" ? "続きから" : "続き "+(index+1)+"/"+c.steps.length) : achieved(c.id) ? icon("check")+" もう一度" : "始める");
-        const heading = headings[c.id] ? `<h3>${scenePrint(scenes[c.id])}${headings[c.id]}</h3>` : "";
-        return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
-      }).join("")}</div>`;
+        ${chapters.filter(c=>!c.page).map(c=>lessonRow(c)+(c.id==="quest"?pages:"")).join("")}</div>`;
     menu.querySelector(".wi-back").onclick=askCloseIndex;
     menu.querySelector(".wi-close").onclick=askCloseIndex;
     for (const b of menu.querySelectorAll("[data-lesson]")) b.onclick=()=>closeIndex(b.dataset.lesson);
@@ -476,7 +521,8 @@ export function createWalkGuide(api) {
     }
     previous=s;
     if (menu.open || current || suggestion || api.busy() || api.panel()) return;
-    if (ledger.resume && !lessonLock(ledger.resume,s)) return start(ledger.resume);
+    if (api.guidance()==="free") return;
+    if (ledger.resume && api.guidance()!=="known" && !lessonLock(ledger.resume,s)) return start(ledger.resume);
     const id=["buddy","tag","hunt","jump","web"].find(k=>ledger.offered[k]===false && !lessonLock(k,s));
     if (id) { ledger.offered[id]=true; save(); offer(id,"新しくできることが増えたよ。いっしょに試してみようか？"); }
   }
@@ -493,7 +539,7 @@ export function createWalkGuide(api) {
   };
   const firstReport=report=>{
     finishFirst();
-    if (ledger.done.book || ledger.at.book!=null || api.available().event) return false;
+    if (ledger.done.book || ledger.at.book!=null || api.available().event || ["free","known"].includes(api.guidance())) return false;
     start("book");
     if (current?.id!=="book") return false;
     firstNote=report;
@@ -503,6 +549,12 @@ export function createWalkGuide(api) {
   };
   setInterval(syncAccess,1000);
   return {openIndex, start, stop, firstReport, finishFirst,
+    continuation(){
+      const state=api.available();
+      const id=[current?.id,ledger.resume,...Object.keys(ledger.at).reverse()].find(id=>
+        chapter(id) && Number.isInteger(ledger.at[id]) && !lessonLock(id,state));
+      return id ? {id,title:chapter(id).title} : null;
+    },
     drawMoment() {
       if (!moment.active) return false;
       if (api.panel() || api.busy() && !document.hidden) {

@@ -113,6 +113,7 @@ export function receipt(n,ctx,page,reply,body) {
     ${!reply&&(page.gift||page.points>0)?`<div class="pp-thanks">${icon("gift")}
       ${page.points>0?`<b>調査ポイント ＋${page.points}点</b>`:""}
       ${page.gift?`<span>おみやげ「${esc(page.gift)}」</span>`:""}</div>`:""}
+    ${page.benefit?`<p class="rq-benefit">${esc(page.benefit)}</p>`:""}
     ${details}
     ${story?row("story",n.def.id,story.title,story.label,"book"):""}
     ${reply?row("profile",n.def.id,ctx.call(n),"紹介とお礼","person"):

@@ -28,6 +28,11 @@ export function stepReply(id, index, touch) {
 }
 
 const endings = {
+  collect:"テーマを決めると、次に探す一枚が見えてくるね。",
+  remember:"次は通学路で同じ姿を探してみよう。",
+  points:"報告のあとに、たまった点を見てみようね。",
+  research:"同じ仲間の写真でも、比べると違いが見えてくるね。",
+  together:"友達と一緒のときは、どちらの係をやってみたい？",
   basics:"一枚見つけて、戻ってこられたね。",
   book:"写真で見た生き物、今度は本物も探してみようね。", pace:"忍び足も上手だったよ。", quest:"写真を届けられたね！",
   buddy:"新しい相棒が決まったね。", flight:"空からも並木を見つけられたね。", tour:"空の散歩、おかえり！",
@@ -109,14 +114,16 @@ export function createPracticeMoment(api) {
     road.hidden = false;
     scroll.scrollTop = 0;
     stage.classList.add("pm-reading");
-    ok.setAttribute("aria-label","OK、野帳の練習へ");
+    const next = api.guidance()==="auto" ? "野帳で見る" : "野帳の練習へ";
+    ok.lastChild.textContent=next;
+    ok.setAttribute("aria-label",next);
     api.aimMoment?.();
     scroll.focus({preventScroll:true});
     clock.reset();
   }
   function confirm() {
     if (leaving || document.hidden || clock.tick() < 380) return;
-    if (first && road.hidden) return showRoad();
+    if (first && road.hidden && !pending.report.diaryOnly) return showRoad();
     leaving = true;
     road.hidden = true;
     stage.classList.remove("pm-reading");
@@ -130,6 +137,7 @@ export function createPracticeMoment(api) {
     get(".pm-speech span").textContent = report?.reply || endings[chapter.id] || "できたね！";
     const space=report?.space;
     get(".pm-speech strong").textContent = space ? `${space.missing}月のシラカンバはどんな姿かな？`
+      : report?.diaryOnly ? "名前は分かるところまでで大丈夫。散歩日記で見返そう。"
       : first ? "野帳を埋めるほど、遊び方も増えるよ。"
       : invitations[next] || (next ? "次の練習に進もう。" : "また一緒に歩こうね。");
     get(".pm-stamp span").textContent = report?.stamp || chapter.title + "　達成";
@@ -150,6 +158,7 @@ export function createPracticeMoment(api) {
     document.body.classList.add("practice-closeup");
     api.show();
     ok.removeAttribute("aria-label");
+    ok.lastChild.textContent=report?.diaryOnly?(api.guidance()==="auto"?"散歩日記で見る":"野帳の練習へ"):"OK";
     ok.focus({preventScroll:true});
     if (pending.readingRewards) showRoad();
     playShiori(first ? "gift" : "found");

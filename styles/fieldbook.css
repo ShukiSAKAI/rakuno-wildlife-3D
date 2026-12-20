@@ -114,6 +114,14 @@ html:not(:lang(ja)) #fieldbook nav.fb-sections .fb-sec-name { white-space: norma
   #fieldbook .fb-page.fb-page-diary .fb-grid { display: flex; flex-wrap: wrap; justify-content: center; }
   #fieldbook .fb-page-diary .fb-grid .fb-print { width: min(30%,172px); }
 }
+#fieldbook .fb-month-entry {min-width:0;display:flex;flex-direction:column;gap:4px}
+#fieldbook .fb-month-entry .fb-print {flex:1;width:100%}
+#fieldbook .fb-month-entry [data-month-save] {
+  min-height:44px; padding:4px; border-radius:5px; border:1px solid var(--rule);
+  color:var(--cover);background:var(--paper);font:inherit;font-size:14px;
+}
+#fieldbook .fb-month-entry [data-month-save]:disabled {background:#e6eddf}
+#fieldbook .fb-month-entry .ic {width:1em;height:1em;vertical-align:middle}
 #fieldbook .fb-card.fb-print {
   position: relative; display: flex; align-items: center; padding: 5px 5px 9px;
   min-width: 0; text-align: center; border: 1px solid var(--edge); border-radius: 3px; overflow: visible;
@@ -204,6 +212,11 @@ html:not(:lang(ja)) #fieldbook nav.fb-sections .fb-sec-name { white-space: norma
 #fieldbook .fb-no-image { min-height: 110px; display: grid; place-content: center; justify-items: center; color: var(--muted); }
 #fieldbook .fb-species figcaption a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--pasture); }
 #fieldbook .fb-registration { margin: 9px 0; }
+#fieldbook .fl-first-note { overflow-wrap:anywhere; line-height:1.6; }
+#fieldbook .fl-first-note figure { margin:10px 0; }
+#fieldbook .fl-first-note img { display:block; width:100%; max-height:26dvh; object-fit:contain; background:var(--pasture-pale); }
+#fieldbook .fl-first-note figcaption { font-size:13px; color:var(--muted); padding-block:4px; }
+#fieldbook .fl-debut { display:block; color:var(--cover); font-size:13px; line-height:1.55; margin:4px 0; overflow-wrap:anywhere; }
 #fieldbook .fb-registration small { display: block; color: var(--muted); margin-top: 4px; }
 #fieldbook .fb-info .fb-go { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 46px;
   font: inherit; font-weight: 700; padding: 8px; background: var(--pasture); color: #fff; border-radius: 6px; border: 1px solid var(--pasture); cursor: pointer; }

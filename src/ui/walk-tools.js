@@ -40,6 +40,7 @@ export function installWalkTools({button, bookBtn, pickBtn}) {
     <button type="button" id="tool-pin" aria-pressed="false">固定する</button>
     <button type="button" aria-label="しまう" id="tool-close">${icon("close")}</button></header>
     <div id="tool-grid"></div><div id="tool-note" role="status"></div>
+    <button type="button" id="tool-info" aria-haspopup="dialog">${icon("info")} インフォメーション</button>
   </section>`;
   document.body.append(pocket);
   more.setAttribute("aria-haspopup","dialog");
@@ -126,6 +127,7 @@ export function installWalkTools({button, bookBtn, pickBtn}) {
     action.click();
   }
   pin.onclick = () => edit(!editing);
+  byId("tool-info").onclick = () => { toggle(false,true); byId("t-info").click(); };
   byId("tool-close").onclick=()=>toggle(false);
   more.onclick = () => toggle(pocket.hidden);
   pocket.onclick = e => { if(e.target===pocket)toggle(false); };

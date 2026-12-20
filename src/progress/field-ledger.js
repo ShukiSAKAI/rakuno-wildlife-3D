@@ -9,11 +9,12 @@ const number = v=>Number.isSafeInteger(v) && v>0;
 const pin = p=>dict(p) && typeof p.name==="string" && number(p.media) && stamp(p.t);
 const award = p=>dict(p) && stamp(p.t) && number(p.n);
 const valid = {
-  photos:p=>pin(p) && typeof p.source==="string",
+  photos:p=>pin(p) && typeof p.source==="string" && (p.firstMedia==null || number(p.firstMedia)),
   seen:pin, held:pin, shared:pin,
   completed:award, milestones:award,
   cover:number, memo:s=>typeof s==="string" && s.length<=2048,
   favorites:v=>v===true, review:number, learned:number, known:v=>v===true,
+  knowledge:number,
   library:v=>stamp(v), challenges:v=>v===2||v===5,
   albums:validVolume,
 };
@@ -109,7 +110,13 @@ export function fieldLedger(index,book,raw,clock=Date.now) {
     }
     if(owns(o)) {
       // 同じ観察記録に新しい写真が掲載された。再訪した時だけ表紙候補を置き換え、加点はしない。
-      if(!available(active))data.photos[o.id].media=mediaOf(active);
+      if(!available(active)) {
+        const saved=data.photos[o.id];
+        // 記録番号が同じでも、別の写真には初回の印を移さない。元の写真が戻れば印も戻る。
+        if(saved.first) saved.firstMedia??=saved.media;
+        saved.media=mediaOf(active);
+        saved.first=saved.firstMedia===saved.media;
+      }
       milestones(t);
       return null;
     }

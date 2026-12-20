@@ -106,6 +106,19 @@ export function createGraphics(mode, saved, touch = false) {
   };
 }
 
+// 読み物の後ろの景色だけ、窓の開閉が終わったら毎秒4回までにする。
+// 画面を閉じた直後と描画先の作り直しは、前の描画からの時間を問わず更新する。
+export function readingFrames() {
+  let since=null, last=null;
+  return (now,reading,refresh=false)=>{
+    if(!reading){ since=last=null; return true; }
+    if(refresh||since==null||now<last)since=now;
+    if(now-since>=250&&now-last<250)return false;
+    last=now;
+    return true;
+  };
+}
+
 // 天気による霧を残す。上空や飛行中は地上を見渡せるよう、散歩用の上限を外す。
 export function limitScenery(fog, distance, aerial) {
   if (!aerial && distance < fog.far) {

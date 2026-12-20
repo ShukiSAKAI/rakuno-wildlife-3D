@@ -123,10 +123,10 @@ export function createShiori(api) {
   }
   const back = `<div class="sh-buttons"><button type="button" class="sh-back">ほかの話を聞く</button><button type="button" class="sh-bye">またね</button></div>`;
   const P = (t) => `<p class="sh-line">${t}</p>`;
-  const notes = createShioriNotes({ api, paint, esc, wire, back, close, follow, elsewhere, report: () => {
+  const notes = createShioriNotes({ api, paint, esc, wire, back, close, follow, elsewhere, report: firstPage => {
     const written = [];
     walk.report(o => {
-      const result = api.record(o);
+      const result = api.record(o,firstPage);
       if (result) written.push({ photo:o, gain:result.gain });
       return !!result;
     });
@@ -241,6 +241,8 @@ export function createShiori(api) {
     } else if (id === "next") {
       const a = api.nextStep();
       body = P(esc(a.text))+`<div class="sh-links">
+        ${a.leaf?`<button type="button" data-first-leaf>${icon("book")} 一枚目を野帳で見る</button>`:""}
+        ${a.resume?`<button type="button" data-continue-lesson>${icon("play")} 練習を再開する</button>`:""}
         ${a.notes?`<button type="button" data-notes>${icon("photo")} 写真を見せる</button>`:""}
         ${a.person?`<button type="button" data-lead="${esc(a.person.id)}">${icon("here")} ${esc(a.person.call)}への矢印を出す</button>`:""}
         ${a.journal?`<button type="button" data-jobs>${icon("quest")} クエストを見る</button>`:""}
@@ -347,6 +349,10 @@ export function createShiori(api) {
     if(role==="reward"){
       const shelf=el.querySelector(".sc-rack");
       const browse=key=>elsewhere(back=>api.tryLook(key,back));
+      on("[data-goal-open]",b=>browse(b.dataset.goalOpen));
+      on("[data-goal-clear]",()=>{
+        if(api.local()&&api.honours().setGoal(""))renderRole("reward");
+      });
       function change(next){
         Object.assign(basket,{index:0},next);
         shelf.innerHTML=displayRack(api.honours(),api.clothingArt,basket);
@@ -381,6 +387,8 @@ export function createShiori(api) {
     on("[data-study]", b => elsewhere(back => api.openStudy(b.dataset.study,back)));
     on(".sh-board", () => elsewhere(api.openBoard));
     on("[data-jobs]",()=>elsewhere(api.openJournal));
+    on("[data-first-leaf]",()=>elsewhere(api.firstLeaf));
+    on("[data-continue-lesson]",()=>{close();api.continueLesson();});
     on("[data-lead]",b=>{
       const target=api.nextStep(b.dataset.lead).person;
       if(target?.id!==b.dataset.lead)return renderRole("next");
@@ -394,7 +402,7 @@ export function createShiori(api) {
     }
   }
 
-  function open(from = null) {
+  function open(from = null,topic="") {
     entrance=typeof from === "function" ? from : null;
     visits.length=0;
     // 前に会ったときの様子を覚えておき、今日の様子で上書きする（同じ日に何度話しても、比べる相手は前の日）
@@ -408,6 +416,9 @@ export function createShiori(api) {
     persist();
     calShift = 0; reply = 0;
     if (walk.event || (!walk.freeStart && !walk.reported && !api.birchStory())) notes.page("first");
+    else if(topic==="request"&&ready())requests.page();
+    else if(topic==="reward"&&ready())renderRole("reward");
+    else if(topic?.thanks&&ready()&&trail.done(topic.thanks))requests.page(0,topic.thanks);
     else renderMenu();
     resetSheet(el);
     el.hidden = false; // 出る動きは CSS の @starting-style
@@ -441,6 +452,7 @@ export function createShiori(api) {
       return markVal;
     },
     rewards:trail.rewards,
+    received:trail.received,
     get reqN() { return trail.total(); },
     get ending() { return this.isOpen && !!el.querySelector(".scn-finale"); },
     get isOpen() { return !el.hidden && !el.classList.contains("closing"); },
