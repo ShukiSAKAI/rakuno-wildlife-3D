@@ -82,7 +82,7 @@
   display:block;flex:none;max-width:100%;background-repeat:no-repeat;pointer-events:none;
   border-radius:3px;aspect-ratio:1;
 }
-#wardrobe .wd-full {background-image:url(../assets/ui/wardrobe.webp);width:70px;aspect-ratio:96 / 138}
+#wardrobe .wd-full {background-image:url(../assets/ui/wardrobe.webp?v=161);width:70px;aspect-ratio:96 / 138}
 #wardrobe .wd-part {background-image:url(../assets/ui/notions.webp);width:83px}
 #wardrobe .wd-off {display:grid;width:72px;place-items:center;color:#5a715c}
 #wardrobe .wd-name {overflow-wrap:anywhere;line-height:1.4;text-wrap:balance}

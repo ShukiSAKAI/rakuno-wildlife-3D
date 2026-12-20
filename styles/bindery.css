@@ -241,7 +241,7 @@
 #shiori .sc-counter button[data-binding]{background:#f7edd5}
 #shiori .sc-counter button>.ic{margin-left:auto;margin-right:4px}
 #shiori .sc .wd-card-illustration{width:58px;display:block;flex:none;background-repeat:no-repeat;aspect-ratio:1}
-#shiori .sc .wd-full{width:48px;aspect-ratio:96/138;background-image:url(../assets/ui/wardrobe.webp)}
+#shiori .sc .wd-full{width:48px;aspect-ratio:96/138;background-image:url(../assets/ui/wardrobe.webp?v=161)}
 #shiori .sc .wd-part{background-image:url(../assets/ui/notions.webp)}
 #shiori .sc .sh-stationery{display:grid;place-items:center;width:47px;height:51px;color:white;background:var(--ink-tone);box-shadow:inset 0 0 0 1px #152d241d;transform:rotate(-5deg)}
 #shiori .sc .sh-stationery .ic{width:23px;height:23px}

@@ -1,4 +1,5 @@
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import { newClothes,collectionGroups } from "../src/characters/collection.js";
 import { wearSlots,overlapSlot } from "../src/characters/field-gear.js";
@@ -8,6 +9,15 @@ import { product,products,clothing,exchange,owns,giftNote } from "../src/progres
 import { honours,validHonours } from "../src/progress/honours.js";
 import { checkSection } from "../src/progress/save-data.js";
 import { closetKey,validLook,validCloset,fittingNotes,outfitsBySeason } from "../src/progress/wardrobe-record.js";
+
+test("衣装見本の寸法が保存番号を含む全衣装の行数と一致する",()=>{
+  // OUTFITS の先頭57枠は従来の服25着と追加の32枠。非表示の旧番号も詰めない。
+  const rows=Math.ceil((57+newClothes.length)/10);
+  const sheet=readFileSync(new URL("../assets/ui/wardrobe.webp",import.meta.url));
+  assert.equal(sheet.toString("ascii",12,16),"VP8X");
+  assert.equal(sheet.readUIntLE(24,3)+1,96*10);
+  assert.equal(sheet.readUIntLE(27,3)+1,138*rows,"fitting-room.mjs で衣装見本の画像を更新してください");
+});
 
 test("new outfits have unique cuts, old accessories only replace the slot they occupy",()=>{
   assert.deepEqual(collectionGroups.map(g=>newClothes.slice(0,100).filter(item=>item.group===g).length),[20,15,15,15,20,10,5]);
