@@ -12,7 +12,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if (dialog) return dialog;
     const moment = document.getElementById("practice-moment");
     if (moment && !moment.hidden && !moment.classList.contains("pm-leaving")) return moment;
-    return document.querySelector(":is(#pin-stack,#online-list,#tag-panel,#photo-panel,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
+    return document.querySelector(":is(#feature-menu,#pin-stack,#online-list,#tag-panel,#photo-panel,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || document.querySelector("#start:not(.hidden)");
   }
   function beginAim() {

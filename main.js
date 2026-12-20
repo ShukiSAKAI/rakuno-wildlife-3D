@@ -86,7 +86,7 @@ import {trailRoute} from "./src/map/trail-route.js";
 import {atlasNotes} from "./src/map/atlas-notes.js";
 import { setupMapKey } from "./src/map/map-key.js";
 import { createMarkers } from "./src/observations/markers.js";
-import { binoculars } from "./src/walk/binoculars.js";
+import { binoculars, LENS_UNLOCK } from "./src/walk/binoculars.js";
 import { photoSource } from "./src/exploration/elements.js";
 import { pictureRights } from "./src/exploration/records.js";
 import { markerRank } from "./src/observations/marker-plan.js";
@@ -108,6 +108,7 @@ import { clothingArt } from "./src/characters/fitting.js";
 import { initDevMode } from "./src/ui/devmode.js";
 import { createDevChecks } from "./src/ui/dev-checks.js";
 import { createPanelPointer } from "./src/ui/panel-pointer.js";
+import { createFeatureMenu } from "./src/ui/feature-menu.js";
 import { createDiscovery } from "./src/observations/discover.js";
 import { loadTrivia } from "./src/observations/trivia.js";
 loadTrivia(); // 豆知識（読めなくてもゲームは続ける）
@@ -1119,6 +1120,13 @@ addEventListener("blur", () => { windowAway = true; });
 addEventListener("focus", () => { windowAway = false; });
 controls.addEventListener("unlock", () => {
   clearWalkLock();
+  // Esc がゲームに届く前にブラウザが視点の固定を外した場合も、一覧だけ閉じる。
+  if (featureMenu?.active && !windowAway && document.hasFocus()) {
+    uiFree = false;
+    photoCursor = true;
+    featureMenu.close();
+    return;
+  }
   if(lens?.close()) {
     photoCursor=true;
     showToast("景色をクリックすると、また見回せます",1800);
@@ -1671,6 +1679,7 @@ GESTURE_KEYS.forEach((id, i) => {
 // ---- パネル（チャット・ジェスチャー）を開いている間は、PC でもマウスで選べるようにする ----
 // 読み物は固定を保ったまま照準で選ぶ。地図など通常のマウスを要する窓だけ固定を外す。
 let uiFree = false;
+let featureMenu;
 function panelOpened() {
   pauseLegend();
   // 便りやスタンプは、窓を閉じたあとに改めて読めるようにする。
@@ -3404,7 +3413,7 @@ const walkMotion = createWalkMotion({
   inBounds: (x, z) => x >= gx0 + 5 && x <= gx1 - 5 && z >= gz0 + 5 && z <= gz1 - 5,
 });
 function canMoveOnWalk() {
-  return !lens?.active && isActive() && startEl.classList.contains("hidden") && !autoWalk && !drone.active &&
+  return !featureMenu?.active && !lens?.active && isActive() && startEl.classList.contains("hidden") && !autoWalk && !drone.active &&
     !obsPreview && !tag?.busy && !quests.open && bigmapEl.hidden && !shiori.isOpen && !quiz.isOpen &&
     !campusSpots.isOpen && !photo.panelOpen && !exhibition.isOpen && !intro.open;
 }
@@ -3760,7 +3769,7 @@ addEventListener("mouseup", (e) => {
 addEventListener("pointercancel", (e) => { if (!TOUCH && tag?.playing) tag.mouse(e); }, true);
 // マウスの固定が外れているとき（窓を開いたあとなど）も、右ボタンを押したまま動かせば見回せる（忍び足の向きを変えられる）
 addEventListener("mousemove", (e) => {
-  if (TOUCH || controls.isLocked) return;
+  if (TOUCH || controls.isLocked || featureMenu?.active) return;
   if (tag?.busy) {
     if (!tag.playing || !tag.mouse(e)) return;
   } else if (!(e.buttons & 2) || !isActive()) return;
@@ -5465,7 +5474,7 @@ function tick() {
       vy = state.vy;
       if (moved > .001) bodyYaw = Math.atan2(lastX - player.x, lastZ - player.z);
     }
-  } else if (tag.busy || lens.active || stackPanel.active || drone.active || readingPhoto || !social.listEl.hidden) {
+  } else if (featureMenu?.active || tag.busy || lens.active || stackPanel.active || drone.active || readingPhoto || !social.listEl.hidden) {
     moved = 0;
   } else if (obsPreview) {
     moved = 0;
@@ -6283,6 +6292,127 @@ const walkDesk=createWalkDesk({
 });
 $id("walk-prepare").onclick=()=>walkDesk.open("mount");
 $id("walk-help").onclick=()=>walkDesk.open("help");
+
+// 散歩中の機能一覧。試合・会話・文字入力などの Tab はその画面に任せる。
+if (!TOUCH) featureMenu = createFeatureMenu({
+  available: () => isActive() && !tag.busy && !drone.active && !lens.active && !scenery &&
+    !obsPreview && !intro.open && !quick.open && !readingPanel() && detail.hidden &&
+    !DISMISSABLE.some(d => d.open()) && !wardrobe.isOpen,
+  opened() {
+    clearPanelInput();
+    if (ctrlFree) {
+      ctrlFree = false;
+      ctrlHint.hidden = true;
+      photoCursor = true;
+    }
+    panelOpened();
+  },
+  closed: panelClosed,
+  sections: walkFeatures,
+});
+
+function walkFeatures() {
+  const photoLock = !firstWalk.map && "近くの生き物の写真を一枚開こう";
+  const manual = autoWalk && "自動散歩を終えよう";
+  const lensLock = manual || (riding || !onGround ? "地面に立って使おう" :
+    !DEV && quests.bookCount() < LENS_UNLOCK && `野帳に${LENS_UNLOCK}種登録しよう`);
+  const buddyLock = !firstWalk.buddy && "シオリさんが紹介する人のお願いを一つかなえよう";
+  const item = (symbol, title, note, run, key, lock) => ({symbol, title, note, run, key, lock});
+  const book = (section, symbol, title, note, key, lock) =>
+    item(symbol, title, note, back => quests.from(back, () => quests.openBookAt(section)), key, photoLock || lock);
+  const study = (page, symbol, title, note) =>
+    item(symbol, title, note, back => quests.from(back, () => quests.notebook.show(page)), "", photoLock);
+  const online = (tab, page = "") => back => toggleOnlineList(true, tab, page, back);
+  const desk = view => () => walkDesk.open(view);
+  const fold = element => {
+    pause();
+    const section = element.closest("details");
+    section.open = true;
+    section.querySelector("summary").focus();
+    section.scrollIntoView({block:"start"});
+  };
+  function match(mode, symbol, title, where) {
+    const access = firstWalk.access(mode);
+    const lock = access === "locked" ? "近くの写真を一枚開こう" :
+      riding ? "相棒から降りて受付へ" : autoWalk ? "自動散歩を終えて受付へ" : "";
+    const note = access === "invite" ? `野帳${WALK_GOALS[mode]}種か招待で参加` : "受付を開く";
+    return item(symbol, title, where + "　" + note, back => tag.open(mode, back), "", lock && where + "　" + lock);
+  }
+  return [
+    {symbol:"map", title:"散歩と地図", hint:"地図で行き先を探したり、白樺並木や森を巡るコースを選んだりできます。", items:[
+      item("map","学内地図","写真の場所を探す・目印を置く",back => toggleBigMap(true, back),"N",photoLock),
+      item("walk","散歩コース","白樺並木・学内の小径・森の散策路",() => fold(walkCourseChoice)),
+      item("view","視点を切り替える","自分の目線や後ろから見る",cycleView,"V",manual),
+      item("compass",isBird() ? "地上に戻る" : "上空から見る","キャンパスを見渡す",toggleBirdView,"M",manual),
+      item("tour",tour ? "遊覧飛行をやめる" : "遊覧飛行",tour ? "手動の飛行に戻る" : "空から巡る行き先を選ぶ",toggleTour,"T",buddyLock || manual),
+      item("here","白樺並木に戻る","散歩の出発地点へ移動する",goHome,"L",manual),
+    ]},
+    {symbol:"book",title:"野帳",hint:"見つけた生き物の写真を見返して、季節ごとの違いや次に探す場所を確かめよう。",items:[
+      book("cover","book","野帳の表紙","自分の野帳を開く","K"),
+      book("zukan","photo","写真図鑑","登録した生き物を名前や分類で探す"),
+      book("diary","clock","散歩日記","日ごとに発見を振り返る"),
+      book("go","walk","見に行く","次に探したい生き物を確かめる"),
+      book("season","leaf","季節の野帳","観察された月から探す"),
+      book("study","telescope","見比べる","写真を並べて違いを探す"),
+      book("albums","photo","アルバム","お気に入りの写真をまとめる"),
+      book("tally","chart","集めた記録","集めた写真の数を確かめる"),
+      book("rank","medal","ランク","成長とごほうびを見る"),
+      book("stamp","here","スタンプ","立ち寄った場所を振り返る","",!DEV && !shiori.rewards().stamps && "シオリさんからスタンプ帳を受け取ろう"),
+      study("study/spot","map","好きな場所の一年","同じ場所の写真を月ごとに集める"),
+      study("study/family","tree","名前の隣人","同じ科や属の生き物を見つける"),
+    ]},
+    {symbol:"quest",title:"クエスト",hint:"頼まれた生き物を探して、お願いをした人に見つけた写真を見せよう。",items:[
+      item("quest","クエスト一覧","お願いの内容と報告先を確かめる",back => quests.openJournal(back),"J",
+        !firstWalk.reported && !firstWalk.freeStart && "並木のシオリさんに最初の写真を報告しよう"),
+      item("talk","シオリさん","お願いを聞く・散歩の相談をする",speakWithShiori),
+      item("person","出会った人たち","居場所や届いた手紙を見る",back => quests.people(back)),
+      item("info","生き物掲示板","新着や観察会のお知らせを見る",back => exhibition.open(back)),
+      study("study/week","compass","今週の分野","優先して紹介してほしいお願いを選ぶ"),
+    ]},
+    {symbol:"binoculars",title:"観察と撮影",hint:"双眼鏡で遠くをのぞいたり、仲間と一緒に記念写真を撮ったりできます。",items:[
+      item("binoculars","双眼鏡","遠くの生き物や景色を拡大する",() => lens.open(),"B",lensLock),
+      item("camera","記念撮影","一人で撮る・仲間と撮る",back => photo.openMenu(back),"Y",
+        photo.invitation && "先に集合写真の誘いに返事をしよう"),
+      item("photo",markers.photoMode ? "目印を玉に戻す" : "目印を写真にする","生き物の目印の見え方を変える",() => setPhotoMode(!markers.photoMode),"P"),
+      item("call","動物を呼ぶ","近くの動物に呼びかける",() => callCritters(),"R"),
+      study("study/list","book","実地メモ","生き物を選び、現地で観察した日を残す"),
+      item("view","景色だけを見る","案内を隠す・0 で元に戻す",() => setScenery(true),"0",(practice.active || tour || autoWalk) && "練習や自動の移動を終えよう"),
+    ]},
+    {symbol:"play",title:"ミニゲーム",hint:"ビンゴや写真クイズに挑戦しよう。鬼ごっこと争奪戦は受付で遊び方を選べます。",items:[
+      book("bingo","star","観察ビンゴ","写真を集めて列をそろえる"),
+      item("leaf","生き物クイズ","酪農学園本館のコトハさんに挑戦",back => quiz.open("問野 コトハ",back)),
+      match("tag","run","生き物収集鬼ごっこ","白樺並木のカケルさん"),
+      match("hunt","target","生き物争奪戦","中央館のハヤトさん"),
+      book("review","search","写真で練習","生き物を見分ける練習をする"),
+      item("online","対戦の部屋","部屋を探す・観戦する",online(2)),
+    ]},
+    {symbol:"online",title:"仲間と交流",hint:"一緒に歩く人を探したり、班で生き物の発見を知らせ合ったりできます。",items:[
+      item("online","オンライン","散歩中の人や遊びの部屋を見る",online(),"O"),
+      study("team","together","班","仲間を誘う・班の活動を見る"),
+      item("chat","チャット","あいさつや班の会話を開く",() => toggleChat(true),"Enter"),
+      item("gesture","しぐさ","手を振る・おじぎをする",() => toggleGestures(true),"G"),
+      item("person","調査員証","自分のカードを確かめる",online(0,"card:self")),
+      item("heart","フレンド","仲間や届いた申請を見る",online(1)),
+      item("info","お知らせ","集合や遊びの誘いを確かめる",online(3)),
+      item("settings","オンライン設定","表示名や散歩の気分を変える",() => fold(onlineChk)),
+    ]},
+    {symbol:"paw",title:"相棒と着替え",hint:"相棒と出かける準備をしたり、散歩に着ていく服を選んだりできます。",items:[
+      item("paw","相棒を選ぶ","動物や自転車を見て選ぶ",desk("mount")),
+      item("whistle","相棒を呼ぶ","今の相棒を近くに呼ぶ",() => whistle(),"Q",buddyLock),
+      item("info","相棒の乗り方","相棒の近くで E を押すと乗り降り",desk("ride")),
+      item("outfit","着替え","服を選ぶ・今の服を直す",desk("outfit")),
+      study("study/growth","medal","分野別の成長帳","肩書きや刺繍を選ぶ・獲得条件を見る"),
+    ]},
+    {symbol:"settings",title:"遊び方と設定",hint:"操作を調べるほか、季節や時間、音、文字の大きさ、カーソルなどを調整できます。",items:[
+      item("controls","遊び方と設定","操作の一覧・散歩の練習",desk("help"),"H"),
+      item("settings","ゲーム設定","季節と時間・生き物・音と見え方・クエスト",() => fold(settings)),
+      item("view","表示と動き","画質や文字の大きさを変える",desk("display")),
+      item("target","カーソルの調整","形や動く速さを変える",desk("cursor")),
+      item("book","データ管理","書き出し・引き継ぎ",()=>{ pause(); $id("walk-data").click(); }),
+      item("pause","散歩を一時停止","散歩のメニューを開く",() => pause(),"Esc"),
+    ]},
+  ];
+}
 addEventListener("prepare-buddy",()=>{
   if(!readingPanel() && !tag?.busy && startEl.classList.contains("hidden"))walkDesk.open("mount");
 });
@@ -6293,7 +6423,7 @@ const tutorial = createTutorial({
   yaw: () => yawOf(),
   pitch: () => euler.setFromQuaternion(head.quaternion).x,
   paused: () => !startEl.classList.contains("hidden") || tag.busy || shiori.isOpen || quests.open ||
-    walkDesk.active || !bigmapEl.hidden || !!document.querySelector("dialog[open]"),
+    featureMenu?.active || walkDesk.active || !bigmapEl.hidden || !!document.querySelector("dialog[open]"),
   sneaking: () => sneak,
   detailOpen: () => !detail.hidden,
   ctrlPicks: () => ctrlPickCount,
@@ -6505,7 +6635,7 @@ const practice = createWalkGuide({
   busy: () => !startEl.classList.contains("hidden") || intro.open || tutorial.running || shiori.isOpen ||
     autoWalk || drone.active || obsPreview || wardrobe.isOpen || document.hidden || discovery.pending,
   panel: () => quests.open || !bigmapEl.hidden || campusSpots.isOpen || exhibition.isOpen || tag.busy ||
-    walkDesk.active || !tourMenu.hidden || quiz.isOpen || !social.listEl.hidden || photo.panelOpen || !!document.querySelector("dialog[open]"),
+    featureMenu?.active || walkDesk.active || !tourMenu.hidden || quiz.isOpen || !social.listEl.hidden || photo.panelOpen || !!document.querySelector("dialog[open]"),
   paused: () => !startEl.classList.contains("hidden"),
   openPanel:()=>panelOpened(), closePanel:panelClosed, play:()=>playBtn.click(),
   first(step) {
