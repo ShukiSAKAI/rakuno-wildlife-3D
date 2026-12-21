@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {profileExtras,shareOptions,BOOK_FIELDS,limitSharing} from "../src/community/activity.js";
 import {profilePost,publishCards,withinLimit,cardFor,awardNumber,findAward} from "../src/community/card-publication.js";
+import {showsMore} from "../src/community/card-audience.js";
 import {deliverGroupCard} from "../server/src/group-card.js";
 
 const expose=Object.fromEntries(Object.keys(BOOK_FIELDS).map(k=>[k,true]));
@@ -105,4 +106,18 @@ test("公開先を狭めるときは公開分を消してから班に送り、�
   assert.deepEqual(sent[1].extras,{});
   client.reset();client.publish(info("self"));
   assert.equal(sent.length,6);
+});
+
+test("証の宛先や項目が増えた場合だけ、保存より先に相手の見え方を確認する",()=>{
+  const me=shareOptions({look:false,activity:false});
+  const team={...me,access:"group",count:true};
+  const world={...team,access:"all"};
+  assert.equal(showsMore(me,team),true);
+  assert.equal(showsMore(team,world),true);
+  assert.equal(showsMore(world,team),false);
+  assert.equal(showsMore(team,me),false);
+  assert.equal(showsMore(me,{...me,count:true}),false);
+  assert.equal(showsMore(me,{...me,look:true}),true);
+  assert.equal(showsMore(me,{...me,activity:true}),true);
+  assert.equal(showsMore(world,{...team,cover:true}),true);
 });

@@ -1,3 +1,5 @@
+import { askConfirm } from "../ui/confirm.js";
+import { confirmCopy } from "../ui/confirm-copy.js";
 import { openPhotoZoom } from "../observations/photo-zoom.js";
 import { photoSize } from "../walk/walk-photos.js";
 import { makeArchive,bingoPhoto,mediaOf } from "./records.js";
@@ -6,7 +8,7 @@ import {rangeFor,searchAreas,completed} from "./bingo.js";
 import { loadNotes, saveNotes } from "./storage.js";
 import { createPlay } from "./play.js";
 import { renderBingo, souvenirs } from "./bingo-page.js";
-import { teamAction, teamPage, notifyLetters, shareAction } from "./group-page.js";
+import { teamAction, teamPage, notifyLetters, confirmShare, shareAction } from "./group-page.js";
 import { row, button, empty, setWhen } from "./elements.js";
 import { createStudy } from "./study.js";
 import { createSeasons } from "./seasons.js";
@@ -26,7 +28,7 @@ const ERROR = {
 };
 const sections = {bingo:"bingo",team:"group",study:"study",clubs:"group",visit:"study",souvenirs:"study",letters:"study"};
 const groupCommands = new Set(["ticket","copyCode","join","leave","flag","clearFlag","showFlag","note","cardNote","reply","reveal","compareNote","forget"]);
-const playCommands = new Set(["mode","place","autoPlace","slot","hold","recall","discard","hint","aim","nextGoal","question","clue","compareSlot"]);
+const playCommands = new Set(["mode","autoPlace","slot","hold","recall","discard","hint","aim","nextGoal","question","clue","compareSlot"]);
 
 export function createNotebook(env) {
   const {el,ui}=env;
@@ -56,9 +58,9 @@ export function createNotebook(env) {
     if (id==="shiori") return "シオリさん";
     return ui.net()?.nameOf(id) || "班の仲間";
   }
-  const read=key=>el.querySelector('[data-wx-input="'+key+'"]')?.value || "";
+  const read=key=>el.querySelector('[data-wx-input="'+key+'"]:is(:not([type=radio]),:checked)')?.value || "";
   const bookOpen=()=>!el.hidden;
-  const ctx={...env,ui,state,archive,save,send,notice,go,refresh,person,read,bookOpen,
+  const ctx={...env,ui,state,archive,save,send,notice,go,finish,refresh,person,read,bookOpen,
     net:ui.net,place:p=>ui.place?.(p.x,p.z)?.near || "学内", canOpen:()=>!env.preview() && ui.canShowWalk(),
     route:"",value:null,live:null,level:0,hint:false,gallery:[],detailId:0,revealed:new Set(),peeked:new Set(),
     openMap:range=>ui.openMap(range,env.putBookAside()),
@@ -70,11 +72,17 @@ export function createNotebook(env) {
   const visits=ctx.visits=createVisits(ctx);
   const clubs=ctx.clubs=createClubs(ctx);
   function currentSection() { return sections[ctx.route.split("/")[0]]; }
-  function go(path,v) {
+  // 参加や旗の編集が済んだら、入力画面を履歴に残さず元の一覧に戻す。
+  function finish(path) {
+    if (!env.goBack?.(path,true)) go(path,undefined,true);
+    if (path==="team") el.querySelector(".fb-page")?.scrollTo({top:0,behavior:"instant"});
+  }
+  function go(path,v,replace=false) {
     if (env.canOpen && !env.canOpen(sections[path.split("/")[0]],path)) return;
     if(path!=="study/ten")ctx.replace=null;
     if (ctx.route==="bingo/collision" && path!=="bingo/collision") play.resetCollision();
-    env.beforeRoute?.(path,v);
+    if (!replace) env.beforeRoute?.(path,v);
+    ctx.noteDay=null;
     ctx.route=path;
     ctx.value=path==="letters" && v===undefined ? ui.season() : v;
     clubs.prepare(path);
@@ -82,12 +90,30 @@ export function createNotebook(env) {
     const first=el.querySelector(".wx [data-wx]");
     if (first?.matches(":focus-visible") || el.matches(":focus-within")) first?.focus({preventScroll:true});
   }
+  function keepBingoCell(cell) {
+    if(!cell?.matches(".wx-board .wx-tile"))return;
+    const index=[...cell.parentElement.children].indexOf(cell);
+    const page=cell.closest(".fb-page");
+    const r=cell.getBoundingClientRect(),area=page.getBoundingClientRect();
+    // 画面外まで自分でスクロールしたときは、遠くのマスまで引き戻さない。
+    const inView=r.bottom>area.top && r.top<area.bottom;
+    return ()=>{
+      const target=el.querySelector(".wx-board")?.children[index];
+      if(!target || target.dataset.theme!==cell.dataset.theme)return;
+      target.focus({preventScroll:true});
+      if(!inView)return;
+      const frame=target.closest(".fb-page").getBoundingClientRect(),box=target.getBoundingClientRect();
+      if(box.top<frame.top+2||box.bottom>frame.bottom-2)
+        target.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+    };
+  }
   function refresh(sync=false) {
     if (el.hidden || !el.querySelector(".wx")) return;
     if (sync && ["clubs/submit","clubs/expiry","clubs/photo","team/flag","team/join"].includes(ctx.route)) return;
     const active=document.activeElement;
     if (sync && el.contains(active) && active.matches("input,textarea,select")) return;
     const pos=el.scrollTop,focus=el.contains(active) ? active.dataset.wx : null;
+    const keepCell=sync && focus==="place" ? keepBingoCell(active) : null;
     const page=el.querySelector(".fb-page"), y=page?.scrollTop;
     // 新着の手紙のたびに、読んでいる説明や出典を閉じない。
     const expanded=sync?[...el.querySelectorAll(".wx details[open]")].map(d=>d.querySelector("summary")?.textContent):[];
@@ -99,7 +125,8 @@ export function createNotebook(env) {
     el.scrollTop=pos;
     const next=el.querySelector(".fb-page");
     if (y && next) next.scrollTop=y;
-    if (focus) [...el.querySelectorAll("[data-wx]")].find(b=>b.dataset.wx===focus && b.dataset.v===active.dataset.v)?.focus({preventScroll:true});
+    if(keepCell)keepCell();
+    else if (focus) [...el.querySelectorAll("[data-wx]")].find(b=>b.dataset.wx===focus && b.dataset.v===active.dataset.v)?.focus({preventScroll:true});
   }
   function content(section) {
     const route=section===currentSection()?ctx.route:({group:"team",bingo:"bingo",study:"study"})[section];
@@ -113,7 +140,7 @@ export function createNotebook(env) {
     if (key==="letters") body=seasons.page(path);
     if (key==="visit") body=visits.page(path);
     if (key==="clubs") body=clubs.page(path);
-    return '<section class="wx"><p role="status" data-wx-status hidden></p>'+(body||empty("ここにはまだ記録がありません。"))+"</section>";
+    return '<section class="wx" data-walk-page="'+key+'"><p role="status" data-wx-status hidden></p>'+(body||empty("ここにはまだ記録がありません。"))+"</section>";
   }
 
   function showRange() {
@@ -123,7 +150,21 @@ export function createNotebook(env) {
     if (!zone) return;
     ctx.openMap({x:zone[0],z:zone[1],r:115});
   }
-  function click(b,e) {
+  // 確認中に新しい遊びが始まったら、古いボタンの決定を持ち越さない。
+  async function confirmBingo(b,kind,team=false) {
+    const key=ui.net()?.groupKey;
+    const round=()=>team?ctx.live?.round:state.mine;
+    const current=round(),id=current?.id,edition=current?.edition;
+    if(!await askConfirm(confirmCopy(kind,{team})))return false;
+    if(el.hidden || env.section()!=="bingo")return false;
+    if(!el.contains(b) || round()?.id!==id || round()?.edition!==edition ||
+       team && (!key || key!==ui.net()?.groupKey)){
+      notice("盤かお題が変わりました。今の内容を確かめてください。");
+      return false;
+    }
+    return true;
+  }
+  async function click(b,e) {
     const {wx:cmd,v}=b.dataset;
     // 紙面の「戻る」は、たどってきた道か開いた窓へ戻せるときはそちらを優先する。
     if (b.classList.contains("wx-back") && env.goBack?.(cmd==="go" ? v : null)) return;
@@ -139,9 +180,31 @@ export function createNotebook(env) {
       if (env.preview()) return notice("見本を閉じてから、散歩のメニューで設定できます。");
       return ui.openOnlineSettings(env.putBookAside());
     }
+    if(cmd==="retryBingo"){
+      const img=b.parentElement.querySelector("img.wx-pic");
+      if(!img)return;
+      b.disabled=true;
+      b.setAttribute("aria-busy","true");
+      delete img.dataset.retry;
+      img.src=photoSize(img.src,"medium");
+      return;
+    }
     if (cmd==="zoom" || cmd==="enlarge") {
       const o=archive.item(Number(v));
-      if (o) openPhotoZoom((cmd==="enlarge"?b.closest(".wx-frame"):b)?.querySelector("img"),o.name);
+      const img=(cmd==="enlarge"?b.closest(".wx-frame"):b)?.querySelector("img");
+      if(cmd==="zoom" && img && b.classList.contains("wx-retry")){
+        delete img.dataset.retry;
+        b.disabled=true;
+        b.setAttribute("aria-busy","true");
+        b.classList.remove("wx-retry");
+        b.querySelector(".wx-retry-text").textContent=b.closest(".wx-postcard")?"読込中":"写真を読み込み中";
+        img.src=photoSize(img.src,"medium");
+      } else if(cmd==="enlarge" && img?.closest(".wx-missing")){
+        // 読み込み直す一枚だけを差し替える。もう一方の印や書きかけの返事は残す。
+        delete img.dataset.retry;
+        showMarkState(img,"loading");
+        img.src=photoSize(img.src,"medium");
+      } else if(o)openPhotoZoom(img,o.name);
       return;
     }
     if (cmd==="diary") return env.open("diary");
@@ -160,11 +223,27 @@ export function createNotebook(env) {
     if (cmd==="start" || cmd==="startTeam") {
       const fixed=v==="event"?[0,1,2].map(i=>read("fixed"+i)):[];
       if (new Set(fixed).size!==fixed.length) return notice("三つのお題はそれぞれ違うものにしてね。");
-      play.start(v,cmd==="startTeam",fixed,Number(read("area")));
+      const online=cmd==="startTeam",area=Number(read("area"));
+      if(online){
+        if(!await confirmBingo(b,ctx.live?.round?"resetTeamBingo":"teamBingo",true))return;
+        if(ctx.live && ctx.live.host!==ui.net()?.myId)return notice("班の新しい盤は主催者が用意します。");
+      }else if(state.mine && !await confirmBingo(b,"resetBingo"))return;
+      play.start(v,online,fixed,area);
       return;
     }
     if (cmd==="inherit") return go("bingo/inherit");
-    if (cmd==="copy") return play.inherit();
+    if (cmd==="copy") {
+      if(state.mine && !await confirmBingo(b,"resetBingo"))return;
+      return play.inherit();
+    }
+    if(cmd==="question" && !await confirmBingo(b,"markBingo",!!play.team()))return;
+    if(cmd==="nextGoal" && play.team() && !await confirmBingo(b,"teamGoal",true))return;
+    if(cmd==="place"){
+      const keepCell=keepBingoCell(b);
+      play.act(cmd,v);
+      keepCell?.();
+      return;
+    }
     if (playCommands.has(cmd)) return play.act(cmd,v);
     if (groupCommands.has(cmd)) return teamAction(ctx,cmd,v);
     if (cmd.startsWith("se-")) return seasons.action(cmd,v);
@@ -194,11 +273,26 @@ export function createNotebook(env) {
     const date=e.target.closest?.(".wx-when");
     if(date)return setWhen(date);
     const key=e.target.dataset.wxInput;
+    if (ctx.route==="bingo/new/event" && /^fixed[012]$/.test(key||"")) {
+      const label=el.querySelector("[data-wx-status]");
+      if(label && new Set([0,1,2].map(n=>read("fixed"+n))).size===3)label.hidden=true;
+    }
     if (["pattern","spine","clasp"].includes(key))outfit.preview(el);
     if (["pageField","pageSpecies","pageRecord"].includes(key))study.input(e.target);
+    if (key==="capacity") {
+      const hint=el.querySelector("[data-split-help]");
+      if (hint) hint.hidden=!Number(e.target.value);
+    }
     if (key==="mood" || key==="filter") {
       if (key==="mood") setMood(Number(e.target.value));
-      else {state.filter=Number(e.target.value); save();}
+      else {
+        state.filter=Number(e.target.value); save();
+        refresh();
+        el.querySelector('[data-wx-input="filter"]')?.focus({preventScroll:true});
+      }
+      const field=el.querySelector(`[data-wx-input="${key}"]`);
+      const feedback=el.querySelector("[data-wx-status]");
+      if (field && feedback) field.closest("label")?.after(feedback);
       notice("設定を保存しました。");
     }
   });
@@ -209,27 +303,90 @@ export function createNotebook(env) {
     if (ui.net()?.supportsWalk) send("mood",{value});
     document.getElementById("online-mood").value=String(value);
   }
+  function showMarkState(img,state){
+    const mark=img.closest(".wx-mark");
+    if(!mark)return;
+    const ready=state==="ready", missing=state==="missing";
+    if(ready)img.hidden=false;
+    mark.classList.toggle("wx-missing",missing);
+    if(mark.matches("button"))mark.disabled=!ready;
+    const frame=mark.closest(".wx-frame");
+    if(!frame)return;
+    const zoom=frame.querySelector('[data-wx="enlarge"]');
+    zoom.disabled=!ready&&!missing;
+    zoom.textContent=missing?"読み直す":"拡大";
+    frame.querySelector(".wx-load-note").hidden=!missing;
+    const page=frame.closest(".wx");
+    if(!page)return;
+    const retry=page.querySelector("[data-mark-retry]");
+    if(!retry)return;
+    const failed=!!page.querySelector(".wx-mark.wx-missing");
+    retry.hidden=!failed;
+    const instructions=page.querySelector("[data-mark-help]");
+    if(instructions)instructions.hidden=failed;
+    const save=page.querySelector('[data-wx="savePair"]');
+    if(save)save.disabled=!!page.querySelector(".wx-mark:disabled");
+  }
   el.addEventListener("load",e=>{
     if (e.target?.matches?.("img.wx-pic")) {
       // 全画面共通のエラー処理が隠した一枚を、別サイズで読み直したときに戻す。
-      if(e.target.dataset.retry)e.target.hidden=false;
+      if(e.target.dataset.retry||e.target.parentElement?.querySelector(".wx-retry-bingo"))e.target.hidden=false;
+      e.target.parentElement?.querySelector(".wx-retry-bingo")?.remove();
       e.target.classList.add("wx-ready");
+      const holder=e.target.closest('[data-wx="zoom"]');
+      if(holder?.querySelector(".wx-retry-text")){
+        e.target.hidden=false;
+        holder.querySelector(".wx-retry-text").remove();
+        holder.classList.remove("wx-retry");
+        holder.disabled=false;
+        holder.removeAttribute("aria-busy");
+      }
     }
-    const b=e.target.closest?.(".wx-mark");
-    if (b && e.target.naturalWidth) b.disabled=false;
+    if(e.target.naturalWidth)showMarkState(e.target,"ready");
   },true);
   el.addEventListener("error",e=>{
     const img=e.target;
-    if (img.matches?.("img.wx-pic")) {
+    // アルバムは読み直し用のボタンに作り替えるので、親子で二度処理しない。
+    if (img.matches?.("img.wx-pic") && !img.closest(".lf-page")) {
       if (!img.dataset.retry) {
         img.dataset.retry="1";
         img.src=photoSize(img.src,img.src.includes("/small.")?"medium":"small");
         return;
       }
-      const mark=img.closest(".wx-mark");
-      if(mark)mark.classList.add("wx-missing");
       img.hidden=true;
-      img.insertAdjacentText("afterend","写真を読み込めませんでした");
+      if(img.closest(".wx-mark"))return showMarkState(img,"missing");
+      // 盤の小さなマスに長い文を入れると、隣の「取り置く」に重なる。
+      if(img.closest(".bingo-paper .wx-tile")){
+        const missing=document.createElement("span");
+        missing.className="bingo-missing";
+        missing.textContent="写真なし";
+        img.after(missing);
+        return;
+      }
+      const area=img.closest(".bingo-partner .wx-crop,.bingo-paper .wx-chance>span");
+      if(area){
+        const retry=area.querySelector(".wx-retry-bingo")||document.createElement("button");
+        retry.type="button";retry.className="wx-retry-bingo";retry.dataset.wx="retryBingo";
+        retry.disabled=false;retry.removeAttribute("aria-busy");
+        retry.setAttribute("aria-label","写真を読み直す");
+        retry.textContent="再試行";
+        if(!retry.isConnected)area.append(retry);
+        return;
+      }
+      const holder=img.closest('.wx-figure [data-wx="zoom"],.wx-specimen [data-wx="zoom"],.wx-postcard [data-wx="zoom"]');
+      if(holder){
+        const label=holder.querySelector(".wx-retry-text")||document.createElement("span");
+        label.className="wx-retry-text";
+        label.textContent=holder.closest(".wx-postcard")?"再試行":"写真を読み直す";
+        holder.append(label);
+        holder.classList.add("wx-retry");
+        holder.removeAttribute("aria-busy");
+        holder.disabled=false;
+        return;
+      }
+      if(img.closest(".wx-study-thumb")) {
+        img.insertAdjacentHTML("afterend",'<span class="wx-no-photo" aria-label="写真を読み込めませんでした">写真なし</span>');
+      } else img.insertAdjacentText("afterend","写真を読み込めませんでした");
     }
   },true);
 
@@ -248,7 +405,11 @@ export function createNotebook(env) {
       clearTimeout(finishTimer);
       ctx.live=null;ctx.hint=false;ctx.level=0;ctx.revealed.clear();ctx.peeked.clear();play.resetCollision();
       ui.refreshPins();paintShare();
-      if (!m.g && bookOpen() && ["group","bingo"].includes(env.section())) refresh(true);
+      if (!m.g && bookOpen() && ["group","bingo"].includes(env.section())) {
+        if (ctx.route==="team/flag") return finish("team");
+        refresh(true);
+        if (env.section()==="group" && (!ctx.route || ctx.route==="team")) el.querySelector(".fb-page")?.scrollTo({top:0,behavior:"instant"});
+      }
       return;
     }
     if (m.event==="error") {
@@ -271,9 +432,9 @@ export function createNotebook(env) {
     if (prev?.flag!==m.flag)ui.refreshPins();
     if (ctx.detailId && prev?.notes!==m.notes) paintShare();
     if (!bookOpen()) return;
-    if (ctx.route==="team/join") return go("team");
+    if (ctx.route==="team/join") return finish("team");
     if (ctx.route.startsWith("bingo/new/") && m.round?.id!==prev?.round?.id && m.round) return go("bingo");
-    if (ctx.route==="team/invite" && prev?.ticket?.code!==m.ticket?.code) return go("team/invite");
+    if (ctx.route==="team/invite" && prev?.ticket?.code!==m.ticket?.code) return go("team/invite",undefined,true);
     const letterArrived=(prev?.notes.length||0)!==m.notes.length;
     if (env.section()==="group" && !ctx.route.startsWith("clubs/") ||
         env.section()==="bingo" && (prev?.round!==m.round || letterArrived && !ctx.route.startsWith("bingo/new/")) ||
@@ -286,12 +447,13 @@ export function createNotebook(env) {
     share.innerHTML=target && !env.preview() ? shareAction(ctx,target) : "";
     share.hidden=!share.innerHTML;
   }
-  share.addEventListener("click",e=>{
+  share.addEventListener("click",async e=>{
     const b=e.target.closest('[data-wx="share"]');
     if (!b) return;
     e.stopPropagation();
-    if (send("note",{id:ctx.detailId,parent:Number(b.dataset.parent)})) {
-      b.textContent="班に送りました";b.disabled=true;
+    if (await confirmShare(ctx,ctx.detailId,Number(b.dataset.parent))) {
+      const pending=share.querySelector('[data-wx="share"]');
+      if (pending) {pending.textContent="送信中";pending.disabled=true;}
     }
   });
   function observe(o) {
@@ -334,7 +496,7 @@ export function createNotebook(env) {
     get bingoStamps(){return state.souvenirs.length;},
     bingoSummary() {
       const r=play.current();
-      return r?.card && r.mode!=="pair" ? { done:r.card.photos.filter(Boolean).length,lines:completed(r.card).length } : null;
+      return r?.card && r.mode!=="pair" ? { done:r.card.photos.filter(Boolean).length,size:r.card.photos.length,lines:completed(r.card).length } : null;
     },
     bingoRecord:saved=>bingoPhoto(saved,archive.item(saved?.o)),
     diary:()=>state.souvenirs.length || state.stamps.length ? '<section class="wx">'+row("go","souvenirs","散歩の記念切手","ビンゴと試合のあとに集めた写真","gift",state.souvenirs.length+state.stamps.length+"枚")+"</section>":"",

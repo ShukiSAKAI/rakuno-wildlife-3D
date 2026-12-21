@@ -1,0 +1,392 @@
+/* 画面をまたぐ見出し、用紙、フォーカス。本文と小さな数字には角ゴシックを使う。 */
+body :is(h1,h2,h3,h4,summary,legend,button,.fb-head,.fb-sec-name,.ol-head,.desk-title,#side-buttons button) {
+  font-family:var(--font-title);
+  font-weight:700;
+}
+body :is(input,textarea,select,button small,button .note,button .desc,kbd,.fb-date,time) {
+  font-family:var(--font-text);
+}
+body :is(kbd,time,.fb-date,.ol-count,output) { font-variant-numeric:tabular-nums; }
+body :is(button,summary,a,input,textarea,select,[tabindex]):focus-visible {
+  outline:3px solid #bf532a;
+  outline-offset:-3px;
+  scroll-margin:6px;
+}
+body.touch :is(input:not([type=range],[type=checkbox],[type=radio]),textarea) {font-size:max(16px,1em)}
+body :is(dialog,.sheet,#fieldbook,#journal,#keyhelp) {overscroll-behavior:contain}
+body :is(.sheet,dialog) :is(button,a,summary) {touch-action:manipulation}
+body :is(.sheet,dialog,#fieldbook,#journal) :is(button,a,summary) { -webkit-tap-highlight-color:#bc8f4338; }
+body :is(#journal,#keyhelp,.sheet.confirm-sheet,#licenses.sheet) {
+  background:var(--field-paper);
+  color:var(--ink);
+  border-radius:20px;
+}
+body.touch :is(.sheet.confirm-sheet,#licenses.sheet) { border-radius:20px 20px 0 0; }
+
+/* 上下の余白を同じにする。高さはウィンドウの中身に従う。会話の場面と観戦は独自の配置を保つ。 */
+body:not(.touch):not(.birch-looking) :is(
+  #walk-desk>.sheet,#walk-filters>.sheet,#save-panel>.sheet,#quest.sheet:not(.npc-talk),#online-list.sheet:not(.flying),
+  #tag-panel.sheet,#spot-panel.sheet,#pin-stack.sheet,#tour-quiz.sheet,#photo-panel.sheet,
+  #shiori.sheet:not(.sh-home),#journal,#keyhelp,#licenses.sheet,#exhibit.sheet
+) {
+  inset-block:0;
+  margin-block:auto;
+  max-height:calc((100dvh - max(24px,12dvh)) / var(--ui-zoom,1));
+}
+body:not(.touch) :is(#keyhelp,#journal) {height:fit-content}
+body:not(.touch) :is(.sheet.confirm-sheet,#walk-desk>.sheet,#walk-filters>.sheet,#save-panel>.sheet) {
+  border-radius:20px;
+  box-shadow:0 0 0 2px #254f42,0 5px 0 1px #183d34,0 24px 50px #0b211d4d;
+}
+body :is(#walk-desk,#save-panel,.sheet) :is(button,summary) { min-width:0; }
+body :is(.sheet,dialog,#journal,#keyhelp) :is(button[aria-label*="閉じ"],button[aria-label*="戻る"]) {
+  min-height:var(--tap-size,44px);
+  min-width:var(--tap-size,44px);
+}
+.gp-icon {display:block;flex:none;width:1.4em;aspect-ratio:1;overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 0 #533e2321)}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) :is(.sheet,dialog,#fieldbook,#keyhelp,#journal,#start,#startup) button > .gp-icon {
+    transition:transform .18s var(--field-curve);
+  }
+  html:not(.less-motion) :is(.sheet,dialog,#fieldbook,#keyhelp,#journal,#start,#startup) button:is(.aim-over,:focus-visible) > .gp-icon {
+    transform:rotate(-6deg) translateY(-2px);
+  }
+  @media(hover:hover) {
+    html:not(.less-motion) :is(.sheet,dialog,#fieldbook,#keyhelp,#journal,#start,#startup) button:hover > .gp-icon {
+      transform:rotate(-6deg) translateY(-2px);
+    }
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+
+/* 見慣れた背表紙と並木はそのまま、見開きに散歩メニューと同じ絵札を使う。 */
+#startup .cover-print {position:relative}
+#startup .cover-print .gp-icon {position:absolute;left:39%;bottom:3%;width:18%}
+#startup .startup-content:has(#startup-avoid[hidden]) {border-radius:8px 22px 22px 8px}
+#startup .startup-lead {font-family:var(--font-text);font-size:14px}
+#startup :is(#startup-data,.ver-pill,#title-motion) {min-height:44px}
+#startup :is(#startup-next,#startup-retry) {border-radius:14px;box-shadow:0 3px 0 #9f6c35}
+#startup #startup-avoid:not([hidden]), #start .card {
+  background:var(--field-paper);border-radius:18px;
+  box-shadow:0 0 0 2px var(--cover),0 5px 0 #183d34,var(--win-shadow);
+}
+#startup-step-title {display:flex;align-items:center;gap:8px}
+#startup-step-title .gp-icon,#start .card h1 .gp-icon {
+  width:35px;background:var(--paper);padding:2px;border-radius:50%;
+}
+#startup-avoid :is(fieldset,.startup-step-actions) {border-color:#c0c7ac}
+#startup-avoid fieldset:first-of-type {display:grid;grid-template-columns:1fr 1fr}
+#startup-avoid fieldset:first-of-type label {
+  display:grid;grid-template-columns:auto 1fr;align-items:center;align-content:center;
+  gap:3px 6px;padding:8px;min-width:0;position:relative;border-radius:12px;
+  background:var(--milk);font-family:var(--font-title);line-height:1.25;
+}
+#startup-avoid fieldset:first-of-type label:has(:checked) {
+  background:var(--meadow-tint);box-shadow:inset 0 0 0 1px var(--pasture),0 2px var(--pasture);
+}
+#startup-avoid fieldset:first-of-type .gp-icon {width:36px;grid-column:2;justify-self:center;margin-left:-20px}
+#startup-avoid fieldset:first-of-type span {grid-column:1/-1;text-align:center;overflow-wrap:anywhere;text-wrap:balance}
+#startup-avoid fieldset:first-of-type input {accent-color:var(--cover);width:17px;height:17px;margin:0}
+#startup #startup-name {border-radius:10px;min-height:44px;background:var(--milk);font-size:16px}
+#startup-avoid #startup-avoid-groups button {min-height:44px;border-radius:10px;background:var(--milk)}
+#startup-avoid #startup-avoid-groups button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--cover),0 2px #274936}
+#startup-avoid #startup-wardrobe {
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  background:var(--meadow-tint);border-radius:12px;font-weight:700;
+}
+#startup-avoid #startup-wardrobe .gp-icon {width:32px}
+#startup-avoid #startup-outfits-motion {min-height:44px}
+#startup .startup-outfit-cards figure {border-radius:14px;background:linear-gradient(var(--milk) 75%,var(--meadow-tint))}
+#startup #startup-outfits {border-radius:14px}
+#startup-avoid #startup-continue,#start #play {
+  min-height:48px;background:var(--cover);border-radius:12px;
+  box-shadow:0 3px #163c31;font-family:var(--font-title);font-size:17px;
+}
+#startup-avoid #startup-continue:active,#start #play:active {transform:translateY(2px);box-shadow:none}
+#startup-avoid .startup-step-actions {padding:10px 14px 13px;border-top:var(--field-stitch)}
+#start .card h1 {gap:8px;padding-block:8px}
+#start .card h1 span {flex:1;text-wrap:balance;overflow-wrap:anywhere}
+#start .card .signposts button {border-radius:14px;padding:5px;gap:7px;overflow-wrap:anywhere}
+#start .signposts .trail-label .gp-icon {width:23px}
+#start .signposts .trail-label b {font-family:var(--font-title)}
+#start .signposts .trail-print {border-radius:10px}
+#start :is(.desk-launch button,#walk-data,#tut-again,.fold summary) {border-radius:12px;min-height:48px}
+#start :is(.desk-launch,#walk-data,.fold summary) .gp-icon {width:32px}
+:is(#startup-avoid,#start,#si-preferences) .set-tabs:has([data-pane=env]) [data-pane] {
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  color:var(--cover);border:1px solid var(--rule);background:var(--milk);
+  min-height:48px;border-radius:12px;font-family:var(--font-title);line-height:1.25;
+  text-align:start;overflow-wrap:anywhere;font-size:14px;padding:6px 4px;
+}
+:is(#startup-avoid,#start,#si-preferences) .set-tabs .gp-icon {width:27px}
+:is(#startup-avoid,#start,#si-preferences) .set-tabs:has([data-pane=env]) [data-pane][aria-selected=true] {
+  background:var(--meadow-tint);border-color:var(--cover);box-shadow:inset 0 0 0 1px var(--cover),0 3px 0 var(--cover);
+  font-weight:700;text-decoration:underline;text-underline-offset:3px;
+}
+@media(max-width:440px) {
+  #start .card h1>.gp-icon,#start .signposts button:not([data-place=people]) .trail-label .gp-icon {display:none}
+  #start .signposts .trail-label {display:flex;flex-wrap:wrap}
+  #start .signposts .trail-label small {width:100%}
+  #start .signposts button[data-place=people] .trail-label small {width:auto;margin-left:auto}
+  #startup [data-startup-step]:not([hidden]) {padding:12px;gap:11px}
+  #startup-avoid .prep-head {gap:6px;padding:5px 9px}
+}
+@media(max-height:540px),(max-width:350px) {
+  #startup-step-title .gp-icon {display:none}
+  #startup-step-title {font-size:16px}
+  #startup-avoid .startup-step-actions {padding-block:4px 8px}
+  #startup-avoid fieldset:first-of-type label {font-size:13px;padding:6px}
+  #startup #startup-avoid:not([hidden]) {height:calc(100dvh - 30px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) #startup [data-startup-step]:not([hidden]),
+  html:not(.less-motion) :is(#start,#startup,#si-preferences) .set-pane:not([hidden]) {
+    animation:turn-page .22s ease-out;
+  }
+}
+@keyframes turn-page {from{transform:translateX(10px);opacity:.45}}
+
+#start .card .online-row input[type=text] {min-width:min(100%,140px);width:100%;max-width:100%;min-height:44px}
+#start .online-row .ol-start {min-width:0}
+#start .online-row select {min-height:44px;max-width:100%}
+
+/* 景色を広く残すため、散歩中は左下の一列と手元の丸ボタンだけを整える。 */
+body:not(.touch) #side-buttons {
+  background:rgb(255 250 235 / .95);border:1px solid #fbf0d8;
+  border-radius:15px;box-shadow:0 2px 0 #ac9d7e,0 4px 0 #2f5143,0 6px 12px #081f2140;
+}
+#side-buttons :is(button,#pc-book) .gp-icon {width:24px;height:24px}
+#side-buttons #pc-book .gp-icon,body.touch #t-book .gp-icon {
+  background:var(--paper);border-radius:50%;padding:1px;
+}
+body.touch #t-book .gp-icon {width:30px;height:30px}
+#side-buttons #pc-book .t-count {font-family:var(--font-text);font-variant-numeric:tabular-nums}
+body:not(.touch) #side-buttons :is(button,#pc-book) {border-radius:11px}
+body:not(.touch) #side-buttons > button:not(#pc-book):is(:hover,:focus-visible,.aim-over) {background:var(--meadow-tint)}
+@media(min-height:712px) and (min-width:1001px){
+  body:not(.touch) #side-buttons > button,body:not(.touch) #side-buttons .gp-kit-row>#pc-grove-tools {
+    min-height:44px;gap:6px;font-size:13px;letter-spacing:0;
+  }
+}
+@media(max-width:1000px){
+  #side-buttons #pc-features>.gp-icon {display:none}
+}
+@media(max-width:740px),(max-height:530px) {
+  #side-buttons button:not(#pc-features) {padding:4px}
+  #side-buttons #pc-book {padding:4px}
+}
+@media(max-height:440px) {
+  body:not(.touch) #side-buttons {
+    display:grid;grid-template-columns:repeat(2,minmax(42px,1fr));bottom:24px;max-width:112px;
+  }
+  body:not(.touch) #side-buttons .gp-kit-row {grid-column:2;grid-row:2}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.less-motion) #side-buttons button .gp-icon {transition:transform .18s var(--field-curve)}
+  html:not(.less-motion) #side-buttons button:is(:hover,:focus-visible,.aim-over) .gp-icon {transform:translateY(-2px) rotate(-6deg)}
+}
+
+/* 学内の看板。お知らせの見出しと押せる手がかりを分ける。 */
+#spot-panel .sp-head {gap:6px;padding-inline:0}
+#spot-panel .sp-head b {text-wrap:balance;text-align:center}
+#spot-panel .sp-location {display:flex;align-items:center;gap:8px;margin:10px 0;color:var(--ink-soft);font-weight:700}
+#spot-panel :is(.sp-location,.sp-riddle-box h4)>.gp-icon {flex:none;width:38px;height:38px}
+#spot-panel .sp-head>div {flex:1;min-width:0;overflow-wrap:anywhere}
+#spot-panel .sp-head b,#spot-panel .sp-steps b,#spot-panel h4 {font-family:var(--font-title)}
+#spot-panel .sp-steps li {padding:0 0 8px 6px;border-bottom:var(--field-stitch)}
+#spot-panel .sp-riddle-box h4 {display:flex;align-items:center;gap:8px}
+#spot-panel :is(.sp-manner,.sp-season,.sp-riddle-box) {border-radius:13px;padding:12px}
+#spot-panel .sp-rec {text-align:left;overflow-wrap:anywhere}
+#spot-panel .sp-rec:is(:focus-visible,.aim-over) {outline:2px solid var(--pasture);outline-offset:-2px}
+#spot-panel .sp-close {background:var(--meadow-tint);border-radius:50%}
+#spot-panel .paper-prev {flex:none}
+#spot-panel .sp-body {overflow-wrap:anywhere}
+#spot-panel .sp-invite {font-weight:700}
+#hud #riddle-hud {border:0;border-radius:14px;max-width:min(295px,100%);padding:2px;
+  background:var(--cover);color:var(--milk);font:500 14px/1.5 var(--font-text)}
+#riddle-hud .rh-head {display:flex;gap:2px;align-items:center;justify-content:space-between}
+#riddle-hud .rh-head button {border:none;min-height:44px;padding:3px 6px;color:inherit;background:none;
+  font:700 14px/1.3 var(--font-title);border-radius:12px;cursor:pointer}
+#riddle-hud .rh-head .rh-fold {display:flex;align-items:center;gap:5px;justify-content:flex-start;flex:auto;text-align:left}
+#riddle-hud .rh-fold .gp-icon {width:28px;height:28px;flex:none}
+#riddle-hud .rh-fold b {font-size:inherit;white-space:nowrap}
+#riddle-hud .rh-fold::after {content:"";border:solid currentColor;border-width:0 2px 2px 0;width:6px;height:6px;
+  transform:rotate(45deg);margin:0 4px 3px 3px;flex:none}
+#riddle-hud .rh-fold[aria-expanded=true]::after {transform:rotate(225deg);margin-block:4px 0}
+#riddle-hud .rh-head .rh-stop {flex:none;white-space:nowrap;color:var(--milk);font-size:13px}
+#riddle-hud .rh-head button:is(:hover,:focus-visible,.aim-over) {background:#fffbdf26;outline:2px solid currentColor;outline-offset:-3px}
+#riddle-hud #riddle-clue {margin:0;max-height:26dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  padding:7px 10px;background:var(--paper);color:var(--ink);border-radius:4px 4px 12px 12px}
+@media(max-width:460px),(max-height:500px){
+  #spot-panel .sp-head .paper-prev {padding:0;min-width:44px;width:44px;justify-content:center}
+  #spot-panel .sp-head .paper-prev span {display:none}
+  #spot-panel .sp-head .paper-prev .ic {width:20px;height:20px}
+  #spot-panel .sp-head b {font-size:16px;line-height:1.35}
+  #spot-panel .sp-location>.gp-icon {width:31px;height:31px}
+}
+@media(max-width:370px){
+  #riddle-hud .rh-head button {padding-inline:4px;font-size:13px}
+  #riddle-hud .rh-fold .gp-icon {width:21px;height:21px}
+}
+
+/* 看板から見に来た写真。秒が一桁になっても操作を動かさない。 */
+body #preview-return {border-radius:14px;background:var(--cover);color:var(--milk);padding:7px 9px;text-align:left;font-size:13px}
+#preview-return .pr-caption {display:grid;line-height:1.42;overflow-wrap:anywhere}
+#preview-return .pr-caption strong {font-family:var(--font-title);font-size:16px}
+#preview-return .pr-caption b {display:inline-block;min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+body #preview-return .pr-btns button {min-height:44px;font:700 14px/1.35 var(--font-title);border-radius:9px;white-space:normal}
+body #preview-return .pr-back {color:var(--cover);background:var(--paper)}
+#preview-return .pr-btns button:is(:focus-visible,.aim-over,:hover) {outline:2px solid #efcf84;outline-offset:1px}
+body.touch #preview-return .pr-btns button {justify-content:center;flex:auto;padding-inline:6px}
+@media (max-height:500px) {
+  body.touch #preview-return:not([hidden]) {top:auto!important;bottom:calc(30px + env(safe-area-inset-bottom));left:50%;right:auto;
+    transform:translateX(-50%);width:max-content;max-width:calc(100vw - 254px);flex-direction:column;align-items:center;gap:3px}
+  body.touch #preview-return .pr-caption {display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:center}
+}
+
+/* 遊覧飛行の入口。距離の横の矢印は北を上にした方角。 */
+body #tour-menu {background:var(--field-paper);color:var(--ink);border:0;border-radius:18px;box-shadow:0 0 0 2px var(--cover),0 0 0 100vmax #0b211c9c}
+body.touch #tour-menu {border-radius:20px 20px 0 0;max-height:calc(88dvh - env(safe-area-inset-top))}
+#tour-menu .tm-head {padding:6px 9px;gap:6px;background:var(--cover);color:var(--milk)}
+#tour-menu .tm-head b {display:flex;align-items:center;justify-content:center;gap:5px;flex:1;text-align:center;
+  text-wrap:balance;font:700 18px/1.4 var(--font-title)}
+#tour-menu .tm-head .gp-icon {width:35px;height:35px;flex:none}
+#tour-menu .tm-head button {min-height:44px;color:inherit;background:#ffffff20;border:none;flex:none;cursor:pointer;border-radius:10px}
+#tour-menu .tm-head .paper-prev {display:flex;align-items:center;justify-content:center;gap:4px;min-width:44px;font-size:14px}
+#tour-menu .tm-head .ic {color:inherit;width:19px;height:19px}
+#tour-menu .tm-body {background-color:var(--paper);touch-action:pan-y;overflow-wrap:anywhere}
+#tour-menu .tm-help {padding:7px 0;color:var(--ink-soft)}
+#tour-menu .tm-main button {border-radius:13px;font:700 15px/1.4 var(--font-title);min-width:0}
+#tour-menu .tm-main button>span:last-child {display:flex;align-items:center;justify-content:center;text-wrap:balance;gap:6px}
+#tour-menu .tm-main .gp-icon {width:33px;height:33px;flex:none}
+#tour-menu .tm-main .trail-print {overflow:hidden;border-radius:10px}
+#tour-menu .tm-list button {min-height:50px}
+#tour-menu .tm-list small {display:flex;align-items:center;gap:6px;font-size:14px}
+#tour-menu .tm-list i {display:block;width:14px;height:16px;clip-path:polygon(50% 0,100% 100%,50% 79%,0 100%);
+  background:var(--clay-ink);transform:rotate(var(--bearing))}
+#tour-menu button:is(:focus-visible,.aim-over) {outline:3px solid #a55c30;outline-offset:-3px}
+#tour-menu .tm-head button:is(:focus-visible,.aim-over) {outline-color:var(--milk)}
+@media(max-width:420px){
+  #tour-menu .tm-head b {font-size:16px}
+  #tour-menu .tm-head .gp-icon {display:none}
+  #tour-menu .tm-main .gp-icon {width:28px;height:28px}
+}
+@media (max-width:355px) {
+  #tour-menu .tm-head .paper-prev .ic {display:none}
+  #tour-menu .tm-main button>span:last-child {font-size:14px;gap:3px}
+}
+
+/* 直行した設定以外の項目は一時停止に残す。 */
+#start.paused .card h1:after {display:none}
+#start.paused .card h1 .gp-icon {width:32px}
+#start.paused .card h1 #pause-heading {
+  font-family:var(--font-title);
+  text-align:start;
+}
+#start[data-detail] .card > :not(h1,.pause-current,#settings-language),
+#start[data-detail=online] #settings-language,
+#start[data-detail] .card > .pause-current > summary {display:none}
+#start .card > .pause-current {border:none;margin:0;padding:0;background:none;box-shadow:none}
+#start[data-detail=game] .card {height:min(85dvh,780px);scroll-padding-top:76px}
+#start[data-detail=online] .card {max-width:510px}
+#start[data-detail] .card > h1 {margin-bottom:14px}
+#start .card > .pause-current .set-tabs {margin-block:0 16px}
+#start .card .set-tabs .gp-icon {width:clamp(28px,7vw,39px);height:auto}
+#start .card .set-tabs button {gap:4px;padding:6px;min-height:56px}
+#start .card :is(select,input[type=text]) {font-size:max(16px,1em)}
+#start .card .set-pane :is(select,button), #start .card .pause-foot button {min-height:44px}
+#start .card :is(.set-tabs,.set-pane) button {white-space:normal;overflow-wrap:anywhere}
+#start .card .pause-current :is(h2,.pref-row > span:first-child) {font-family:var(--font-title)}
+#start .card .pause-current #settings-audio button {min-height:46px}
+.online-row .ol-name {display:none}
+#start .card .online-row {
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;
+  padding:0 2px 12px;background:none;border:0;margin:12px 0 0;
+  font:500 max(14px,calc(15px * var(--read-size,1)))/1.5 var(--font-text);
+}
+#start .card .online-row .online-switch {
+  grid-column:1/-1;gap:12px;padding:14px 12px;border-radius:15px;
+  color:var(--ink);background:#e5eddb;align-items:center;
+}
+#start .online-switch .online-label b {font-family:var(--font-title);font-size:1.06em;color:var(--cover)}
+#start .online-switch .online-label small {font-size:.93em;margin-top:3px}
+#start .online-switch input:checked + .sw {background:var(--pasture)}
+#start .online-switch .sw {background:#728073}
+#start .online-row .ol-name {display:block;align-self:center}
+#start .card .online-row input[type=text] {min-width:0;margin:0}
+#start .online-row .ol-start {grid-column:1/-1;display:grid;grid-template-columns:subgrid;font-size:inherit;gap:inherit}
+#start .online-row :is(input[type=text],select) {padding:8px;border:1px solid #879f91;border-radius:9px;color:var(--ink);background-color:var(--milk)}
+#start .online-row .ol-status {grid-column:1/-1;grid-row:1}
+.online-row .ol-status {display:flex;align-items:center;justify-content:center;gap:.45em}
+.online-row .ol-status .gp-icon {width:29px;height:29px}
+.online-row .ol-status[data-status=off] .gp-icon {filter:grayscale(1)}
+.online-row .ol-status:not([data-status]), #startup-online-slot .ol-status[data-status=off] {display:none}
+.online-row .ol-status #online-note {
+  font:700 max(14px,calc(15px * var(--read-size,1)))/1.4 var(--font-title);color:var(--ink);
+}
+.online-row .ol-status[data-status=retrying] #online-note {color:var(--clay-ink)}
+@media(max-width:380px) {
+  #start .card .online-row {grid-template-columns:1fr;gap:6px}
+  #start .online-row .ol-start {grid-template-columns:minmax(0,1fr)}
+}
+.quest-reset-box {margin-top:22px;border-top:var(--field-stitch);padding:17px 0 0}
+#quest-reset.reset-btn {
+  display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;width:100%;
+  padding:9px 12px;color:#843329;background:#fff6e8;border:1px solid #ba7960;
+  font:700 max(14px,calc(15px * var(--read-size,1)))/1.45 var(--font-title);border-radius:12px;
+}
+#quest-reset svg {flex:none}
+#quest-reset:is(.aim-over,:focus-visible,:active) {background:#fbe0ce;outline:2px solid #843329;outline-offset:2px}
+#quest-reset-note {display:block;text-align:center;margin:7px auto 4px;color:#73382c;font-size:max(13px,.9em)}
+#env-time .env-items[data-tab=fixed]:not([hidden]) {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%;
+}
+#env-time [data-val=real] {grid-column:1/-1}
+#env-time .env-items button:has(.gp-icon) {
+  display:flex;flex-direction:column;align-items:center;justify-content:start;min-width:0;
+  gap:2px;position:relative;padding:5px 1px;line-height:1.3;overflow-wrap:anywhere;
+}
+#env-time button .gp-icon {width:min(45px,85%);height:auto}
+#env-time .env-items button.on:has(.gp-icon)::before {
+  position:absolute;right:2px;top:4px;width:14px;height:14px;margin:0;
+}
+.confirm-sheet h2, .confirm-sheet .confirm-buttons button {text-wrap:balance}
+#start .card #resume-line:not([hidden]) {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;
+  width:100%;margin:0 0 12px;padding:10px 12px;border:1px solid #cebc84;border-radius:14px;
+  text-align:left;background:#fff2c8;color:var(--ink);box-shadow:0 2px 0 #cebc84;
+  font:500 max(14px,calc(15px * var(--read-size,1)))/1.5 var(--font-text);white-space:normal;overflow-wrap:anywhere;
+}
+#start .card #resume-line span, #startup-avoid #startup-resume span {text-wrap:pretty;line-break:strict}
+#start .card #resume-line b {display:block;color:var(--fir);font:700 1.1em var(--font-title)}
+#start .card #resume-line i {font:700 24px var(--font-title)}
+#start .card #resume-line .gp-icon {width:40px}
+#start .card #resume-line:is(.aim-over,:focus-visible,:active) {outline:3px solid var(--cover);outline-offset:2px}
+#start[data-detail] .card #resume-line:not([hidden]) {display:none}
+#startup-avoid #startup-resume:not([hidden]) {
+  text-align:start;color:var(--ink);background:#fff2ce;
+  display:grid;grid-template-columns:min(29%,6em) 1fr;gap:12px;align-items:center;
+  border-radius:9px;padding:8px 11px;margin:6px 0;line-height:1.55;overflow-wrap:anywhere;
+}
+#startup-resume b {color:var(--cover);font:700 1em/1.5 var(--font-title)}
+@media (max-width:355px){
+  #startup-avoid #startup-resume:not([hidden]) {grid-template-columns:1fr;gap:1px}
+}
+
+/* 一時的な描画中断の間は、景色がなくても次の動作を判断できるようにする。 */
+#scene-recovery {
+  margin:auto;box-sizing:border-box;width:min(338px,100vw - 26px);padding:18px 22px 20px;
+  max-height:calc(100dvh - 34px);overflow:auto;overscroll-behavior:contain;
+  background:var(--paper);color:var(--ink);text-align:center;
+  border:2px solid var(--cover);border-radius:19px;box-shadow:0 3px 0 #d4ccae,0 5px 0 var(--cover),0 16px 35px #10352652;
+}
+#scene-recovery::backdrop {background:#1a3d34b8}
+#scene-recovery img {display:block;margin:0 auto 7px}
+#scene-recovery h2 {font:700 18px/1.42 var(--font-title);color:var(--cover);margin:0}
+#scene-recovery p {margin:10px 0 0;padding-top:10px;border-top:var(--field-stitch);font:500 15px/1.6 var(--font-text);text-align:left}
+@media(max-height:300px) {
+  #scene-recovery {padding-block:12px}
+  #scene-recovery img {display:none}
+}

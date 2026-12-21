@@ -35,12 +35,12 @@ export function createContacts({url,send,nameOf,notice,refresh}){
       if(m.state==="accepted"){
         const name=nameOf(m.id)||known[m.key]||"フレンド";
         friends.set(m.key,{id:m.id,name});
-        if(ready)notice(name+"さんとフレンドになりました。");
+        if(ready)notice(name+"さんとフレンドになりました。","friend");
       }
       if(m.state==="incoming"||m.state==="sent"){
         if(m.state==="sent")for(const [id,r] of requests)if(r.state==="sent")requests.delete(id);
         requests.set(m.id,{state:m.state,until:Date.now()+300000});
-        if(m.state==="incoming")notice(nameOf(m.id)+"さんからフレンド申請です。オンラインの「仲間」で確認できます。");
+        if(m.state==="incoming")notice(nameOf(m.id)+"さんからフレンド申請です。オンラインの「仲間」で確認できます。","friend");
       }
       persist();
     }

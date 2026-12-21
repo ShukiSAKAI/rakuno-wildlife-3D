@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {describePins,groupPins,pinPriority,pinStyle,fanSlots} from "../src/observations/marker-plan.js";
+import {describePins,groupPins,pinPriority,pinStyle,fanSlots,markerNameRect} from "../src/observations/marker-plan.js";
 import {LENS_UNLOCK,lensPower,compassName} from "../src/walk/binoculars.js";
 
 const now=Date.parse("2026-12-18T15:01:00Z");
@@ -53,4 +53,24 @@ test("双眼鏡は15種、2倍から10倍。北を正面に東西を取り違え
   assert.equal(LENS_UNLOCK,15);
   assert.deepEqual([-10,7.5,11,NaN].map(lensPower),[2,7.5,10,2]);
   assert.deepEqual([0,-Math.PI/2,Math.PI,Math.PI/2,-4*Math.PI].map(compassName),["北","東","南","西","北"]);
+});
+
+test("写真の名札は普段は下に置き、主人公の顔に重なる場合は上に寄せる",()=>{
+  const face={left:166,top:373,right:224,bottom:432};
+  assert.deepEqual(markerNameRect(183,362,98,23,390,844,[],null,274,42),
+    {left:134,right:232,top:362,bottom:385});
+  assert.deepEqual(markerNameRect(183,362,98,23,390,844,[],face,274,42),
+    {left:134,right:232,top:244,bottom:267});
+  const note={left:10,right:352,top:180,bottom:310};
+  const side=markerNameRect(183,362,98,23,390,844,[note],face,274,42);
+  assert.ok(side.left>face.right && side.right<390);
+  assert.equal(markerNameRect(183,362,98,23,390,844,[note,side],face,274,42).right<face.left,true);
+  assert.equal(markerNameRect(183,362,228,23,390,844,[note],face,274,42),null);
+});
+test("画面外、測定前、ほかの操作と重なる名札にはタップ判定を作らない",()=>{
+  const at=(x,y,w,h,occupied=[])=>markerNameRect(x,y,w,h,320,568,occupied,null,140,30);
+  for(const args of [[5,98,100,26],[101,567,110,26],[160,92,0,24],[NaN,97,99,25]])assert.equal(at(...args),null);
+  const other=at(107,92,102,28);
+  assert.equal(at(145,94,74,26,[other]),null);
+  assert.ok(at(207,94,74,26,[other]));
 });

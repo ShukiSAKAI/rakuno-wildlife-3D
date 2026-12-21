@@ -11,3 +11,11 @@ export function inPageBack({ previous, origin, target }) {
   const route = previous.notebook?.route || SECTION_ROUTE[previous.bookSec];
   return route === target ? "history" : "target";
 }
+
+// 同じ盤での設定や一手は、別のページを訪ねた履歴にしない。
+// 地図や日記、班から戻ってきた道は残す。
+export function bingoEntryPoint(trail) {
+  let end=trail.length;
+  while(end && trail[end-1].bookSec==="bingo" && !trail[end-1].bookPage) end--;
+  return end;
+}

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { campusWeek, weekPhotos, dailyPhoto } from "../src/community/campus-week.js";
+import { campusWeek, weekPhotos, weekPreview, weekPeriod, weekHero, dailyPhoto } from "../src/community/campus-week.js";
 import { photoLicense } from "../src/exploration/records.js";
-import { collectionCounts, createReader, dayInJapan, pageOf } from "../src/observations/book-reader.js";
+import { collectionCounts, createReader, dayInJapan, pageOf, reportEntries } from "../src/observations/book-reader.js";
 import { campusCalendar, monthPhoto, seasonIdeas } from "../src/observations/fieldbook.js";
 import { readPractice, savePractice, practiceBest } from "../src/games/tag/practice-record.js";
 import { readPreferences } from "../src/ui/reading-settings.js";
@@ -45,6 +45,20 @@ test("写真がない記録を読込中の表示から区別し、利用でき�
   assert.deepEqual(week.first,[]);
 });
 
+test("掲示板の写真から、今週と過去の同じ月を取り違えずに記録を開ける",()=>{
+  const now=Date.parse("2026-12-24T04:00:00Z");
+  const rows=[entry(1,"2025-12-03"),entry(2,"2024-12-25"),entry(3,"2026-12-01")];
+  const preview=()=>weekPreview(campusWeek(rows,undefined,now));
+  assert.match(preview(),/data-period="past"[\s\S]*過去の12月の記録[\s\S]*2件を見る/);
+  rows.push(entry(4,"2026-12-23"));
+  assert.match(preview(),/data-period="field"[\s\S]*今週の記録[\s\S]*1件を見る/);
+  assert.equal(weekPreview(campusWeek([],undefined,now)),"");
+  const waiting=campusWeek(rows,undefined,now,"2026-12-19T11:00:00Z");
+  assert.match(weekHero(waiting),/更新待ち/);
+  assert.doesNotMatch(weekHero(waiting),/今週 0件/);
+  assert.match(weekPreview(waiting,true),/data-week="past"/);
+});
+
 test("日本で月曜日になる瞬間に今週を切り替え、日付をまたぐ年末年始にも対応する",()=>{
   const when=Date.parse("2026-12-27T15:00:00Z");
   const old=campusWeek([],undefined,when-1);
@@ -65,6 +79,11 @@ test("日本で月曜日になる瞬間に今週を切り替え、日付をま�
   assert.deepEqual(ids(jan.field),[4,5,3,2]);
   assert.deepEqual(ids(jan.first),[4]);
   assert.equal(jan.month,1);
+  assert.match(weekPeriod(week,"field"),/2026\/12\/28 – 2027\/01\/03/);
+  assert.match(weekPeriod(week,"past"),/過去の12月の記録/);
+  assert.match(weekPeriod(jan,"first"),/2027\/01\/01</);
+  assert.match(weekPeriod(jan,"newNames"),/2026\/12\/03 – 2027\/01\/01/);
+  assert.match(weekPeriod(jan,"previous"),/2025\/12\/27 – 2026\/01\/02/);
 });
 
 test("実際に観察した日と登録日を区別し、非公開の記録や存在しない日を除く",()=>{
@@ -164,4 +183,14 @@ test("過去の登録が現在の写真一覧から外れても、全体と分�
   assert.equal(result.found,3);
   assert.deepEqual(result.groups["鳥"],{found:2,total:3});
   assert.deepEqual(result.groups["虫"],{found:1,total:1});
+});
+
+test("まとめとレポートで非表示の種と依頼の答えを伏せ、野帳の登録は変えない",()=>{
+  const book = {オシドリ:{t:4}, ツユクサ:{t:1}, ヒヨドリ:{t:3}, ヤマゲラ:{t:2,shown:true}};
+  const before = structuredClone(book);
+  const rows = reportEntries(book, name=>name!=="オシドリ", new Set(["ヒヨドリ"]));
+  assert.deepEqual(rows.map(([name])=>name),["ヤマゲラ","ツユクサ"]);
+  assert.deepEqual(book,before);
+  assert.equal(reportEntries(book, ()=>false, new Set()).length,0);
+  assert.equal(reportEntries(book, ()=>true, new Set()).length,4);
 });

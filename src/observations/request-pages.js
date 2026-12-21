@@ -1,7 +1,7 @@
 import {esc,photo,credit,dateLabel,clueSource} from "../exploration/elements.js";
 import {AREA_NAMES,areaIndex,photoLicense,FIELD_NAMES} from "../exploration/records.js";
 import {volumes,volumeOf,searchWord} from "../progress/field-index.js";
-import {icon} from "../ui/icons.js";
+import {icon,illustratedIcon} from "../ui/icons.js";
 import {seasonStart} from "../exploration/annual-calendar.js";
 import {LINEAGE} from "../games/hunt/hunt-layout.js";
 import {photoClue,maskedTask,makeTrail,purpose,regularKinds,specialKinds,DIFFICULTIES} from "./assignments.js";
@@ -210,8 +210,8 @@ export function weeklyPicks({choices,regions,month},week,canFind,saved,focus){
     ${firsts.length?`<details class="rq-firsts"><summary>学内での最初の観察を振り返る</summary>
       <small>${dateLabel(week.asOf)}までに収録した公開記録での最初の日です。後から記録が加わると変わります。開花や繁殖を確認した日とは限りません。</small>
       ${firsts.join("")}</details>`:""}
-    ${links.map(([id,title])=>`<button class="rq-check rq-week" data-visit-week="${id}" type="button">${icon(id==="go"?"leaf":"book")} ${title}
+    ${links.map(([id,title])=>`<button class="rq-check rq-week" data-visit-week="${id}" type="button">${illustratedIcon(({go:"walk",season:"leaf",field:"book",added:"photo",previous:"history"})[id])} ${title}
       <span>${Array.isArray(week[id])?week[id].length+"件":""}</span></button>`).join("")}
-    <button type="button" class="rq-check rq-week" data-visit-week="focus">${icon("compass")} ゲームで深める分野 <span>${esc(FIELD_NAMES[focus]||"おまかせ")}</span></button>
+    <button type="button" class="rq-check rq-week" data-visit-week="focus">${illustratedIcon("compass")} ゲームで深める分野 <span>${esc(FIELD_NAMES[focus]||"おまかせ")}</span></button>
     ${regions.length?`<p>${icon("map")} 野帳で写真が少ない場所　<b>${esc(regions[0].name)}</b>　${regions[0].got} / ${regions[0].total}件</p>`:""}`;
 }

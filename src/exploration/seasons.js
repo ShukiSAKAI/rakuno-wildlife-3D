@@ -1,6 +1,7 @@
 import {button,attr,row,heading,back,help,actions,figure,photo,credits,empty,esc} from "./elements.js";
 import {monthOf, dateInJapan} from "./records.js";
 
+const seasonalArt={spring:'avenue',summer:'butterfly',autumn:'palette',winter:'forest'};
 export const LETTERS = {
   spring:{season:"春",name:"白樺の向こう",label:["5月のシラカンバ","4月の鳥"],
     line:"新入生に並木を紹介したいんだ。一枚ずつ探して、案内状の表紙を選んでくれる？"},
@@ -110,10 +111,16 @@ export function createSeasons(ctx) {
           shown.slice(0,8).map(o=>row("map",o.id,o.name,ctx.place(o),"here")).join("") :
           empty(list.length?"設定の「生き物の記録」を「すべての記録」にすると、ほかの月も探せるよ。":"今の表示条件では候補がありません。苦手な分類は伏せたままにしておけます。"));
     }
+    // 全部そろうまでは、次に探す写真を見本や受け取る品より先に示す。
+    const pending=[];
     const slots=d.label.map((label,i)=>{
       const o=archive.item(l?.ids[i]);
       if (!o && l?.ids[i]) return help(label+" ・ 今は非表示です。分類の設定を戻すともう一度見られます。");
-      if(!o)return l?.at&&!l.sent?row("se-search",i,label,"写真の目印を探す","search"):help(label);
+      if(!o&&l?.at&&!l.sent){
+        pending.push(row("se-search",i,label,"写真の目印を探す","search"));
+        return "";
+      }
+      if(!o)return help(label);
       const picked=key==="spring" && l.front===i;
       return `<article class="wx-article"><b>${label}${picked?"　表紙":""}</b>${figure(o,o.name+" ・ "+ctx.place(o))}
         ${!l.sent && key==="spring" ? button("se-front",i,picked?"選んだ表紙":"これを表紙に",picked?"primary":""):""}
@@ -141,11 +148,11 @@ export function createSeasons(ctx) {
       const possible=key==="autumn" ? new Set(pickFrom(key,0,l).map(o=>o.name)).size>=3 : d.label.every((_,i)=>pickFrom(key,i,l).length);
       action=possible?button("se-accept",key,"お願いを受ける","primary"):empty("今の表示条件では遊べません。設定を変えるか、次の季節の手紙を待ってね。");
     } else action=help("散歩の季節が"+d.season+"になったら受けられます。");
-    return heading(d.season+" ・ "+d.name,"leaf")+
-      '<div class="wx-letter"><b>シオリさんから</b><p>'+d.line+'</p></div>'+action+
+    return heading(d.season+" ・ "+d.name,seasonalArt[key])+
+      '<div class="wx-letter"><b>シオリさんから</b><p>'+d.line+'</p></div>'+pending.join("")+action+
       (ctx.gift?.("season."+key)??"")+(l||accepting?slots:"")+
       heading("四季の手紙","book")+Object.entries(LETTERS).filter(([k])=>k!==key).map(([k,x])=>
-        row("se-show",k,x.season+" ・ "+x.name,"","leaf",state.seasonal[k]?.sent?"報告済み":state.seasonal[k]?"続きから":k===current()?"受付中":"")).join("");
+        row("se-show",k,x.season+" ・ "+x.name,"",seasonalArt[k],state.seasonal[k]?.sent?"報告済み":state.seasonal[k]?"続きから":k===current()?"受付中":"")).join("");
   }
   function action(cmd,v) {
     const key=keyAt(),l=state.seasonal[key];

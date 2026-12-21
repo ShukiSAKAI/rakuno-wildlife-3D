@@ -1,4 +1,5 @@
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 import { optionName, t } from "../locale/i18n.js";
 import { AVATAR_STYLES, LOOK_PARTS } from "./models.js";
 import { sections, silhouette, slotTitle, ident, fabrics, outfitGroup } from "./fitting.js";
@@ -9,12 +10,13 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const itemName=(slot,i)=>esc(optionName(LOOK_PARTS[slot][i].name,slotTitle[slot],i+1));
 const list=(entries,selected)=>entries.map(([id,label])=>`<option value="${esc(id)}" ${id===selected?"selected":""}>${esc(label)}</option>`).join("");
 const angles=["正面","横","背面"];
+const tabs=["shirt","face","hat","gear","palette"];
 const seasons=Object.entries(outfitsBySeason);
 
 export function fittingRoom(shop) {
   return `<div class="wd-head">
     <button class="wd-back" type="button">${icon("back")}戻る</button>
-    <b id="wd-title">${shop?"服飾カタログ":"着替え"}</b>
+    <b id="wd-title">${illustration("shirt")}${shop?"服飾カタログ":"着替え"}</b>
     <small class="wd-count"></small>
     <button class="wd-close" aria-label="閉じる" type="button">${icon("close")}</button>
   </div>
@@ -35,19 +37,19 @@ export function fittingRoom(shop) {
     </div>
     <div class="wd-side">
       <div class="wd-tabs" role="group" aria-label="着替える場所">${sections.map(([s],n)=>
-        `<button data-tab="${n}" type="button">${s}</button>`).join("")}</div>
+        `<button data-tab="${n}" type="button">${illustration(tabs[n])}<span>${s}</span></button>`).join("")}</div>
       <div class="wd-filters"></div>
       <div class="wd-options"></div>
     </div>
   </div>
   <aside class="wd-trying" role="status" hidden></aside>
   <div class="wd-buttons wd-foot">
-    <button type="button" class="wd-presets">${icon("book")}コーデ帳</button>
+    <button type="button" class="wd-presets">${illustration("diary")}コーデ帳</button>
     <button type="button" class="wd-random">${icon("shuffle")}おまかせ</button>
     <button type="button" class="wd-ok primary">着替える</button>
   </div>
   <dialog class="wd-confirm wd-preset-dialog" aria-labelledby="wd-notes-title">
-    <div class="wd-head"><button type="button" data-close>${icon("back")}戻る</button><b id="wd-notes-title">コーデ帳</b></div>
+    <div class="wd-head"><button type="button" data-close>${icon("back")}戻る</button><b id="wd-notes-title">${illustration("diary")}コーデ帳</b></div>
     <div class="wd-notes">
       <small>今の試着を記録します。未入手の組み合わせも残せます。</small>
       <form class="wd-preset-form">

@@ -8,7 +8,7 @@
   color:var(--ink);
 }
 #fieldbook .fb-head > b + .fb-close {margin-left:auto;}
-#fieldbook .lf-page :is(button,input,summary) {
+#fieldbook .lf-page :is(button,input,textarea,summary) {
   min-height:44px;
   min-width:0;
   font:inherit;
@@ -48,7 +48,7 @@
 }
 #fieldbook .lf-page :is(small,.wx-credit,.lf-note) {display:block;font-size:12px;line-height:1.55;color:var(--muted);}
 #fieldbook .lf-page .lf-note {margin-block:4px;}
-#fieldbook .lf-page :is(.lf-source,.wx-credit) {font-size:11px;overflow-wrap:anywhere;}
+#fieldbook .lf-page :is(.lf-source,.wx-credit) {font-size:12px;overflow-wrap:anywhere;}
 #fieldbook .lf-page a {color:var(--pasture);text-underline-offset:2px;text-decoration:underline}
 #fieldbook .lf-page h4 {font-size:15px;margin-bottom:4px;}
 #fieldbook .lf-samples {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
@@ -63,12 +63,12 @@
 #fieldbook .lf-samples .lf-thumb {outline:3px solid var(--print);outline-offset:-1px;box-shadow:0 2px 4px #57512d24;}
 #fieldbook .lf-books article {padding:6px 0 8px;border-top:1px solid var(--rule);}
 #fieldbook .lf-books button {
-  display:grid;width:100%;grid-template-columns:76px 1fr 26px;
+  display:grid;width:100%;grid-template-columns:76px minmax(0,1fr) 30px;
   background:transparent;border:none;gap:14px;text-align:left;padding:4px 0;
 }
 #fieldbook .lf-books .lf-thumb {border-left:6px solid var(--cover);border-radius:2px 6px 6px 2px;box-shadow:0 2px #fbfbf4,0 3px #b9bdac;}
 #fieldbook .lf-search,#fieldbook .lf-name {display:flex;gap:9px;align-items:center;margin-bottom:8px;}
-#fieldbook .lf-page input {flex:1;min-width:0;font-size:16px;border:1px solid #a8b19d;border-radius:5px;background:var(--print);color:var(--ink)}
+#fieldbook .lf-page :is(input,textarea) {flex:1;min-width:0;font-size:16px;border:1px solid #a8b19d;border-radius:5px;background:var(--print);color:var(--ink)}
 #fieldbook .lf-choose {min-height:8em;}
 #fieldbook .lf-grid {
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
@@ -158,4 +158,34 @@
   #fieldbook .lf-top {margin-bottom:5px; align-self:center;}
   #fieldbook .lf-top h3 {font-size:15px;}
   #fieldbook .lf-search button {font-size:12px;padding:5px;}
+}
+
+
+#fieldbook .lf-top h3 {font-family:var(--font-title);text-wrap:balance;overflow-wrap:anywhere;min-width:0}
+#fieldbook .lf-top h3 .gp-icon {display:inline-block;vertical-align:middle;width:34px;height:34px;margin:0 6px 2px 0}
+#fieldbook .lf-again {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-block-end:12px}
+#fieldbook .lf-again h4 {margin:0;font-family:var(--font-title)}
+#fieldbook .lf-books button .gp-icon {width:30px;height:30px}
+#fieldbook .lf-books article {padding:10px 2px;border-top:var(--field-stitch)}
+#fieldbook .lf-name textarea {resize:vertical;line-height:1.4;min-height:44px;field-sizing:content;max-height:8em}
+#fieldbook .lf-page .lf-showcase>.gp-icon {width:32px;height:32px}
+#fieldbook .lf-page .lf-showcase:enabled {border-style:dashed;background:var(--meadow-tint)}
+#fieldbook .lf-page .lf-sort article {border-top:var(--field-stitch)}
+#fieldbook .lf-page .lf-entry {grid-template-columns:clamp(76px,27cqi,116px) minmax(0,1fr)}
+#fieldbook .lf-page .lf-tools button {border-radius:9px}
+#fieldbook .lf-page .lf-tools [data-lf=remove] {color:var(--clay-ink)}
+#fieldbook .lf-page .lf-print {border-radius:6px 17px 17px 6px}
+@supports not (field-sizing:content) {
+  #fieldbook .lf-name textarea {min-height:4em}
+}
+@container (max-width:320px) {
+  #fieldbook .lf-retitle>div {display:grid;grid-template-columns:1fr}
+  #fieldbook .lf-top {flex-wrap:wrap}
+  #fieldbook .lf-page .lf-tools {grid-template-columns:1fr 1fr}
+  #fieldbook .lf-collect {gap:4px;padding:4px}
+  #fieldbook .lf-collect button {padding:5px 4px;line-height:1.35}
+  #fieldbook .lf-collect b {min-width:0}
+  #fieldbook .lf-collect:has([data-lf=page]) {display:grid;grid-template-columns:1fr auto 1fr}
+  #fieldbook .lf-collect button[data-lf=page] {font-size:13px}
+  #fieldbook .lf-collect button[data-lf=page]:only-of-type {grid-column:1/-1}
 }

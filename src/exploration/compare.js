@@ -16,8 +16,13 @@ const backToStudy=()=>back("go","見比べる","study");
 function goBack(ctx,o) {
   return obtained(ctx.book(),o.name) ? back("species",o.name+"のページ",o.id) : backToStudy();
 }
+// 同じ和名で種と亜種などの記録が並ぶときも、登録した写真と同じ分類のページを開く。
+export function registeredRecord(ctx,name) {
+  const records=ctx.archive.of(name), id=ctx.book()[name]?.o;
+  return records.find(o=>o.id===id) || records[0];
+}
 export function speciesLink(ctx,name) {
-  const o=ctx.archive.of(name)[0];
+  const o=registeredRecord(ctx,name);
   if (!o || !obtained(ctx.book(),name)) return "";
   return '<section class="wx">'+row("species",o.id,"写真を見比べる・実地メモ",ctx.state.dates[name]?.length ? "現地で観察　"+dateLabel(ctx.state.dates[name][0]):"季節の違いや、自分で見た日を残そう","telescope")+"</section>";
 }
@@ -99,7 +104,7 @@ function listSpecies(ctx,o) {
       ${onPage(ctx,r)?photo(r):'<span class="wx-no-photo">未収集</span>'}<span>${dateLabel(r.date)} の記録<small>${esc(onPage(ctx,r)?ctx.place(r):ctx.tripPlace?.(r)||"学内")}　${r===left?"一枚目":onPage(ctx,r)?"一枚目にする":"地図で探す"}</small></span>
     </button>`).join("");
   return `${backToStudy()}${heading(o.name,"photo")}
-    ${row("date",o.id,"ゲームの登録日　"+labelDay(dateInJapan(b.t)),ctx.state.dates[o.name]?.length?"現地で観察　"+labelDay(ctx.state.dates[o.name][0]):"自分で観察した日を記す","book")}
+    ${row("date",o.id,"実地メモ",ctx.state.dates[o.name]?.length?"自分で観察　"+labelDay(ctx.state.dates[o.name][0]):"自分で観察した日を記す","book")}
     ${row("favorite",left?.id||o.id,favor?"表紙の一種":"表紙にする",favor?"新しい学内写真が届いたら表紙にお知らせ":"登録した一種を表紙にして、追加の記録を待とう",favor?"check":"heart")}
     ${saved.length>1?heading("見開きの一枚目を選ぶ"):heading("散歩で出会った写真")}
     ${cards(saved)}
@@ -111,11 +116,16 @@ function listSpecies(ctx,o) {
 }
 function dates(ctx,o) {
   const now=dateInJapan(Date.now()),name=o.name,days=ctx.state.dates[name]||[];
+  const saved=registeredRecord(ctx,name), own=saved?.id===ctx.book()[name]?.o && saved.taxonId===o.taxonId;
   return `${goBack(ctx,o)}${heading(name+"の実地メモ","book")}
-    <div class="wx-brief"><b>ゲームで初めて登録</b>　${labelDay(dateInJapan(ctx.book()[name]?.t))}
-      <p><b>自分で見た日のメモ</b>　${days.length?days.map(dateLabel).join("、"):"記入なし"}</p></div>
-    ${help("現地で見た日は、後から記入できます。このメモは自分の控えです。外部への投稿や、ポイントの付与はありません。")}
-    ${when("観察日","day",now,"1900-01-01",now)}
+    <div class="wx-brief wx-field-dates">
+      ${own?`<span class="wx-study-thumb">${photo(saved)}</span>`:""}
+      <div><small>ゲームで初めて登録</small><b>${labelDay(dateInJapan(ctx.book()[name]?.t))}</b></div>
+      <div><small>自分で見た日のメモ</small><b>${days.length?days.map(dateLabel).join("、"):"記入なし"}</b></div>
+    </div>
+    ${own?credits([saved]):""}
+    ${help("現地で見た日を自分用に残せます。外部への投稿や、ポイントの付与はありません。")}
+    ${when("観察日","day",ctx.noteDay?.id===o.id?ctx.noteDay.day:now,"1900-01-01",now)}
     ${actions(button("addDay",o.id,"この日を記す","primary"))}
     ${days.length?`<details><summary>日付の訂正</summary>${days.map(d=>row("dropDay",d,dateLabel(d),"手元の記録から削除","close")).join("")}</details>`:""}
     <details><summary>学内の観察に参加するには</summary>
@@ -127,10 +137,10 @@ export function markedPhoto(ctx,o,readOnly=false) {
   const p=ctx.marks[o.id], foundDay=gameDay(o,ctx.book(),ctx.state);
   return `<div class="wx-frame">
     ${readOnly?'<div class="wx-mark wx-fixed">':`<button type="button" class="wx-mark" data-point-pick ${attr("mark",o.id)} disabled aria-label="${esc(o.name)}　${monthOf(o)}月の写真で気になる場所を示す" aria-pressed="${!!p}">`}
-      <span class="wx-mat">${photo(o,{large:true})}<span class="wx-point" ${validMark(p)?`style="left:${p[0]}%;top:${p[1]}%"`:"hidden"}></span></span>
+      <span class="wx-mat">${photo(o,{large:true})}<span hidden class="wx-load-note">写真を読み込めませんでした</span><span class="wx-point" ${validMark(p)?`style="left:${p[0]}%;top:${p[1]}%"`:"hidden"}></span></span>
     ${readOnly?"</div>":"</button>"}
     <b>${dateLabel(o.date)} 観察</b><small>ゲームで発見<br>${labelDay(foundDay)}</small>
-    ${credit(o)}<button type="button" class="wx-btn" ${attr("enlarge",o.id)}>拡大</button>
+    ${credit(o)}<button type="button" class="wx-btn" ${attr("enlarge",o.id)} disabled>拡大</button>
   </div>`;
 }
 function comparison(ctx) {
@@ -144,7 +154,8 @@ function comparison(ctx) {
     ${saved?.letter ? `<section class="wx-letter wx-question">
       <div class="wx-lineup"><b>シオリさんから</b>${button("writeReply","",saved.answer?"返事を見直す":"返事を書く")}</div>
       <p data-wx-question>${esc(questionFor(a,marks[a.id]))}</p>
-    </section>` : help(usable?"左右の写真を押して、気になる場所に丸を一つずつ付けてみよう。":"手紙の二枚を見比べてみよう。自分の図鑑に登録すると記録を残せるよ。")}
+    </section>` : `<p class="wx-help" data-mark-help>${usable?"左右の写真を押して、気になる場所に丸を一つずつ付けてみよう。":"手紙の二枚を見比べてみよう。自分の図鑑に登録すると記録を残せるよ。"}</p>`}
+    <p hidden data-mark-retry role="status">写真の下の「読み直す」を押してね。印や書きかけの返事はそのままです。</p>
     <div class="wx-two wx-spread">${markedPhoto(ctx,a)}${markedPhoto(ctx,b)}</div>
     ${actions(usable?button("savePair","",saved?"印を更新":"見開きに残す","primary"):"",button("reverse","","左右を入れ替える"))}
     ${saved?.letter ? `<section class="wx-reply">
@@ -182,7 +193,9 @@ export function compareAction(ctx,cmd,v,b,e) {
     const d=read("day");
     if (!validDay(d)) return notice("今日までの観察日を選んでください。");
     if (!noteDay(state,o.name,d)) return notice("その日はもう残してあるよ。");
-    save();ctx.refresh();return notice("自分で観察した日を残しました。");
+    // 確定後に今日に戻すと、連続タップで意図しない日が追加される。
+    ctx.noteDay={id:o.id,day:d};
+    save();ctx.refresh();return notice(dateLabel(d)+" を実地メモに残しました。");
   }
   if(cmd==="dropDay" && view) {
     const name=view.name;

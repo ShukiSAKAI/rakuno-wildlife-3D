@@ -163,3 +163,35 @@ body.practice-closeup > :not(#scene,#practice-moment,#crosshair.choosing) { visi
 @keyframes pm-talk { from {opacity:0; transform:translate(-50%,12px)} }
 @keyframes pm-photo { from {opacity:0;transform:translateY(20px) rotate(4deg)} }
 @keyframes pm-press { from {opacity:0;transform:scale(1.17)} 58% {transform:scale(.95)} }
+
+/* 最初の一枚と次の目標。説明を開いても決定ボタンは紙の下端に残す。 */
+#practice-moment .pm-road:not([hidden]) {
+  inset:auto 0 0;max-height:88dvh;padding:0;background:var(--field-paper);
+  border-radius:19px 19px 0 0;color:var(--ink);
+}
+body:not(.touch) #practice-moment .pm-road:not([hidden]) {
+  inset-block:0;margin-block:auto;height:fit-content;border-radius:20px;
+  box-shadow:0 0 0 2px var(--cover),0 6px var(--cover),0 20px 38px #0d26196b;
+}
+#practice-moment .pm-road .pm-foot {
+  flex:none;position:static;transform:none;padding:9px 10px calc(14px + env(safe-area-inset-bottom));
+  width:auto;box-sizing:border-box;
+}
+#practice-moment .pm-ok {font:700 calc(16px * var(--read-size))/1.35 var(--font-title);border-radius:13px}
+#practice-moment .pm-road h2 {font:700 calc(18px * var(--read-size))/1.3 var(--font-title);padding:9px 16px;background:var(--linen);border-radius:18px 18px 0 0}
+.pm-road h2 .gp-icon {width:32px}
+.pm-scroll .wr-page {font-size:calc(14px * var(--read-size))}
+.pm-scroll .wr-intro img {width:82px;height:94px}
+.pm-scroll .wr-intro strong {font-family:var(--font-title)}
+.wr-first .wr-how,.wr-more summary {display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px}
+.wr-first .wr-how {background:var(--meadow-tint)}
+.wr-first .wr-how .gp-icon,.wr-first .wr-online .gp-icon {width:35px}
+.wr-more summary {cursor:pointer;min-height:44px;list-style:none;font-weight:700}
+.wr-more summary::after {content:"＋";margin-left:auto}
+.wr-more[open] summary::after {content:"−"}
+.wr-more summary:is(:hover,:focus-visible,.aim-over) {background:var(--linen)}
+@media (max-height:520px) {
+  #practice-moment .pm-road:not([hidden]) {max-height:96dvh}
+  #practice-moment .pm-road .pm-foot small {display:none}
+  #practice-moment .pm-road .pm-foot {padding-block:5px 9px}
+}

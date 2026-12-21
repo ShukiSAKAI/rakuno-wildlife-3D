@@ -227,3 +227,107 @@ body #shiori.sheet.sh-home {
   .sh-deck { width: min(70%,470px); height: calc(56px + var(--foot)); }
   .sh-deck .sh-choice { gap: 3px; font-size: 11px; }
 }
+
+
+/* シオリさんの顔には話せる範囲を残し、文字の両脇を押しても反応させない。 */
+#shiori .sh-hub .sh-chat {
+  width:min(94cqw,525px);pointer-events:none;isolation:isolate;
+}
+#shiori .sh-chat::before {
+  content:"";position:absolute;inset:0;margin:auto;width:min(46cqw,30cqh);pointer-events:auto;
+}
+#shiori .sh-balloon {
+  pointer-events:auto;max-width:100%;min-height:44px;overflow-wrap:anywhere;
+  font-size:clamp(14px,calc(15px * var(--read-size,1)),18px);
+}
+#shiori .sh-balloon .sh-voice {min-width:0;text-wrap:balance}
+#shiori .sh-place i {background:var(--paper);border-radius:50%}
+#shiori .sh-place .gp-icon {width:96%}
+#shiori .sh-place {border-radius:14px}
+#shiori .sh-paint .gp-icon {width:84%;max-height:100%;margin-top:-3px;flex:none}
+#shiori .sh-deck .sh-paint {width:34px;height:34px}
+#shiori .sh-deck .sh-paint .gp-icon {width:33px;height:33px;margin:0}
+#shiori .sh-deck .sh-paint::before {inset:0;opacity:.52}
+#shiori .sh-pick i>.gp-icon {width:84%}
+#shiori .sh-pick i {display:grid;place-items:center}
+#shiori .sh-hub .sh-primary>.gp-icon {width:38px;height:38px;flex:none;background:var(--milk);border-radius:50%;padding:4px}
+#shiori .sh-hub .sh-primary {border-radius:17px;font-size:calc(17px * min(var(--read-size,1),1.16))}
+#shiori .sh-primary::before {border-radius:12px}
+#shiori .sh-primary small,#shiori .sh-pick small {font-size:calc(12px * min(var(--read-size,1),1.17))}
+#shiori .sh-hub .sh-pick {border-radius:14px;font-size:calc(15px * min(var(--read-size,1),1.16))}
+#shiori .sh-rail .sh-paint {background:var(--cream)}
+#shiori .sh-rail .sh-choice span {border-radius:9px}
+#shiori .sh-hub .sh-choice {font-size:calc(14px * min(var(--read-size,1),1.14))}
+#shiori .sh-hub .sh-deck .sh-choice {gap:4px}
+#shiori .sh-hub .sh-deck .sh-choice span {font-size:clamp(12px,3.45cqw,calc(14px * min(var(--read-size,1),1.14)));line-height:1.15;text-wrap:balance}
+#shiori .sh-hub .sh-place small {font-size:12px}
+#shiori .sh-hub .sh-place strong {font:700 16px/1.35 var(--font-title)}
+#shiori .sh-hub button:is(.sh-prev,.sh-close) {z-index:2}
+@container (min-width:705px), (max-height:510px) and (min-aspect-ratio:5/4) {
+  #shiori .sh-hub .sh-top {grid-template-columns:auto 1fr auto;gap:12px}
+  #shiori .sh-place {justify-self:start}
+  #shiori .sh-hub .sh-chat {max-width:calc(100cqw - 510px);min-width:290px;--speech:var(--top)}
+  #shiori .sh-hub .sh-balloon {font-size:clamp(14px,calc(15px * var(--read-size,1)),17px);padding:8px 13px}
+}
+@container (min-width:705px) and (min-height:540px) {
+  #shiori .sh-rail .sh-choice {width:164px}
+  #shiori .sh-rail .sh-choice span {font-size:calc(15px * min(var(--read-size,1),1.17));padding:10px}
+  #shiori .sh-rail {gap:clamp(10px,3cqh,26px)}
+  #shiori .sh-hub .sh-paint .gp-icon {margin-top:0}
+}
+@container (max-width:820px) and (min-width:705px) {
+  #shiori .sh-place i {display:none}
+  #shiori .sh-place {padding-inline:12px}
+  #shiori .sh-rail .sh-choice {width:145px}
+}
+@container (max-width:704px) {
+  #shiori .sh-rail .sh-choice {width:clamp(70px,20cqw,88px)}
+  #shiori .sh-rail .sh-choice span {padding:4px 5px;font-size:clamp(13px,3.6cqw,15px)}
+  #shiori .sh-rail .sh-paint {width:clamp(44px,6.5cqh,57px)}
+  #shiori .sh-hub .sh-deck .sh-choice {font-size:clamp(12px,3.4cqw,15px)}
+  #shiori .sh-rail {gap:clamp(7px,2cqh,16px)}
+}
+@container (max-height:740px) and (max-width:704px) {
+  #shiori .sh-hub .sh-chat {--speech:calc(var(--top) + 56px)}
+  #shiori .sh-hub .sh-balloon {font-size:clamp(14px,calc(14px * var(--read-size,1)),16px);padding:7px 10px;line-height:1.4}
+  #shiori .sh-rail .sh-choice span {padding:3px 4px;font-size:13px}
+  #shiori .sh-actions {bottom:calc(var(--deck) + var(--foot) + 12px)}
+  #shiori .sh-hub .sh-pick {min-width:min(188px,52cqw);max-width:calc(100cqw - 164px);font-size:15px;gap:4px}
+  #shiori .sh-hub .sh-pick small {font-size:11px;letter-spacing:0}
+  #shiori .sh-pick span {line-height:1.22}
+}
+@container (max-height:610px) and (max-width:704px) {
+  #shiori .sh-rail {gap:6px;top:24%}
+  #shiori .sh-rail .sh-choice {width:66px}
+  #shiori .sh-rail .sh-paint {width:38px}
+  #shiori .sh-hub .sh-primary {font-size:16px;min-height:52px;padding:6px 9px;gap:8px}
+  #shiori .sh-hub .sh-pick {min-width:0;width:calc(100cqw - 156px);padding:5px 9px 5px 48px}
+  #shiori .sh-pick i {width:41px;height:44px;left:2px}
+  #shiori .sh-deck .sh-paint,#shiori .sh-deck .sh-paint .gp-icon {width:27px;height:27px}
+  #shiori .sh-place i {display:none}
+  #shiori .sh-hub .sh-place {padding-inline:11px}
+  #shiori .sh-hub .sh-place strong {font-size:15px}
+}
+@container (max-height:510px) and (min-aspect-ratio:5/4) {
+  #shiori .sh-hub .sh-chat {--speech:var(--top);width:48cqw;max-width:calc(100cqw - 445px);min-width:264px}
+  #shiori .sh-hub .sh-balloon {font-size:14px;line-height:1.35;gap:5px}
+  #shiori .sh-rail {gap:6px;top:calc(var(--top) + 60px)}
+  #shiori .sh-rail .sh-choice {width:108px;flex-direction:row;justify-content:flex-start;min-height:47px}
+  #shiori .sh-rail.sh-right .sh-choice {flex-direction:row-reverse}
+  #shiori .sh-rail .sh-paint {width:42px;flex:none;z-index:1}
+  #shiori .sh-rail .sh-choice span {min-width:0;margin:0;padding:6px 4px;font-size:13px;flex:auto}
+  #shiori .sh-rail.sh-left .sh-choice span {margin-left:-4px}
+  #shiori .sh-rail.sh-right .sh-choice span {margin-right:-4px}
+  #shiori .sh-hub .sh-deck .sh-choice span {font-size:13px}
+  #shiori .sh-hub .sh-deck .sh-choice {font-size:13px;gap:2px}
+  #shiori .sh-deck .sh-paint,#shiori .sh-deck .sh-paint .gp-icon {width:26px;height:26px}
+  #shiori .sh-hub .sh-primary {min-height:46px;font-size:16px;gap:8px;padding:4px 9px}
+  #shiori .sh-hub .sh-pick {width:75%;min-height:44px;font-size:14px;padding:4px 8px 4px 55px}
+  #shiori .sh-hub .sh-primary small,#shiori .sh-hub .sh-pick small {font-size:11px}
+  #shiori .sh-actions {bottom:calc(63px + var(--foot));gap:6px}
+}
+@container (max-height:510px) and (max-width:735px) and (min-aspect-ratio:5/4) {
+  #shiori .sh-hub .sh-top {display:flex;justify-content:space-between}
+  #shiori .sh-place {display:none}
+  #shiori .sh-hub .sh-chat {min-width:0;max-width:none;width:58cqw}
+}

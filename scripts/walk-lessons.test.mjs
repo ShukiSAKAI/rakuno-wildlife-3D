@@ -132,3 +132,17 @@ test("対戦の練習は別のゲームやオンラインで札を取っても�
     assert.ok(game[3].check({...s,result:true}));
   }
 });
+
+test("ワシの練習では、自動遊覧を抜ける場所と、着陸中や接地後に使える操作を示す",()=>{
+  const flight=lesson("flight",true), tour=lesson("tour",true);
+  assert.equal(tour[2].focus,"#flight-manual");
+  assert.match(tour[2].text,/「手動へ」/);
+  assert.match(flight[2].text,/「上昇」/);
+  for(const step of [flight[6],tour[3]]){
+    assert.match(step.text({canLand:true}),/「着陸」/);
+    assert.match(step.text({canLand:true,landing:true}),/「取消」/);
+    assert.match(step.text({canLand:false}),/「降りる」/);
+    assert.equal(step.check({riding:true,landing:true}),false);
+  }
+  assert.match(lesson("flight")[6].text({canLand:true}),/E/);
+});

@@ -31,7 +31,7 @@ function cardMaterial(label, symbol, special, color) {
   g.beginPath(); g.arc(80,58,43,0,Math.PI*2);
   g.fillStyle=paper; g.fill();
   g.fillStyle=ink; g.fillRect(7,108,146,44);
-  g.font='bold 32px "BIZ UDPGothic",sans-serif'; g.textAlign="center"; g.fillStyle=paper;
+  g.font='bold 32px "Zen Maru Gothic",sans-serif'; g.textAlign="center"; g.fillStyle=paper;
   g.fillText(label,80,141,134);
   g.beginPath(); g.moveTo(59,157); g.lineTo(101,157); g.lineTo(80,185); g.closePath();
   g.fillStyle=accent; g.fill(); g.strokeStyle=ink; g.lineWidth=4; g.stroke();

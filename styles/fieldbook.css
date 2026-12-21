@@ -1,4 +1,6 @@
 /* 表紙からめくった紙面。見出しは動かさず、目次と本文を別々にスクロールする。 */
+/* 閉じる途中も、本の高さと綴じ目を保つ。 */
+#fieldbook[hidden]:has(> .fb-head),
 #fieldbook:not([hidden]):has(> .fb-head) {
   --binding: #213a2b;
   --print: #fffef9;
@@ -198,8 +200,11 @@ html:not(:lang(ja)) #fieldbook nav.fb-sections .fb-sec-name { white-space: norma
 #fieldbook .fb-enlarge span { display: flex; align-items: center; gap: 5px; position: absolute; right: 7px; bottom: 7px;
   background: var(--binding); color: #fff; font-size: 12px; padding: 5px 8px; border-radius: 5px; }
 #fieldbook .fb-enlarge:disabled { background: #e7ebe0; cursor: default; opacity: 1; }
-#fieldbook .fb-enlarge:disabled .fb-main { visibility: hidden; }
-#fieldbook .fb-enlarge:disabled span { inset: 0; justify-content: center; color: var(--muted); background: none; font-size: 14px; }
+#fieldbook .fb-enlarge:is(:disabled,.needs-photo) .fb-main { visibility: hidden; }
+#fieldbook .fb-enlarge.needs-photo { cursor:pointer; background:var(--field-paper); }
+#fieldbook .fb-enlarge.needs-photo span { flex-direction:column; gap:12px; }
+#fieldbook .fb-enlarge.needs-photo span b { background:var(--pasture);color:var(--milk);padding:9px 14px;border-radius:10px; }
+#fieldbook .fb-enlarge:is(:disabled,.needs-photo) span { inset: 0; justify-content: center; color: var(--muted); background: none; font-size: 14px; }
 #fieldbook .fb-species figcaption { font-size: 12px; line-height: 1.55; margin: 8px 5px 2px; color: var(--muted); }
 #fieldbook .fb-species figcaption b { color: var(--pasture); }
 #fieldbook .fb-species .fb-actions :is(button,a) {

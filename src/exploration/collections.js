@@ -78,6 +78,28 @@ export function fieldCounts(state,book,archive,records=archive.all) {
 const kana=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/\s+/g,"").replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
 export const nameMatches=(name,query)=>!query || kana(name).includes(kana(query));
 
+// 野帳にある一枚と、今の季節に探せる別の種。名前を伏せる依頼などの除外は呼び出し元で行う。
+export function lineageHint(book,records,owned,available,lineage=LINEAGE) {
+  const saved=new Map();
+  let first=null;
+  for (const o of records) {
+    if (!obtained(book,o.name) || !owned(o)) continue;
+    first??=o;
+    for (const rank of lineage[o.taxonId]||[]) {
+      if (/[科属]$/.test(rank) && !saved.has(rank)) saved.set(rank,o);
+    }
+  }
+  if (!first) return null;
+  for (const next of records) {
+    if (obtained(book,next.name) || !available(next)) continue;
+    for (const rank of lineage[next.taxonId]||[]) {
+      const found=saved.get(rank);
+      if (found && found.taxonId!==next.taxonId) return {found,rank,next};
+    }
+  }
+  return {found:first};
+}
+
 export function lineagePages(book,archive,lineage=LINEAGE) {
   const groups=new Map();
   for (const name of Object.keys(book)) {

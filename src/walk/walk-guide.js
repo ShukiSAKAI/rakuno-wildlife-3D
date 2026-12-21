@@ -8,16 +8,13 @@ import { walkLessons, lessonLock, nextWalkLesson } from "./walk-lessons.js";
 import { guideConfirm } from "./guide-confirm.js";
 import { heldPracticeInput, lessonPosition, practiceClock, resumePosition, safeForMoment } from "./practice-rhythm.js";
 import { createPracticeMoment, stepReply } from "./practice-feedback.js";
-import { scenePrint } from "../ui/trail-guide.js";
+import { lessonIndex,bindLessonIndex } from "./lesson-index.js";
 import { t } from "../locale/i18n.js";
 
 export function createWalkGuide(api) {
   const T = api.touch, chapters = walkLessons(T), $ = sel => document.querySelector(sel);
   const chapter = id => chapters.find(c => c.id === id);
   const moment = createPracticeMoment(api), clock = practiceClock();
-  const headings = {basics:"最初の一枚から次の依頼まで", pace:"歩き方と相棒", places:"構内を歩いて探す",
-    tag:"みんなで遊ぶ", field:"散歩をもっと楽しむ", jump:"野帳のごほうび"};
-  const scenes = {basics:"walk", pace:"buddy", places:"board", tag:"team", field:"forest", jump:"book"};
   const storeKey = "walkPractice1-" + (T ? "touch" : "pc");
   const ledger = { done:{}, at:{}, offered:{}, bookVersion:2 };
   try {
@@ -48,9 +45,9 @@ export function createWalkGuide(api) {
   document.body.append(notes,menu);
   if (T) {
     // オンラインの人数、気分札、通信状況で左上の高さが変わる。案内の上端にその分を空ける。
-    const hud = $("#hud"), guide = $("#tutorial");
+    const hud = $("#hud"), guide = $("#tutorial"), flight = $("#flight-height");
     const followHud = new ResizeObserver(() => {
-      const edge = Math.ceil(hud.getBoundingClientRect().bottom) + 8;
+      const edge = Math.ceil(Math.max(hud.getBoundingClientRect().bottom,flight?.getBoundingClientRect().bottom||0)) + 8;
       for (const target of [guide, notes]) {
         if (!target || target.hidden) continue;
         const scale = target.getBoundingClientRect().width / target.offsetWidth || 1;
@@ -58,19 +55,23 @@ export function createWalkGuide(api) {
       }
     });
     followHud.observe(hud);
+    if (flight) followHud.observe(flight);
     if (guide) followHud.observe(guide);
     followHud.observe(notes);
   }
   const field = s => notes.querySelector(s);
-  const confirm = guideConfirm(notes,T), indexConfirm = guideConfirm(menu,T);
+  const confirm = guideConfirm(notes,T);
   const options = document.createElement("button");
   options.type="button";
   options.className="wc-options";
+  field(".wc-actions").id="wc-actions";
+  options.setAttribute("aria-controls","wc-actions");
   if (T) field(".wc-title").append(options);
   function showOptions(open) {
     options.setAttribute("aria-expanded",String(open));
     notes.classList.toggle("wc-more",open);
-    options.textContent=open ? "戻る" : "ほか";
+    options.textContent=open ? "戻る" : "操作";
+    options.setAttribute("aria-label",open?"練習の操作を閉じる":"練習の操作を開く。目次、あとで、とばす");
   }
   options.onclick=()=>showOptions(!notes.classList.contains("wc-more"));
   if (!T) field(".wc-index").textContent = "/　目次";
@@ -313,12 +314,30 @@ export function createWalkGuide(api) {
       const matching=s.desk===id;
       if (s.playing) return hide();
       if (!matching) return hide();
-      if (s.result && i<3) text="次は、写真の札にもう少し近づいてみよう。練習は受付からもう一度遊べるよ。";
-      else if (s.result) text=id==="hunt" ? "取った写真を見比べてね。完走すると、未登録の中から1種類を野帳に残せるよ。" : "逃げた時間と、集めた札の点を見比べよう。気になる写真も開いてみてね。";
-      else if (s.controls) text="操作を見たら受付に戻ろう。「ひとりで練習」なら自分のペースで試せるよ。";
-      else if (!$("#tag-panel [data-guide]")) return hide();
-      else if (i===2 || i===3) text="「対戦相手」で強さを選べるよ。まずは「ひとりで練習」で、札を1枚取ってみよう。";
-      return inlineGuide($("#tag-panel .tag-page"),text,focus && $("#tag-panel "+focus));
+      const panel=$("#tag-panel");
+      // 説明を受付や結果のスクロールに含める。下の固定ボタンと本文の間を塞がない。
+      // 結果から写真一覧や記念撮影へ進んだら、そのページの説明を優先する。
+      const view=panel.dataset.view;
+      if (s.result) {
+        if (view!=="result") return hide();
+        const retry=panel.querySelector("[data-repeat]");
+        if (i<3) text=retry ? "次は札に近づこう。「もう一度」で挑戦できるよ。" : "次は札に近づこう。受付でまた試せるよ。";
+        else if (panel.querySelector("[data-quit]")) text="結果を見たら「散歩へ」で戻ろう。";
+        else text="結果を見たら受付を閉じよう。";
+        focus="";
+      } else if (view==="guide") {
+        text="操作を見たら、受付に戻ろう。";
+        focus=".tag-return";
+      } else if (view!=="menu" || !panel.querySelector("[data-guide]")) return hide();
+      else if (i===2 || i===3) text="「ひとりで練習」で札を1枚取ろう。";
+      else text="写真の「遊び方を見る」を押そう。";
+      const host=panel.querySelector(".tag-desk-scroll,.result-scroll")||panel.querySelector(".tag-page");
+      const button=focus && panel.querySelector(focus);
+      const start=!reply && button && button!==highlight && focus==="[data-guide]";
+      inlineGuide(host,text,button);
+      if (start && button.getBoundingClientRect().bottom>host.getBoundingClientRect().bottom)
+        button.scrollIntoView({block:"nearest",behavior:"instant"});
+      return;
     }
     if (s.recordGuide && id==="field") {
       return inlineGuide($("#fieldbook .fb-page-join"),current.steps.at(-1).text,$("#fieldbook .fb-close"));
@@ -377,7 +396,11 @@ export function createWalkGuide(api) {
           if (opened) tab.scrollIntoView({block:"nearest"});
           return;
         }
-        if (menuButton?.getClientRects().length) {
+        const ribbon='.fb-ribbons [data-ribbon="'+focus.slice(".fb-sec-".length)+'"]';
+        if (title && book.querySelector(ribbon)?.getClientRects().length) {
+          text=t("下の「{name}」を押そう。",{name:title});
+          focus=ribbon;
+        } else if (menuButton?.getClientRects().length) {
           text=title ? t("左上の目次から「{name}」を開こう。",{name:title}) : t("左上の目次を開こう。");
           focus=".fb-menu";
         } else text="左の目次から選んでね。"+text;
@@ -404,14 +427,17 @@ export function createWalkGuide(api) {
     if ((id==="book" || id==="field" || current.page) && !s.book && i>0) { text=T?"もう一度「野帳」を開こう。":"K でもう一度野帳を開こう。";focus="#t-book"; }
     if (id==="tour" && i===1 && !s.tourMenu) {text=current.steps[0].text;focus=current.steps[0].focus;}
     if (id==="map" && i>=2 && i<5 && !s.map) {text=current.steps[1].text; focus="#minimap";}
-    if (id==="map" && T && focus==="#filters-toggle" && !s.hudOpen) {text="天気の左にある三本線を押して、もう一度情報を開こう。"; focus="#hud-toggle";}
+    if (id==="map" && T && focus==="#filters-toggle" && !s.hudOpen) {text="天気の左にある位置の印を押して、もう一度情報を開こう。"; focus="#hud-toggle";}
     if (id==="observe" && i>0 && i<3 && !s.detail) {text=current.steps[0].text; focus="";target=api.target("photo");}
     if (id==="flight" && i>=2 && i<=6 && !s.riding) {
       text=T?"「相棒」でワシを選び、近くに来たら乗ってね。":"5 → Q → E の順でワシに乗ろう。";
       focus=s.eagle?"#t-ride":"#pick-toggle";
     }
     if (id==="pace" && !T && i===2 && !s.lock) text="Shift を2回押して固定してから、W だけで走ってみよう。";
-    if (id==="pace" && T && i===2 && !s.auto) text="三角を1回で歩き、もう1回で走るよ。";
+    if (id==="pace" && T && i===2 && !s.auto) {
+      text="「道具」で「自動歩行」を選び、左の「走る」を押そう。";
+      focus="#t-more,#tool-auto";
+    }
     if ((id==="hunt" || id==="tag") && i>0) {
       text="もう一度受付で話しかけて、「ひとりで練習」を選ぼう。";
       target=api.target(id);
@@ -420,7 +446,7 @@ export function createWalkGuide(api) {
       text="もう届けてくれたんだね！　"+(T?"左上の依頼欄を押して":"J を押して")+"依頼の一覧も見ておこう。";
     }
     if (waitRelease==="resetRun") {
-      text=T ? "もう走ってるね。四角いボタンでいったん止まろう。" : "走る速さになってるね。Shift を2回押して、いったん歩く速さに戻そう。";
+      text=T ? "左下の「停止」でいったん止まろう。" : "走る速さになってるね。Shift を2回押して、いったん歩く速さに戻そう。";
       focus="#t-stop";
     } else if (waitRelease) {
       text=T ? "いったん指を離してから、試してみてね。" : "いったんキーやマウスのボタンを離してね。";
@@ -451,37 +477,20 @@ export function createWalkGuide(api) {
     hide();
     resetSheet(menu);
     const status = api.available();
-    const achieved = id => ledger.done[id] || (id==="basics" && status.reported);
-    const count = chapters.filter(c=>achieved(c.id)).length;
-    const lessonRow=c=>{
-      const lock=lessonLock(c.id,status), index=ledger.at[c.id];
-      const note=lock || (Number.isInteger(index) ? (c.id==="basics" ? "続きから" : "続き "+(index+1)+"/"+c.steps.length) : achieved(c.id) ? icon("check")+" もう一度" : "始める");
-      const heading=headings[c.id] ? `<h3>${scenePrint(scenes[c.id])}${headings[c.id]}</h3>` : "";
-      return `${heading}<button type="button" data-lesson="${c.id}" ${lock?"disabled":""}>${icon(c.icon)}<b>${c.title}</b><small>${note}</small></button>`;
-    };
-    const extras=chapters.filter(c=>c.page);
-    const open=extras.some(c=>Number.isInteger(ledger.at[c.id]));
-    const pages=`<details class="wi-pages" ${open?"open":""}><summary>野帳で試す練習　${extras.filter(c=>achieved(c.id)).length} / ${extras.length}
-      <small>収集・識別・ごほうび・研究・班</small></summary>${extras.map(lessonRow).join("")}</details>`;
-    const intro = status.reported || status.legacy ? "気になる練習だけ、好きな順でどうぞ。「あとで」で中断しても、ここから続けられるよ。" :
-      "まずは並木で写真を一枚見つけて、わたしに見せてね。次は野帳の開き方から一緒に練習しよう。";
-    menu.innerHTML = `<header><button type="button" class="wi-back">${icon("back")}戻る</button><span class="sg-portrait" aria-hidden="true"></span><h2 id="wi-title">シオリさんと練習</h2>
-      <button type="button" class="wi-close" aria-label="閉じる">${icon("close")}</button></header>
-      <div class="wi-body"><p class="wi-stamp">${icon("leaf")} 練習の達成　${count} / ${chapters.length}
-        <progress aria-hidden="true" value="${count}" max="${chapters.length}"></progress></p><p>${intro}</p>
-        ${chapters.filter(c=>!c.page).map(c=>lessonRow(c)+(c.id==="quest"?pages:"")).join("")}</div>`;
-    menu.querySelector(".wi-back").onclick=askCloseIndex;
-    menu.querySelector(".wi-close").onclick=askCloseIndex;
+    const active=[current?.id,suggestion?.id,ledger.resume,...Object.keys(ledger.at).reverse()]
+      .find(id=>chapter(id)&&!lessonLock(id,status)&&(current?.id===id||suggestion?.id===id||Number.isInteger(ledger.at[id])));
+    menu.innerHTML=lessonIndex(chapters,ledger,status,active);
+    // 戻るだけなら練習も達成印も失わない。案内の選択と読み位置も元のままにする。
+    menu.querySelector(".wi-back").onclick=()=>closeIndex();
+    menu.querySelector(".wi-close").onclick=exitIndex;
     for (const b of menu.querySelectorAll("[data-lesson]")) b.onclick=()=>closeIndex(b.dataset.lesson);
     menu.hidden=false;
     menu.showModal();
-    const active=current?.id || suggestion?.id;
-    if (active) menu.querySelector('[data-lesson="'+active+'"]')?.focus();
+    bindLessonIndex(menu,active);
   }
   function closeIndex(id) {
     if (!menu.open || menu.classList.contains("closing")) return;
     // ポインターの固定は、ボタンを押した操作の中で戻す。
-    indexConfirm.reset();
     const parent=fromDesk;
     fromDesk=null;
     closeSheet(menu,()=>{menu.close();if(!id)parent?.returnTo();});
@@ -490,10 +499,16 @@ export function createWalkGuide(api) {
     else if (id) api.play();
     paused=false;
   }
-  function askCloseIndex() { indexConfirm.ask(()=>closeIndex(),"index"); }
-  menu.oncancel=e=>{e.preventDefault();askCloseIndex();};
-  menu.addEventListener("keydown",e=>e.stopPropagation());
-  notes.addEventListener("click", e=>e.stopPropagation());
+  function exitIndex() {
+    // 閉じるときは背後の案内も閉じ、散歩へ。支度から開いた場合は支度へ戻る。
+    if(!paused&&fromDesk){fromDesk.leave();fromDesk=null;}
+    closeIndex();
+  }
+  menu.oncancel=e=>{e.preventDefault();closeIndex();};
+  // 紙全体にクリックを付けると、タッチ補正で外側の景色からのスワイプも吸い寄せる。
+  for (const el of T ? notes.querySelectorAll("button") : [notes]) {
+    el.addEventListener("click", e=>e.stopPropagation());
+  }
   field(".wc-index").onclick=openIndex;
   field(".wc-stop").onclick=()=>suggestion ? stop() : confirm.ask(stop);
   field(".wc-next").onclick=()=>{

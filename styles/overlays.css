@@ -41,7 +41,7 @@
 
 /* ---------- タッチ操作のときの押しやすさ（指で押せる高さ：閉じる・主なボタンは 44px、並んだタブや選択肢は 40px） ---------- */
 body.touch #fieldbook .fb-close, body.touch #exhibit .ex-close, body.touch #tour-quiz .tq-close { min-width: 44px; min-height: 44px; }
-body.touch #fieldbook .fb-tabs button, body.touch #fieldbook .fb-sections .fb-sec, body.touch #exhibit [data-board], body.touch #tour-quiz .tq-opt-row button { min-height: 40px; }
+body.touch #fieldbook .fb-tabs button, body.touch #fieldbook .fb-sections .fb-sec, body.touch #exhibit [data-board], body.touch #tour-quiz .tq-opt-row button { min-height: 44px; }
 body.touch #fieldbook .fb-actions button, body.touch #fieldbook .fb-summary-row button, body.touch #tour-quiz .tq-start-row button, body.touch #tour-quiz .tq-buttons button, body.touch #tour-quiz .tq-done-btns button, body.touch #tour-quiz .tq-choice, body.touch #tour-quiz .tq-links button, body.touch #tour-quiz .tq-ext { min-height: 44px; }
 body.touch #exhibit .ex-own button { min-height: 36px; padding: 6px 10px; }
 body.touch #exhibit .ex-report { min-height: 36px; padding: 8px 4px; font-size: 12px; }
@@ -226,7 +226,7 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
 #startup-title span { color: #ffe3a3; display: inline-block; font-size: 16px; letter-spacing: .16em; margin-bottom: 4px; vertical-align: middle; }
 #startup .startup-lead { margin: 0; font-size: 13px; line-height: 1.7; font-weight: 400; text-wrap: balance; }
 #startup-language { font-size: 13px; margin: 22px auto 12px; }
-#startup #language-choice { min-height: 42px; background: #fff9ea; color: var(--cover); border: 0; border-radius: 6px; }
+#startup #language-choice { min-height: 44px; background: #fff9ea; color: var(--cover); border: 0; border-radius: 6px; }
 #startup:has(#startup-next[hidden]) #startup-audio {display:none}
 #startup:has(#startup-next:not([hidden])) #startup-language {margin:10px auto 4px}
 .audio-mode {width:100%;max-width:340px;margin:6px auto 12px}
@@ -303,9 +303,9 @@ body:has(#startup-next:not([hidden])) :is(#scene, .title-dissolve) {
 :is(#start, #startup) #env-season .env-items [data-val="random"],
 :is(#start, #startup) #env-season .env-items [data-val="real"] { grid-column: span 2; }
 #startup-avoid fieldset { padding-block: 4px 14px; gap: 8px; }
-#startup-avoid fieldset:first-child { display: flex; flex-wrap: wrap; }
-#startup-avoid fieldset:first-child label { flex: 1 0 125px; padding: 10px 6px; border: 1px solid var(--rule); background: var(--paper); border-radius: 6px; cursor: pointer; }
-#startup-avoid fieldset:first-child label:has(:checked) { border-color: var(--pasture); background: var(--pasture-pale); color: var(--cover); font-weight: 700; }
+#startup-avoid fieldset:first-of-type { display: flex; flex-wrap: wrap; }
+#startup-avoid fieldset:first-of-type label { flex: 1 0 125px; padding: 10px 6px; border: 1px solid var(--rule); background: var(--paper); border-radius: 6px; cursor: pointer; }
+#startup-avoid fieldset:first-of-type label:has(:checked) { border-color: var(--pasture); background: var(--pasture-pale); color: var(--cover); font-weight: 700; }
 #startup-avoid legend { color: var(--cover); font-size: 15px; }
 #startup-name, #settings-language-choice { margin-top: 3px; min-height: 40px; }
 #startup-avoid #startup-avoid-groups button { padding: 7px 9px; font-size: 13px; min-height: 40px; }
@@ -359,33 +359,13 @@ body:not(.touch) #hud #filters-toggle, body.touch:not(.hud-min) #hud #filters-to
   font: inherit; font-size: 12px; padding: 6px 9px; box-shadow: var(--shadow); font-weight: 700;
 }
 body:not(.touch) #hud #filters-toggle { order: 1; }
-body:not(.touch) #hud #filters { order: 2; }
-body:not(.filters-open) #hud #filters { display: none; }
 #hud #filters-toggle .ic { width: 15px; height: 15px; }
 body.filters-open #hud #filters-toggle[aria-expanded="true"] { background: var(--cover); color: var(--paper); }
-body.filters-open #hud #filters {
-  display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 8px; background: var(--paper); mask-image: none;
-  box-shadow: var(--shadow); overflow: hidden auto; touch-action: pan-y;
-  max-height: clamp(120px, var(--hud-max, 65dvh) - 200px, 48dvh);
-  overscroll-behavior-y: contain; scrollbar-width: thin;
-}
-body.filters-open #hud { pointer-events: auto; }
-body.touch.filters-open #hud #filters::-webkit-scrollbar { display: block; width: 5px; }
-body.touch.filters-open #hud #filters::-webkit-scrollbar-thumb { background: var(--pasture); border-radius: 3px; }
 body.touch.filters-open #tutorial { visibility: hidden; }
 /* 小さな画面では一覧を開くボタンの位置にも案内が重なる。 */
 @media (max-height: 665px) {
   body.touch:not(.hud-min) #tutorial { visibility: hidden; }
 }
-body.filters-open #hud #filters button {
-  flex: 1 0 auto; padding: 7px; color: var(--cover); border-radius: 4px; background: var(--pasture-pale);
-  border: 1px solid var(--faint-line); box-shadow: none; font-size: 12px;
-}
-body.filters-open #hud #filters button.off { opacity: 1; background: var(--paper); color: var(--ink-soft); text-decoration: line-through; }
-body.filters-open #hud #filters .mode.on { background: var(--pasture); color: var(--paper); }
-body.touch.filters-open #hud #filters { flex-direction: column; flex-wrap: nowrap; }
-body.touch.filters-open #hud #filters button { flex: none; touch-action: pan-y; min-height: 40px; justify-content: flex-start; white-space: normal; }
-body.touch.filters-open #hud #filters .n { margin-left: auto; }
 body:not(.touch) #minimap { width: clamp(132px, 19vh, 184px); height: auto; aspect-ratio: 1; }
 #minimap { border-radius: 9px; box-shadow: 0 0 0 3px var(--paper), var(--shadow); }
 
@@ -457,13 +437,9 @@ body.touch #t-more-menu {
 @media (max-height: 520px) and (orientation: landscape) {
   body.touch:not(.hud-min) #hud { max-height: max(78px, var(--hud-max, 120px) - 42px); }
   /* 横向きでは左上の列が相棒のボタンまで届く。分類は両手の操作の間に置く。 */
-  body.touch:not(.hud-min) #hud #filters-toggle, body.touch.filters-open #hud #filters {
+  body.touch:not(.hud-min) #hud #filters-toggle {
     position: fixed; left: 50%; transform: translateX(-50%); width: min(210px, 100vw - 314px);
     top: calc(58px + env(safe-area-inset-top)); justify-content: center;
-  }
-  body.touch.filters-open #hud #filters {
-    top: calc(104px + env(safe-area-inset-top)); justify-content: flex-start;
-    max-height: calc(100dvh - 184px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
   body.touch #t-more-menu { right: calc(164px + env(safe-area-inset-right)); bottom: calc(42px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 70px); }
   body.touch #minimap { width: 88px; height: 88px; }
@@ -474,7 +450,7 @@ body.touch #t-more-menu {
 }
 
 /* 読む画面は散歩の表示から独立させ、見出しと閉じるボタンを揃える。 */
-body:has(#start:not(.hidden), #journal:not([hidden]), #fieldbook:not([hidden]), #bigmap:not([hidden]), .sheet:not([hidden]), #exhibit:not([hidden]), #tour-quiz:not([hidden]), #keyhelp:not([hidden]))
+body:has(#start:not(.hidden), #journal:not([hidden]), #fieldbook:not([hidden]), #bigmap:not([hidden]), .sheet:not([hidden]), #exhibit:not([hidden]), #tour-quiz:not([hidden]), #keyhelp:not([hidden]), #feature-menu:not([hidden]), #t-more-menu:not([hidden]))
  > :is(#hud, #minimap, #side-buttons, #t-buttons, #stick, #pick-toggle, :is(#t-pause,#t-info), #credits, #bottom-hud, #name-tags, #edge-arrows, #tutorial, #crosshair:not(.choosing)) {
   visibility: hidden;
 }
@@ -583,7 +559,7 @@ body.touch #journal {
 .confirm-backdrop.closing { opacity: 0; transition: opacity .15s ease-in; }
 .confirm-backdrop[hidden] { display: none; }
 .sheet.confirm-sheet { z-index: 300; background: var(--paper); color: var(--ink); padding: 0 20px calc(16px + env(safe-area-inset-bottom)); box-shadow: var(--win-shadow); }
-body:not(.touch) .sheet.confirm-sheet { width: min(440px, calc(100vw - 32px)); top: 22vh; padding-bottom: 18px; box-shadow: var(--win-shadow); }
+body:not(.touch) .sheet.confirm-sheet { width: min(440px, calc(100vw - 32px)); inset-block: 0; margin-block: auto; padding-bottom: 18px; box-shadow: var(--win-shadow); }
 .confirm-sheet h2 { margin: 6px 0 8px; font-size: 18px; line-height: 1.45; color: var(--cover); overflow-wrap: anywhere; }
 .confirm-sheet p { margin: 0 0 16px; font-size: 14px; line-height: 1.7; }
 .confirm-buttons { display: flex; gap: 10px; }
@@ -594,44 +570,7 @@ body:not(.touch) .sheet.confirm-sheet { width: min(440px, calc(100vw - 32px)); t
 .confirm-buttons button:focus-visible { outline: 3px solid var(--pencil); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .confirm-backdrop, .confirm-backdrop.closing { transition: none; } }
 
-/* PC の機能一覧。上に八つの入口、下に野帳の目次と同じ形式の行を並べる。 */
-#feature-shade { position:fixed; inset:0; z-index:79; background:rgb(10 25 15 / .72); }
-body:not(.touch) #feature-menu.sheet:not([hidden]) {
-  display:flex; flex-direction:column; overflow:hidden; z-index:80;
-  top:6dvh; max-height:calc(88dvh / var(--ui-zoom,1)); width:min(790px, calc(100vw / var(--ui-zoom,1) - 28px));
-  border-radius:10px; background:var(--paper); color:var(--ink); box-shadow:var(--win-shadow);
-  padding:0; font-size:14px; line-height:1.45;
-}
-#feature-menu header, #feature-menu h2 { display:flex; align-items:center; gap:10px; }
-#feature-menu header { flex:none; background:var(--cover); color:white; padding:8px 14px 8px 22px; }
-#feature-menu h2 { margin:0 auto 0 0; font-size:18px; color:inherit; }
-#feature-menu header span, #feature-menu footer { font-size:12px; }
-#feature-menu kbd { font-size:12px; font-weight:700; font-family:inherit; padding:2px 6px; color:var(--cover);
-  background:var(--paper); border:1px solid var(--faint-line); border-radius:4px; box-shadow:none; }
-#feature-menu button { display:flex; align-items:center; gap:10px; color:var(--cover); cursor:pointer;
-  background:transparent; border:none; border-radius:6px; padding:9px 10px; font:inherit; text-align:left; }
-#feature-menu header button { color:inherit; padding:10px; }
-#feature-menu button .ic { width:20px; height:20px; flex:none; }
-#feature-menu .fm-body { overflow:auto; overscroll-behavior:contain; padding:18px 22px 10px; }
-#feature-menu .fm-grid, #feature-menu .fm-list { display:grid; gap:8px; grid-template-columns:repeat(4,minmax(0,1fr)); }
-#feature-menu .fm-grid button { flex-direction:column; justify-content:center; padding:12px 4px; gap:6px;
-  border:1px solid var(--faint-line); background:white; text-align:center; font-weight:700; }
-#feature-menu .fm-grid .ic { width:26px; height:26px; }
-#feature-menu .fm-grid [aria-pressed=true] { background:var(--pasture); color:white; }
-#feature-menu .fm-hint { margin:12px 0 18px; min-height:1.5em; color:var(--ink-soft); }
-#feature-menu h3 { margin:0; padding-bottom:6px; color:var(--cover); font-size:14px; border-bottom:2px solid var(--pasture); }
-#feature-menu .fm-list { grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr)); gap:0 18px; }
-#feature-menu .fm-list button { border-radius:0; border-bottom:1px solid var(--faint-line); }
-#feature-menu .fm-list span:first-of-type { flex:1; }
-#feature-menu .fm-list small { display:block; color:var(--ink-soft); font-size:12px; margin-top:2px; }
-#feature-menu .fm-list :disabled { color:var(--ink-soft); cursor:default; opacity:1; }
-#feature-menu button:enabled:is(:focus-visible,.aim-over),
-body.free-pointer #feature-menu button:enabled:hover { outline:2px solid var(--pasture); outline-offset:-2px;
-  background:var(--pasture-pale); color:var(--cover); }
-#feature-menu button:enabled:active { background:var(--cover); color:white; }
-#feature-menu footer { padding:8px 22px 12px; color:var(--ink-soft); text-align:right; }
-#feature-menu footer span { float:left; color:var(--pasture); }
-#feature-menu .fm-grid [aria-pressed=true]:focus-visible { color:white; background:var(--pasture); outline:2px solid white; outline-offset:-4px; }
+/* 幅の狭いPCでもメニューのキーを隠さない。 */
 @media (max-width:1000px) and (min-width:741px) and (min-height:531px) {
   #side-buttons #pc-features { grid-template-columns:1fr auto; gap:2px; padding-inline:4px; }
   #side-buttons #pc-features > i { display:none; }
@@ -641,16 +580,4 @@ body.free-pointer #feature-menu button:enabled:hover { outline:2px solid var(--p
   #side-buttons #pc-features { justify-content:center; gap:0; padding:1px 0; }
   #side-buttons #pc-features > i { display:none; }
   #side-buttons #pc-features span, #side-buttons #pc-features kbd { display:block; font-size:11px; white-space:nowrap; justify-self:center; }
-}
-@media (max-height:650px) {
-  #feature-menu .fm-grid button { flex-direction:row; padding:8px 4px; }
-  #feature-menu .fm-grid .ic { width:20px; height:20px; }
-  #feature-menu .fm-hint { margin:8px 0; }
-  #feature-menu .fm-body { padding-top:10px; }
-  #feature-menu .fm-list button { padding-block:6px; }
-}
-@media (max-width:600px) {
-  #feature-menu .fm-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  #feature-menu .fm-grid button { flex-direction:row; font-size:12px; }
-  #feature-menu .fm-body { padding:12px; }
 }

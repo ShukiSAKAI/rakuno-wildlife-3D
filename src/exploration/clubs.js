@@ -1,5 +1,6 @@
 import { askConfirm } from "../ui/confirm.js";
-import { icon } from "../ui/icons.js";
+import { icon, illustratedIcon } from "../ui/icons.js";
+import { t } from "../locale/i18n.js";
 import { confirmCopy } from "../ui/confirm-copy.js";
 import {button,attr,back,row,heading,actions,help,esc,figure,choose,empty,dateLabel,photo,photoSource,credits,when} from "./elements.js";
 import {FOCUS} from "./party.js";
@@ -90,33 +91,52 @@ export function createClubs(ctx) {
   function gallery() {
     const now=Date.now(),net=ctx.net();
     const open=net?.supportsWalk && !ctx.preview();
-    const canSubmit=open && selectable().length;
+    const choices=open?selectable():[];
+    const canSubmit=choices.length>0;
     const list=ctx.gallery.filter(o=>o.expiry>now && approvedPhoto(archive.item(o.photo),o.media));
-    const published=list.filter(o=>o.ok).length;
+    const mine=list.find(x=>x.mine);
     const path = pictureSteps([
       [scenePrint("team"),"班を作る","仲間を誘う"],
       [scenePrint("walk"),"一枚を選ぶ","班のビンゴから"],
       [scenePrint("board"),"展示する","確認が済んだら公開"],
     ]);
     if(!open)return home()+heading("散歩の一枚展","photo")+path+empty("オンラインで班を作り、ビンゴで選んだ写真を一枚、展示に出せます。");
-    return home()+heading("散歩の一枚展","photo")+help("確認を終えた作品だけを、指定した最終日まで公開します。本人の実地メモや班の名前は出ません。")+
-      actions(button("cl-refresh","","更新する"),canSubmit?button("go","clubs/submit","一枚を選ぶ","primary"):"")+
-      help("班の共有盤から主催者が一枚を選べます。班を抜けた後も同じタブなら24時間、直近の盤から選べます。")+
-      (!published?path+empty("今、一般公開中の写真はありません。"):"")+
-      list.map(x=>`<article class="wx-article"><b>${x.ok?"公開中":"確認待ち"}${x.mine?" ・ 自分の展示":""}</b>
-        <small>${dateLabel(dateInJapan(x.expiry-1))} まで</small>${figure(archive.item(x.photo))}
-        <p>注目したいところ　${esc(FOCUS[x.focus])}</p>
-        ${actions(x.mine?button("cl-edit",x.key,"期限を変更"):"",
+    const choosePhoto=()=>button("go","clubs/submit",mine?"別の一枚に替える":"すべての候補を見る","primary");
+    const exhibit=x=>{
+      const title=x.ok?"公開中":"確認待ち";
+      return `<article class="wx-article cl-exhibit">
+        <header><b class="cl-state${x.ok?" public":""}">${icon(x.ok?"check":"clock")}${title}</b>
+        ${x.mine?"<strong>自分の展示</strong>":""}<small>${t("{day}まで",{day:dateLabel(dateInJapan(x.expiry-1))})}</small></header>
+        ${figure(archive.item(x.photo))}
+        <p class="cl-focus">${illustratedIcon("search")} 注目点 <b>${esc(FOCUS[x.focus])}</b></p>
+        ${actions(x.mine&&canSubmit?choosePhoto():"",
+          x.mine?button("cl-edit",x.key,"期限を変更"):"",
           !x.ok && net.isDev?button("cl-publish",x.key,"内容を確認して公開","primary"):"",
-          x.mine||net.isDev?button("cl-withdraw",x.key,"展示を取り下げる","quiet"):"")}</article>`).join("")+
+          x.mine||net.isDev?button("cl-withdraw",x.key,"展示を取り下げる","quiet"):"")}</article>`;
+    };
+    const guide=`<details class="cl-guide"><summary>${icon("info")} 展示の条件と公開範囲</summary>`+
+      help("確認を終えた作品だけを、指定した最終日まで公開します。本人の実地メモや班の名前は出ません。")+
+      help("班の共有盤から主催者が一枚を選べます。班を抜けた後も同じタブなら24時間、直近の盤から選べます。")+"</details>";
+    return home()+heading("散歩の一枚展","photo")+
+      (mine?exhibit(mine):"")+
+      (!canSubmit&&!list.length?path+empty("今、一般公開中の写真はありません。"):"")+
+      (!mine && canSubmit ? heading("班の写真から一枚を選ぶ","together")+galleryChoices(choices.slice(0,3)):"")+
+      actions(!mine && choices.length>3 ? choosePhoto():"",button("cl-refresh","","更新する"))+
+      guide+list.filter(x=>!x.mine).map(exhibit).join("")+
       groups().filter(g=>g.event?.day>=dateInJapan(now)).map(g=>row("cl-room",g.id,g.name,nextEvent(g),"clock")).join("");
+  }
+  function galleryChoices(pics){
+    return `<div class="cl-candidates">${pics.map((o,i)=>`
+      <button type="button" ${attr("cl-photo",o.id)}>
+        ${photo(o,{large:i<3})}<span>${esc(o.name)}${icon("back")}</span>
+      </button>`).join("")}</div>`+credits(pics);
   }
   function submit(path) {
     const top=back("go","一枚展","clubs/gallery");
     const pics=selectable();
     if (path==="submit") return top+heading("班から一枚","photo")+
       help("みんなで選んだ一枚を押してください。主催者が展示できるのは一枚です。")+
-      (pics.length?pics.map(o=>`<button type="button" class="wx-photo-row" ${attr("cl-photo",o.id)}>${photo(o)}${esc(o.name)}</button>`).join("")+credits(pics):empty("班の盤にまだ写真がありません。"));
+      (pics.length?galleryChoices(pics):empty("班の盤にまだ写真がありません。"));
     const editing=path==="expiry",x=ctx.gallery.find(x=>x.key===ctx.value && x.mine);
     const o=editing?(approvedPhoto(archive.item(x?.photo),x?.media)?archive.item(x.photo):null):pics.find(o=>o.id===ctx.value);
     if (!o)return top+empty("この写真は選べません。");
@@ -181,8 +201,24 @@ export function createClubs(ctx) {
       const day=read("until"),now=Date.now();
       if(!validDay(day,now+30*86400000)||day<dateInJapan(now))return notice("今日から30日先までの日付を指定してください。");
       const until=Date.parse(day+"T00:00:00+09:00")+86400000;
-      if(cmd==="cl-expiry")send("expiry",{key:v,until});
-      else send("submit",{id:Number(v),media:mediaOf(archive.item(Number(v))),focus:Number(read("focus")),until});
+      const editing=cmd==="cl-expiry";
+      const current=()=>ctx.gallery.find(x=>x.mine&&x.expiry>Date.now());
+      const own=current(), target=editing?archive.item(own?.photo):selectable().find(o=>o.id===Number(v));
+      const focus=Number(read("focus"));
+      if(!target || (editing && (own?.key!==v || !approvedPhoto(target,own.media))))return notice("この写真は選べません。");
+      const check=editing?confirmCopy("changeExpiry",{name:target.name,day:dateLabel(day),published:own.ok}):
+        confirmCopy("submitPhoto",{name:target.name,day:dateLabel(day),focus:t(FOCUS[focus]),replace:!!own});
+      return askConfirm(check).then(yes=>{
+        if(!yes || !b.isConnected || !ctx.bookOpen())return;
+        const next=current();
+        if(next?.key!==own?.key || next?.ok!==own?.ok || next?.expiry!==own?.expiry ||
+            (!editing && !selectable().some(o=>o.id===target.id && mediaOf(o)===mediaOf(target)))){
+          go("clubs/gallery");
+          return notice("展示が更新されました。写真と期限をもう一度確認してください。");
+        }
+        if(editing)send("expiry",{key:v,until});
+        else send("submit",{id:target.id,media:mediaOf(target),focus,until});
+      });
     }
   }
   function receive({list,action,event,key,candidates:previous}){

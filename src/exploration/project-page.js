@@ -12,13 +12,18 @@ const groupsList=[
   ["見分け方と生き物の関係",["twins","food","origin"]],
   ["長期目標",["thesis","campus"]]
 ];
+const projectArt={
+  family:"family",genus:"telescope",target:"target",diverse:"book",habitats:"forest",
+  mystery:"pond",migration:"bird",plant:"plant",twins:"photo",food:"butterfly",
+  origin:"search",thesis:"grad",campus:"map",
+};
 function listPage(ctx) {
   const reports=ctx.state.projects;
   return back("go","見比べる","study")+heading("研究プロジェクト","telescope")+
     help("集めた写真で始められます。報告のあとに残るのは、野帳の写真と自分で書いた気づきです。")+
     groupsList.map(([label,keys],i)=>`<details class="wx-project-group" ${!i?"open":""}><summary>${label}　${keys.filter(k=>reports[k]).length} / ${keys.length}</summary>`+keys.map(key=>{
       const t=topics[key],done=reports[key];
-      return row("go","study/projects/"+key,t.title,t.season==null?t.question:"別々の三種から一色ずつ",done?"check":"tree",done?"報告済み":t.count+"枚");
+      return row("go","study/projects/"+key,t.title,t.season==null?t.question:"別々の三種から一色ずつ",done?"check":projectArt[key]||"palette",done?"報告済み":t.count+"枚");
     }).join("")+"</details>").join("");
 }
 function noteBox(answer,required) {

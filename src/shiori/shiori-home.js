@@ -1,5 +1,6 @@
 // 白樺並木で話すときだけ使う。案内の先は従来の窓と共通。
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 import { pictureCaption } from "../exploration/records.js";
 import { getLanguage, observationNames, t } from "../locale/i18n.js";
 
@@ -13,9 +14,13 @@ export function homeAction(pending, reportReady, reported, cheer) {
 }
 
 export function homePage({ pending, reportReady, reported, story, desks, pick, mark, cheer, greeting, api, esc }) {
+  const print = key => illustration(({
+    controls:"pointer", together:"team", person:"friends", leaf:"season", walk:"boot",
+    bird:"songbird", check:"stamp", clock:"history",
+  })[key] || key);
   const item = (attr, image, text, tone, hint = "", status = "") =>
     `<button type="button" ${attr} class="sh-choice sh-${tone}"${hint ? ` title="${esc(hint)}"` : ""}>
-      <i class="sh-paint">${icon(image)}</i><span>${text}</span>${status ? `<b class="sh-pin" aria-label="${status === "!" ? "新しいお願い" : "報告できる"}">${status}</b>` : ""}
+      <i class="sh-paint">${print(image)}</i><span>${text}</span>${status ? `<b class="sh-pin" aria-label="${status === "!" ? "新しいお願い" : "報告できる"}">${status}</b>` : ""}
     </button>`;
   const [attr, image, text, note] = homeAction(pending, reportReady, reported, cheer);
   const credit = pictureCaption(pick?.rec);
@@ -23,7 +28,7 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
   const name = getLanguage() === "ja" ? pick?.name : pick && observationNames(pick.rec, pick.name).primary;
   return `<div class="sh-hub">
     <div class="sh-top">
-      <div class="sh-place"><i>${icon("leaf")}</i><div><strong>シオリさん</strong><small>白樺並木</small></div></div>
+      <div class="sh-place"><i>${illustration("tree")}</i><div><strong>シオリさん</strong><small>白樺並木</small></div></div>
       <button type="button" class="sh-close" aria-label="散歩に戻る">${icon("close")}</button>
     </div>
     <button type="button" class="sh-chat" aria-label="シオリさんとおしゃべり" aria-describedby="sh-utterance">
@@ -41,11 +46,11 @@ export function homePage({ pending, reportReady, reported, story, desks, pick, m
     </div>
     <div class="sh-actions">
       <button type="button" class="sh-pick" data-role="today" data-keep-original title="${esc(credit)}">
-        <i>${icon("leaf")}${photo ? `<img ${api.photoAttrs(esc(photo), "68px", "medium")} alt="">` : ""}</i>
+        <i>${illustration("season")}${photo ? `<img ${api.photoAttrs(esc(photo), "68px", "medium")} alt="">` : ""}</i>
         <span><small>今日のおすすめ</small><strong translate="no">${esc(name || t("野帳を見てみよう"))}</strong></span>
       </button>
       <button type="button" class="sh-primary${pending || reportReady || cheer ? " sh-ready" : ""}" ${attr}>
-        ${icon(image)}<span><small translate="no">${esc(t(note))}</small>${text}</span>
+        ${print(image)}<span><small translate="no">${esc(t(note))}</small>${text}</span>
       </button>
     </div>
     <div class="sh-deck">

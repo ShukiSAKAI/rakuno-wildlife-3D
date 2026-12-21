@@ -36,14 +36,14 @@ export function guideBox(bounds, obstacles, cx, cy, angle, w, h, previousLeft) {
   const preferred = Math.abs(dx) < .08 ? !!previousLeft : dx < 0;
   let best, cost = Infinity;
   // 正面や背後で2本が並んだら、上下に分けるか、反対側にラベルを出す。
-  for (const left of [preferred, !preferred]) {
-    const x = clamp(left ? cx - offset - w : cx + offset, bounds.left, bounds.right - w);
+  const idealX = left => clamp(left ? cx - offset - w : cx + offset, bounds.left, bounds.right - w);
+  function consider(left, x) {
     const rows = obstacles.filter(b => x < b.right + 4 && x + w > b.left - 4);
     const positions = [y];
     for (const b of rows) positions.push(b.top - h - 4, b.bottom + 4);
     for (const top of positions) {
       if (top < bounds.top || top + h > bounds.bottom) continue;
-      let score = Math.abs(top - y) + (left === preferred ? 0 : 28 + 2 * Math.abs(dx) * rx);
+      let score = Math.abs(top - y) + Math.abs(x - idealX(left)) + (left === preferred ? 0 : 28 + 2 * Math.abs(dx) * rx);
       // 狭いときは矢印同士の重なりをまず避け、次に操作欄、写真の順で避ける。
       for (const b of rows) if (top < b.bottom + 4 && top + h > b.top - 4)
         score += b.photo ? 300 : b.guide ? 100000 : 10000;
@@ -52,7 +52,17 @@ export function guideBox(bounds, obstacles, cx, cy, angle, w, h, previousLeft) {
         best = {left:x, right:x + w, top, bottom:top + h, reverse:left, guide:true};
       }
     }
-    if (!cost) break;
+  }
+  consider(preferred, idealX(preferred));
+  if (cost) consider(!preferred, idealX(!preferred));
+  if (cost >= 10000) {
+    // 横持ちで両側が操作ボタンに塞がるときは、ラベルの端を空いた隙間に寄せる。
+    for (const b of obstacles) {
+      for (const x of [b.left - w - 4, b.right + 4]) {
+        if (x < bounds.left || x + w > bounds.right) continue;
+        consider(x + w / 2 < cx, x);
+      }
+    }
   }
   return best || {left:bounds.left, top:bounds.top, reverse:false};
 }

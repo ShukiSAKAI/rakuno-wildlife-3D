@@ -1,5 +1,6 @@
+import { t } from "../locale/i18n.js";
 import { icon } from "./icons.js";
-import { motionPreference } from "./motion.js";
+import { illustration, pinArt } from "./field-art.js";
 
 export const tools = [
   ["lens","双眼鏡","binoculars"], ["view","視点","view"], ["auto","自動歩行","walk"],
@@ -15,7 +16,7 @@ export function pinnedTools(saved) {
 export function installWalkTools({button, bookBtn, pickBtn}) {
   const byId = id => document.getElementById(id);
   const bar = byId("t-buttons");
-  const more = button("t-more",icon("more")+'<small>道具</small>',"散歩の道具");
+  const more = button("t-more",illustration("gear")+'<small>道具</small>',"散歩の道具");
   const pace = button("t-pace",icon("run")+'<small>走る</small>',"自動で走る");
   pace.hidden = true;
   const fixed = document.createElement("div");
@@ -32,108 +33,158 @@ export function installWalkTools({button, bookBtn, pickBtn}) {
   for (const [id] of tools) actions.append(byId("t-"+id));
   actions.append(byId("t-bgm"),byId("t-run"));
   document.body.append(actions);
-  const pocket = document.createElement("div");
-  pocket.id = "t-more-menu";
-  pocket.hidden = true;
-  pocket.innerHTML = `<section aria-labelledby="tool-title" role="dialog" aria-modal="true">
-    <header><strong id="tool-title">${icon("leaf")} 散歩の道具</strong>
-    <button type="button" id="tool-pin" aria-pressed="false">固定する</button>
-    <button type="button" aria-label="しまう" id="tool-close">${icon("close")}</button></header>
-    <div id="tool-grid"></div><div id="tool-note" role="status"></div>
-    <button type="button" id="tool-info" aria-haspopup="dialog">${icon("info")} インフォメーション</button>
+}
+const signs = {lens:"watch",view:"view",auto:"boot",photo:"camera",scenery:"tree",tour:"fly",call:"whistle",gesture:"glove",home:"sign"};
+// パネルと近道で同じ操作・条件を引く。順番は携帯版の保存済みの道具を含めて共通。
+const slots = {lens:[3,0],view:[0,2],photo:[3,1],scenery:[3,5],tour:[0,4],call:[3,3],gesture:[5,3],home:[0,5]};
+export function toolAction(id, sections, autoTool) {
+  if (id === "auto") return autoTool();
+  const [group, item] = slots[id];
+  return sections[group].items[item];
+}
+
+const storage = "walkToolPins1";
+function readPins() {
+  try { return pinnedTools(JSON.parse(localStorage.getItem(storage))); } catch { return []; }
+}
+const toolLabel = id => tools.find(([key]) => id === key)[1];
+const byId = id => document.getElementById(id);
+
+function desktopTools() {
+  const row = document.createElement("div");
+  row.className = "gp-kit-row";
+  row.innerHTML = `<button type="button" id="pc-grove-tools" title="散歩の道具" aria-label="散歩の道具">${illustration("gear")}<span>道具</span></button>
+    <div id="t-fixed"></div>`;
+  byId("pc-features").after(row);
+  return row.firstElementChild;
+}
+
+export function createToolPocket({ touch, available, action, enter, choose, close }) {
+  const trigger = touch ? byId("t-more") : desktopTools();
+  const quick = byId("t-fixed"), stop = byId("t-stop"), lens = byId("t-lens");
+  const manual = byId("flight-manual");
+  const root = document.createElement("div");
+  root.id = "t-more-menu";
+  root.hidden = true;
+  root.innerHTML = `<section aria-labelledby="tool-title" role="dialog" aria-modal="true">
+    <header><h2 id="tool-title">${illustration("gear")}散歩の道具</h2>
+      <button type="button" id="tool-pin" aria-pressed="false">${pinArt}<span>固定する</span></button>
+      <button type="button" aria-label="閉じて散歩に戻る" id="tool-close">${icon("close")}</button>
+    </header>
+    <div id="tool-grid">${tools.map(([id,name]) => `<button type="button" id="tool-${id}" data-tool="${id}">
+      <i>${illustration(signs[id])}</i><span>${name}</span><small></small>
+    </button>`).join("")}</div>
+    <div id="tool-note" role="status"></div>
+    <button type="button" id="tool-info" aria-haspopup="dialog">${icon("info")}インフォメーション</button>
   </section>`;
-  document.body.append(pocket);
-  more.setAttribute("aria-haspopup","dialog");
-  more.setAttribute("aria-controls", pocket.id);
-  more.setAttribute("aria-expanded","false");
-  const grid = byId("tool-grid"), note = byId("tool-note"), pin = byId("tool-pin");
-  const storage = "walkToolPins1";
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(storage)); } catch {}
-  const pins = pinnedTools(saved);
-  let editing = false;
-  const hint = () => editing ? "いつも使う道具を2つまで選べます（"+pins.length+"/2）" : "";
-  for (const [id,label,art] of tools) {
-    const cell = button("tool-"+id,`<i>${icon(art)}</i><span>${label}</span><small></small>`,label);
-    cell.dataset.tool = id;
-    grid.append(cell);
+  document.body.append(root);
+  trigger.setAttribute("aria-controls",root.id);
+  trigger.setAttribute("aria-haspopup","dialog");
+  trigger.setAttribute("aria-expanded","false");
+  const grid = byId("tool-grid"), pin = byId("tool-pin"), note = byId("tool-note"), info = byId("tool-info");
+  const pins = readPins();
+  let editing = false, replace = "", actions;
+
+  function refreshQuick() {
+    const ids = [...pins];
+    if (touch && document.documentElement.dataset.walkDisplay === "full" && ids.length < 2 && !ids.includes("view")) ids.push("view");
+    // スマホには独立した停止ボタンがある。PCでは自動歩行の間だけ、すぐに止まれる位置を確保。
+    const walking = !stop.hidden;
+    if (!touch && walking && !ids.includes("auto")) ids.unshift("auto");
+    quick.innerHTML = ids.map(id => {
+      if (touch && ((id === "lens" && lens.hidden) || (id === "auto" && walking))) return "";
+      const halt = id === "auto" && walking;
+      const name = halt ? "止まる" : id==="tour" && manual && !manual.hidden ? "手動へ" : toolLabel(id);
+      const caption = touch && !halt ? ({home:"並木へ",call:"呼ぶ"})[id] || name : name;
+      const art = halt ? icon("pause") : illustration(signs[id]);
+      return `<button type="button" id="pin-${id}" data-tool="${id}" aria-label="${name}" title="${name}" class="${halt?"stopping":""}">${art}<small>${caption}</small></button>`;
+    }).join("");
   }
-  function reflect() {
-    const locked = byId("t-lens").hidden;
-    const lens = byId("tool-lens");
-    lens.classList.toggle("locked",locked);
-    lens.querySelector("small").textContent = locked ? document.body.classList.contains("walk-mounted")?"徒歩で使用":"野帳15種" : "";
-    for (const cell of grid.children) {
-      const on = pins.includes(cell.dataset.tool);
-      cell.classList.toggle("pinned",on);
-      if (editing) cell.setAttribute("aria-pressed",String(on));
-      else cell.removeAttribute("aria-pressed");
+  function reflect(message = "") {
+    pin.setAttribute("aria-pressed",String(editing));
+    pin.querySelector("span").textContent = editing ? "完了" : "固定する";
+    for (const b of grid.children) {
+      const id = b.dataset.tool, item = actions[id], fixed = pins.includes(id);
+      const blocked = !editing && !!item.lock;
+      b.classList.toggle("locked",blocked);
+      b.classList.toggle("pinned",fixed);
+      b.classList.toggle("pending",replace === id);
+      b.toggleAttribute("data-locked",blocked);
+      if (editing) b.setAttribute("aria-pressed",String(fixed));
+      else b.removeAttribute("aria-pressed");
+      b.querySelector("span").textContent = id==="tour" && item.title==="遊覧飛行をやめる" ? "手動へ" : toolLabel(id);
+      b.querySelector("small").textContent = blocked ?
+        (id==="lens" && item.lock.includes("野帳") ? "野帳15種" : "条件を見る") : "";
+      b.setAttribute("aria-description", blocked ? t(item.lock) : fixed ? t("散歩画面に固定中") : "");
+      if (blocked) b.setAttribute("aria-label",t("{name}の条件を見る",{name:t(toolLabel(id))}));
+      else b.removeAttribute("aria-label");
     }
-    fixed.replaceChildren();
-    const quickIds = [...pins];
-    if (document.documentElement.dataset.walkDisplay==="full" && !quickIds.includes("view") && quickIds.length<2) quickIds.push("view");
-    for (const id of quickIds) {
-      if ((id==="lens" && locked) || (id==="auto" && !pace.hidden)) continue;
-      const [,label,art] = tools.find(([key])=>id===key);
-      const quick = button("pin-"+id,icon(art)+"<small>"+label+"</small>",label);
-      quick.dataset.tool=id;
-      fixed.append(quick);
-    }
+    note.textContent = message || (editing ? `散歩画面に固定（${pins.length}/2）` : "");
+    info.hidden = !!note.textContent;
   }
   function edit(value) {
     editing = value;
-    pin.textContent = value ? "完了" : "固定する";
-    pin.setAttribute("aria-pressed",String(value));
-    note.textContent=hint();
+    replace = "";
     reflect();
   }
-  let closing;
-  function toggle(open, instant=false) {
-    closing?.cancel();
-    closing=null;
-    if (!open && !instant && !motionPreference.matches) {
-      closing=pocket.animate([{opacity:1},{opacity:0}],{duration:150});
-      closing.onfinish=()=>toggle(false,true);
+  function togglePin(id) {
+    const index = pins.indexOf(id);
+    if (replace && index >= 0) pins[index] = replace;
+    else if (index >= 0) pins.splice(index,1);
+    else if (pins.length < 2) pins.push(id);
+    else {
+      replace = replace === id ? "" : id;
+      reflect(replace ? t("「{tool}」と入れ替える道具を選んでね",{tool:t(toolLabel(id))}) : "");
       return;
     }
-    if(open)edit(false);
-    pocket.hidden=!open;
-    document.body.classList.toggle("tools-open",open);
-    more.setAttribute("aria-expanded",String(open));
-    if (open && !motionPreference.matches) pocket.firstElementChild.animate(
-      [{opacity:0,transform:"translateY(20px)"},{opacity:1,transform:"translateY(0)"}],
-      {duration:250,easing:"cubic-bezier(.19,1.25,.4,1)"});
+    replace = "";
+    refreshQuick();
+    try { localStorage.setItem(storage,JSON.stringify(pins)); }
+    catch { reflect("この端末では今回だけ使えます"); return; }
+    reflect();
+  }
+  function open(id) {
+    if (!root.hidden) return;
+    enter(root,trigger);
+    actions = Object.fromEntries(tools.map(([key]) => [key,action(key)]));
+    grid.scrollTop = 0;
+    edit(false);
+    const first = id ? byId("tool-"+id) : grid.querySelector("button:not([data-locked])");
+    (first || pin).focus({preventScroll:true});
+    if (id) {
+      first?.scrollIntoView({block:"nearest"});
+      if (actions[id].lock) reflect(actions[id].lock);
+    }
   }
   function select(e) {
     const id = e.target.closest("[data-tool]")?.dataset.tool;
-    if (!id || closing) return;
+    if (!id || root.classList.contains("closing")) return;
     e.stopPropagation();
-    if (editing && !pocket.hidden) {
-      const i=pins.indexOf(id);
-      if (i>=0) pins.splice(i,1);
-      else if (pins.length<2) pins.push(id);
-      else { note.textContent="固定済みの道具を1つ外してから選んでね。"; return; }
-      try { localStorage.setItem(storage,JSON.stringify(pins)); } catch {}
-      note.textContent=hint();
-      reflect();
-      return;
-    }
-    const action=byId("t-"+id);
-    if (id==="lens" && action.hidden) {
-      note.textContent=document.body.classList.contains("walk-mounted")?"相棒から降りて使おう。":"野帳に15種登録すると双眼鏡を使えるよ。";
-      return;
-    }
-    if (!pocket.hidden) toggle(false,true);
-    action.click();
+    const direct = e.currentTarget === quick;
+    if (direct && (!available() || !root.hidden)) return;
+    if (editing && !direct) return togglePin(id);
+    const item = action(id);
+    if (item.lock) return direct ? open(id) : reflect(item.lock);
+    if (direct) item.run();
+    else choose(item,() => open(id));
   }
   pin.onclick = () => edit(!editing);
-  byId("tool-info").onclick = () => { toggle(false,true); byId("t-info").click(); };
-  byId("tool-close").onclick=()=>toggle(false);
-  more.onclick = () => toggle(pocket.hidden);
-  pocket.onclick = e => { if(e.target===pocket)toggle(false); };
-  grid.onclick = fixed.onclick = select;
-  document.addEventListener("reading-settings",reflect);
-  const observer = new MutationObserver(reflect);
-  for (const el of [byId("t-lens"),pace]) observer.observe(el,{attributeFilter:["hidden"]});
-  reflect();
+  byId("tool-close").onclick = close;
+  info.onclick = () => choose(action("info"),() => open());
+  root.onclick = e => { if (e.target === root) close(); };
+  trigger.onclick = e => {
+    e.stopPropagation();
+    if (!root.hidden) close();
+    else if (available()) open();
+  };
+  grid.onclick = quick.onclick = select;
+  document.addEventListener("reading-settings",refreshQuick);
+  const observer = new MutationObserver(refreshQuick);
+  for (const el of [stop,lens,manual]) if (el) observer.observe(el,{attributeFilter:["hidden"]});
+  refreshQuick();
+  return {root, back() {
+    if (replace) { replace = ""; reflect(); }
+    else if (editing) edit(false);
+    else close();
+  }};
 }

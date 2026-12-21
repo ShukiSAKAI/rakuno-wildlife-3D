@@ -1,0 +1,176 @@
+/* 試合中は景色を空ける。写真の目標は得点を開いたときに見返す。 */
+#tag-hud,.tag-scene {font-family:var(--font-title)}
+#tag-hud .tag-score {
+  border-radius:14px;background:rgb(29 63 53 / .95);color:#fff9e9;
+  box-shadow:0 2px 4px #1c3e3142,inset 0 0 0 1px #fff2;
+}
+#tag-hud .tag-top {font-family:var(--font-title);min-height:44px;box-shadow:none}
+#tag-hud .tag-top:focus-visible {outline:3px solid var(--pencil);outline-offset:-3px}
+#tag-hud .tag-clock {font-family:var(--font-text);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:0}
+#tag-hud .tag-role {border-radius:12px 5px 5px 12px;background:var(--meadow-tint);color:var(--cover)}
+#tag-hud .tag-role.it {background:#ffdaa0;color:#703419}
+#tag-hud .tag-exit {border-radius:13px;min-width:46px;min-height:46px}
+#tag-hud .tag-map canvas {background-color:var(--milk);box-shadow:0 0 0 2px #fffae7,0 2px 7px #1d362648}
+#tag-hud .tag-readout>div {border-radius:10px}
+#tag-hud .tag-targets,#tag-hud.show-stats .tag-targets:empty {display:none}
+#tag-hud.show-stats .tag-targets:not(:empty) {
+  display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr));
+  padding:6px;width:100%;background:#fff9e9f5;color:var(--ink);box-sizing:border-box;
+}
+#tag-hud .tag-targets>span {
+  display:block;position:relative;text-align:center;font-size:13px;line-height:1.35;min-width:0;
+  white-space:normal;overflow-wrap:anywhere;
+}
+#tag-hud .tag-targets img {
+  border-radius:10px;display:block;object-fit:cover;width:100%;height:clamp(44px,8svh,70px);margin-bottom:4px;
+}
+#tag-hud .tag-targets .no-photo::after {
+  content:"";display:block;height:clamp(44px,8svh,70px);border-radius:10px;background:var(--meadow-tint);
+  margin-bottom:4px;grid-row:1;
+}
+#tag-hud .tag-targets .no-photo {display:grid;grid-template-rows:auto 1fr}
+#tag-hud .tag-targets>span::before,.tag-goal-preview span::before {
+  content:attr(data-index);display:grid;place-items:center;
+  position:absolute;top:3px;left:3px;color:#184a40;background:#b4f0e7;border:1px solid #214f45;
+  width:20px;height:20px;box-sizing:border-box;font-size:13px;line-height:1;border-radius:50%;
+}
+#tag-hud .tag-targets>span.found::before {content:"✓";background:var(--cover);color:white;border:2px solid var(--paper)}
+#tag-hud .tag-targets>span.found {color:var(--pasture)}
+#tag-hud .tag-targets>span.found img {outline:2px solid var(--pasture);outline-offset:-2px}
+#tag-hud .tag-notice.earned:has(b:not(:empty)) {
+  display:flex;gap:5px;width:fit-content;height:auto;max-width:100%;justify-content:flex-start;
+  text-align:left;padding:3px 9px 3px 3px;background:var(--paper);color:var(--ink);
+  border:0;box-shadow:0 2px 4px #24392752;border-radius:10px;
+}
+#tag-hud .tag-notice.earned:has(b:not(:empty))>i {
+  width:25px;height:25px;flex:none;border:2px solid var(--tag-color);border-radius:50%;box-sizing:border-box;
+}
+#tag-hud .tag-notice.earned b {font:700 13px/1.3 var(--font-title);white-space:normal;overflow-wrap:anywhere;text-wrap:pretty}
+#tag-hud .tag-notice.earned b:empty {display:none}
+#tag-hud .tag-notice.earned.unlocked:has(b:not(:empty)) {background:var(--pencil)}
+#tag-hud .tag-skills kbd {
+  border-radius:5px;background:var(--paper);color:var(--cover);font:700 13px/1.3 var(--font-text);
+}
+body:not(.touch) #tag-hud .tag-skills button {font-family:var(--font-title);border-radius:11px;min-height:48px}
+body.touch #tag-hud .tag-skills button {
+  font-family:var(--font-title);border:2px solid var(--paper);
+  box-shadow:0 3px 0 #2c4a3b77,0 2px 4px #172d2440;
+}
+body.touch #tag-hud .tag-skills button:is(.pressed,.tag-used) {
+  outline:2px solid var(--cover);outline-offset:-5px;box-shadow:0 1px 1px #1c3728a1;
+}
+@media(prefers-reduced-motion:no-preference){
+  #tag-hud .tag-skills button,#tag-hud .tag-exit {transition:transform .13s ease-out,opacity .14s}
+  #tag-hud .tag-skills button:active:not(:disabled),#tag-hud .tag-exit:active {transform:translateY(2px) scale(.96)}
+  #tag-hud.show-stats .tag-targets:not(:empty) {animation:tag-unfold .19s var(--settle)}
+}
+.tag-cover {border-radius:10px 22px 22px 10px;font-family:var(--font-title)}
+.tag-cover .tag-goal-preview:not(:empty) {gap:10px}
+.tag-cover .tag-goal-preview span {
+  color:var(--ink);border-radius:10px;width:min(30%,133px);padding:5px;
+  font:700 clamp(12px,1.3vw,15px)/1.4 var(--font-title);
+}
+.tag-cover .tag-goal-preview img {height:clamp(54px,12svh,97px);border-radius:7px}
+.tag-cover .tag-goal-preview span.no-photo {padding-top:30px;background:var(--meadow-tint)}
+.tag-scene[data-scene=go] .tag-cover {overflow:visible}
+
+@media(max-width:540px), (max-height:540px){
+  #tag-hud.show-stats .tag-targets:not(:empty){
+    grid-template-columns:minmax(0,1fr);gap:0;padding:3px 8px;width:min(100%,239px);
+  }
+  #tag-hud .tag-targets>span,#tag-hud .tag-targets .no-photo {
+    display:flex;align-items:center;gap:6px;text-align:left;min-height:26px;padding-block:2px;
+  }
+  #tag-hud .tag-targets>span+span {border-top:var(--field-stitch)}
+  #tag-hud .tag-targets>span::before {position:static;flex:none;width:18px;height:18px;font-size:12px}
+  #tag-hud .tag-targets .no-photo::after {display:none}
+  #tag-hud .tag-targets img {flex:none;width:28px;height:26px;border-radius:5px;margin:0}
+  .tag-cover .tag-goal-preview:not(:empty) {gap:5px}
+}
+@media(max-height:540px){
+  .tag-cover {padding:12px 22px}
+  .tag-cover strong {font-size:21px;margin:.2em auto 0;padding-bottom:.22em}
+  .tag-cover .tag-goal-preview span {font-size:12px}
+  .tag-cover .tag-goal-preview img {height:44px}
+  .tag-cover .tag-cue b {font-size:40px}
+  .tag-cover .tag-goal-preview span.no-photo {padding-top:27px}
+  .tag-cover .tag-ribbon {font-size:14px}
+}
+
+/* 小さい画面で詳細を開いても、飛行・ジャンプ・ダッシュを使える高さを残す。 */
+@media(max-width:540px), (max-height:540px){
+  body.touch #tag-hud.show-stats .tag-stamina {
+    position:absolute;top:40px;left:10px;transform:none!important;z-index:1;
+    width:min(180px,54vw);padding:0 2px;pointer-events:none;
+  }
+  body.touch #tag-hud.show-stats .tag-stamina i {height:4px}
+  body.touch #tag-hud.show-stats .tag-readout {
+    margin-top:5px;gap:4px;max-height:calc(100% - 224px);
+    grid-auto-rows:max-content;align-content:start;overflow:auto;overscroll-behavior:contain;
+    touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--paper) var(--cover);pointer-events:auto;
+  }
+  body.touch #tag-hud.show-stats .tag-readout>div {white-space:normal}
+  body.touch #tag-hud.show-stats .tag-goals:not(.achieved):has(+.tag-targets:not(:empty)) {display:none}
+  body.touch #tag-hud.show-stats .tag-readout:has(.tag-targets:not(:empty)) .tag-oni:not(.it) {font-size:12px}
+  body.touch #tag-hud.show-stats .tag-notice.earned:not(.unlocked) {display:none}
+  body.touch #tag-hud .tag-notice.earned:has(b:not(:empty)) {max-width:100%}
+  body.touch #tag-hud.show-stats .tag-readout .tag-special {white-space:pre-line}
+}
+@media(orientation:landscape) and (max-height:540px){
+  body.touch #tag-hud .tag-top {min-height:44px}
+  body.touch #tag-hud[data-rule=hunt] .tag-top {min-height:44px}
+  body.touch #tag-hud.show-stats .tag-score {
+    display:flex;align-items:stretch;width:min(100% - var(--map-d) - 125px,404px);max-width:100%;
+  }
+  body.touch #tag-hud.show-stats .tag-top {flex:1 1 186px;min-width:0}
+  body.touch #tag-hud.show-stats .tag-power {
+    flex:1 1 172px;min-width:0;padding:3px 7px;gap:3px;line-height:1.3;
+    border-top:0;border-left:1px solid #fff6;justify-content:space-evenly;
+  }
+  body.touch #tag-hud.show-stats .tag-stamina {width:140px}
+  body.touch #tag-hud.show-stats .tag-readout {
+    width:min(100% - var(--map-d) - 125px,404px);max-width:none;display:flex;align-items:start;
+    max-height:calc(100% - 188px);flex-wrap:wrap;padding:0 2px 3px 0;gap:3px;
+  }
+  body.touch #tag-hud.show-stats .tag-readout>div {flex:none;order:1}
+  body.touch #tag-hud.show-stats .tag-targets:not(:empty){
+    width:100%;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px 6px;
+  }
+  body.touch #tag-hud.show-stats .tag-targets>span {
+    display:grid;grid-template-columns:24px 1fr;padding:2px 2px 2px 0;font-size:12px;gap:5px;
+  }
+  body.touch #tag-hud.show-stats .tag-targets>span+span {border:0}
+  body.touch #tag-hud.show-stats .tag-targets>span:not(.no-photo)::before {
+    position:absolute;left:0;top:0;width:15px;height:15px;font-size:10px;
+  }
+  body.touch #tag-hud.show-stats .tag-targets>span:not(.no-photo) img {margin:6px 0 0 2px;width:23px;height:24px}
+  body.touch #tag-hud.show-stats .tag-oni {position:static;width:fit-content;max-width:100%}
+  body.touch #tag-hud:not(.show-stats) .tag-readout {display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+  body.touch #tag-hud[data-rule=hunt] .tag-readout :is(.tag-notice,.tag-radar) {position:static}
+  body.touch #tag-hud.show-stats[data-rule=hunt] .hunt-topics:not([hidden]) {
+    position:static;inset:auto;flex:0 0 min(272px,79%);padding-block:3px;overflow:visible;
+  }
+  body.touch #tag-hud[data-rule=hunt].show-stats .hunt-topics::after {position:static;display:block;text-align:right}
+  body.touch #tag-hud.show-stats[data-rule=hunt] .hunt-topics > div {padding-block:0;font-size:12px}
+  body.touch #tag-hud.show-stats[data-rule=hunt] .hunt-topics :is(span,strong) {line-height:1.3}
+  body.touch #tag-hud.show-stats[data-rule=hunt] .hunt-topics strong {border:0}
+}
+
+/* 試合中の会話を開いても、入力欄と直前の発言を同じ位置で追えるようにする。 */
+#tag-hud .tag-compose {
+  padding:10px; gap:7px; background:var(--cover); color:var(--milk);
+  border:1px solid var(--linen); border-radius:14px; box-shadow:0 4px 16px #17372b3d;
+  font:500 14px/1.42 var(--font-text);
+}
+#tag-hud .tag-compose [role=alert] {flex:1 0 100%;text-align:left;color:#ffdf97;font-weight:700;overflow-wrap:anywhere}
+#tag-hud .tag-compose [role=alert]:empty {display:none}
+#tag-hud .tag-compose label {min-width:0}
+#tag-hud .tag-compose b {font:700 16px var(--font-title)}
+#tag-hud .tag-compose :is(input,button) {color:var(--ink);background:var(--paper);border-radius:8px}
+#tag-hud .tag-compose button {justify-content:center;min-width:44px;font:700 15px var(--font-title)}
+#tag-hud .tag-compose button[type=submit] {background:#ffdc86}
+#tag-hud .tag-compose button:is(.aim-over,:focus-visible) {outline:2px solid var(--paper);outline-offset:2px}
+#tag-hud .tag-compose input:focus {outline:2px solid var(--hay);outline-offset:1px}
+#tag-hud .tag-history p {padding:5px 2px;white-space:pre-wrap;border-bottom:1px dashed #ffffff64}
+#tag-hud .tag-said {color:var(--milk);background:var(--cover);border-inline-start:4px solid var(--hay);text-align:left}
+#tag-hud .tag-message {font-family:var(--font-title)}

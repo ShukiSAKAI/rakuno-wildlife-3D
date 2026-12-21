@@ -52,6 +52,10 @@ function figure(o, reference, quest, index) {
 
 function attachPhoto(button, o, frame, preview) {
   const img = button.querySelector("img");
+  button.classList.remove("sg-retry");
+  button.setAttribute("aria-haspopup","dialog");
+  button.setAttribute("aria-label",t("拡大")+"　"+img.alt);
+  button.onclick = null;
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   const status = document.createElement("small");
@@ -63,10 +67,22 @@ function attachPhoto(button, o, frame, preview) {
     button.disabled = false;
   };
   const fallback = () => {
-    button.textContent = t("写真を読み込めませんでした");
+    img.onerror = null;
+    img.removeAttribute("src");
     button.removeAttribute("aria-busy");
     button.removeAttribute("aria-label");
     button.removeAttribute("aria-haspopup");
+    status.textContent = t("写真を読み込めませんでした");
+    if (!o.photo) return;
+    const retry = document.createElement("b");
+    retry.textContent = t("再読み込み");
+    status.append(retry);
+    button.classList.add("sg-retry");
+    button.disabled = false;
+    button.onclick = () => {
+      status.remove();
+      attachPhoto(button, o, frame);
+    };
   };
   if (!o.photo) { fallback(); return; }
   if (frame) {

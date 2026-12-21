@@ -96,11 +96,13 @@ export function createAtlas(leaves,place,data=readAtlas(),store=writeProgress) {
 
 // 分類別に100m四方の区画で束ねる。件数の少ない区画も中心は固定し、個々の座標に引き寄せない。
 export function distribution(rows,state,atlas,colors){
-  const ranges=new Map(),counts={};
+  // 月別と地域別に同じ対象を使う。0 は日付がない記録で、通年だけに含める。
+  const ranges=new Map(),counts={},months=Array(13).fill(0);
   for(const o of rows){
     const s=state(o),entry=atlas.details.get(o.id);
     if(!entry || s?.hidden || !s?.eligible || s.goal&&!s.active)continue;
     counts[entry.zone]=(counts[entry.zone]||0)+1;
+    months[monthOf(o)]++;
     if(!atlas.data.visits[entry.zone]||precisePin(o,s,true))continue;
     const x=Math.floor(o.x/100)*100+50,z=Math.floor(o.z/100)*100+50;
     const id=x+"/"+z;
@@ -113,7 +115,7 @@ export function distribution(rows,state,atlas,colors){
     const sorted=Object.keys(r.groups).sort((a,b)=>r.groups[b]-r.groups[a]);
     r.color=colors[sorted[0]]?.[1]||"#436d58";
   }
-  return {ranges:[...ranges.values()],counts};
+  return {ranges:[...ranges.values()],counts,months};
 }
 
 // 野帳、季節だより、クイズなど入口によらず一件ごとに同じ開示条件を適用。

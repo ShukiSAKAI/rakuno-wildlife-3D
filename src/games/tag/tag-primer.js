@@ -31,10 +31,10 @@ export function gameGoal(hunt, save) {
   </div>`;
 }
 
-export function firstPlay(hunt, touch, invited = false) {
+export function firstPlay(hunt, touch, invited = false, roomNumber = false) {
   const run = touch ? '<i class="trail-swipe">'+icon("point")+'</i>' : '<i class="trail-keys">W<br>A S D</i>';
   return pictureSteps([
-    [scenePrint(hunt?"hunt":"tag"), invited?"友達の部屋に参加":"ひとりで練習", invited?"合言葉を入力":"受付で選ぶ"],
+    [scenePrint(hunt?"hunt":"tag"), invited?"友達の部屋に参加":"ひとりで練習", invited?(roomNumber?"部屋番号を入力":"合言葉を入力"):"受付で選ぶ"],
     [scenePrint("walk",run), touch?"なぞって曲がる":"走る",touch?"自動で前進":"W A S D"],
     [scenePrint("field",'<i class="trail-marker">'+icon("leaf")+'</i>'), "札に近づく", "自動で集める"],
   ],"trail-move tag-lesson");

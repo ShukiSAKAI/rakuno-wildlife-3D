@@ -30,34 +30,59 @@ function calendar(months) {
   </section>`;
 }
 
-function photo(r, escape, large = false) {
+function photo(r, escape, large = false, zoom = false) {
   const url = large ? r.photo.replace(/\/small\./i, "/medium.") : r.photo;
   return `<span class="tag-print">${icon("photo")}<img src="${escape(url)}" alt="${large ? escape(r.name) : ""}"
-    ${large ? "" : 'loading="lazy"'} decoding="async"></span>`;
+    ${large ? "" : 'loading="lazy"'} decoding="async">${large ? `<span role="status">読み込み中…</span>
+      <button type="button" data-retry-print hidden>再読み込み</button>
+      ${zoom?`<button type="button" data-print-zoom aria-haspopup="dialog" aria-label="写真を拡大して見る" hidden><span>${icon("search")}拡大</span></button>`:""}`:""}</span>`;
 }
 
-function preparePhotos(page, record) {
+function preparePhotos(page, record, enlarge) {
   for (const img of page.querySelectorAll(".tag-print img")) {
-    // 読みかけの写真と下のアイコンが重なるのを防ぐ。
-    img.onload = () => img.classList.add("loaded");
-    img.onerror = () => {
-      if (record && img.getAttribute("src") !== record.photo) {
-        img.src = record.photo;
+    const original=img.getAttribute("src"),frame=img.parentElement;
+    const status=frame.querySelector("[role=status]"),zoom=frame.querySelector("[data-print-zoom]");
+    const retry=frame.querySelector("[data-retry-print]");
+    const clue=record&&page.querySelector(".tag-look");
+    let fallback=false;
+    if(zoom)zoom.onclick=()=>enlarge(img,record.name);
+    if(retry)retry.onclick=()=>{
+      fallback=false;
+      img.hidden=false;
+      retry.hidden=true;
+      status.textContent="読み込み中…";
+      img.src=original;
+    };
+    img.onload=()=>{
+      img.classList.add("loaded");
+      if(!record)return;
+      clue.hidden=false;
+      status.hidden=retry.hidden=true;
+      if(zoom)zoom.hidden=false;
+    };
+    img.onerror=()=>{
+      if(record&&!fallback&&original!==record.photo){
+        fallback=true;
+        img.src=record.photo;
         return;
       }
-      img.hidden = true;
-      if (record) {
-        img.parentElement.append("写真を読み込めませんでした");
-        img.closest("article").querySelector(".tag-look").hidden = true;
-      }
+      img.hidden=true;
+      if(!record)return;
+      clue.hidden=true;
+      if(zoom)zoom.hidden=true;
+      retry.hidden=status.hidden=false;
+      status.textContent="写真を読み込めませんでした";
     };
-    if (img.complete && img.naturalWidth) img.onload();
+    if(img.complete){
+      if(img.naturalWidth)img.onload();
+      else img.onerror();
+    }
   }
 }
 
 export function showHuntPhotos(container, finds, escape, open) {
   container.innerHTML = finds.slice(0, 3).map(({record:r}, i) =>
-    `<button type="button" data-preview="${i}">${photo(r, escape)}<b>${escape(r.name)}</b></button>`
+    `<button type="button" data-preview="${i}">${photo(r, escape)}<b>${escape(r.name)}</b><small translate="no">${escape(pictureCaption(r))}</small></button>`
   ).join("");
   preparePhotos(container);
   for (const button of container.querySelectorAll("[data-preview]")) {
@@ -84,7 +109,7 @@ function bindVisit(page, huntVisit, name) {
   };
 }
 
-export function openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, huntVisit, initialIndex, toResult }) {
+export function openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, huntVisit, initialIndex, toResult, openPhotoZoom }) {
   const name = r => escape(r.name);
   const group = r => escape(groupName(r));
   const credit = r => escape(pictureCaption(r));
@@ -126,7 +151,7 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
       <h3>${name(r)} <small>${group(r)}${r.grade === "needs_id" ? "（種類は確認中）" : ""}</small></h3>
       ${r.sci && r.sci !== r.name ? `<i>${escape(r.sci)}</i>` : ""}
       ${classification ? `<p class="hunt-lineage">分類　${classification}</p>` : ""}
-      <figure>${photo(r, escape, true)}<figcaption translate="no">${photoSource(r)}${huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</figcaption></figure>
+      <figure>${photo(r, escape, true, !!openPhotoZoom)}<figcaption translate="no">${photoSource(r)}${huntVisit && r.user ? "　観察 " + escape(r.user) : ""}</figcaption></figure>
       ${picks.length > 1 ? `<div class="tag-compare">
         <button type="button" data-prev>前の札</button>
         <span>${pos+1} / ${picks.length}枚</span>
@@ -142,7 +167,7 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
       ${calendar(months)}
       <a href="${escape(observationLink(r))}" target="_blank" rel="noopener noreferrer">${icon("link")} 元の観察記録を見る</a>
     </article>`, focus, { title:"観察記録", label:direct ? "試合結果" : "一覧", back:direct ? toResult : ()=>list(index, scroll) });
-    preparePhotos(page, r);
+    preparePhotos(page, r, openPhotoZoom);
     bindVisit(page, huntVisit, r.name);
     if (canChoose) page.querySelector("[data-choose]").onclick = () => {
       const top = page.scrollTop;
@@ -186,12 +211,12 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
 // 既に報告した種だけを並べる。新しく一種を選ぶ操作とは別の枠。
 export function addToAlbum({album,showPage,page,escape,back,hunt}) {
   const selected=new Set();
-  showPage("album",`<p>野帳にある生き物の別の一枚です。自分で集めた札から最大3件を追加できます。${hunt?"新しく登録する1種とは別に選べます。":""}</p>
+  showPage("album",`<div class="match-choose-list"><p>野帳にある生き物の別の一枚です。自分で集めた札から最大3件を追加できます。${hunt?"新しく登録する1種とは別に選べます。":""}</p>
     <div class="tag-index">${album.choices.map((o,i)=>`<button class="tag-row tag-find" type="button" data-pick-row="${i}" aria-pressed="false">
     ${photo(o,escape)}<span><b>${escape(o.name)}</b><small>${escape(o.date||"日付不明")}の観察</small>
     <small translate="no">写真　${escape(pictureCaption(o))}</small></span>
-    <small data-state></small></button>`).join("")}</div>
-    <div class="tag-add-batch"><p role="status"></p><button type="button" class="tag-join" disabled></button></div>`,
+    <small data-state></small></button>`).join("")}</div></div>
+    <div class="tag-add-batch"><p role="status" tabindex="-1"></p><button type="button" class="tag-join" disabled></button></div>`,
     ".tag-add-batch p",{title:"野帳に別の記録を残す",back});
   preparePhotos(page);
   const save=page.querySelector(".tag-add-batch button");
@@ -206,9 +231,9 @@ export function addToAlbum({album,showPage,page,escape,back,hunt}) {
       b.disabled=!album.selectable(o) || full&&!active;
       b.querySelector("[data-state]").textContent=done?"追加済み":active?"選択中":b.disabled?"":"選ぶ";
     }
-    status.textContent=album.left() ? `${selected.size} / ${album.left()}件を選択中` : "選んだ写真を野帳に残しました。";
+    status.textContent=album.left() ? `選択中 ${selected.size} / ${album.left()}件` : "選んだ写真を野帳に残しました。";
     save.disabled=!selected.size && !!album.left();
-    save.textContent=album.left()?`${selected.size}件を野帳に追加`:"試合結果に戻る";
+    save.textContent=album.left()?"野帳に追加":"結果に戻る";
   }
   for(const [i,b] of buttons.entries())b.onclick=()=>{
     const o=album.choices[i];

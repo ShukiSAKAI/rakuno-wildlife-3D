@@ -1,4 +1,5 @@
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 
 export const LENS_UNLOCK=15;
 export const lensPower=n=>Number.isFinite(n)?Math.max(2,Math.min(10,n)):2;
@@ -12,7 +13,7 @@ export function binoculars({camera,head,controls,touch,prepare,restore,toast,sea
   panel.hidden=true;
   panel.setAttribute("aria-label","双眼鏡で下見");
   panel.innerHTML=`<div class="lens-field" aria-hidden="true"><i></i></div>
-    <div class="lens-caption">${icon('binoculars')} 双眼鏡　<span>下見</span></div>
+    <div class="lens-caption">${illustration('watch')} 双眼鏡 <span>下見</span></div>
     <div class="lens-bearing">${icon('compass')} <b></b></div>
     <span class="lens-sighting"></span>
     <div class="lens-foot"><div class="lens-steps">
@@ -42,7 +43,10 @@ export function binoculars({camera,head,controls,touch,prepare,restore,toast,sea
     if(!scanOn)return;
     const found=reset?null:search?.();
     const hint=reset?"未収集を探す":!found?"近くの未収集なし":compassName(found.yaw)+(found.close?"・すぐ近く":"の方角");
-    scan.textContent=(touch?"":"R　")+hint;
+    scan.replaceChildren();
+    if(!touch)scan.append(Object.assign(document.createElement("kbd"),{textContent:"R"}));
+    scan.insertAdjacentHTML("beforeend",icon(reset?"search":"compass"));
+    scan.append(document.createTextNode(hint));
     scan.setAttribute("aria-pressed",String(!reset));
   }
   scan.onclick=()=>displaySearch(scan.getAttribute("aria-pressed")==="true");

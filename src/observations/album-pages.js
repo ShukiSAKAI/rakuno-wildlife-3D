@@ -1,4 +1,6 @@
 import {icon} from "../ui/icons.js";
+import {illustration} from "../ui/field-art.js";
+import {photoSize} from "../walk/walk-photos.js";
 import {askConfirm} from "../ui/confirm.js";
 import {esc,credit,photo,dateLabel,photoSource} from "../exploration/elements.js";
 import {dateInJapan,monthOf} from "../exploration/records.js";
@@ -20,24 +22,26 @@ function table(books,canGuide){
   const choices=books.find(),keys=books.list();
   const covers=keys.map(key=>{
     const content=books.rows(key),images=content.map(r=>r.o).filter(Boolean);
-    return `<article>${action("edit",thumb(images[0])+`<span><b>${esc(books.title(key))}</b><small>${content.length}枚　見せる写真 ${books.rows(key,true).length}枚</small></span>`+icon("book"),`data-key="${key}"`)}
+    return `<article>${action("edit",thumb(images[0])+`<span><b>${esc(books.title(key))}</b><small>${content.length}枚　見せる写真 ${books.rows(key,true).length}枚</small></span>`+illustration("book"),`data-key="${key}"`)}
       ${source(images[0])}</article>`;
   });
-  return `<div class="lf-top"><h3>${icon("photo")} 旅のアルバム</h3>${caption(choices)}</div>
+  return `<div class="lf-top"><h3>${illustration("album")}旅のアルバム</h3>${caption(choices)}</div>
+    ${keys.length?`<div class="lf-again"><h4>自分の冊子　${keys.length}冊</h4>
+      ${choices.length&&keys.length<albumLimit?action("pick",icon("plus")+" 新しい冊子",'class="primary"'):""}</div>
+      <div class="lf-books">${covers.join("")}</div>`:""}
     <div class="lf-intro">
-    ${choices.length?`<div class="lf-samples">${choices.slice(0,3).map(o=>`<div>${thumb(o)}<b>${esc(o.name)}</b>${source(o)}</div>`).join("")}</div>`:""}
-    ${muted(choices.length?"同じ種類の木の春と冬。あるいは、似ている鳥の横顔。好きな順に並べて、散歩を振り返ろう。":
-      "写真を見つけて報告すると、ここでアルバムを作れます。")}
-    ${choices.length?keys.length<albumLimit?action("pick",icon("plus")+" 写真を選んで一冊作る",'class="primary"'):
+    ${choices.length&&!keys.length?`<div class="lf-samples">${choices.slice(0,3).map(o=>`<div>${thumb(o)}<b>${esc(o.name)}</b>${source(o)}</div>`).join("")}</div>`:""}
+    ${!choices.length?muted("写真を見つけて報告すると、ここでアルバムを作れます。"):
+      !keys.length?muted("同じ木の春と冬、似た鳥の横顔。好きな順に写真を並べよう。"):""}
+    ${choices.length?keys.length<albumLimit?(keys.length?"":action("pick",icon("plus")+" 写真を選んで一冊作る",'class="primary"')):
       muted("作れるのは"+albumLimit+"冊までです。今ある冊子に写真を足せます。"):action("book","写真図鑑へ")}
     ${muted(canGuide?"集めた写真を小さな図鑑としても読めます。":"野帳に150種登録すると、小さな図鑑も作れます。")}
-    </div>
-    ${keys.length?`<h4>自分の冊子　${keys.length}冊</h4><div class="lf-books">${covers.join("")}</div>`:""}`;
+    </div>`;
 }
-const nameInput=text=>`<label class="lf-name">題名<input type="text" maxlength="24" autocomplete="off" data-lf-name placeholder="わたしのアルバム" value="${esc(text)}"></label>`;
+const nameInput=text=>`<label class="lf-name">題名<textarea rows="1" maxlength="24" autocomplete="off" data-lf-name placeholder="わたしのアルバム">${esc(text)}</textarea></label>`;
 function picker(state,books){
   const current=books.get(state.key);
-  return `<div class="lf-top"><h3>${icon("photo")} ${current?esc(books.title(state.key)):"写真を選ぶ"}</h3></div>
+  return `<div class="lf-top"><h3>${illustration("photo")}${current?esc(books.title(state.key)):"写真を選ぶ"}</h3></div>
     ${current?"":nameInput(state.title)}
     <div class="lf-search"><input type="search" data-lf-query value="${esc(state.query)}" aria-label="和名や学名で絞る" placeholder="和名や学名で絞る">
       ${action("star",icon("heart")+" お気に入り",`aria-pressed="${state.star}"`)}</div>
@@ -47,7 +51,7 @@ function picker(state,books){
 function editor(key,books,canGuide){
   const volume=books.get(key),rows=books.rows(key),shown=books.rows(key,true).length;
   const count=rows.filter(r=>r.o).length;
-  return `<div class="lf-top"><h3>${icon("book")} ${esc(books.title(key))}</h3><span class="lf-sum">${rows.length} / ${pageLimit}枚</span></div>
+  return `<div class="lf-top"><h3>${illustration("book")}${esc(books.title(key))}</h3><span class="lf-sum">${rows.length} / ${pageLimit}枚</span></div>
     <details class="lf-retitle"><summary>題名を変える</summary><div>${nameInput(decodeURIComponent(volume.title))}${action("retitle","決定")}</div></details>
     <div class="lf-read">
       ${action("read",icon("book")+" 冊子を読む",`class="primary" ${count?"":"disabled"}`)}
@@ -55,7 +59,7 @@ function editor(key,books,canGuide){
       ${action("pick",icon("plus")+" 写真を足す",rows.length<pageLimit?"":"disabled")}
     </div>
     ${muted("見せたいページに印を付けると、この端末でその写真だけを開けます。題名、メモ、登録日は自分だけに見えます。")}
-    ${action("showcase",icon("person")+" 人に見せる　"+shown+"枚",`class="lf-showcase" ${shown?"":"disabled"}`)}
+    ${action("showcase",illustration("friends")+"人に見せる　"+shown+"枚",`class="lf-showcase" ${shown?"":"disabled"}`)}
     <div class="lf-sort">${rows.map(({o,i,show})=>`<article>
       <div class="lf-entry">${action("zoom",thumb(o),`data-at="${i}" aria-label="${i+1}枚目を拡大" ${o?"":"disabled"}`)}
         <div><b>${i+1}　${esc(o?.name||"お休み中の一枚")}</b><small>${esc(info(o))}</small>${source(o)}</div>
@@ -88,7 +92,7 @@ function reader(state,books,leaves,canGuide){
   const own=state.share?"":(time?`<small>ゲームへの登録　${esc(dateLabel(time))}</small>`:"")+
     (leaves.read(o.name)?`<details><summary>自分のメモ</summary><p>${esc(leaves.read(o.name))}</p></details>`:"");
   const switcher=state.share&&canGuide?action("switch",guide?"振り返りへ":"小さな図鑑へ"):"";
-  return `<div class="lf-top"><h3>${icon(guide?"leaf":"book")} ${esc(state.share?label:books.title(state.key))}</h3>${switcher}</div>
+  return `<div class="lf-top"><h3>${illustration(guide?"leaf":"book")}${esc(state.share?label:books.title(state.key))}</h3>${switcher}</div>
     <article class="lf-print">
       <div class="lf-window">${action("zoom",photo(o,{large:true}),`data-at="${slot}" aria-label="${esc(o.name)}の写真を拡大"`)}${credit(o)}</div>
       <div class="lf-text"><b>${esc(o.name)}</b>
@@ -129,11 +133,18 @@ export function albumPages(root,state,ctx){
   root.addEventListener("error",e=>{
     const img=e.target;
     if(!img.matches?.("img.wx-pic"))return;
-    const b=img.closest("button");
-    if(!b)return;
-    if(!img.hidden&&img.src.includes("/medium.")){img.src=img.src.replace("/medium.","/small.");return;}
+    if(!img.dataset.retry){
+      const next=photoSize(img.src,img.src.includes("/small.")?"medium":"small");
+      if(next!==img.src){img.dataset.retry="1";img.src=next;return;}
+    }
     img.hidden=true;
-    if(b.dataset.lf==="zoom"){
+    const b=img.closest("button");
+    const frame=img.closest(".lf-thumb");
+    if(frame){
+      frame.setAttribute("role","img");
+      frame.setAttribute("aria-label","写真を読み込めませんでした");
+    }
+    if(b?.dataset.lf==="zoom"){
       b.dataset.lf="retry";
       b.setAttribute("aria-label","写真を読み直す");
       b.innerHTML=icon("photo")+" 読み直す";
@@ -148,7 +159,7 @@ export function albumPages(root,state,ctx){
       b.setAttribute("aria-pressed",String(n>=0));
       b.disabled=n===-1&&state.ids.length>=available;
     }
-    first(".lf-collect").innerHTML=`<b>${state.ids.length} / ${available}枚</b>${action("finish",key?"この順に足す":"この順にまとめる",
+    first(".lf-collect").innerHTML=`<b>${state.ids.length} / ${available}枚</b>${action("finish",key?"この順に足す":"この順で作る",
       `class="primary" ${state.ids.length?"":"disabled"}`)}`;
   }
   function results(reset=false){

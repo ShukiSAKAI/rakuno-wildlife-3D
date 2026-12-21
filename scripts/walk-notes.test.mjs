@@ -6,7 +6,7 @@ import {photoLicense,makeArchive,validDay,dateInJapan,fieldOf,cleanTitle} from "
 import {loadNotes,saveNotes} from "../src/exploration/storage.js";
 import {credit,photo,photoSource,dayLimits,when,setWhen} from "../src/exploration/elements.js";
 import {obtained,noteDay,dayOfWeekStart,fieldCounts,saveComparison,savedPairs,gameDay,validMark,
-  sameKind,questionFor,lineagePages,fieldLocations,monthSeries,nameMatches} from "../src/exploration/collections.js";
+  sameKind,questionFor,lineagePages,lineageHint,fieldLocations,monthSeries,nameMatches} from "../src/exploration/collections.js";
 
 test("ひらがな、半角カナと英字を含む名前から探せる",()=>{
   assert.ok(nameMatches("シラカンバ"," しらかんば "));
@@ -25,7 +25,7 @@ import {reviewedGroups,example,edition} from "../src/exploration/organizations.j
 import {records} from "../server/src/walk-records.js";
 import {createStudy} from "../src/exploration/study.js";
 import {firstSpread,openPair,comparePage} from "../src/exploration/compare.js";
-import {meetingTime,bearingHint,letterLevel,teamPage} from "../src/exploration/group-page.js";
+import {meetingTime,bearingHint,letterLevel,teamPage,notifyLetters} from "../src/exploration/group-page.js";
 import {renderBingo,souvenirs} from "../src/exploration/bingo-page.js";
 import {blankCard} from "../src/exploration/bingo.js";
 
@@ -38,6 +38,24 @@ const archive=makeArchive(full);
 const a=archive.item(361042497),b=archive.item(419489364),now=Date.parse("2026-12-16T12:00:00Z");
 const book={[a.name]:{t:now,o:a.id,n:1}};
 const marks={[a.id]:[25,88],[b.id]:[25,75]};
+
+test("最初の手紙と途中参加。返事済み・自分の一枚・通知を絞った時には知らせない",()=>{
+  const sent=[],state={filter:0};
+  const ctx={state,archive,ui:{showToast:t=>sent.push(t)},canOpen:()=>true,net:()=>({myId:"me"}),wanted:()=>[]};
+  const n={id:a.id,from:"sender",replies:{}};
+  const packet={g:"a",notes:[n]};
+  notifyLetters(ctx,null,packet);
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/手紙があります/);
+  notifyLetters(ctx,packet,packet);
+  notifyLetters(ctx,null,{...packet,notes:[{...n,from:"me"}]});
+  notifyLetters(ctx,null,{...packet,notes:[{...n,replies:{me:0}}]});
+  for(state.filter of [1,2])notifyLetters(ctx,null,packet);
+  assert.equal(sent.length,1);
+  state.filter=0;
+  notifyLetters(ctx,{g:"a",notes:[]},packet);
+  assert.match(sent[1],/手紙が届いた/);
+});
 
 test("発見の手紙には北を上にした方角だけを出す。近くなら方向を決めつけない",()=>{
   const p={x:18,z:10};
@@ -396,4 +414,16 @@ test("部室は掲載確認済みのみ。未確認原稿や差し替えた写�
   assert.equal(swapped.feature,null);
   const [hidden]=reviewedGroups([{...sample,question:example.question,feature:example.feature}],archive.item,now);
   assert.ok(!hidden.question && !hidden.feature);
+});
+
+test("名前の隣人は登録済みの一枚から、表示してよい別種を探す",()=>{
+  const ranks={1:["例目","森科"],2:["例目","波科"],3:["例目","森科"],4:["例目","森科"]};
+  const a={name:"甲",taxonId:1},b={name:"乙",taxonId:2},c={name:"丙",taxonId:3},d={name:"丁",taxonId:4};
+  const book={"甲":{o:1}};
+  const find=(list,got,ok=()=>true)=>lineageHint(book,list,got,ok,ranks);
+  assert.equal(find([a,b,c],()=>false),null);
+  assert.deepEqual(find([a,b],()=>true),{found:a});
+  assert.deepEqual(find([a,{...a,name:"別名"},b,c,d],o=>o===a,o=>o!==c),{found:a,rank:"森科",next:d});
+  assert.deepEqual(find([a,b,c,d],o=>o===a,()=>false),{found:a});
+  assert.deepEqual(find([a,d],o=>o===a),{found:a,rank:"森科",next:d});
 });

@@ -17,7 +17,8 @@
   border:none;background:none;padding:8px 4px;border-radius:0;
 }
 #shiori .rq :is(.rq-heading,.rq-overview) {display:flex;align-items:center;gap:10px;margin-block:3px 9px;}
-#shiori .rq-heading b {margin-left:auto;font-size:13px;}
+#shiori .rq-heading b {margin-left:auto;font-size:13px;white-space:nowrap;}
+#shiori .rq-heading h3 {text-wrap:balance;}
 #shiori .rq :is(.rq-feature,.rq-overview,.rq-region) img {
   width:clamp(74px,26cqw,145px);aspect-ratio:1.6;height:auto;object-fit:cover;
   flex:none;border-radius:3px;border:2px solid #fffef8;box-shadow:0 1px 3px #3a423139;
@@ -38,6 +39,20 @@
   flex:none;font:inherit;width:32px;height:32px;display:grid;place-items:center;
   color:var(--pasture);background:var(--leaf);border-radius:50%;
 }
+#shiori .rq :is(h3,h4,.rq-row>span,.rq-section>span,.rq-feature b) {font-family:var(--font-title)}
+#shiori .rq :is(.rq-row,.rq-section) small {font-family:var(--font-text)}
+#shiori .rq .rq-section > .rq-emblem {
+  position:relative; width:42px; height:42px; background:var(--meadow-tint); margin-right:3px;
+}
+#shiori .rq .rq-emblem .gp-icon {width:36px}
+#shiori .rq .rq-emblem b {
+  position:absolute; right:-4px; bottom:-2px; display:grid; place-items:center;
+  width:18px; height:18px; font:700 12px/1 var(--font-title); border-radius:50%;
+  background:var(--cover); color:var(--milk); outline:2px solid var(--paper);
+}
+#shiori .rq .rq-emblem b .ic {width:13px; height:13px; color:inherit}
+#shiori .rq .rq-row .gp-icon {width:86%}
+#shiori .rq .rq-gift .gp-icon {display:inline-block;width:27px;margin-right:3px;vertical-align:middle}
 #shiori .rq strong {font-size:12px;color:var(--cover);font-weight:700;}
 #shiori .rq .rq-bar {display:flex;gap:3px;min-height:5px;margin-top:3px;max-width:242px;}
 #shiori .rq .rq-bar i {flex:1;height:5px;max-width:28px;background:#d5dfd1;border-radius:1px;}

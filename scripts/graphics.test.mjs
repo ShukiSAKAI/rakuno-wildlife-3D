@@ -131,3 +131,40 @@ test("散歩の遠景だけを短くし、濃い霧や上空の見通しを変�
   limitScenery(mist, 300, false);
   assert.deepEqual(mist, { near: 12, far: 150 });
 });
+
+test("重い背景の直後は窓の操作を優先し、再描画・散歩への復帰を妨げない", () => {
+  const draw = readingFrames();
+  assert.equal(draw(0, true), true);
+  assert.equal(draw(410, true), false);
+  assert.equal(draw(460, true), false);
+  assert.equal(draw(815, true), false);
+  assert.equal(draw(1060, true), false);
+  assert.equal(draw(1070, true, true), true);
+  assert.equal(draw(1380, true), false);
+  assert.equal(draw(1382, false), true);
+  assert.equal(draw(1383, true), true);
+  assert.equal(draw(2690, true), true);
+});
+
+test("遅れて届く描画負荷も検知し、窓を操作できる時間を確保する", () => {
+  const draw = readingFrames();
+  assert.equal(draw(0,true),true);
+  assert.equal(draw(240,true),true);
+  assert.equal(draw(260,true),false);
+  // 描画しなかったフレームの後に450ms待たされた。
+  assert.equal(draw(710,true),false);
+  assert.equal(draw(900,true),false);
+  assert.equal(draw(1320,true),false);
+  assert.equal(draw(1740,true),true);
+  assert.equal(draw(2010,true),false);
+  assert.equal(draw(2011,false),true);
+});
+
+test("重いフレームの後でも、タブに戻るとすぐに描き直す", () => {
+  const draw = readingFrames();
+  assert.equal(draw(0,true),true);
+  assert.equal(draw(550,true),false);
+  assert.equal(draw(1450,true),true);
+  assert.equal(draw(1452,true),false);
+  assert.equal(draw(1454,true,true),true);
+});

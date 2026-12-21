@@ -1,0 +1,113 @@
+/* 更新履歴と出典。絞り込みや見出しを残し、本文だけをめくる。 */
+body dialog:is(#licenses,#changelog-modal).reference[open] {
+  position:fixed;inset:0;margin:auto;width:min(610px,calc((100vw - 30px) / var(--ui-zoom,1)));max-width:none;
+  max-height:calc(88dvh / var(--ui-zoom,1));height:fit-content;transform:none;
+  display:flex;flex-direction:column;overflow:hidden;border:0;border-radius:18px;padding:0;
+  background:var(--field-paper);color:var(--ink);font:500 calc(15px * var(--read-size))/1.65 var(--font-text);
+  box-shadow:var(--win-shadow);text-align:left
+}
+dialog.reference::backdrop {background:#0e241dca;backdrop-filter:blur(5px)}
+body dialog:is(#licenses,#changelog-modal).reference.closing {transform:translateY(16px);opacity:0}
+body.touch dialog:is(#licenses,#changelog-modal).reference[open] {
+  inset:auto 0 0;margin:0 auto;width:calc(100vw / var(--ui-zoom,1));border-radius:18px 18px 0 0;
+  max-height:calc(min(91dvh,100dvh - env(safe-area-inset-top) - 5px) / var(--ui-zoom,1));
+  padding-bottom:env(safe-area-inset-bottom)
+}
+body dialog.reference[open] button {border:0;min-height:44px;cursor:pointer;color:var(--cover);
+  background:var(--meadow-tint);border-radius:10px;padding:6px 10px;font:700 15px/1.35 var(--font-title)}
+body dialog:is(#licenses,#changelog-modal).reference header {display:flex;position:static;align-items:center;
+  flex:none;gap:10px;padding:6px 10px;min-height:0;background:var(--cover);color:var(--milk);margin:0;justify-content:start}
+body dialog.reference[open] header h2 {display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:0;
+  flex:1;color:inherit;text-wrap:balance;font:700 calc(17px * min(var(--read-size),1.2))/1.35 var(--font-title)}
+body dialog.reference[open] header h2 .gp-icon {width:33px;border-radius:50%;padding:3px;background:var(--paper)}
+body dialog:is(#licenses,#changelog-modal).reference header button {display:flex;align-items:center;justify-content:center;
+  flex:none;gap:5px;padding:6px;background:#ffffff1c;color:inherit;width:auto;min-width:44px;height:44px;border-radius:8px}
+body dialog.reference header button .ic {width:18px;height:18px}
+body dialog.reference header button[aria-label] .ic {width:24px;height:24px}
+.reference[open] :is(button,summary, a):is(:focus-visible,.aim-over) {outline:2px solid currentColor;outline-offset:-3px}
+.reference[open] .reference-body {container:reading / inline-size;min-height:0;overflow:auto;overscroll-behavior:contain;
+  scroll-padding-top:10px;padding:12px 16px 16px;overflow-wrap:anywhere;touch-action:pan-y pinch-zoom;scrollbar-width:thin}
+.reference[open] .reference-body:focus-visible {outline:2px solid var(--pasture);outline-offset:-2px}
+#changelog-modal .cl-filter:not([hidden]) {display:flex;align-items:center;gap:8px;padding:9px 13px;
+  border-bottom:var(--field-stitch);font-family:var(--font-title);font-weight:700;color:var(--cover)}
+#changelog-modal .cl-filter label {display:flex;align-items:center;gap:7px;padding-left:10px;background:var(--milk);flex:1;
+  min-width:0;border:1px solid var(--rule);border-radius:12px}
+#changelog-modal .cl-filter label:focus-within {outline:2px solid var(--pasture)}
+#changelog-modal .cl-filter input {border:0;outline:0;background:transparent;flex:1;min-width:0;min-height:44px;
+  color:var(--ink);font:500 16px var(--font-text)}
+#changelog-modal .cl-filter input::placeholder {color:var(--ink-soft)}
+#changelog-modal .cl-filter output {font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#changelog-modal .cl-body {background:none;font-size:inherit;line-height:1.72}
+#changelog-modal details {border-bottom:var(--field-stitch)}
+#changelog-modal summary {font-family:var(--font-title);display:grid;align-items:center;gap:3px 8px;cursor:pointer;
+  position:relative;grid-template-columns:minmax(0,1fr) auto 15px;list-style:none;color:var(--cover);padding:10px 8px;min-height:48px}
+#changelog-modal summary::-webkit-details-marker {display:none}
+#changelog-modal summary::after {content:"";grid-area:1/3;width:7px;height:7px;border:solid currentColor;
+  border-width:0 2px 2px 0;transform:rotate(45deg);margin-bottom:4px}
+#changelog-modal summary em {font:700 13px var(--font-title);padding:3px 7px;background:var(--cover);color:var(--paper);border-radius:7px}
+#changelog-modal summary span {grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font:500 calc(14px * var(--read-size))/1.6 var(--font-text);color:var(--ink-soft)}
+#changelog-modal details[open] summary {background:var(--meadow-tint);border-radius:10px;margin-top:6px}
+#changelog-modal details[open] summary span {display:none}
+#changelog-modal details[open] summary::after {transform:rotate(225deg);margin-block:5px 0}
+#changelog-modal ul {margin:9px 0 12px;padding-left:1.4em}
+#changelog-modal li {margin-block:.45em}
+#changelog-modal li::marker{color:var(--pasture)}
+#changelog-modal :is(h4,li.cl-sub,code) {font-size:inherit;color:inherit}
+#changelog-modal .cl-empty {text-align:center;padding:18px 6px}
+
+#licenses nav {flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px 12px;border-bottom:var(--field-stitch)}
+#licenses nav button[data-credit] {display:flex;align-items:center;justify-content:center;gap:4px;padding:5px 2px;
+  font:700 calc(14px * min(var(--read-size),1.16))/1.3 var(--font-title);text-wrap:balance;background:transparent}
+#licenses nav button[aria-current=location] {background:var(--meadow-tint);box-shadow:inset 0 -3px var(--pasture)}
+#licenses nav .gp-icon,#licenses h3 .gp-icon {width:29px;flex:none}
+#licenses .reference-body h3 {color:var(--cover);display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  margin:0;padding:7px 10px;background:var(--meadow-tint);border-radius:8px;font:700 1.05em/1.5 var(--font-title)}
+#licenses .reference-body dl {grid-template-columns:minmax(6em,27%) minmax(0,1fr);gap:0 12px;margin-block:0 16px}
+#licenses .reference-body :is(dt,dd) {padding:11px 0;border-bottom:var(--field-stitch);margin:0}
+#licenses :is(dt,h3) {font-family:var(--font-title)}
+#licenses .reference-body a {text-decoration:underline;text-underline-offset:3px;color:#235665;font-weight:700}
+#licenses .li-icons {grid-template-columns:repeat(auto-fill,minmax(min(174px,100%),1fr));gap:0 12px}
+#licenses .li-icons li {min-height:50px;font-size:.95em;line-height:1.35;overflow-wrap:anywhere;border-bottom:var(--field-stitch)}
+#licenses .li-icons li span {min-width:0}
+#licenses .li-icons li small {font-size:.95em;color:var(--ink-soft)}
+@container reading (max-width:452px) {
+  #licenses .reference-body dl {display:block}
+  #licenses .reference-body dt {border:none;padding-bottom:0}
+  #licenses .reference-body dd {padding-top:3px}
+}
+@media(max-width:620px),(max-height:510px) {
+  body dialog.reference[open] header h2 .gp-icon {display:none}
+  body dialog:is(#licenses,#changelog-modal).reference header {padding:4px 7px;gap:7px}
+  body dialog:is(#licenses,#changelog-modal).reference[open] header h2 {font-size:16px}
+  .reference[open] .reference-body {padding:7px 11px 12px}
+  #changelog-modal .cl-filter:not([hidden]) {padding:5px 9px}
+  #changelog-modal .cl-filter input {padding-inline:0}
+  #licenses nav {padding:5px 6px;gap:3px}
+  #licenses nav button[data-credit] {flex-direction:column;font-size:14px}
+}
+@media(max-width:362px),(max-height:510px){
+  body dialog:is(#licenses,#changelog-modal).reference header .paper-prev .ic {display:none}
+  #licenses nav .gp-icon {display:none}
+}
+@media(hover:hover){
+  #changelog-modal details:not([open]) summary:hover,#licenses nav button[data-credit]:hover {background:var(--meadow-tint)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) #changelog-modal summary::after {transition:transform .15s var(--field-curve)}
+}
+/* 検索結果の件数によって入力欄が上下しない。 */
+body dialog#changelog-modal.reference[open] {height:min(calc(88dvh / var(--ui-zoom,1)),720px)}
+#changelog-modal summary time {display:inline-block;margin-inline-start:.6em;white-space:nowrap;
+  font:500 .92em var(--font-text);color:var(--ink-soft);font-variant-numeric:tabular-nums}
+@container reading (max-width:315px){
+  #changelog-modal summary time {display:block;margin:0}
+}
+@media(max-width:362px) {
+  #licenses.reference header #li-title {font-size:15px;min-width:0;line-height:1.28;text-wrap:balance}
+  #licenses.reference header button.paper-prev {padding:4px;min-width:44px;font-size:14px}
+  #licenses.reference header button.li-close {min-width:44px;padding-inline:0}
+  #licenses nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #licenses nav button[data-credit] {flex-direction:row;gap:3px;white-space:normal;font-size:13px}
+  #licenses nav .gp-icon {display:block;width:19px}
+}

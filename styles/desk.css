@@ -109,7 +109,7 @@ body.touch :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
 }
 #shiori .sh-head::after {
   content: ""; order: 1; align-self: stretch; margin-left: auto; flex: 0 2 78px;
-  background: url("../assets/ui/margin-sprig.svg") center / contain no-repeat;
+  background: url("../assets/ui/birch-field.svg") center bottom / contain no-repeat;
 }
 #shiori .sh-head div { flex-shrink: 0; }
 #shiori .sh-head b { font-size: 18px; letter-spacing: .05em; }
@@ -215,3 +215,20 @@ body.touch :is(#shiori:not(.sh-home),#spot-panel,#tour-quiz).sheet {
   #shiori .sh-title { margin-block: 8px; }
   #shiori .sh-row { min-height: 46px; padding-block: 6px; }
 }
+
+
+/* 相談の目次は散歩メニューと同じ絵で選ぶ。 */
+#shiori:not(.sh-home) {background:var(--field-paper);border-radius:19px}
+body.touch #shiori:not(.sh-home) {border-radius:19px 19px 0 0}
+#shiori .sh-head .sh-close,#shiori .sh-head .sh-prev {min-width:44px;min-height:44px;border-radius:12px}
+#shiori .sh-head b {font-family:var(--font-title)}
+#shiori .sh-counsel .sh-print {width:42px;height:42px;background:transparent;padding:0}
+#shiori .sh-counsel .sh-print .gp-icon {width:100%;height:100%}
+#shiori .sh-counsel .sh-row {padding:7px;min-height:56px;border-bottom:var(--field-stitch);background:transparent}
+#shiori .sh-counsel .sh-row:is(:focus-visible,.aim-over,:active) {background:var(--meadow-tint);border-radius:12px}
+#shiori .sh-counsel .sh-row small {font:500 calc(13px * var(--read-size,1))/1.45 var(--font-text)}
+#shiori .sh-counsel .sh-row-name {min-width:0;flex:1;text-align:left}
+#shiori .sh-counsel .sh-row-name small {display:block;max-width:none;margin:2px 0 0}
+#shiori .sh-counsel h4 {font:700 calc(14px * var(--read-size,1))/1.5 var(--font-title);border-radius:10px;margin:10px 0 2px;background:var(--meadow-tint)}
+#shiori .sh-title {font-family:var(--font-title)}
+#shiori .sh-buttons button {border-radius:12px}

@@ -8,8 +8,8 @@
 #start #walk-data .ic {flex:none;width:20px;height:20px}
 #start #walk-data small {font-size:12px;font-weight:400;margin-left:auto;max-width:60%}
 #start #walk-data.save-error {background:#fff2cc;color:#634022}
-#save-panel {margin:0;position:fixed;inset:0;width:100%;height:100%;max-height:none;max-width:none;padding:0;border:0;color:var(--ink);background:transparent;overflow:hidden;font:inherit;line-height:1.6}
-#save-panel::backdrop {background:#0b211cc2}
+:is(#walk-filters,#save-panel) {margin:0;position:fixed;inset:0;width:100%;height:100%;max-height:none;max-width:none;padding:0;border:0;color:var(--ink);background:transparent;overflow:hidden;font:inherit;line-height:1.6}
+:is(#walk-filters,#save-panel)::backdrop {background:#0b211cc2}
 #save-panel [hidden] {display:none!important}
 #save-panel .sheet {box-shadow:var(--win-shadow)}
 #save-panel>.sheet:not([hidden]) {display:flex;flex-direction:column;overflow:hidden;padding:0 0 env(safe-area-inset-bottom);background:var(--paper);color:var(--ink);font-size:14px;max-height:min(88dvh,820px)}
@@ -42,4 +42,33 @@ body.touch #save-panel>.sheet:not([hidden]) {max-height:min(calc(88dvh / var(--u
 @media (max-height:480px) {
  #save-panel>.sheet:not([hidden]) {max-height:96dvh}
  #save-panel .save-body {padding-block:8px}
+}
+
+/* 端末の記録と、これから行う操作を区別する。警告や保存先は常に本文に残す。 */
+#save-panel[open] .sheet:not([hidden]) {background:var(--paper);border-radius:18px}
+body.touch #save-panel[open] .sheet:not([hidden]) {border-radius:18px 18px 0 0}
+#save-panel #save-title {display:flex;align-items:center;gap:8px;line-height:1.28;overflow-wrap:anywhere;font-family:var(--font-title)}
+#save-panel #save-title .gp-icon {width:32px;background:var(--paper);border-radius:50%;padding:3px}
+#save-panel .save-body {background:var(--field-paper);scrollbar-gutter:auto;overflow-wrap:anywhere}
+#save-panel .save-now {border-radius:15px;background:var(--meadow-tint);border:0;padding:12px}
+#save-panel .save-now .save-facts .gp-icon {width:33px;margin:0 auto 2px}
+#save-panel .save-facts {color:var(--cover)}
+#save-panel .save-facts .gp-icon {width:27px;margin:0 auto 1px}
+#save-panel .save-facts b {font-family:var(--font-text);line-height:1.35}
+#save-panel .save-row {border-bottom:var(--field-stitch);text-wrap:pretty}
+#save-panel .save-row span {min-width:0}
+#save-panel .save-row .gp-icon {width:36px}
+#save-panel .save-row b {font-family:var(--font-title)}
+#save-panel .save-row small {font-family:var(--font-text);color:var(--ink-soft)}
+#save-panel .save-row:is(:hover,.aim-over,:focus-visible) {background:var(--meadow-tint);border-radius:10px}
+#save-panel .save-history .save-row .gp-icon {width:26px}
+#save-panel .save-hint {font-size:calc(13px * var(--read-size,1));line-height:1.55}
+#save-panel :is(header,footer) button {border-radius:11px}
+#save-panel footer [data-save=apply] {background:#894023;color:var(--milk);min-height:46px}
+@media(max-width:390px),(max-height:490px){
+  #save-panel .save-body {padding-inline:10px}
+  #save-panel #save-title .gp-icon {display:none}
+  #save-panel .save-row {padding-inline:2px;gap:7px}
+  #save-panel .save-now {padding:9px 6px}
+  #save-panel .save-facts b {font-size:16px}
 }

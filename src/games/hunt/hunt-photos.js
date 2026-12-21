@@ -36,7 +36,7 @@ export function printPhoto(img,card,color) {
   const badge=card.prize ? 95 : card.value>=10?65:54;
   const topic=card.topic && !card.prize;
   fill(w-10-badge,202,badge,36,7,topic?"#e0b43a":green);
-  g.font='bold 25px "BIZ UDPGothic",sans-serif';
+  g.font='bold 25px "Zen Maru Gothic",sans-serif';
   g.fillStyle=topic?green:paper;g.textAlign="center";
   g.fillText(points,w-10-badge/2,221,badge-6);
   // 長い種名は縦横比を崩さず2行に分ける。撮影者と原記録は試合後に見返せる。
@@ -44,7 +44,7 @@ export function printPhoto(img,card,color) {
   g.textAlign="left";g.fillStyle=green;
   let size=30;
   for (;size>=20;size-=2) {
-    g.font='bold '+size+'px "BIZ UDPGothic",sans-serif';
+    g.font='bold '+size+'px "Zen Maru Gothic",sans-serif';
     if (g.measureText(name).width<=span) break;
   }
   if (size>=20) g.fillText(name,12,221);

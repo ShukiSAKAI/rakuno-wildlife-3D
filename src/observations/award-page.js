@@ -3,13 +3,13 @@ import {shelves,kindTitles} from "../progress/achievements.js";
 import {account,mementos,fields,fieldTarget,incomeSources} from "../progress/honours.js";
 import {districts} from "../map/districts.js";
 import {esc} from "../exploration/elements.js";
-import {icon} from "../ui/icons.js";
+import {icon,illustratedIcon} from "../ui/icons.js";
 
 const count=o=>Object.keys(o).length;
 const bar=(v,max)=>`<progress value="${Math.min(max,v)}" max="${Math.max(1,max)}"></progress>`;
-const heading=(title,symbol)=>`<h3>${icon(symbol)}${title}</h3>`;
+const heading=(title,symbol)=>`<h3>${illustratedIcon(symbol)}${title}</h3>`;
 const way=(key,glyph,name,note,info="")=>`<button type="button" data-award="${key}" class="aw-way">
-  ${icon(glyph)}<span><b>${name}</b><small>${note}</small></span>${info?`<em>${info}</em>`:""}<i></i></button>`;
+  ${illustratedIcon(glyph)}<span><b>${name}</b><small>${note}</small></span>${info?`<em>${info}</em>`:""}<i></i></button>`;
 const tally=(title,n,m,label)=>`<div class="aw-axis"><span>${title}</span><b>${n} <small>/ ${m}${label}</small></b>${bar(n,m)}</div>`;
 const fieldIcon={Aves:"bird",Mammalia:"fox",Herps:"frog",Insecta:"bug",Arachnida:"spider",Fungi:"mushroom",Other:"snail",Plantae:"leaf"};
 const collected=a=>a.rows.filter(v=>v.done).length;
@@ -27,18 +27,21 @@ export function awardEntry(a){
   const closeness=people.filter(v=>v>=3).length;
   const next=mementos.find(([goal])=>goal>n && goal<=c.species.total);
   return `<section class="aw">
-    <div class="aw-pass"><i>${icon("medal")}</i><span><small>調査員ランク</small>
+    <div class="aw-pass"><i>${illustratedIcon("medal")}</i><span><small>調査員ランク</small>
       <strong>${rank.name}</strong>${a.label?`<b>${esc(a.label)}</b>`:""}</span>
       <button type="button" data-award="wallet"><b>${a.points.toLocaleString("ja")} 点</b><small>調査ポイント</small></button></div>
     ${rank.goal?`<p class="aw-next">次は「${rank.next}」　${rank.last?"全種登録":`あと${Math.max(0,rank.goal-c.species.got)}種`}</p>`:""}
     <div class="aw-axes">
       ${tally("登録した種",c.species.got,c.species.total,"種")}
       ${tally("集めた記録",c.records.got,c.records.total,"件")}
+    </div>
+    <details class="aw-progress"><summary>熟練度・場所・なかよし</summary>
+    <div class="aw-axes">
       ${tally("分類の熟練度",Object.values(a.data.levels).reduce((s,n)=>s+n,0),count(c.volume)*fields.length,"段階")}
       ${tally("調査を終えた場所",count(atlas.data.completed),districts.length,"か所")}
       ${tally("なかよし",closeness,contacts,"人")}
     </div>
-    <p>同じ人に3回報告すると、なかよしになります。</p>
+    <p>同じ人に3回報告すると、なかよしになります。</p></details>
     <div class="aw-ways">
       ${way("shelves","medal","実績と称号",a.label?"今の称号　"+esc(a.label):"獲得した称号を一つ選ぶ",collected(a)+" / "+a.rows.length)}
       ${way("field","leaf","分類の熟練度","8つの巻と分野別のごほうび")}

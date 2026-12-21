@@ -1,3 +1,4 @@
+import { illustration } from "./field-art.js";
 // 絵は散歩中に撮った画面。観察記録の写真やほかのプレイヤーの姿を焼き込まない。
 import { icon } from "./icons.js";
 
@@ -21,34 +22,39 @@ export function scenePrint(key, mark = "") {
 const places = [
   ["book", "野帳", "写真・日記", "book"],
   ["shiori", "シオリさん", "お願い・相談", "talk"],
-  ["board", "掲示板", "新着・観察会", "info"],
-  ["team", "班", "仲間・会話", "online"],
-  ["people","出会った人たち","居場所・手紙","person"],
+  ["board", "掲示板", "新着・観察会", "sign"],
+  ["team", "班", "仲間・会話", "team"],
+  ["people","出会った人たち","居場所・手紙","friends"],
 ];
 export function signposts() {
-  return places.map(([key, name, hint, symbol]) =>
-    `<button type="button" data-place="${key}">${scenePrint(key)}<span class="trail-label">${icon(symbol)}<b>${name}</b><small>${hint}</small></span></button>`
+  return places.map(([key, name, hint, art]) =>
+    `<button type="button" data-place="${key}">${scenePrint(key)}<span class="trail-label">${illustration(art)}<b>${name}</b><small>${hint}</small></span></button>`
   ).join("");
 }
 
 // コースの距離は現在地からの直線ではなく、案内の小径を歩いた長さ。
-export function chooseCourse(select, courses) {
-  const panel = document.createElement("div");
-  panel.className = "trail-courses";
-  panel.setAttribute("role","group");
-  panel.setAttribute("aria-label","散歩コース");
-  panel.innerHTML = ["", "birches","campus","forest"].map(key => {
+export function courseCards(courses,selected=null) {
+  return ["", "birches","campus","forest"].map(key => {
     const course = courses[key];
     let distance = 0;
     if (course) {
       const {path} = course;
       for (let i=1;i<path.length;i++) distance+=Math.hypot(path[i].x-path[i-1].x,path[i].z-path[i-1].z);
     }
-    return `<button type="button" data-course-id="${key}">
+    const pick=selected===null?"":`data-pick="${key||"free"}" aria-pressed="${key===selected}"`;
+    return `<button type="button" data-course-id="${key}" ${pick}>
       ${scenePrint(key||"walk")}<span><b>${course ? course.name : "自由に散歩する"}</b>
-      <small>${course ? Math.round(distance/10)*10+" m" : "行き先を決めずに"}</small></span>
+      <small>${course ? Math.round(distance/10)*10+" m・"+course.stops.length+"か所" : "行き先を決めずに"}</small></span>
       <i>${icon("check")}</i></button>`;
   }).join("");
+}
+
+export function chooseCourse(select, courses) {
+  const panel = document.createElement("div");
+  panel.className = "trail-courses";
+  panel.setAttribute("role","group");
+  panel.setAttribute("aria-label","散歩コース");
+  panel.innerHTML=courseCards(courses);
   select.before(panel);
   select.hidden = true;
   for (const label of select.labels) label.hidden = true;

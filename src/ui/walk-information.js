@@ -1,3 +1,4 @@
+import {getLanguage,t} from "../locale/i18n.js";
 import {icon} from "./icons.js";
 import {esc} from "../exploration/elements.js";
 import {illustratedSteps} from "./walk-manual.js";
@@ -11,16 +12,16 @@ export const guidanceModes = {
 
 // 入り口が違っても、同じ状態なら同じ提案をする。名前を伏せた依頼の答えは受け取らない。
 export function nextAdvice({event,first,seen,reportTo,unread,lesson,active,waiting,nearby,able,done}) {
-  const pick=(key,note)=>({key,note});
+  const pick=(key,note)=>({key,note:t(note)});
   if (event) return seen ? pick("shiori","シオリさんと体験する遊びを選ぶ") : pick("basics","近くの写真を一枚開こう");
-  if (reportTo) return pick("journal",reportTo+"に見つけた写真を報告しよう");
+  if (reportTo) return pick("journal",t("{name}に見つけた写真を報告しよう",{name:reportTo}));
   if (first) return seen ? pick("shiori","シオリさんに最初の一枚を報告しよう") :
     pick("basics","並木で写真を一枚探そう");
-  if (unread) return pick("first","「"+unread+"」を野帳で見よう");
-  if (lesson) return pick("resume","練習の続き　"+lesson);
+  if (unread) return pick("first",getLanguage()==="ja" ? "「"+unread+"」を野帳で見よう" : "野帳で最初の一枚を見よう");
+  if (lesson) return pick("resume",getLanguage()==="ja" ? "練習の続き　"+lesson : "練習を再開しよう");
   if (active) return pick("journal","引き受けた依頼の手がかりを見よう");
   if (waiting) return pick("journal","控えた写真を頼める人に相談しよう");
-  if (nearby) return pick("journal",done ? nearby+"のお願いを見よう" : "次の依頼を選ぼう。近くに"+nearby+"がいます");
+  if (nearby) return pick("journal",done ? t("{name}のお願いを見よう",{name:nearby}) : t("次の依頼を選ぼう。近くに{name}がいます",{name:nearby}));
   return able ? pick("go","今度、学内で見たいものを選ぼう") : pick("basics","近くの写真を一枚開こう");
 }
 

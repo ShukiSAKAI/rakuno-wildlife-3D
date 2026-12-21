@@ -13,7 +13,12 @@ const DRAFT = "AIの下書き（未確認）";
 let data = null;
 export async function loadLearn() {
   if (data) return data;
-  try { data = await (await fetch("data/board-learn.json")).json(); } catch { data = { pairs: [], aliens: [], experts: [] }; }
+  try {
+    const response=await fetch("data/board-learn.json");
+    if(!response.ok)return null;
+    const entries=await response.json();
+    if(["pairs","aliens","experts"].every(k=>Array.isArray(entries?.[k])))data=entries;
+  } catch { return null; }
   return data;
 }
 // 掲示板に出す写真は、遊ぶ人が選べる（端末に覚えておく）
@@ -33,8 +38,16 @@ export function openPhotoViewer(root, obs, name, onPick, zoom) {
   let i = Math.max(0, list.indexOf(sampleOf(obs, name)));
   const box = document.createElement("div");
   box.className = "lb-viewer"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "写真を大きく見る");
+  box.setAttribute("aria-modal","true");
+  box.tabIndex=-1;
+  function attach(){
+    for(const panel of root.querySelectorAll(":scope > :is(.lb-body,.ex-head,.ex-boardtabs)"))panel.inert=true;
+    root.append(box);
+    box.focus({preventScroll:true});
+  }
   const close = () => {
     box.remove();
+    for(const panel of root.querySelectorAll(":scope > :is(.lb-body,.ex-head,.ex-boardtabs)"))panel.inert=false;
     root.querySelector(`[data-lb="${CSS.escape(name)}"]`)?.focus({preventScroll:true});
   };
   const draw = () => {
@@ -52,18 +65,48 @@ export function openPhotoViewer(root, obs, name, onPick, zoom) {
         <button type="button" class="lb-v-next" ${list.length > 1 ? "" : "disabled"} aria-label="次の写真">次へ</button>
       </div></div>`;
     const photo=box.querySelector(".lb-v-img"), enlarge=photo.parentElement;
-    photo.onerror=()=>{enlarge.disabled=true;enlarge.classList.add("missing");};
-    photo.onload=()=>{enlarge.disabled=false;enlarge.classList.remove("missing");};
-    showWalkPhoto(photo,o.photo,"large");
-    enlarge.onclick=()=>zoom(photo,photo.alt);
+    const pick=box.querySelector(".lb-v-pick");
+    const label=enlarge.querySelector("span");
+    function loadPhoto(){
+      pick.disabled=enlarge.disabled=true;
+      enlarge.classList.remove("missing");
+      enlarge.setAttribute("aria-busy","true");
+      enlarge.setAttribute("aria-label","写真を読み込み中");
+      label.textContent="写真を読み込み中";
+      showWalkPhoto(photo,o.photo,"large");
+    }
+    photo.onerror=()=>{
+      enlarge.removeAttribute("aria-busy");
+      enlarge.classList.add("missing");
+      enlarge.setAttribute("aria-label","写真を読み直す");
+      label.textContent="写真を読み直す";
+      enlarge.disabled=false;
+      pick.disabled=true;
+    };
+    photo.onload=()=>{
+      enlarge.disabled=false;
+      pick.disabled=chosen;
+      enlarge.removeAttribute("aria-busy");
+      enlarge.classList.remove("missing");
+      enlarge.setAttribute("aria-label","写真を拡大");
+      label.innerHTML=icon("search")+" 拡大";
+    };
+    loadPhoto();
+    enlarge.onclick=()=>photo.naturalWidth?zoom(photo,photo.alt):loadPhoto();
     for(const b of box.querySelectorAll(".paper-prev,.lb-v-close"))b.onclick=close;
-    box.querySelector(".lb-v-prev").onclick = (e) => { e.stopPropagation(); i = (i - 1 + list.length) % list.length; draw(); };
-    box.querySelector(".lb-v-next").onclick = (e) => { e.stopPropagation(); i = (i + 1) % list.length; draw(); };
+    for(const [selector,step] of [[".lb-v-prev",-1],[".lb-v-next",1]]){
+      box.querySelector(selector).onclick=e=>{
+        e.stopPropagation();
+        i=(i+step+list.length)%list.length;
+        draw();
+        box.querySelector(selector).focus({preventScroll:true});
+      };
+    }
     box.querySelector(".lb-v-pick").onclick = (e) => {
       e.stopPropagation(); picks[name] = o.id;
       writeProgress({[PICK_KEY]:JSON.stringify(picks)});
       draw(); onPick?.();
-      if (!box.isConnected) { root.append(box); box.focus(); }
+      if (!box.isConnected) attach();
     };
   };
   box.onclick = (e) => { if (e.target === box) close(); };
@@ -73,14 +116,15 @@ export function openPhotoViewer(root, obs, name, onPick, zoom) {
     else if (e.key === "ArrowRight") box.querySelector(".lb-v-next").click();
   });
   draw();
-  root.append(box);
-  box.tabIndex = -1; box.focus();
+  attach();
 }
 
 export const LEARN_TABS = [["pairs", "search", "見分けのこつ"], ["aliens", "leaf", "外来種"], ["experts", "book", "くわしい人の一言"]];
 
 export function learnHtml(kind, obs) {
-  const d = data || { pairs: [], aliens: [], experts: [] };
+  if(!data)return `<div class="lb-empty" role="status">読み物を開けませんでした。
+    <button type="button" class="ex-retry">もう一度読み込む</button></div>`;
+  const d=data;
   const pic = (name) => {
     const o = sampleOf(obs, name);
     return `<figure class="lb-pic">${o?.photo

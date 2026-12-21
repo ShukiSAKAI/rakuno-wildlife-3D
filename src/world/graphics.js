@@ -109,12 +109,28 @@ export function createGraphics(mode, saved, touch = false) {
 // 読み物の後ろの景色だけ、窓の開閉が終わったら毎秒4回までにする。
 // 画面を閉じた直後と描画先の作り直しは、前の描画からの時間を問わず更新する。
 export function readingFrames() {
-  let since=null, last=null;
-  return (now,reading,refresh=false)=>{
-    if(!reading){ since=last=null; return true; }
-    if(refresh||since==null||now<last)since=now;
-    if(now-since>=250&&now-last<250)return false;
-    last=now;
+  let since = null, last = null, previous = null, resumeAt = 0;
+  return (now, reading, refresh = false) => {
+    if (!reading) {
+      since = last = previous = null;
+      return true;
+    }
+    // 1枚描くだけで入力が待たされる端末では、次に窓の操作だけを処理する時間を取る。
+    // 閉じた直後、描画先の変更、タブへ戻った直後は古い時刻を持ち越さない。
+    const gap = now - previous;
+    if (refresh || since == null || now < previous) {
+      since = now;
+      resumeAt = 0;
+    } else if (gap >= 900) {
+      resumeAt = 0;
+    } else if (gap > 120) {
+      // 負荷は描画直後のフレームよりも遅れて現れることがある。
+      // 窓の操作に時間を譲り、遅い端末でも背景は約1.5秒ごとに更新する。
+      resumeAt = Math.min(last + 1500, Math.max(resumeAt, now + gap * 2));
+    }
+    previous = now;
+    if (now - since >= 250 && (now - last < 250 || now < resumeAt)) return false;
+    last = now;
     return true;
   };
 }

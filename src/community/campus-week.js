@@ -64,6 +64,9 @@ export function campusWeek(records, allowed=()=>true, now=Date.now(),fetched) {
     } else if (!firstBySpecies.has(o.name) || o.date<firstBySpecies.get(o.name).date) firstBySpecies.set(o.name,o);
   }
   const since=ymd(midnight-29*day);
+  const recent=[since,today];
+  all.periods={field:[from,until],added:[from,until],previous:[startYear,nearbyYear],
+    first:[since.slice(0,4)===year?since:year+"-01-01",today],newNames:recent};
   all.first=[...firstBySpecies.values()].filter(o=>earlier.has(o.name)&&o.date>=since);
   all.newNames=[...all.range.values()].map(g=>g.first).filter(o=>o.date>=since).sort(latest("date"));
   for (const key of ["field","past","previous","first","added"]) all[key].sort(latest(key==="added"?"added":"date"));
@@ -80,7 +83,34 @@ export function weekHero(week,tag="div") {
     <img src="./assets/ui/guide-${s}.webp" alt="">
     <span>${icon({winter:"snow",spring:"sakura",summer:"sun",autumn:"leaf"}[s])} ${dateLabel(week.from)}〜${dateLabel(week.until)}</span>
     <b>${name}のキャンパスだより</b>
-    <small>今週 ${week.field.length}件　${esc((week.asOf||week.today).replaceAll("-","/"))} 時点</small></${tag}>`;
+    <small>${week.asOf<week.from ? "今週は更新待ち" : "今週 "+week.field.length+"件"}　${esc(week.asOf.replaceAll("-","/"))} 時点</small></${tag}>`;
+}
+// 先頭の写真と、見出しを押した先で同じ期間の観察を示す。
+export function weekPreview(week, inBook=false) {
+  const current=week.field.length>0;
+  const count=current ? week.field.length : week.past.length;
+  if (!count) return "";
+  const period=current?"field":"past";
+  const action=inBook ? `data-week="${period}"` : `data-board="new" data-period="${period}"`;
+  return `<button type="button" class="ex-week" ${action}>
+    <span>${icon("photo")} ${current?"今週の記録":"過去の"+week.month+"月の記録"}</span>
+    <small>${count}件を見る →</small>
+  </button>${weekPhotos(week.photos)}`;
+}
+// 観察日の区間と、記録を取り込んだ時点を別の行で示す。
+export function weekPeriod(week, key) {
+  let label="過去の"+week.month+"月の記録";
+  if (key!=="past") {
+    const [from,until]=week.periods[key];
+    const end=from.slice(0,4)===until.slice(0,4) ? until.slice(5) : until;
+    label=(from===until ? from : from+" – "+end).replaceAll("-","/");
+  }
+  const count=week[key].length;
+  return `<div class="campus-period">
+    <img src="./assets/ui/guide-${week.season}.webp" alt="">
+    <div><b>${esc(label)}</b>
+      <small>${count ? `<span class="week-count">${count}件</span>` : ""}<span>${esc(week.asOf.replaceAll("-","/"))} 時点</span></small></div>
+  </div>`;
 }
 export function weekPhotos(list, added=false, from="") {
   const stamp=(date,label)=>{
@@ -101,7 +131,7 @@ export function weekGuide(w,key) {
   return {
     field:"今週、学内で観察された生き物です。写真を選ぶと詳しい記録を読めます。",
     added:"今週、新しく登録された記録です。観察してから日がたって投稿されたものもあります。",
-    past:"過去の"+w.month+"月に学内で観察された生き物です。今も同じ場所で会えるとは限りません。",
+    past:"今も同じ場所で会えるとは限りません。",
     previous:"今から約一年前の一週間。今週の写真と比べてみよう。",
     first:"去年以前にも観察された生き物のうち、今年の最初の記録が直近30日以内のものです。",
     newNames:`収録した公開記録${w.earliest?"（"+w.earliest+"〜"+w.asOf+"）":""}を野帳と同じ和名でまとめました。最初の観察日が直近30日以内のものです。古い記録が加わると変わります。`

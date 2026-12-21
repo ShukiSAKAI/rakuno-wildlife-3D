@@ -1,5 +1,6 @@
 // 野帳の表紙と先輩のカタログで同じ装丁を試す。交換と、表紙に使う決定は分ける。
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 import { askConfirm, confirming } from "../ui/confirm.js";
 import { closeSheet } from "../ui/sheet.js";
 import { photoLicense } from "../exploration/records.js";
@@ -30,6 +31,7 @@ function choice(slot,item,a){
     <i style="--swatch:${item.tone||"#657667"}"${classes(item,slot)}>${icon(item.glyph||"close")}</i>
     <span>${esc(item.name)}<small>${esc(note(item,a))}</small></span>${icon("check")}</button>`;
 }
+const sectionArt={fabric:"book",ribbon:"notes",stock:"album",stamp:"stamp",title:"pencil"};
 function windowHTML(record,zoom,x,y){
   const photo=!!photoLicense(record);
   return `<header class="bd-head">
@@ -55,7 +57,7 @@ function windowHTML(record,zoom,x,y){
         ${photo?`<small translate="no">${photoSource(record)}（部分）</small>`:""}
       </section>
       <div class="bd-tools">
-        <nav aria-label="装丁の種類">${paperSections.map(([name],i)=>`<button type="button" data-tab="${i}">${name}</button>`).join("")}</nav>
+        <nav aria-label="装丁の種類">${paperSections.map(([name,[first]],i)=>`<button type="button" data-tab="${i}">${illustration(sectionArt[first])}${name}</button>`).join("")}</nav>
         <div class="bd-slots"></div>
         <div class="bd-options"></div>
       </div>
@@ -203,7 +205,16 @@ export function bindBook({outfit,a,title,cover,record,x,y,zoom,canVisit,names,ok
   if(first)area.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
   const img=$(".bd-photo img");
   if(img){
-    img.onload=()=>img.classList.add("ready");
+    const frame=img.closest(".bd-photo");
+    img.onload=()=>{
+      img.hidden=false;
+      img.classList.add("ready");
+      frame.querySelector(".bd-missing")?.remove();
+    };
+    img.onerror=()=>{
+      img.hidden=true;
+      if(!frame.querySelector(".bd-missing")) frame.insertAdjacentHTML("beforeend",'<span class="bd-missing">写真を表示できません</span>');
+    };
     showWalkPhoto(img,record.photo,"medium");
   }
 }

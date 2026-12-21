@@ -1,0 +1,183 @@
+/* 対戦部屋。伝える相手・募集範囲と、返事をする場所がひと目で分かるようにする。 */
+#online-list.sheet .hr-filter button {
+  min-height:44px;min-width:0;flex:1 0 auto;padding-inline:9px;border-radius:11px;
+  font:700 var(--meeting-note)/1.35 var(--font-title);color:var(--cover);
+}
+#online-list.sheet .hr-filter button.ol-main {
+  background:var(--cover);color:var(--paper);box-shadow:inset 0 -4px #173e34;
+  text-decoration:underline;text-underline-offset:.32em;
+}
+#online-list.sheet p.hr-quiet {font:500 var(--meeting-note)/1.55 var(--font-text);margin:12px auto}
+#online-list.sheet .hall-room {border-radius:14px;padding:9px;gap:10px;background:var(--milk)}
+#online-list.sheet .hall-caption b {font:700 var(--meeting-type)/1.4 var(--font-title)}
+#online-list.sheet .hall-caption strong,#online-list.sheet .hall-attend b {font:700 var(--meeting-note)/1.5 var(--font-title)}
+#online-list.sheet .hall-room .hall-view {border-radius:9px}
+
+/* 作成と参加。会場を変えた時は左の写真も替える。 */
+#online-list.sheet .hr-form {font-family:var(--font-title)}
+#online-list.sheet .hr-create {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#online-list.sheet .hr-form label {
+  gap:9px;min-width:0;min-height:44px;font:700 var(--meeting-type)/1.4 var(--font-title);
+}
+#online-list.sheet .hr-form :is(input:not([type=checkbox]),select) {
+  border:1px solid #859e8b;border-radius:10px;
+  min-height:44px;color:var(--ink);background:var(--milk);
+  font:500 max(16px,var(--meeting-type))/1.4 var(--font-text);
+}
+#online-list.sheet .hr-form input[type=checkbox] {margin:0;flex:0 0 22px;height:22px}
+#online-list.sheet .hr-form :is(input,select):focus-visible {
+  outline:3px solid var(--cover);outline-offset:1px;
+}
+#online-list.sheet .hr-form select {text-overflow:ellipsis}
+#online-list.sheet .hr-form input[name=number] {letter-spacing:.14em;font-variant-numeric:tabular-nums}
+#online-list.sheet .hr-form :is(fieldset,details) {border:0;margin:0;padding:0;min-width:0}
+#online-list.sheet .hr-form fieldset {border-block:var(--field-stitch);padding:3px 0}
+#online-list.sheet .hr-form fieldset label {min-width:42%;font-size:var(--meeting-note);margin:0 4px}
+#online-list.sheet .hr-course {display:grid;grid-template-columns:clamp(72px,24%,112px) minmax(0,1fr);gap:12px;align-items:stretch}
+#online-list.sheet .hr-course img {
+  width:100%;height:100%;min-height:86px;max-height:116px;
+  border:4px solid var(--milk);border-radius:15px;object-fit:cover;box-sizing:border-box;
+  background:var(--meadow-tint);box-shadow:0 2px 3px #6d60412d;
+}
+#online-list.sheet .hr-course>div {display:grid;gap:5px;align-content:center;min-width:0}
+#online-list.sheet .hr-public {display:flex;flex-wrap:wrap;gap:3px 20px;padding:9px 14px 11px;background:var(--meadow-tint);border-radius:15px}
+#online-list.sheet .hr-public label {font-size:var(--meeting-note)}
+#online-list.sheet .hr-public label:has(input[name=pass]),#online-list.sheet .hr-public .hr-warning {flex:1 0 100%}
+#online-list.sheet .hr-form .hr-warning {
+  margin:3px 0 6px;padding:7px 10px;color:#83331f;border-left:4px solid var(--clay-ink);background:#ffecd8;
+  font:700 var(--meeting-note)/1.5 var(--font-text);text-align:start;
+}
+#online-list.sheet .hr-form input[aria-invalid] {border:2px solid #9f3d26}
+#online-list.sheet > footer button:has([data-room-status]) {padding:6px 4px;line-height:1.32}
+#online-list.sheet [data-room-status] {display:block;text-wrap:pretty;word-break:keep-all;overflow-wrap:anywhere;font:500 var(--meeting-note)/1.4 var(--font-text);color:#fff7df}
+
+/* 返事は20秒。人数と観戦、通常の操作はその下に置く。 */
+#online-list.sheet .hr-decision {
+  margin:1px 0 9px;border-block:var(--field-stitch);
+  background:var(--field-grain);padding:6px 10px 9px;
+}
+#online-list.sheet .hr-decision h3 {
+  display:flex;gap:5px;align-items:center;padding:0;margin:0 0 5px;
+  font:700 var(--meeting-type)/1.35 var(--font-title);
+}
+#online-list.sheet .hr-decision h3 .gp-icon {width:33px;flex:none}
+#online-list.sheet .hr-decision h3 span {
+  display:inline-flex;gap:3px;align-items:baseline;margin-left:auto;color:var(--clay-ink);
+  white-space:nowrap;font-size:var(--meeting-note);font-variant-numeric:tabular-nums;
+}
+#online-list.sheet .hr-decision h3 b {font-size:1.25em}
+#online-list.sheet .hr-decision small {display:block;margin-top:6px}
+#online-list.sheet .hr-answers {display:grid;grid-template-columns:1.25fr 1fr;margin-block:4px}
+#online-list.sheet .hr-answers button,#online-list.sheet .hr-viewer button {
+  border-radius:12px;min-height:46px;padding:6px 9px;
+  font:700 var(--meeting-type)/1.4 var(--font-title);white-space:normal;text-wrap:balance;
+}
+#online-list.sheet .hr-answers button[aria-pressed=true] {border:2px solid var(--cover);text-decoration:underline;text-underline-offset:3px}
+#online-list.sheet .hr-answers:has([data-ol="hall:no"][aria-pressed=true]) [data-ol="hall:yes"] {background:var(--milk);color:var(--ink)}
+#online-list.sheet .hr-decision .hr-answers button:not(.ol-main) {background:var(--milk)}
+#online-list.sheet .hr-scene {border-radius:13px;background-color:var(--field-sky)}
+#online-list.sheet .hr-place {gap:6px;flex-wrap:wrap;font:700 var(--meeting-note)/1.4 var(--font-title)}
+#online-list.sheet .hr-place [data-rule] {font-size:inherit;border-radius:7px;padding:4px 8px}
+#online-list.sheet .hr-place+.hr-scene canvas {border-radius:10px}
+#online-list.sheet .hr-replay-plan {border-left:0;border-radius:12px;padding:9px 13px;margin:8px 0;background:var(--meadow-tint)}
+#online-list.sheet .hr-replay-plan b {font:700 var(--meeting-type)/1.4 var(--font-title)}
+#online-list.sheet .hr-viewer {border-radius:12px;font:500 var(--meeting-note)/1.55 var(--font-text)}
+#online-list.sheet .hr-viewer button {flex:none;min-width:0}
+#online-list.sheet .hr-viewer .ic {flex:none}
+#online-list.sheet .hr-status {border-radius:8px;font:700 var(--meeting-note)/1.4 var(--font-title)}
+#online-list.sheet .hr-seat>button {min-height:52px}
+#online-list.sheet .hr-participant {font:700 var(--meeting-type)/1.4 var(--font-title);overflow-wrap:anywhere}
+#online-list.sheet .hr-tools button {min-height:44px;padding:6px 10px;font:700 var(--meeting-note)/1.4 var(--font-title)}
+#online-list.sheet .hr-tools [data-ol^="hall:kick"] {color:#8a351e;background:#ffecd8}
+#online-list.sheet .hr-talk {font-family:var(--font-title)}
+#online-list.sheet .hr-seats {border-block:var(--field-stitch)}
+#online-list.sheet .hr-log {
+  overflow-y:auto;flex:1;min-height:80px;max-height:none;gap:10px;
+  padding:2px 0 9px;scrollbar-gutter:stable;
+}
+#online-list.sheet .hr-silent {
+  display:flex;align-items:center;justify-content:center;height:100%;gap:8px;
+  color:var(--ink-soft);font:700 var(--meeting-note)/1.5 var(--font-title);
+}
+#online-list.sheet .hr-silent .gp-icon {width:54px;flex:none}
+#online-list.sheet .hr-log p {width:fit-content;max-width:88%;margin:0 0 9px;padding:8px 15px 11px;border-radius:4px 16px 16px;background:var(--milk)}
+#online-list.sheet .hr-log p.hr-me {margin-left:auto;border-radius:16px 16px 4px;background:var(--meadow-tint)}
+#online-list.sheet .hr-log p b {display:block;margin-bottom:3px;font:700 var(--meeting-note)/1.4 var(--font-title);color:var(--cover)}
+#online-list.sheet .ol-body:has(>.hr-log) {display:flex;flex-direction:column;padding-bottom:0}
+#online-list.sheet .hr-compose {padding-top:7px;border-top:var(--field-stitch)}
+#online-list.sheet .hr-compose label {display:grid;gap:4px;font-size:var(--meeting-note)}
+#online-list.sheet .hr-compose input {width:100%;box-sizing:border-box}
+@media(max-width:480px){
+  #online-list.sheet .hr-course {gap:7px;grid-template-columns:clamp(60px,19vw,82px) minmax(0,1fr)}
+  #online-list.sheet .hr-form label {font-size:var(--meeting-note);gap:6px}
+  #online-list.sheet .hr-form select {padding-inline:5px;font-size:16px}
+  #online-list.sheet .hr-public {gap:1px 14px;padding:6px 9px 9px}
+  #online-list.sheet .hr-viewer {padding:8px;gap:7px;flex-wrap:wrap}
+  #online-list.sheet .hr-viewer button {padding:6px 9px;font-size:var(--meeting-note)}
+  #online-list.sheet .hr-viewer span {flex:1 1 120px}
+  #online-list.sheet .hr-decision h3 .gp-icon {width:26px}
+  #online-list.sheet .hr-decision h3,#online-list.sheet .hr-answers button {font-size:var(--meeting-note)}
+  #online-list.sheet .hr-decision {padding:4px 7px 7px}
+}
+@media(max-height:510px){
+  #online-list.sheet .ol-body:has(.hr-decision){padding-top:2px}
+  #online-list.sheet .hr-decision h3 {margin-bottom:2px}
+  #online-list.sheet .hr-decision h3 .gp-icon {width:24px}
+  #online-list.sheet .hr-decision {padding:4px 9px}
+  #online-list.sheet .hr-decision small {margin-top:2px}
+  #online-list.sheet .hr-compose label {display:flex}
+  #online-list.sheet .hr-silent .gp-icon {width:36px}
+}
+@media(max-width:360px){
+  #online-list.sheet .hr-answers button {padding-inline:6px}
+  #online-list.sheet .hr-form label:has(:is([name=call],[name=fill],[name=count])) {display:grid;gap:2px}
+  #online-list.sheet .hr-course {grid-template-columns:54px minmax(0,1fr);gap:5px}
+  #online-list.sheet .hr-answers .ic {width:18px;height:18px;flex:none}
+}
+
+/* 試合の景色を目印にする。再生と削除は離す。 */
+#online-list.sheet .hr-library {
+  display:grid;gap:10px;
+  & .hr-storage,& .hr-save-error{font-size:var(--meeting-note);line-height:1.55;margin:0}
+  & .hr-save-error{padding:10px;border:2px solid var(--clay-ink);border-radius:12px;color:var(--clay-ink);background:var(--milk)}
+  & h3{display:flex;align-items:center;gap:8px;margin:8px 0 0;color:var(--cover);font:700 var(--meeting-type)/1.35 var(--font-title)}
+  & h3 span{background:var(--meadow-tint);min-width:2em;border-radius:9px;text-align:center}
+  & .hr-tape{display:grid;grid-template-columns:clamp(74px,28%,134px) minmax(0,1fr);gap:10px 12px;align-items:center;padding-block:9px 15px;border-bottom:var(--field-stitch)}
+  & .hr-print{position:relative;aspect-ratio:1.4;background:var(--linen);border:3px solid var(--milk);border-radius:12px;overflow:hidden;box-shadow:0 1px 4px #294f4038}
+  & .hr-print img{width:100%;height:100%;display:block;object-fit:cover}
+  & .hr-print span{position:absolute;bottom:3px;right:3px;padding:1px 4px;background:#193c31ed;color:var(--paper);border-radius:6px;font-size:var(--meeting-note);font-variant-numeric:tabular-nums}
+  & .hr-tape b{display:block;font:700 var(--meeting-type)/1.38 var(--font-title);margin-block:3px}
+  & .hr-tape small{display:block;color:var(--ink-soft);font:500 var(--meeting-note)/1.45 var(--font-text);overflow-wrap:anywhere}
+  & .hr-reel{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.15fr .9fr;align-items:stretch;gap:6px}
+  & .hr-reel :is(button,span){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;min-height:46px;min-width:0;padding:6px 3px;border-radius:12px;font:700 var(--meeting-type)/1.3 var(--font-title)}
+  & .hr-reel .gp-icon{flex:none;width:30px;height:30px}
+  & .hr-reel .hr-forget{justify-self:end;min-width:52px;padding:5px 9px;color:var(--clay-ink);border:1px solid currentColor;background:var(--milk)}
+}
+@media(max-width:435px){
+  #online-list.sheet .hr-library .hr-reel button{flex-direction:column;font-size:var(--meeting-note)}
+}
+
+/* 観戦後も「待機室へ戻る」は外側に置く。 */
+#online-list.sheet .hr-final{
+  container:ceremony / inline-size;
+  & .hr-ceremony{display:grid;align-items:start;gap:14px;margin:0 0 10px}
+  & .podium{margin:0 auto 9px;max-width:340px;border-radius:14px}
+  & .podium-name{font:700 max(12px,var(--meeting-note))/1.36 var(--font-title)}
+  & [data-ol="hall:studio"]{display:flex;gap:8px;align-items:center;justify-content:center;width:100%;min-height:49px;margin:0;padding:6px;background:var(--cover);color:var(--milk);border-radius:12px;font:700 var(--meeting-type)/1.3 var(--font-title)}
+  & .gp-icon{height:35px;width:35px}
+  & h3{font:700 var(--meeting-type)/1.4 var(--font-title);color:var(--cover);margin:0 0 5px}
+  & .hr-place{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:9px 7px;border-bottom:var(--field-stitch);font-size:var(--meeting-type);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin:0}
+  & .hr-place strong{color:var(--pasture)}
+  & .hr-place:first-of-type{background:#f9ebbe;border-radius:10px;border:0}
+  & .tag-help summary{display:list-item;cursor:pointer;padding:12px 4px;min-height:46px;font:700 var(--meeting-type)/1.4 var(--font-title);border-bottom:var(--field-stitch)}
+}
+@container ceremony (min-width:490px) {
+  #online-list.sheet .hr-final .hr-ceremony{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #online-list.sheet .hr-ceremony .podium-names{display:none}
+}
+@media(max-height:470px) and (min-width:550px){
+  #online-list.sheet .hr-final .hr-ceremony{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)}
+  #online-list.sheet .hr-ceremony .podium-names{display:none}
+  #online-list.sheet .hr-final .hr-place{font-size:var(--meeting-note);padding:6px}
+  #online-list.sheet .hr-final .podium{max-width:min(100%,55dvh)}
+}

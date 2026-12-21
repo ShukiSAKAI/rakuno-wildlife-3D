@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { reduceGameMotion } from "./motion.js";
 import { askConfirm } from "./confirm.js";
 import { confirmCopy } from "./confirm-copy.js";
@@ -41,12 +42,28 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
       img.replaceWith(note);
       return;
     }
+    // 本やヒントの写真は、撮影者と記録へのリンクを残して同じ写真だけを読み直す。
+    if(img.matches?.("#journal .j-card img,#online-list .oc-photo img") && img.getAttribute("src") && !img.closest("a,button")) {
+      const retry=document.createElement("button");
+      retry.type="button";
+      retry.className="photo-load-error";
+      retry.setAttribute("aria-label","写真を読み直す");
+      retry.title="写真を読み直す";
+      retry.innerHTML=`${icon("photo")}<span>再試行</span>`;
+      retry.onclick=()=>{
+        const source=img.getAttribute("src");
+        retry.replaceWith(img);
+        img.src=source;
+      };
+      img.replaceWith(retry);
+      return;
+    }
     if(!img.matches?.(".campus-prints img,.wx-tile img,.wx-pic,.observer-photos img,.ex-frame img,.ex-crop img,.ex-thumbs img")) return;
     img.hidden=true;
     if (img.closest(".rq-observe,#journal .j-card,.oc-print,.oc-photo,.ex-frame,.ex-crop,.ex-thumbs")) {
       const note = document.createElement("small");
       note.className = "photo-load-error";
-      note.textContent = img.closest(".ex-thumbs") ? "読込失敗" : img.closest(".j-card") ? "写真を表示できません" : "写真を読み込めませんでした";
+      note.textContent = img.closest(".ex-thumbs,.oc-print") ? "読込失敗" : img.closest(".j-card") ? "写真を表示できません" : "写真を読み込めませんでした";
       if (img.closest(".rq-observe")) img.nextElementSibling?.append(note);
       else img.replaceWith(note);
     } else if (img.closest(".campus-prints")) {
@@ -57,6 +74,7 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
   const inputs = [...document.querySelectorAll("[data-reading]")];
   function apply() {
     root.style.setProperty("--ui-zoom", prefs.scale);
+    root.toggleAttribute("data-small-panels", prefs.scale < 1);
     root.style.setProperty("--read-size", prefs.text);
     root.dataset.cursor = prefs.cursor;
     root.dataset.walkDisplay = prefs.walkDisplay;

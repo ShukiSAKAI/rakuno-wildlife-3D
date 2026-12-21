@@ -67,3 +67,37 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action, tapSce
   doc.addEventListener("visibilitychange", () => { if (doc.hidden) clear(); });
   return clear;
 }
+
+// 種目を終えた指を離すと、消えた「ダッシュ」の下に現れた「もう一度」に
+// click だけが届くことがある。結果画面を押し始めた操作だけを受け取る。
+export function guardTagResults(panel,hud,now=()=>performance.now()) {
+  let active=false,openedAt=0,last=null,pressed=null;
+  hud.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="touch")last={x:e.clientX,y:e.clientY,time:now(),pointerId:e.pointerId};
+  },true);
+  panel.addEventListener("pointerdown",e=>{
+    if(!active)return;
+    pressed=e.target.closest("button");
+    // 終了時に連打していた場所だけ、窓が開いて指が止まるまでの一拍を除く。
+    if(e.pointerType==="touch" && last && openedAt-last.time<700 && now()-openedAt<420 &&
+       Math.hypot(e.clientX-last.x,e.clientY-last.y)<46)pressed=null;
+  },true);
+  panel.addEventListener("pointerup",e=>{
+    // 画面が切り替わっても指が残ったときは、離した時点から数える。
+    if(active && !pressed && e.pointerType==="touch" && last?.pointerId===e.pointerId){
+      openedAt=now();
+      last={x:e.clientX,y:e.clientY,time:openedAt};
+    }
+  },true);
+  panel.addEventListener("pointercancel",()=>{pressed=null;},true);
+  panel.addEventListener("click",e=>{
+    if(!active || !e.detail || (e.pointerType!=="touch" && !e.sourceCapabilities?.firesTouchEvents))return;
+    const button=e.target.closest("button");
+    if(button && button!==pressed){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    pressed=null;
+  },true);
+  return enabled=>{active=enabled;openedAt=now();pressed=null;};
+}

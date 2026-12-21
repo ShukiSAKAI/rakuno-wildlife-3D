@@ -608,3 +608,51 @@ body.touch #hud > #online .ol-count { white-space:nowrap; }
 #start .card :is(#touch-keys,#pc-keys,#input-choice)[hidden] { display:none; }
 #start .pause-foot button { min-height:44px; }
 #start .card #settings-language-choice { font-size:16px; }
+
+
+/* 受けた一件。記録の名前と出典は写真の横、次の行動と手がかりは一段下に置く。 */
+#journal .j-head {gap:6px}
+#journal .j-head b {display:flex;align-items:center;min-width:0;gap:6px;font-family:var(--font-title);white-space:normal;overflow-wrap:anywhere}
+#journal .j-head b .gp-icon {width:30px;flex:none}
+#journal .j-head>span {min-width:0;overflow-wrap:anywhere}
+#journal .j-head button {flex:none}
+#journal .j-head .j-close .ic {width:19px;height:19px}
+@media(max-width:490px){
+  #journal .j-head {gap:4px}
+  #journal .j-head button.paper-prev {width:44px;justify-content:center;padding:0}
+  #journal .j-head button.paper-prev .ic {width:20px;height:20px}
+}
+@media(max-width:350px){
+  #journal .j-head b .gp-icon {display:none}
+}
+#journal .j-task {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;border-radius:12px;padding:12px;overflow-wrap:anywhere;background:var(--milk)}
+#journal .j-task .j-action {grid-column:1/-1;display:flex;align-items:stretch;flex-direction:column}
+#journal .j-task .j-action :is(.sg-ask,.rq-next,.j-report,.j-hint) {width:100%;min-height:44px;white-space:normal;flex-wrap:wrap;gap:6px}
+#journal .j-task .j-action :is(.rq-next,.j-report) {background:var(--pasture);color:var(--milk);border-radius:10px;font-size:14px}
+#journal .j-task .j-action .rq-next :is(.ic,small) {color:inherit}
+#journal .j-task .j-action .sg-ask {justify-content:center;background:var(--field-paper);border:1px solid var(--rule)}
+#journal .j-task .j-action > p {font-size:14px}
+#journal .j-card button.photo-load-error {border:var(--field-stitch);background:var(--meadow-tint);font-weight:700;color:var(--cover);cursor:pointer;white-space:normal;text-wrap:balance;border-radius:8px}
+#journal .j-card .rq-fragment .photo-load-error {width:100%;height:100%}
+#journal .j-card .photo-load-error .ic {width:21px;height:21px}
+#journal .j-card button.photo-load-error {padding:2px;gap:1px;align-content:center;line-height:1.2}
+#journal .j-card button.photo-load-error span {font:700 clamp(13px,calc(13px * var(--read-size,1)),16px)/1.15 var(--font-title);min-width:0}
+#journal .j-card .rq-fragment:has(.photo-load-error) {overflow:visible}
+#journal .j-card :is(.sci,.wx-credit) {overflow-wrap:anywhere}
+#journal .j-task .wx-credit {font-size:12px;margin-block:4px}
+#journal :is(.j-clues,.j-recap) {margin:7px 0 0;padding:0;border:0;border-top:var(--field-stitch);background:none}
+#journal :is(.j-clues,.j-recap)>summary {display:flex;align-items:center;min-height:44px;flex-wrap:wrap;gap:6px;cursor:pointer;font:700 14px/1.4 var(--font-title);color:var(--cover);list-style:none}
+#journal :is(.j-clues,.j-recap)>summary::-webkit-details-marker {display:none}
+#journal :is(.j-clues,.j-recap)>summary::after {content:"";margin-inline:auto 7px;flex:none;width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+#journal :is(.j-clues,.j-recap)[open]>summary::after {transform:rotate(225deg)}
+#journal .j-clues summary small {font:500 12px/1.4 var(--font-text);color:var(--ink-soft)}
+#journal .j-clues ul {margin-top:6px;font-size:13px;line-height:1.7}
+#journal .j-clues li {margin-block:3px}
+#journal .j-routes>.j-directory>summary, #journal .j-routes>.j-directions {grid-template-columns:38px minmax(0,1fr) 18px}
+#journal :is(.j-routes,.j-near) .gp-icon {width:36px}
+#journal .j-directions.j-near {grid-template-columns:38px minmax(0,1fr) auto}
+#journal .j-sort [aria-pressed=true] {font-weight:700;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:370px){
+  #journal .j-task {gap:4px 8px;padding:8px}
+  #journal .j-task .j-action .rq-next>span {flex:1;min-width:0}
+}

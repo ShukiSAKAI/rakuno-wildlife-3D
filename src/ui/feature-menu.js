@@ -1,129 +1,140 @@
 import { icon } from "./icons.js";
 import { closeSheet, resetSheet } from "./sheet.js";
+import { groups, pages, spread, esc } from "./feature-pages.js";
+import { illustration, landscape } from "./field-art.js";
+import { createToolPocket, toolAction } from "./walk-tools.js";
 
-// 入口も利用条件も散歩の画面と共有する。選んだときだけ各機能を呼び出す。
-export function createFeatureMenu({ available, sections, opened, closed }) {
-  const trigger = document.getElementById("pc-features");
-  const shade = document.createElement("div");
+import { moveFocus } from "./choice-focus.js";
+
+export function createFeatureMenu({ touch, available, sections, opened, closed, companion, autoTool, info }) {
+  const trigger = document.getElementById(touch ? "t-pause" : "pc-features");
+  const shade = document.createElement("div"), menu = document.createElement("section");
   shade.id = "feature-shade";
-  const menu = document.createElement("section");
   menu.id = "feature-menu";
-  menu.className = "sheet";
-  menu.setAttribute("role", "dialog");
-  menu.setAttribute("aria-modal", "true");
-  menu.setAttribute("aria-labelledby", "feature-title");
-  trigger.setAttribute("aria-controls", menu.id);
+  menu.className = "grove-panel";
+  menu.setAttribute("role","dialog");
+  menu.setAttribute("aria-modal","true");
+  menu.setAttribute("aria-labelledby","gp-title");
+  trigger.setAttribute("aria-controls",menu.id);
   menu.hidden = shade.hidden = true;
-  menu.innerHTML = `
-    <header><h2 id="feature-title">${icon("menu")}機能一覧</h2>
-      <span><kbd>Tab</kbd> / <kbd>Esc</kbd> 閉じる</span>
-      <button type="button" aria-label="閉じる">${icon("close")}</button>
-    </header>
-    <div class="fm-body">
-      <div class="fm-grid"></div>
-      <p class="fm-hint"></p>
-      <h3 id="feature-heading"></h3>
-      <div class="fm-list" role="group" aria-labelledby="feature-heading"></div>
-    </div>
-    <footer><span hidden>下に続きます</span>矢印キーで移動　Enter で選ぶ</footer>`;
-  document.body.append(shade, menu);
-  const grid = menu.querySelector(".fm-grid"), list = menu.querySelector(".fm-list");
-  const hint = menu.querySelector(".fm-hint"), body = menu.querySelector(".fm-body");
-  const exit = menu.querySelector("header button");
-  const more = menu.querySelector("footer span");
-  function updateScrollHint() {
-    more.hidden = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
-  }
-  body.addEventListener("scroll", updateScrollHint);
-  const resize = new ResizeObserver(updateScrollHint);
-  resize.observe(body);
-  resize.observe(list);
-  let groups, selected = 0;
-  const keyLabel = key => key ? `<kbd>${key}</kbd>` : "";
+  document.body.append(shade,menu);
+  let panel = null, origin = null, current = -1, group, last = 1;
+  const pocket = createToolPocket({
+    touch, available, enter, choose, close,
+    action: id => id === "info" ? {run:info} : toolAction(id, sections(), autoTool),
+  });
 
-  function select(index) {
-    selected = index;
-    const group = groups[index];
-    Array.from(grid.children).forEach((b, i) => b.setAttribute("aria-pressed", i === index));
-    hint.textContent = group.hint;
-    menu.querySelector("h3").textContent = group.title;
-    list.innerHTML = group.items.map(({symbol, title, note, key, lock}, i) =>
-      `<button type="button" data-item="${i}" ${lock ? "disabled" : ""}>
-        ${icon(symbol)}<span><b>${title}</b><small>${lock || note}</small></span>
-        ${lock ? icon("lock") : keyLabel(key) || '<span aria-hidden="true">›</span>'}
-      </button>`).join("");
-    body.scrollTop = 0;
-  }
-
-  function open() {
-    resetSheet(menu);
-    groups = sections();
-    grid.innerHTML = groups.map(({title, symbol, hint}, i) =>
-      `<button type="button" data-group="${i}" aria-description="${hint}">
-        ${icon(symbol)}${title}</button>`).join("");
-    select(selected);
-    menu.hidden = shade.hidden = false;
-    trigger.setAttribute("aria-expanded", "true");
-    grid.children[selected].focus({preventScroll:true});
+  function enter(root,button) {
+    resetSheet(root);
+    panel = root;
+    origin = button;
+    root.hidden = false;
+    button.setAttribute("aria-expanded","true");
+    document.body.classList.toggle("tools-open",root !== menu);
     opened();
   }
-  function finish() {
+  function finish(restore) {
     shade.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("tools-open");
+    origin.setAttribute("aria-expanded","false");
+    panel = null;
     closed();
+    if (restore && !touch && !document.pointerLockElement) origin.focus({preventScroll:true});
   }
   function close() {
-    closeSheet(menu, finish);
+    if (panel) closeSheet(panel,() => finish(true));
   }
-  function choose(e) {
+  function choose(item, back) {
+    if (!panel || panel.classList.contains("closing")) return;
+    // 視点固定や確認窓に必要な、押した瞬間の操作権を保つ。
+    panel.hidden = true;
+    finish(false);
+    item.run(back);
+  }
+  function draw(index, target, animate = true) {
+    current = index;
+    let content;
+    if (index < 0) {
+      group = null;
+      const buttons = groups.map(([art,name,i]) =>
+        `<button type="button" data-group="${i}" class="gp-object">${illustration(art)}<b>${name}</b></button>`);
+      content = `<div class="gp-top">${landscape}<h2 id="gp-title">散歩メニュー</h2></div>
+        <div class="gp-buttons">${buttons.join("")}</div>`;
+    } else {
+      last = index;
+      group = sections()[index];
+      const symbol = groups.find(g => g[2] === index)[0];
+      const leaf = Math.max(0,pages[index].findIndex(([,ids]) => ids.includes(target)));
+      content = `<div class="gp-name"><button type="button" data-home aria-label="メニューに戻る">${icon("back")}</button>
+        ${illustration(symbol)}<h2 id="gp-title">${esc(group.title)}</h2></div>
+        ${spread(index,group.items,leaf,companion(),touch)}`;
+    }
+    menu.classList.toggle("gp-sub",index >= 0);
+    menu.innerHTML = `<div class="gp-content ${animate ? index < 0 ? "gp-back" : "gp-in" : ""}">${content}</div>
+      <button type="button" class="gp-x" data-exit aria-label="閉じて散歩に戻る">${icon("close")}</button>
+      <div class="gp-bottom"><button type="button" class="gp-resume" data-exit>${icon("walk")}散歩をつづける</button></div>`;
+    const selector = index < 0 ? `[data-group="${last}"]` : target != null ?
+      `[data-item="${target}"]` : "[data-part]:not([hidden]) [data-item]:not([data-locked])";
+    const focus = menu.querySelector(selector) || menu.querySelector("[data-home]");
+    focus?.focus({preventScroll:true});
+    if (target != null) focus?.scrollIntoView({block:"nearest"});
+  }
+  function open(index = -1, target) {
+    if (panel) return;
+    shade.hidden = false;
+    enter(menu,trigger);
+    draw(index,target,false);
+  }
+  function back() {
+    if (panel === pocket.root) pocket.back();
+    else if (current >= 0) draw(-1);
+    else close();
+  }
+  function describe(b) {
+    const line = menu.querySelector(".pg-tip");
+    if (!line || !group) return;
+    const item = b && group.items[Number(b.dataset.item)];
+    const touchNote = touch && ({"6-2":"近くで「乗る」「降りる」を押す","3-5":"ボタンを隠して景色を見る"})[current+"-"+b?.dataset.item];
+    line.textContent = item ? item.lock || touchNote || item.note : "";
+    line.classList.toggle("pg-warning",!!item?.lock);
+  }
+  menu.onclick = e => {
     e.stopPropagation();
-    const button = e.target.closest("button");
-    if (!button || button.disabled || menu.classList.contains("closing")) return;
-    if (button === exit) return close();
-    if (button.dataset.group != null) {
-      button.focus({preventScroll:true});
-      select(Number(button.dataset.group));
-      return;
+    const b = e.target.closest("button");
+    if (!b || b.disabled || menu.classList.contains("closing")) return;
+    if (b.hasAttribute("data-exit")) return close();
+    if (b.hasAttribute("data-home")) return back();
+    if (b.dataset.group != null) return draw(Number(b.dataset.group));
+    if (b.dataset.leaf != null) {
+      for (const tab of menu.querySelectorAll("[data-leaf]")) tab.setAttribute("aria-pressed",String(tab === b));
+      for (const row of menu.querySelectorAll("[data-part]")) row.hidden = row.dataset.part !== b.dataset.leaf;
+      menu.querySelector(".gp-rows").scrollTop = 0;
+      return describe(null);
     }
-    const item = groups[selected].items[button.dataset.item];
-    // 元の操作の中で開く。確認窓や視点の固定に必要なブラウザの操作権を保つ。
-    menu.hidden = true;
-    finish();
-    item.run(open);
-  }
-
-  // 通常のマウスと、視点を固定したまま動くゲーム内カーソルの両方に対応。
-  function describe(button) {
-    hint.textContent = groups[button?.dataset.group ?? selected].hint;
-  }
-  grid.addEventListener("mouseover", e => describe(e.target.closest("button")));
-  grid.addEventListener("mouseleave", () => describe());
-  grid.addEventListener("focusin", e => describe(e.target));
-  new MutationObserver(() => describe(grid.querySelector(".aim-over")))
-    .observe(grid, {subtree:true, attributes:true, attributeFilter:["class"]});
-
-  function move(key) {
-    const rows = [exit];
-    for (const box of [grid, list]) rows.push(...box.querySelectorAll("button:enabled"));
-    const current = document.activeElement;
-    const at = rows.indexOf(current);
-    let next = at + (key === "ArrowLeft" ? -1 : 1);
-    if (at >= 0 && (key === "ArrowDown" || key === "ArrowUp")) {
-      const sign = key === "ArrowDown" ? 1 : -1;
-      const here = current.getBoundingClientRect();
-      // ボタンの列数はウィンドウ幅と文字の倍率で変わる。現在の配置から隣の行を選ぶ。
-      const candidates = rows.map((b, i) => {
-        const r = b.getBoundingClientRect();
-        const dy = sign * (r.top - here.top);
-        return {i, dy, dx:Math.abs(r.left - here.left)};
-      }).filter(p => p.dy > 4).sort((a,b) => a.dy - b.dy || a.dx - b.dx);
-      next = candidates[0]?.i ?? at;
+    if (b.dataset.item != null) {
+      const index = current, id = Number(b.dataset.item);
+      const item = group.items[id];
+      if (item.lock) return describe(b);
+      const top = menu.querySelector(".gp-rows").scrollTop;
+      choose(item,() => {
+        open(index,id);
+        menu.querySelector(".gp-rows").scrollTop = top;
+        menu.querySelector(`[data-item="${id}"]`)?.scrollIntoView({block:"nearest"});
+      });
     }
-    rows[(next + rows.length) % rows.length].focus();
-  }
+  };
+  menu.addEventListener("focusin",e => describe(e.target.closest("[data-item]")));
+  menu.addEventListener("pointerover",e => {
+    if (e.pointerType === "mouse") describe(e.target.closest("[data-item]"));
+  });
+  menu.addEventListener("pointerleave",() => describe(null));
+  new MutationObserver(changes => {
+    if (changes.some(c => c.target.hasAttribute("data-item"))) describe(menu.querySelector("[data-item].aim-over"));
+  }).observe(menu,{attributes:true,subtree:true,attributeFilter:["class"]});
+
   function keydown(e) {
     const modified = e.altKey || e.metaKey || e.ctrlKey || e.isComposing;
-    if (menu.hidden) {
+    if (!panel) {
       if (e.code !== "Tab" || modified || e.shiftKey || e.defaultPrevented ||
           e.target.closest?.("input, textarea, select, [contenteditable]") || !available()) return;
       e.preventDefault();
@@ -133,31 +144,25 @@ export function createFeatureMenu({ available, sections, opened, closed }) {
     }
     if (document.querySelector("dialog[open], .confirm-sheet:not([hidden])")) return;
     e.stopImmediatePropagation();
-    // ブラウザのショートカットは残し、散歩の操作には渡さない。
     if (modified) return;
     e.preventDefault();
-    if (menu.classList.contains("closing")) return;
+    if (panel.classList.contains("closing")) return;
+    if (e.code.startsWith("Arrow")) return moveFocus(panel,e.code);
     if (e.code === "PageDown" || e.code === "PageUp") {
-      body.scrollTop += body.clientHeight * (e.code === "PageDown" ? 0.85 : -0.85);
+      const body = panel.querySelector(".gp-rows,#tool-grid,.gp-buttons")?.closest(".gp-rows,#tool-grid,.gp-content");
+      if (body) body.scrollTop += body.clientHeight * (e.code === "PageDown" ? .85 : -.85);
       return;
     }
-    if (e.code.startsWith("Arrow")) return move(e.code);
     if (e.repeat) return;
-    if (e.code === "Tab" || e.code === "Escape") return close();
-    if (e.code === "Backspace") grid.children[selected].focus();
-    if (["Space","Enter","NumpadEnter"].includes(e.code)) {
-      const b = document.activeElement;
-      if (!menu.contains(b)) return;
-      b.click();
-      if (grid.contains(b)) list.querySelector("button:enabled")?.focus();
-    }
+    if (e.code === "Tab") close();
+    else if (e.code === "Escape" || e.code === "Backspace") back();
+    else if (["Space","Enter","NumpadEnter"].includes(e.code) && panel.contains(document.activeElement)) document.activeElement.click();
   }
-  trigger.onclick = e => {
+  if (!touch) trigger.onclick = e => {
     e.stopPropagation();
     if (available()) open();
   };
   shade.onclick = close;
-  menu.onclick = choose;
-  window.addEventListener("keydown", keydown, true);
-  return {get active() { return !menu.hidden; }, close};
+  window.addEventListener("keydown",keydown,true);
+  return {get active() { return !!panel; }, open, close};
 }

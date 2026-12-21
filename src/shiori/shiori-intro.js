@@ -78,7 +78,8 @@ export function createShioriIntro(api) {
       <strong>白い幹の向こうに、鳥が一羽。</strong><span>名前</span></div>
     <div class="si-sample" hidden></div>
     <div class="si-cover" hidden><b>わたしの野帳</b>
-      <label>名前<input maxlength="16" autocomplete="off" placeholder="呼び名（空欄でもOK）"></label></div>
+      <input aria-label="名前" aria-describedby="si-name-purpose" maxlength="16" autocomplete="off" placeholder="呼び名（空欄でもOK）">
+      <small id="si-name-purpose">オンラインでもこの名前を使います</small></div>
     <div class="si-foot">
       <span class="si-count"></span><button class="si-next"></button>
       <button class="si-skip">支度をとばす</button></div>`;
@@ -264,7 +265,7 @@ export function createShioriIntro(api) {
       if (!outfit) { next.textContent = "このまま行く"; next.classList.remove("si-primary"); }
     } else if (id === "settings") {
       line = "苦手な生き物や音の大きさ、友達と歩く設定はここだよ。\n" +
-        (api.mode === "touch" ? "あとで右上の歯車からも変えられるよ。" : "あとで Esc キーからも変えられるよ。");
+        (api.mode === "touch" ? "あとで右上のメニューの「設定」から変えられるよ。" : "あとで Esc キーからも変えられるよ。");
       button(settingsSeen ? "設定を見直す" : "散歩の設定を開く", () => { settingsSeen = true; openSettings(); }, false, "settings");
       next.textContent = "支度できた！";
     } else if (id === "walk") {

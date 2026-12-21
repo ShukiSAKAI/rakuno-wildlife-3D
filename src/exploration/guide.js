@@ -3,6 +3,7 @@ import {nameMatches,obtained} from "./collections.js";
 import {fieldOf,monthOf} from "./records.js";
 import { scenePrint, pictureSteps } from "../ui/trail-guide.js";
 import { t } from "../locale/i18n.js";
+import { illustration } from "../ui/field-art.js";
 
 const pickIndex=ctx=>Number.isInteger(ctx.replace) && ctx.replace>=0 && ctx.replace<ctx.state.pages.length ? ctx.replace : ctx.state.pages.length;
 const next=ctx=>ctx.state.pages.map(ctx.archive.item);
@@ -48,7 +49,12 @@ export function createGuide(ctx,candidates,fields){
     const count=pages.filter(Boolean).length;
     list=pick===10?[]:candidates(ctx).filter(o=>!pages.some((x,i)=>i!==pick && x?.name===o.name)).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
     const first=chosen||list[0];
-    return (count===10?`<div class="wx-stripe"><small>卒業制作　全十種</small><b>一冊、完成！</b></div>`+actions(button("readPage",0,"一枚ずつ読む","primary"),button("go","study/projects/thesis","卒業研究へ"))
+    const editing=pick<pages.length;
+    const tourHead=`<div class="wx-tour-head">${illustration(editing?"pencil":count===10?"book":"map")}
+      <div><b>${editing?(pick+1)+"ページ目を入れ替える":count===10?"一冊、完成！":count+" / 10 種"}</b>
+      <div aria-hidden="true">${Array.from({length:10},(_,i)=>`<i class="${i===pick?"here":pages[i]?"done":""}"></i>`).join("")}</div>
+      </div></div>`;
+    return tourHead+(editing?"":count===10?actions(button("readPage",0,"一枚ずつ読む","primary"),button("go","study/projects/thesis","卒業研究へ"))
         :help("あと"+(10-count)+"種。後輩に見せたい順に並べよう。"+(count<pages.length?"表示できない写真は入れ替えられます。":"")))+
       (pick<10?`<div class="wx-page-edit">
         <label class="wx-select">和名で探す<input type="search" data-wx-input="pageQuery" maxlength="40" placeholder="ひらがなでも"></label>

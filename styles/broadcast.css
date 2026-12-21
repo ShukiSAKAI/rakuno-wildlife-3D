@@ -1,43 +1,69 @@
 /* 観戦席。窓の外枠だけを外し、待機室の戻る操作は残す。 */
 body #online-list.sheet:has(.hr-map){
-  position:fixed;inset:0!important;width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important;
+  /* 3Dと重ねる面は画面の座標に合わせ、操作と文字だけを設定に合わせる。 */
+  zoom:1;position:fixed;inset:0!important;width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important;
   backdrop-filter:none;-webkit-backdrop-filter:none;
   margin:0!important;transform:none!important;border-radius:0;background:#16322c;box-shadow:none;
   --edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
   --top:max(12px,env(safe-area-inset-top));
   --glass:#18392fee;
+  --rail:108px;
+  --gap:8px;
+  --caption:clamp(13px,calc(13px * var(--read-size,1)),17px);
+  --foot:max(14px,env(safe-area-inset-bottom));
+  --button:clamp(44px,calc(44px * var(--ui-zoom,1)),52px);
+  --row:calc(var(--top) + var(--button) + 18px);
+  --room:calc(100dvh - var(--top) - var(--foot) - var(--button) - 28px);
+  &:has(.cast-replay){--room:calc(100dvh - var(--top) - var(--foot) - 2 * var(--button) - 70px)}
+  & :is(.cast-buttons,footer,.hr-rank,.cast-replay,.cast-flight,.ol-head) button {
+    min-height:var(--button);padding-inline:6px;font:700 var(--caption)/1.25 var(--font-title);overflow-wrap:anywhere
+  }
   & .ol-body{padding:0;overflow:hidden;background:none;scrollbar-gutter:auto}
   & .hr-map{position:absolute;inset:0;width:100%;height:100%;max-height:none;touch-action:none;object-fit:fill}
   & .hr-map.overhead{object-fit:contain;background:#16322c}
   & .ol-head,& footer,& .cast-line,& .cast-buttons,& .hr-rank{
     position:absolute;z-index:1;background:var(--glass);border:1px solid #ffffff50;color:#fffef6;border-radius:10px;box-shadow:var(--shadow);padding:4px;
   }
-  & .ol-head{top:var(--top);left:var(--edge);gap:0}
+  & .ol-head{top:var(--top);left:var(--edge);gap:0;max-width:88px}
   & .ol-head :is(h2,button:last-child){display:none}
   & .ol-head button{margin:0}
-  & .cast-line{top:var(--top);left:calc(var(--edge) + 95px);padding:6px 14px;font-size:13px;line-height:20px}
-  & .cast-line span{display:block;color:#ffe09b;font-weight:700}
+  & .cast-line{
+    top:var(--top);left:calc(var(--edge) + 95px);padding:6px 12px;font-size:var(--caption);line-height:20px;
+    max-width:calc(100vw - 2 * var(--edge) - 95px - var(--rail) - var(--gap));
+    display:grid;grid-template-columns:minmax(0,auto) auto;column-gap:6px;align-content:center
+  }
+  & .cast-line b{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & .cast-line time{grid-row:2;grid-column:2;font-variant-numeric:tabular-nums;white-space:nowrap;color:#f6df98}
+  & .cast-line span{white-space:nowrap;color:#fff6ce;font-weight:700}
   & .cast-flight{display:none}
-  &.flying:not(.clean-view) .cast-flight{display:flex;align-items:center;position:absolute;left:var(--edge);bottom:max(92px,calc(80px + env(safe-area-inset-bottom)));gap:6px;touch-action:none}
+  &.flying:not(.clean-view,.show-table) .cast-flight{display:flex;align-items:center;position:absolute;left:var(--edge);bottom:max(92px,calc(80px + env(safe-area-inset-bottom)));gap:6px;touch-action:none}
   & .cast-flight [data-stick]{width:94px;height:94px;border-radius:50%;background:#18392fcc;display:grid;place-items:center;touch-action:none;color:white;border:2px solid #fff8}
-  & .cast-flight button{background:var(--glass);color:white;touch-action:none}
-  & .cast-buttons{max-height:calc(100dvh - 115px);overflow:auto;top:var(--top);right:var(--edge);display:grid;gap:3px}
-  & .cast-buttons button,& footer button{color:inherit;background:#ffffff12;font-size:13px}
-  & .hr-rank{top:var(--top);right:calc(var(--edge) + 110px);max-height:calc(100dvh - 138px);width:min(290px,65vw);overflow:auto;overscroll-behavior:contain;background:var(--paper)}
+  & .cast-flight button{min-width:44px;background:var(--glass);color:white;touch-action:none}
+  & .cast-buttons{max-height:calc(100dvh - 115px);overflow:auto;top:var(--top);right:var(--edge);display:grid;width:var(--rail);gap:3px}
+  & .cast-buttons button,& footer button{color:inherit;background:#ffffff12;font-size:var(--caption)}
+  & .hr-rank{top:var(--top);right:calc(var(--edge) + var(--rail) + var(--gap));max-height:var(--room);width:min(290px,100vw - var(--rail) - var(--gap) - 2 * var(--edge));overflow:auto;overscroll-behavior:contain;background:var(--paper);scroll-padding-block:4px}
+  & .hr-rank button{width:100%;text-align:left;border-radius:8px;color:var(--ink);background:transparent;font-variant-numeric:tabular-nums}
+  & .hr-rank button[aria-pressed=true]{background:var(--meadow-tint);box-shadow:inset 4px 0 var(--pasture)}
+  &.show-table :is(.cast-flight,.cast-news){display:none}
+  & :is(.cast-buttons,footer,.cast-replay,.cast-flight) button:active{box-shadow:inset 0 0 0 2px var(--paper)}
   &:not(.show-table) .hr-rank{display:none}
-  & footer{bottom:max(14px,env(safe-area-inset-bottom));align-self:center;width:min(470px,100% - 2 * var(--edge));gap:4px;padding:6px}
+  & footer{bottom:var(--foot);align-self:center;width:min(470px,100% - 2 * var(--edge));gap:4px;padding:6px}
   & footer button{flex:0 0 auto;min-width:58px}
   & footer button.ol-main{background:#f4db93;color:#223b31;box-shadow:none}
   & .cast-name{flex:1;text-align:center;min-width:0;line-height:1.45}
-  & .cast-name small{display:block;color:#f2d587;font-weight:700}
-  & .cast-name b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+  & .cast-name small{display:block;font-size:var(--caption);color:#f2d587;font-weight:700}
+  & .cast-name b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:max(14px,var(--caption))}
+  &:has(.hr-map.overhead) .cast-name b{font-size:clamp(13px,var(--caption),15px);white-space:normal;line-height:1.25}
   &.clean-view :is(.ol-head,footer,.cast-line,.cast-buttons,.hr-rank){display:none}
-  @media(max-width:580px){
-    & .cast-buttons{max-height:calc(100dvh - 170px);top:calc(var(--top) + 62px)}
-    & .cast-line{right:var(--edge);text-align:right}
-    & .hr-rank{top:calc(var(--top) + 62px);max-height:calc(100dvh - 180px);width:calc(100% - 138px)}
-    & .hr-rank button{padding-inline:6px;font-size:12px}
-    & .cast-name b{font-size:12px}
+  @media(max-width:740px){
+    & .cast-buttons{max-height:calc(var(--room) - var(--button) - 18px);top:var(--row)}
+    & .cast-line{right:var(--edge);max-width:none;text-align:right}
+    @media(max-width:460px){
+      & .cast-line{left:calc(var(--edge) + 70px);padding-inline:7px}
+      & .ol-head{max-width:64px}
+    }
+    & .hr-rank{top:var(--row);max-height:calc(var(--room) - var(--button) - 18px)}
+    & .cast-name b{font-size:var(--caption)}
   }
 }
 
@@ -46,14 +72,13 @@ body:has(#online-list:not([hidden]) .hr-map:not(.overhead)) > #scene {position:f
 body:has(#online-list:not([hidden]) .hr-map:not(.overhead)) #online-shade {background:transparent}
 body #online-list.sheet:has(.hr-map:not(.overhead)){background:transparent}
 body #online-list.sheet :is(.cast-buttons,footer) button[hidden]{display:none!important}
-body #online-list .cast-line.practice-line{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px}
-#online-list .practice-line b{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#online-list .practice-line time{white-space:nowrap}
-#online-list .cast-line time{margin-left:10px;color:#f6df98;font-variant-numeric:tabular-nums}
-#online-list .cast-news:not([hidden]){position:absolute;top:calc(var(--top) + 63px);left:var(--edge);max-width:min(380px,100% - 134px);padding:8px 12px;background:#fffaf0ee;border-left:4px solid #bc592f;border-radius:6px;color:#25392f;font-weight:700;overflow-wrap:anywhere;box-shadow:var(--shadow)}
+#online-list .cast-news:not([hidden]){position:absolute;top:var(--row);left:var(--edge);max-width:min(380px,100% - 134px);padding:8px 12px;background:#fffaf0ee;border-left:4px solid #bc592f;border-radius:6px;color:#25392f;font-weight:700;overflow-wrap:anywhere;box-shadow:var(--shadow)}
 body #online-list.sheet.clean-view .cast-news{display:none}
 body #online-list.sheet .cast-buttons button[aria-pressed=true]{background:#f4db93;color:#223b31}
-@media(max-height:470px){body #online-list.sheet .cast-buttons{grid-template-columns:repeat(2,auto)}}
+@media(max-height:470px){
+  body #online-list.sheet:has(.hr-map){--rail:198px;--button:44px}
+  body #online-list.sheet .cast-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 
 .cast-tip{position:absolute;left:var(--edge);bottom:20px;padding:5px 9px;background:var(--glass);color:white;border-radius:6px;font-size:12px;pointer-events:none}
 body.touch .cast-tip,.clean-view .cast-tip{display:none}
@@ -64,39 +89,77 @@ body:not(.touch):has(#online-list:not([hidden],.cast-cursor,.show-table) .hr-map
 body:not(.touch) #online-list:not(.cast-cursor,.show-table) .hr-map:not(.overhead){cursor:none}
 #online-list :is(.cast-line,.cast-news){pointer-events:none}
 
-#online-list .cast-replay{position:absolute;bottom:calc(var(--edge) + 70px);left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,1fr);width:min(292px,94vw);gap:2px;padding:4px;background:#173428ed;color:white;border-radius:12px;text-align:center}
+#online-list .cast-replay{position:absolute;bottom:calc(var(--foot) + var(--button) + 24px);left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,1fr);width:min(292px,94vw);gap:2px;padding:4px;background:#173428ed;color:white;border-radius:12px;text-align:center}
 #online-list .cast-replay small{grid-column:1/-1;font-variant-numeric:tabular-nums}
 #online-list .cast-replay button{font-size:13px;background:#ffffff18;color:inherit;padding:4px}
 #online-list.clean-view .cast-replay{display:none}
 
 body #online-list.sheet .cast-replay small{color:#fff}
-body #online-list.sheet.flying .cast-replay{bottom:auto;top:calc(var(--top) + 68px);left:var(--edge);transform:none;width:min(292px,100vw - 128px)}
-body #online-list.sheet.flying:has(.cast-replay) .cast-news{top:calc(var(--top) + 154px)}
+body #online-list.sheet.flying:not(.show-table) .cast-replay{
+  bottom:auto;top:var(--row);left:var(--edge);transform:none;width:min(292px,100vw - var(--rail) - var(--gap) - 2 * var(--edge))
+}
+body #online-list.sheet.flying:has(.cast-replay) .cast-news{top:calc(var(--row) + var(--button) + 44px)}
+@media(max-width:345px) and (min-height:471px){
+  body #online-list.sheet.flying:not(.show-table) .cast-replay{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body #online-list.sheet.flying:has(.cast-replay) .cast-news{top:calc(var(--row) + 2 * var(--button) + 44px)}
+}
 @media(max-height:470px){
-  body #online-list.sheet:has(.cast-replay) .cast-replay{bottom:calc(var(--edge) + 70px);top:auto;left:var(--edge);transform:none;width:min(285px,100vw - 245px)}
-  body #online-list.sheet.flying:has(.cast-replay) .cast-flight{bottom:calc(var(--edge) + 150px)}
+  body #online-list.sheet:has(.cast-replay) .cast-replay{left:var(--edge);transform:none;width:min(292px,100vw - 245px)}
+  body #online-list.sheet.flying:has(.cast-replay) .cast-flight{bottom:calc(var(--foot) + var(--button) + 26px)}
+  body #online-list.sheet.flying:has(.cast-replay) [data-stick]{width:clamp(68px,100dvh - 252px,94px);height:auto;aspect-ratio:1}
+  body #online-list.sheet.flying:has(.cast-replay) .cast-news{display:none}
 }
 
 /* 観戦の順位（上位3人と追っている選手）。左上の試合情報の下に出したままにする。押すとその選手を追う。 */
-body #online-list.sheet .cast-top:not([hidden]){position:absolute;z-index:1;top:calc(var(--top) + 63px);left:var(--edge);display:grid;gap:2px;width:min(230px,100vw - 140px);padding:4px;background:var(--glass);border:1px solid #ffffff50;border-radius:6px;box-shadow:var(--shadow)}
-body #online-list.sheet .cast-top button{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;align-items:center;gap:6px;min-height:28px;margin:0;padding:2px 8px;background:transparent;color:#fffef6;font-size:12px;text-align:left;border-radius:4px;border-left:3px solid #4f9a7f}
+body #online-list.sheet .cast-top:not([hidden]){position:absolute;z-index:1;top:var(--row);left:var(--edge);display:grid;gap:2px;width:min(230px,100vw - 140px);padding:4px;background:var(--glass);border:1px solid #ffffff50;border-radius:6px;box-shadow:var(--shadow)}
+body #online-list.sheet .cast-top button{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;align-items:center;gap:6px;min-height:44px;margin:0;padding:2px 8px;background:transparent;color:#fffef6;font-size:var(--caption);text-align:left;border-radius:4px;border-left:3px solid #4f9a7f}
 body #online-list.sheet .cast-top button.oni{border-left-color:#d36943}
 body #online-list.sheet .cast-top button.chosen{background:#ffffff1f}
 body #online-list.sheet .cast-top em{font-style:normal;color:#f6df98;font-variant-numeric:tabular-nums}
 body #online-list.sheet .cast-top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body #online-list.sheet .cast-top i{font-style:normal;font-variant-numeric:tabular-nums}
-body #online-list.sheet:has(.cast-top:not([hidden])) .cast-news{top:calc(var(--top) + 63px + var(--cast-top,0px))}
+body #online-list.sheet:has(.cast-top:not([hidden])) .cast-news{top:calc(var(--row) + var(--cast-top,0px))}
 body #online-list.sheet.clean-view .cast-top,body #online-list.sheet.flying:has(.cast-replay) .cast-top{display:none}
-@media(max-width:580px){body #online-list.sheet .cast-top:not([hidden]){top:calc(var(--top) + 62px)}body #online-list.sheet:has(.cast-top:not([hidden])) .cast-news{top:calc(var(--top) + 62px + var(--cast-top,0px))}}
 
 /* スマホでは視点のボタンを1つにまとめる。PC は「全体を見る・自由・背後へ」を並べたまま。 */
 body:not(.touch) #online-list .cast-buttons .cast-phone,body.touch #online-list .cast-buttons .cast-pc{display:none!important}
 
 /* 指で直接選べる順位表。横持ちで高さが足りないときは「順位」から選ぶ。 */
-body.touch #online-list.sheet .cast-top:not([hidden]) {width:min(180px,100vw - 136px)}
-body.touch #online-list.sheet .cast-top button {min-height:44px;grid-template-columns:2.35em minmax(0,1fr) auto}
+body.touch #online-list.sheet .cast-top:not([hidden]) {width:min(218px,100vw - var(--rail) - var(--gap) - 2 * var(--edge))}
+body.touch #online-list.sheet .cast-top button {min-height:var(--button);font-size:var(--caption);grid-template-columns:auto minmax(0,1fr) auto;padding-inline:4px}
 body.touch #online-list.sheet .cast-buttons {gap:6px}
 @media (max-height:410px) {
   body.touch #online-list.sheet .cast-top:not([hidden]) {display:none}
-  body.touch #online-list.sheet:has(.cast-top:not([hidden])) .cast-news {top:calc(var(--top) + 63px)}
+  body.touch #online-list.sheet:has(.cast-top:not([hidden])) .cast-news {top:var(--row)}
+}
+
+/* 全体図では会場の端まで選手の印が見えるよう、操作の帯から地図を外す。 */
+body #online-list.sheet:has(.hr-map.overhead):not(.clean-view) {
+  & .hr-map{top:var(--row);bottom:auto;height:calc(var(--room) - var(--button) - 18px)}
+  @media(max-width:960px) {
+    & .cast-top:not([hidden]){display:none}
+    & .cast-news{top:var(--row)}
+    & .hr-map{left:var(--edge);width:calc(100% - 2 * var(--edge) - var(--rail) - var(--gap))}
+  }
+  @media(max-width:640px) and (min-height:471px){
+    & .cast-buttons{width:calc(100% - 2 * var(--edge));grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
+    & .cast-buttons button{flex-direction:column;padding:3px;gap:1px;line-height:1.15}
+    & .hr-map{left:0;width:100%;top:calc(var(--row) + 70px);height:calc(var(--room) - var(--button) - 88px)}
+    & .hr-rank{top:calc(var(--row) + 70px);right:var(--edge);width:calc(100% - 2 * var(--edge));max-height:calc(var(--room) - var(--button) - 88px)}
+    & .cast-news{top:calc(var(--row) + 70px)}
+  }
+  @media(max-height:470px){
+    & .cast-replay{left:auto;right:var(--edge);width:var(--rail);padding:3px}
+    & .cast-replay button{padding-inline:1px;font-size:13px}
+    & .hr-map,& .hr-rank{height:auto;max-height:none;bottom:calc(var(--foot) + var(--button) + 24px)}
+    & .hr-map{height:calc(100dvh - var(--row) - var(--foot) - var(--button) - 24px)}
+    &:has(.cast-replay) .cast-buttons{max-height:calc(100dvh - var(--top) - var(--foot) - var(--button) - 112px)}
+  }
+}
+
+@media(max-height:470px) and (min-width:530px) and (max-width:740px){
+  body #online-list.sheet:has(.hr-map){
+    & .cast-line{right:calc(var(--rail) + var(--gap) + var(--edge));padding-inline:6px}
+    & .cast-buttons{top:var(--top);max-height:var(--room)}
+  }
 }

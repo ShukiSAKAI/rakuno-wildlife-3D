@@ -1,4 +1,5 @@
-import { icon } from "../ui/icons.js";
+import { icon, illustratedIcon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 import { district } from "../map/districts.js";
 import { dateInJapan } from "../exploration/records.js";
 import { rewardLines } from "./shiori-requests.js";
@@ -14,6 +15,8 @@ const tip={
   pond:"木々のすき間に水面が見えたら、少し離れて立ってみよう。水に映った枝と、手前の枝。動いたのはどっちかな。",
   central:"中央館の横に野外礼拝堂があるでしょう。私はあの木立を、まず少し離れたところから眺めるの。枝の先まで見える場所を探してみてね。",
 };
+// 足元の散歩から、調査員として一冊を書き上げるまでの八つの扉。
+const chapterArt=["boot","map","songbird","season","friends","watch","card","book"];
 const group=n=>requests.filter(r=>r.chapter===n);
 const click=(attr,label,special="")=>`<button type="button" class="rq-button ${special}" ${attr}>${label}</button>`;
 const bar=(list,trail)=>`<span class="rq-bar" aria-hidden="true">${list.map(r=>
@@ -42,7 +45,7 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
     const note=unlocked?r.rule:count<min?`野帳にあと${min-count}種で開く`:"前のお願いを報告すると開く";
     const glyph=completed?"check":!unlocked?"lock":ready?"gift":shortcuts[r.link][0];
     return `<button type="button" class="rq-row ${ready?"ready":active?"active":completed?"done":""}" data-rq="${r.id}">
-      <i>${icon(glyph)}</i><span>${r.title}<small>${note}</small></span>
+      <i>${illustratedIcon(glyph)}</i><span>${r.title}<small>${note}</small></span>
       <strong>${caption(a)}</strong></button>`;
   }
   function card(a){
@@ -59,7 +62,7 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
       const got=items.filter(r=>trail.done(r.id)).length;
       const open=got||items.some(r=>trail.assess(r.id,ctx).unlocked);
       return `<button type="button" class="rq-section" data-rq-chapter="${c.n}">
-        <i>${got===items.length?icon("check"):open?c.n:icon("lock")}</i>
+        <i class="rq-emblem">${illustration(chapterArt[c.n-1])}<b>${got===items.length?icon("check"):open?c.n:icon("lock")}</b></i>
         <span>${c.title}${open?bar(items,trail):`<small>野帳に${c.min}種で開く</small>`}</span>
         <strong>${got} / ${items.length}</strong></button>`;
     }).join("");
@@ -86,7 +89,7 @@ export function requestPages({el,api,s,enabled,save,paint,wire,esc,follow,elsewh
     const other={central:"outfit.tit",birdPages:"hat.birder",forest:"neck.ivy"}[r.id];
     const related=product(other);
     const look=key=>click(`data-rq-look="${key}"`,icon(key.startsWith("paper.")?"book":"hanger")+" "+esc(product(key).name)+(key.startsWith("paper.")?"の表紙を見る":"を試着"));
-    let html=items.length?`<div class="rq-gift"><strong>${icon("gift")} ${done?"受け取ったお礼":"報告のお礼"}</strong>
+    let html=items.length?`<div class="rq-gift"><strong>${illustratedIcon("gift")} ${done?"受け取ったお礼":"報告のお礼"}</strong>
       ${items.map(l=>`<span>${esc(l)}</span>`).join("")}</div>`:"";
     html+=gifts.map(look).join("");
     if(r.reward?.gesture&&done)html+='<p class="rq-note">道具の「記念撮影」でポーズを選べます。</p>';

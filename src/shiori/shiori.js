@@ -2,7 +2,7 @@ import {writeProgress} from "../progress/write.js";
 // 案内役のシオリさん。白樺並木の前に立ち、話しかけると、その日の一言と、役割を選ぶ窓が出る。
 // 役割: 今日のおすすめ・新着の知らせ・掲示板の話題・次の一歩・聞き直し・散歩のふりかえり（カレンダー）・
 //       思い出す一問（1日1問）・iNaturalist の窓口・お願い（shiori-requests.js）とお礼の一覧
-import { icon } from "../ui/icons.js";
+import { icon, illustratedIcon } from "../ui/icons.js";
 import {clueSource} from "../exploration/elements.js";
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { playShiori } from "../audio/sounds.js";
@@ -192,21 +192,21 @@ export function createShiori(api) {
   function more() {
     const topic = key => {
       const [id,ic,label] = ROLES.find(([id])=>id===key);
-      return `<button type="button" class="sh-row" data-role="${id}"><i class="sh-print">${icon(ic)}</i><span class="sh-row-name">${roleName(id, label)}</span></button>`;
+      return `<button type="button" class="sh-row" data-role="${id}"><i class="sh-print">${illustratedIcon(ic)}</i><span class="sh-row-name">${roleName(id, label)}</span></button>`;
     };
     const count = api.bookCount();
     paint(`<div class="trail-greeting">${scenePrint("shiori")}<h3>今日は何を知りたい？</h3></div>
       <div class="sh-rows sh-counsel">
-        ${salute.available()?`<button type="button" class="sh-row" data-cheers><i class="sh-print">${icon("medal")}</i><span class="sh-row-name">野帳のお祝い<small>${salute.fresh()?"新しいお祝いがあるよ":"先輩と思い出を振り返る"}</small></span></button>`:""}
+        ${salute.available()?`<button type="button" class="sh-row" data-cheers><i class="sh-print">${illustratedIcon("medal")}</i><span class="sh-row-name">野帳のお祝い<small>${salute.fresh()?"新しいお祝いがあるよ":"先輩と思い出を振り返る"}</small></span></button>`:""}
         ${topic("next")}
-        <button type="button" class="sh-row" data-study="study/week"><i class="sh-print">${icon("compass")}</i><span class="sh-row-name">今週の分野<small>探したい仲間を選ぶ</small></span></button>
-        ${api.seasonLetter?.() ? `<button type="button" class="sh-row sh-open-letter"><i class="sh-print">${icon("leaf")}</i><span class="sh-row-name">季節のお願い<small>${esc(api.seasonLetter())}</small></span></button>` : ""}
+        <button type="button" class="sh-row" data-study="study/week"><i class="sh-print">${illustratedIcon("compass")}</i><span class="sh-row-name">今週の分野<small>探したい仲間を選ぶ</small></span></button>
+        ${api.seasonLetter?.() ? `<button type="button" class="sh-row sh-open-letter"><i class="sh-print">${illustratedIcon("leaf")}</i><span class="sh-row-name">季節のお願い<small>${esc(api.seasonLetter())}</small></span></button>` : ""}
         <h4>見つけたら</h4>
         ${topic("inat")}${topic("news")}${topic("review")}${topic("recall")}
-        <button type="button" class="sh-row" data-study="study/ten"><i class="sh-print">${icon("grad")}</i><span class="sh-row-name">十種でめぐる学内案内<small>${count >= 150 ? "自分で選んだ十種で案内を作る" : "野帳に150種類で作れます"}</small></span></button>
+        <button type="button" class="sh-row" data-study="study/ten"><i class="sh-print">${illustratedIcon("grad")}</i><span class="sh-row-name">十種でめぐる学内案内<small>${count >= 150 ? "自分で選んだ十種で案内を作る" : "野帳に150種類で作れます"}</small></span></button>
         <h4>もう一度聞く</h4>
         ${topic("help")}
-        <button type="button" class="sh-row" data-replay><i class="sh-print">${icon("play")}</i>並木での出会いをもう一度</button>
+        <button type="button" class="sh-row" data-replay><i class="sh-print">${illustratedIcon("play")}</i>並木での出会いをもう一度</button>
       </div>${back}`);
     wire(null,more);
   }
@@ -257,13 +257,16 @@ export function createShiori(api) {
         + (api.calendarHtml?.(calShift) || "");
     } else if (id === "help") {
       const T = api.touch;
-      body = notebookPath()+`<dl class="sh-help">
-        <dt>クエスト</dt><dd>頭に「！」が出ている人に話しかけると、生き物探しを頼まれるよ。見つけたら、頼んだ人に報告しよう。${T ? "左上の依頼欄" : "J キー"}で、受けているクエストを見られるよ。</dd>
-        <dt>野帳</dt><dd>報告した生き物が写真図鑑に残るよ。${T ? "右下の「野帳」" : "K キー"}で開けるよ。</dd>
-        <dt>遊覧飛行</dt><dd>${T ? "右下の「…」の中の飛行機のボタン" : "T キー"}で行き先を選ぶと、ワシに乗って空から見て回れるよ。</dd>
-        <dt>戻る</dt><dd>迷ったら、${T ? "右下の「…」の中の「戻る」" : "L キー"}で、この白樺並木の前に戻れるよ。</dd>
-        <dt>掲示板</dt><dd>本館の白樺並木側にある掲示板では、みんなのポスターを見たり、自分のポスターを貼ったりできるよ。</dd>
-      </dl><div class="sh-links"><button type="button" class="sh-tutorial">操作の練習をもう一度</button></div>`;
+      const guide = (art,title,hint) => `<details>
+        <summary>${illustratedIcon(art)}<span>${title}</span></summary><p>${hint}</p>
+      </details>`;
+      body = notebookPath()+`<div class="sh-help">
+        ${guide("quest","お願いを受ける",`頭に「！」が出ている人に話しかけてみて。頼まれた生き物を見つけたら、その人に報告しよう。${T ? "左上の「クエスト」" : "J キー"}で、引き受けたお願いを見返せるよ。`)}
+        ${guide("book","野帳を開く",`報告した生き物が写真図鑑に残るよ。${T ? "右下の「野帳」" : "K キー"}で開けるよ。`)}
+        ${guide("tour","遊覧飛行",`${T ? "右下の「道具」にある「遊覧飛行」" : "T キー"}で行き先を選ぶと、ワシに乗って空から見て回れるよ。`)}
+        ${guide("tree","並木に戻る",`迷ったら、${T ? "右下の「道具」にある「並木に戻る」" : "L キー"}で、この白樺並木の前に戻れるよ。`)}
+        ${guide("photo","掲示板を見る",`本館の白樺並木側にある掲示板では、みんなのポスターを見たり、自分のポスターを貼ったりできるよ。`)}
+      </div><div class="sh-links"><button type="button" class="sh-tutorial">操作の練習をもう一度</button></div>`;
     } else if (id === "inat") {
       body = P("このゲームの生き物の記録は、iNaturalist（みんなで生き物の写真を記録して、名前を確かめあうサイト）から来ているよ。")
         + P("キャンパスで見つけた生き物を撮って iNaturalist に出すと、いつかこのキャンパスにも名札が立つかもしれないね。")
@@ -307,8 +310,51 @@ export function createShiori(api) {
     quiz = api.recall?.(today);
     if (!quiz) return P("野帳に生き物が書きこまれたら、思い出す一問を出すね。まずは名札を探してみよう。");
     return P(`きみの野帳の<b>${esc(quiz.name)}</b>。この一枚は、どのあたりで記録されたかな？`)
-      + `<figure class="sh-question"><img ${api.photoAttrs(esc(quiz.record.photo),"280px","medium")} alt="${esc(quiz.name)}"><figcaption>${clueSource(quiz.record)}</figcaption></figure>`
-      + `<div class="sh-choices">${quiz.choices.map((c) => `<button type="button" data-ans="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+      + `<figure class="sh-question">
+          <img ${api.photoAttrs(esc(quiz.record.photo),"280px","medium")} alt="${esc(quiz.name)}">
+          <div class="sh-loading" role="status">
+            <span>写真を読み込み中</span>
+            <button type="button" data-reload hidden>再読み込み</button>
+            <button type="button" data-no-photo>名前で答える</button>
+          </div>
+          <figcaption>${clueSource(quiz.record)}</figcaption>
+        </figure>
+        <div class="sh-choices" hidden>${quiz.choices.map(c=>`<button type="button" data-ans="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+  }
+  function wireQuestion() {
+    const frame = el.querySelector(".sh-question");
+    if (!frame || !quiz) return;
+    const img = frame.querySelector("img"), status = frame.querySelector(".sh-loading");
+    const retry = frame.querySelector("[data-reload]"), skip = frame.querySelector("[data-no-photo]");
+    const choices = el.querySelector(".sh-choices");
+    const original = img.src;
+    const small = quiz.record.photo;
+    img.hidden = true;
+    const show = () => {
+      const move = status.contains(document.activeElement);
+      status.hidden = true;
+      choices.hidden = false;
+      if (move) choices.querySelector("button").focus();
+    };
+    img.onload = () => { img.hidden = false; show(); };
+    img.onerror = () => {
+      if (img.getAttribute("src")!==small && img.currentSrc!==small) {
+        img.removeAttribute("srcset");
+        img.src = small;
+        return;
+      }
+      status.querySelector("span").textContent = "写真を読み込めませんでした";
+      retry.hidden = false;
+    };
+    retry.onclick = () => {
+      retry.hidden = true;
+      status.querySelector("span").textContent = "写真を読み込み中";
+      img.removeAttribute("srcset");
+      img.src = original;
+    };
+    // 写真を待たずに答えるときも、選択肢を押すまでは今日の一問を消費しない。
+    skip.onclick = () => { img.onload = img.onerror = null; show(); };
+    if (img.complete) img.naturalWidth ? img.onload() : img.onerror();
   }
   function answer(choice) {
     const ok = choice === quiz.answer;
@@ -327,6 +373,7 @@ export function createShiori(api) {
     on(".sh-prev", dismiss);
     on(".sh-close", () => close()); on(".sh-bye, [data-leave]", () => close());
     on(".sh-chat", chat);
+    if (role === "recall") wireQuestion();
     // 小さい画像だけが届かなければ同じ写真の別サイズを試す。
     for (const img of el.querySelectorAll(".sn-card img, .sh-pick img")) {
       img.onerror = () => {

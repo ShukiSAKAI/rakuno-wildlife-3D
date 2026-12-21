@@ -85,7 +85,9 @@ button.paper-prev,#exhibit .ex-head :is(.ex-back,.ex-prev),#tour-quiz .tq-head .
 .campus-date b { margin-top:auto; font-size:18px; }
 .campus-date small { font-size:13px; }
 .ex-home h3,#exhibit .ex-home .ex-week { display:flex; align-items:center; min-height:44px; gap:6px; font-weight:bold; font-size:16px; margin:2px 0; width:100%; }
-.ex-week small { margin-left:auto; font-weight:400; font-size:13px; }
+#exhibit .ex-home .ex-week { flex-wrap:wrap; row-gap:0; padding-block:4px; }
+.ex-week > span { text-wrap:balance; }
+.ex-week small { margin-left:auto; font-weight:700; font-size:13px; color:var(--pasture); text-wrap:balance; }
 .campus-prints,.ex-tiles,.cover-index { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .ex-tiles,.cover-index { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 #exhibit .campus-prints button,#fieldbook .fb-page .campus-prints button,#exhibit .ex-tiles .ex-tile {
@@ -100,6 +102,7 @@ button.paper-prev,#exhibit .ex-head :is(.ex-back,.ex-prev),#tour-quiz .tq-head .
 .campus-prints .missing { align-content:center; gap:4px; padding:3px; color:#445e45; font-size:12px; text-align:center; overflow-wrap:anywhere; }
 .campus-prints button>span img { position:absolute; inset:0; width:100%; height:100%; border-radius:3px; object-fit:cover; }
 .campus-prints :is(b,small),.ex-tiles span { display:block; padding-inline:2px; overflow-wrap:anywhere; }
+.campus-prints b {text-wrap:balance}
 .campus-prints small,.ex-tile small { display:block; color:#526454; font-size:12px; }
 .campus-prints+.wx .wx-sources { margin:0; font-size:12px; }
 .ex-tile img { border-radius:4px; width:100%; aspect-ratio:2.08; object-fit:cover; }
@@ -115,8 +118,22 @@ button.paper-prev,#exhibit .ex-head :is(.ex-back,.ex-prev),#tour-quiz .tq-head .
 #fieldbook .cover-index button+button { background:#264837; color:white; }
 #fieldbook :is(.cover-index,.cover-tabs) { margin:0 auto 12px; max-width:438px; }
 #fieldbook .cover-index { margin-top:20px; }
+#fieldbook .campus-period {
+  display:flex; align-items:center; gap:10px; padding:6px; background:var(--milk);
+  border-block:var(--field-stitch); font-variant-numeric:tabular-nums; line-height:1.35;
+}
+#fieldbook .campus-period img { width:clamp(52px,22%,86px); height:48px; object-fit:cover; border-radius:6px; }
+#fieldbook .campus-period b { color:var(--cover); font:700 16px/1.35 var(--font-title); }
+#fieldbook .campus-period small { display:flex; gap:1px 8px; flex-wrap:wrap; color:var(--ink-soft); font-size:13px; }
+#fieldbook .campus-period .week-count { font-weight:700; color:var(--pasture); }
+#fieldbook .fb-page-new .ex-week {
+  width:100%; display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; padding-block:5px; min-height:44px;
+  color:var(--ink); border:0; background:none; cursor:pointer; font:700 15px/1.35 var(--font-title);
+}
+#fieldbook .fb-page-new .ex-week .ic { width:1.1em; height:1.1em; vertical-align:-.15em; }
 #fieldbook .week-tabs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-block:11px;gap:3px; }
-#fieldbook .week-tabs button { font-size:13px; padding:2px; min-height:44px;white-space:normal; }
+#fieldbook .week-tabs:lang(ja) {grid-template-columns:5fr 3.7fr 6fr}
+#fieldbook .week-tabs button { text-wrap:balance; font-size:13px; padding:2px; min-height:44px;white-space:normal; }
 #fieldbook .week-tabs+.reader-note {font-size:14px;line-height:1.65;margin-block:10px}
 #fieldbook .fb-page-new .fb-season-banner { margin-top:20px; }
 #fieldbook .fb-page-new .week-empty { padding:12px; margin:6px 0; background:#f3ebd9; color:#63472e; border-radius:4px; }
@@ -136,8 +153,8 @@ button.paper-prev,#exhibit .ex-head :is(.ex-back,.ex-prev),#tour-quiz .tq-head .
   #fieldbook .week-tabs button { font-size:12px; }
 }
 @media(max-height:500px) {
-  #exhibit:has(> :is(.ex-home,.ex-boardtabs,.ex-placebar,.ex-make-grid)),#fieldbook[data-desk=board]:not([hidden]):has(.fb-head) { height:94dvh; }
-  .campus-date,#exhibit .ex-home .campus-date { height:105px; padding:6px 10px; }
+  #exhibit:has(> :is(.ex-home,.ex-boardtabs,.ex-placebar,.ex-make-grid)),#fieldbook[data-desk=board]:not([hidden]):has(.fb-head) { height:min(94%,calc(94dvh / var(--ui-zoom,1))); }
+  .campus-date,#exhibit .ex-home .campus-date { height:auto; min-height:105px; padding:6px 10px; }
 }
 
 /* 左端は一段戻る。右端は散歩へ。どちらもページ本体のスクロールから外す。 */
@@ -200,7 +217,7 @@ body.touch #detail.walk-detail .detail-head #close {position:sticky}
 body.touch #detail.walk-detail .detail-back {grid-area:1/1;justify-self:start;align-self:start;position:sticky;z-index:3;background:#ffffff18;color:white;top:calc(6px + env(safe-area-inset-top));margin:calc(6px + env(safe-area-inset-top)) 0 0 calc(6px + env(safe-area-inset-left));}
 body.touch #detail.walk-detail #d-name {padding-left:calc(82px + env(safe-area-inset-left));min-height:calc(56px + env(safe-area-inset-top));box-sizing:border-box}
 #photo-panel .ph-head{position:sticky;top:-12px;z-index:4;background:var(--paper);gap:8px}
-#photo-panel .ph-head .paper-prev,#spot-panel .sp-head .paper-prev,#bigmap .bm-head .paper-prev,#chat .chat-prev,#licenses .li-head .paper-prev {display:inline-flex;flex:none;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;font-size:14px;white-space:nowrap;margin:0;box-shadow:none;border:none;padding:0 7px;border-radius:6px;background:#33574410;color:var(--cover)}
+#photo-panel .ph-head .paper-prev,#spot-panel .sp-head .paper-prev,#bigmap .bm-head .paper-prev,#chat .chat-prev {display:inline-flex;flex:none;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;font-size:14px;white-space:nowrap;margin:0;box-shadow:none;border:none;padding:0 7px;border-radius:6px;background:#33574410;color:var(--cover)}
 #photo-panel .ph-head > .ic {display:none}
 #licenses .li-head b {flex:1;margin-left:10px}
 #licenses .li-head .li-close {min-width:44px;min-height:44px;}
@@ -214,7 +231,6 @@ body.touch #detail.walk-detail #d-name {padding-left:calc(82px + env(safe-area-i
 }
 @media(max-width:370px){
  #bigmap .bm-head b .ic,#bigmap .bm-head #bm-show-key .ic {display:none}
- #chat:has([data-channel]) header .chat-prev .ic {display:none}
 }
 
 .campus-prints small:has(>span) { display:flex; align-items:baseline; column-gap:.4em; flex-wrap:wrap; }
@@ -239,3 +255,114 @@ body.touch #detail.walk-detail #d-name {padding-left:calc(82px + env(safe-area-i
 body.touch #exhibit :is(.ex-by button,.ex-report) {min-height:44px}
 #exhibit .ex-source .lb-v-credit {padding:6px 10px;border-top:1px dashed var(--rule);overflow-wrap:anywhere;}
 #exhibit .ex-credits>small {display:block;color:var(--cover);font-size:12px;margin:7px 0 4px;}
+
+
+/* 本物の掲示板と同じ木枠。写真を見て選ぶまでは出典の行を残す。 */
+#exhibit .ex-head b,#exhibit .ex-tile b,#exhibit .lb-v-head b {font-family:var(--font-title)}
+#exhibit .ex-tile {border-radius:12px}
+#exhibit .ex-tile b {color:var(--cover)}
+#exhibit .ex-tile small {line-height:1.45;color:var(--ink-soft)}
+#exhibit .ex-boardtabs .gp-icon {width:27px}
+#exhibit .ex-boardtabs [aria-selected=true] {box-shadow:inset 0 -4px 0 var(--hay)}
+#exhibit :is(.ex-bar,.lb-empty) .ex-retry {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--pasture);color:var(--milk);border:0;border-radius:10px;
+  font:700 15px/1.4 var(--font-title);min-height:44px;padding:6px 14px;cursor:pointer;
+}
+#exhibit .ex-retry .gp-icon {width:28px}
+#exhibit .lb-v-buttons {flex:none}
+#exhibit .lb-v-inner {background:var(--field-paper);border-radius:14px;box-sizing:border-box}
+#exhibit .lb-v-buttons .lb-v-pick:not(:disabled) {background:var(--pasture);color:var(--milk)}
+#exhibit .lb-v-buttons :is(.lb-v-prev,.lb-v-next) {min-width:46px;white-space:nowrap}
+#exhibit .lb-v-head b {text-wrap:balance;overflow-wrap:anywhere;line-height:1.3}
+@media(max-width:360px) {
+  #exhibit .lb-v-head .paper-prev {padding-inline:4px}
+  #exhibit .lb-viewer {padding:4px}
+  #exhibit .lb-v-buttons button {padding-inline:5px}
+  #exhibit .lb-v-buttons .lb-v-pick {line-height:1.3;overflow-wrap:anywhere}
+}
+@media(max-height:450px) {
+  #exhibit .ex-boardtabs .gp-icon {width:23px}
+  #exhibit .lb-v-inner {padding:4px 6px}
+  #exhibit .ex-lead {display:none}
+  #exhibit .ex-head {padding:2px 4px}
+}
+
+
+
+#exhibit .ex-match:not(:empty) {display:block;padding:6px 3px;font-size:14px;line-height:1.45;color:var(--cover)}
+#exhibit .ex-search {min-height:44px;border-radius:10px}
+#exhibit .ex-search:focus-within {outline:2px solid var(--pasture);outline-offset:1px}
+#exhibit .ex-add {min-height:44px}
+#exhibit .ex-swatches button[aria-checked=true]::after {
+  content:"";display:block;width:7px;height:14px;border:solid var(--ink);border-width:0 3px 3px 0;
+  margin:-1px auto 1px;transform:rotate(45deg);
+}
+
+
+/* 反応を押せない縮尺では、一枚目の写真と題だけで選べる。 */
+#exhibit .ex-slot[data-size=photo] .ex-mini {
+  display:flex;flex-direction:column;align-items:center;gap:12px;justify-content:center;
+  padding:60px 12px 18px;font:700 27px/1.35 var(--font-title);overflow-wrap:anywhere;
+}
+#exhibit .ex-mini img {width:100%;min-height:0;flex:1;object-fit:cover;border-radius:2px}
+#exhibit .ex-slot :is(.ex-by>button,.ex-report,.ex-own>button) {min-height:44px;line-height:1.4}
+#exhibit .ex-slot .ex-by>span {min-width:0;overflow-wrap:anywhere}
+#exhibit .ex-slot .ex-by>button {flex:none}
+#exhibit .ex-view .ex-poster:is(:focus-visible,:focus-within) {outline:3px solid var(--pasture);outline-offset:4px}
+
+/* 紙面を動かしても拡大・縮小のボタンと写真が重ならないように区切る。 */
+#exhibit .ex-stage {
+  flex:1;min-width:0;min-height:0;display:flex;flex-wrap:wrap;
+  container:posters / size;background:#82593c;border-radius:0 0 6px 6px;overflow:hidden;
+}
+#exhibit .ex-stage .ex-view {min-width:0;border-radius:0}
+#exhibit .ex-stage .ex-zoom {
+  position:static;display:grid;grid-template-columns:44px;gap:4px;padding:4px;
+  align-content:center;justify-content:center;flex:none;
+}
+#exhibit .ex-stage .ex-zoom .ex-turn:not([hidden]) {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  padding:1px;font:700 12px/1.25 var(--font-title);color:var(--paper);background:var(--cover)
+}
+#exhibit .ex-turn[data-dir=down] svg {transform:rotate(180deg)}
+#exhibit .ex-stage .ex-zoom button:is(.aim-over,:focus-visible) {outline:3px solid #b95534;outline-offset:-3px}
+body #exhibit .ex-world .ex-slot :is(.ex-by>button,.ex-report,.ex-own>button,button.ex-rc) {
+  min-height:var(--ex-hit,44px);
+}
+@container posters (max-height:200px) {
+  #exhibit .ex-stage .ex-zoom {grid-template-columns:44px 44px}
+}
+@container posters (max-width:344px) {
+  #exhibit .ex-stage .ex-view {flex:0 0 100%;height:calc(100% - 52px)}
+  #exhibit .ex-stage .ex-zoom {flex:0 0 100%;height:52px;box-sizing:border-box;display:flex;flex-direction:row}
+}
+#exhibit .ex-world .ex-ph button {max-width:var(--ex-photo,100%);margin-inline:auto}
+#exhibit .ex-make b, #exhibit .ex-minelinks small {display:none}
+#exhibit .ex-bar:has(.ex-minelinks) {container:ex-options / inline-size}
+@container ex-options (max-width:352px) {
+  #exhibit .ex-bar .ex-make {min-width:44px;font-size:13px;gap:3px}
+  #exhibit .ex-minelinks > span, #exhibit .ex-make span {display:none}
+  #exhibit .ex-bar .ex-minelinks {margin-left:auto}
+  #exhibit .ex-make b, #exhibit .ex-minelinks small {display:inline;font:inherit}
+}
+@container ex-options (max-width:254px) {
+  #exhibit .ex-make:has(+ .ex-minelinks button:nth-of-type(3)) :is(small,.ic) {display:none}
+}
+@media (orientation:landscape) and (max-height:420px) {
+  body.touch #exhibit:has(> .ex-stage):has(> .ex-boardtabs):not([hidden]) {
+    display:grid;grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);
+  }
+  #exhibit:has(> .ex-stage) .ex-head {grid-area:1/1/2/-1}
+  #exhibit:has(> .ex-stage) .ex-boardtabs {
+    display:flex;flex-direction:column;grid-area:2/1/5/2;overflow-y:auto;gap:3px;
+  }
+  #exhibit:has(> .ex-stage) .ex-boardtabs button {
+    flex:1 0 auto;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;
+    padding:3px 4px;font-size:12px;text-align:left;gap:4px;
+  }
+  #exhibit:has(> .ex-stage) .ex-boardtabs .gp-icon {flex:none}
+  #exhibit:has(> .ex-stage) .ex-bar {grid-area:2/2}
+  #exhibit:has(> .ex-stage) .ex-offline {grid-area:3/2}
+  #exhibit .ex-stage {grid-area:4/2}
+}

@@ -5,10 +5,23 @@
   padding-left:max(8px,env(safe-area-inset-left));
   padding-right:max(8px,env(safe-area-inset-right));
 }
+#credits :is(a,button) { display:inline-flex; align-items:center; min-height:26px; }
 #credits .compact-source { display:none; }
+body.touch #credits {
+  padding-block:0 env(safe-area-inset-bottom);
+  background:linear-gradient(transparent 10px,#fffef2e6 10px);
+}
+body.touch #credits :is(a,button) { min-height:44px; padding-top:10px; padding-bottom:0; }
+body.touch #credits-btn {
+  position:relative; isolation:isolate; min-width:56px; border:0; background:transparent;
+  font:700 12px/1.2 var(--font-title); justify-content:center;
+}
+body.touch #credits-btn::before {
+  content:""; position:absolute; z-index:-1; inset:13px 0 3px; border-radius:1.25em;
+  border:1px solid var(--rule); background:var(--paper);
+}
 @media (max-width:480px) {
   #credits { gap:5px; justify-content:space-between; }
-  #credits :is(a,button) { display:inline-flex; align-items:center; min-height:24px; }
   #credits-btn span:first-of-type { display:none; }
   #credits-btn .compact-source { display:inline; }
 }
@@ -86,7 +99,31 @@ body .aim-over:not([disabled],.sh-chat) { outline:2px solid #478564; outline-off
 
 /* CSS の zoom は vh で指定した窓まで拡大する。表示枠は端末内に収めて本文をスクロールする。 */
 :root { --panel-span:calc(88dvh / var(--ui-zoom,1)); }
-body.touch :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot-panel.sheet,#tour-quiz.sheet,#shiori.sheet:not(.sh-home),#quest.sheet:not(.npc-talk),#journal.sheet,#detail.sheet:not(.walk-detail),#licenses.sheet) {
+/* 窓を縮小しても、指で押せる範囲は44pxを保つ。 */
+body.touch { --tap-size:max(44px,calc(44px / var(--ui-zoom,1))); }
+/* 写真や大きな絵札は元の寸法を使う。横並びの操作や見出しだけ補う。 */
+:root[data-small-panels] body.touch :is(
+  #quest,#journal,#fieldbook,#exhibit,#photo-panel,#tour-quiz,#tag-panel,
+  #online-list,#gestures,#walk-desk,#save-panel,#shiori,#detail,#walk-filters
+) :is(
+  .paper-prev,.q-close,.ex-prev,.ex-close,.ph-close,.tq-close,.pose-x,
+  .tag-return,.tag-close,.ol-head button,[data-how],[data-test-cursor]
+) {
+  min-width:var(--tap-size);min-height:var(--tap-size);
+}
+:root[data-small-panels] body.touch :is(
+  #quest,#journal,#fieldbook,#exhibit,#photo-panel,#tour-quiz,#tag-panel,
+  #online-list,#gestures,#walk-desk,#save-panel,#walk-filters
+) :is(
+  select,summary,.wx-select input,.wx-btn,[data-lf].primary,.pp-start,.pp-tabs button,
+  .ex-week,.ex-foot button,.ph-preset button,.tq-opt-row button,.tag-desk-tabs button,
+  .tag-map-label button,.tag-dock button,.hr-talk,.ol-main,.ol-places button,.desk-tabs [data-chapter]
+),
+:root[data-small-panels] body.touch #online-list.sheet > footer button,
+:root[data-small-panels] body.touch #save-panel :is(header,footer) button {
+  min-height:var(--tap-size);
+}
+body.touch :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot-panel.sheet,#pin-stack.sheet,#tour-quiz.sheet,#shiori.sheet:not(.sh-home),#quest.sheet:not(.npc-talk),#journal.sheet,#detail.sheet:not(.walk-detail),#licenses.sheet) {
   max-height:min(var(--panel-span),calc((100dvh - env(safe-area-inset-top) - 8px) / var(--ui-zoom,1)));
 }
 body:not(.touch) :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot-panel.sheet,#tour-quiz.sheet,#shiori.sheet:not(.sh-home),#journal.sheet,#licenses.sheet) {
@@ -99,6 +136,16 @@ body:not(.touch) :is(#walk-desk>.sheet,#online-list.sheet,#tag-panel.sheet,#spot
 }
 #shiori .sh-head div {min-width:0;flex-shrink:1;overflow-wrap:anywhere}
 #shiori .sh-head .sh-close {flex:none}
+#shiori .sh-head .sh-prev {flex:none}
+#shiori .sh-head div {text-wrap:balance}
+@media(max-width:375px), (max-height:480px) {
+  #shiori .sh-head small {display:none}
+  #shiori .sh-head::after {display:none}
+  #shiori .sh-head {gap:6px;padding-block:4px 6px}
+  #shiori .sh-head .sh-close {margin-left:auto}
+  #shiori .sh-head .sg-portrait {width:30px;height:30px;flex:none}
+  #shiori .sh-head b {font-size:16px}
+}
 #online-list.sheet nav button {flex-wrap:wrap;line-height:1.3}
 :root[data-text-size] #online-list.sheet nav button[data-ol] {font-size:calc(12px * min(var(--read-size),1.18))}
 @media(max-width:465px) {
@@ -145,3 +192,5 @@ body.free-pointer {
 body.free-pointer :is(button, a, select, summary, [role=button], .sheet):not(.lab-field *) {
   cursor: var(--paper-cursor) !important;
 }
+/* 案内を拡大して閉じたあとはゲームのカメラよりページの縮小を優先する。 */
+:root.reading-zoom body.touch :is(canvas#scene,#stick,#stick > *) {touch-action:manipulation}

@@ -132,7 +132,7 @@ export function createBigMap(opts) {
       maxZoom: 20, minZoom: 12, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
       attributionControl: { compact: true },
       // 日本語の文字は端末の書体で描く
-      localIdeographFontFamily: "'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif",
+      localIdeographFontFamily: "'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif",
     });
     // 北に戻すボタン（地図が回っているときに押すと北が上に戻る）
     map.addControl(new ml.NavigationControl({ showZoom: false, showCompass: true, visualizePitch: false }), "bottom-left");

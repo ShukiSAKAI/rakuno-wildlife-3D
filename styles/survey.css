@@ -318,10 +318,43 @@ body:not(:has(#minimap.map-quiet)) #t-more-menu label:has(#t-open-map) {display:
 }
 #walk-scope .lens-scan[aria-pressed=true] { background:#e2ead0; color:#192d22; }
 #walk-scope.lens-gold .lens-field { border:3px double #dfc381; }
-#walk-scope.lens-gold .lens-caption .ic { color:#f1d992; }
+#walk-scope.lens-gold .lens-caption {border-bottom:2px solid #dfc381}
+#walk-scope .lens-caption .gp-icon {width:30px;height:30px}
+#walk-scope :is(.lens-caption,.lens-steps,.lens-bearing,.lens-scan) {font-family:var(--font-title);font-weight:700}
+#walk-scope .lens-scan:not([hidden]) {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+#walk-scope .lens-scan .ic {width:18px;height:18px}
+#walk-scope .lens-scan kbd {display:inline-block;padding:1px 6px;border:1px solid currentColor;border-radius:4px;font-size:13px}
+#walk-scope .lens-steps button:last-child {background:var(--meadow-tint)}
+@media (hover:hover){#walk-scope button:enabled:hover{box-shadow:inset 0 0 0 2px var(--cover)}}
+@media (prefers-reduced-motion:no-preference){
+  html:not(.less-motion) #walk-scope button:enabled .ic {transition:transform .16s var(--field-curve)}
+  html:not(.less-motion) #walk-scope button:enabled:active .ic {transform:scale(.85)}
+}
 @media (orientation:portrait) {
   #walk-scope .lens-sighting { top:min(50% + var(--diameter)*.47, 100% - 225px - env(safe-area-inset-bottom)); }
 }
 @media (orientation:landscape) and (max-height:520px) {
   body.touch #walk-scope .lens-scan { left:calc(12px + env(safe-area-inset-left)); transform:none; bottom:calc(48px + env(safe-area-inset-bottom)); }
+}
+
+
+#pin-stack.sheet {background:var(--field-paper)}
+#pin-stack .stack-look {border-radius:13px;gap:10px;background:var(--pasture);font-family:var(--font-title)}
+#pin-stack .stack-look svg {width:36px;height:36px}
+#pin-stack .stack-card {border-radius:9px}
+#pin-stack .stack-stamp {font:700 13px/24px var(--font-title);white-space:nowrap}
+#pin-stack .stack-name {overflow-wrap:anywhere}
+#pin-stack .stack-name b {font-family:var(--font-title)}
+#pin-stack :is(.stack-left,.stack-right) i {width:12px;height:12px;border:solid currentColor;border-width:0 3px 3px 0;transform:rotate(135deg);margin-left:4px}
+#pin-stack .stack-right i {transform:rotate(-45deg);margin:0 4px 0 0}
+#pin-stack .stack-source .wx-sources summary {min-height:44px;line-height:44px}
+#pin-stack .stack-image.unavailable {color:var(--ink-soft)}
+#pin-stack [data-side="0"] .stack-image.unavailable::after {content:"読込失敗";display:block;position:absolute;top:60%;font:500 13px/1.3 var(--font-text)}
+@media(max-width:360px){
+  #pin-stack .stack-card {max-width:50%;padding:5px}
+  #pin-stack header>b {font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #pin-stack .stack-card[data-side="0"] {animation:stack-deal .21s var(--field-curve)}
+  @keyframes stack-deal {from{transform:translate(-50%,5px) rotate(-3deg);opacity:.72}}
 }

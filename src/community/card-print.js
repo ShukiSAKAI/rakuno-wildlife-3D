@@ -6,7 +6,7 @@ const stock=[
   ["#743f32","#f6e6db","#b5755d"],["#775426","#faf0cd","#a57e45"]
 ];
 const ink="#212f28",paper="#fffdf2";
-const family='"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+const family='"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
 function image(name){
   return new Promise(resolve=>{
     const img=new Image();
@@ -155,11 +155,11 @@ export async function cardImage(info,options,portrait){
   const canvas=document.createElement("canvas");
   canvas.width=1200;canvas.height=884;
   const ctx=canvas.getContext("2d");
-  const [scene,sprig]=await Promise.all([image(paths[info.scene||0]+".webp"),image("margin-sprig.svg")]);
+  const [scene,cow]=await Promise.all([image(paths[info.scene||0]+".webp"),image("meadow-cow.svg")]);
   if(!scene)throw Error("scene");
   const swatch=stock[info.color]||stock[0];
   printPaper(ctx,info,swatch);
-  if(sprig)ctx.drawImage(sprig,426,35,150,81);
+  if(cow)ctx.drawImage(cow,460,35,99,81);
   portraitPlate(ctx,scene,portrait,swatch[0],swatch[1],info);
   contents(ctx,info,options,swatch);
   const message=info.hello||"キャンパスで出会った生き物を野帳に。";

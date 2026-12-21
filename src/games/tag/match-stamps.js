@@ -14,7 +14,7 @@ export function stampStore(op,id,value){
     req.onsuccess=()=>{
       const db=req.result;
       try{
-        const tx=db.transaction(["matches","photos"],["list","image"].includes(op)?"readonly":"readwrite");
+        const tx=db.transaction(["matches","photos"],["list","image","hasPhoto"].includes(op)?"readonly":"readwrite");
         const matches=tx.objectStore("matches"),photos=tx.objectStore("photos");
         let result;
         tx.oncomplete=()=>{
@@ -25,6 +25,7 @@ export function stampStore(op,id,value){
         if(op==="list")result=matches.getAll();
         if(op==="save")matches.put(value,id);
         if(op==="image")result=photos.get(id);
+        if(op==="hasPhoto")result=photos.count(id);
         if(["read","attach","detach"].includes(op)){
           const get=matches.get(id);
           get.onsuccess=()=>{
@@ -65,8 +66,10 @@ export function stampDate(at){
 export function keepStamp(stamp){
   if(!stamp)return null;
   const saved=stampStore("save",stamp.at,stamp).then(()=>true,()=>false);
-  return {stamp,saved,async attach(image){
+  return {stamp,saved,async attach(image,confirmReplace){
     if(!await saved)throw Error("stamp");
+    if(confirmReplace && await stampStore("hasPhoto",stamp.at) && !await confirmReplace())return false;
     await stampStore("attach",stamp.at,image);
+    return true;
   }};
 }

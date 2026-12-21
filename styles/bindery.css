@@ -67,7 +67,7 @@
 #fieldbook .fl-sew .ic{flex:none}
 
 #bindery{
-  --edge-rule:#cbd4c6;position:fixed;inset:0 0 auto;margin:5dvh auto 0;padding:0;
+  --edge-rule:#cbd4c6;position:fixed;inset:0;margin:auto;padding:0;
   height:min(650px,88dvh);width:min(846px,100vw - 24px);max-height:none;max-width:none;border:none;
   border-radius:14px;box-shadow:0 20px 55px #08160c66;background:#fcfbf4;color:var(--ink);
   text-align:left;font-size:14px;line-height:1.48;overflow:hidden;
@@ -202,7 +202,7 @@
   #bindery .bd-leaf{gap:4px}
 }
 @media(max-height:580px) and (min-width:550px){
-  #bindery{top:0;height:96dvh;margin-top:2dvh}
+  #bindery{height:96dvh}
   #bindery .bd-work{grid-template-columns:minmax(176px,36%) minmax(0,1fr)}
   #bindery .bd-desk{max-width:275px}
   #bindery .bd-left{padding:5px}
@@ -292,3 +292,31 @@
 #shiori .sc-samples button :is(b,small){text-wrap:balance}
 #shiori:has(.sc){height:min(738px,84dvh)}
 @media(max-width:360px){#shiori .sc-header{font-size:12px}#shiori .sc-counter button{flex-wrap:wrap}}
+
+
+body:not(.touch) #bindery {inset:0;margin:auto}
+#bindery .bd-head b,#bindery nav button,#bindery .bd-bottom button {font-family:var(--font-title)}
+#bindery nav button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.25;min-height:44px}
+#bindery nav button>.gp-icon {width:30px;height:30px}
+#bindery .bd-slots {flex-wrap:wrap}
+#bindery .bd-slots:empty {display:none}
+#bindery .bd-slots button {min-height:44px}
+#bindery :is(nav,.bd-slots) [aria-pressed=true] {box-shadow:inset 0 -3px #bc8533;font-weight:700}
+#bindery .bd-left small {font-size:12px}
+@media(max-height:680px) {
+  #bindery nav button>.gp-icon {display:none}
+}
+@media(max-width:400px) {
+  #bindery nav button>.gp-icon {width:23px;height:23px}
+}
+@media(max-width:355px) {
+  #bindery .bd-slots {flex-wrap:nowrap}
+}
+
+
+
+@media(max-width:549px) {
+  #bindery nav {display:grid;grid-template-columns:1fr 1.3fr 1.75fr 1fr 1fr}
+  #bindery nav button[data-tab] {padding-inline:1px;letter-spacing:0;min-width:0}
+  :root[data-text-size] #bindery nav button[data-tab] {font-size:calc(13px * min(var(--read-size),1.22))}
+}

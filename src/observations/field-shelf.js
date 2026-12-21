@@ -1,4 +1,5 @@
-import { icon } from "../ui/icons.js";
+import { t, speciesName, getLanguage } from "../locale/i18n.js";
+import { icon,illustratedIcon } from "../ui/icons.js";
 import { speciesPatch } from "../progress/paper-stock.js";
 import {albumLimit} from "../progress/leaflets.js";
 import { AREA_NAMES, areaIndex, dateInJapan, monthOf } from "../exploration/records.js";
@@ -12,14 +13,15 @@ import { pageOf, wirePager } from "./book-reader.js";
 const bar = ({got,total})=>`<span class="fl-line"><i style="width:${Math.min(100,100*got/Math.max(1,total))}%"></i></span>`;
 const tally = (v,unit)=>`<span class="fl-tally"><b>${v.got}</b> / <span>${v.total}${unit}</span></span>`;
 const day=t=>dateInJapan(t) ? dayLabel(dateInJapan(t)) : "日付不明";
+const volumeIcons={Aves:"bird",Mammalia:"fox",Herps:"frog",Insecta:"bug",Arachnida:"spider",Fungi:"mushroom",Other:"snail",Plantae:"leaf"};
 const volumeColors={Aves:"#3f6474",Plantae:"#56733d",Insecta:"#86651d",Mammalia:"#805544",
   Herps:"#327060",Fungi:"#94563f",Arachnida:"#685879",Other:"#4f6867"};
 export const leafLabels={unknown:"まだ見ぬ一種",named:"依頼で知った名前",seen:"見つけた・未報告",shared:"教えてもらった一枚",registered:"登録済み",complete:"全記録完成"};
 export function lineage(o) {
   return (LINEAGE[o?.taxonId] || LINEAGE[o?.spId] || []).filter(Boolean);
 }
-const leafTags=(title,count,action,unit="件")=>`<button type="button" class="fl-count" ${action}>
-  <span>${esc(title)}</span>${tally(count,unit)}${bar(count)}</button>`;
+const leafTags=(title,count,action,unit="件",art="")=>`<button type="button" class="fl-count" ${action}>
+  ${art?illustratedIcon(art):""}<span>${esc(title)}</span>${tally(count,unit)}${bar(count)}</button>`;
 const thumb = (o,label="")=>`<span class="fl-thumb fb-frame">${icon("photo")}${o?.photo?
   `<img src="${esc(o.photo)}" decoding="async" alt="${esc(label)}" loading="lazy">`:""}</span>`;
 export const byTime = (a,b)=>b.t-a.t;
@@ -51,14 +53,15 @@ export function ledgerStrip(leaves,rank,next,registered,event) {
 export function albumStrip(leaves,recent,dates) {
   const next=recent.find(o=>leaves.state(o.name)==="registered");
   const saved=recent[0];
+  const label=o=>getLanguage()==="ja" ? o.name : speciesName(o);
   return `<section class="fl-recent">
     ${recent.length?`<h4>最近集めた写真</h4><div class="fl-row">${recent.map(o=>
-      `<button type="button" class="fb-card fl-cut" data-name="${esc(o.name)}">${thumb(o)}<b>${esc(o.name)}</b></button>`).join("")}</div>${credits(recent)}`:""}
+      `<button type="button" class="fb-card fl-cut" data-name="${esc(o.name)}">${thumb(o)}<b>${esc(label(o))}</b></button>`).join("")}</div>${credits(recent)}`:""}
     <div class="fl-next">${icon("leaf")}<div>${next?
-      `<b>次は、${esc(next.name)}の別の一枚</b><p>近くで写真を開くだけで、野帳に追加されるよ。</p>`:
-      saved?`<b>${esc(saved.name)}の名前を覚えたかな？</b><p>${dates[saved.name]?.length?"キャンパスで見た日も残っているよ。":"シオリさんと、集めた写真を見返そう。"}</p>`:
+      `<b>${esc(t("次は、{name}の別の一枚",{name:label(next)}))}</b><p>近くで写真を開くだけで、野帳に追加されるよ。</p>`:
+      saved?`<b>${esc(t("{name}の名前を覚えたかな？",{name:label(saved)}))}</b><p>${dates[saved.name]?.length?"キャンパスで見た日も残っているよ。":"シオリさんと、集めた写真を見返そう。"}</p>`:
       `<b>お願いを受けて、初めての一枚を探そう</b><p>見つけて報告すると、その生き物のページができるよ。</p>`}</div></div>
-    ${next?`<button type="button" class="fb-card fl-link" data-name="${esc(next.name)}">${icon("book")} ${esc(next.name)}のページへ</button>`:
+    ${next?`<button type="button" class="fb-card fl-link" data-name="${esc(next.name)}">${icon("book")} ${esc(t("{name}のページへ",{name:label(next)}))}</button>`:
       saved?`<button type="button" class="fl-link" data-ledger="review">${icon("photo")} 写真で思い出す</button>`:""}
     </section>`;
 }
@@ -67,9 +70,9 @@ export function progressPage(leaves,visible,dates,tab,notePage=0,collection=null
   const physical=Object.keys(dates).filter(n=>dates[n].length && visible(n));
   const archived=Object.keys(data.completed).length;
   const section=(id,label)=>`<button type="button" data-count-tab="${id}" aria-pressed="${tab===id||id==="cards"&&["postage","thanks"].includes(tab)}">${label}</button>`;
-  const caps=`<div class="fl-sums">${leafTags("種の登録",c.species,'data-slice="registered"',"種")}
-    ${leafTags("観察記録",c.records,'data-slice="photos"') }
-    ${leafTags("全記録完成",c.complete,'data-slice="complete"',"種")}</div>
+  const caps=`<div class="fl-sums">${leafTags("種の登録",c.species,'data-slice="registered"',"種","book")}
+    ${leafTags("観察記録",c.records,'data-slice="photos"',"件","photo") }
+    ${leafTags("全記録完成",c.complete,'data-slice="complete"',"種","medal")}</div>
     <div class="reader-tabs fl-choices">${[["volume","分冊"],["themes","テーマ"],["cards","記念"],["area","場所"],["month","季節"],["year","年"],["physical","実地"]].map(([id,label])=>section(id,label)).join("")}</div>`;
   const sorted = o=>Object.keys(o).sort((a,b)=>Number(a)-Number(b));
   const button=(k,key,label)=>leafTags(label,c[k][key],`data-slice="${k}.${key}"`);
@@ -79,7 +82,7 @@ export function progressPage(leaves,visible,dates,tab,notePage=0,collection=null
     body=`<h4>分類ごとの分冊</h4><div class="fl-volumes">${Object.entries(volumes).filter(([k])=>c.volume[k]).map(([k,label])=>{
       const species=c.volume[k], rec=c.groupRecords[k];
       return `<button type="button" data-slice="volume.${k}" style="--spine:${volumeColors[k]}">
-        <b>${esc(label)}</b>${tally(species,"種")}${bar(species)}
+        <b>${icon(volumeIcons[k])}${esc(label)}</b>${tally(species,"種")}${bar(species)}
         <small>${rec.got} / ${rec.total}件　${data.milestones["groupRecords."+k]?"完成印":""}</small></button>`;
     }).join("")}</div>`;
   } else if(tab==="area") {

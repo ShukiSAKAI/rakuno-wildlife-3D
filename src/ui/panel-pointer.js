@@ -10,9 +10,13 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if(confirm)return confirm;
     const dialog = reticle.closest("dialog[open]:not(.closing)") || document.querySelector("dialog[open]:not(.closing)");
     if (dialog) return dialog;
+    const detail = document.querySelector("#detail.reading-detail:not([hidden])");
+    if (detail) return detail;
     const moment = document.getElementById("practice-moment");
     if (moment && !moment.hidden && !moment.classList.contains("pm-leaving")) return moment;
-    return document.querySelector(":is(#feature-menu,#pin-stack,#online-list,#tag-panel,#photo-panel,#exhibit,#spot-panel,#shiori,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
+    return document.querySelector("#tag-hud:not([hidden]) .tag-compose:not([hidden])")
+      || document.querySelector("#gps-dialog:not([hidden])")
+      || document.querySelector(":is(#feature-menu,#t-more-menu,#pin-stack,#online-list,#tag-panel,#photo-panel,#exhibit,#spot-panel,#shiori,#tour-menu,#tour-quiz,#journal,#fieldbook,#quest):not([hidden]):not(.closing)")
       || (!chatEl.hidden && chatEl) || (!gestureEl.hidden && gestureEl) || (!bigmapEl.hidden && bigmapEl) || document.querySelector("#start:not(.hidden)");
   }
   function beginAim() {
@@ -25,7 +29,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if (panel?.id === "practice-moment") {
       const button = panel.querySelector(".pm-ok").getBoundingClientRect();
       aimed = { x:button.left + 24, y:button.top + button.height/2 };
-    } else if (panel === chatEl) {
+    } else if (panel === chatEl || panel?.matches(".tag-compose")) {
       // 開いた瞬間に班のメッセージが隠れないよう、見出しの左端から始める。
       aimed = {x:rect.left + 24, y:rect.top + 24};
     } else if (reply) {
@@ -61,7 +65,7 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       return page && scrollable(page) ? page : null;
     }
     if (scrollable(panel)) return panel;
-    const body = panel.querySelector(".desk-body,.ol-body,.tag-desk-scroll,.ex-home");
+    const body = panel.querySelector(".desk-body,.ol-body,.tag-desk-scroll,.ex-home,.tm-body");
     if (body) return scrollable(body) ? body : null;
     for (const child of panel.querySelectorAll("*")) if (scrollable(child)) return child;
   }
@@ -165,6 +169,8 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
       panelPointer("pointerdown");
     } else {
       const action = el.closest("button, a, label, summary, input, [role=button]");
+      // 照準からの click() だけでは、確認の窓を閉じた後のキー操作が直前のボタンに戻らない。
+      if (action?.matches("button:enabled, a[href], summary")) action.focus({preventScroll:true});
       // 写真の見比べなど、押した位置そのものが入力になるボタンだけ照準の座標を渡す。
       if(action?.hasAttribute("data-point-pick")){
         if(!action.matches(":disabled")) action.dispatchEvent(new MouseEvent("click",{
@@ -183,7 +189,9 @@ export function createPanelPointer({ canvas, reticle, chatEl, gestureEl, bigmapE
     if (target !== panelDrag) return;
     panelDrag = null;
     if (!aimed || target.matches("input[type=range]")) return;
-    target.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, clientX:aimed.x, clientY:aimed.y}));
+    // 実際にマウスを放した操作。キーボードからのクリック（detail=0）と区別し、
+    // ポスターをドラッグした直後に同じ紙を開かないようにする。
+    target.dispatchEvent(new MouseEvent("click", {bubbles:true, cancelable:true, detail:1, clientX:aimed.x, clientY:aimed.y}));
   });
   // 動くたびに紙面全体を再計算せず、照準だけ先に合成する。
   // 押せるものの強調は1フレームに1回。クリック判定には常に最新の座標を使う。

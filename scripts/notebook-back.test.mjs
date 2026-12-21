@@ -1,7 +1,7 @@
 // 野帳の紙面の中にある「戻る」の行き先：ほかの窓から開いたときは元の窓へ、たどってきたときは前のページへ。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inPageBack } from "../src/exploration/back-route.js";
+import { inPageBack, bingoEntryPoint } from "../src/exploration/back-route.js";
 
 const page = (route, bookSec = "study", bookPage = null) => ({ bookSec, bookPage, notebook: { route, value: undefined } });
 
@@ -31,4 +31,13 @@ test("前のページが別の場所なら、決められたページへ進む",
 test("日記や図鑑へ移る「戻る」も、ほかの窓から開いた最初のページなら開いた窓へ戻る", () => {
   assert.equal(inPageBack({ previous: undefined, origin: true, target: null }), "origin");
   assert.equal(inPageBack({ previous: page("souvenirs"), origin: true, target: null }), "target");
+});
+
+test("ビンゴの担当や遊び方を変えても、班や日記から来た道をたどれる",()=>{
+  const board=page("bingo","bingo"), choices=page("bingo/setup","bingo"), play=page("bingo/new/race","bingo");
+  assert.equal(bingoEntryPoint([]),0);
+  assert.equal(bingoEntryPoint([board,choices,play]),0);
+  assert.equal(bingoEntryPoint([page("team","group"),choices,play]),1);
+  assert.equal(bingoEntryPoint([board,page("souvenirs"),board,page("bingo/slot","bingo")]),2);
+  assert.equal(bingoEntryPoint([board,page("","bingo","ツユクサ"),board]),2);
 });

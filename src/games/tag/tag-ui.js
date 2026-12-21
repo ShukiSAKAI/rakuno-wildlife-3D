@@ -1,4 +1,8 @@
 import {podium,distinctions,journey,drawJourney} from "./podium.js";
+import { illustration } from "../../ui/field-art.js";
+import { choiceKey } from "../../ui/choice-focus.js";
+import { groupText, GROUP_TEXT_MAX } from "../../community/group-text.js";
+import { t } from "../../locale/i18n.js";
 import {createPortraits} from "../../community/portraits.js";
 import {gamePreview,bindGamePreview} from "../../ui/play-guide.js";
 import {readPractice,savePractice,practiceBest} from "./practice-record.js";
@@ -6,7 +10,7 @@ import { motionPreference } from "../../ui/motion.js";
 // 生き物収集鬼ごっこと生き物争奪戦。部屋と試合の状態は呼び出し側が持ち、操作だけを返す。
 import { icon } from "../../ui/icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "../../ui/sheet.js";
-import { bindTagControls } from "./tag-controls.js";
+import { bindTagControls, guardTagResults } from "./tag-controls.js";
 import { openFieldnotes, showHuntPhotos, addToAlbum } from "./tag-fieldnotes.js";
 import { describeFinish, huntPoints } from "./tag-results.js";
 import { POINTS, GROW_BONUS, CATCH_RULE, scoreRow, defaultSeconds, pickCount,
@@ -21,7 +25,8 @@ import {mountStudio,studioRoot} from "./team-photo.js";
 import { AREAS, getArea } from "./tag-areas.js";
 import { drawAreaPreview } from "./tag-map.js";
 import { gameGoal, firstPlay, mapKey } from "./tag-primer.js";
-import { notebookPath } from "../../ui/trail-guide.js";
+import { notebookPath, scenePrint, photoMark } from "../../ui/trail-guide.js";
+import { WALK_GOALS } from "../../shiori/shiori-walk.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -37,8 +42,19 @@ const skills = [
   ["boost", "run", "ダッシュ", "Shift", "押し続けてダッシュする", "右クリック"],
 ];
 const time = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const courseMark = id => illustration({
+  dash:"dash",jump:"leap",web:"Arachnida",glide:"sail",dive:"dive",parkour:"tower",
+  flight:"steller",swoop:"fly",hide:"leaf",cards:"stamp",chase:"watch",escape:"flag",hunt:"gather",
+}[id]);
+const deskArt = {
+  "data-adjust":"settings","data-courses":"dash","data-stamps":"stamp","data-bots":"team","data-settings":"stopwatch",
+  "data-guide":"book","data-walk":"avenue","data-team":"friends","data-other-course":"leap",
+  "data-stamp":"stamp","data-team-photo":"camera","data-finds":"gather","data-add-records":"album",
+  "data-after-match":"avenue","data-save-replay":"save","data-wish":"boot","data-remove":"camera",
+  "data-collection":"stamp","data-film":"play",
+};
 const row = (attr, symbol, title, note) => `<button type="button" class="tag-row" ${attr}>
-  ${icon(symbol)}<b>${title}</b><small>${note}</small></button>`;
+  ${Object.hasOwn(deskArt,attr) ? illustration(deskArt[attr]) : icon(symbol)}<b>${title}</b><small>${note}</small></button>`;
 const ruleName = rule => rule === "hunt" ? "生き物争奪戦" : rule === "grow" ? "増え鬼" : "通常戦";
 const levels = ["やさしい", "ふつう", "とても強い", "はじめて", "強い"];
 const difficulty=(level,hunt)=>hunt && level===2 ? "強い" : levels[level];
@@ -122,7 +138,7 @@ function breakdown(r) {
   </section>`;
 }
 
-export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCourses,switchMode, previousScreen, clear, talk, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, quit = () => Promise.resolve(leave()).then(() => true), back, hold, action, groupName, observationLink, huntVisit, terrain, depart }) {
+export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCourses,switchMode, previousScreen, clear, talk, onTyping, hall, entry = () => ({access:"full"}), touch, canvas, turn, tapScene, join, leave, quit = () => Promise.resolve(leave()).then(() => true), back, hold, action, groupName, observationLink, huntVisit, openPhotoZoom, terrain, depart }) {
   const panel = document.createElement("section");
   panel.id = "tag-panel";
   panel.className = "sheet";
@@ -148,6 +164,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   panel.querySelector(".tag-close").onclick = quit;
   swipeToClose(panel, "header", () => quit().then((gone) => { if (!gone) panel.style.transform = ""; }));
   panel.addEventListener("keydown", e => {
+    // 二択は左右で切り替える。選択欄や試合中の移動キーには触れない。
+    const tab=e.target.closest(".tag-desk-tabs button,.drill-tiers button");
+    if(tab && (e.key==="ArrowLeft"||e.key==="ArrowRight")){
+      e.preventDefault();e.stopPropagation();
+      const sibling=tab.previousElementSibling||tab.nextElementSibling;
+      sibling?.focus({preventScroll:true});sibling?.click();
+      return;
+    }
     if (e.key !== "Tab") return;
     const list = [...panel.querySelectorAll("button, input, select, summary, a[href]")].filter(el => !el.disabled && el.offsetWidth);
     if (document.activeElement === list.at(e.shiftKey ? 0 : -1)) {
@@ -162,7 +186,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   hud.translate = false;
   hud.innerHTML = `
     <div class="tag-score">
-      <button type="button" class="tag-top" aria-expanded="false" title="試合の詳細">
+      <button type="button" class="tag-top" aria-expanded="false" aria-controls="tag-details" title="得点と目標を開く">
         <b class="tag-role"></b>
         <strong class="tag-clock" role="timer"></strong>
         <span class="tag-goal"></span>
@@ -174,9 +198,10 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       </div>
     </div>
     <div class="tag-flash" hidden role="status"></div>
-    <div class="tag-readout">
+    <div class="tag-readout" id="tag-details">
       <div class="tag-midway" hidden role="status" aria-atomic="true"></div>
-      <div class="tag-goals" hidden aria-label="今回の3種"></div>
+      <div class="tag-goals" hidden></div>
+      <div class="tag-targets" role="group" aria-label="今回の3種"></div>
       <div class="hunt-topics" hidden>
         <div><span>枠</span><span>お題 ＋4点</span><span>得点</span></div>
         ${[["bird","鳥"],["bug","昆虫"],["leaf","植物"]].map(([symbol, label]) =>
@@ -194,7 +219,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       <div class="tag-radar" hidden></div>
       <div class="tag-special" hidden></div>
       <div class="tag-notice" role="status" hidden>
-        <i aria-hidden="true"></i><span></span>
+        <i aria-hidden="true"></i><b aria-hidden="true"></b><span></span>
       </div>
     </div>
     <button type="button" aria-label="試合を退出" class="tag-exit">${icon("close")}退出</button>
@@ -206,8 +231,9 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     <div class="tag-said" role="status" hidden></div>
     <form class="tag-compose" hidden>
       <div class="tag-history" role="log"></div>
-      <label><b></b><input type="text" maxlength="320" autocomplete="off" placeholder="160文字まで"></label>
-      <button>送る</button><button type="button" aria-label="会話を閉じる">${icon("close")}</button>
+      <span id="tag-talk-error" role="alert"></span>
+      <label><b></b><input type="text" maxlength="320" autocomplete="off" placeholder="160文字まで" aria-describedby="tag-talk-error"></label>
+      <button type="submit">送る</button><button type="button" aria-label="会話を閉じる">${icon("close")}</button>
     </form>
     <div class="tag-skills">${skills.map(([key, symbol, text, shortcut, label, mouse]) => {
       const hint = mouse ? `${mouse}長押し / ${shortcut}` : shortcut;
@@ -242,30 +268,55 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   let noticeTimer, missed=0;
   function expand(value){
     hud.classList.toggle("show-stats",value);
+    hud.querySelector(".tag-readout").scrollTop=0;
     scoreButton.setAttribute("aria-expanded",String(value));
+    scoreButton.title=(value?"得点の詳細を閉じる":"得点と目標を開く")+(touch?"":"（Tab）");
   }
-  if(!touch)scoreButton.title+="（Tab）";
   scoreButton.onclick=()=>expand(!hud.classList.contains("show-stats"));
   function resetChat(){
     clearTimeout(noticeTimer);said.hidden=true;said.textContent="";
     history.replaceChildren();missed=0;unread.textContent="";
   }
+  const talkError=compose.querySelector("[role=alert]");
+  function messageError(){
+    const size=[...groupText(text.value)].length;
+    if(size>GROUP_TEXT_MAX)return t("あと{n}文字減らしてください",{n:size-GROUP_TEXT_MAX});
+    return size?"":"1〜160文字で入力してください。";
+  }
+  function feedback(error=""){
+    talkError.textContent=error;
+    if(error)text.setAttribute("aria-invalid","true");
+    else text.removeAttribute("aria-invalid");
+  }
+  text.oninput=()=>{if(talkError.textContent)feedback(messageError());};
   function stopTyping(){
-    text.blur();compose.hidden=true;compose.reset();clear?.();
+    if (compose.hidden) return;
+    text.blur();compose.hidden=true;compose.reset();feedback();clear?.();
+    onTyping?.(false);
   }
   function beginTyping(){
     clear?.();compose.hidden=false;missed=0;unread.textContent="";said.hidden=true;
-    history.scrollTop=history.scrollHeight;if(!touch)text.focus({preventScroll:true});
+    history.scrollTop=history.scrollHeight;
+    onTyping?.(true);
+    text.focus({preventScroll:true});
   }
   talkButton.onclick=beginTyping;
   compose.querySelector("[type=button]").onclick=stopTyping;
   compose.onsubmit=e=>{
     e.preventDefault();
-    if(!text.value.trim()||talk.say(text.value))stopTyping();
+    if(!text.value.trim())return stopTyping();
+    // 試合中は散歩の通知が隠れるため、送れなかった理由を入力欄のそばに残す。
+    const error=messageError();
+    if(!error && talk.say(text.value))return stopTyping();
+    feedback(error||"送れませんでした。接続を確かめてください。");
+    text.focus({preventScroll:true});
   };
   function talkKey(e){
     if(!compose.hidden){
-      if(e.code==="Escape"&&!e.isComposing && e.type==="keydown"){e.preventDefault();stopTyping();}
+      if(!e.isComposing && e.type==="keydown"){
+        if(e.code==="Escape"){e.preventDefault();stopTyping();}
+        else if(e.code==="Tab")choiceKey(compose,e);
+      }
       return true;
     }
     if(e.code==="Tab" && !e.altKey && !e.ctrlKey && !e.metaKey){
@@ -306,6 +357,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   const shield = document.createElement("div");
   shield.id = "tag-shield";
   document.body.append(panel, shield, hud);
+  const resultInput = guardTagResults(panel,hud);
   const clearControls = bindTagControls(hud, { touch, canvas, turn, tapScene, hold, action });
   const role = hud.querySelector(".tag-role"), clock = hud.querySelector(".tag-clock");
   const map = hud.querySelector(".tag-map canvas"), mapStatus = map.nextElementSibling;
@@ -377,6 +429,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     hud.hidden = true;
     resetSheet(panel);
     const from = panel.hidden ? "" : panel.dataset.view;
+    resultInput(view==="result"||nav?.finished===true);
     panel.dataset.view = view;
     title.textContent = nav?.title || "生き物収集鬼ごっこ";
     rememberOffset();
@@ -411,23 +464,23 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     }
   }
   function settings(hunt,area,duration) {
-    const back = () => adjustments(hunt);
+    const back = () => adjustments(hunt,"[data-settings]");
     const options = (first,last,selected) => Array.from({length:last-first+1},(_,i)=>
       `<option value="${i+first}" ${selected===i+first?"selected":""}>${i+first}</option>`).join("");
     const fly = canFly(area.id);
     showPage("settings", `
       <form class="tag-options">
-        <h3>${icon("clock")}制限時間　${area.label}</h3>
+        <h3>${illustration("stopwatch")}<span>制限時間<small>${area.label}</small></span></h3>
         <p>練習では${hunt?1:5}分から15分まで、1秒ずつ設定できます。友達の部屋では主催者が決めます。</p>
         <div class="tag-duration">
           <label><select name="minutes">${options(hunt?1:5,15,Math.floor(duration/60))}</select>分</label>
           <label><select name="seconds">${options(0,59,duration%60)}</select>秒</label>
         </div>
         <p class="tag-fixed" ${hall?"hidden":""}>公開対戦は${durationLabel(defaultSeconds(area.id,hunt?7:9))}で固定です。</p>
-        ${fly ? `<h3>${icon("eagle")}呼ぶワシ</h3>
+        ${fly ? `<h3>${illustration("fly")}呼ぶワシ</h3>
           ${[1,2].map(n=>`<label class="tag-eagle"><input type="radio" name="eagle" value="${n}" ${bird===n?"checked":""}>
-            ${eagles[n]}<small>${n===1?"白い肩と大きなくちばし":"淡い頭と白い尾"}</small></label>`).join("")}
-          <p>どちらも向いた方に飛びます。${hunt?"":"通常鬼の鬼はいつでも何度でも飛べます。それ以外は"}最大${FLIGHT_SECONDS}秒で、降りて${FLIGHT_WAIT}秒後にまた呼べます。</p>` : ""}
+            ${illustration(n===1?"steller":"whiteTail")}<span>${eagles[n]}<small>${n===1?"白い肩と大きなくちばし":"淡い頭と白い尾"}</small></span></label>`).join("")}
+          <details class="tag-fold"><summary>ワシで飛べる時間</summary><p>どちらも向いた方に飛びます。${hunt?"":"通常戦の鬼はいつでも何度でも飛べます。それ以外は"}最大${FLIGHT_SECONDS}秒で、降りて${FLIGHT_WAIT}秒後にまた呼べます。</p></details>` : ""}
         <button class="tag-join" type="submit">決定</button>
       </form>`, "select", {title:fly?"時間とワシ":"制限時間",label:"受付",back});
     const form=page.querySelector("form");
@@ -448,7 +501,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
 
   function opponents(activeRule, area) {
     const hunt = activeRule === "hunt";
-    const back = () => adjustments(hunt);
+    const back = () => adjustments(hunt,"[data-bots]");
     const solo = practiceFor(activeRule, area);
     const select = (id, label, values, selected) => `<label>${label}<select id="tag-${id}">
       ${values.map(([n, text]) => `<option value="${n}" ${selected === n ? "selected" : ""}>${text}</option>`).join("")}
@@ -457,7 +510,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     const strength = (hunt ? [0,1,2] : [3,0,1,4,2]).map(i=>[i,difficulty(i,hunt)]);
     showPage("bots", `
       <form class="tag-options tag-bots">
-        <h3>${icon("person")}ひとりで練習　${ruleName(activeRule)}</h3>
+        <h3>${illustration("team")}<span>ひとりで練習<small>${ruleName(activeRule)}</small></span></h3>
         <p>${area.label}は最大${area.limit}人。${!hunt && area.id!=="campus" ? "学内全域では32人まで遊べます。" : ""}</p>
         ${select("solo-fill", "合計人数", sizes(area.limit), solo.fill)}
         <p id="tag-solo-team" aria-live="polite"></p>
@@ -506,14 +559,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     };
   }
 
-  function adjustments(hunt){
+  function adjustments(hunt,focus="[data-settings]"){
     const active=hunt?"hunt":rule;
     const key=hunt?"hunt":"tag", area=getArea(lastArea[key],active, hunt?7:9);
     const solo=practiceFor(active,area), fly=canFly(area.id);
     const duration=durations.get(key+area.id)??defaultSeconds(area.id,hunt?7:9);
     const back=()=>menu("", "[data-adjust]",hunt);
     showPage("adjust",`
-      <h3>${icon("map")} ${area.label}　${hunt?"生き物争奪戦":"鬼ごっこ"}</h3>
+      <h3 class="match-place">${illustration("map")}<span>${area.label}<small>${hunt?"生き物争奪戦":"生き物収集鬼ごっこ"}</small></span></h3>
       ${hunt?"":`<div class="tag-rules" role="radiogroup" aria-label="試合のルール">
         ${["normal","grow"].map(id=>`<label><input type="radio" name="tag-rule" data-rule="${id}" value="${id}" ${id===rule?"checked":""}>${ruleName(id)}</label>`).join("")}
       </div>
@@ -522,12 +575,12 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       ${row("data-settings","clock",fly?"時間とワシ":"制限時間",durationLabel(duration)+(fly?"・"+eagles[bird]:""))}
       ${row("data-bots","online","対戦相手",solo.fill+"人・"+difficulty(solo.level,hunt)+(hunt?"":"・鬼"+pickCount(active,solo.count,solo.fill)+"人"))}
       ${row("data-confirm","check","この設定で受付へ","")}`,
-      "[data-settings]",{title:"練習の設定",back});
+      focus,{title:"練習の設定",back});
     page.querySelector("[data-settings]").onclick=()=>settings(hunt,area,duration);
     page.querySelector("[data-bots]").onclick=()=>opponents(active,area);
     page.querySelector("[data-confirm]").onclick=back;
     for(const el of page.querySelectorAll("[data-about]"))el.hidden=el.dataset.about!==active;
-    for(const b of page.querySelectorAll("[data-rule]"))b.onchange=()=>{rule=b.value;adjustments(false);};
+    for(const b of page.querySelectorAll("[data-rule]"))b.onchange=()=>{rule=b.value;adjustments(false,`[data-rule="${rule}"]`);};
     if(!hunt)page.querySelector("#tag-want").onchange=e=>{want=e.target.checked;};
   }
 
@@ -544,34 +597,54 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     const fly=canFly(area.id);
     const { access, remaining } = entry();
     const nav={title:"対戦の受付"};
-    const tabs=`<div class="tag-desk-tabs"><button type="button" data-game="tag" aria-pressed="${!hunt}">生き物収集鬼ごっこ</button><button type="button" data-game="hunt" aria-pressed="${hunt}">生き物争奪戦</button></div>`;
+    const tabs=`<div class="tag-desk-tabs" role="group" aria-label="遊びを選ぶ">
+      <button type="button" data-game="tag" aria-label="生き物収集鬼ごっこ" aria-pressed="${!hunt}">${illustration("dash")}<span><span class="match-prefix">生き物</span>収集鬼ごっこ</span></button>
+      <button type="button" data-game="hunt" aria-label="生き物争奪戦" aria-pressed="${hunt}">${illustration("gather")}<span><span class="match-prefix">生き物</span>争奪戦</span></button></div>`;
     function bindTabs(){
       for(const button of page.querySelectorAll("[data-game]"))button.onclick=()=>{
         if(button.dataset.game===deskKind)return;
-        menuPath.push(deskKind);
-        if(menuPath.length>32)menuPath.shift();
+        // 同じ二つの受付を何度見比べても、戻る先は元の受付と呼び出し元だけ。
+        if(menuPath.at(-1)===button.dataset.game)menuPath.pop();
+        else menuPath.push(deskKind);
         switchMode(button.dataset.game);
       };
     }
     if (access === "locked") {
       showPage("menu", `
-        ${tabs}${notebookPath()}
-        <p>まずは近くの生き物の写真を一枚開いて、並木のシオリさんに話しかけてみよう。</p>
-        ${row("data-walk","walk","写真を探しに行く","散歩に戻る")}`, "[data-walk]", nav);
+        ${tabs}
+        <div class="tag-access">
+          <button type="button" class="ta-picture" data-walk>
+            ${scenePrint("walk",photoMark())}<span><b>写真を探しに行く</b><small>散歩に戻る</small></span>
+          </button>
+          <p>近くの写真を一枚開くと、受付が使えるよ。並木のシオリさんにも話しかけてみよう。</p>
+          <details><summary>野帳に残すには</summary>${notebookPath()}</details>
+        </div>`, "[data-walk]", nav);
       bindTabs();
       page.querySelector("[data-walk]").onclick = leave;
       return;
     }
     if (access === "invite") {
+      const total=WALK_GOALS[deskKind], registered=Math.max(0,total-remaining);
       showPage("menu", `${tabs}
         ${error ? `<p class="tag-error" role="alert">${escape(error)}</p>` : ""}
-        ${hunt ? gameGoal(true,false) : firstPlay(false,touch,true)}
-        <p>野帳にあと<b>${remaining}種類</b>。そろったら、ひとりで練習したり、部屋を開いたりできるよ。</p>
-        <p>友達が開いた部屋には、今すぐ参加できます。試合の記録は普段の野帳に残りません。</p>
-        ${hunt ? "" : `<label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
-        ${row('data-mode="private"', "lock", "友達の部屋に参加", hall?"部屋番号を入力":"合言葉を入力")}
-        ${row("data-guide","controls","遊び方を見る",touch?"スマホで遊ぶ":"パソコンで遊ぶ")}
-        ${row("data-walk","walk","散歩に戻る","")}`,focus || "[data-mode=private]",nav);
+        <div class="tag-access">
+          <button type="button" data-mode="private" class="ta-join" aria-describedby="ta-guest">
+            ${illustration("friends")}
+            <span><b>友達の部屋に参加</b><small>${hall?"部屋番号を入力":"合言葉を入力"}</small></span>
+          </button>
+          <small id="ta-guest">招待された試合は、野帳に残りません。</small>
+          ${hunt ? "" : `<label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
+          <div class="ta-progress">
+            ${illustration("book")}
+            <div><b>野帳にあと${remaining}種</b><span>${registered} / ${total}種</span></div>
+            <progress aria-label="野帳の登録数" value="${registered}" max="${total}"></progress>
+            <small>そろうと、ひとりでの練習や部屋作りができるよ。</small>
+          </div>
+          <button type="button" class="ta-picture" data-guide>
+            ${scenePrint(deskKind)}<span><b>遊び方を見る</b><small>${hunt?"鳥・昆虫・植物で1組":"逃げながら札集め"}</small></span>
+          </button>
+          ${row("data-walk","walk","散歩に戻る","")}
+        </div>`,focus || "[data-mode=private]",nav);
       if (!hunt) page.querySelector("#tag-want").onchange = e => { want = e.target.checked; };
       page.querySelector("[data-guide]").onclick = () => guide(hunt,true,area);
       bindTabs();
@@ -592,21 +665,23 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         <img src="assets/ui/guide-${hunt?"hayato":"kakeru"}.webp" alt="">
         <span>${icon(hunt?"leaf":"run")}${hunt?"ハヤトさん":"カケルさん"}</span>
         <strong>${hunt?"鳥・昆虫・植物の<br>札をそろえよう":want?"札で強くなって、<br>みんなを追いかけよう":"札を集めて、<br>鬼から逃げよう"}</strong>
-        <small>遊び方を見る</small></button>
-      <div class="tag-map-label">${icon("map")}練習する会場を選ぶ<button type="button" data-areas>地図で見る</button></div>
+        <small>${icon("play")}遊び方を見る</small></button>
+      <div class="tag-map-label">${illustration("map")}練習する会場<button type="button" data-areas>地図で見る</button></div>
       <div class="tag-venues">${Object.keys(AREAS).map((id,i)=>{
         const a=getArea(id,hunt?"hunt":rule,hunt?7:9);
         return `<button type="button" data-venue="${id}" aria-pressed="${id===area.id}">
-          <img src="assets/ui/venue-${i}.webp" alt=""><span>${id===area.id?icon("check"):""}${a.label}<small>${a.limit}人まで</small></span></button>`;
+          <img src="assets/ui/venue-${i}.webp" alt="">${id===area.id?icon("check"):""}<span>${a.label}<small>${a.limit}人まで</small></span></button>`;
       }).join("")}</div>
+      <div class="match-links">
       ${access==="event"?"":row("data-stamps","gift","試合の記念切手","生き物別・試合順")}
       ${row("data-courses","run","種目別コース","操作をひとつずつ練習")}
       ${row("data-adjust","controls","練習の設定",modeLabel+durationLabel(duration)+"・"+solo.fill+"人・"+difficulty(solo.level,hunt))}
+      </div>
       ${best==null?"":`<p class="tag-record">${icon("medal")}この条件での自己ベスト　<b>${best}点</b></p>`}
       ${hall?"":row('data-mode="private"',"lock","友達と対戦","合言葉・"+(fill?fill+"人まで補充":"人だけ"))}
     </div>
     <div class="tag-dock">
-      <button type="button" ${hall?"data-hall":'data-mode="public"'}>${icon("online")}みんなと遊ぶ</button>
+      <button type="button" ${hall?"data-hall":'data-mode="public"'}>${illustration("friends")}みんなと遊ぶ</button>
       <button type="button" data-mode="solo">${icon("play")}ひとりで練習</button>
     </div>`, focus || '[data-game][aria-pressed="true"]',nav);
     bindTabs();
@@ -644,14 +719,15 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       <div class="tag-guide">
         ${gamePreview(hunt,touch,fly)}
         ${gameGoal(hunt,entry().access==="full")}
-        ${firstPlay(hunt,touch,entry().access === "invite")}
-        <h3>${touch?"スマホ":"パソコン"}で走ってみよう</h3>
+        ${firstPlay(hunt,touch,entry().access === "invite",!!hall)}
+        <details class="tag-fold"><summary>${icon("run")}${touch?"スマホ":"パソコン"}での走り方</summary>
         <p>${hunt?"鳥・昆虫・植物の写真札を1枚ずつ集めてひと組。":"最初の15秒はみんなで札集め。そのあと鬼ごっこが始まります。"}<b>札は近づくだけで取れます。</b></p>
         <dl>
           ${instruction("person",touch?"なぞる":"W A S D",touch?"向いた方に自動で走ります。景色をなぞって方向転換。":"キーで移動。景色をクリックし、マウスで方向転換。")}
           ${instruction("run",touch?"ダッシュ":"右クリック<br>または Shift",touch?"長押しで加速。指を動かすと曲がれます。":"押している間は加速。離すと持久力が戻ります。")}
           ${instruction("spider",touch?"糸":"左クリック<br>または F",touch?"緑の「糸」で正面の枝や屋上へ。木や建物を直接タップしても掛けられます。「離す」か景色をタップすると離れます。":"建物や木に向き、糸が緑になったら長押し。離すと勢いで飛びます。")}
         </dl>
+        </details>
         <details class="tag-fold"><summary>${icon("jump")}ジャンプ・空中の操作・隠れ方</summary>
         <dl>
           ${fly?instruction("eagle",touch?"ワシ":"E",`もう一度押すと降ります。${hunt?"札を取るときは降りましょう。":"札を取るときやタッチするときは降りましょう。通常鬼の鬼だけ時間制限も待ち時間もありません。それ以外は"}最大${FLIGHT_SECONDS}秒間飛べて、降りて${FLIGHT_WAIT}秒後にまた呼べます。`):""}
@@ -661,11 +737,12 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
           ${instruction("search",touch?"察知":"R","白い矢印で一番近い相手の方向と距離が分かります。"+(hunt?"地図の金の輪は加点札です。":"鬼は逃走者を、逃走者は鬼を探せます。")+"隠れた相手は近くで見つかります。")}
         </dl>
         </details>
-        <h3>地図の見方</h3>
+        <details class="tag-fold"><summary>${icon("map")}地図と画面の見方</summary>
         ${mapKey(hunt)}
         <p>進む方が上。${hunt ? "「鳥・虫・植」の印を目指そう。察知中は金の輪が加点の目印です。" : "朱色のひし形が鬼。水色の番号は目標の写真札です。"}</p>
         <p>${touch?"頭の上の細い線が持久力です。ジャンプの縁が一周すると、もう一段跳べます。左上の得点を押すと、集めた枚数や速さがわかります。":"Tabキーで試合の詳細を開いたり閉じたりできます。"}</p>
         <p>ダッシュや糸を休むと持久力が戻ります。試合をやめるときは${touch?"「退出」":"Escキー"}を押します。</p>
+        </details>
         ${hunt ? "" : `<details class="tag-fold"><summary>${icon("run")}鬼だけの能力</summary>
         <p>最初の15秒が終わると、鬼は急襲を使えます。ほかの能力は自動で働き、逃げる側に戻ると効果が切れます。</p>
         <p><b>クモの捕獲網</b>　普通の札を拾える半径が${NET_SCALE_V10}倍に。追いかけながら道の両側の札を集めよう。金札や朱札の円、タッチの届く距離は変わりません。</p>
@@ -707,7 +784,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         <p>札の位置は試合用です。集めた記録は試合後に見返せますが、野帳には残りません。</p>`}
         </details>
       </div>
-      ${row("data-menu","back","受付に戻る","")}`, ".tag-return", {title:"遊び方を見る",label:"受付",back});
+      ${row("data-menu","back","受付に戻る","")}`, ".tag-return", {title:"遊び方",label:"受付",back});
     for (const el of page.querySelectorAll("[data-about]")) el.hidden=el.dataset.about!==rule;
     bindGamePreview(page);
     page.querySelector("[data-menu]").onclick=back;
@@ -825,7 +902,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     }
   }
 
-  let lastCourse,practical=true;
+  let lastCourse,practical;
   function ranking(course,start){
     const box=page.querySelector("[data-ranking]");
     if(!box)return;
@@ -843,14 +920,16 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   }
   function courseList(area,shared,start,backToDesk,heat){
     if(heat)practical=heat.startsWith("2-");
+    // はじめは一つずつ基本の動作を練習。実戦の記録がある会場ではその続きから。
+    else if(practical===undefined)practical=CHALLENGES.some(c=>bestRun(area.id,c.id,true));
     const allowed=c=>["full","event"].includes(entry(c.id==="hunt"?"hunt":"tag").access);
     const list=(practical?CHALLENGES:COURSES).filter(allowed);
     const cards=list.map(c=>{
       const locked=c.id==="flight"&&!canFly(area.id);
       const best=bestRun(area.id,c.id,c.practical);
       return `<button type="button" data-course="${c.id}" ${locked?"disabled":""}>
-        ${icon(c.icon)}<span><b>${c.title}</b><small>${locked?"北の圃場・南西・学内全域で練習":c.goal}</small></span>
-        <strong>${locked?"広い会場へ":best?medal(c,best.ms)+courseTime(best.ms):"挑戦"}</strong></button>`;
+        ${courseMark(c.id)}<span><b>${c.title}</b><small>${locked?"北の圃場・南西・学内全域で練習":c.goal}</small></span>
+        <strong>${locked?"広い会場へ":best?medal(c,best.ms)+courseTime(best.ms):icon("play")+"挑戦"}</strong></button>`;
     }).join("");
     showPage("courses",`<div class="drill-cover"><img alt="" src="assets/ui/venue-${Object.keys(AREAS).indexOf(area.id)}.webp">
       <span>${area.label}<small>${shared?"仲間と練習・部屋内ランキング":"ひとりで練習"}　各2分</small></span></div>
@@ -885,8 +964,8 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       b.onclick=()=>{
         lastCourse={area:area.id,id:c.id,y:page.scrollTop};
         const best=bestRun(area.id,c.id,c.practical);
-        showPage("drill",`<div class="drill-info"><b>${icon(c.icon)}${c.goal}</b>
-          <p>${touch?c.mobile:c.pc}</p>
+        showPage("drill",`<div class="drill-info"><b>${courseMark(c.id)}${c.goal}</b>
+          <p class="drill-input">${icon(touch?"point":"controls")}${touch?c.mobile:c.pc}</p>
           ${c.practical?`<p>${c.tip}</p><p>金 ${c.gold}秒以内　銀 ${Number((c.gold*1.6).toFixed(1))}秒以内　銅 完走</p>`:""}
           <small>${best?"自己ベスト "+courseTime(best.ms)+"　前の自分と走れます。":"制限時間は2分。四段跳びが使えます。"}</small></div>
           ${shared?row("data-team","online","一緒にスタート","出発まで最大15秒"):""}
@@ -907,14 +986,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   function courseResult(c,area,ms,result,retry,again,shared){
     const best=bestRun(area.id,c.id,c.practical);
     const title=result.timeout?"時間切れ":result.failed?"捕まった！":result.record?"自己ベスト！":"クリア！";
-    showPage("drill",`<div class="drill-info"><b>${icon(result.done?"medal":c.icon)}${title}</b>
+    showPage("drill",`<div class="drill-info"><b>${result.done?illustration("medal"):courseMark(c.id)}${title}</b>
       <p>${result.done?medal(c,ms)+" "+courseTime(ms):c.goal}</p>
       ${result.escape?`<p>逃げた時間 ${courseTime(ms)}　札 ${result.escape.cards}枚</p>`:""}
       <small>${result.unsaved?"記録を保存できませんでした":best?"自己ベスト "+courseTime(best.ms):touch?c.mobile:c.pc}</small></div>
       ${row("data-retry-course","play","もう一度",c.title)}
       ${c.rival&&result.done?`<p>${escape(c.rival.name)}さんの記録 ${courseTime(c.rival.ms)}　${ms===c.rival.ms?"同タイム":(Math.abs(c.rival.ms-ms)<10?"0.01秒未満":courseTime(Math.abs(c.rival.ms-ms)))+(ms<c.rival.ms?" 上回りました":" 届きませんでした")}</p>`:""}
       ${row("data-other-course","run","種目を選ぶ",area.label)}
-      ${shared?'<div data-ranking>記録を確認中…</div>':""}`,"[data-retry-course]",{title:c.title,back:again});
+      ${shared?'<div data-ranking>記録を確認中…</div>':""}`,"[data-retry-course]",{title:c.title,back:again,finished:true});
     if(shared)ranking(c,next=>retry(next));
     page.querySelector("[data-retry-course]").onclick=()=>retry(c);
     page.querySelector("[data-other-course]").onclick=again;
@@ -1014,13 +1093,14 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   const reduced=motionPreference;
   let stampMotion, stampAt=-Infinity;
   let lastFind="";
-  function showNotice(text,color,unlock,symbol) {
+  function showNotice(text,color,unlock,symbol,name) {
     const stamp=notice.firstElementChild, label=notice.lastElementChild;
     const changed=notice.hidden || lastFind!==text;
     lastFind=text;
     notice.hidden=!text;
     if(!text)return;
-    // 走っている間、取得は分類の印と音だけで知らせる。
+    // 取得した瞬間は短い名前だけを添える。点の内訳と効果は読み上げ用に残す。
+    put(stamp.nextElementSibling,color && name ? name : "");
     put(label,text);
     label.classList.toggle("tag-audio-only",!!color);
     const mark=unlock?"jump":symbol||"check";
@@ -1101,7 +1181,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     line(special, s.special);
     showNotice(hunt && s.phase==="prep"
       ? (touch ? "自動で前進\nなぞって曲がる" : "Wで前進。画面をクリックして視点を操作")
-      : s.jumpNotice || s.notice, s.findColor, !!s.jumpNotice, s.findIcon);
+      : s.jumpNotice || s.notice, s.findColor, !!s.jumpNotice, s.findIcon, s.findName);
     keys.jump.classList.toggle("tag-unlock",!!s.jumpNotice);
     if (!keys.flight.hidden) {
       const wait=Math.ceil(s.flightCooldown);
@@ -1171,7 +1251,11 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     const note = journal ? (journal.selected() ? escape(journal.selected())+"を野帳に登録しました。"
       : finds.some(f => journal.eligible(f)) ? "写真を開いて、野帳に登録する1種を選べます。" : "今回は野帳に新しく登録できる生き物がいません。")
       : "写真を開くと、学内で見つかった時期が分かります。";
+    const action=(key,pic,text,label)=>`<button type="button" data-${key} aria-label="${label}">${illustration(pic)}<b>${text}</b></button>`;
+    const event=entry().access==="event";
     showPage("result", `
+    <div class="result-scroll">
+      <div class="match-lead">
       ${stopped?"":podium(rows,escape)}
       <section class="tag-finish" tabindex="-1" aria-labelledby="tag-standing">
         <div class="tag-fixture">
@@ -1188,15 +1272,18 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         <p>${escape(verdict)}</p>
         ${solo?`<p class="tag-record">${icon("medal")}${achieved}</p>`:""}
       </section>
-      ${data.souvenir?row("data-stamp","gift","試合の記念切手","保存中…"):""}
-      ${stopped?"":row("data-team-photo","camera","集合写真を撮る",data.inHall?"選手と観戦者で":"CPUと一緒に")}
-      ${stopped?"":distinctions(rows,escape)+journey(data.path,"自分")}
-      ${finds.length ? `<p class="tag-revisit" role="status">${note}</p>
+      </div>
+      ${finds.length ? `<section class="match-finds">
+        ${row("data-finds", "book", "集めた生き物", finds.length+"種類")}
+        <p class="tag-revisit" role="status">${note}</p>
         <div class="hunt-photos" role="group" aria-label="集めた生き物の観察記録"></div>
-        ${row("data-finds", "book", "集めた生き物を見る", finds.length+"種類")}
+        </section>
         ${data.album?row("data-add-records","photo","野帳に別の記録を残す",data.album.left()?"あと"+data.album.left()+"件":data.album.added.size+"件追加済み"):""}
         ${data.walkAfter ? row("data-after-match", "walk", "一種を選んで寄り道", "散歩へ戻る") : ""}`
         : !me.n ? "<p>次は生き物の札に近づいて、能力を伸ばしてみよう。</p>" : ""}
+      ${data.souvenir?row("data-stamp","gift","試合の記念切手","保存中…"):""}
+      ${stopped?"":row("data-team-photo","camera","集合写真を撮る",data.inHall?"選手と観戦者で":"CPUと一緒に")}
+      ${stopped?"":distinctions(rows,escape)+journey(data.path,"自分")}
       <details class="tag-help tag-standings" ${rows.length <= 4 ? "open" : ""}>
         <summary>みんなの成績</summary>
         ${grow && !stopped ? `<p class="tag-outcome">${reason === "caught" ? "全員捕獲" : "時間切れ"}。ボーナスを含む総得点順です。</p>` : ""}
@@ -1214,11 +1301,39 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       </details>
       ${me.n && stats.length ? `<details class="tag-help"><summary>今回伸びた能力</summary>
         <dl class="tag-pairs">${stats.map(s => `<div><dt>${escape(s.label)}</dt><dd>${escape(s.value)}</dd></div>`).join("")}</dl></details>` : ""}
-      ${data.saveReplay?row("data-save-replay","telescope","リプレイを保存","オンライン → 遊び → リプレイ"):""}
-      ${solo?row("data-repeat","shuffle","同じ設定でもう一度",durationLabel(data.duration)):""}
-      ${data.inHall && talk?.here ? row("data-rematch", "online", "同じ待機室に戻る", "仲間ともう一度") : row("data-back", "controls", "受付に戻る", "設定・部屋を選ぶ")}
-      ${row("data-quit", "walk", entry().access === "event" ? "体験会を終えて散歩に戻る" : "散歩に戻る", "")}`, returning ? "[data-finds]" : ".tag-finish", hunt ? {title:ruleName(played)} : null);
+      ${data.saveReplay?`<div class="match-record">
+        ${row("data-save-replay","telescope","リプレイを保存","この端末に")}
+        <small>選手名と服装も保存します。チャットは残りません。</small></div>`:""}
+    </div>
+    <div class="match-result-actions">
+      ${solo?action("repeat","dash","もう一度","同じ設定でもう一度 "+durationLabel(data.duration)):""}
+      ${data.inHall && talk?.here ? action("rematch","friends","待機室","同じ待機室に戻る") : action("back","settings","受付","受付に戻る")}
+      ${action("quit","avenue",event?"体験会を終了":"散歩へ",event?"体験会を終えて散歩に戻る":"散歩に戻る")}
+    </div>`, ".tag-finish", {title:hunt?ruleName(played):"試合の結果"});
     if(!stopped){stage.refresh();drawJourney(page);}
+    const scroll=page.querySelector(".result-scroll");
+    function returnPoint(selector) {
+      const top=scroll.scrollTop;
+      const expanded=[...scroll.querySelectorAll("details")].map(d=>d.open);
+      return ()=>{
+        if(selector==="[data-after-match]"){
+          if(!data.reopen?.())return false;
+        }else result(data,true);
+        const list=page.querySelector(".result-scroll");
+        if(!list)return false;
+        list.querySelectorAll("details").forEach((el,i)=>{el.open=expanded[i];});
+        list.scrollTop=top;
+        const target=list.querySelector(selector);
+        // 切手の保存完了を確認してからボタンに戻す。
+        queueMicrotask(()=>{
+          if(!target?.isConnected||target.disabled)return;
+          target.focus({preventScroll:true});
+          const win=list.getBoundingClientRect(),r=target.getBoundingClientRect();
+          if(r.top<win.top||r.bottom>win.bottom)target.scrollIntoView({block:"nearest"});
+        });
+        return true;
+      };
+    }
     const stamp=page.querySelector("[data-stamp]");
     if(stamp){
       stamp.disabled=true;
@@ -1226,57 +1341,50 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         stamp.disabled=!ok;
         stamp.querySelector("small").textContent=ok?"一枚届きました":"端末に保存できませんでした";
       });
-      stamp.onclick=()=>{
-        const top=page.scrollTop;
-        collection(()=>{result(data,true);page.scrollTop=top;},data.souvenir.stamp.at);
-      };
+      stamp.onclick=()=>collection(returnPoint("[data-stamp]"),data.souvenir.stamp.at);
     }
     page.querySelector("[data-team-photo]")?.addEventListener("click",()=>{
-      const top=page.scrollTop;
-      showPage("photo",studioRoot,".team-studio",{title:"集合写真",back:()=>{result(data,true);page.scrollTop=top;}});
+      showPage("photo",studioRoot,".team-studio",{title:"集合写真",back:returnPoint("[data-team-photo]")});
       releaseStudio=mountStudio(page.querySelector(".team-studio"),renderer,{
         rows,attach:data.souvenir?.attach,channel:data.inHall?talk.photos:null,local:me.style||talk?.outfit
       });
     });
     const saveButton=page.querySelector("[data-save-replay]");
-    if(saveButton)saveButton.onclick=async()=>{
-      saveButton.disabled=true;
-      try{
-        await data.saveReplay();
-        saveButton.textContent="この端末に保存しました";
-      }catch{
-        saveButton.disabled=false;
-        saveButton.textContent="保存できませんでした。もう一度試す";
-      }
-    };
+    if(saveButton){
+      // 写真を開いている間に保存が済んでも、同じ試合を重ねて保存させない。
+      const showSave=()=>{
+        const state=data.replayStatus;
+        const button=page.querySelector("[data-save-replay]");
+        if(!button||!scroll.contains(button))return;
+        button.disabled=state==="busy"||state==="saved";
+        button.querySelector("b").textContent=state==="saved"?"この端末に保存しました":state==="busy"?"保存中…":state==="failed"?"保存できませんでした":"リプレイを保存";
+        button.querySelector("small").textContent=state==="saved"?"オンラインの「遊び」から再生":state==="failed"?"もう一度試す":"この端末に";
+      };
+      saveButton.querySelector("b").setAttribute("role","status");
+      saveButton.onclick=async()=>{
+        if(saveButton.disabled)return;
+        data.replayStatus="busy";showSave();
+        try{await data.saveReplay();data.replayStatus="saved";}
+        catch{data.replayStatus="failed";}
+        finally{data.refreshSave?.();}
+      };
+      data.refreshSave=showSave;
+      showSave();
+    }
     function review(initialIndex) {
-      const top = page.scrollTop;
-      const expanded = [...page.querySelectorAll("details")].map(el => el.open);
-      openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, initialIndex,
-        huntVisit:hunt && entry().access === "full" ? huntVisit : null, toResult: () => {
-        result(data, true);
-        page.querySelectorAll("details").forEach((el,i) => { el.open = expanded[i]; });
-        if (initialIndex != null) page.querySelector(`[data-preview="${initialIndex}"]`)?.focus({preventScroll:true});
-        page.scrollTop = top;
-      }});
+      const selector=initialIndex==null?"[data-finds]":`[data-preview="${initialIndex}"]`;
+      openFieldnotes(finds, { showPage, page, groupName, observationLink, escape, journal, initialIndex, openPhotoZoom,
+        huntVisit:hunt && entry().access === "full" ? huntVisit : null, toResult:returnPoint(selector) });
     }
     if (finds.length) {
       page.querySelector("[data-finds]").onclick = () => review();
       page.querySelector("[data-add-records]")?.addEventListener("click",()=>{
-        const top=page.scrollTop;
-        addToAlbum({album:data.album,showPage,page,escape,hunt,back:()=>{
-          result(data,true);
-          page.querySelector("[data-add-records]")?.focus({preventScroll:true});
-          page.scrollTop=top;
-        }});
+        addToAlbum({album:data.album,showPage,page,escape,hunt,back:returnPoint("[data-add-records]")});
       });
       page.querySelector("[data-after-match]")?.addEventListener("click",()=>{
-        const top=page.scrollTop;
+        const resume=returnPoint("[data-after-match]");
         leave();
-        data.walkAfter(()=>{
-          if (!data.reopen?.()) return false;
-          page.scrollTop=top;
-        });
+        data.walkAfter(resume);
       });
       showHuntPhotos(page.querySelector(".hunt-photos"), finds, escape, review);
     }
@@ -1315,6 +1423,11 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
   }
   function markTarget(i) {
     collected.add(i);
+    const target=hud.querySelector(`.tag-targets [data-index="${i}"]`);
+    if(target){
+      target.classList.add("found");
+      target.setAttribute("aria-label",i+"　"+target.textContent+"　取得済み");
+    }
     const n=collected.size;
     goals.textContent=n===3?"3種達成！":"目標 "+n+"/3";
     if(n===3){
@@ -1333,5 +1446,5 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       flash.animate([{opacity:0,transform:"translateY(10px) scale(.88)"},{opacity:1,transform:"scale(1.04)"},{transform:"scale(1)"}],{duration:270,easing:"ease-out"});
     flashTimer=setTimeout(()=>{flash.hidden=true;},1950);
   }
-  return { showRanking,collection,courseList,courseResult,talkKey,startTalk,endTalk,typing:()=>!compose.hidden,targets, markTarget, roleFlash, keepDesk, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
+  return { showRanking,collection,courseList,courseResult,talkKey,startTalk,endTalk,stopTyping,typing:()=>!compose.hidden,targets, markTarget, roleFlash, keepDesk, menu, lobby, play, update, map, hud, placeMeter, result, goBack, close };
 }

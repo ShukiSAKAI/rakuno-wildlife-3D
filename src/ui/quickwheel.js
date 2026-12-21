@@ -4,29 +4,39 @@
 const HOLD_MS = 220;   // これより長く押すとメニューを出す
 const PICK_PX = 28;    // マウスをこれより動かすと、その方向の項目を選ぶ
 
-// items: 上から時計回りに8つ [{ label, icon(HTML), run() }]
+// 上から時計回り。項目の数に合わせて、絵の位置とマウスの判定をそろえる。
+export function wheelIndex(x, y, count) {
+  if (!count || Math.hypot(x, y) < PICK_PX) return -1;
+  const angle = Math.atan2(y, x) + Math.PI / 2;
+  return (Math.round(angle * count / (Math.PI * 2)) + count) % count;
+}
 export function createQuickWheel({ items, onTap, onOpen, onClose }) {
   const el = document.createElement("div");
   el.id = "quickwheel";
   el.hidden = true;
-  el.setAttribute("aria-hidden", "true");
-  const R = 120; // 中心から項目までの距離 (px)
-  el.innerHTML = `<div class="qw-ring"></div><div class="qw-center">マウスで選ぶ<small>放すと決定</small></div>` + items.map((it, i) => {
-    const a = (i / items.length) * Math.PI * 2 - Math.PI / 2;
-    return `<div class="qw-item" data-i="${i}" style="transform:translate(calc(-50% + ${Math.round(Math.cos(a) * R)}px), calc(-50% + ${Math.round(Math.sin(a) * R)}px))">${it.icon}<span>${it.label}</span></div>`;
+  el.innerHTML = `<div class="qw-center" role="status" aria-atomic="true"><strong></strong>
+    <small>放すと決定</small><small><kbd>Esc</kbd> 取消</small>
+  </div>` + items.map((it, i) => {
+    const angle = i * (Math.PI * 2) / items.length - Math.PI / 2;
+    const x = 50 + 36 * Math.cos(angle), y = 50 + 36 * Math.sin(angle);
+    return `<div class="qw-item" data-i="${i}" style="left:${x}%;top:${y}%">${it.icon}<span>${it.label}</span></div>`;
   }).join("");
   document.body.append(el);
   const itemEls = [...el.querySelectorAll(".qw-item")];
+  const center = el.querySelector("strong");
 
   let pressed = false, opened = false, timer = 0, dx = 0, dy = 0, pick = -1;
   function setPick(i) {
+    if (pick === i && center.textContent) return;
+    if (pick >= 0) itemEls[pick].classList.remove("on");
     pick = i;
-    itemEls.forEach((e, k) => e.classList.toggle("on", k === i));
-    el.querySelector(".qw-center").innerHTML = i >= 0 ? `${items[i].label}<small>放すと決定</small>` : "マウスで選ぶ<small>放すと決定</small>";
+    if (i >= 0) itemEls[i].classList.add("on");
+    center.textContent = i < 0 ? "マウスか矢印で選ぶ" : items[i].label;
   }
   function open() {
-    opened = true; dx = dy = 0; setPick(-1);
+    opened = true; dx = dy = 0;
     el.hidden = false;
+    setPick(-1);
     onOpen?.();
   }
   function finish(run) {
@@ -52,15 +62,28 @@ export function createQuickWheel({ items, onTap, onOpen, onClose }) {
       if (!finish(true)) onTap?.();
     },
     cancel() { finish(false); },
+    handle(event) {
+      if (!pressed) return false;
+      if (event.code === "Escape") {
+        event.preventDefault();
+        finish(false);
+        return true;
+      }
+      if (!opened || !event.code.startsWith("Arrow")) return false;
+      event.preventDefault();
+      const step = event.code === "ArrowRight" || event.code === "ArrowDown" ? 1 : -1;
+      dx = dy = 0;
+      const from = pick < 0 && step < 0 ? 0 : pick;
+      setPick((from + step + items.length) % items.length);
+      return true;
+    },
     // マウスの動き（メニューを出している間）
     move(mx, my) {
       if (!opened) return;
       dx += mx; dy += my;
       const len = Math.hypot(dx, dy);
       if (len > 200) { dx *= 200 / len; dy *= 200 / len; } // 戻しやすいように、遠くへ行きすぎない
-      if (len < PICK_PX) return setPick(-1);
-      const a = Math.atan2(dy, dx) + Math.PI / 2; // 上を 0 にする
-      setPick(Math.round((((a / (Math.PI * 2)) * items.length) % items.length + items.length) % items.length));
+      setPick(wheelIndex(dx, dy, items.length));
     },
   };
 }

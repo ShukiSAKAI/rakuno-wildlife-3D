@@ -1,4 +1,4 @@
-import {icon} from "../ui/icons.js";
+import {icon,illustratedIcon} from "../ui/icons.js";
 import {closeSheet,resetSheet,swipeToClose} from "../ui/sheet.js";
 import {esc,credits,dateLabel} from "../exploration/elements.js";
 import {pictureRights} from "../exploration/records.js";
@@ -15,15 +15,15 @@ export function createBundleSheet({opened,closed,inspect,state,label,visible,tou
     <button type="button" class="stack-close" aria-label="閉じる">${icon("close")}</button></header>
     <div class="stack-pages">
     <div class="stack-desk">
-      <button type="button" class="stack-left" aria-label="前の写真">${icon("back")}</button>
+      <button type="button" class="stack-left" aria-label="前の写真"><i aria-hidden="true"></i></button>
       <div class="stack-fan"></div>
-      <button type="button" class="stack-right" aria-label="次の写真">${icon("back")}</button>
+      <button type="button" class="stack-right" aria-label="次の写真"><i aria-hidden="true"></i></button>
     </div>
     <div class="stack-name" aria-live="polite"></div>
     <p>${touch?"左右になぞって選べます":"ホイールか左右キーで選べます"}</p>
     <div class="stack-source"></div>
     </div>
-    <button type="button" class="stack-look">${icon("photo")} この写真を開く${touch?"":"<kbd>Enter</kbd>"}</button>`;
+    <button type="button" class="stack-look">${illustratedIcon("photo")} この写真を開く${touch?"":"<kbd>Enter</kbd>"}</button>`;
   document.body.append(panel);
   const find=s=>panel.querySelector(s);
   const fan=find(".stack-fan");
@@ -34,9 +34,17 @@ export function createBundleSheet({opened,closed,inspect,state,label,visible,tou
   }
   function choose(){
     if(!active())return;
-    const item=cards[index];
+    const item=cards[index], list=cards, scroll=find(".stack-pages").scrollTop;
+    const sources=!!find(".stack-source details[open]");
     close();
-    if(visible(item))inspect(item);
+    if(visible(item))inspect(item,()=>{
+      // 選んだ順を保つ。記録の絞り込みが変わった後の写真は出さない。
+      const remaining=list.filter(visible);
+      if(!remaining.includes(item)||!open(remaining,item))return false;
+      if(sources)find(".stack-source details")?.setAttribute("open","");
+      find(".stack-pages").scrollTop=scroll;
+      return true;
+    });
   }
   function render(){
     find("output").textContent=(index+1)+" / "+cards.length;
@@ -53,8 +61,12 @@ export function createBundleSheet({opened,closed,inspect,state,label,visible,tou
           s?.eligible?"未収集":"参考記録"}</span></button>`;
     }).join("");
     for (const img of fan.querySelectorAll("img")){
-      img.addEventListener("error",()=>img.remove(),{once:true});
-      if(img.complete&&!img.naturalWidth)img.remove();
+      const fallback=()=>{
+        img.parentElement?.classList.add("unavailable");
+        img.remove();
+      };
+      img.addEventListener("error",fallback,{once:true});
+      if(img.complete&&!img.naturalWidth)fallback();
     }
     for(const b of fan.querySelectorAll("button"))b.onclick=e=>{
       e.stopPropagation();
@@ -67,8 +79,10 @@ export function createBundleSheet({opened,closed,inspect,state,label,visible,tou
   }
   function turn(step){
     if(!active() || cards.length===0)return;
+    const focus=fan.contains(document.activeElement);
     index=(index+step+cards.length)%cards.length;
     render();
+    if(focus)fan.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   }
   find(".stack-close").onclick=find(".paper-prev").onclick=close;
   find(".stack-look").onclick=choose;
@@ -111,13 +125,14 @@ export function createBundleSheet({opened,closed,inspect,state,label,visible,tou
     e.preventDefault();
     return true;
   }
-  function open(list){
+  function open(list,selected){
     if(!list||list.length<2)return false;
-    cards=list.slice();index=0;start=null;last=lastInput=delta=direction=gestureEnd=0;
+    cards=list.slice();index=Math.max(0,cards.indexOf(selected));start=null;last=lastInput=delta=direction=gestureEnd=0;
     resetSheet(panel);panel.hidden=false;
     find(".stack-pages").scrollTop=0;
     render();
     opened();
+    if(!touch)find(".stack-look").focus({preventScroll:true});
     return true;
   }
   for(const name of ["pointerdown","mousedown","click","touchstart"]) panel.addEventListener(name,e=>e.stopPropagation(),{passive:true});

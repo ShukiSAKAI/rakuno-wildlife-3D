@@ -92,3 +92,18 @@ test("スマホ縦・横とパソコンで同じ向きの矢印を一周させ�
     }
   }
 });
+
+test("小さい横画面で左下のスティックと右下のジャンプに案内の距離が隠れない", () => {
+  const bounds = {left:5, top:5, right:563, bottom:284, width:558, height:279};
+  const ui = [
+    {left:5,top:6,right:279,bottom:54}, {left:5,top:58,right:116,bottom:104},
+    {left:126,top:63,right:442,bottom:151}, {left:374,top:6,right:560,bottom:93},
+    {left:7,top:124,right:57,bottom:174}, {left:10,top:182,right:115,bottom:284},
+    {left:449,top:183,right:496,bottom:230}, {left:449,top:235,right:496,bottom:283},
+    {left:499,top:173,right:561,bottom:284}
+  ];
+  for (let degree=0; degree<360; degree+=5) {
+    const box=guideBox(bounds,ui,284,207,degree*Math.PI/180,162,34);
+    assert.ok(!ui.some(b=>box.left<b.right && box.right>b.left && box.top<b.bottom && box.bottom>b.top), String(degree));
+  }
+});

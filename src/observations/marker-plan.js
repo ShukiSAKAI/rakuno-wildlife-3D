@@ -77,3 +77,23 @@ export function pinStyle(o,info,count) {
   return {status,weight,leaf,star:s?.favorite,count,stamp:s?.stamp,
     key:[status,weight,+!!leaf,+!!s?.favorite,count,s?.stamp].join("/")};
 }
+
+// 写真の名札とタップ判定には同じ長方形を使う。通常の位置が帽子や顔を
+// 隠すときに限り、写真の上と左右の余白を試す。別の写真まで離さない。
+export function markerNameRect(x,y,w,h,screenW,screenH,occupied,face,top,side=0) {
+  if (!(w>0 && h>0 && Number.isFinite(x) && Number.isFinite(y))) return null;
+  const overlap=(left,upper,r)=>left<r.right+4 && left+w>r.left-4 && upper<r.bottom+4 && upper+h>r.top-4;
+  const fit=(left,upper)=>{
+    if (left<4 || left+w>screenW-4 || upper<4 || upper+h>screenH-4 ||
+        face && overlap(left,upper,face) || occupied.some(r=>overlap(left,upper,r))) return null;
+    return {left,top:upper,right:left+w,bottom:upper+h};
+  };
+  const left=x-w/2;
+  if (!face || !overlap(left,y,face)) return fit(left,y);
+  const above=fit(left,top-h-7);
+  if (above) return above;
+  const right=Math.max(x+side+8,face.right+5);
+  const other=Math.min(x-side-8,face.left-5)-w;
+  const middle=y-h/2;
+  return x>=screenW/2 ? fit(other,middle)||fit(right,middle) : fit(right,middle)||fit(other,middle);
+}

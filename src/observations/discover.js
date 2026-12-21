@@ -2,13 +2,15 @@ import { motionPreference } from "../ui/motion.js";
 // 受け取った順にまとめ、画面に挟み込む小さな登録票。入力を奪わず、次の窓を開けば引っ込む。
 import { showWalkPhoto } from "../walk/walk-photos.js";
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 import { t } from "../locale/i18n.js";
 import { rewardProgress } from "../walk/walk-rewards.js";
 import { esc } from "../exploration/elements.js";
 import { dateInJapan,photoLicense } from "../exploration/records.js";
 
-// 「道具」は親だけを隠す。内側の role=dialog が残っても登録票を止めない。
-const BLOCKING = "#tag-hud:not([hidden]), dialog[open], [role=dialog]:not([hidden],[hidden] *,dialog:not([open]) *), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
+// 「道具」は親だけを隠し、一時停止の窓は hidden 属性ではなくクラスで隠す。
+// 非表示の窓で登録票を塞ぐと、演出を待つ練習と散歩のお知らせまで止まってしまう。
+const BLOCKING = "#tag-hud:not([hidden]), dialog[open], [role=dialog]:not([hidden],[hidden] *,dialog:not([open]),dialog:not([open]) *,#start.hidden,#start.hidden *), #fieldbook:not([hidden]), #start:not(.hidden), #startup:not([hidden])";
 const shortDay=t=>dateInJapan(t).replaceAll("-",".");
 export function cardTime({extra=false,short=false,quiet=false}={}){
   return extra?520:short?950:quiet?1380:2040;
@@ -68,16 +70,19 @@ export function createDiscovery({ photoOf, bookCount, prefs={}, progress:status,
     card=document.createElement("aside");
     card.className="dc-card"+(short?" dc-short":"")+(quiet?" dc-quiet":"")+(extra?" dc-extra":"");
     card.setAttribute("role","status");
+    if(!remaining && !quiet)card.classList.add("dc-one");
     card.innerHTML=`<div class="dc-inner">
-      ${quiet?"":`<div class="dc-photo">${icon("book")}${show?'<img alt="">':""}</div>`}
+      ${quiet?"":`<div class="dc-photo">${illustration("book")}${show?'<img alt="">':""}</div>`}
       <div class="dc-detail">
         <div class="dc-label">${icon(done?"medal":"book")}<span>${esc(title)}</span><strong>${badge}</strong></div>
         <b class="dc-name" translate="no">${esc(label||name)}</b>
         ${!quiet&&record?.sci?`<i class="dc-scientific" translate="no">${esc(record.sci)}</i>`:""}
         ${!quiet?`<div class="dc-dates">${record?.date?`<span>観察 ${esc(record.date.replaceAll("-","."))}</span>`:""}<span class="dc-stamp">登録 ${shortDay(b?.t)}</span></div>`:""}
       </div>
+      <div class="dc-footer">
       ${show?`<span class="dc-by" translate="no">写真　${esc(rights.author)} · ${esc(rights.label)}</span>`:""}
-      ${extra?"":`<span class="dc-next">${prize?`<strong>${esc(prize)}</strong>`:""}${esc(progress.text)}</span>`}
+      ${extra?"":`<span class="dc-next">${prize?`<strong>${esc(prize)}</strong>`:""}<span>${esc(progress.text)}</span></span>`}
+      </div>
     </div>`;
     if(show){
       const img=card.querySelector("img");

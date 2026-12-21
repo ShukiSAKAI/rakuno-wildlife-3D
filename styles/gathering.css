@@ -1,0 +1,610 @@
+/* 一緒に歩く人を選ぶ。長い名前を縦に割らず、戻る・閉じる・招待に別の場所を空ける。 */
+#online-list.sheet {
+  --meeting-space:clamp(10px,3.3vw,20px);
+  --meeting-type:max(14px,calc(15px * var(--read-size,1)));
+  --meeting-note:max(13px,calc(13px * var(--read-size,1)));
+  font:500 var(--meeting-type)/1.5 var(--font-text);color:var(--ink);background:var(--paper);
+  overflow:hidden;
+}
+#online-list.sheet .ol-head {
+  gap:10px;background:var(--cover);color:var(--paper);
+  padding:7px var(--meeting-space);min-width:0;
+}
+#online-list.sheet .ol-head h2 {
+  display:flex;align-items:center;gap:8px;min-width:0;white-space:normal;
+  font:700 clamp(16px,calc(17px * var(--read-size,1)),22px)/1.32 var(--font-title);
+  text-wrap:balance;overflow-wrap:anywhere;overflow:visible;color:inherit;
+}
+#online-list.sheet .ol-head h2 .gp-icon {width:35px;flex:none;padding:2px;background:var(--paper);border-radius:50%}
+#online-list.sheet .ol-head button {
+  border-radius:12px;min-width:44px;padding:0 10px;background:#ffffff18;
+  flex:none;color:var(--paper);font:700 14px/1.3 var(--font-title);
+}
+#online-list.sheet .ol-head [data-ol=close] {width:44px}
+#online-list.sheet .ol-head [data-ol=close] .ic {width:20px;height:20px}
+#online-list.sheet nav.ol-tabs {
+  background:var(--cover);border:0;padding:1px var(--meeting-space) 0;gap:5px;
+}
+#online-list.sheet .ol-tabs button {
+  position:relative;min-height:48px;border:0;box-shadow:none;gap:4px;
+  border-radius:11px 11px 0 0;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;
+  font:700 min(var(--meeting-type),18px)/1.35 var(--font-title);
+}
+#online-list.sheet .ol-tabs button .gp-icon {width:32px;flex:none}
+#online-list.sheet .ol-tabs button[aria-pressed=true] {
+  color:var(--ink);background:var(--paper);
+  text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px;
+}
+#online-list.sheet .ol-tabs button b {
+  position:absolute;right:1px;top:-5px;padding:2px 4px;min-width:20px;
+  color:#60281f;background:#ffd285;box-shadow:0 1px 0 #783c2c;
+  font:bold 13px/1.2 var(--font-title);border-radius:11px;text-decoration:none;
+}
+#online-list.sheet .ol-body {
+  min-height:0;padding:14px var(--meeting-space) 18px;
+  background-color:var(--paper);overscroll-behavior:contain;overflow-x:hidden;
+  overflow-wrap:anywhere;scroll-padding-block:8px;
+}
+#online-list.sheet .ol-body small {font:500 var(--meeting-note)/1.45 var(--font-text)}
+#online-list.sheet .ol-note {background:var(--field-sky);border-radius:13px;color:var(--ink);text-wrap:pretty}
+#online-list.sheet .oc-self {gap:8px;margin-bottom:10px;align-items:stretch}
+#online-list.sheet .oc-self:has([data-team-talk]) {grid-template-columns:minmax(0,1fr) auto auto}
+#online-list.sheet .oc-self button {
+  border-radius:14px;box-shadow:0 2px 0 #c5cdb2;min-width:0;white-space:normal;
+}
+#online-list.sheet .oc-self button:not(.ol-mood) {
+  min-width:65px;flex-direction:column;gap:1px;background:#f6e8d3;color:var(--ink);
+  font:700 var(--meeting-note)/1.42 var(--font-title);
+}
+#online-list.sheet .oc-self button[data-team-talk] {background:#dcebef}
+#online-list.sheet .oc-self .gp-icon {width:38px}
+#online-list.sheet .oc-self button.ol-mood {background:#e4eedb;border:0;color:var(--ink);font-size:var(--meeting-note)}
+#online-list.sheet .oc-self button.ol-mood b {font:700 var(--meeting-type)/1.4 var(--font-title)}
+#online-list.sheet .oc-self .ol-face {width:54px;height:54px;background:var(--paper)}
+#online-list.sheet .ol-between {margin:8px 0 0;min-height:44px;border-bottom:var(--field-stitch)}
+#online-list.sheet .ol-between h3 {gap:6px;flex:1 0 auto;white-space:nowrap;font:700 var(--meeting-type)/1.4 var(--font-title)}
+#online-list.sheet .ol-between h3:after {display:none}
+#online-list.sheet .ol-between h3 span {font-size:.93em}
+#online-list.sheet .ol-between button.ol-recruit {
+  color:var(--cover);font:700 var(--meeting-note)/1.35 var(--font-title);
+  min-width:0;text-wrap:balance;white-space:normal;overflow-wrap:anywhere;
+}
+#online-list.sheet button.ol-person {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
+  width:100%;min-width:0;gap:11px;padding:12px 3px;border-bottom:var(--field-stitch);border-radius:0;
+}
+#online-list.sheet button.ol-person .ol-face {width:54px;height:54px;border-radius:45% 53% 48% 45%}
+#online-list.sheet .ol-person .ol-name {min-width:0;font:700 var(--meeting-type)/1.45 var(--font-title);text-wrap:pretty}
+#online-list.sheet .ol-person .ol-name small {margin-top:2px;color:#405e50}
+#online-list.sheet .ol-person .ol-badge {max-width:12em;border-radius:10px;font-size:var(--meeting-note);white-space:normal}
+#online-list.sheet .ol-moods {display:grid;gap:7px}
+#online-list.sheet .ol-moods button.ol-choice {
+  gap:13px;color:var(--ink);background:var(--milk);border:1px solid #d8d9bf;border-radius:13px;
+  min-width:0;line-height:1.4;padding:9px 13px;font-family:var(--font-title);
+}
+#online-list.sheet .ol-moods .gp-icon {width:48px;flex:none}
+#online-list.sheet .ol-moods button[aria-pressed=true] {
+  border-color:var(--cover);box-shadow:inset 0 0 0 1px var(--cover);background:#e3eed8;
+}
+#online-list.sheet .ol-moods button small {margin-top:1px;display:block;color:#405b4f}
+#online-list.sheet .ol-moods .ic {width:24px;height:24px;color:var(--cover)}
+#online-list.sheet > footer {gap:10px;background:var(--paper);padding:10px var(--meeting-space) calc(12px + env(safe-area-inset-bottom))}
+#online-list.sheet > footer button {min-width:0;min-height:46px;border-radius:12px;font-family:var(--font-title);white-space:normal;text-wrap:balance}
+#online-list.sheet button:is(:focus-visible,.aim-over) {outline:3px solid #935726;outline-offset:-3px}
+#online-list.sheet :is(nav,.ol-head) button:is(:focus-visible,.aim-over) {outline-color:#f2be6e}
+@media (max-width:540px) {
+  #online-list.sheet .ol-head {padding:5px 8px;gap:7px}
+  #online-list.sheet .ol-head h2 .gp-icon {width:29px}
+  #online-list.sheet .ol-head small {display:none}
+  #online-list.sheet nav.ol-tabs {padding:2px 7px 0;gap:3px}
+  #online-list.sheet .ol-tabs button {flex-direction:column;gap:1px;padding:2px;font-size:clamp(13px,calc(14px * var(--read-size,1)),17px);line-height:1.42}
+  #online-list.sheet .ol-tabs button .gp-icon {width:27px}
+  #online-list.sheet .ol-tabs button[aria-pressed=true] {text-underline-offset:2px}
+  #online-list.sheet .oc-self {gap:5px;grid-template-columns:minmax(0,1fr) minmax(67px,24%)}
+  #online-list.sheet .oc-self:has([data-team-talk]) {grid-template-columns:minmax(0,1fr) minmax(66px,24%) minmax(48px,18%)}
+  #online-list.sheet .oc-self button:not(.ol-mood) {min-width:0;max-width:100%;padding:5px 2px;overflow-wrap:anywhere}
+  #online-list.sheet .oc-self button.ol-mood {padding:6px;gap:6px}
+  #online-list.sheet .oc-self .ol-face {width:40px;height:40px}
+  #online-list.sheet .oc-self .ol-mood em {display:none}
+  #online-list.sheet .oc-self .gp-icon {width:33px}
+  #online-list.sheet .ol-body {padding:11px var(--meeting-space) 14px}
+}
+@media (max-width:540px), (max-height:500px) and (max-width:740px) {
+  #online-list.sheet button.ol-person {
+    grid-template-columns:48px minmax(0,1fr) 11px;gap:5px 11px;
+    grid-template-areas:"face name more" "face mood more";padding-block:11px;
+  }
+  #online-list.sheet button.ol-person .ol-face {grid-area:face;width:48px;height:48px}
+  #online-list.sheet button.ol-person .ol-name {grid-area:name}
+  #online-list.sheet button.ol-person .ol-badge {grid-area:mood;width:fit-content;max-width:100%;padding:2px 7px}
+  #online-list.sheet button.ol-person::after {grid-area:more;justify-self:center}
+  #online-list.sheet .ol-moods button.ol-choice {padding:8px;gap:7px}
+  #online-list.sheet .ol-moods .gp-icon {width:43px}
+}
+@media(max-width:359px) {
+  #online-list.sheet .ol-head [data-ol=back] span,
+  #online-list.sheet .ol-between .ol-recruit .ic {display:none}
+  #online-list.sheet .ol-head [data-ol=back] {width:44px}
+  #online-list.sheet .ol-head h2 {gap:5px;font-size:max(15px,calc(14px * var(--read-size,1)))}
+  #online-list.sheet .ol-tabs button {font-size:min(15px,var(--meeting-note))}
+  #online-list.sheet .ol-between {gap:4px}
+  #online-list.sheet .oc-self button.ol-mood {padding:6px 4px;gap:4px;text-align:center}
+  #online-list.sheet .oc-self button.ol-mood .ol-face {width:34px;height:34px}
+  #online-list.sheet .oc-self:has([data-team-talk]) button.ol-mood .ol-face {display:none}
+  #online-list.sheet .oc-self button.ol-mood b {font-size:clamp(14px,calc(15px * var(--read-size,1)),18px);text-wrap:balance}
+  #online-list.sheet .oc-self button:not(.ol-mood) {font-size:min(14px,var(--meeting-note))}
+  #online-list.sheet>.ol-body {padding:8px 9px}
+}
+@media(max-height:500px) {
+  #online-list.sheet .ol-head {padding-block:1px;gap:7px}
+  #online-list.sheet .ol-head h2 .gp-icon {width:28px}
+  #online-list.sheet .ol-tabs button {min-height:44px;padding-block:0}
+  #online-list.sheet .ol-tabs .gp-icon {width:26px}
+  #online-list.sheet > footer {padding-block:3px max(3px,env(safe-area-inset-bottom))}
+  #online-list.sheet > footer button {min-height:44px;padding-block:2px}
+  #online-list.sheet .ol-body {padding-block:7px}
+  #online-list.sheet .oc-self .ol-face {width:40px;height:40px}
+  #online-list.sheet .oc-self button:not(.ol-mood) {flex-direction:row}
+  #online-list.sheet .oc-self .gp-icon {width:27px}
+}
+
+/* 横持ちでは索引を左へ。戻る・閉じると下の決定欄は位置を変えない。 */
+@media (max-height:500px) and (min-width:541px) {
+  #online-list.sheet:not([hidden]):has(> nav.ol-tabs) {
+    --meeting-space:11px;
+    display:grid;grid-template-columns:clamp(107px,19vw,140px) minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  #online-list.sheet .ol-head {grid-column:1/-1}
+  #online-list.sheet nav.ol-tabs {
+    grid-row:2/-1;grid-column:1;grid-template-columns:1fr;grid-auto-rows:minmax(44px,1fr);
+    align-items:stretch;gap:4px;padding:6px 0 max(6px,env(safe-area-inset-bottom)) 5px;
+    overflow-y:auto;overscroll-behavior:contain;
+  }
+  #online-list.sheet .ol-tabs button {
+    justify-content:flex-start;padding:2px 4px;gap:4px;font-size:clamp(14px,var(--meeting-type),17px);
+    border-radius:10px 0 0 10px;
+  }
+  #online-list.sheet .ol-tabs button b {top:0;right:3px}
+  #online-list.sheet .ol-tabs button .gp-icon {width:25px}
+  #online-list.sheet .ol-body {grid-column:2;min-width:0}
+  #online-list.sheet > footer {grid-column:2}
+  #online-list.sheet .oc-self {gap:5px;margin-bottom:7px}
+  #online-list.sheet .oc-self button {padding:5px;gap:4px}
+  #online-list.sheet .oc-self button.ol-mood {padding:4px 6px}
+  #online-list.sheet .oc-self button.ol-mood em {display:none}
+  #online-list.sheet .oc-self button.ol-mood b {font-size:clamp(14px,var(--meeting-type),17px)}
+  #online-list.sheet .oc-self button:not(.ol-mood) {font-size:clamp(13px,var(--meeting-note),15px)}
+  #online-list.sheet .ol-between {margin:0}
+}
+
+@media(max-height:500px) and (min-width:541px) and (max-width:740px) {
+  #online-list.sheet .oc-self button:not(.ol-mood) {flex-direction:column}
+  #online-list.sheet .oc-self button.ol-mood .ol-face {width:33px;height:33px}
+  #online-list.sheet .oc-self button.ol-mood {padding:4px}
+  #online-list.sheet button.ol-person {padding-block:6px;gap:3px 6px}
+}
+#online-list.sheet :is(h3.ol-requests,.ol-relation,.ol-privacy) {
+  display:flex;gap:8px;align-items:center;font:700 var(--meeting-type)/1.45 var(--font-title);
+  color:var(--cover);margin:7px 0;
+}
+#online-list.sheet :is(.ol-relation,.ol-privacy) {
+  background:var(--meadow-tint);padding:7px 10px;border-radius:12px;
+}
+#online-list.sheet .ol-relation {background:#f9ecd7}
+#online-list.sheet :is(.ol-requests,.ol-relation,.ol-privacy) .gp-icon {width:34px;flex:none}
+#online-list.sheet h3.ol-requests {margin-top:0}
+#online-list.sheet h3.ol-requests span {margin-left:auto}
+#online-list.sheet .ol-places {margin-top:12px}
+#online-list.sheet .oc-row .ic {color:var(--cover);background:var(--meadow-tint);border-radius:13px}
+#online-list.sheet .oc-hi .hr-row button {border-radius:11px;font-size:var(--meeting-note)}
+#online-list.sheet .ol-body p.oc-hint {font:500 var(--meeting-note)/1.6 var(--font-text);color:#405a49}
+#online-list.sheet button[data-ol^="block:"] {color:#843a29;background:#f6e3d5}
+#online-list.sheet footer:has([data-ol^="accept:"]) [data-ol^="accept:"] {flex:1.5}
+#online-list.sheet footer:has([data-ol^="accept:"]) [data-invite] {background:#f6ead2;color:var(--cover)}
+@media(max-width:370px) {
+  #online-list.sheet footer:has([data-ol^="accept:"]) {gap:4px;padding-inline:7px}
+  #online-list.sheet footer:has([data-ol^="accept:"]) button {padding:6px 3px;font-size:max(13px,min(15px,var(--meeting-note)))}
+  #online-list.sheet footer:has([data-ol^="accept:"]) button .ic {display:none}
+}
+
+/* 全体に送れるのは定型文。班のメッセージは色のほかに鍵と宛先を残す。 */
+body #chat {
+  --line-size:clamp(14px,calc(15px * var(--read-size,1)),19.5px);
+  --note-size:clamp(13px,calc(13px * var(--read-size,1)),17px);
+  --letter-sky:#28556d;
+  font:500 var(--line-size)/1.5 var(--font-text);letter-spacing:0;
+  color:var(--ink);border:1px solid var(--rule);border-radius:19px;
+  background:var(--paper);padding:0;
+}
+body.touch #chat {
+  border:0;border-radius:19px 19px 0 0;
+  max-height:min(88dvh,var(--gc-space,100dvh) - env(safe-area-inset-top) - 4px);
+  background-color:var(--paper);
+}
+#chat header {
+  display:flex;align-items:center;padding:6px 9px;gap:7px;
+  background:var(--cover);min-height:54px;color:var(--paper);
+}
+#chat header :is(button.chat-prev,.chat-close) {
+  min-height:44px;min-width:44px;flex:none;background:#ffffff19;border:0;
+  color:var(--paper);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:5px;
+}
+#chat header .chat-close .ic {width:20px;height:20px}
+#chat header .gc-where>b {
+  display:flex;gap:8px;align-items:center;color:var(--paper);padding:0;
+  font:700 clamp(16px,calc(17px * var(--read-size,1)),22px)/1.4 var(--font-title);
+}
+#chat .gc-where .gp-icon {
+  width:34px;border-radius:50%;background:var(--paper);flex:none;padding:2px;
+}
+#chat header .gc-where button {
+  font:700 var(--line-size)/1.3 var(--font-title);
+  background:#ffffff18;color:var(--paper);border-radius:10px;white-space:normal;text-wrap:balance;
+}
+#chat header .gc-where button[aria-pressed=true] {
+  background:var(--paper);color:var(--ink);text-decoration:underline;text-underline-offset:4px;
+  box-shadow:none;
+}
+#chat.gc-private header .gc-where [aria-pressed=true] {background:#e1eef2;color:#214960;box-shadow:none}
+#chat button:is(:focus-visible,.aim-over) {outline:3px solid #8e512c;outline-offset:-3px}
+#chat header button:is(:focus-visible,.aim-over) {outline-color:#f1c582}
+#chat .gc-public {padding:12px 14px 16px;min-height:0;flex:1 1 auto;scroll-padding-block:8px}
+#chat .gc-public .tabs {gap:5px;margin-bottom:12px}
+#chat .tabs button {
+  min-width:0;min-height:52px;border:0;gap:3px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;background:#e7efdf;color:var(--ink);
+  font:700 var(--note-size)/1.3 var(--font-title);border-radius:13px;padding:7px 2px;
+}
+#chat .tabs button.on {color:var(--paper);background:var(--cover)}
+#chat .tabs button.on span {text-decoration:underline;text-underline-offset:3px}
+#chat .tabs button .gp-icon {width:38px;flex:none}
+#chat .tabs button.on .gp-icon {background:var(--paper);border-radius:50%;padding:2px;box-sizing:border-box}
+#chat .phrases {gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#chat .phrases button {
+  min-width:0;min-height:52px;display:flex;gap:8px;align-items:center;
+  text-align:left;text-wrap:pretty;line-break:strict;overflow-wrap:anywhere;white-space:normal;
+  font:700 var(--line-size)/1.45 var(--font-title);color:var(--ink);
+  padding:8px 10px;background:var(--milk);border:1px solid var(--rule);border-radius:7px 14px 14px;
+  box-shadow:0 2px 0 #cabd9947;
+}
+#chat .phrases kbd {flex:none;margin:0}
+#chat .gc-public p.help {font-size:var(--note-size);color:var(--ink-soft);margin:9px 2px}
+#chat .gc-public .gc-join {
+  display:flex;align-items:center;gap:9px;border-radius:12px;margin-top:12px;
+  background:#e3eef1;color:var(--letter-sky);padding:7px 12px;
+  font:700 var(--line-size)/1.4 var(--font-title);
+}
+#chat .gc-join .gp-icon {width:39px;flex:none}
+#chat .gc-join small {font:500 var(--note-size)/1.45 var(--font-text);margin:1px 0}
+#chat .gc-history,#chat .gc-members {background:var(--field-grain),var(--paper)}
+#chat .gc-history .gc-empty {
+  gap:5px;min-height:100%;height:auto;max-width:25em;margin:auto;text-wrap:balance;
+  color:var(--ink-soft);font-size:var(--note-size);
+}
+#chat .gc-empty strong {font:700 var(--line-size)/1.3 var(--font-title)}
+#chat .gc-empty .gp-icon {width:56px}
+#chat .gc-history li:not(.gc-empty) span {box-sizing:border-box;border-radius:5px 14px 14px}
+#chat .gc-history li.gc-mine span {border-radius:14px 5px 14px 14px}
+#chat .gc-members li {font:700 var(--line-size)/1.4 var(--font-title)}
+#chat :is(.gc-history b,.gc-note,.gc-destination) {font-size:var(--note-size)}
+#chat .gc-destination {padding-inline:10px}
+#chat .gc-recipients .ic {color:var(--letter-sky)}
+#chat .gc-mute {border-radius:9px;padding-inline:6px}
+#chat .gc-mute[aria-pressed=true] {background:#f4e5c9;color:#6d3f23}
+#chat .gc-compose {padding-inline:10px;border-top:var(--field-stitch)}
+#chat .gc-compose input {font-size:max(16px,var(--line-size));border-radius:10px}
+#chat .gc-submit {min-height:44px;flex:none;font:700 var(--line-size)/1.4 var(--font-title);border-radius:10px}
+#chat .gc-submit:enabled {background:var(--letter-sky);color:#fff}
+#chat .gc-submit.gc-verify:enabled {background:#834329}
+#chat .gc-note {padding-inline:12px;line-height:1.45;min-height:1.45em}
+#chat .gc-count {align-self:flex-end}
+
+@media(min-height:620px) and (min-width:700px){
+  body:not(.touch) #chat .gc-public {display:flex;flex-direction:column}
+  body:not(.touch) #chat .gc-public>* {flex:none}
+  body:not(.touch) #chat .gc-public .phrases {flex:1 0 auto;grid-auto-rows:1fr}
+  body:not(.touch) #chat .phrases button {gap:10px;padding:8px 13px;font-size:max(16px,var(--line-size))}
+  body:not(.touch) #chat .gc-public .help {margin-top:13px}
+  body:not(.touch) #chat .gc-public .gc-join {margin-top:5px}
+}
+@media(max-width:540px) {
+  #chat header {padding:5px 7px;gap:5px}
+  #chat header .gc-where button {font-size:clamp(13px,var(--line-size),16px)}
+  #chat .gc-public {padding:9px 9px 13px}
+  #chat .gc-public .tabs {gap:4px;margin-bottom:9px}
+  #chat .tabs button .gp-icon {width:32px}
+  #chat .tabs button {padding:6px 1px;letter-spacing:0;text-wrap:balance;font-size:min(var(--note-size),15px)}
+  #chat .phrases {gap:7px}
+  #chat .phrases button {padding:7px 9px;min-height:48px}
+  #chat .gc-join small {display:block}
+  #chat button.chat-prev {width:44px;padding-inline:0}
+  #chat .chat-prev span {display:none}
+  #chat header .chat-prev .ic {display:block;width:20px;height:20px}
+}
+@media(max-width:370px){
+  #chat .tabs button {font-size:13px}
+  #chat .gc-where .gp-icon {width:27px}
+  #chat .phrases button {padding:7px}
+  #chat header .gc-where button {font-size:min(var(--line-size),15px);padding:4px 1px}
+  #chat .gc-destination {padding-inline:7px;gap:4px}
+  #chat .gc-recipients .ic {display:none}
+  #chat .gc-compose {padding-inline:7px}
+  #chat .gc-submit {padding-inline:7px}
+}
+@media(max-height:490px){
+  #chat header {min-height:46px;padding-block:2px}
+  #chat .gc-empty .gp-icon {display:none}
+  #chat .gc-public {padding-block:6px}
+  #chat .gc-public .tabs {margin-bottom:8px}
+  #chat .tabs button {min-height:44px;flex-direction:row;padding-block:3px;gap:2px;font-size:min(14px,var(--note-size))}
+  #chat .tabs button .gp-icon {width:26px}
+  #chat .phrases button {min-height:44px;padding-block:5px}
+  #chat .gc-compose {padding-block:4px 2px}
+  #chat .gc-note {padding-block:2px 4px}
+}
+#chat.gc-compact header {min-height:44px;padding-inline:5px;gap:4px;justify-content:flex-start}
+#chat.gc-compact header .chat-close {margin-left:auto}
+#chat.gc-compact .chat-prev {width:44px;padding:0}
+#chat.gc-compact header .chat-prev .ic {display:block}
+#chat.gc-compact .chat-prev span {display:none}
+#chat.gc-compact header .gc-where {flex:0 0 64px}
+#chat.gc-compact header .gc-where :is(.ic,.gc-unread) {display:none}
+#chat.gc-compact .gc-where button {font-size:14px;padding:0}
+#chat.gc-compact .gc-destination {inset:0 52px auto 119px;color:var(--paper);padding-inline:2px}
+#chat.gc-compact .gc-recipients :is(.gc-to,.ic) {color:var(--paper)}
+#chat.gc-compact .gc-recipients .gc-total {background:var(--paper);color:var(--letter-sky)}
+#chat.gc-compact .gc-note {font-size:13px;padding-inline:8px;line-height:1.4;min-height:0}
+#chat.gc-small .gc-note {max-height:32px}
+#chat.gc-compact.gc-check .gc-members {background:var(--field-sky)}
+#chat.gc-compact .gc-recipients {gap:4px}
+#chat.gc-compact .gc-recipients b:first-of-type {display:none}
+#chat.gc-compact .gc-recipients {font-size:14px}
+#chat.gc-compact .gc-recipients .gc-total {padding-inline:4px}
+@media(prefers-reduced-motion:no-preference){
+  :root:not(.less-motion) #chat:not([hidden]) {animation:voice-open .24s var(--field-curve)}
+  :root:not(.less-motion) #chat :is(.gc-public,.gc-members:not([hidden])) {animation:voice-contents .16s ease-out}
+  :root:not(.less-motion) #chat button:active {transform:scale(.97)}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  :root:not(.less-motion) #chat button .gp-icon {transition:transform .16s ease-out}
+  :root:not(.less-motion) #chat :is(button:hover,button.aim-over,button:focus-visible) .gp-icon {transform:rotate(-6deg) translateY(-2px)}
+}
+@keyframes voice-open {from {opacity:0;translate:0 16px} to {opacity:1;translate:0 0}}
+@keyframes voice-contents {from {opacity:.4;translate:0 4px} to {opacity:1;translate:0 0}}
+
+/* 散歩の視界を暗転させないお誘い。上の案内と右のメニューから離す。 */
+body #invite {
+  zoom:1;box-sizing:border-box;width:min(392px,100vw - 20px);
+  max-height:calc(87dvh - 16px);overflow:auto;overscroll-behavior:contain;
+  border:1px solid var(--rule);border-top:5px solid var(--pasture);border-radius:16px;
+  background:var(--paper);box-shadow:0 4px 0 #20473636,0 9px 35px #132e2c47;
+  padding:12px 16px 14px;color:var(--ink);line-height:1.46;pointer-events:auto;
+  top:max(18px,env(safe-area-inset-top));
+}
+body.touch #invite {
+  --invite-top:calc(var(--wp-top,9px) + var(--wp-map,96px) + 61px);
+  top:var(--invite-top);
+  max-height:calc(100dvh - var(--invite-top) - 104px - env(safe-area-inset-bottom));
+  padding:9px 12px 11px;
+}
+#online-list.sheet .ol-letter {background:#f1eddb;padding:12px 14px}
+:is(#online-list.sheet,#invite) .ol-letter {
+  text-align:left;font:500 clamp(14px,calc(14px * var(--read-size,1)),18px)/1.45 var(--font-text);
+  overflow-wrap:anywhere;
+}
+/* 写真を見せるか選ぶときは、返事も同じ紙の中に収める。 */
+#online-list.sheet .ol-record-call .sm-paper p {margin:0;line-height:1.4}
+#online-list.sheet .ol-record-call .sm-buttons button {margin:0;padding-inline:4px}
+@media (max-width:374px) {
+  #online-list.sheet .ol-record-call {padding:8px}
+  #online-list.sheet .ol-record-call .sm-paper {grid-template-columns:46px minmax(0,1fr);gap:8px}
+  :root #online-list.sheet .ol-record-call .sm-paper p,
+  :root #online-list.sheet .ol-record-call .sm-buttons button {font-size:clamp(14px,calc(14px * var(--read-size,1)),17px)}
+  #online-list.sheet .ol-record-call .sm-by {margin:5px 0;padding-bottom:5px}
+}
+.ol-letter .ol-from {display:flex;gap:8px;align-items:center}
+.ol-letter .ol-from .gp-icon {flex:none;width:43px}
+.ol-letter .ol-from>div {flex:1;min-width:0}
+.ol-letter .ol-from b,.ol-letter .ol-from strong {display:block;text-wrap:pretty}
+.ol-letter .ol-from b {color:var(--ink-soft)}
+.ol-letter .ol-from strong {color:var(--cover);font:700 1.12em/1.4 var(--font-title)}
+#invite .ol-letter [data-ol=later] {
+  color:var(--cover);background:var(--meadow-tint);width:44px;height:44px;
+  border:0;border-radius:12px;flex:none;display:grid;place-items:center;
+}
+#invite .ol-letter [data-ol=later] .ic {width:19px;height:19px}
+:is(#online-list.sheet,#invite) .ol-letter p {
+  margin:6px 0 9px;font:inherit;line-height:1.4;text-wrap:pretty;
+}
+:is(#online-list.sheet,#invite) .ol-letter .hr-row {display:grid;gap:9px;grid-template-columns:1fr 1fr;margin:0}
+:is(#online-list.sheet,#invite) .ol-letter .hr-row button {
+  min-height:44px;min-width:0;margin:0;border:0;border-radius:10px;padding:5px 6px;
+  font:700 1em/1.4 var(--font-title);cursor:pointer;white-space:normal;
+}
+:is(#online-list.sheet,#invite) .ol-letter :is([data-ol=skipInvite],[data-ol=declinePhoto]) {background:#e0eadc;color:var(--cover)}
+:is(#online-list.sheet,#invite) .ol-letter :is([data-ol=joinInvite],[data-ol=pose]) {background:var(--pasture);color:#fff}
+#online[data-offers] {overflow:visible}
+#online[data-offers]::after {
+  content:attr(data-offers);align-self:center;display:grid;place-items:center;
+  min-width:20px;min-height:20px;padding:1px;border-radius:50%;background:#ffe19d;
+  color:#593f22;font:bold 13px/1.2 var(--font-title);
+}
+body:has(#invite:not([hidden])) #toast {
+  top:auto;bottom:calc(106px + env(safe-area-inset-bottom));pointer-events:none;
+}
+@media(max-height:500px){
+  body.touch #invite {
+    --invite-top:calc(62px + env(safe-area-inset-top));
+    width:min(406px,100vw - 178px);max-height:calc(100dvh - var(--invite-top) - 8px);
+    padding:6px 11px 9px;
+  }
+  body.touch #invite .ol-letter {font-size:clamp(13px,calc(14px * var(--read-size,1)),16px)}
+  #invite .ol-letter .ol-from .gp-icon {width:36px}
+  body:has(#invite:not([hidden])) #toast {bottom:6px}
+}
+
+#online-list.sheet .ol-posts button.ol-choice {min-height:54px;padding-block:6px}
+#online-list.sheet .ol-posts [data-ol=ad0] {background:#f4e5d6;color:#713424}
+#online-list.sheet .ol-posts .gp-icon {width:41px}
+#online-list.sheet .ol-meetings h3 {display:flex;align-items:center;gap:7px;margin:12px 0 5px}
+#online-list.sheet .ol-meetings h3 .gp-icon {width:36px;flex:none}
+#online-list.sheet .ol-stop {margin:8px 0;padding:11px 12px;border-radius:13px;background:#e2edf0}
+#online-list.sheet .ol-stop p {margin:0;line-height:1.4;font:700 var(--meeting-type)/1.45 var(--font-title)}
+#online-list.sheet .ol-stop p b {color:#22485d}
+#online-list.sheet .ol-stop small {display:block;color:#3d555a}
+#online-list.sheet .ol-reply {display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#online-list.sheet .ol-reply button {
+  flex:auto;gap:4px;min-width:0;padding:6px 9px;margin:0;
+  font:700 var(--meeting-note)/1.4 var(--font-title);border-radius:10px;background:var(--milk);
+  white-space:normal;text-wrap:balance;color:var(--cover);
+}
+#online-list.sheet .ol-reply button[aria-pressed=true] {background:var(--cover);color:var(--milk)}
+#online-list.sheet .ol-reply [data-attendance=clear] {background:#d3e1e1}
+#online-list.sheet .ol-stop ul {margin:9px 0 0;padding:0;list-style:none}
+#online-list.sheet .ol-stop li {display:flex;justify-content:space-between;gap:8px;border-top:1px dashed #93b1b4;padding-block:5px;font-size:var(--meeting-note)}
+#online-list.sheet .ol-stop li b {flex:none;color:#21485c}
+
+/* 調査員証の公開範囲。班に見せるものと、全員に見える散歩中の姿を分ける。 */
+#online-list.sheet .oc-access {container:audience / inline-size;overflow-wrap:anywhere}
+#online-list.sheet :is(.oc-access,.oc-paper) h3 {font:700 var(--meeting-type)/1.5 var(--font-title)}
+#online-list.sheet .oc-access p {margin:6px 0 12px;line-height:1.65;font-size:var(--meeting-note)}
+#online-list.sheet .oc-audiences {gap:8px}
+#online-list.sheet .oc-audiences button {
+  min-width:0;position:relative;justify-content:center;gap:3px;align-items:center;
+  background:var(--linen);color:var(--cover);border-radius:14px;padding:7px 2px;
+  box-shadow:0 2px 0 #3143352b;font:700 var(--meeting-note)/1.5 var(--font-title)}
+#online-list.sheet .oc-audiences button[aria-pressed=true] {
+  color:var(--milk);background:var(--cover);box-shadow:0 2px 0 #163b31}
+#online-list.sheet .oc-audiences .gp-icon {width:40px;height:40px}
+#online-list.sheet .oc-access .oc-intro {margin-top:12px;padding:9px 12px;border-radius:4px 10px 10px 4px}
+#online-list.sheet .oc-access .ol-fields {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(236px,100%),1fr));gap:0 15px}
+#online-list.sheet .oc-access .ol-fields label {
+  display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;min-height:51px;
+  font:500 var(--meeting-note)/1.5 var(--font-text);border-bottom:var(--field-stitch);
+  padding:7px 5px;align-items:center;cursor:pointer}
+#online-list.sheet .oc-access .ol-fields input {
+  grid-column:3;grid-row:1;accent-color:var(--pasture);width:21px;height:21px;margin:0}
+#online-list.sheet .oc-access .ol-fields label:has(:checked) {background-color:#dbe9cf99}
+#online-list.sheet .oc-access .ol-fields label:has(:focus-visible) {outline:2px solid var(--clay-ink);outline-offset:-2px}
+#online-list.sheet .oc-access .ol-fields .gp-icon {height:31px;width:31px}
+#online-list.sheet .oc-walk-info {margin:14px 0 10px;background:#e2eef2;border-radius:13px;padding:12px}
+#online-list.sheet .oc-walk-info h3,#online-list.sheet .oc-walk-info p {color:#233f4c}
+#online-list.sheet .oc-walk-info .ol-fields label:has(:checked) {background:#ffffff75}
+#online-list.sheet .oc-scope-check {margin-bottom:12px;display:grid;gap:9px;overflow-wrap:anywhere}
+.oc-scope-check>b {color:var(--cover);font:700 var(--meeting-type)/1.52 var(--font-title)}
+.oc-walk-summary {display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center;
+  font:500 var(--meeting-note)/1.55 var(--font-text);background:#e2eef2;color:#233f4c;border-radius:10px;padding:9px 12px}
+.oc-walk-summary b {width:100%;font-family:var(--font-title)}
+#online-list.sheet :is(.oc-audiences,.oc-design,.oc-pins) button[aria-pressed=true]::after {
+  content:"";position:absolute;right:9px;top:6px;width:6px;height:11px;transform:rotate(42deg);
+  border:solid currentColor;border-width:0 2px 2px 0}
+#online-list.sheet .oc-row .gp-icon {height:42px;width:42px;flex:none}
+#online-list.sheet .oc-row b {font:700 var(--meeting-type)/1.52 var(--font-title)}
+#online-list.sheet .oc-row small {font:500 var(--meeting-note)/1.52 var(--font-text)}
+#online-list.sheet .oc-pins button {
+  position:relative;min-height:52px;border-radius:12px;
+  gap:9px;padding:9px 18px 9px 6px;font-family:var(--font-title);font-size:var(--meeting-note)}
+#online-list.sheet .oc-grid .oc-tile {
+  border-radius:10px;background:var(--milk);box-shadow:0 2px 0 #51350c25;font:700 var(--meeting-note)/1.4 var(--font-title)}
+#online-list.sheet .oc-grid .oc-print {border-radius:6px;overflow:hidden}
+#online-list.sheet .oc-grid .oc-tile[aria-pressed=true] {background:var(--meadow-tint)}
+@container audience (max-width:315px) {
+  #online-list.sheet .oc-audiences .gp-icon {width:31px;height:31px}
+  #online-list.sheet .oc-audiences button {font-size:min(16px,var(--meeting-note))}
+  #online-list.sheet .oc-audiences button[aria-pressed=true]::after {right:6px;width:4px;height:8px}
+}
+
+/* 調査員証の見本帳。景色は調査員証と同じ写真、ふちと紙は同じ色柄で選ぶ。 */
+#online-list .oc-editor {container:card-editor / inline-size;display:grid;gap:12px;padding:12px 0 6px}
+#online-list .oc-design {margin:0;border:0;padding:0;min-width:0}
+#online-list .oc-design legend,#online-list .oc-options label {
+  font:700 var(--meeting-note)/1.55 var(--font-title);padding:0;margin:0 0 5px}
+#online-list .oc-design>div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#online-list :is(.oc-pattern,.oc-pose)>div {grid-template-columns:repeat(3,minmax(0,1fr))}
+#online-list.sheet .oc-design button {
+  position:relative;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+  min-width:0;min-height:46px;padding:4px 2px 5px;background:var(--milk);border-radius:10px;
+  color:var(--cover);font:700 var(--meeting-note)/1.45 var(--font-title);box-shadow:0 2px 0 #263b2c21;
+  overflow-wrap:anywhere;text-wrap:balance}
+#online-list.sheet .oc-design button[aria-pressed=true] {background:var(--meadow-tint);outline:2px solid var(--cover);outline-offset:-1px}
+#online-list.sheet .oc-design button[aria-pressed=true]::after {
+  content:"";background:var(--cover);border:1px solid var(--milk);border-radius:50%;
+  width:18px;height:18px;transform:none;top:-3px;right:-3px}
+#online-list.sheet .oc-design button[aria-pressed=true]::before {
+  content:"";z-index:1;position:absolute;top:1px;right:4px;width:4px;height:8px;transform:rotate(42deg);
+  border:solid var(--milk);border-width:0 2px 2px 0}
+#online-list.sheet .oc-design button:focus-visible {outline:3px solid var(--clay-ink);outline-offset:2px}
+#online-list .oc-swatch {display:block;box-sizing:border-box;flex:none}
+#online-list .oc-scene .oc-swatch {width:calc(100% - 4px);height:clamp(33px,10cqi,60px);border-radius:8px;background:var(--path) center / cover}
+#online-list .oc-pose .gp-icon {width:32px;height:32px;flex:none}
+#online-list .oc-color .oc-swatch {height:21px;width:36px;background:var(--oc-tint);border:5px solid var(--oc-color);border-radius:7px}
+#online-list .oc-pattern .oc-swatch {height:28px;width:35px;background-color:var(--paper);border-radius:2px;box-shadow:0 1px 0 1px #33474045}
+#online-list .oc-pattern .oc-p1 {background-size:7px 7px;background-image:linear-gradient(90deg,#5e796044 1px,transparent 1px),linear-gradient(#5e796044 1px,transparent 1px)}
+#online-list .oc-pattern .oc-p2 {background:radial-gradient(circle,#53795499 1.4px,transparent 1.5px) 1px 1px/8px 8px var(--paper)}
+#online-list .oc-options {margin:0;grid-template-columns:minmax(0,1fr)}
+#online-list .oc-options label {margin:0}
+#online-list .oc-options select {background:var(--milk);font:500 max(16px,var(--meeting-note))/1.5 var(--font-text);border-radius:10px}
+@container card-editor (min-width:325px) {
+  #online-list.sheet :is(.oc-pose,.oc-pattern) button {flex-direction:row}
+}
+@container card-editor (min-width:426px) {
+  #online-list.sheet .oc-color button {flex-direction:row;gap:8px}
+  #online-list .oc-options {grid-template-columns:minmax(124px,.8fr) minmax(0,2fr)}
+  #online-list .oc-options label:last-child {grid-column:auto}
+}
+@container card-editor (max-width:320px) {
+  #online-list .oc-design>div {gap:6px}
+  #online-list .oc-scene>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #online-list.sheet .oc-design button {font-size:min(16px,var(--meeting-note))}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #online-list .oc-design :is(i,svg),#online-list .oc-audiences .gp-icon {transition:transform .17s var(--field-curve)}
+  #online-list :is(.oc-audiences,.oc-design) button:is(:focus-visible,:active) :is(i,svg) {transform:translateY(-2px) rotate(-3deg)}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #online-list :is(.oc-audiences,.oc-design) button:hover :is(i,svg) {transform:translateY(-2px) rotate(-3deg)}
+}
+#online-list.sheet .oc-grid {gap:9px}
+#online-list.sheet .oc-print .photo-load-error {font:700 var(--meeting-note)/1.35 var(--font-title);padding:2px}
+#online-list.sheet .oc-tile:has(.photo-load-error) i {top:2px;right:2px;padding:2px}
+#online-list.sheet .oc-tile i .ic {width:17px;height:17px}
+#online-list.sheet .oc-photo .photo-load-error {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:700 var(--meeting-type)/1.5 var(--font-title);
+  border:var(--field-stitch);border-radius:14px;min-height:115px;width:100%;background:var(--meadow-tint);color:var(--cover)}
+#online-list.sheet .oc-copy fieldset {grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:3px 9px}
+#online-list.sheet .oc-copy input {flex:none}
+#online-list.sheet .oc-copy label {font-size:var(--meeting-note);overflow-wrap:anywhere}
+#online-list.sheet .oc-copy label:has(:checked) {font-weight:700;color:var(--cover)}
+@media(max-width:374px) {
+  #online-list.sheet .oc-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #online-list.sheet .oc-grid .oc-tile {font-size:min(16px,var(--meeting-note))}
+  #online-list .oc-pins {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+}
+
+/* 受信した招待と区別し、何がここへ届くのかだけを見せる。 */
+#online-list.sheet .ol-camera-call .hr-row {grid-template-columns:1fr 1.85fr;margin-top:10px}
+#online-list.sheet .ol-empty-letter {
+  padding:clamp(13px,4dvh,35px) 0; text-align:center; text-wrap:balance;
+  color:var(--ink-soft);font-size:var(--meeting-note);
+}
+#online-list.sheet .ol-empty-letter b {display:block;color:var(--cover);font:700 var(--meeting-type)/1.45 var(--font-title)}
+#online-list.sheet .ol-empty-letter ul {
+  max-width:388px; display:flex; gap:5px; padding:16px 0 0; margin:13px auto 0; list-style:none;
+  border-top:var(--field-stitch);
+}
+#online-list.sheet .ol-empty-letter li {flex:1;min-width:0;overflow-wrap:anywhere}
+#online-list.sheet .ol-empty-letter .gp-icon {display:block;width:min(60px,77%);margin:0 auto 6px}
+#online-list.sheet .ol-empty-letter button {justify-content:center;max-width:264px;margin:10px auto 0}
+#online-list.sheet .ol-body > button.ol-recruit {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+  margin:0 auto 6px;padding:8px 18px;max-width:100%;
+  color:var(--cover);background:var(--meadow-tint);border:1px solid var(--cover);border-radius:12px;
+  font:700 var(--meeting-note)/1.35 var(--font-title);white-space:normal;text-wrap:balance;overflow-wrap:anywhere;
+}
+@media (max-height:610px) {
+  #online-list.sheet .ol-empty-letter {padding:8px 0}
+  #online-list.sheet .ol-empty-letter ul {margin-top:7px;padding-top:8px}
+  #online-list.sheet .ol-empty-letter .gp-icon {width:40px}
+}

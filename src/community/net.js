@@ -135,7 +135,7 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     }
     return best;
   }
-  const contacts=createContacts({url,send:m=>send(m),nameOf:id=>peers.get(id)?.name,notice:s=>onNotice?.(s),refresh:()=>onGroups?.()});
+  const contacts=createContacts({url,send:m=>send(m),nameOf:id=>peers.get(id)?.name,notice:(text,slot)=>onNotice?.(text,slot),refresh:()=>onGroups?.()});
   function updateLabel(id){
     const p=peers.get(id);
     if(!p)return;
@@ -605,6 +605,10 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
     },
     hidePeople(hide,ids){for(const [id,p] of peers)if(!ids?.includes(id)){hide(p.mesh);hide(p.mount?.mesh);}},
     portraitBody(id){return peers.get(id)?.mesh;},
+    portraitPlace(id){
+      const s=peers.get(id)?.s;
+      return s && {x:s.x,z:s.z};
+    },
     roster() { return [...peers].map(([id,p])=>[p.cur?.x,p.cur?.z,p.name,p.style,id,group.has(id)]); },
     titleOf,
     activityOf(id) {return peers.get(id)?.activity||"";},

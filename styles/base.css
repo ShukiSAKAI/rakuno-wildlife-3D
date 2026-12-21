@@ -1,3 +1,15 @@
+@font-face {
+  font-family: "Zen Maru Gothic"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("../assets/fonts/ZenMaruGothic-Bold.woff") format("woff");
+}
+@font-face {
+  font-family: "Zen Kaku Gothic New"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("../assets/fonts/ZenKakuGothicNew-Medium.woff") format("woff");
+}
+@font-face {
+  font-family: "Zen Kaku Gothic New"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("../assets/fonts/ZenKakuGothicNew-Bold.woff") format("woff");
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; background: #b9d7ea; color: #1d2a22; }
 canvas#scene { display: block; }
@@ -69,12 +81,6 @@ label[for="walk-course"] { margin: 0 4px 0 0; }
 body.touch #walk-guide { max-width: min(300px, calc(100vw - 136px - env(safe-area-inset-right))); }
 body.touch.walk-auto-active #stick,
 body.touch.walk-auto-active #t-buttons { visibility: hidden; }
-#filters { display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; pointer-events: auto; }
-#filters button { border: 0; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; background: rgba(255,255,255,.9); display: flex; align-items: center; gap: 5px; }
-#filters button.off { opacity: .4; }
-#filters button.mode { font-weight: bold; color: #2d5a3a; }
-#filters button.mode.on { background: #3c7a4d; color: #fff; }
-#filters .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 #nearby { background: rgba(255,255,255,.9); border-radius: 10px; padding: 8px 12px; font-size: 13px; min-width: 220px; max-width: 320px; }
 #nearby:empty { display: none; }
 #nearby h3 { margin: 0 0 4px; font-size: 12px; color: #666; font-weight: normal; }
@@ -180,18 +186,53 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
 #t-buttons button.on { background: #3c7a4d; color: #fff; }
 
 /* ジェスチャーの一覧（G キー / しぐさのボタンで開く） */
-#gestures { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(140px + env(safe-area-inset-bottom));
-  display: grid; grid-template-columns: repeat(4, 76px); gap: 6px; z-index: 7; background: rgba(255,255,255,.55);
-  padding: 8px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
-#gestures[hidden], #gestures button[hidden] { display: none; }
-#gestures:has([data-gesture=listen]:not([hidden])) { grid-template-columns: repeat(3, 84px); }
-@media (max-width:360px) {
-  #gestures { grid-template-columns:repeat(4,min(21vw,76px)); }
+body #gestures {
+  position:fixed;inset:0;margin:auto;z-index:12;zoom:var(--ui-zoom,1);height:fit-content;
+  width:min(538px,calc((100vw - 24px) / var(--ui-zoom,1)));max-height:calc(88dvh / var(--ui-zoom,1));
+  background:var(--field-paper);color:var(--ink);border:0;border-radius:18px;
+  overscroll-behavior:contain;overflow:auto;scroll-padding-top:64px;scrollbar-width:thin;
+  box-shadow:0 0 0 2px var(--cover),0 0 0 100vmax #10251f99;container-type:inline-size
 }
-#gestures button { border: 0; border-radius: 12px; padding: 6px 4px; background: rgba(255,255,255,.92); font-size: 24px;
-  display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; cursor: pointer; touch-action: manipulation; }
-#gestures button small { font-size: 10px; color: #333; white-space: nowrap; }
-#gestures button:active { background: #3c7a4d; }
+body.touch #gestures {inset-block:auto 0;margin-block:0;padding-bottom:env(safe-area-inset-bottom);
+  width:min(600px,calc(100vw / var(--ui-zoom,1)));border-radius:18px 18px 0 0}
+#gestures[hidden],#gestures :is(.pose-head,.pose-choices) button[hidden] {display:none}
+#gestures .pose-head {display:flex;align-items:center;justify-content:space-between;gap:5px;position:sticky;top:0;z-index:1;
+  padding:6px 9px;background:var(--cover);color:var(--milk);font:700 18px/1.3 var(--font-title)}
+#gestures .pose-head b,#gestures .pose-head button {display:flex;align-items:center;justify-content:center;gap:5px}
+#gestures .pose-head b {flex:1}
+#gestures .pose-head b .gp-icon {width:35px;height:35px}
+#gestures .pose-head button {min-height:44px;min-width:44px;border:0;background:#fff2;border-radius:9px;color:inherit;
+  font:700 14px var(--font-title);cursor:pointer}
+#gestures .pose-head .ic {width:19px;height:19px}
+.pose-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:14px}
+.pose-choices:has([data-gesture=listen]:not([hidden])) {grid-template-columns:repeat(3,minmax(0,1fr))}
+#gestures .pose-choices button {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;padding:6px 3px 9px;border-radius:12px;background:var(--milk);color:var(--cover);
+  border:1px solid #36594450;cursor:pointer;touch-action:manipulation;min-height:62px}
+#gestures .pose-choices button small {color:inherit;text-wrap:balance;font:700 15px/1.35 var(--font-title)}
+#gestures .pose-choices button kbd {position:absolute;top:4px;right:5px;font-size:12px;line-height:1.35;
+  background:var(--linen);color:var(--ink);border-radius:4px;padding:0 4px}
+#gestures .pose-print {width:min(100%,62px);height:57px}
+#gestures .pose-choices button:disabled {opacity:.55;cursor:default}
+#gestures .pose-choices button:active {background:var(--pasture);color:var(--milk)}
+@container (max-width:447px){
+  #gestures .pose-choices {gap:6px;padding:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #gestures .pose-choices button small {font-size:14px}
+}
+@container (max-width:326px){
+  #gestures .pose-choices {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #gestures .pose-choices button {flex-direction:row;gap:3px;padding:4px}
+  #gestures .pose-print {width:37px;height:37px;flex:none}
+}
+@media(max-height:485px){#gestures .pose-print {height:38px}}
+@media(hover:hover) {
+  #gestures .pose-head button:hover {background:#ffffff34}
+  #gestures .pose-choices button:enabled:is(:hover,:focus-visible) {background:var(--meadow-tint);color:var(--cover);border-color:var(--cover)}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) {
+  html:not(.less-motion) #gestures .pose-print {transition:transform .21s var(--field-curve)}
+  html:not(.less-motion) #gestures button:enabled:is(:hover,:focus-visible) .pose-print {transform:translateY(-2px) rotate(-5deg)}
+}
 
 
 /* 横向きなど高さの低い画面: ボタンを小さくして3列に */
@@ -215,10 +256,6 @@ body.touch #t-buttons { position: fixed; right: calc(16px + env(safe-area-inset-
 /* 小さい画面: 情報を詰め、詳細パネルは下から出す */
 @media (max-width: 700px) {
   #hud { top: calc(8px + env(safe-area-inset-top)); left: 8px; gap: 6px; }
-  #filters { flex-wrap: nowrap; overflow-x: auto; max-width: calc(100vw - 130px); pointer-events: auto; touch-action: pan-x; }
-  #filters { scrollbar-width: none; }
-  #filters::-webkit-scrollbar { display: none; }
-  #filters button { flex: none; }
   #nearby { min-width: 0; max-width: 60vw; font-size: 12px; padding: 6px 10px; }
   #nearby li:nth-child(n+4) { display: none; }
   #minimap { width: 110px; height: 110px; right: 8px; top: calc(8px + env(safe-area-inset-top)); }
@@ -277,9 +314,9 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
    スマホ: 画面全体を覆う。PC: 幅を決めて下から出し、まわりを暗くする */
 /* スマホ: 横幅いっぱいで、高さは中身に合わせる（最大で画面の 88%）。窓の上は強く暗くして、3D の画面をほとんど見せない */
 .sheet { position: fixed; z-index: 16; left: 0; right: 0; top: auto; bottom: 0;
-  margin-inline: auto; width: auto; max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 10px)); border-radius: 16px 16px 0 0;
+  margin-inline: auto; width: auto; max-height: min(calc(88dvh / var(--ui-zoom,1)), calc((100dvh - env(safe-area-inset-top) - 10px) / var(--ui-zoom,1))); border-radius: 16px 16px 0 0;
   box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .75);
-  padding-bottom: calc(14px + env(safe-area-inset-bottom)); zoom: var(--ui-zoom, 1); touch-action: pan-y;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom)); zoom: var(--ui-zoom, 1); touch-action: pan-y pinch-zoom;
   transform: translateY(0); opacity: 1;
   transition: transform .25s cubic-bezier(.34, 1.36, .64, 1), opacity .2s ease-out; }
 @starting-style { .sheet { transform: translateY(20px); opacity: 0; } }
@@ -288,7 +325,7 @@ body.touch #chat .help, body.touch #chat .phrases kbd { display: none; }
 .sheet[hidden] { display: none; }
 /* PC: 画面の下に付けず、中身の高さだけの浮いた窓にする（ボタンが中身のすぐ下に来る）。まわりは暗くする。
    #quest は下のほう（「#quest, #journal」の行）で影を上書きしているので、id を付けて強くする */
-body:not(.touch) .sheet, body:not(.touch) #quest.sheet { top: 8vh; bottom: auto; max-height: 84vh; width: min(600px, calc(100vw - 32px));
+body:not(.touch) .sheet, body:not(.touch) #quest.sheet { inset-block: 0; margin-block: auto; height: fit-content; max-height: calc(88dvh / var(--ui-zoom,1)); width: min(600px, calc(100vw / var(--ui-zoom,1) - 32px));
   border-radius: 16px; padding-bottom: 16px;
   box-shadow: var(--win-shadow), 0 0 0 200vmax rgba(10, 25, 15, .6); }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet.closing { transition: none; } }
@@ -393,7 +430,7 @@ body.touch #bigmap .bm-help { display: none; }
 /* 左上: 「≡ 情報」で開け閉め。閉じているときは「〇〇付近」とクエストだけ */
 #hud-toggle, #fs-hud { pointer-events: auto; align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px;
   font-weight: bold; background: rgba(255,255,255,.92); color: #2d5a3a; box-shadow: 0 1px 4px rgba(0,0,0,.2); touch-action: manipulation; }
-body.hud-min #filters, body.hud-min #nearby, body.hud-min #clock, body.hud-min #here,
+body.hud-min #nearby, body.hud-min #clock, body.hud-min #here,
 body.hud-min #fs-hud { display: none !important; }
 /* 相棒の選択ボタン */
 #pick-toggle { display: none; }
@@ -440,21 +477,33 @@ body.touch #credits { padding-bottom: calc(4px + env(safe-area-inset-bottom)); c
    - 色の意味をそろえる: 牧草の緑＝選んでいる・進む、乾草の黄＝クエスト、空の青＝時刻・オンライン・チャット
    ===================================================================== */
 :root {
-  --cover: #23392a;      /* 野帳の表紙（濃い緑） */
-  --pasture: #3d6b35;    /* 牧草（選んでいる・決定） */
+  --cover: #254f42;      /* 野帳の表紙（濃い緑） */
+  --pasture: #32644f;    /* 牧草（選んでいる・決定） */
   --pasture-pale: #e6eee2;
-  --paper: #f6f7f3;      /* 白樺の紙 */
-  --grid: rgba(91, 143, 185, .16); /* 方眼の線 */
-  --rule: #c9d6dc;       /* 区切り線・枠 */
-  --ink: #1c1d1b;        /* ホルスタインの黒（文字） */
-  --ink-soft: #55605a;
+  --paper: #fff9e9;      /* 白樺の紙 */
+  --grid: rgba(90, 113, 81, .09); /* 方眼の線 */
+  --rule: #d9d8be;       /* 区切り線・枠 */
+  --ink: #203b32;        /* ホルスタインの黒（文字） */
+  --ink-soft: #4e6356;
   --hay: #d9a521;        /* 乾草（クエスト） */
   --hay-pale: #f8efd2;
   --hay-ink: #7a5800;
   --sky: #2c5d84;        /* 空（時刻・オンライン・チャット） */
-  --shadow: 0 2px 8px rgba(20, 35, 25, .22);
+  --shadow: 0 3px 7px rgb(33 55 35 / .22);
+  --font-text: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --font-title: "Zen Maru Gothic", var(--font-text);
+  --fir: #264e41;
+  --milk: #fffdf4;
+  --meadow-tint: #e4eed8;
+  --linen: #f1ead6;
+  --clay-ink: #963f29;
+  --field-stitch: 1px dashed #86967785;
+  --field-curve: cubic-bezier(.22,.92,.29,1.21);
+  --field-paper: radial-gradient(#675b2c14 .75px, transparent .95px) 0 0 / 16px 16px var(--paper);
+  --field-sky: linear-gradient(155deg,#c4deda,#fff0cb);
+  --field-grain: repeating-linear-gradient(9deg,#e7c8840d 0 1px,transparent 1px 4px),repeating-linear-gradient(91deg,#977a3907 0 1px,transparent 1px 3px);
 }
-html, body { font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif; color: var(--ink); }
+html, body { font-family: var(--font-text); color: var(--ink); }
 button, input { font-family: inherit; }
 kbd { font-family: inherit; border-color: #aeb8b0; }
 :focus-visible { outline: 3px solid var(--hay); outline-offset: 2px; }

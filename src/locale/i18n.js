@@ -71,7 +71,7 @@ export function optionName(source, kind, number) {
 }
 
 const originals = new WeakMap();
-const attributes = ["aria-label", "title", "placeholder"];
+const attributes = ["aria-label", "aria-description", "title", "placeholder"];
 function translateValue(node, key, value) {
   const state = originals.get(node) || {};
   const previous = state[key];

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import {exteriorMarker} from "../world/building-space.js";
 import {markerCache} from "./marker-cache.js";
 import {campusPoints,displayRecord} from "../exploration/records.js";
-import { icon } from "../ui/icons.js";
+import { createWalkFilters, filterRecords } from "../ui/walk-filters.js";
 import { PHOTO, LIFT, mountPhoto, photoAppearance, photoBlend, photoLift, photoLimit, decoratePhoto } from "./marker-photo.js";
 import { groupPins, pinStyle, markerRank } from "./marker-plan.js";
 
@@ -90,10 +90,11 @@ export function createMarkers(ctx) {
   // 出す記録の季節は ctx.recordSeason()（"all" ならすべて）。季節の設定とは別に選べる
   const inSeason = (o) => { const s = ctx.recordSeason ? ctx.recordSeason() : env.settings.season; return s === "all" || SEASONS[s].months.includes(Number(o.date?.slice(5, 7))); };
   function rebuildMarkers() {
-    visibleObs = allObs.filter((o) => enabled.has(o.group) && inSeason(o) && matches(o,state(o)));
+    const filtered=filterRecords(allObs,enabled,o=>inSeason(o) && matches(o,state(o)));
+    visibleObs=filtered.visible;
     groups=groupPins(visibleObs,pinInfo,o=>SEASONS[env.season]?.months.includes(Number(o.date?.slice(5,7))));
     styles=groups.pins.map(o=>pinStyle(o,pinInfo,stackCount(o)));
-    updateFilterCounts();
+    filters.update(filtered.counts,visibleObs.length,photoMode);
     const m = new THREE.Matrix4(), c = new THREE.Color();
     groups.pins.forEach((o, i) => {
       const top = markerTop(o), sc = ballScale(o);
@@ -245,41 +246,14 @@ export function createMarkers(ctx) {
   function setPhotoMode(on) {
     photoMode = on;
     writeProgress({markerMode:on ? "photo" : "ball"});
-    photoBtn.classList.toggle("on", on);
     rebuildMarkers();
-    showToast(on ? "目印: 写真" : "目印: 玉");
+    if(!filters.open)showToast(on ? "目印: 写真" : "目印: 玉");
   }
 
-  // 絞り込みボタン
-  const filtersEl = document.getElementById("filters");
-  const counts = {};
-  allObs.forEach((o) => (counts[o.group] = (counts[o.group] || 0) + 1));
-  const filterBtns = {};
-  // ボタンの数字は、選んでいる季節の記録の数
-  function updateFilterCounts() {
-    const n = {};
-    for (const o of allObs) if (inSeason(o)) n[o.group] = (n[o.group] || 0) + 1;
-    for (const [key, b] of Object.entries(filterBtns)) b.querySelector(".n").textContent = n[key] || 0;
-  }
-  Object.entries(GROUPS).forEach(([key, [label, color]]) => {
-    if (!counts[key]) return;
-    const b = document.createElement("button");
-    filterBtns[key] = b;
-    b.innerHTML = `<span class="dot" style="background:${color}"></span>${label} <span class="n">${counts[key]}</span>`;
-    b.onclick = () => {
-      enabled.has(key) ? enabled.delete(key) : enabled.add(key);
-      b.classList.toggle("off", !enabled.has(key));
-      rebuildMarkers();
-    };
-    filtersEl.append(b);
+  const filters=createWalkFilters({
+    groups:GROUPS,records:allObs,enabled,rebuild:rebuildMarkers,
+    togglePhotos:()=>setPhotoMode(!photoMode),opened:ctx.openFilters,closed:ctx.closeFilters,
   });
-  const photoBtn = document.createElement("button");
-  photoBtn.className = "mode";
-  photoBtn.title = "目印を写真で表示する（P キー）";
-  photoBtn.innerHTML = `${icon("photo")} 写真で表示`;
-  photoBtn.classList.toggle("on", photoMode);
-  photoBtn.onclick = (e) => { e.stopPropagation(); setPhotoMode(!photoMode); photoBtn.blur(); };
-  filtersEl.prepend(photoBtn);
 
   const reduce = motionPreference;
   const previous = new Set(), changed = new Set();
@@ -387,11 +361,7 @@ export function createMarkers(ctx) {
     get visible() { return visibleObs; },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
-    resetGroups(){
-      for(const [k,button] of Object.entries(filterBtns)){
-        enabled.add(k);button.classList.remove("off");
-      }
-    },
+    resetGroups(){for(const key of Object.keys(GROUPS))enabled.add(key);},
     preview: cache.preview,
   };
 }

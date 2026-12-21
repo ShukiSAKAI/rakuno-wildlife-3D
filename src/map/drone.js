@@ -3,6 +3,7 @@
 // ドローン視点で学内を自由に飛び回って見渡せる。
 import * as THREE from "three";
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 
 const MAX_DIST = 650;
 const MIN_ALT = 4;
@@ -93,20 +94,28 @@ export function createDrone(ctx) {
   document.body.append(hud);
   for (const ev of ["click", "pointerdown", "mousedown", "touchstart"]) hud.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 
-  hud.innerHTML = `<button type="button" id="dh-toggle" class="touch-only">${icon("tour")} <span>ドローン操作</span></button>
-    <div class="dh-panel">
-      <div class="dh-info">${icon("tour")} <b>ドローンカメラ</b><span id="dh-stat"></span></div>
-      <p class="dh-keys pc-only">WASD：移動 ／ マウス：見回す ／ Space：上昇 ／ C・Shift：下降 ／ ホイール・Z：ズーム ／ E・X：回収</p>
-      <p class="dh-keys touch-only">2本指を広げると寄り、つまむと引きます</p>
-      <div class="dh-btns">
-        <button type="button" id="dh-up" aria-label="上昇">${icon("jump")} 上昇</button>
-        <button type="button" id="dh-down" aria-label="下降">${icon("land")} 下降</button>
-        <button type="button" id="dh-zoom" aria-label="ズームを切り替える">${icon("search")} <span>広角</span></button>
-        <button type="button" id="dh-exit">${icon("back")} 回収して戻る</button>
+  hud.innerHTML = `<div class="dh-info">
+      ${illustration("fly")}<b>ドローン</b><span id="dh-stat"></span>
+      <span class="dh-keys pc-only"><kbd>WASD</kbd> 移動　マウスで見回す</span>
+    </div>
+    <div class="dh-remote">
+      <button type="button" id="dh-toggle" aria-controls="dh-panel" aria-expanded="false">
+        ${icon("tour")} 高度・ズーム</button>
+      <div class="dh-panel" id="dh-panel">
+        <button type="button" id="dh-up" aria-label="上昇">${icon("jump")} 上昇 <kbd>Space</kbd></button>
+        <button type="button" id="dh-down" aria-label="下降">${icon("land")} 下降 <kbd>C / Shift</kbd></button>
+        <small class="dh-pinch">指を広げて拡大、つまんで縮小</small>
+        <button type="button" id="dh-zoom" aria-label="ズームを切り替える">${icon("search")} <span>広角</span><kbd>Z</kbd></button>
       </div>
+      <button type="button" id="dh-exit">${icon("back")} 回収して戻る <kbd>E / X</kbd></button>
     </div>`;
-  const toggleBtn = hud.querySelector("#dh-toggle");
-  toggleBtn.onclick = (e) => { e.stopPropagation(); hud.classList.toggle("dh-open"); };
+  const toggleBtn=hud.querySelector("#dh-toggle");
+  const expand=open=>{
+    hud.classList.toggle("dh-open",open);
+    toggleBtn.setAttribute("aria-expanded",String(open));
+    if(!open)btnClimb=0;
+  };
+  toggleBtn.onclick=e=>{e.stopPropagation();expand(!hud.classList.contains("dh-open"));};
   const statEl = hud.querySelector("#dh-stat");
   const zoomBtn = hud.querySelector("#dh-zoom");
   const zoomLabel = zoomBtn.querySelector("span");
@@ -117,6 +126,9 @@ export function createDrone(ctx) {
     btn.addEventListener("pointerup", off);
     btn.addEventListener("pointercancel", off);
     btn.addEventListener("pointerleave", off);
+    btn.addEventListener("lostpointercapture",off);
+    btn.addEventListener("blur",off);
+    window.addEventListener("blur",off);
   };
   bindHold(hud.querySelector("#dh-up"), 1);
   bindHold(hud.querySelector("#dh-down"), -1);
@@ -129,7 +141,8 @@ export function createDrone(ctx) {
     targetFov = THREE.MathUtils.clamp(fov, FOVS.at(-1), FOVS[0]);
     const preset = FOVS.findIndex((value) => Math.abs(targetFov - value) < 0.1);
     const label = ZOOM_NAMES[preset] ?? `${(lensWidth(FOVS[0]) / lensWidth(targetFov)).toFixed(1)}倍`;
-    if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
+    if(zoomLabel.textContent!==label)zoomLabel.textContent=label;
+    zoomBtn.setAttribute("aria-label",`ズームを切り替える（現在は${label}）`);
   }
   function zoomBy(magnification) {
     if (!active || !Number.isFinite(magnification) || magnification <= 0) return;
@@ -149,13 +162,15 @@ export function createDrone(ctx) {
     setCameraFov(targetFov);
     pos.set(homeX, roofY + 5, homeZ);
     drone.visible = false; // カメラ視点なので自分の機体は隠す
-    hud.classList.remove("dh-open");
+    expand(false);
+    document.body.classList.add("drone-view");
     hud.hidden = false;
-    ctx.showToast?.("ドローンが発進しました。ホイールか2本指でズームできます", 3200);
+    if(!document.body.classList.contains("touch"))ctx.showToast?.("ホイールでズーム。E または X で回収", 2300);
   }
   function stop() {
     if (!active) return;
     active = false;
+    document.body.classList.remove("drone-view");
     btnClimb = 0;
     setCameraFov(baseFov);
     drone.position.set(homeX, roofY + 0.35, homeZ);

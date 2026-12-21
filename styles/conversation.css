@@ -29,17 +29,12 @@ body.touch #t-buttons #t-chat.has-group:not(.on), #side-buttons #pc-chat.has-gro
   overflow: hidden;
 }
 #chat:not([hidden]) { display: flex; flex-direction: column; }
-/* 会話中も待ち合わせ相手と行き先が見えるよう、広い窓では地図の下に寄せる。 */
-@media (min-width: 960px) {
-  body:not(.touch) #chat {
-    left: auto; right: 16px; bottom: max(38px, 5dvh);
-    transform: none; width: min(472px, 41vw); max-height: max(60dvh, 100dvh - 238px);
-  }
-}
-@media (min-width: 960px) and (max-height: 490px) {
-  body:not(.touch) #chat {
-    right: 164px; width: clamp(320px, 47vw - 164px, 472px); max-height: calc(100dvh - 52px);
-  }
+/* 会話中はゲーム内カーソルで操作する。あいさつと班の会話を切り替えても
+   見出しと閉じる位置を動かさない。 */
+body:not(.touch) #chat {
+  left:50%;top:50%;bottom:auto;right:auto;transform:translate(-50%,-50%);
+  width:min(554px,100% - 24px);height:min(528px,87dvh);
+  box-shadow:var(--win-shadow),var(--shade);
 }
 @media (max-height: 360px) {
   body:not(.touch):has(#chat:not([hidden])) #side-buttons { visibility: hidden; }

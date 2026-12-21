@@ -217,7 +217,7 @@ export const guideText = {
   "見回せたね。さっきの一枚、覚えてる？": ["Nice! Remember that photo?","看過周圍了。還記得剛才的照片嗎？","看过周围了。还记得刚才的照片吗？","Bagus! Ingat gambar tadi?","잘 둘러봤어. 아까 그 사진 기억해?","¡Muy bien! ¿Recuerdas la foto?"],
   "並木にいるシオリさんに、この写真で気づいたことを話してみよう。": ["Go back to Shiori by the birches and tell her what you noticed.","回到白樺林道，和詩織分享你在照片裡的發現。","回到白桦林道，和诗织分享你在照片里的发现。","Kembali kepada Shiori di deretan birch dan ceritakan temuanmu.","자작나무 길의 시오리에게 사진에서 눈에 띈 점을 알려 줘요.","Vuelve con Shiori junto a los abedules y cuéntale qué viste."],
   "班の遊びが始まりました。野帳の「ビンゴ」を開いてみよう": ["Group game started! Open Bingo in your notebook.","小組遊戲開始了！打開筆記的賓果。","小组游戏开始了！打开笔记的宾果。","Permainan bermula! Buka Bingo dalam buku nota.","모임 놀이가 시작됐어요. 수첩에서 빙고를 열어 보세요.","¡Empezó el juego! Abre Bingo en el cuaderno."],
-  "発見の手紙が届いたよ。歯車から「班」を開いてみよう": ["New field letter. Open Group in settings.","收到發現的信。在設定裡打開小組。","收到发现的信。在设置里打开小组。","Surat baharu. Buka Kumpulan dalam tetapan.","발견 편지가 왔어요. 설정에서 모임을 여세요.","Carta nueva. Abre Grupo en ajustes."],
+  "発見の手紙が届いたよ。メニューの「仲間」から「班」を開いてみよう": ["New field letter. Open Team → Group.","收到發現信件。從「夥伴」開啟「小組」。","收到发现信件。从“伙伴”打开“小组”。","Surat baharu. Buka Rakan → Kumpulan.","발견 편지가 왔어요. 동료 → 모둠을 여세요.","Nueva carta de campo. Abre Equipo → Grupo."],
   "今はひとりで散歩中です": ["Walking solo for now","暫時想自己散步","暂时想自己散步","Berjalan sendirian","지금 혼자 산책 중이에요","Paseando en solitario"],
   "この班は満員です。ほかの班を選んでください": ["This group is full. Pick another one.","小組已滿，請選擇另一組。","小组已满，请选择另一组。","Kumpulan penuh. Pilih yang lain.","정원이 다 찼어요. 다른 조를 선택해요.","Grupo completo. Elige otro."],
   "新しいメッセージを見る": ["See new messages","查看新訊息","查看新消息","Lihat mesej baharu","새 메시지 보기","Ver mensajes nuevos"],

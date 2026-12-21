@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bindTagControls } from "../src/games/tag/tag-controls.js";
+import { bindTagControls, guardTagResults } from "../src/games/tag/tag-controls.js";
 import { createTagInput } from "../src/games/tag/tag-input.js";
 
 function setup() {
@@ -118,4 +118,50 @@ test("画面切り替えとフォーカス喪失で押下と指の追跡を両�
   canvas.send("pointerdown", 1);
   canvas.send("pointermove", 1, 120, 0);
   assert.deepEqual(turns, []);
+});
+
+function resultInputSetup() {
+  const panel=new EventTarget(),hud=new EventTarget();
+  let time=0;
+  panel.closest=()=>panel;
+  const open=guardTagResults(panel,hud,()=>time);
+  const send=(el,type,at,x=33,detail=1,pointerType="touch")=>{
+    time=at;
+    return el.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),
+      {detail,pointerType,clientX:x,clientY:720}));
+  };
+  send(hud,"pointerdown",0);
+  time=50;open(true);
+  return {open,release:(...a)=>send(panel,"pointerup",...a),click:(...a)=>send(panel,"click",...a),press:(...a)=>send(panel,"pointerdown",...a)};
+}
+
+test("ダッシュの長押しを完走後に離しても、結果から勝手に再出発しない",()=>{
+  const {press,click}=resultInputSetup();
+  assert.equal(click(1052),false);
+  press(1150);
+  assert.equal(click(1219),true);
+});
+
+test("結果の直前と同じ場所の連打だけを除き、別の操作とキーボードを妨げない",()=>{
+  const {press,click,open}=resultInputSetup();
+  press(180);
+  assert.equal(click(275),false);
+  press(290,218);
+  assert.equal(click(361,218),true);
+  assert.equal(click(369,33,0,""),true);
+  assert.equal(click(408,33,1,"mouse"),true);
+  press(470);
+  assert.equal(click(503),true);
+  open(false);
+  assert.equal(click(519),true);
+});
+
+test("連続ジャンプの最後の指が結果表示のあとに離れれば、そこから同じ場所の連打を除く",()=>{
+  const {press,release,click}=resultInputSetup();
+  release(214);
+  assert.equal(click(221),false);
+  press(517);
+  assert.equal(click(619),false);
+  press(638);
+  assert.equal(click(720),true);
 });

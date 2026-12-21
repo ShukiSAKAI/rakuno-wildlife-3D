@@ -51,11 +51,9 @@
 .a2hs-tip { border-radius: 0 4px 4px 0; background: var(--pasture-pale); border-left: 3px solid var(--pasture); color: var(--cover); }
 
 /* ---------- 遊んでいる間: 画面に浮かぶ札 ---------- */
-#filters button, #nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint {
+#nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint {
   background: rgba(246, 247, 243, .94); color: var(--cover); border: 1px solid rgba(35, 57, 42, .16); border-radius: 6px;
 }
-#filters button { padding: 5px 10px; }
-#filters button.mode.on { background: var(--pasture); border-color: var(--pasture); color: #fff; }
 #nearby { border-left: 3px solid var(--pasture); }
 #nearby h3 { color: var(--ink-soft); }
 #nearby li.first { color: var(--cover); }
@@ -79,12 +77,12 @@
 #stick { background: rgba(246, 247, 243, .2); border-color: rgba(246, 247, 243, .7); }
 #knob { background: rgba(246, 247, 243, .9); box-shadow: var(--shadow); }
 /* 開いて選ぶ一覧（相棒・…・しぐさ） */
-#t-more-menu, #gestures { background: rgba(246, 247, 243, .82); border: 1px solid rgba(35, 57, 42, .12); border-radius: 8px; box-shadow: 0 6px 20px rgba(20, 35, 25, .25); }
-#gestures button, #picker button { background: rgba(246, 247, 243, .95); border: 1px solid rgba(35, 57, 42, .12); border-radius: 6px; color: var(--ink); }
+#t-more-menu { background: rgba(246, 247, 243, .82); border: 1px solid rgba(35, 57, 42, .12); border-radius: 8px; box-shadow: 0 6px 20px rgba(20, 35, 25, .25); }
+#picker button { background: rgba(246, 247, 243, .95); border: 1px solid rgba(35, 57, 42, .12); border-radius: 6px; color: var(--ink); }
 body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
-#gestures button small, #picker button small { color: var(--cover); }
-#gestures button:active, #picker button.on { background: var(--pasture); border-color: var(--pasture); }
-#picker button.on small, #gestures button:active small { color: #fff; }
+#picker button small { color: var(--cover); }
+#picker button.on { background: var(--pasture); border-color: var(--pasture); }
+#picker button.on small { color: #fff; }
 
 /* 知らせ */
 #hint, #toast { border-radius: 6px; }
@@ -159,7 +157,7 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
 #chat .help { color: var(--ink-soft); }
 
 /* ---------- 質感: 画面に浮かぶ部品は、すりガラスのように後ろの景色をぼかして透かす ---------- */
-#filters button, #nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint,
+#nearby, #online, #online-list, #hud-toggle, #fs-hud, #keyhint,
 #t-buttons button, :is(#t-pause,#t-info), #t-more-menu, body.touch #pick-toggle, #gestures, #chat, #picker button {
   background-color: rgba(246, 247, 243, .7);
   -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
@@ -176,7 +174,7 @@ body.touch #picker button { border-radius: 50%; box-shadow: var(--shadow); }
 #hint { background: rgba(35, 57, 42, .74); }
 #toast { background: rgba(28, 29, 27, .6); letter-spacing: .04em; }
 #chatlog div { background: rgba(44, 93, 132, .7); }
-#t-buttons button.on, #t-more-menu button.on, #filters button.mode.on, #picker button.on { background-color: rgba(61, 107, 53, .9); }
+#t-buttons button.on, #t-more-menu button.on, #picker button.on { background-color: rgba(61, 107, 53, .9); }
 #minimap { box-shadow: 0 0 0 2px rgba(255, 255, 255, .7), 0 6px 18px rgba(20, 35, 25, .25); }
 /* 紙の画面（詳細・クエスト・全体図）は、浮いている厚みが分かるように影を2段にする */
 #detail, #quest, #journal, #bigmap { box-shadow: 0 1px 2px rgba(10, 25, 15, .2), 0 18px 48px rgba(10, 25, 15, .34); }
@@ -257,9 +255,13 @@ body.touch button, body.touch #minimap { touch-action: manipulation; }
 /* ---------- アイコン（Streamline、CC BY 4.0。icons.js） ---------- */
 .ic { width: 1.2em; height: 1.2em; vertical-align: -0.25em; flex: none; pointer-events: none; }
 /* ICOOON MONO の絵: 文字の色で塗り、形は icons.js が作る型（マスク）で切り抜く */
-.ic-m { display: inline-block; background: currentColor; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+/* 型が届く前に塗ると、すべての動物が四角い印に見える。色は型と一緒に指定する。 */
+.ic-m { display: inline-block; background: transparent; -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
 .mono-icons-unavailable .ic-m { background: none; text-align: center; }
 .mono-icons-unavailable .ic-m::before { content: "◇"; }
+.mono-icons-unavailable .avoid-row .ic-m {visibility:hidden}
+.avoid-row button.on .ic-m {display:none}
+.avoid-row button.on::before {width:1.2em;margin-right:0}
 #t-buttons button .ic, :is(#t-pause,#t-info) .ic, #t-more-menu button .ic, #pick-toggle .ic, #picker button .ic { display: block; margin: auto; width: 26px; height: 26px; }
 :is(#t-pause,#t-info) .ic { width: 24px; height: 24px; }
 #picker button .ic { width: 30px; height: 30px; }
@@ -368,7 +370,7 @@ body.touch #questlog #book-btn kbd { display: none; }
   border-radius: 4px;
   background: rgba(251, 250, 245, .94);
   color: var(--ink-soft);
-  font: 12px/1.4 "BIZ UDPGothic", system-ui, sans-serif;
+  font: 12px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif;
   box-shadow: 0 1px 4px rgba(20, 35, 25, .18);
 }
 .bm-popup .maplibregl-popup-tip { opacity: .75; }

@@ -82,3 +82,27 @@ body.touch.pick-open #pick-toggle { outline: 2px solid #ffebae; outline-offset: 
   #picker button:active .buddy-face { transform: scale(.9); }
 }
 @keyframes buddy-open { from { opacity: 0; transform: translateX(-8px); } }
+
+/* 散歩中は選んだ顔がしおりになる。一覧と同じ背景と、選択を示す印。 */
+body.touch:not(.pick-open) #pick-toggle {
+  overflow:visible;background:#fff9e8;color:var(--cover);
+  box-shadow:0 0 0 2px var(--cover),0 4px 8px #172d294a;border:2px solid var(--paper);
+}
+body.touch #pick-toggle .buddy-face {width:clamp(27px,4.25dvh,35px);max-width:84%}
+body.touch #pick-toggle small {font-family:var(--font-title);line-height:1.05}
+body.touch #pick-toggle::after,body:not(.touch) #picker button.on::after {
+  content:"";position:absolute;right:-1px;top:-1px;width:14px;height:14px;border:2px solid var(--paper);
+  background:radial-gradient(circle,var(--cover) 19%,#f3c565 25%);border-radius:50%;
+  pointer-events:none;box-shadow:0 1px 2px #2c483e44;
+}
+body:not(.touch) #picker {border-radius:16px;box-shadow:0 2px 0 #bdab88,0 4px 0 #365640,0 6px 10px #0c251c40}
+body:not(.touch) #picker button {border-radius:12px;font-family:var(--font-title)}
+body:not(.touch) #picker .buddy-face {box-shadow:0 0 0 2px var(--paper),0 0 0 3px #ddcbaa}
+body:not(.touch) #picker button small {margin-top:2px;font-size:12px;line-height:1.2}
+body:not(.touch) #picker button.on::after {width:10px;height:10px;right:3px;top:3px;border-width:1px}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) #picker button:is(.aim-over,:focus-visible) .buddy-face {transform:translateY(-3px) rotate(-5deg)}
+  @media(hover:hover) {
+    html:not(.less-motion) #picker button:hover .buddy-face {transform:translateY(-3px) rotate(-5deg)}
+  }
+}

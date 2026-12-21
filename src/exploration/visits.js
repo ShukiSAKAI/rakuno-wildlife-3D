@@ -130,7 +130,7 @@ export function createVisits(ctx) {
     const r=m.route;
     if(!r)return;
     if (r.from!==ctx.net()?.myId && prev?.route?.id!==r.id && state.filter===0 && ctx.canOpen() && savedPhoto(archive,r.id,r.media))
-      ctx.ui.showToast("寄り道に誘われました。歯車から「班」を開こう",3500);
+      ctx.ui.showToast("寄り道に誘われました。メニューの「仲間」から「班」を開こう",3500);
     if(ctx.bookOpen() && ctx.route.startsWith("visit"))refresh(true);
   }
   ctx.memories=memories;

@@ -30,6 +30,7 @@ export function createScenes(hud) {
   const label = scene.querySelector("span"), title = scene.querySelector("strong");
   const cue = scene.querySelector(".tag-cue"), tip = scene.querySelector("small");
   const brief=scene.querySelector(".tag-goal-preview");
+  const reminder=hud.querySelector(".tag-targets");
   const reveal=document.createElement("div");
   reveal.className="tag-reveal";
   scene.append(reveal);
@@ -106,10 +107,13 @@ export function createScenes(hud) {
     const {rule,area,duration,prep,targets=[],course}=options;
     opening=!course&&prep>=8000?options:null;
     brief.replaceChildren();
+    reminder.replaceChildren();
     for(const card of targets){
       const item=document.createElement("span");
       item.dataset.index=card.target;
-      item.textContent=card.masked ? "目標"+card.target : card.record.name;
+      const name=card.masked ? "目標"+card.target : card.record.name;
+      item.textContent=name;
+      item.setAttribute("aria-label",card.target+"　"+name);
       if(canShowPhoto(card)){
         const img=new Image();
         img.crossOrigin="anonymous";img.alt="";img.onerror=()=>{img.remove();item.classList.add("no-photo");};
@@ -135,6 +139,8 @@ export function createScenes(hud) {
   function go() {
     showOpening(0);
     setCue("開始！");
+    // 秒読みの写真と番号を再利用し、途中で得点を開いたときも同じ3種を見せる。
+    reminder.replaceChildren(...brief.children);
     show("go");
     timer = setTimeout(clear, 750);
   }

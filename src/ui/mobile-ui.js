@@ -5,7 +5,8 @@ import { installWalkTools } from "./walk-tools.js";
 // あわせて、全画面表示（Android）と、ホーム画面に追加して開く案内（iPhone）を用意する。
 import { TOUCH } from "./device.js";
 import { icon } from "./icons.js";
-import { getLanguage } from "../locale/i18n.js";
+import { illustration } from "./field-art.js";
+import { getLanguage, t } from "../locale/i18n.js";
 const $ = (id) => document.getElementById(id);
 const pocketLabels = {
   ja:["相棒","野帳"], en:["Buddy","Book"], "zh-Hans":["伙伴","图鉴"], "zh-Hant":["夥伴","圖鑑"],
@@ -26,44 +27,34 @@ function button(id, label, aria) {
   return b;
 }
 
-// 分類の数が多いので、PCでも必要なときだけ開く。
-const filterToggle = $("filters-toggle");
-function setFiltersOpen(open) {
-  document.body.classList.toggle("filters-open", open);
-  filterToggle.setAttribute("aria-expanded", String(open));
-  filterToggle.querySelector("span").textContent = open ? "分類の絞りこみを閉じる" : "分類で絞りこむ";
-  if (open) {
-    const list = $("filters");
-    list.scrollTop = 0;
-    list.scrollIntoView({block: "nearest"});
-  }
+// 読み物ではブラウザの拡大を使える。散歩の視点、地図、写真の切り取りは専用の操作を守る。
+const zoomed=()=>window.visualViewport?.scale>1.01;
+function readingZoom(target){
+  return zoomed()||!!target?.closest?.(".sheet,dialog,#fieldbook,#journal,#startup,#start,#feature-menu,#keyhelp,#t-more-menu")&&
+    !target.closest("#bigmap,#photo-zoom,.zoom-stage,.ex-view,.ex-crop,.fb-cover-photo,.fb-framing-preview,.lab-field");
 }
-filterToggle.onclick = (e) => {
-  e.stopPropagation();
-  setFiltersOpen(!document.body.classList.contains("filters-open"));
-};
-
-// 写真や地図は各画面の処理で拡大する。ページの倍率は変えない。
 const guard = { capture:true, passive:false };
 for (const type of ["gesturestart","gesturechange"]) {
-  window.addEventListener(type,e=>e.preventDefault(),guard);
+  window.addEventListener(type,e=>{if(!readingZoom(e.target))e.preventDefault();},guard);
 }
 window.addEventListener("touchmove",e=>{
-  if (e.touches.length>1 && e.cancelable) e.preventDefault();
+  if(e.touches.length>1&&e.cancelable&&!readingZoom(e.target))e.preventDefault();
 },guard);
 window.addEventListener("wheel",e=>{
-  if (e.ctrlKey || e.metaKey) e.preventDefault();
+  // Ctrl は散歩のゲーム内カーソルに割り当て済み。キーボードの倍率操作は妨げない。
+  if(e.ctrlKey||e.metaKey)e.preventDefault();
 },guard);
-window.addEventListener("keydown",e=>{
-  if ((e.ctrlKey || e.metaKey) && ["+","=","-","0"].includes(e.key)) e.preventDefault();
-},true);
 if (TOUCH) {
   document.body.classList.add("hud-min");
+  // 拡大したまま案内を閉じても、景色の上で二本指をつまんで元に戻せる。
+  const updateZoom=()=>document.documentElement.classList.toggle("reading-zoom",zoomed());
+  window.visualViewport?.addEventListener("resize",updateZoom);
+  updateZoom();
   // 2本目の指でのタップ: スティックで歩きながら（または見回しながら）でもボタンを押せるようにする。
   // 2本目の指で click を補うのは、景色を見たまま使う操作だけ。野帳の写真や窓の中で
   // 指を広げたときに、タブを切り替えたり次のページを開いたりしない。
   const simultaneous = [
-    "#t-buttons button","#t-more-menu button","#pick-toggle","#walk-scope button","#drone-hud button",
+    "#t-buttons button","#t-more-menu button","#flight-manual","#pick-toggle","#walk-scope button","#drone-hud button",
     "#tag-hud [data-skill]","#tag-hud .tag-top",".cast-buttons button",".cast-replay button",
     '[data-ol="hall:next"]','[data-ol="hall:prev"]',
   ].join(",");
@@ -77,16 +68,16 @@ if (TOUCH) {
   // 長押しで出る拡大鏡（文字を選ぶための虫めがね）と、すばやい2回タップでの拡大を止める。
   // 指の動きは pointer の知らせで受け取っているので、touch の知らせを止めても操作はそのまま
   document.addEventListener("touchstart", (e) => {
-    if (e.target.closest?.("canvas#scene, #stick")) e.preventDefault();
+    if (!zoomed()&&e.target.closest?.("canvas#scene, #stick")) e.preventDefault();
   }, { passive: false });
 
-  // ---- 左上の情報: 小さな「≡」ボタンと、季節・月・時刻・天気の1行の札を横に並べる ----
-  // 札は情報を閉じていてもいつも出す。くわしい情報（場所・分類・クエスト）は「≡」で開く
+  // ---- 左上の情報: 小さな位置の印ボタンと、季節・月・時刻・天気の1行の札を横に並べる ----
+  // 札は情報を閉じていてもいつも出す。くわしい情報（場所・分類・クエスト）は位置の印で開く
   const hud = $("hud");
   const clockEl = $("clock");
   const hudBar = document.createElement("div");
   hudBar.id = "hud-bar";
-  const hudBtn = button("hud-toggle", icon("menu"), "情報を開く");
+  const hudBtn = button("hud-toggle", icon("here"), "場所と分類を開く");
   const seasonPill = document.createElement("span");
   seasonPill.id = "hud-season";
   seasonPill.hidden = true;
@@ -96,8 +87,8 @@ if (TOUCH) {
   let lastShort = "";
   const syncHudBtn = () => {
     const min = document.body.classList.contains("hud-min");
-    hudBtn.innerHTML = min ? icon("menu") : "×";
-    hudBtn.setAttribute("aria-label", min ? "情報を開く" : "情報を閉じる");
+    hudBtn.innerHTML = min ? icon("here") : icon("close");
+    hudBtn.setAttribute("aria-label", min ? "場所と分類を開く" : "場所と分類を閉じる");
     hudBtn.setAttribute("aria-expanded", String(!min));
     const s = clockEl?.dataset?.season || "";
     seasonPill.textContent = s;
@@ -111,8 +102,21 @@ if (TOUCH) {
     }
   };
   hud.prepend(hudBar);
+  // 時刻の行数、GPS、依頼などで高さが変わる。通知と散歩中のボタンを重ねない。
+  const notices=[$("toast"), $("legend-banner")].filter(Boolean);
+  if(notices.length&&typeof ResizeObserver!=="undefined"){
+    const flight=$("flight-height");
+    const position=()=>{
+      const bottom=Math.ceil(Math.max(hud.getBoundingClientRect().bottom,flight?.getBoundingClientRect().bottom||0));
+      for (const notice of notices) notice.style.setProperty("--status-floor",`${bottom+9}px`);
+    };
+    const followHud=new ResizeObserver(position);
+    followHud.observe(hud);
+    if(flight)followHud.observe(flight);
+    position();
+  }
   hudBtn.onclick = () => {
-    if (document.body.classList.toggle("hud-min")) setFiltersOpen(false);
+    document.body.classList.toggle("hud-min");
     syncHudBtn();
   };
   if (clockEl) new MutationObserver(syncHudBtn).observe(clockEl, { attributes: true, attributeFilter: ["data-season", "data-season-key", "data-short"] });
@@ -127,22 +131,42 @@ if (TOUCH) {
   const showBuddy = () => {
     const on = picker.querySelector("button.on");
     const art = on?.querySelector(".buddy-face");
+    const name = on?.querySelector("small")?.textContent;
+    pickBtn.setAttribute("aria-label", name ? t("相棒を選ぶ（今の相棒は{name}）",{name}) : "相棒を選ぶ");
     pickBtn.innerHTML = (art?.outerHTML || icon("paw")) + `<small translate="no">${pocketLabel(0)}</small>`;
   };
-  // 相棒のボタン: 1回押すと一覧を開け閉め。すばやく2回（ダブルタップ）で、今の相棒を呼ぶ
-  let pickTapAt = 0, pickTimer = 0;
-  pickBtn.onclick = () => {
-    const now = performance.now();
-    if (now - pickTapAt < 400) {
-      clearTimeout(pickTimer); pickTapAt = 0;
+  // 2回目の指が触れたときに一覧の予約を止める。描画が重くても指の下で窓を開かない。
+  const tapDelay = 320;
+  let firstTap = null, nextTap = null, pickTimer;
+  function cancelPick() {
+    clearTimeout(pickTimer);
+    firstTap = nextTap = null;
+  }
+  document.addEventListener("pointerdown", e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    const twice = firstTap !== null && e.timeStamp - firstTap < tapDelay && pickBtn.contains(e.target);
+    cancelPick();
+    if (twice) nextTap = e.pointerId;
+  }, true);
+  pickBtn.addEventListener("pointerup", e => {
+    if (nextTap !== e.pointerId) return;
+    // 指を外に滑らせるなど、クリックが発生しなかった場合の後始末。
+    pickTimer = setTimeout(cancelPick, tapDelay);
+  });
+  pickBtn.addEventListener("pointercancel", cancelPick);
+  window.addEventListener("blur", cancelPick);
+  pickBtn.onclick = e => {
+    const twice = nextTap !== null || (firstTap !== null && e.timeStamp - firstTap < tapDelay);
+    cancelPick();
+    if (twice) {
       dispatchEvent(new CustomEvent("call-buddy"));
       return;
     }
-    pickTapAt = now;
+    firstTap = e.timeStamp;
     pickTimer = setTimeout(() => {
-      pickTapAt=0;
+      cancelPick();
       dispatchEvent(new CustomEvent("prepare-buddy"));
-    }, 320);
+    }, tapDelay);
   };
   new MutationObserver(showBuddy).observe(picker, { subtree: true, attributeFilter: ["aria-pressed"], childList: true });
   showBuddy();
@@ -153,13 +177,13 @@ if (TOUCH) {
     if (hud && here && clock) { const row = document.createElement("div"); row.id = "hud-status"; here.before(row); row.append(here, clock); }
     // 全画面のボタンは、このあとで作られるので、作られてからまとめる
     setTimeout(() => {
-      // 「≡」は左上の札（#hud-bar）に置いたままにし、全画面ボタンだけを札の下の行へ移す
+      // 位置の印は左上の札（#hud-bar）に置いたままにし、全画面ボタンだけを札の下の行へ移す
       const fs2 = $("fs-hud"), bar = $("hud-bar");
       if (fs2 && bar && !$("hud-top")) { const row = document.createElement("div"); row.id = "hud-top"; bar.after(row); row.append(fs2); }
     }, 0);
   }
   // ---- 散歩中のボタン: 固定グリッド（看板・動物に近づいても他のボタン位置が絶対にズレない） ----
-  const bookBtn = button("t-book", `${icon("book")}<small translate="no">${pocketLabel(1)}</small>`, "野帳を開く");
+  const bookBtn = button("t-book", `${illustration("book")}<small translate="no">${pocketLabel(1)}</small>`, "野帳を開く");
   document.addEventListener("languagechange", () => {
     showBuddy();
     bookBtn.querySelector("small").textContent = pocketLabel(1);

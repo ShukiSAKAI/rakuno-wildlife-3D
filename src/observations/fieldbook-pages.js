@@ -1,3 +1,4 @@
+import { illustration } from "../ui/field-art.js";
 import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { icon } from "../ui/icons.js";
 import { notebookPath, pictureSteps, scenePrint, photoMark } from "../ui/trail-guide.js";
@@ -58,7 +59,11 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
   }
 
   const days = book => journalDays(book, visible, name => !!record(name)?.photo);
-  function firstPage() {
+  function firstPage(diaryName) {
+    if (diaryName) return `<div class="fb-begin">
+      ${illustration("diary")}<h3>最初の一枚は散歩日記に</h3>
+      <p>「${esc(diaryName)}」との出会いを日記に残しました。写真図鑑の登録種数には含めません。</p>
+      <button type="button" class="fb-first-next" data-first-desk="diary">散歩日記を開く</button></div>`;
     const welcome = !walk?.freeStart && !walk?.reported;
     const first = welcome && !walk?.event && walk?.photo?.("first");
     const path = first ? pictureSteps([

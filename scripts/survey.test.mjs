@@ -63,6 +63,18 @@ test("訪問後は100m区画で示し、未訪問・発見済み・伏せた依�
   assert.deepEqual(r.counts,{birch:2,pond:1});
   assert.deepEqual(r.ranges.map(({x,z,n})=>[x,z,n]),[[-550,-50,1]]);
 });
+test("月別の件数は地図の条件を守り、月不明は通年にだけ含める",()=>{
+  const {atlas,state}=sample();
+  const rows=[a,b,c,d,{...e,date:""}];
+  const filtered=o=>({...state(o),hidden:o===c,goal:o===d,active:false});
+  const {months,counts}=distribution(rows,filtered,atlas,{});
+  assert.equal(months[0],1);
+  assert.equal(months[4],0);
+  assert.equal(months[5],1);
+  assert.equal(months[6],1);
+  assert.equal(months.reduce((n,x)=>n+x,0),Object.values(counts).reduce((n,x)=>n+x,0));
+  assert.equal(distribution([a,b],filtered,atlas,{}).months[0],0);
+});
 test("野帳・クイズの範囲は登録した種だけ。点や表示枠から未確認、非公開、移動した元の場所は分からない",()=>{
   const {atlas,state}=sample(),ok=()=>true;
   const view=mapReveal([...records,b,e],atlas,state,ok);

@@ -1,10 +1,15 @@
 // 広場のあいさつと班だけの会話。自由入力を公開側の送信処理へ渡さない。
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
+
+const stamps=["glove","watch","flag","heart","chat"];
 import { CHAT_CATEGORIES } from "./chat.js";
 import { groupText, GROUP_TEXT_MAX, groupAudience } from "./group-text.js";
 import { t } from "../locale/i18n.js";
 
 export function createChatPanel({el, net, sendPublic, opened, closed, openTeam}) {
+  el.setAttribute("role","dialog");
+  el.setAttribute("aria-modal","true");
   const buttons = [...document.querySelectorAll("#pc-chat, #t-chat")];
   const field = () => el.querySelector("#gc-input");
   const log = () => el.querySelector(".gc-history");
@@ -20,6 +25,8 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
       privateMode=before.privateMode && inGroup();
       tab=before.tab;
       render();
+      if (privateMode) focus();
+      else focusCategory();
       return;
     }
     const back=returnTo;
@@ -40,6 +47,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
   };
   const focus = () => !document.body.classList.contains("touch") && field()?.focus({preventScroll:true});
 
+  const focusCategory=()=>el.querySelector(".tabs .on")?.focus({preventScroll:true});
   function updateButtons() {
     const amount = unread>9 ? "9+" : String(unread);
     // 描き直されるしおり・オンライン一覧にも印を残す。新着で入力やスクロールを動かさない。
@@ -163,7 +171,8 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     input.setAttribute("aria-invalid", String(over));
     input.disabled=!canTalk();
     button.disabled=!!pending || !count || over || !canTalk() || wait>0;
-    button.textContent=pending ? "送信中" : wait>0 ? Math.ceil(wait/1000)+" s" : "送る";
+    button.classList.toggle("gc-verify",checkAudience && !pending && !over && count>0);
+    button.textContent=pending ? "送信中" : wait>0 ? Math.ceil(wait/1000)+" s" : button.classList.contains("gc-verify")?"宛先確認":"送る";
     el.querySelector(".gc-restore").hidden=!saved;
     if (wait>0) cooling=setTimeout(updateInput,Math.min(wait+20,500));
   }
@@ -174,19 +183,19 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     if (privateMode) unread=0;
     el.classList.toggle("gc-private",privateMode);
     el.innerHTML=`<header>
-      <button type="button" class="paper-prev chat-prev">${icon("back")} 戻る</button>
+      <button type="button" class="paper-prev chat-prev" aria-label="戻る">${icon("back")} <span>戻る</span></button>
       <div class="gc-where">${inGroup() ? `
         <button type="button" data-channel="group" aria-pressed="${privateMode}">${icon("lock")} 班だけ <small class="gc-unread"></small></button>
         <button type="button" data-channel="public" aria-pressed="${!privateMode}">${icon("gesture")} 全員にあいさつ</button>` :
-        `<b>${icon("gesture")} 全員にあいさつ</b>`}</div>
+        `<b>${illustration("glove")} 全員にあいさつ</b>`}</div>
       <button type="button" class="chat-close" aria-label="閉じる">${icon("close")}</button></header>`;
     if (!privateMode) {
       const cat=CHAT_CATEGORIES[tab];
       el.insertAdjacentHTML("beforeend",`<div class="gc-public">
-        <div class="tabs">${CHAT_CATEGORIES.map((c,i)=>`<button type="button" data-tab="${i}" aria-pressed="${i===tab}" class="${i===tab?"on":""}">${icon(c.icon)} ${c.name}</button>`).join("")}</div>
+        <div class="tabs">${CHAT_CATEGORIES.map((c,i)=>`<button type="button" data-tab="${i}" aria-pressed="${i===tab}" class="${i===tab?"on":""}">${illustration(stamps[i])}<span>${c.name}</span></button>`).join("")}</div>
         <div class="phrases">${cat.phrases.map(([id,text],i)=>`<button type="button" data-id="${id}"><kbd>${i+1}</kbd>${text}</button>`).join("")}</div>
         <p class="help"><kbd>1</kbd>〜<kbd>${cat.phrases.length}</kbd> で送る　<kbd>←</kbd><kbd>→</kbd> 種類を切り替え</p>
-        ${!inGroup()?`<button type="button" class="gc-join">${icon("online")} 班で話す <small>${group?"中継の更新を待っています":"仲間を誘う・招待券で参加"}</small></button>`:""}
+        ${!inGroup()?`<button type="button" class="gc-join">${illustration("friends")} <span>班で話す <small>${group?"中継の更新を待っています":"仲間を誘う・招待券で参加"}</small></span></button>`:""}
       </div>`);
     } else {
       el.insertAdjacentHTML("beforeend",`
@@ -198,7 +207,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
         </div>
         <ul class="gc-members" id="gc-members" translate="no" hidden></ul>
         <ol class="gc-history" role="log" aria-live="polite" aria-label="班の会話">
-          <li class="gc-empty">${icon("chat")}<strong></strong><span></span></li>
+          <li class="gc-empty">${illustration("chat")}<strong></strong><span></span></li>
         </ol>
         <button type="button" class="gc-latest" hidden>${icon("land")} 新しいメッセージを見る</button>
         <button type="button" class="gc-restore" hidden>書きかけの文を切り替える</button>
@@ -243,6 +252,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
       render();
       opened();
       if (privateMode) focus();
+      else if (!document.body.classList.contains("touch")) focusCategory();
     } else if (!el.hidden) {
       returnTo=null;
       trail.length=0;
@@ -276,6 +286,8 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
     if (!value || [...value].length>GROUP_TEXT_MAX || !canTalk() || performance.now()<until) return;
     if (checkAudience) {
       checkAudience=false;
+      showRecipients(true);
+      updateInput();
       say("宛先が変わりました。確認して、もう一度送ってね。");
       return;
     }
@@ -343,10 +355,17 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
       rememberChannel();
       tab=Number(b.dataset.tab);
       render();
-      el.querySelector(".tabs .on").focus({preventScroll:true});
+      focusCategory();
     } else if (!privateMode && b.dataset.id) sendPublic(Number(b.dataset.id));
   });
   el.addEventListener("keydown",e=>{
+    if (e.key==="Tab" && !e.isComposing && !composing) {
+      const controls=[...el.querySelectorAll("button:enabled,input:enabled")].filter(b=>b.getClientRects().length);
+      const i=controls.indexOf(document.activeElement);
+      e.preventDefault();e.stopPropagation();
+      controls[(i+(e.shiftKey?-1:1)+controls.length)%controls.length]?.focus();
+      return;
+    }
     if (e.target!==field()) return;
     e.stopPropagation();
     if (composing || e.isComposing || e.keyCode===229) return;
@@ -375,6 +394,7 @@ export function createChatPanel({el, net, sendPublic, opened, closed, openTeam})
         rememberChannel();
         tab=(tab+count+(e.key==="ArrowRight"?1:-1))%count;
         render();
+        focusCategory();
       } else if (e.key==="Enter") toggle(false);
       else return true;
     }

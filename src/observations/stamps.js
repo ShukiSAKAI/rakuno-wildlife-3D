@@ -1,7 +1,13 @@
+import {placeName,t} from "../locale/i18n.js";
 import {writeProgress} from "../progress/write.js";
 // スタンプ帳（シオリさんのお願い1のお礼）。名前の付いた場所に行くとスタンプが押され、野帳の「スタンプ」のページに並ぶ。
 // 場所の一覧（spots）は main.js が地図から作る: [{ id, name, icon, pts: [[x, z], ...], r }]
-import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
+
+const prints=new Map([
+  ["白樺並木","avenue"],["中央館","central"],["成池","pond"],["黒澤記念講堂","assembly"],
+  ["希望の塔","tower"],["インテリジェント牛舎","buddy"],["森の散策路","forest"],["南西の圃場","field"],
+]);
 
 const SAVE_KEY = "stamps";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -27,7 +33,7 @@ export function createStamps(api) {
     got[s.id] = today();
     persist();
     const n = api.spots().filter((p) => got[p.id]).length, all = api.spots().length;
-    api.showToast(`スタンプを押しました：${s.name}（${n}/${all}）`, 3200);
+    api.showToast(t("スタンプを押しました：{place}（{count}/{all}）",{place:placeName(s.name),count:n,all}), 3200);
     api.onStamp?.();
   }
 
@@ -35,11 +41,10 @@ export function createStamps(api) {
   function html() {
     const spots = api.spots(), n = spots.filter((s) => got[s.id]).length;
     return `<div class="st-page">
-      <p class="st-lead">名前の付いた場所に行くと、スタンプが押されます。${n}/${spots.length}こ集めました。</p>
+      <p class="st-lead"><b>${n} / ${spots.length}</b><span>${n===spots.length?"全部集まりました。シオリさんに見せに行こう。":"立ち寄ると自動で押されます。"}</span></p>
       <ul class="st-grid">${spots.map((s) => `<li class="st-cell${got[s.id] ? " on" : ""}">
-        <span class="st-mark" aria-hidden="true">${icon(s.icon)}</span>
-        <b>${esc(s.name)}</b><small>${got[s.id] ? `${esc(got[s.id])} に押した` : "まだ"}</small></li>`).join("")}</ul>
-      ${n === spots.length ? `<p class="st-lead">全部集まりました。シオリさんに見せに行こう。</p>` : ""}
+        <span class="st-mark" aria-hidden="true">${illustration(prints.get(s.id)||"stamp")}</span>
+        <b>${esc(s.name)}</b><small>${got[s.id] ? `${esc(got[s.id])} に押した` : "印はまだ"}</small></li>`).join("")}</ul>
     </div>`;
   }
 

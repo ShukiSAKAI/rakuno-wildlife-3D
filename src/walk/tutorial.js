@@ -213,7 +213,7 @@ export function createTutorial(api) {
       const b = document.querySelector(sel.trim());
       if (b && b.getClientRects().length > 0 && !b.closest("[hidden]")) { b.classList.add("tu-glow"); if (s.target.includes("#t-more") && sel.includes("#t-more")) continue; break; }
     }
-    // 「…」の中のボタン: メニューが開いていれば中のボタン、閉じていれば「…」を光らせる
+    // 「道具」が開いていれば中のボタン、閉じていれば「道具」を光らせる
     if (s.target.includes("#t-more")) {
       const menuOpen = !document.getElementById("t-more-menu")?.hidden;
       document.getElementById("t-more")?.classList.toggle("tu-glow", !menuOpen);
@@ -291,8 +291,8 @@ export function createTutorial(api) {
     const anchor = [document.getElementById("t-pause"), document.getElementById("minimap")].find((a) => a && a.getClientRects().length > 0);
     if (!anchor) return;
     const r = anchor.getBoundingClientRect();
-    el.style.top = `${r.bottom + 8}px`;
-    el.style.right = `${innerWidth - r.right}px`;
+    el.style.top = `calc(${r.bottom + 8}px / var(--ui-zoom,1))`;
+    el.style.right = `calc(${innerWidth - r.right}px / var(--ui-zoom,1))`;
     el.style.left = "auto";
   }
   const setFold = (on) => {

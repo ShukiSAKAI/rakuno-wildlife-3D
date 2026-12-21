@@ -82,23 +82,16 @@
 .fb-cover figcaption i { font-family: "Times New Roman", Times, serif; font-size: 17px; }
 .fb-cover-actions button { color: var(--cover-gold); }
 .fb-cover-paper { background: repeating-linear-gradient(4deg, transparent 0 18px, #76695044 19px 21px, transparent 22px 33px), #f3ead6; }
-.fb-cover-cow { --cover-gold: #f5d38a; background: radial-gradient(ellipse at 0 40%, #181c19 18%, transparent 18.5%), radial-gradient(ellipse at 103% 83%, #171b18 18%, transparent 18.5%), linear-gradient(#202620 0 20%, #f5f1e6 20% 78%, #202620 78%); }
+.fb-cover-cow { --cover-gold: #f5d38a; background: radial-gradient(ellipse at 0 40%, #181c19 18%, transparent 18.5%), radial-gradient(ellipse at 103% 83%, #171b18 18%, transparent 18.5%), radial-gradient(ellipse at 75% -8%, #202620 17%, transparent 17.5%), radial-gradient(ellipse at 28% 107%, #202620 18%, transparent 18.5%), #f5f1e6; }
 .fb-cover-cow figure { background: #202620; border-radius: 6px; padding: 6px; }
 .fb-cover-dialog, #fieldbook .fb-cover-editor { width: min(340px, calc(100vw - 24px)); max-height: 85dvh; overflow: auto; margin: auto; padding: 14px; border: 0; border-radius: 10px; color: var(--ink); background: var(--paper); box-shadow: var(--win-shadow); }
 .fb-cover-editor::backdrop { background: rgb(15 28 19 / .22); }
 .fb-cover-editor header { display: flex; align-items: center; justify-content: space-between; }
 .fb-cover-editor button { font: inherit; cursor: pointer; }
-.fb-settings-close { border: 0; background: transparent; font-size: 22px !important; min-width: 36px; }
-.fb-cover-groups { display: flex; flex-wrap: wrap; gap: 5px; }
-.fb-cover-groups button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #4c64564a; background: #4c64561f; color: var(--cover); }
-.fb-cover-groups button[aria-pressed="true"] { background: var(--cover); color: white; }
-@media (min-width: 1040px) {
-  #fieldbook .fb-cover-editor { margin: auto auto auto calc(50% + 185px); }
-}
-@media (max-width: 600px) {
-  #fieldbook .fb-cover-editor { margin: auto auto 8px; max-height: 52dvh; }
-  #fieldbook:has(.fb-cover-editor[open]) { top: 8px; transform: translateX(-50%); }
-}
+.fb-settings-close {border:0;background:transparent;min-width:44px}
+.fb-cover-groups {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.fb-cover-groups button {display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #4c64564a;background:var(--meadow-tint);color:var(--cover)}
+.fb-cover-groups button[aria-pressed="true"] {background:var(--cover);color:white;box-shadow:inset 0 -3px var(--hay-pale)}
 
 .fb-cover { min-height: min(560px, calc(100dvh - 16px)); }
 .fb-cover-photo { overflow: hidden; border-radius: 6px; }
@@ -146,7 +139,9 @@
 /* 着替えの見本 */
 #startup-outfits { overflow: hidden; border: 1px solid #adbcad; border-radius: 6px; background: #e8eee3; }
 .startup-outfit-strip, .startup-outfit-cards { display: flex; width: max-content; }
-.startup-outfit-strip { animation: startup-outfit-scroll 22s linear infinite; }
+/* プレイヤーが「順に見る」を押した間だけ進める。手動でも横に送れる。 */
+:root:not(.less-motion) .startup-outfit-strip { animation: startup-outfit-scroll 22s linear infinite; }
+:root.less-motion .startup-outfit-cards[aria-hidden],:root.less-motion #startup-avoid #startup-outfits-motion {display:none}
 .startup-outfit-cards { gap: 8px; padding: 8px 8px 8px 0; }
 .startup-outfit-cards figure { width: 106px; margin: 0; padding: 5px; text-align: center; background: var(--paper); border-radius: 4px; }
 .startup-outfit-cards img { display: block; width: 100%; height: 115px; object-fit: contain; }
@@ -156,7 +151,7 @@
 @keyframes startup-outfit-scroll { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) {
   #startup-outfits { overflow-x: auto; }
-  .startup-outfit-strip { animation: none; }
+  :root .startup-outfit-strip { animation: none; }
   .startup-outfit-cards[aria-hidden], #startup-avoid #startup-outfits-motion { display: none; }
 }
 
@@ -214,7 +209,7 @@
 
 /* 表紙設定は画面上から開き、本文だけ縦にスクロールする */
 #fieldbook .fb-cover-editor {
-  margin-block: max(8px, env(safe-area-inset-top)) auto;
+  margin:auto;
   max-height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
   overflow: hidden auto;
   overscroll-behavior: contain;
@@ -229,40 +224,78 @@
 #preview-return .pr-info:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #preview-return .pr-info .ic { width: 13px; height: 13px; }
 
-/* ---------- 今のをもう一度見せて: グループタブの「見せて」と、頼まれたときの窓（右上のメニューの下にまとめる） ---------- */
+/* 班の一枚。歩きながら返事をする場合と、オンラインのお知らせから選び直す場合。 */
 #fieldbook .fb-group-entry .fb-ask {
-  display: flex; align-items: center; justify-content:center; min-height: 34px;
-  margin: 5px 0 0; padding: 4px 12px; border:1px solid var(--pasture); border-radius:6px;
-  color: var(--pasture); background: var(--paper); font:inherit; font-size:13px; font-weight:700;
+  display:flex;align-items:center;justify-content:center;min-height:44px;
+  margin:7px 0 0;padding:6px 12px;border:1px solid var(--pasture);border-radius:10px;
+  color:var(--cover);background:var(--meadow-tint);font:700 14px/1.4 var(--font-title);
 }
 #fieldbook .fb-group-entry .fb-ask:disabled {border-color:var(--rule);color:var(--ink-soft);cursor:default}
-#fieldbook .fb-group-entry small {display:block;margin-top:4px;color:var(--ink-soft);font-size:11px;line-height:1.55;overflow-wrap:anywhere}
-#fieldbook .fb-group-entry .fb-received {background:var(--paper);padding:0;border:0;box-shadow:0 2px 4px #28372826;border-radius:6px}
-#fieldbook .fb-received img {display:block}
-body.touch #fieldbook .fb-group-entry .fb-ask {min-height:44px}
-#showme {
-  position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(178px + env(safe-area-inset-top)); z-index:17;
-  width:min(304px,calc(100vw - 24px)); box-sizing:border-box; max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding:12px; border-radius:10px; border-top:4px solid var(--pasture);
-  background:var(--paper); color:var(--ink); box-shadow:var(--win-shadow); font-size:14px; overflow:auto; overscroll-behavior:contain;
+#fieldbook .fb-group-entry small {display:block;margin-top:5px;color:var(--ink-soft);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#fieldbook .fb-group-entry .fb-received {background:var(--milk);padding:2px;border:0;box-shadow:0 2px 4px #28372826;border-radius:6px}
+#fieldbook .fb-received img {display:block;object-fit:contain}
+body #showme {
+  position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(137px + env(safe-area-inset-top));z-index:17;
+  width:min(368px,100vw - 26px);box-sizing:border-box;
+  max-height:calc(100dvh - 169px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding:12px 14px 5px;border-radius:16px;border-top:5px solid var(--pasture);background:var(--field-paper);
+  box-shadow:var(--win-shadow);color:var(--ink);overflow:auto;overscroll-behavior:contain;pointer-events:auto;
+}
+body.touch #showme {
+  --sm-bottom:calc(var(--wp-low) + var(--wp-step) * 2 + var(--wp-size) + 15px);
+  left:0;right:0;top:auto;bottom:var(--sm-bottom);
+  margin:auto;width:min(372px,100vw - 22px);max-height:calc(100dvh - var(--sm-bottom) - var(--wp-top) - var(--wp-map) - 57px);
+  padding:9px 11px;
 }
 #showme[hidden],body.tag-active #showme {display:none}
-#showme .sm-paper {display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center}
-#showme .sm-paper img {border-radius:6px;object-fit:cover}
-#showme p {margin:0;line-height:1.55;overflow-wrap:anywhere}
-#showme small {font-size:11px;color:var(--ink-soft);line-height:1.5;overflow-wrap:anywhere}
-#showme small a,#fieldbook .fb-group-entry small a {color:var(--pasture);text-underline-offset:2px}
-#showme .ic {width:16px;height:16px;vertical-align:-3px}
-#showme .sm-buttons {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-#showme button {border:1px solid var(--rule);border-radius:6px;padding:5px 4px;min-height:36px;font:inherit;font-weight:700;background:var(--paper);color:var(--ink);touch-action:manipulation}
-#showme .sm-yes {background:var(--pasture);border-color:var(--pasture);color:#fff}
-#showme button:focus-visible {outline:2px solid var(--pasture);outline-offset:2px}
-#showme .sm-ctrl {display:block;text-align:center;margin-top:8px;font-size:12px}
+:is(#showme,.ol-record-call) .sm-paper {
+  display:grid;grid-template-columns:minmax(52px,24%) minmax(0,1fr);gap:13px;align-items:center;
+  color:var(--ink);font:500 clamp(14px,calc(15px * var(--read-size,1)),19px)/1.45 var(--font-text);overflow-wrap:anywhere;
+}
+:is(#showme,.ol-record-call) .sm-paper p {margin:0;font:inherit;color:inherit}
+:is(#showme,.ol-record-call) .sm-stamp {
+  display:grid;place-items:center;position:relative;aspect-ratio:1;border-radius:6px;
+  background:var(--meadow-tint);border:3px solid var(--milk);box-shadow:0 1px 3px #1b47374d;
+}
+.sm-stamp img {width:100%;height:100%;object-fit:contain;position:absolute;background:var(--milk)}
+:is(#showme,.ol-record-call) .sm-paper b {font:700 1.08em/1.4 var(--font-title);color:var(--cover)}
+:is(#showme,.ol-record-call) .sm-by {
+  display:block;overflow-wrap:anywhere;color:var(--ink-soft);margin:7px 0;
+  padding-bottom:8px;border-bottom:var(--field-stitch);font:500 13px/1.5 var(--font-text);
+}
+.sm-by a,#fieldbook .fb-group-entry small a {color:var(--pasture);text-underline-offset:2px}
+:is(#showme,.ol-record-call) .sm-buttons {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+:is(#showme,.ol-record-call) .sm-buttons button,#showme .sm-later {
+  min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;
+  text-align:center;overflow-wrap:anywhere;white-space:normal;touch-action:manipulation;cursor:pointer;
+  background:var(--meadow-tint);color:var(--cover);border:0;border-radius:11px;padding:7px;
+  font:700 clamp(14px,calc(15px * var(--read-size,1)),18px)/1.35 var(--font-title);
+}
+:is(#showme,.ol-record-call) .sm-buttons .sm-yes {background:var(--pasture);color:var(--milk)}
+#showme .sm-buttons {position:sticky;bottom:0;background:var(--field-paper)}
+#showme .sm-buttons:has(.sm-later) {grid-template-columns:1.26fr 1fr .9fr;gap:4px}
+#showme .sm-buttons:has(.sm-later) button {font-size:clamp(14px,calc(15px * var(--read-size,1)),16px);padding-inline:4px}
+#showme .sm-buttons button.sm-later {background:transparent;text-decoration:underline;text-underline-offset:4px}
+#showme .sm-ctrl {padding:6px 0}
+body.touch:has(#showme:not([hidden])) #toast {top:calc(env(safe-area-inset-top) + 8px);bottom:auto}
+@media(max-width:374px) {
+  body.touch #showme {padding:6px 9px}
+  body.touch #showme .sm-paper {grid-template-columns:46px minmax(0,1fr);gap:8px;font-size:15px;line-height:1.3}
+  body.touch #showme .sm-paper b {font-size:1em}
+  #showme .sm-by {margin:4px 0;padding-bottom:4px}
+  #showme .sm-buttons .sm-yes .ic {display:none}
+  #showme .sm-buttons:has(.sm-later) button {font-size:15px}
+}
+#showme .sm-tools {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#showme .sm-ctrl {color:var(--ink-soft);font-size:13px}
 #showme kbd {font-weight:700;border:1px solid var(--rule);border-radius:4px;padding:1px 4px}
-body.touch #showme {width:min(254px,calc(100vw - 24px));font-size:13px}
-body.touch #showme button {min-height:44px}
 body.touch #showme .sm-ctrl {display:none}
-@media (max-height:480px) {body #showme,body.touch #showme {top:calc(10px + env(safe-area-inset-top))}}
+@media(max-height:500px){
+  body #showme,body.touch #showme {
+    top:0;bottom:0;left:0;right:0;margin:auto;width:min(396px,100vw - 22px);
+    height:fit-content;max-height:calc(100dvh - 28px);
+  }
+}
 
 /* ---------- わたしの小さな企画展（68）: コルクの掲示板に貼られたポスター。ここだけは色と傾きでにぎやかにしてよい ---------- */
 :root { --cork: #b98a5a; --dev: #6a3fb5; }
@@ -288,7 +321,7 @@ body.touch #showme .sm-ctrl {display:none}
 #exhibit .ex-placebar span { font-size: 12px; color: var(--ink-soft); }
 #exhibit .ex-cancel { margin-left: auto; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; padding: 5px 12px; font: inherit; cursor: pointer; }
 /* コルクの板（キャンバス）: 中の .ex-world を動かして拡大・縮小・移動する */
-#exhibit .ex-view { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; outline: none;
+#exhibit .ex-view { position: relative; flex: 1; min-height: 0; overflow: hidden; overflow: clip; touch-action: none; cursor: grab; outline: none;
   background-color: var(--cork); background-image: radial-gradient(rgba(70, 40, 15, .22) 1px, transparent 1.4px), radial-gradient(rgba(255, 235, 200, .18) 1px, transparent 1.6px);
   background-size: 7px 7px, 11px 11px; background-position: 0 0, 3px 5px; box-shadow: inset 0 2px 10px rgba(40, 20, 5, .35); }
 #exhibit .ex-view:active { cursor: grabbing; }

@@ -1,3 +1,5 @@
+import {askConfirm} from "../../ui/confirm.js";
+import {confirmCopy} from "../../ui/confirm-copy.js";
 import {icon} from "../../ui/icons.js";
 import {photoLicense} from "../../exploration/records.js";
 import {photoSize} from "../../walk/walk-photos.js";
@@ -34,8 +36,8 @@ export function openStampBook({page,showPage,records,avoid,escape:esc,huntVisit,
     };
     return page.querySelector(".stamp-book");
   }
-  let entries=[],grouped=false,chosen=null,limit=24;
-  function list(offset=0){
+  let entries=[],grouped=false,chosen=null,limit=24,parent;
+  function list(offset=0,selection){
     const groups=new Map();
     for(const s of entries){
       const o=stampRecord(s,index);
@@ -47,22 +49,34 @@ export function openStampBook({page,showPage,records,avoid,escape:esc,huntVisit,
     const items=chosen|| (grouped?bundles.map(g=>g[0]):entries);
     const overview=grouped&&!chosen;
     const html=`<div class="stamp-tabs"><button aria-pressed="${!grouped}">試合順</button><button aria-pressed="${grouped}">生き物別</button></div>
-      <p>${chosen?esc(name(chosen[0]))+" ・ "+chosen.length+"枚":"試合ごとに一枚。散歩のお願いで集める切手とは別に残ります。"}</p>
+      <p class="stamp-count">${chosen?esc(name(chosen[0]))+" ・ "+chosen.length+"枚":overview?bundles.length+"組　"+entries.length+"枚":"試合ごとに一枚。散歩のお願いで集める切手とは別に残ります。"}</p>
       <div class="stamp-grid">${items.slice(0,limit).map((s,i)=>{
         const group=overview?bundles[i]:[s];
-        return `<button data-print="${i}">${stamp(s)}<strong>${group.some(p=>p.fresh)?"新着 ・ ":""}${overview?group.length+"枚":label(s)}</strong></button>`;
+        return `<button type="button" data-print="${i}">${stamp(s)}<strong>${group.some(p=>p.fresh)?"<em>新着</em>":""}${overview?group.length+"枚":label(s)}</strong></button>`;
       }).join("")}</div>`;
     const root=display(html+(items.length>limit?row("data-more","book","続きを見る","あと"+(items.length-limit)+"枚"):"")+
       (!items.length?"<p>鬼ごっこや生き物争奪戦を最後まで遊ぶと、ここに一枚目が届きます。</p>":""),
-      chosen?()=>{chosen=null;list();}:back);
-    root.querySelectorAll(".stamp-tabs button").forEach((el,i)=>el.onclick=()=>{grouped=!!i;chosen=null;limit=24;list();});
+      chosen?()=>{chosen=null;limit=parent.limit;list(parent.top,parent.selector);}:back);
+    root.querySelectorAll(".stamp-tabs button").forEach((el,i)=>el.onclick=()=>{
+      grouped=!!i;chosen=null;limit=24;list(0,'.stamp-tabs [aria-pressed=true]');
+    });
     for(const el of root.querySelectorAll("[data-print]"))el.onclick=()=>{
-      const pos=page.scrollTop,i=+el.dataset.print;
-      if(overview){chosen=bundles[i];list();}
-      else detail(items[i],()=>list(pos));
+      const top=page.scrollTop,i=+el.dataset.print,selector=`[data-print="${i}"]`;
+      if(overview){
+        parent={top,selector,limit};
+        chosen=bundles[i];limit=24;list(0,"[data-print]");
+      }else detail(items[i],()=>list(top,selector));
     };
-    root.querySelector("[data-more]")?.addEventListener("click",()=>{limit+=24;list(page.scrollTop);});
+    root.querySelector("[data-more]")?.addEventListener("click",()=>{
+      const first=limit;limit+=24;list(page.scrollTop,`[data-print="${first}"]`);
+    });
     page.scrollTop=offset;
+    const target=selection&&root.querySelector(selection);
+    if(target){
+      target.focus({preventScroll:true});
+      const visible=page.getBoundingClientRect(),box=target.getBoundingClientRect();
+      if(box.top<visible.top||box.bottom>visible.bottom)target.scrollIntoView({block:"nearest"});
+    }
   }
   function detail(s,returnTo){
     const o=stampRecord(s,index),credit=photoLicense(o);
@@ -73,7 +87,7 @@ export function openStampBook({page,showPage,records,avoid,escape:esc,huntVisit,
       ${s.rank?"札 "+s.n+"枚":""}</div></div>
       ${s.medals.map(a=>'<div class="stamp-award">'+icon("medal")+esc(a)+'</div>').join("")}
       ${o?`<h3>学内での観察記録</h3><p>${esc(o.name)} ・ ${esc(o.date)} ・ ${esc(huntVisit.place(o))}</p>
-        <p><a href="${esc(observationLink(o))}" target="_blank" rel="noopener">観察記録を開く</a>　<a href="${credit.url}" target="_blank" rel="noopener">${credit.label}</a></p>
+        <p class="stamp-source"><a href="${esc(observationLink(o))}" target="_blank" rel="noopener">観察記録を開く</a>　<a href="${credit.url}" target="_blank" rel="noopener">${credit.label}</a></p>
         ${row("data-wish","walk",huntVisit.has(o.name)?"見に行くリストに追加済み":"見に行くリストに追加","")}`:""}
       <div data-print-photo></div><div data-print-replay></div>
       ${initial?row("data-collection","book","切手を全部見る",entries.length+"枚"):""}
@@ -95,10 +109,20 @@ export function openStampBook({page,showPage,records,avoid,escape:esc,huntVisit,
       box.innerHTML='<h3>集合写真</h3><img alt="試合後の集合写真">'+row("data-remove","camera","切手から写真を外す","確認へ");
       box.querySelector("img").src=url;
       const btn=box.querySelector("button");
-      btn.onclick=()=>{
-        btn.querySelector("b").textContent="もう一度押して写真を外す";
-        btn.querySelector("small").textContent="";
-        btn.onclick=()=>stampStore("detach",s.at).then(()=>{s.photo=false;box.replaceChildren();},()=>notify("写真を外せませんでした"));
+      btn.onclick=async()=>{
+        if(!await askConfirm(confirmCopy("removeMatchPhoto"))||!btn.isConnected)return;
+        btn.disabled=true;
+        try{
+          await stampStore("detach",s.at);
+          s.photo=false;box.replaceChildren();
+          notify("切手から集合写真を外しました。");
+          const message=root.querySelector('[role="status"]');
+          message.tabIndex=-1;message.focus({preventScroll:true});
+          message.scrollIntoView({block:"nearest"});
+        }catch{
+          btn.disabled=false;
+          notify("写真を外せませんでした");
+        }
       };
     }).catch(()=>notify("写真を読み込めませんでした"));
     if(s.replay)archive("list").then(items=>{

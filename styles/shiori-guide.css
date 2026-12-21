@@ -5,7 +5,7 @@
   box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--rule);
 }
 :is(#detail, #quest, #journal, #shiori, #fieldbook) .sg-ask {
-  box-sizing: border-box; display: flex; width: 100%; min-width: 0; min-height: 46px;
+  box-sizing: border-box; display: flex; width: 100%; min-width: 0; min-height: max(46px,var(--tap-size,44px));
   align-items: center; gap: 10px; margin: 6px 0; padding: 7px 8px;
   background: var(--pasture-pale); color: var(--cover); border: 0; border-radius: 5px;
   font: inherit; font-size: 14px; font-weight: 700; line-height: 1.4;
@@ -76,7 +76,10 @@ body:not(.touch) #shiori-guide { width: min(490px, 100% - 24px); max-height: cal
   cursor: default; color: var(--ink-soft); font-weight: 400; text-wrap: balance; padding-inline: 10px;
 }
 .sg-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
-#shiori-guide .sg-photo:disabled :is(img,span) { display: none; }
+#shiori-guide .sg-photo:is(:disabled,.sg-retry) :is(img,span) { display: none; }
+#shiori-guide .sg-photo.sg-retry { background:var(--field-paper); cursor:pointer; }
+#shiori-guide .sg-retry small { display:grid; justify-items:center; gap:12px; padding:6px; text-wrap:balance; color:var(--cover); font-size:14px; }
+#shiori-guide .sg-retry b { padding:8px 14px; color:var(--milk); background:var(--pasture); border-radius:10px; font-family:var(--font-title); }
 .sg-pair .sg-photo img { object-fit: cover; }
 .sg-photo span { position: absolute; bottom: 6px; right: 6px; padding: 6px; font-size: 12px; color: white; background: #173122ce; border-radius: 4px; display: flex; }
 .sg-photos figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; justify-content: space-between; margin: 7px 1px 0; font-size: 15px; }

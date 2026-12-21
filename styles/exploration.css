@@ -271,3 +271,78 @@ body.touch:has(#fieldbook:not([hidden])) #toast {
 @media(prefers-reduced-motion:reduce) {
   .wx button:not(:disabled):active {transform:none}
 }
+
+/* 班の一枚展。確認待ちと掲載中を、印と言葉の両方で知らせる。 */
+.wx .cl-exhibit {border-radius:14px;background:var(--milk);padding:10px}
+.wx .cl-exhibit header,.wx .cl-state,.wx .cl-focus,.wx .cl-guide summary {display:flex;align-items:center;gap:6px}
+.wx .cl-exhibit header {flex-wrap:wrap;font:700 15px/1.4 var(--font-title)}
+.wx .cl-exhibit header small {margin-left:auto;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.wx .cl-state {background:#fbe7b5;color:#5f421a;border-radius:7px;padding:6px 9px}
+.wx .cl-state.public {background:var(--meadow-tint);color:var(--cover)}
+.wx .cl-state .ic,.wx .cl-guide .ic {width:18px;height:18px;flex:none}
+.wx .cl-focus {margin-block:5px;border-block:var(--field-stitch);padding:6px 0}
+.wx .cl-focus b {margin-left:3px;font:700 16px var(--font-title)}
+.wx .cl-focus .gp-icon {width:27px}
+.wx .cl-guide summary {cursor:pointer;min-height:44px;font-weight:700;color:var(--cover)}
+.wx .cl-guide summary::after {content:"";width:8px;height:8px;margin:0 10px 5px auto;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.wx .cl-guide[open] summary::after {transform:rotate(225deg);margin-top:10px}
+
+.wx .cl-candidates {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:11px;margin:10px 0}
+.wx .cl-candidates button {display:flex;flex-direction:column;justify-content:space-between;gap:9px;
+  background:var(--milk);border:1px solid #cccebb;border-radius:11px;box-shadow:0 2px 3px #513c1421;
+  min-width:0;padding:6px;overflow-wrap:anywhere;cursor:pointer}
+.wx .cl-candidates button span {display:flex;align-items:center;gap:4px;width:100%;justify-content:space-between;
+  color:var(--ink);padding:3px;text-align:left;font:700 calc(15px * var(--read-size,1))/1.35 var(--font-title)}
+.wx .cl-candidates button span .ic {width:17px;flex:none;transform:rotate(180deg)}
+.wx .cl-candidates button .wx-pic {width:100%;height:clamp(132px,23dvh,245px);object-fit:contain;
+  background:var(--meadow-tint);border-radius:7px}
+.wx .cl-candidates button:only-child {max-width:368px;justify-self:center;width:100%}
+.wx .cl-candidates button:is(.aim-over,:hover,:focus-visible) {box-shadow:0 0 0 2px var(--cover)}
+
+/* 二種そろう前も、野帳にある一枚から始める。 */
+.wx-family {max-width:420px;text-align:center;margin:4px auto 12px;color:var(--cover)}
+.wx-family p {text-wrap:balance;color:var(--ink);margin:5px 0;line-height:1.6}
+.wx-family-spread {display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 4px 16px}
+.wx-family-spread>div {
+  display:grid;grid-template-rows:auto 1fr;gap:6px;place-items:center;
+  padding:7px;border-radius:5px;background:var(--milk);box-shadow:0 2px 5px #39261321;
+  border:1px solid var(--rule);font:700 16px/1.4 var(--font-title);text-wrap:balance;overflow-wrap:anywhere;
+}
+.wx-family-spread>div+div {background:var(--meadow-tint);border:var(--field-stitch);box-shadow:none}
+.wx-family-spread :is(.gp-icon,.wx-pic,.photo-load-error) {width:100%;height:clamp(78px,15dvh,124px);object-fit:contain}
+.wx-family-spread .gp-icon {padding:9px;box-sizing:border-box}
+.wx-family-spread .photo-load-error {display:grid;place-items:center;min-width:0;background:var(--meadow-tint)}
+.wx-family .wx-kin-month span {display:inline-block;max-width:100%;vertical-align:top}
+.wx-family .wx-kin-month {color:var(--pasture);font-weight:700;font-size:.94em;line-height:1.45}
+#fieldbook .wx .wx-kin-save {width:100%;min-height:46px;font-family:var(--font-title)}
+#fieldbook .wx .wx-kin-save:disabled {background:var(--meadow-tint);color:var(--cover);opacity:1}
+@media (max-width:360px),(max-height:480px) {
+  .wx-family-spread {padding:2px 2px 9px}
+  .wx-family-spread>div {padding:4px;gap:2px}
+}
+
+/* 記録を開ける分野にだけ目印を付ける。調査員証に載る閲覧用の表は対象外。 */
+#fieldbook .wx-field-tally tbody th {width:35%;padding:3px 2px}
+#fieldbook .wx-field-tally tbody th > :is(span,button) {
+  display:flex;align-items:center;gap:6px;min-width:0;padding:3px 8px;font:700 14px/1.4 var(--font-title);
+}
+#fieldbook .wx-field-tally :is(th,td) {overflow-wrap:anywhere}
+#fieldbook .wx-field-tally tbody th > span {color:var(--ink-soft)}
+#fieldbook .wx-field-tally tbody th button {
+  min-height:44px;color:var(--cover);background:var(--meadow-tint);border-radius:9px;
+  text-decoration:none;box-shadow:0 1px 0 #254f4244;
+}
+#fieldbook .wx-field-tally tbody th button::after {
+  content:"";width:7px;height:7px;margin:0 3px 0 auto;flex:none;
+  border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);
+}
+#fieldbook .wx-field-tally th .gp-icon {width:27px;height:27px;margin:0;flex:none}
+#fieldbook .wx-field-tally th button:is(:focus-visible,:active) {box-shadow:inset 0 0 0 2px var(--cover)}
+@media (hover:hover) {
+  #fieldbook .wx-field-tally th button:hover {box-shadow:inset 0 0 0 1px var(--pasture)}
+}
+@media (max-width:480px) {
+  #fieldbook .wx-field-tally tbody th > :is(span,button) {gap:3px;padding-inline:3px}
+  #fieldbook .wx-field-tally th .gp-icon {width:21px;height:21px}
+}

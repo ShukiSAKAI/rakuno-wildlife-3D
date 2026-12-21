@@ -2,7 +2,7 @@ import {writeProgress} from "../progress/write.js";
 import { icon } from "../ui/icons.js";
 import { dateInJapan } from "../exploration/records.js";
 
-// 表紙は日本時間の一日一回。個人情報や班の画面、仮の展示は端末の続きに残さない。
+// 目次から開く「続き」を日本時間の日付とともに保存。個人情報や班の画面、仮の展示は残さない。
 export const dayInJapan = (time = Date.now()) => dateInJapan(time);
 const readKey = "rakuno-reader-v1";
 const views = ["album","guide","list","family","missing"];
@@ -80,4 +80,11 @@ export function collectionCounts(catalog, book, groupOf) {
     if (!catalog.has(name)) { row.total++; total++; }
   }
   return { groups, found:registered.length, total };
+}
+
+// 集計と保存には全登録を残し、外に出す種名だけを現在の表示条件で絞り込む。
+export function reportEntries(book, visible, masked) {
+  return Object.entries(book)
+    .filter(([name]) => visible(name) && !masked.has(name))
+    .sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
 }

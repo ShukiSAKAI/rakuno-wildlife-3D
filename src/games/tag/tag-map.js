@@ -112,7 +112,7 @@ export function createTagMap(canvas,terrain,colors) {
     const used=[{x:0,y:0,radius:17}];
     const counts=[0,0,0];
     g.textAlign="center"; g.textBaseline="middle";
-    g.font='bold 26px "BIZ UDPGothic", sans-serif';
+    g.font='bold 26px "Zen Maru Gothic", sans-serif';
     pins.sort((a,b)=>(b.card.prize||0)-(a.card.prize||0) || Number(b.highlight)-Number(a.highlight) ||
       (hunt && Number(a.card.index<0)-Number(b.card.index<0)) || a.d2-b.d2);
     for (const {card,highlight} of pins) {

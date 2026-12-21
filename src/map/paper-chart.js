@@ -287,6 +287,8 @@ export function paperChart(options){
   };
   function forget(){clearTimeout(holdTimer);pointers.clear();pressed=prior=null;gesture=false;}
   function addFlag(at){options.onPin(...inverse(...at),Math.min(45,16/view.scale));}
+  // タップは下の pointerup で処理する。地図を閉じた後に同じ位置のボタンまで押させない。
+  canvas.addEventListener("touchstart",e=>{if(e.cancelable)e.preventDefault();},{passive:false});
   canvas.addEventListener("pointerdown",e=>{
     if(!visible||e.button===1)return;
     if(e.isTrusted)try{canvas.setPointerCapture(e.pointerId);}catch{}

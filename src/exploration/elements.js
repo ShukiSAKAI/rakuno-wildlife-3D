@@ -1,11 +1,11 @@
-import {icon} from "../ui/icons.js";
+import {icon,illustratedIcon} from "../ui/icons.js";
 import {photoLicense,pictureRights} from "./records.js";
 export const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const attr = (cmd,val="")=>'data-wx="'+esc(cmd)+'" data-v="'+esc(val)+'"';
 export const button = (cmd,val,label,cls="",props="") => `<button type="button" ${attr(cmd,val)} class="wx-btn ${cls}" ${props}>${esc(label)}</button>`;
 export const row = (cmd,val,label,note="",glyph="book",meta="") =>
-  `<button type="button" class="wx-row" ${attr(cmd,val)}>${icon(glyph)}<span><b>${esc(label)}</b>${note?`<small>${esc(note)}</small>`:""}</span>${meta?`<em>${esc(meta)}</em>`:""}<i aria-hidden="true"></i></button>`;
-export const heading = (label,glyph="leaf")=>`<h3 class="wx-heading">${icon(glyph)}${esc(label)}</h3>`;
+  `<button type="button" class="wx-row" ${attr(cmd,val)}>${illustratedIcon(glyph)}<span><b${cmd==="recall"?" data-keep-original":""}>${esc(label)}</b>${note?`<small${cmd==="areaHint"?" data-keep-original":""}>${esc(note)}</small>`:""}</span>${meta?`<em>${esc(meta)}</em>`:""}<i aria-hidden="true"></i></button>`;
+export const heading = (label,glyph="leaf")=>`<h3 class="wx-heading">${illustratedIcon(glyph)}${esc(label)}</h3>`;
 export const back = (key,label="戻る",v="")=>`<button type="button" ${attr(key,v)} class="wx-back">${icon("back")}${esc(label)}</button>`;
 export const help = label=>`<p class="wx-help">${esc(label)}</p>`;
 export const actions = (...items)=>`<div class="wx-actions">${items.join("")}</div>`;
@@ -26,7 +26,7 @@ export const photoSource=(o, caption="写真")=>sourceText(o,pictureRights(o),ca
 // 探している名前を伏せるときも、利用条件と撮影者は示す。元写真と記録へのリンクは発見後に出す。
 export function clueSource(o,partial=false) {
   const r=photoLicense(o);
-  return r ? `<span class="wx-credit" translate="no">写真${partial?"（一部）":""} <bdi>${esc(r.author)}</bdi> · ${sourceLink(r.url,r.label)}</span>` : "";
+  return r ? `<span class="wx-credit">写真${partial?"（一部）":""} <bdi translate="no">${esc(r.author)}</bdi> · ${sourceLink(r.url,r.label)}</span>` : "";
 }
 function creditLine(o, rights, partial=false) {
   const source=sourceText(o,rights,"写真");

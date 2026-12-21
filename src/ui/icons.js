@@ -1,3 +1,4 @@
+import { illustration } from "./field-art.js";
 // ボタンなどのアイコン。
 // ・操作のボタン: Streamline（https://www.streamlinehq.com/、CC BY 4.0）。Iconify（https://iconify.design/）から取り出した
 // ・動物・生き物: ICOOON MONO（https://icooon-mono.com/、TopeconHeroes）。素材そのものの再配布は禁止なので、
@@ -96,7 +97,22 @@ export function icon(name, cls = "") {
   return `<svg class="${c}" viewBox="0 0 ${i[0]} ${i[1]}" aria-hidden="true">${i[2]}</svg>`;
 }
 
+// 操作が並ぶ所は同じ絵を使う。戻る、閉じる、警告、分類を表す記号は元の形を生かす。
+const pictures={
+  avenue:"avenue",butterfly:"Insecta",palette:"palette",forest:"forest",history:"history",
+  plant:"Plantae",family:"family",bird:"Aves",pond:"pond",sign:"sign",
+  book:"book",photo:"photo",camera:"camera",medal:"medal",telescope:"compare",tree:"tree",map:"map",
+  talk:"talk",chat:"chat",leaf:"leaf",star:"star",gift:"gift",heart:"heart",person:"face",
+  together:"friends",online:"meet",quest:"quest",chart:"chart",outfit:"shirt",info:"info",
+  walk:"boot",here:"sign",clock:"history",pencil:"pencil",search:"lens",compass:"compass",
+  settings:"settings",play:"play",tour:"fly",grad:"notes",bike:"wheel",target:"clue",bell:"bell",binoculars:"watch",
+};
+export function illustratedIcon(key) {
+  return Object.hasOwn(pictures,key) ? illustration(pictures[key]) : icon(key);
+}
+
 export function fillIcons(root = document) {
+  for (const el of root.querySelectorAll("[data-art]")) el.outerHTML = illustration(el.dataset.art);
   for (const el of root.querySelectorAll("[data-icon]")) {
     if (el.querySelector(":scope > .ic")) continue;
     el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon));
@@ -130,7 +146,7 @@ async function loadMono() {
     const blob = await new Promise((ok) => cv.toBlob(ok, "image/png"));
     const url = URL.createObjectURL(blob);
     urls.push(url);
-    rules.push(`.ic-m[data-m="${MONO[n]}"]{-webkit-mask-image:url(${url});mask-image:url(${url})}`);
+    rules.push(`.ic-m[data-m="${MONO[n]}"]{background-color:currentColor;-webkit-mask-image:url(${url});mask-image:url(${url})}`);
   }
   sheet.close?.();
   // CSS に登録する前にデコードして、表示直後にマスクが抜けるのを防ぐ。

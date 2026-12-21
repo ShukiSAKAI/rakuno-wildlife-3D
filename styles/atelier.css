@@ -239,3 +239,56 @@
   #wardrobe .wd-part {width:53px}
   #wardrobe .wd-turn,#wardrobe .wd-look {gap:3px}
 }
+
+/* 着替えとコーデ帳。大きな試着と本編の衣装見本をそのまま使う。 */
+#wardrobe[open] {
+  --moss:var(--cover);--fine:#c7c7aa;--cotton:#efe8d1;
+  background:var(--paper);box-shadow:0 0 0 2px var(--fir),0 5px #183d34,var(--win-shadow);
+}
+#wardrobe[open] .wd-head {background:var(--fir);border-bottom:1px dashed #f5e3af82}
+#wardrobe .wd-head b {display:flex;align-items:center;gap:8px;min-width:0;line-height:1.3;overflow-wrap:anywhere;font-family:var(--font-title)}
+#wardrobe .wd-head b .gp-icon {width:32px;background:var(--milk);padding:2px;border-radius:50%}
+#wardrobe[open] button {border-radius:10px;font-family:var(--font-title)}
+#wardrobe[open] .wd-photo {border-radius:17px;border:4px solid var(--milk);background:linear-gradient(160deg,#c6e3e1,#ffedcb 78%,#b2c890 78%)}
+#wardrobe[open] :is(.wd-side,.wd-options,.wd-notes) {background:var(--field-paper)}
+#wardrobe[open] .wd-tabs {gap:5px;padding:8px 9px 3px}
+#wardrobe[open] .wd-tabs button {
+  white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.26;
+  display:flex;gap:5px;align-items:center;padding:5px 2px;min-height:48px;
+}
+#wardrobe .wd-tabs button .gp-icon {width:31px}
+#wardrobe[open] .wd-tabs [aria-pressed=true] {
+  color:var(--cover);border:1px solid currentColor;background:var(--meadow-tint);
+  box-shadow:0 2px 0 var(--cover),inset 0 0 0 1px var(--cover);
+}
+#wardrobe[open] :is(.wd-tabs,.wd-turn,.wd-look) [aria-pressed=true] {text-decoration:underline;text-underline-offset:3px}
+#wardrobe[open] .wd-grid button {border-radius:13px;background-color:var(--milk)}
+#wardrobe[open] .wd-grid button.on {background-color:var(--meadow-tint);box-shadow:inset 0 0 0 1px var(--moss),0 2px var(--moss)}
+#wardrobe[open] .wd-grid button.on.locked {background-color:#ffedc1;box-shadow:inset 0 0 0 1px #936022,0 2px #936022}
+#wardrobe[open] .wd-foot {border-top:var(--field-stitch);background:var(--paper)}
+#wardrobe .wd-picked strong {font-family:var(--font-title)}
+#wardrobe[open] .wd-star[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--thread)}
+#wardrobe .wd-star[aria-pressed=true] .ic {fill:currentColor}
+#wardrobe .wd-legend {font-family:var(--font-text)}
+#wardrobe[open] .wd-foot .wd-presets .gp-icon {width:27px}
+#wardrobe[open] button.primary {box-shadow:0 3px var(--fir)}
+@media (max-width:835px){
+  #wardrobe[open] .wd-tabs button {flex-direction:column;gap:2px;font-size:13px}
+  #wardrobe .wd-tabs button .gp-icon {width:26px}
+}
+@media(max-width:360px),(max-height:610px) {
+  #wardrobe .wd-head b .gp-icon,#wardrobe .wd-foot .wd-presets .gp-icon {display:none}
+  #wardrobe[open] .wd-tabs {gap:4px;padding:4px 6px 2px}
+  #wardrobe[open] .wd-tabs button {padding:3px 1px;min-height:44px;gap:1px}
+  #wardrobe .wd-tabs button .gp-icon {width:21px}
+}
+@media(max-height:440px) and (min-width:450px) {
+  #wardrobe[open] .wd-tabs .gp-icon {display:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) #wardrobe .wd-card-illustration {transition:transform .2s var(--field-curve)}
+  html:not(.less-motion) #wardrobe button:is(:focus-visible,:active,.aim-over) .wd-card-illustration {transform:translateY(-2px) rotate(3deg)}
+  @media(hover:hover) {
+    html:not(.less-motion) #wardrobe button:hover .wd-card-illustration {transform:translateY(-2px) rotate(3deg)}
+  }
+}

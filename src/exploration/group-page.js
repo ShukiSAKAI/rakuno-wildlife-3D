@@ -3,6 +3,7 @@ import { confirmCopy } from "../ui/confirm-copy.js";
 import {MOODS, PURPOSES, REPLIES, VISITS, targetNotice} from "./party.js";
 import {scenePrint, pictureSteps} from "../ui/trail-guide.js";
 import {icon} from "../ui/icons.js";
+import {illustration} from "../ui/field-art.js";
 import {t} from "../locale/i18n.js";
 import {THEMES, MODES, completed, openCount} from "./bingo.js";
 import {FIELD_NAMES,fieldOf,monthOf,dateInJapan,savedPhoto} from "./records.js";
@@ -52,43 +53,43 @@ function teamIntro() {
   ],"trail-team");
 }
 function bookmark(ctx) {
-  const {live,net}=ctx;
-  if (!live) return "";
+  // 招待で組んだ直後は共同の記録がまだない。参加者だけでも先に見せる。
+  const net=ctx.net(),live=ctx.live || {};
   const r=live.round,flag=live.flag;
   const next=r?.card.cells.find((_,i)=>!r.card.photos[i]);
   const task=r?.winners?.length ? "結果を見てみよう" : r?.searching ? (r.role==="photo"?"写真係 ・ 写真の特徴を伝えよう":"地図係 ・ 探す範囲を伝えよう")
     : next?"「"+THEMES[next][0]+"」など残り"+openCount(r.card)+"マス":"そろった列を見てみよう";
-  const title = (live.seat!=null?t("第{n}班",{n:live.seat+1}):t("散歩の班"))+" · "+t("{n} / {cap}人",{n:net().groupSize+1,cap:live.capacity||8});
-  return `<div class="wx-brief"><b>${esc(title)}</b><small translate="no">${[t("自分"),...net().groupIds.map(id=>who(ctx,id))].map(esc).join(" ・ ")}</small>
+  const title = (live.seat!=null?t("第{n}班",{n:live.seat+1}):t("散歩の班"))+" · "+t("{n} / {cap}人",{n:net.groupSize+1,cap:live.capacity||8});
+  return `<div class="wx-brief wx-team-summary"><div class="wx-crew">${illustration("friends")}<div><b>${esc(title)}</b><small translate="no">${[t("自分"),...net.groupIds.map(id=>who(ctx,id))].map(esc).join(" ・ ")}</small></div></div>
+    ${flag?row("showFlag","",flagName(flag),ctx.place(flag),"here","全体図"):""}
     ${r?row("mode","team",MODES[r.mode],task,"star",r.mode==="pair"?r.turn+"枚":completed(r.card).length+"列"):
-      row("go","bingo/setup","班でお題を選ぼう","写真を見つけたら、班に知らせられます","star")}
-    ${flag?row("showFlag","",flagName(flag),ctx.place(flag),"here","全体図"):""}</div>`;
+      row("go","bingo/setup","班でお題を選ぼう","写真を見つけたら、班に知らせられます","star")}</div>`;
 }
 function invite(ctx) {
   const net=ctx.net(),ticket=ctx.live?.ticket;
   if(!net?.supportsWalk) return "";
   if (ctx.live && ctx.live.host!==net.myId) return help("招待券は班の主催者が発行します。");
-  return `${ticket?.expiry>Date.now()?`<div class="wx-ticket"><b>散歩の招待券</b>
+  return `${ticket?.expiry>Date.now()?`<div class="wx-ticket"><div class="wx-crew">${illustration("friends")}<b>散歩の招待券</b></div>
     <strong translate="no">${esc(ticket.code)}</strong><small>${t("{time}まで",{time:meetingTime(ticket.expiry)})} · ${ticket.split?t("班分け受付 · {n}人ずつ",{n:ticket.cap}):t("同じ班に8人まで")}</small>
-    ${button("copyCode","","合言葉をコピー")}</div>`:""}
+    ${button("copyCode","","合言葉をコピー","primary")}</div>`:""}
     ${choose("集まり方","capacity",[[0,"同じ班で歩く（8人まで）"],...[2,3,4,5,6,7,8].filter(i=>i>net.groupSize).map(i=>[i,t("班分け受付 · {n}人ずつ",{n:i})])],ctx.live?.seat!=null?ctx.live.capacity:0)}
-    ${help("班分け受付では満員になったら、次の班を別の集合場所へ案内します。友達と同じ班に入りたいときは班番号も伝えてね。")}
-    ${button("ticket","",ticket?"合言葉を作り直す":"30分の招待券を作る","primary")}`;
+    <div data-split-help${ctx.live?.seat!=null?"":" hidden"}>${help("班分け受付では満員になったら、次の班を別の集合場所へ案内します。友達と同じ班に入りたいときは班番号も伝えてね。")}</div>
+    ${button("ticket","",ticket?"合言葉を作り直す":"30分の招待券を作る",ticket?.expiry>Date.now()?"":"primary")}`;
 }
 function join(ctx) {
-  return `<label class="wx-select">招待券の合言葉<input data-wx-input="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="半角8文字"></label>
-    <label class="wx-select">希望の班<input type="number" data-wx-input="seat" min="1" max="30" inputmode="numeric" placeholder="空欄ならおまかせ"></label>
+  return `<label class="wx-select"><span>招待券の合言葉</span><input data-wx-input="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="半角8文字"></label>
+    <label class="wx-select"><span>希望の班</span><input type="number" data-wx-input="seat" min="1" max="30" inputmode="numeric" placeholder="空欄ならおまかせ"></label>
     ${help("希望の班がいっぱいのときは、別の班に移る前にお知らせします。")}
     ${button("join","","この班に入る","primary")}`;
 }
 function flagForm(ctx) {
   const f=ctx.live?.flag;
-  const time=f?.at>Date.now()?f.at:Date.now()+600000;
+  const time=ctx.flagDraft?.time ?? timeLabel(f?.at>Date.now()?f.at:Date.now()+600000);
   return `${heading("班の集合旗","here")}
     ${f ? row("showFlag","",flagName(f),ctx.place(f),"here","全体図"):""}
     ${help("ゲームの中で集まる場所を一つ決めます。自分の目印はそのままです。")}
-    ${choose("目的","purpose",PURPOSES.map((s,i)=>[i,s]),f?.purpose||0)}
-    ${when("集合時刻（日本時間）","time",timeLabel(time))}
+    ${choose("目的","purpose",PURPOSES.map((s,i)=>[i,s]),ctx.flagDraft?.purpose??f?.purpose??0)}
+    ${when("集合時刻（日本時間）","time",time)}
     ${help("今より早い時刻を選ぶと、明日の集合になります。")}
     ${actions(button("flag","map","全体図で選ぶ","primary"),button("flag","here","今いる場所"),f?button("clearFlag","","旗を片付ける","quiet"):"")}`;
 }
@@ -111,13 +112,14 @@ function inbox(ctx) {
   const active=other.filter(n=>n.replies[net.myId]!==2);
   const saved=ctx.state.picks.filter(id=>!list.some(n=>n.id===id));
   const render=n=>row("note",n.id,summary(ctx,n),n.from===net.myId?replyLabel(ctx,n)||"返事を待っています":who(ctx,n.from)+(n.parent?"から別の一枚":"からのお誘い"),"photo",REPLIES[n.replies[net.myId]]||"");
-  return `${back("go","班のしおりへ","team")}${heading("発見の手紙","chat")}${choose("通知","filter",filters.map((s,i)=>[i,s]),ctx.state.filter)}
+  return `${back("go","班のしおりへ","team")}${heading("発見の手紙","chat")}
     ${digest(ctx,other)}
-    ${help("「あとで見る」と返した写真だけ、この端末に残します。解散後は仲間の名前や返事は残りません。")}
     ${saved.length?heading("あとで見る","book")+saved.map(id=>row("note",id,summary(ctx,{id,media:ctx.state.pickMedia[id]}),"前の散歩で選んだ手紙","photo")).join(""):""}
-    ${active.length?active.reverse().map(render).join(""):empty("仲間から届いた手紙がここに並びます。")}
+    ${active.length?active.reverse().map(render).join(""):!mine.length && !saved.length?empty("仲間から届いた手紙がここに並びます。"):""}
     ${mine.length?heading("自分が送った写真","photo")+mine.reverse().map(render).join(""):""}
-    ${active.length!==other.length?`<details><summary>見送った手紙</summary>${other.filter(n=>!active.includes(n)).map(render).join("")}</details>`:""}`;
+    ${active.length!==other.length?`<details><summary>見送った手紙</summary>${other.filter(n=>!active.includes(n)).map(render).join("")}</details>`:""}
+    ${choose("通知","filter",filters.map((s,i)=>[i,s]),ctx.state.filter)}
+    ${help("「あとで見る」と返した写真だけ、この端末に残します。解散後は仲間の名前や返事は残りません。")}`;
 }
 function notePage(ctx) {
   const net=ctx.net(),live=ctx.live?.notes.find(x=>x.id===ctx.value);
@@ -131,16 +133,19 @@ function notePage(ctx) {
   // 手掛かりだけを読んだ段階で、図鑑に名前を漏らさない。
   if(!mine && level===2 && o)ctx.learnedFromGroup?.(o);
   const original=savedPhoto(ctx.archive,n.parent,ctx.live?.notes.find(r=>r.id===n.parent)?.media);
-  return `${top}${heading(summary(ctx,n),"photo")}
+  return `${top}${heading(summary(ctx,n),level?"photo":"search")}
     ${!o?help(ctx.archive.item(n.id)?"手紙を送ったときの一枚を確認できないので、今の写真は表示しません。":"公開状況や設定に合わせて、写真と名前を伏せています。"):!level?
       help("写真や名前を見る前に、ヒントだけで予想してみよう。") + actions(button("reveal",1,"写真まで見る","primary"),button("reveal",2,"名前と場所も見る")) :
       level===1?`<div class="wx-secret">${photo(o,{large:true,mask:true})}${clueSource(o)}</div>${button("reveal",2,"名前と場所も見る")}`:
       `${figure(o)}${actions(button("map",n.id,"全体図に表示"),button("saveGo",n.id,"見に行くに追加"))}
       ${original?row("compareNote",n.id,monthOf(original)!==monthOf(o)?"月違いの二枚を比べる":"背景の違いを探す",o.name,"photo"):""}
       ${live&&!mine?help("近くで同じ種類の別の写真を開くと、手紙を返せます。"):""}`}
-    ${!live ? button("forget",n.id,"あとで見るから外す") : !mine ? actions(...REPLIES.map((s,i)=>button("reply",i,s,n.replies[net.myId]===i?"primary":""))):""}
+    ${!live ? button("forget",n.id,"あとで見るから外す") : !mine ? `<div class="wx-replies">${REPLIES.map((s,i)=>{
+      const selected=n.replies[net.myId]===i;
+      return `<button type="button" ${attr("reply",i)} class="wx-btn${selected?" primary":""}" aria-pressed="${selected}">${illustration(["boot","book","leaf"][i])}<span>${esc(s)}</span></button>`;
+    }).join("")}</div>`:""}
     ${live&&!mine?help("「あとで見る」なら解散後もこの端末で開けます。ほかの返事を選ぶと端末から外れます。"):""}
-    ${help(replyLabel(ctx,n))}`;
+    ${replyLabel(ctx,n)?help(replyLabel(ctx,n)):""}`;
 }
 
 export function teamPage(ctx,path) {
@@ -174,7 +179,7 @@ export async function confirmLeaveGroup(net,after){
   }
 }
 export function teamAction(ctx,cmd,v) {
-  const {read,send,go}=ctx;
+  const {read,send,go,finish}=ctx;
   if(cmd==="ticket") {
     const cap=Number(read("capacity"));
     send("ticket",{split:cap>0,cap});
@@ -185,11 +190,11 @@ export function teamAction(ctx,cmd,v) {
     navigator.clipboard.writeText(code).then(()=>ctx.notice("合言葉をコピーしました")).catch(()=>ctx.notice("合言葉は "+code+" です"));
   }
   if(cmd==="join") {
-    const code=read("code").trim().toUpperCase(),seat=Number(read("seat"));
-    if(!/^[A-F0-9]{8}$/.test(code) || !Number.isInteger(seat) || seat>30 || seat<0) return ctx.notice("合言葉は半角の英数字8文字、班番号は1〜30です。");
+    const code=read("code").trim().toUpperCase(),wanted=read("seat"),seat=Number(wanted);
+    if(!/^[A-F0-9]{8}$/.test(code) || !Number.isInteger(seat) || seat>30 || (wanted && seat<1)) return ctx.notice("合言葉は半角の英数字8文字、班番号は1〜30です。");
     send("join",{code,seat:seat-1});
   }
-  if(cmd==="leave")return confirmLeaveGroup(ctx.net(),()=>go("team"));
+  if(cmd==="leave")return confirmLeaveGroup(ctx.net(),()=>ctx.refresh());
   if(cmd==="flag") {
     const purpose=Number(read("purpose")), t=read("time");
     if(!/^\d\d:\d\d$/.test(t)) return ctx.notice("集合時刻を選んでください。");
@@ -197,13 +202,26 @@ export function teamAction(ctx,cmd,v) {
     let at=Date.parse(new Date(now+32400000).toISOString().slice(0,10)+"T"+t+":00+09:00");
     if(at<now-59000) at+=86400000;
     const place=(x,z)=>send("flag",{x,z,at,purpose});
-    if (v==="here") { const {x,z}=ctx.ui.position();place(x,z);go("team"); }
-    else ctx.ui.pickFlag(place,ctx.putBookAside());
+    if (v==="here") { const {x,z}=ctx.ui.position();if (place(x,z)) finish("team"); }
+    else {
+      const group=ctx.net()?.groupKey,back=ctx.putBookAside();
+      let chosen;
+      ctx.ui.pickFlag((x,z)=>{chosen={x,z};},()=>{
+        // 地図から戻る一度だけ入力を復元する。地図を閉じた後の別の班には持ち越さない。
+        const same=group && group===ctx.net()?.groupKey;
+        ctx.flagDraft=same?{purpose,time:t}:null;
+        try {back();} finally {ctx.flagDraft=null;}
+        if(!same) {
+          finish("team");
+          ctx.notice("班の顔ぶれが変わりました。");
+        } else if (chosen && place(chosen.x,chosen.z)) finish("team");
+      });
+    }
   }
   if(cmd==="clearFlag"){
     const flag=ctx.live?.flag, key=ctx.net()?.groupKey;
     return askConfirm(confirmCopy("clearFlag")).then(yes=>{
-      if(yes && key===ctx.net()?.groupKey && flag===ctx.live?.flag && send("clearFlag"))go("team");
+      if(yes && key===ctx.net()?.groupKey && flag===ctx.live?.flag && send("clearFlag")) finish("team");
     });
   }
   if(cmd==="showFlag" && ctx.live?.flag) ctx.openMap({...ctx.live.flag,r:15});
@@ -224,7 +242,7 @@ export function teamAction(ctx,cmd,v) {
       if(!yes)return;
       ctx.state.picks=ctx.state.picks.filter(id=>id!==Number(v));
       delete ctx.state.pickMedia[Number(v)];
-      ctx.save();go("team/inbox");
+      ctx.save();finish("team/inbox");
     });
   }
   if(cmd==="reveal") {
@@ -249,9 +267,23 @@ export function notifyLetters(ctx,prev,m) {
   const {state,archive}=ctx;
   if(state.filter===2 || !m.notes.length || !ctx.canOpen()) return;
   const note=m.notes.at(-1), o=savedPhoto(archive,note.id,note.media);
-  if (!o || !prev || prev.g!==m.g || prev.notes.some(n=>n.id===note.id) || note.from===ctx.net()?.myId) return;
+  const me=ctx.net()?.myId;
+  if (!o || note.from===me || note.replies?.[me]!=null || (prev && (prev.g!==m.g || prev.notes.some(n=>n.id===note.id)))) return;
   if (state.filter===1 && !targetNotice(o,ctx.wanted(),m.round?.card,ctx.net()?.myId)) return;
-  ctx.ui.showToast("発見の手紙が届いたよ。歯車から「班」を開いてみよう",2600);
+  // 最初の活動が手紙の場合も班全体の控えが届く。途中参加時と区別できないので新着とは限らない。
+  ctx.ui.showToast(prev?"発見の手紙が届いたよ。メニューの「仲間」から「班」を開いてみよう":"発見の手紙があります。メニューの「仲間」から「班」へ",3200);
+}
+
+export async function confirmShare(ctx,id,parent) {
+  const net=ctx.net(),key=net?.groupKey,group=net?.groupIds;
+  if (!key || !group?.length || !id || !await askConfirm(confirmCopy("sendNote"))) return false;
+  const current=ctx.net();
+  if (ctx.detailId!==id || ctx.live?.notes.some(n=>n.id===id)) return false;
+  if (current?.groupKey!==key || current.groupSize!==group.length || group.some(i=>!current.groupIds.includes(i))) {
+    ctx.notice("班のメンバーが変わったので、手紙を送りませんでした。");
+    return false;
+  }
+  return ctx.send("note",{id,parent});
 }
 
 export function shareAction(ctx,o) {

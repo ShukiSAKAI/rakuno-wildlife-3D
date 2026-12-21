@@ -1,4 +1,5 @@
 import {icon} from "./icons.js";
+import {illustration} from "./field-art.js";
 import {TOUCH} from "./device.js";
 import {closeSheet,resetSheet} from "./sheet.js";
 import {collectSave,makeFile,MAX_BYTES,readFileSave,summarize} from "../progress/save-data.js";
@@ -9,9 +10,10 @@ const printTime = new Intl.DateTimeFormat("ja-JP",{dateStyle:"medium",timeStyle:
 const reasonName = {update:"更新前",before:"復元前",manual:"手動",day:"散歩の前"};
 const summary=values=>{
   const {species,days,gifts}=summarize(values);
-  return `<div class="save-facts"><span>野帳<b>${species}種</b></span><span>散歩<b>${days}日</b></span><span>おみやげ<b>${gifts}個</b></span></div>`;
+  return `<div class="save-facts"><span>${illustration("book")}野帳<b>${species}種</b></span><span>${illustration("boot")}散歩<b>${days}日</b></span><span>${illustration("gift")}おみやげ<b>${gifts}個</b></span></div>`;
 };
-const row=(action,glyph,label,note)=>`<button type="button" class="save-row" data-save="${action}">${icon(glyph)}
+const saveArt={export:"export",import:"import",copy:"save",retry:"save",repair:"gear",reload:"history"};
+const row=(action,label,note)=>`<button type="button" class="save-row" data-save="${action}">${illustration(saveArt[action]||"history")}
   <span><b>${label}</b><small>${note}</small></span><i aria-hidden="true"></i></button>`;
 const failed = "端末に保存できていません。閉じる前にデータを書き出してください。";
 const backupFail = "この端末で自動の控えを作れません。記録はファイルに書き出しておきましょう。";
@@ -24,6 +26,8 @@ function download(values) {
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),60000);
 }
+// 起動時の保護が済んだら散歩中のメニューからも同じ窓を開ける。
+export let openWalkSave;
 export async function startSaveGuard() {
   document.body.classList.toggle("touch",TOUCH);
   const menu=document.querySelector("#walk-data"),title=document.querySelector("#startup-data");
@@ -70,7 +74,7 @@ export async function startSaveGuard() {
   const heading=dlg.querySelector("h2");
   const blocked=boot.blocked||!!boot.broken.length;
   const current=()=>collectSave(boot.unavailable?{length:0}:localStorage,unsaved()).values;
-  let copies=[],selection,origin,top=0,cycle=0,busy=false;
+  let copies=[],selection,origin,fromWalk,top=0,cycle=0,busy=false;
   const show=message=>{text.textContent=message;text.hidden=!message;};
   const disable=value=>{
     busy=value;
@@ -80,7 +84,7 @@ export async function startSaveGuard() {
   function home(msg="") {
     selection=null;
     const id=++cycle;
-    heading.textContent="散歩のデータ";
+    heading.innerHTML=illustration("save")+"散歩のデータ";
     dlg.querySelector('[data-save="close"]').hidden=blocked;
     foot.hidden=true;
     foot.replaceChildren();
@@ -88,23 +92,23 @@ export async function startSaveGuard() {
     const label=blocked?"読み取れた記録":boot.unavailable?"今の散歩の記録":pending()?"未保存分を含む記録":"この端末の記録";
     body.innerHTML=`<section class="save-now"><h3>${icon("book")} ${label}</h3>${summary(values)}</section>
       ${warning()?`<p class="save-warn">${warning()}</p>`:""}
-      ${pending()&&!boot.unavailable?row("retry","back","もう一度保存する","空き容量を確認してからお試しください"):""}
-      ${Object.keys(values).length?row("export","book","ファイルに書き出す","データを手元に保管・別の端末に引き継ぐ"):""}
-      ${!boot.blocked&&!boot.offline?row("import","back","ファイルから復元する","ファイルを選んで内容を確認"):""}
+      ${pending()&&!boot.unavailable?row("retry","もう一度保存する","空き容量を確認してからお試しください"):""}
+      ${Object.keys(values).length?row("export","ファイルに書き出す","データを手元に保管・別の端末に引き継ぐ"):""}
+      ${!boot.blocked&&!boot.offline?row("import","ファイルから復元する","ファイルを選んで内容を確認"):""}
       <p class="save-hint">自分のメモも入っています。自分のファイルだけを使ってください。名前、通信の設定、対戦の記念切手と集合写真はこの端末に残ります。</p>
       <h3>${icon("clock")} この端末の控え ${boot.offline?"":"<small>直近3件</small>"}</h3>
       <div class="save-history" aria-live="polite">確認中…</div>
-      ${!blocked&&!boot.offline&&Object.keys(values).length?row("copy","plus","今の控えを作る","同じ内容は一つにまとめます"):""}
+      ${!blocked&&!boot.offline&&Object.keys(values).length?row("copy","今の控えを作る","同じ内容は一つにまとめます"):""}
       ${boot.offline?"":'<p class="save-hint">ゲームの更新前と、その日の最初の散歩の前に保存します。ブラウザのデータを消すと控えも消えます。</p>'}
-      ${boot.broken.length&&!boot.offline?row("repair","back","読める分だけで再開する","読めない項目を取り除く前に確認します"):""}
-      ${blocked&&boot.offline?row("reload","back","再読み込み","端末の保存設定と空き容量を確認してください"):""}`;
+      ${boot.broken.length&&!boot.offline?row("repair","読める分だけで再開する","読めない項目を取り除く前に確認します"):""}
+      ${blocked&&boot.offline?row("reload","再読み込み","端末の保存設定と空き容量を確認してください"):""}`;
     const list=body.querySelector(".save-history");
     copies=[];
     if(boot.offline)list.textContent="この端末では控えから復元できません。保存の設定を確認してください。";
     else savedCopies().then(entries=>{
       if(cycle!==id)return;
       copies=entries;
-      list.innerHTML=entries.map(({at,values,reason},i)=>row("restore-"+i,"clock",(i+1)+"　"+printTime.format(at),
+      list.innerHTML=entries.map(({at,values,reason},i)=>row("restore-"+i,(i+1)+"　"+printTime.format(at),
         (reasonName[reason]||"控え")+"　野帳 "+summarize(values).species+"種")).join("")||"<small>控えはまだありません。</small>";
       disable(busy);
       body.scrollTop=top;
@@ -119,7 +123,7 @@ export async function startSaveGuard() {
     ++cycle;
     selection=repair?"repair":file;
     const {at,values}=repair?{values:current()}:readFileSave(file);
-    heading.textContent=repair?"読める記録で再開":"復元の確認";
+    heading.innerHTML=illustration("import")+(repair?"読める記録で再開":"復元の確認");
     body.innerHTML=`<h3>${icon("book")} ${repair?"読み取れた記録":printTime.format(at)+" の控え"}</h3>
       <div class="save-now">${summary(values)}</div>
       ${repair?"":`<h3>今の記録</h3>${summary(current())}`}
@@ -140,16 +144,27 @@ export async function startSaveGuard() {
     if(selection && (!all||blocked))return home();
     if(blocked)return;
     cycle++;
-    closeSheet(sheet,()=>{dlg.close();body.replaceChildren();copies=[];selection=null;origin?.focus?.({preventScroll:true});});
+    closeSheet(sheet,()=>{
+      const parent=fromWalk;
+      fromWalk=null;
+      dlg.close();
+      body.replaceChildren();copies=[];selection=null;
+      if (parent) {
+        parent.closed();
+        if (!all) parent.back();
+      } else origin?.focus?.({preventScroll:true});
+    });
   }
-  function open(){
+  function open(parent=null){
     if(dlg.open)return;
+    fromWalk=parent;
     origin=document.activeElement;
     resetSheet(sheet);
     sheet.hidden=false;
     dlg.showModal();
     top=0;
     home();
+    parent?.opened();
   }
   input.addEventListener("change",async()=>{
     const f=input.files?.[0];
@@ -195,7 +210,8 @@ export async function startSaveGuard() {
     }
     disable(false);
   });
-  title.onclick=menu.onclick=open;
+  title.onclick=menu.onclick=()=>open();
+  openWalkSave=open;
   if(blocked) {
     document.getElementById("startup-progress").hidden=true;
     document.getElementById("startup-phase").textContent="記録の復旧";

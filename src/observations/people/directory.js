@@ -1,4 +1,5 @@
 import {icon} from "../../ui/icons.js";
+import {illustration} from "../../ui/field-art.js";
 import {esc} from "../../exploration/elements.js";
 import {readingPlace} from "../../ui/sheet.js";
 import {openPhotoZoom} from "../photo-zoom.js";
@@ -36,7 +37,8 @@ export function peopleDirectory(ctx){
     const rail=`<div class="pp-tabs" role="group" aria-label="目次">${tabs.map(([id,label,total])=>
       `<button type="button" ${action("tab",id)} aria-pressed="${id===tab}">${label}${total!==""?`<small>${total}</small>`:""}</button>`).join("")}</div>`;
     const placeholder=mail?"差出人で絞り込む":tab==="met"?"名前・得意分野・場所":"興味のある分野・場所";
-    const body=`<label class="pp-find">${icon("search")}<input type="search" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(search)}" maxlength="30" autocomplete="off"></label>
+    const body=`<div class="pp-search" ${index.length?"":"hidden"}><label class="pp-find">${icon("search")}<input type="search" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(search)}" maxlength="30" autocomplete="off"></label>
+      <button type="button" data-clear-search aria-label="検索を解除" hidden>${icon("close")}</button></div>
       <div class="pp-directory"></div>`;
     const main=ctx.panel({title:"出会った人たち",back,rail,body,large:true});
     const input=main.querySelector("input"), list=main.querySelector(".pp-directory");
@@ -49,10 +51,22 @@ export function peopleDirectory(ctx){
         const names=hidden?"":n.def.name+call(n)+n.def.role;
         return searchWord(names+(mail?"":where(n)+profiles[n.def.id]?.focus)).includes(text);
       });
-      list.innerHTML=hits.map(item=>mail?mailRow(item,get(item.who),ctx):personRow(item,ctx)).join("")||
-        intro(text?"該当する人がいません。別の言葉で探してね。":mail?"お願いを引き受けたり報告したりすると、ここに手紙が届くよ。":
-          tab==="met"?"まずは「これから」を開いて、会いたい人を探そう。":"全員と出会いました。");
+      clear.hidden=!input.value;
+      if(hits.length){
+        list.innerHTML=hits.map(item=>mail?mailRow(item,get(item.who),ctx):personRow(item,ctx)).join("");
+        return;
+      }
+      const empty=text?["lens","見つかりません","別の言葉で探してみよう。"]:
+        mail?["notes","手紙はまだ届いていません","お願いを引き受けたり報告したりすると、ここに手紙が届くよ。"]:
+        tab==="met"?["friends","最初のひとりに会いに行こう","話した人の顔と名前が、ここに残るよ。"]:
+        ["medal","全員と出会いました","「会った人」から、もう一度会いたい人を選ぼう。"];
+      list.innerHTML=`<div class="pp-empty">${illustration(empty[0])}<h3>${empty[1]}</h3>${intro(empty[2])}
+        ${!text&&!mail&&others.length?`<button type="button" class="pp-start">これから会う人を探す${icon("search")}</button>`:""}</div>`;
+      const start=list.querySelector(".pp-start");
+      if(start)start.onclick=()=>root(back,"new");
     }
+    const clear=main.querySelector("[data-clear-search]");
+    clear.onclick=()=>{input.value="";draw();input.focus({preventScroll:true});};
     draw();
     input.oninput=draw;
     main.parentElement.querySelectorAll(".pp-tabs [data-pp]").forEach(b=>b.onclick=e=>{

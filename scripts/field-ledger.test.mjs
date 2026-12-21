@@ -275,3 +275,16 @@ test("bound the number and size of booklets and ignore malformed imports",()=>{
   assert(!validLedger({albums:{name:t}}));
   assert(!validLedger({albums:{...ledger.data.albums,1:t}}));
 });
+
+test("練習の入口には登録済みの分冊の写真を一種につき一枚まで出し、名前と未取得の写真を伏せる",()=>{
+  const j=make([a,b,c],{ヒガラ:{n:1,t:now,o:1},シラカンバ:{n:1,t:now,o:3}});
+  const birds=reviewPage(j,()=>true,null,"Aves");
+  assert.match(birds,/fl-specimens/);
+  assert.equal(birds.match(/<img /g)?.length,1);
+  assert.ok(birds.includes(a.photo) && !birds.includes(c.photo) && !birds.includes(b.photo));
+  assert.doesNotMatch(birds,/ヒガラ/);
+  assert.match(birds,/写真の出典と利用条件/);
+  const hidden=reviewPage(j,n=>n!=="ヒガラ",null,"");
+  assert.ok(!hidden.includes(a.photo) && hidden.includes(c.photo));
+  assert.doesNotMatch(reviewPage(j,()=>false,null,""),/fl-specimens|<img /);
+});

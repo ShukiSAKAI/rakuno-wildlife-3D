@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { makeNoticeBoard } from "./notice-art.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
+import { askConfirm } from "../ui/confirm.js";
 
 const READ_DIST = 5.0;
 const CLICK_DIST = 14.0;
@@ -208,8 +210,8 @@ export function createCampusSpots(ctx) {
           <li><b>遊びに挑戦する</b>酪農学園本館のコトハさんは生き物クイズ、中央館のハヤトさんは生き物争奪戦の受付だよ。</li>
         </ol>
         <div class="sp-riddle-box">
-          <h4>${icon("search")} キャンパスのなぞ解き散歩（全4問）</h4>
-          <p>手がかりを読んで、キャンパスの名所を順番に巡るミニゲームです。</p>
+          <h4>${illustration("clue")} なぞ解き散歩（全${RIDDLES.length}問）</h4>
+          <p>手がかりから次の場所を探そう。着いたら、近くにある生き物の写真も見てみてね。</p>
           ${rState.step >= RIDDLES.length ? "<p>全問クリア</p>" : ""}
           <button type="button" class="sp-riddle-start">${icon("play")} ${rState.active ? "なぞ解き散歩をやり直す" : "なぞ解き散歩をはじめる"}</button>
         </div>`;
@@ -226,13 +228,17 @@ export function createCampusSpots(ctx) {
       inner = `<p class="sp-text">${esc(spot.body)}</p>${spot.caution ? `<p class="sp-caution">${icon("info")} <b>注意</b> ${esc(spot.caution)}</p>` : ""}`;
     }
 
+    const mark={
+      "board-hall":"photo","board-kurosawa":"season","board-info1":"sign","board-info2":"boot",
+      "sign-birches":"tree","sign-barn":"buddy","sign-wildlife":"songbird","sign-pond":"Insecta",
+    }[spot.id];
     const [place, topic] = spot.title.split("：");
     const title = topic || place.replace(/(の| )?解説看板$/, "");
     panel.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>
-      <div class="sp-head"><button type="button" class="paper-prev">${icon("back")} 戻る</button>${icon(spot.kind === "board" ? "book" : "info")}
-        <div><small>${esc(topic ? place : "キャンパスの解説看板")}</small><b>${esc(title)}</b></div>
+      <div class="sp-head"><button type="button" class="paper-prev" aria-label="戻る">${icon("back")}<span>戻る</span></button>
+        <div><b>${esc(title)}</b></div>
         <button type="button" class="sp-close" aria-label="閉じる">×</button></div>
-      <div class="sp-body">${inner}<p class="draft-notice">この案内文は仮のものです。公開までに内容を見直します。</p></div>`;
+      <div class="sp-body"><p class="sp-location">${illustration(mark || "info")}${esc(topic ? place : "キャンパスの解説看板")}</p>${inner}<p class="draft-notice">この案内文は仮のものです。公開までに内容を見直します。</p></div>`;
     panel.querySelector(".paper-prev").onclick = panel.querySelector(".sp-close").onclick = close;
     panel.querySelectorAll(".sp-thumb img").forEach(img => { img.onerror = () => { img.hidden = true; }; });
     panel.querySelectorAll(".sp-rec").forEach((b) => (b.onclick = (e) => {
@@ -240,8 +246,13 @@ export function createCampusSpots(ctx) {
       const o = pickList[Number(b.dataset.i)];
       if (o) { close(); ctx.warpToObs?.(o, "元の看板"); }
     }));
-    panel.querySelector(".sp-riddle-start")?.addEventListener("click", (e) => {
+    panel.querySelector(".sp-riddle-start")?.addEventListener("click", async (e) => {
       e.stopPropagation();
+      if (riddle.active && !await askConfirm({
+        title:"最初のなぞからやり直す？",body:"今の手がかりと進み具合はリセットされます。",
+        ok:"やり直す",cancel:"このまま続ける",
+      })) return;
+      if (panel.hidden || panel.dataset.spot!==spot.id) return;
       close();
       startRiddleWalk();
     });
@@ -262,7 +273,8 @@ export function createCampusSpots(ctx) {
   let riddle = (() => {
     try {
       const s = JSON.parse(localStorage.getItem(RIDDLE_KEY) || "null");
-      if (s && typeof s === "object") return { active: !!s.active, step: Number(s.step) || 0 };
+      if (s && Number.isInteger(s.step) && s.step>=0 && s.step<=RIDDLES.length)
+        return { active: !!s.active && s.step<RIDDLES.length, step:s.step };
     } catch { /* 無視 */ }
     return { active: false, step: 0 };
   })();
@@ -278,14 +290,29 @@ export function createCampusSpots(ctx) {
   document.getElementById("hud")?.append(riddleHud);
   for (const ev of ["click", "pointerdown"]) riddleHud.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 
+  let tucked=false;
   function renderRiddleHud() {
     if (!riddle.active || riddle.step >= RIDDLES.length) { riddleHud.hidden = true; return; }
     const cur = RIDDLES[riddle.step];
     riddleHud.hidden = false;
-    riddleHud.innerHTML = `<div class="rh-head"><b>${icon("search")} なぞ解き散歩（${riddle.step + 1}/${RIDDLES.length}）</b><button type="button" class="rh-stop" aria-label="なぞ解きをやめる">×</button></div>
-      <p>${esc(cur.clue)}</p>`;
-    riddleHud.querySelector(".rh-stop").onclick = (e) => {
+    riddleHud.innerHTML = `<div class="rh-head">
+      <button type="button" class="rh-fold" aria-controls="riddle-clue">
+        ${illustration("clue")}<span>なぞ解き <b>${riddle.step+1}/${RIDDLES.length}</b></span>
+      </button>
+      <button type="button" class="rh-stop" aria-label="なぞ解き散歩をやめる">やめる</button></div>
+      <p id="riddle-clue">${esc(cur.clue)}</p>`;
+    const fold=riddleHud.querySelector(".rh-fold"),hint=riddleHud.querySelector("p"),stop=riddleHud.querySelector(".rh-stop");
+    function refresh(){
+      fold.setAttribute("aria-expanded",String(!tucked));
+      fold.setAttribute("aria-label",`なぞ解き ${riddle.step+1}問目の手がかりを${tucked?"開く":"たたむ"}`);
+      hint.hidden=stop.hidden=tucked;
+    }
+    fold.onclick=()=>{tucked=!tucked;refresh();};
+    refresh();
+    stop.onclick = async (e) => {
       e.stopPropagation();
+      if(!await askConfirm({title:"なぞ解き散歩をやめる？",body:"次に案内所から始めると、また最初のなぞからになります。",
+        ok:"散歩をやめる",cancel:"続ける"}) || !stop.isConnected || !riddle.active)return;
       riddle.active = false;
       saveRiddle();
       renderRiddleHud();
@@ -293,6 +320,7 @@ export function createCampusSpots(ctx) {
     };
   }
   function startRiddleWalk() {
+    tucked = false;
     riddle = { active: true, step: 0 };
     saveRiddle();
     renderRiddleHud();

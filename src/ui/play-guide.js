@@ -61,12 +61,23 @@ export function bindGamePreview(root){
       control.innerHTML=icon(active?"pause":"play")+text;
     };
     if(!video.paused)return video.pause();
-    if(!video.src){
-      video.muted=true;video.src=`assets/ui/play-${button.dataset.film}.mp4`;
-      video.onplaying=()=>display(true,"一時停止");
-      video.onpause=()=>display(false,"続きを見る");
+    // 通信失敗でも pause が届く。再生前なら「続きを見る」に戻さず、同じ映像を取り直す。
+    const failed=()=>{
+      if(!video.isConnected)return;
+      button.dataset.retry="";
+      display(false,"読み直す");
+    };
+    if(!video.src||video.error||button.hasAttribute("data-retry")){
+      delete button.dataset.retry;
+      video.muted=true;
+      video.onerror=failed;
+      video.onplaying=()=>{delete button.dataset.retry;display(true,"一時停止");};
+      video.onpause=()=>{if(!video.error&&!video.ended&&video.currentTime>0)display(false,"続きを見る");};
       video.onended=()=>display(false,"もう一度");
+      video.src=`assets/ui/play-${button.dataset.film}.mp4`;
     }
-    video.play().catch(()=>{if(video.isConnected)display(false,"読み直す");});
+    video.play().catch(error=>{
+      if(error.name!=="AbortError"&&video.paused)failed();
+    });
   });
 }

@@ -62,9 +62,9 @@
 @media(max-width:520px) {
   #fieldbook .aw-axes { grid-template-columns:1fr 1fr; }
   #fieldbook .aw-axis { grid-template-columns:1fr; }
-  #fieldbook .aw-axis:last-child { grid-column:1/-1; grid-template-columns:auto 1fr; }
+  #fieldbook .aw-axis:last-child:nth-child(odd) { grid-column:1/-1; grid-template-columns:auto 1fr; }
   #fieldbook .aw-axis b { text-align:left; white-space:nowrap; }
-  #fieldbook .aw-axis:last-child b { text-align:right; }
+  #fieldbook .aw-axis:last-child:nth-child(odd) b { text-align:right; }
   #fieldbook .aw-history { margin-block:8px; }
   #fieldbook .aw-pass { gap:8px; }
   #fieldbook .aw-pass strong { font-size:16px; }

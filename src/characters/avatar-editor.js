@@ -22,7 +22,7 @@ export function createAvatarEditor(api) {
   for(const ev of ["click","pointerdown","mousedown","touchstart","wheel"])
     el.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
   let base,look,openedStyle,notes,a,levels,stills,busy,focus;
-  let tab,slot,group,filter,mode,before,angle,returnTo;
+  let tab,slot,group,filter,mode,before,angle,returnTo,shop;
   const code=()=>encodeLook(base,look);
   const owned=item=>item.unlock ? (levels[item.unlock.track]||0)>=item.unlock.level : owns(a,item);
   const wearable=item=>api.dev || owned(item);
@@ -53,7 +53,8 @@ export function createAvatarEditor(api) {
     $(".wd-legend").textContent=before?"変更前を表示中":item===LOOK_PARTS.outfit[look.outfit]?
       [outfitGroup(item),AVATAR_STYLES[base].name].join("　"):title+"　"+LOOK_PARTS.outfit[look.outfit].name;
     const n=clothing.filter(owned).length;
-    $(".wd-count").textContent=`衣装 ${n}/${clothing.length}着　${Math.floor(n*100/clothing.length)}%`;
+    const count=`衣装 ${n}/${clothing.length}着`;
+    $(".wd-count").textContent=shop&&a ? `調査ポイント ${a.points}点\n${count}` : `${count}　${Math.floor(n*100/clothing.length)}%`;
     const unavailable=missing();
     const target=before?null:!owned(item)?item:unavailable[0];
     const ok=$(".wd-ok"),note=$(".wd-trying");
@@ -243,7 +244,7 @@ export function createAvatarEditor(api) {
     notes=fittingNotes();
     returnTo=preview?.returnTo;
     focus=document.activeElement;
-    const shop=!!preview?.shop;
+    shop=!!preview?.shop;
     const initial=decodeLook(api.getStyle());
     openedStyle=encodeLook(initial.base,initial.look);
     ({base,look}=typeof preview==="string"&&Object.hasOwn(AVATAR_STYLES,preview)?decodeLook(preview):initial);

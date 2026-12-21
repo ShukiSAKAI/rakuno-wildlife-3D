@@ -1,5 +1,6 @@
 import { motionPreference } from "../ui/motion.js";
 import { icon } from "../ui/icons.js";
+import { illustration } from "../ui/field-art.js";
 import { playShiori } from "../audio/sounds.js";
 import { practiceClock } from "./practice-rhythm.js";
 import { rewardPage } from "./walk-rewards.js";
@@ -59,7 +60,7 @@ export function createPracticeMoment(api) {
     <div class="pm-award"><div class="pm-pair"><div class="pm-print"><img alt=""><b></b></div>
       <div class="pm-blank" hidden>${icon("leaf")}<b></b><small>次の一枚</small></div></div>
     <div class="pm-stamp">${icon("leaf")}<div><span></span><small translate="no" class="pm-author"></small></div></div></div>
-    <section class="pm-road" hidden><h2>${icon("medal")}野帳のごほうび</h2>
+    <section class="pm-road" hidden><h2>${illustration("medal")}野帳のごほうび</h2>
       <div class="pm-scroll" tabindex="0" aria-label="野帳のごほうび一覧"></div></section>
     <div class="pm-foot"><small>あとで「散歩日記」から見返せるよ。</small>
       <button type="button" class="pm-ok">${api.touch ? "" : "<kbd>Enter</kbd> "}OK</button></div>`;
@@ -69,10 +70,19 @@ export function createPracticeMoment(api) {
     if (stage.hidden) return;
     if (e.type === "keydown") {
       if (e.metaKey || e.altKey || e.ctrlKey) return;
-      if (["Enter","NumpadEnter","Tab"].includes(e.code) || (e.code === "Space" && e.target === ok)) {
+      const summary = scroll.querySelector("summary");
+      if (e.code === "Tab") {
         e.preventDefault();
-        if (e.code === "Tab") (!road.hidden && document.activeElement === ok ? scroll : ok).focus();
-        else if (!e.repeat) confirm();
+        const targets = road.hidden ? [ok] : [scroll,summary,ok].filter(Boolean);
+        const at = targets.indexOf(document.activeElement);
+        targets[(at + targets.length + (e.shiftKey?-1:1)) % targets.length].focus();
+      } else if (["Enter","NumpadEnter","Space"].includes(e.code) && e.target !== summary) {
+        e.preventDefault();
+        if (!e.repeat) confirm();
+      } else if (e.code === "Escape" && summary?.parentElement.open) {
+        e.preventDefault();
+        summary.parentElement.open = false;
+        summary.focus();
       }
     } else if (stage.contains(e.target) && !leaving) {
       if (e.type === "click" && ok.contains(e.target)) confirm();
@@ -90,13 +100,14 @@ export function createPracticeMoment(api) {
   let active = false, first, flight, leaving, pending;
   function showRoad() {
     pending.readingRewards = true;
-    scroll.innerHTML = rewardPage(api.available());
+    scroll.innerHTML = rewardPage(api.available(),true);
+    road.append(get(".pm-foot"));
     const intro = scroll.querySelector(".wr-intro");
     const { name, gain, space } = pending.report;
     if (space) {
       const tip=document.createElement("p");
       tip.className="pm-another";
-      tip.textContent=`${space.missing}月の空欄は、あとで探そう。もう野帳にいる生き物なら、別の名札のそばで写真を開くと、その一枚も野帳に残るよ。`;
+      tip.textContent=`次は${space.missing}月の姿を探そう。同じ生き物の別の名札で写真を開くと、その一枚も野帳に残るよ。`;
       intro.after(tip);
     }
     if (!img.hidden) {
@@ -125,6 +136,7 @@ export function createPracticeMoment(api) {
     if (leaving || document.hidden || clock.tick() < 380) return;
     if (first && road.hidden && !pending.report.diaryOnly) return showRoad();
     leaving = true;
+    if (road.contains(ok)) stage.append(get(".pm-foot"));
     road.hidden = true;
     stage.classList.remove("pm-reading");
     clock.reset();
@@ -158,7 +170,7 @@ export function createPracticeMoment(api) {
     document.body.classList.add("practice-closeup");
     api.show();
     ok.removeAttribute("aria-label");
-    ok.lastChild.textContent=report?.diaryOnly?(api.guidance()==="auto"?"散歩日記で見る":"野帳の練習へ"):"OK";
+    ok.lastChild.textContent=report?.diaryOnly?(api.guidance()==="auto"?"散歩日記で見る":"野帳の練習へ"):first?"ごほうびを見る":"OK";
     ok.focus({preventScroll:true});
     if (pending.readingRewards) showRoad();
     playShiori(first ? "gift" : "found");
@@ -175,6 +187,7 @@ export function createPracticeMoment(api) {
     flight?.cancel();
     flight = null;
     pending = null;
+    if (road.contains(ok)) stage.append(get(".pm-foot"));
     road.hidden = true;
     scroll.replaceChildren();
     stage.classList.remove("pm-leaving","pm-reading");

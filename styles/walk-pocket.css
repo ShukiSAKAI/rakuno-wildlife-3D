@@ -3,7 +3,7 @@ body.touch {
   --wp-edge: 16px;
   --wp-left: calc(var(--wp-edge) + env(safe-area-inset-left));
   --wp-right: calc(var(--wp-edge) + env(safe-area-inset-right));
-  --wp-low: calc(42px + env(safe-area-inset-bottom));
+  --wp-low: calc(48px + env(safe-area-inset-bottom));
   --wp-step: 65px;
   --wp-size: 52px;
   --wp-map: 96px;
@@ -62,18 +62,36 @@ body.touch #hud #t-quest,body.touch #hud > #online:not(:empty) {
   background:#19352cde;color:#fffef5; border:0;border-radius:7px; box-shadow:var(--wp-shadow);
   text-align:left; position:relative;pointer-events:auto;
 }
+#hud #bird-return:not([hidden]) {
+  order:-4;display:flex;align-items:center;align-self:flex-start;gap:6px;pointer-events:auto;cursor:pointer;
+  min-height:44px;max-width:100%;padding:4px 9px;box-shadow:var(--wp-shadow);
+  border:1px solid var(--cover);border-radius:10px;background:var(--milk);color:var(--cover);font:700 14px/1.35 var(--font-title)
+}
+#bird-return .ic {flex:none;width:18px;height:18px}
+#bird-return kbd {font-size:12px}
 body.touch #hud #t-quest {order:-3;border-left:4px solid #e5bd63;min-height:44px;}
 body.touch #hud #t-quest i {font-style:normal;font-size:20px;line-height:1; color:#f1e9cd;}
 body.touch #t-quest img {width:30px;height:30px;border-radius:4px;object-fit:cover;}
 body.touch #t-quest span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 body.touch #t-quest .ic {color:#ebcb82;flex:none;}
-body.touch #hud > #online:not(:empty) { order:-2; font-size:12px; min-height:38px; }
-body.touch #hud :is(#t-quest,#online)::after {content:""; position:absolute; inset:-3px 0;}
+body.touch #hud > #online:not(:empty) { order:-2; font-size:13px; min-height:44px; }
+
 body.touch #hud > #online kbd,body.touch #hud > #online .ol-presence {display:none}
 html[data-walk-display=full] body.touch #hud > #online .ol-presence {display:inline-flex}
 html[data-walk-display=simple] body.touch.hud-min:not(:has(#walk-coach:not([hidden]))) #hud :is(#t-quest:not(.has-request),#hud-weather,.hud-weather),
 html[data-walk-display=simple] body.touch.hud-min #hud #online .ol-count {display:none;}
 html[data-walk-display=simple] body.touch.hud-min #hud #online:not(:empty) {width:44px;justify-content:center;}
+/* 小さい縦画面では、現在地の停止を上に保ったまま依頼とオンラインを一行にする。 */
+@media(orientation:portrait) and (max-height:685px) {
+  body.touch.hud-min #hud:has(>#gps-stop:not([hidden])) {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;width:238px;
+    gap:4px;justify-items:start
+  }
+  body.touch.hud-min #hud:has(>#gps-stop:not([hidden])) > * {grid-column:1/-1}
+  body.touch.hud-min #hud:has(>#gps-stop:not([hidden])) #t-quest {grid-row:auto;grid-column:1;min-width:0;padding-inline:5px;gap:3px}
+  body.touch.hud-min #hud:has(>#gps-stop:not([hidden])) > #online:not(:empty) {grid-column:2;padding-inline:6px;gap:4px}
+  body.touch.hud-min #hud:has(>#gps-stop:not([hidden])) #t-quest i {display:none}
+}
 body.touch #t-buttons {
   inset:auto var(--wp-right) var(--wp-low) auto; padding:0; margin:0;
   display:block; width:var(--wp-size); height:var(--wp-size); pointer-events:none;
@@ -124,72 +142,32 @@ body.touch #t-buttons #t-fixed button {--disc:48px;left:calc(var(--wp-left) + 61
 body.touch #t-buttons #t-fixed button:first-child:not(:last-child) {left:var(--wp-left);bottom:calc(var(--wp-low) + var(--wp-stick) + 77px)}
 body.touch #t-buttons #t-fixed small {font-size:10px;}
 body.touch #t-buttons #t-fixed button .ic {width:20px;height:20px;}
-body.touch #t-more-menu:not([hidden]) {
-  display:flex; position:fixed; inset:0; align-items:flex-end; justify-content:center;
-  box-sizing:border-box; width:100%; height:100%; max-width:none;max-height:none;
-  z-index:65; margin:0; padding:0; border:none; border-radius:0; box-shadow:none;
-  background:#0b251e58; pointer-events:auto; transform:none;
-}
-#t-more-menu section {
-  width:min(100%,500px);max-height:88%; display:flex;flex-direction:column;
-  padding-bottom:env(safe-area-inset-bottom);border-radius:16px 16px 0 0;
-  background-color:#fffef4; background-image:linear-gradient(#39533b07 1px, transparent 1px),linear-gradient(90deg,#39533b07 1px,transparent 1px);
-  background-size:18px 18px;box-shadow:0 -6px 23px #1b382536;overflow:hidden;
-}
-#t-more-menu header {display:flex;align-items:center;gap:8px;padding:5px 8px 5px 14px;color:#fffdf1;background:#254835;}
-#tool-title {display:flex;align-items:center;gap:8px;margin-right:auto;font-size:15px;}
-body.touch #t-more-menu button {
-  width:auto;height:auto;min-width:44px; min-height:44px; margin:0; padding:6px 10px;
-  display:flex; align-items:center;justify-content:center;border:0; border-radius:6px;
-  color:inherit; background:#ffffff1a; box-shadow:none;font-size:13px;font-weight:bold;
-}
-body.touch #t-more-menu #tool-pin[aria-pressed=true] {background:#fff2ce;color:#354732;}
-body.touch #t-more-menu #tool-info {flex:none;flex-direction:row;margin:0 12px 9px;gap:8px;background:#e1edda;color:#254835}
-body.touch #t-more-menu #tool-info .ic {width:20px;height:20px;margin:0}
-#tool-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:9px 12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;}
-body.touch #t-more-menu #tool-grid button {
-  position:relative;flex-direction:column;gap:4px;padding:8px 2px;border-radius:0;
-  background:transparent;color:#253d30;min-height:76px;touch-action:pan-y;
-}
-#tool-grid button:nth-child(n+4) {border-top:1px dashed #435e484a !important;}
-#tool-grid i {display:grid;place-items:center;border-radius:50%;width:39px;height:39px;background:#e1edda;color:#345440;}
-#tool-grid button:nth-child(3n+2) i {background:#e1ebf4;color:#375772;}
-#tool-grid button:nth-child(3n) i {background:#f7e6d0;color:#734520;}
-body.touch #t-more-menu #tool-grid .ic {width:23px;height:23px;}
-#tool-grid small:empty,#tool-note:empty {display:none;}
-#tool-grid small {font-size:10px;font-weight:400;}
-#tool-grid .locked i {opacity:.5;}
-#tool-grid .pinned::after {content:"✓"; position:absolute;top:6px;right:14%;border-radius:50%;color:white;background:#346247;line-height:20px;width:20px;}
-#tool-note {padding:7px 10px 12px; text-align:center; font-size:12px; color:#3a4b37;}
 #scene-return {position:fixed;z-index:20;right:calc(9px + env(safe-area-inset-right));top:calc(9px + env(safe-area-inset-top));color:#fffef2;background:#19352cda;
   min-height:44px;padding:8px 12px;border:1px solid #fff9e47a;border-radius:8px;}
-body.walk-scenery :is(#hud,#minimap,:is(#t-pause,#t-info),#t-buttons,#bottom-hud,#side-buttons,#pick-toggle,#hint,#crosshair,#keyhint,#edge-arrows,#flight-height,.name-tag,#perf-readout,#compass,#reticle,#stick:not(.scenery-stick)) {visibility:hidden !important;pointer-events:none !important;}
+#scene-return kbd {margin-left:.7em;padding:2px 6px;background:var(--paper);color:var(--cover);border-radius:4px;font:700 13px/1.2 var(--font-text)}
+#scene-return:is(:hover,:focus-visible),body.walk-scenery:has(#crosshair.choosing) #scene-return {outline:2px solid var(--paper);outline-offset:2px}
+body.walk-scenery :is(#hud,#minimap,:is(#t-pause,#t-info),#t-buttons,#bottom-hud,#side-buttons,#pick-toggle,#hint,#crosshair:not(.choosing),#ctrl-hint,#keyhint,#edge-arrows,#flight-height,.name-tag,#perf-readout,#compass,#reticle,#stick:not(.scenery-stick)) {visibility:hidden !important;pointer-events:none !important;}
 body.touch.walk-scenery #stick.scenery-stick {bottom:auto;}
 @media(max-width:359px),(max-height:590px) {
-  body.touch {--wp-size:46px;--wp-step:55px;--wp-edge:10px;--wp-stick:96px;--wp-low:calc(39px + env(safe-area-inset-bottom));}
+  body.touch {--wp-size:46px;--wp-step:55px;--wp-edge:10px;--wp-stick:96px;}
   body.touch #hud #hud-now {font-size:12px;gap:4px;padding-inline:4px;}
   body.touch #hud #hud-now .hud-weather {display:none}
   body.touch #t-buttons #t-fixed button {left:calc(var(--wp-left) + 52px)}
   body.touch #t-buttons #t-fixed button:first-child:not(:last-child) {bottom:calc(var(--wp-low) + var(--wp-stick) + 69px)}
 }
 @media(orientation:landscape) and (max-height:540px) {
-  body.touch {--wp-map:80px;--wp-low:calc(35px + env(safe-area-inset-bottom));}
+  body.touch {--wp-map:80px;}
   body.touch.hud-min #hud {
     flex-direction:row;flex-wrap:wrap; align-items:flex-start;
     max-width:calc(100vw - var(--wp-map) - 145px - env(safe-area-inset-left) - env(safe-area-inset-right));
   }
   body.touch.hud-min #hud #t-quest {max-width:180px}
-  body.touch.hud-min #hud > #online:not(:empty) {min-height:44px}
-  body.touch.hud-min #hud :is(#t-quest,#online)::after {inset:0}
   body.touch #t-pause {top:var(--wp-top);right:calc(18px + var(--wp-map) + env(safe-area-inset-right))}
   body.touch #t-info {top:var(--wp-top);right:calc(69px + var(--wp-map) + env(safe-area-inset-right))}
   body.touch #flight-height {right:calc(10px + env(safe-area-inset-right))}
   body.touch #t-buttons #t-fixed button:first-child:not(:last-child) {bottom:calc(var(--wp-low) + var(--wp-stick) + 17px);left:calc(var(--wp-left) + 105px)}
   body.touch #t-buttons #t-chat {right:calc(2 * var(--wp-step) + 9px);bottom:0;}
   body.touch #t-buttons #t-ride,body.touch #t-buttons:has(#t-web:not([hidden])) #t-ride {right:calc(2 * var(--wp-step) + 9px);bottom:var(--wp-step);}
-  #tool-grid {padding-block:3px;}
-  body.touch #t-more-menu #tool-grid button {min-height:64px;padding:4px 0}
-  #tool-grid i {width:32px;height:32px;}
 }
 
 body.touch #toast.brief {pointer-events:none}
@@ -210,3 +188,19 @@ body.touch #toast.quest-note {
   }
 }
 body.walk-scenery #toast.brief,body.touch.tools-open #toast.brief {visibility:hidden}
+
+/* 遊覧をやめてもワシには乗ったまま。着陸は右下の別の操作。 */
+body.touch #flight-height:has(button:not([hidden])) {
+  top:calc(var(--wp-top) + var(--wp-map) + 5px);text-align:center;
+  padding:3px 3px 0;line-height:1.4;border-radius:10px;
+  font:700 12px/1.4 var(--font-title);font-variant-numeric:tabular-nums;
+}
+body.touch #flight-manual:not([hidden]) {
+  display:flex;gap:3px;align-items:center;justify-content:center;
+  min-height:44px;min-width:72px;max-width:87px;box-sizing:border-box;
+  padding:3px 4px;border-radius:8px;margin:1px 0 3px;
+  border:1px solid var(--linen);color:var(--ink);background:var(--paper);
+  pointer-events:auto;touch-action:manipulation;font:700 13px/1.2 var(--font-title)
+}
+body.touch #flight-manual .ic {width:19px;height:19px;flex:none}
+body.touch #flight-manual:active {background:var(--meadow-tint)}

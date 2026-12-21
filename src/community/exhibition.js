@@ -4,14 +4,16 @@
 // 展示は中継サーバーに保存する（GET/POST /exhibits）。本人の印は、ブラウザーごとの合い鍵。開発者は合言葉をサーバーで確かめる。
 // 前に読みこんだ一覧は localStorage に、写真は sw-photos.js（観察写真だけを扱うサービスワーカー）に残し、つながらないときも見返せる。
 // 言葉は番号で送る。番号の数は server/src/index.js の EX と同じにすること。
-import { icon } from "../ui/icons.js";
+import { CW, CH, posterOverview, posterStep } from "./poster-layout.js";
+import { icon, illustratedIcon } from "../ui/icons.js";
+import { choiceKey, moveFocus } from "../ui/choice-focus.js";
 import { askConfirm } from "../ui/confirm.js";
 import { confirmCopy } from "../ui/confirm-copy.js";
 import { bingoPhoto, photoLicense } from "../exploration/records.js";
 import { openPhotoZoom } from "../observations/photo-zoom.js";
 import { credit, credits, dateLabel } from "../exploration/elements.js";
-import { speciesName } from "../locale/i18n.js";
-import { weekHero, weekPhotos } from "./campus-week.js";
+import { speciesName, t } from "../locale/i18n.js";
+import { weekHero, weekPreview } from "./campus-week.js";
 import { loadLearn, learnHtml, LEARN_TABS, openPhotoViewer } from "./learnboard.js";
 import { scenePrint } from "../ui/trail-guide.js";
 
@@ -32,7 +34,6 @@ const FASTS = ["画びょう（赤）", "画びょう（黄）", "画びょう�
 const LAYOUTS = ["並べる", "散らす", "ポラロイド風"];
 // 掲示板のます目（1ますにポスター1枚）。ますの数はサーバーから届く cols・rows を使う
 // 3枚の写真、出典、反応2段と左右8度の傾きに余裕を持たせる。
-const CW = 400, CH = 760;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const KEY = "exhibitKey", CACHE = "exhibitCache", SEEN = "exhibitSeen";
@@ -183,6 +184,22 @@ export function createExhibition(ctx) {
   // 189・190・195: 掲示板の上のタブで、企画展と学びの掲示を切り替える
   let boardTab = "home", homeScroll = 0, previous = null;
   const tabHistory=[], editorHistory=[];
+  let originalDraft="";
+  const changed=entry=>entry.draft && JSON.stringify(entry.draft)!==entry.originalDraft;
+  // 作成中のタブを閉じると、写真の位置や紙色も含めて編集が失われる。
+  function leaveEditor(done,all=false){
+    if(!changed({draft,originalDraft}) && !(all && editorHistory.some(changed)))return done();
+    const editing=draft;
+    askConfirm({title:"ポスターの編集をやめますか？",
+      body:all && editorHistory.some(changed) ? "ほかのタブも含め、まだ掲示していない変更が消えます。" : "このポスターで、まだ掲示していない変更が消えます。",
+      ok:"変更を破棄",cancel:"編集を続ける",danger:true
+    }).then(ok=>{if(ok && editing===draft && !panel.hidden)done();});
+  }
+  const sharePoster=(poster,edit=false)=>askConfirm({
+    title:edit?"ポスターを差し替えますか？":"ここにポスターを貼りますか？",
+    body:`「${poster.name}」の名前で、${poster.items.length}枚の写真とコメントが掲示板を見る人に公開されます。${edit?"今の展示は置き換わります。":""}`,
+    ok:edit?"差し替える":"掲示する",cancel:"やめる",
+  });
   function editingPosition() {
     const grid=panel.querySelector(".ex-make-grid");
     const form=panel.querySelector(".ex-form");
@@ -203,11 +220,9 @@ export function createExhibition(ctx) {
     <img src="./assets/ui/guide-${image}.webp" alt="" loading="lazy"><span><b>${label}</b><small>${hint}</small></span></button>`;
   function boardHome() {
     const week=ctx.weeklyRecords();
-    const recent=week.field.length;
     panel.innerHTML=boardHead()+`<div class="ex-home">
       ${weekHero(week,"button")}
-      <button type="button" class="ex-week" data-board="new">${icon("photo")} ${recent?"今週の記録":"過去の"+week.month+"月の記録"}<small>${recent?recent+"件を見る":"今週はまだ0件"} →</small></button>
-      ${weekPhotos(week.photos)}
+      ${weekPreview(week)}
       <h3>${icon("leaf")} 掲示板をめくる</h3>
       <div class="ex-tiles">${tile("exhibit","bulletin","みんなの企画展","仲間が選んだ写真を見る")}
         ${tile("event","team","観察会","お題を決めてビンゴ")}</div>
@@ -227,7 +242,7 @@ export function createExhibition(ctx) {
     panel.querySelector(".ex-home").scrollTop=homeScroll;
   }
   const boardTabsHtml = () => `<nav class="ex-boardtabs" role="tablist" aria-label="掲示板の種類">${[["exhibit", "photo", "企画展"], ...LEARN_TABS].map(([id, ic, label]) =>
-    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>`;
+    `<button type="button" role="tab" data-board="${id}" aria-selected="${boardTab === id}" class="ex-bt-${id}${boardTab === id ? " on" : ""}">${illustratedIcon(ic)}<span>${label}</span></button>`).join("")}</nav>`;
   // 掲示作品の読み込み中も、ほかの読み物をすぐに開ける。
   let opening = 0;
   function wireBoardTabs() {
@@ -242,7 +257,9 @@ export function createExhibition(ctx) {
       if(next) {
         const origin=previous;
         close(true);
-        next(()=>open(origin,true));
+        const resume=()=>open(origin,true);
+        if (target==="new") next(resume,b.dataset.period);
+        else next(resume);
         return;
       }
       tabHistory.push({tab:boardTab,scroll:panel.querySelector(".lb-body")?.scrollTop || 0});
@@ -267,21 +284,39 @@ export function createExhibition(ctx) {
     const body=panel.querySelector(".lb-body");
     if(body)body.scrollTop=y;
   }
+  // 画面の外へ Tab が漏れたり、Enter が散歩のチャットを開いたりしないようにする。
+  function key(e) {
+    if(e.isComposing || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const typing=e.target.closest("textarea,input,select,[contenteditable]");
+    if(e.key==="Escape" || (!typing && e.key==="Backspace")){
+      e.preventDefault();
+      if(!e.repeat) {
+        if(typing)typing.blur();
+        else back();
+      }
+      return;
+    }
+    const area=panel.querySelector(".lb-viewer")||panel;
+    if(e.key==="Tab"||(!typing && !e.target.closest(".ex-world"))){
+      choiceKey(area,e);
+    }
+  }
   function back() {
     if (panel.hidden) return;
     const picture=panel.querySelector(".lb-viewer .paper-prev");
     if(picture)return picture.click();
     if (place) {panel.querySelector(".ex-cancel")?.click(); return;}
     if (mode==="make") {
-      const prev=editorHistory.pop();
-      if (prev) {
-        ({editId,draft,filt}=prev);
-        renderMake();
-        prev.restore();
-      } else {
-        mode="board"; draft=null; render();
-      }
-      return;
+      return leaveEditor(()=>{
+        const prev=editorHistory.pop();
+        if (prev) {
+          ({editId,draft,filt,originalDraft}=prev);
+          renderMake();
+          prev.restore();
+        } else {
+          mode="board"; draft=null; render();
+        }
+      });
     }
     const last=tabHistory.pop();
     if (last) {showTab(last.tab,last.scroll);return;}
@@ -294,6 +329,7 @@ export function createExhibition(ctx) {
       ${boardTabsHtml()}<div class="lb-body">${learnHtml(boardTab, ctx.obs || [])}</div>`;
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
+    panel.querySelector(".ex-retry")?.addEventListener("click",()=>showTab(boardTab));
     panel.querySelectorAll("[data-lb]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       // 写真を選び直したら、読んでいた位置のまま描き直す
@@ -315,26 +351,28 @@ export function createExhibition(ctx) {
     const C = cols(), R = rows();
     const at = (c) => `left:${(c % C) * CW}px;top:${Math.floor(c / C) * CH}px`;
     const cells = place ? Array.from({ length: C * R }, (_, c) => c).filter((c) => !used.has(c))
-      .map((c) => `<button type="button" class="ex-cell" data-cell="${c}" style="${at(c)}">${icon("plus")}<span>ここに貼る</span></button>`).join("") : "";
+      .map((c) => `<button type="button" class="ex-cell" tabindex="-1" data-cell="${c}" style="${at(c)}">${icon("plus")}<span>ここに貼る</span></button>`).join("") : "";
     panel.innerHTML = `${boardHead()}
       ${place ? "" : boardTabsHtml()}
       ${place ? `<div class="ex-placebar"><b>${place.kind === "new" ? "貼る場所を選んでください" : "動かす先を選んでください"}</b><span>点線のますを押します</span><button type="button" class="ex-cancel">やめる</button></div>`
         : `<div class="ex-bar">
-        <button type="button" class="ex-make"${offline || n >= max ? " disabled" : ""}>${icon("plus")} ポスターを作る <small>${n}/${max}</small></button>
-        ${n ? `<span class="ex-minelinks">自分のポスター ${mine().map((id, k) => `<button type="button" data-goto="${esc(id)}">${k + 1}</button>`).join("")}</span>` : ""}
+        ${offline?`<button type="button" class="ex-retry">${illustratedIcon("photo")} 展示を読み直す</button>`:
+        `<button type="button" class="ex-make" aria-label="ポスターを作る"${n >= max ? " disabled" : ""}>${icon("plus")} <span>ポスターを作る</span><b>作る</b><small>${n}/${max}</small></button>`}
+        ${n ? `<span class="ex-minelinks"><span>自分のポスター</span><small>自分</small>${mine().map((id, k) => `<button type="button" aria-label="${esc(t("自分のポスター {n}",{n:k+1}))}" data-goto="${esc(id)}">${k + 1}</button>`).join("")}</span>` : ""}
         ${data?.dev ? `<span class="ex-devtag">開発者モード</span>` : ""}
       </div>
       <p class="ex-lead">野帳で見つけた生き物をポスターにして貼れます（一人${max}枚まで）。見た人は反応を押せます。${max < (data?.max || 3) ? "シオリさんのお願いをかなえると、貼れる枚数がふえます。" : ""}</p>
       ${offline && list.length ? `<p class="ex-offline">通信できないため、前に見た展示を表示しています。</p>` : ""}`}
       ${!list.length && !place ? `<div class="ex-view ex-vacant">
         <div class="ex-empty">${scenePrint("board")}<b>${offline ? "展示を読み込めませんでした" : "最初の一枚を飾ろう"}</b>
-          <span>${offline ? "通信が戻ったら、もう一度開いてね。ほかの話題は今も読めるよ。" : "野帳からお気に入りの生き物を選んで、みんなに紹介してみよう。"}</span></div>
-      </div>` : `<div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
+          <span>${offline ? "通信が戻ったら「展示を読み直す」を押してね。ほかの話題は今も読めるよ。" : "野帳からお気に入りの生き物を選んで、みんなに紹介してみよう。"}</span></div>
+      </div>` : `<div class="ex-stage"><div class="ex-view" tabindex="0" aria-label="掲示板。ドラッグで移動、ピンチかホイールで拡大・縮小">
         <div class="ex-world" style="width:${C * CW}px;height:${R * CH}px;--slot-w:${CW}px;--slot-h:${CH}px">
           ${cells}
           ${list.map((e, i) => `<div class="ex-slot${place?.kind === "move" && place.id === e.id ? " moving" : ""}" style="${at(e.cell ?? i)}"></div>`).join("")}
         </div>
-        <div class="ex-zoom"><button type="button" data-zoom="1.25" aria-label="拡大">${icon("plus")}</button><button type="button" data-zoom="0.8" aria-label="縮小">${icon("minus")}</button><button type="button" data-zoom="fit" aria-label="全体を見る">${icon("fullscreen")}</button></div>
+        </div><div class="ex-zoom"><button type="button" data-zoom="1.25" aria-label="拡大">${icon("plus")}</button><button type="button" data-zoom="0.8" aria-label="縮小">${icon("minus")}</button><button type="button" data-zoom="fit" aria-label="全体を見る">${icon("fullscreen")}</button>
+          <button type="button" class="ex-turn" hidden>${icon("jump")}<span></span></button></div>
       </div>`}`;
     if (list.length || place) setupView(list);
     wire(list);
@@ -343,16 +381,18 @@ export function createExhibition(ctx) {
     const vEl = panel.querySelector(".ex-view"), world = panel.querySelector(".ex-world");
     const W = cols() * CW, H = rows() * CH;
     const slots=[...world.querySelectorAll(".ex-slot")];
+    const turn=panel.querySelector(".ex-turn");
     const colsNow=cols();
     const positions=list.map((e,i)=>{
       const cell=e.cell??i;
       return {x:(cell%colsNow)*CW,y:Math.floor(cell/colsNow)*CH};
     });
     // 全体図では紙片だけにする。拡大時も見ているあたりだけにボタンと写真を付ける。
-    function fillSlot(i,full){
+    function fillSlot(i,full,thumb=false){
       const slot=slots[i], e=list[i];
-      if(slot._full===full)return;
-      slot._full=full;
+      const mode=full?"details":thumb?"photo":"title";
+      if(slot.dataset.size===mode)return;
+      slot.dataset.size=mode;
       slot.inert=!!place;
       if(full){
         slot.innerHTML=posterHtml(e,i);
@@ -363,33 +403,78 @@ export function createExhibition(ctx) {
         b.setAttribute("aria-label",(e.name||"ゲスト")+"のポスターを拡大");
         b.style.setProperty("--sheet-color",PAPERS[e.look?.p]?.[0]||PAPERS[0][0]);
         b.textContent=titleText(e.title);
+        if(thumb && e.items.length){
+          const it=e.items[0], o=recOf(it.n,it.o);
+          if(o?.photo){
+            const img=document.createElement("img");
+            img.alt=speciesName(o,it.n);img.draggable=false;
+            img.crossOrigin="anonymous";img.loading="lazy";
+            img.onerror=()=>img.replaceWith(document.createTextNode(img.alt));
+            img.src=medium(o.photo)+"?view=exhibit";
+            b.append(img);
+          }
+        }
         b.onclick=ev=>{
           ev.stopPropagation();
           focusPoster(e,baseS());adjustSize();
+          if(ev.detail===0)slot.firstElementChild.focus({preventScroll:true});
         };
         slot.replaceChildren(b);
       }
     }
     let frame="";
+    // 中央の紙だけを調べる。ドラッグで同じ方向に動き続けてもラベルは作り直さない。
+    function pageStep(alignPhotos=false){
+      if(place || !view || view.fit || !view.w || view.s<.92*baseS())return 0;
+      const mid=(vEl.clientWidth/2-view.x)/view.s;
+      const i=positions.findIndex(p=>Math.abs(p.x+CW/2-mid)<CW/2 &&
+        (p.y+CH)*view.s+view.y>12 && p.y*view.s+view.y<view.h-12);
+      if(i<0)return 0;
+      const card=slots[i].firstElementChild;
+      if(!card?.matches(".ex-poster"))return 0;
+      const top=view.y+(positions[i].y+38)*view.s;
+      const photos=[];
+      if(alignPhotos){
+        const frame=vEl.getBoundingClientRect();
+        for(const btn of card.querySelectorAll("[data-show]")){
+          const r=btn.getBoundingClientRect();
+          if(r.bottom>frame.bottom && r.height<frame.height-10)photos.push((r.top-frame.top)*view.h/frame.height);
+        }
+      }
+      return posterStep(top,top+card.offsetHeight*view.s,view.h,photos);
+    }
+    function showTurn(){
+      const step=pageStep(),dir=step<0?"down":step>0?"up":"";
+      if(turn.dataset.dir===dir)return;
+      turn.dataset.dir=dir;
+      turn.hidden=!dir;
+      if(dir)turn.querySelector("span").textContent=dir==="down"?"続き":"上へ";
+    }
+    turn.onclick=e=>{
+      e.stopPropagation();
+      const step=pageStep(true);
+      if(step){view.y+=step;apply();}
+    };
     function apply() {
       world.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.s})`;
       const s=view.s;
       const x=Math.floor((-view.x-70)/s/CW),y=Math.floor((-view.y-80)/s/CH);
       const u=Math.floor(((view.w||0)-view.x+70)/s/CW),v=Math.floor(((view.h||0)-view.y+80)/s/CH);
-      const mini=s<.34;
-      const rect=`${x},${y},${u},${v},${mini}`;
-      if (frame===rect) return;
+      const mini=s<.92*baseS(), thumb=mini && s>=.26;
+      const rect=`${x},${y},${u},${v},${mini},${thumb}`;
+      if (frame===rect) return showTurn();
       frame=rect;
       for (let i=0;i<positions.length;i++){
         const c=positions[i].x/CW,r=positions[i].y/CH;
-        fillSlot(i,!mini && (list.length<=8 || (c>=x && c<=u && r>=y && r<=v)));
+        const nearby=list.length<=8 || (c>=x && c<=u && r>=y && r<=v);
+        fillSlot(i,nearby && !mini,nearby && thumb);
       }
+      showTurn();
     }
-    const spaceForOverview=()=>Math.max(vEl.clientWidth*.5,vEl.clientWidth-vEl.querySelector(".ex-zoom").offsetWidth-16);
-    const minS = () => Math.max(0.006,Math.min(spaceForOverview()/W,vEl.clientHeight/H)*.96);
+    const minS = () => Math.max(0.006,Math.min(vEl.clientWidth/W,vEl.clientHeight/H)*.96);
     const centerOn = (fx, fy, s) => { view = { s, x: vEl.clientWidth / 2 - fx * s, y: vEl.clientHeight / 2 - fy * s }; };
     const cellCenter = (c) => [((c % cols()) + 0.5) * CW, (Math.floor(c / cols()) + 0.5) * CH];
-    const baseS = () => clamp(vEl.clientWidth/336,.45,1);
+    const baseS = () => clamp((vEl.clientWidth-12)/280,.57,1);
     const cellOf = (e) => e.cell ?? list.indexOf(e); // 前の版の一覧（ますの番号がない）でも位置を決められるように
     // 大きなポスターは先頭から、小さなものは中央に。横向きでも見出しを隠さない。
     function focusPoster(e,s) {
@@ -398,15 +483,19 @@ export function createExhibition(ctx) {
       fillSlot(index,true);
       const poster=slots[index].firstElementChild;
       const mid=38+(poster?.offsetHeight||420)/2;
-      centerOn(cx,cy-CH/2+Math.min(mid,vEl.clientHeight/(2*s)),s);
+      const top=38+(poster?.offsetHeight||420)>vEl.clientHeight/s?28:0;
+      centerOn(cx,cy-CH/2+Math.min(mid,top+vEl.clientHeight/(2*s)),s);
     }
     function adjustSize(){
       const w=vEl.clientWidth,h=vEl.clientHeight;
       if(!view || !w || !h) return;
+      // 画面倍率と紙の縮尺がかかっても、紙の中の操作は指先で押せる高さにする。
+      const factor=baseS()*vEl.getBoundingClientRect().width/w;
+      world.style.setProperty("--ex-hit",Math.max(44,Math.ceil(45/factor))+"px");
+      // 低い画面でも写真が一度に見えるようにする。投稿時の4:3と切り取り位置は維持する。
+      world.style.setProperty("--ex-photo",Math.max(132,Math.floor((h/baseS()-58)*4/3))+"px");
       if(view.fit){
-        view.s=minS();
-        view.x=(spaceForOverview()-W*view.s)/2;
-        view.y=(h-H*view.s)/2;
+        Object.assign(view,posterOverview(place?[]:positions,vEl.clientWidth,h,cols(),rows()));
       }else if (view.w) {
         view.x+=(w-view.w)/2;
         view.y+=(Math.max(0,h-560)-Math.max(0,view.h-560))/2;
@@ -427,6 +516,7 @@ export function createExhibition(ctx) {
       if (slot) {
         centerOn(...cellCenter(+slot.dataset.cell),baseS());
         slot.classList.add("suggested");
+        slot.tabIndex=0;
       } else {
         panel.querySelector(".ex-placebar b").textContent="今は空きがありません";
         panel.querySelector(".ex-placebar span").hidden=true;
@@ -449,37 +539,72 @@ export function createExhibition(ctx) {
       view.x = cx - (cx - view.x) * (s / view.s); view.y = cy - (cy - view.y) * (s / view.s); view.s = s; apply();
     };
     // ドラッグで移動、2本指でつまんで拡大・縮小、ホイールで拡大・縮小。少しでも動かしたら、そのあとのクリックは押したことにしない
+    // 画面のボタン倍率が変わっても、指先から紙が離れないように座標を換算する。
+    const localPoint=e=>{
+      const r=vEl.getBoundingClientRect();
+      return [(e.clientX-r.left)*vEl.clientWidth/r.width,(e.clientY-r.top)*vEl.clientHeight/r.height];
+    };
     const pts = new Map(); let moved = false, start = null, pinch = null;
     vEl.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".ex-zoom")) return;
-      pts.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pts.size === 1) { moved = false; start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; }
+      const point=localPoint(e);
+      pts.set(e.pointerId, point);
+      if (pts.size === 1) { moved = false; start = { x: point[0], y: point[1], vx: view.x, vy: view.y }; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, s: view.s }; moved = true; }
     });
     vEl.addEventListener("pointermove", (e) => {
       if (!pts.has(e.pointerId)) return;
       view.fit=false;
-      pts.set(e.pointerId, [e.clientX, e.clientY]);
-      const r = vEl.getBoundingClientRect();
+      const point=localPoint(e);
+      pts.set(e.pointerId, point);
       if (pts.size >= 2 && pinch) {
         const [a, b] = [...pts.values()];
-        zoomAt(pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d / view.s, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+        zoomAt(pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d / view.s, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
       } else if (start) {
-        const dx = e.clientX - start.x, dy = e.clientY - start.y;
+        const dx = point[0] - start.x, dy = point[1] - start.y;
         if (!moved && Math.hypot(dx, dy) > 6) moved = true;
         if (moved) { view.x = start.vx + dx; view.y = start.vy + dy; apply(); }
       }
     });
     const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; const p = [...pts.values()][0]; start = p ? { x: p[0], y: p[1], vx: view.x, vy: view.y } : null; };
     vEl.addEventListener("pointerup", up); vEl.addEventListener("pointercancel", up); vEl.addEventListener("pointerleave", up);
-    vEl.addEventListener("click", (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
-    vEl.addEventListener("wheel", (e) => { e.preventDefault(); const r = vEl.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    vEl.addEventListener("click", (e) => { if (moved && e.detail) { e.stopPropagation(); e.preventDefault(); moved = false; return; }
+      const cell=e.target.closest(".ex-cell");
+      if(cell && view.s<.45){
+        e.stopPropagation();e.preventDefault();
+        centerOn(...cellCenter(+cell.dataset.cell),baseS());adjustSize();
+      }
+    }, true);
+    vEl.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), ...localPoint(e)); }, { passive: false });
+    // キーで別の紙や空き枠を選んだら、その項目が見える範囲まで掲示板を動かす。
+    world.addEventListener("focusin",e=>{
+      const el=e.target;
+      if(!el.matches(":focus-visible"))return;
+      const r=vEl.getBoundingClientRect(), t=el.getBoundingClientRect();
+      const fit=(a,b,length)=>a<6||b-a>length-12 ? 6-a : Math.min(0,length-6-b);
+      const dx=fit(t.left-r.left,t.right-r.left,r.width);
+      const dy=fit(t.top-r.top,t.bottom-r.top,r.height);
+      if(dx || dy){
+        view.x+=dx*vEl.clientWidth/r.width;
+        view.y+=dy*vEl.clientHeight/r.height;
+        view.fit=false;
+        apply();
+      }
+    });
     vEl.addEventListener("keydown", (e) => {
+      if(e.target.hasAttribute("data-cell") && e.key.startsWith("Arrow")){
+        e.preventDefault();
+        moveFocus(world,e.key);
+        if(e.target!==document.activeElement && document.activeElement.hasAttribute("data-cell")){
+          e.target.tabIndex=-1;
+          document.activeElement.tabIndex=0;
+        }
+        return;
+      }
       if (e.target !== vEl) return;
       const step = 60, k = e.key;
       if (k === "ArrowLeft") view.x += step; else if (k === "ArrowRight") view.x -= step; else if (k === "ArrowUp") view.y += step; else if (k === "ArrowDown") view.y -= step;
       else if (k === "+" || k === "=") { zoomAt(1.25, vEl.clientWidth / 2, vEl.clientHeight / 2); return; } else if (k === "-") { zoomAt(0.8, vEl.clientWidth / 2, vEl.clientHeight / 2); return; } else return;
-      e.preventDefault(); apply();
+      e.preventDefault(); view.fit=false; apply();
     });
     panel.querySelectorAll("[data-zoom]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
@@ -512,6 +637,10 @@ export function createExhibition(ctx) {
   function wire(list) {
     panel.querySelector(".ex-close").onclick = (e) => { e.stopPropagation(); close(); };
     wireBoardTabs();
+    panel.querySelector(".ex-retry")?.addEventListener("click", e=>{
+      e.stopPropagation();
+      showTab("exhibit");
+    });
     panel.querySelector(".ex-make")?.addEventListener("click", (e) => { e.stopPropagation(); startMake(null); });
     panel.querySelector(".ex-cancel")?.addEventListener("click", e => {
       e.stopPropagation();
@@ -524,6 +653,11 @@ export function createExhibition(ctx) {
     });
     panel.querySelectorAll("[data-cell]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation(); const cell = Number(b.dataset.cell), p = place;
+      if (!p || panel.hidden) return;
+      const confirmed=p.kind==="new" ? await sharePoster(p.ex) : await askConfirm({
+        title:"ポスターをここに動かしますか？",body:"ほかの人の掲示板でも展示する位置が変わります。",ok:"動かす",
+      });
+      if(!confirmed || place!==p || panel.hidden)return;
       const ok = p.kind === "new" ? await send({ op: "put", ex: p.ex, cell }) : await send({ op: "move", id: p.id, cell });
       if (!ok) { await load(); return render(); } // ふさがっていたら、一覧を読み直して空いたますを出し直す
       place = null; draft = null;
@@ -580,9 +714,18 @@ export function createExhibition(ctx) {
     return names.sort((x, y) => x.label.localeCompare(y.label, "ja"));
   };
   // 種の選ぶ欄の中身。絞りこみに合う種だけ出す（いま選んでいる種は、合わなくても残す）
+  function matchesFilter(x,q){
+    return (!filt.g || x.g === filt.g) && (!q || kata(x.label).includes(q) || kata(x.sci).includes(q) || kata(x.n).includes(q));
+  }
+  function matchCount(names){
+    const q=kata(filt.q.trim());
+    if(!q&&!filt.g)return "";
+    const count=names.filter(x=>matchesFilter(x,q)).length;
+    return count ? `候補 ${count}種。下の一覧から選べます。` : "合う種がありません。今の写真はそのまま残ります。";
+  }
   function speciesOptions(names, cur) {
     const q = kata(filt.q.trim());
-    const hit = names.filter((x) => x.n === cur || ((!filt.g || x.g === filt.g) && (!q || kata(x.label).includes(q) || kata(x.sci).includes(q) || kata(x.n).includes(q))));
+    const hit = names.filter((x) => x.n === cur || matchesFilter(x,q));
     return `${hit.map(({ n, label, notMine, bingo }) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(label)}${notMine ? "（開発者）" : ""}${bingo ? "（ビンゴ）" : ""}</option>`).join("")}
       ${hit.length <= 1 && (q || filt.g) ? `<option disabled>（ほかに合う種はありません）</option>` : ""}`;
   }
@@ -594,7 +737,7 @@ export function createExhibition(ctx) {
     const cur = id && data.list.find((e) => e.id === id);
     if (mode === "make") {
       if ((cur ? id : null) === editId) return;
-      editorHistory.push({editId,draft,filt:{...filt},restore:editingPosition()});
+      editorHistory.push({editId,draft,filt:{...filt},originalDraft,restore:editingPosition()});
       if (editorHistory.length > 50) editorHistory.shift();
     } else editorHistory.length=0;
     editId = cur ? id : null;
@@ -605,6 +748,7 @@ export function createExhibition(ctx) {
       for (const it of draft.items) if (typeof it.c === "string") it.c = 0;
     }
     for (const it of draft.items) it.v = fixV(it.v);
+    originalDraft=JSON.stringify(draft);
     mode = "make"; renderMake(names);
   }
   function renderMake(names = choices()) {
@@ -622,6 +766,7 @@ export function createExhibition(ctx) {
           <h3>展示する生き物（1〜3種）</h3>
           <div class="ex-filter">
             <label class="ex-search">${icon("search")}<input type="search" data-filter-q value="${esc(filt.q)}" placeholder="種の名前で探す" aria-label="種の名前で探す" /></label>
+            <small class="ex-match" role="status">${matchCount(names)}</small>
             <div class="ex-taxa" role="group" aria-label="分類群で絞る">
               <button type="button" data-filter-g="" class="${filt.g ? "" : "on"}" aria-pressed="${!filt.g}">すべて</button>
               ${TAXA.filter(([g]) => names.some((x) => x.g === g)).map(([g, label, ic]) => `<button type="button" data-filter-g="${g}" class="${filt.g === g ? "on" : ""}" aria-pressed="${filt.g === g}" title="${esc(label)}">${icon(ic)}<span>${esc(label)}</span></button>`).join("")}
@@ -689,7 +834,13 @@ export function createExhibition(ctx) {
       re();
     }));
     // 絞りこみ: 検索の文字は打つたびに選ぶ欄の中身だけを入れかえる（作り直すと文字の入力が切れるため）
-    const refilter = () => draft.items.forEach((it, k) => { const s = panel.querySelector(`[data-f="n${k}"]`); if (s) s.innerHTML = speciesOptions(names, it.n); });
+    const refilter = () => {
+      panel.querySelector(".ex-match").textContent=matchCount(names);
+      draft.items.forEach((it,k)=>{
+        const s=panel.querySelector(`[data-f="n${k}"]`);
+        if(s)s.innerHTML=speciesOptions(names,it.n);
+      });
+    };
     panel.querySelector("[data-filter-q]").addEventListener("input", (e) => { filt.q = e.target.value; refilter(); });
     panel.querySelectorAll("[data-filter-g]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation(); filt.g = b.dataset.filterG;
@@ -716,6 +867,8 @@ export function createExhibition(ctx) {
         return ctx.showToast("現在、表示できない写真があります。選び直してください。",3000);
       const ex = { name: ctx.myName() || "ゲスト", title: draft.title, items: draft.items.map((it) => ({ ...it, v: fixV(it.v).map((x) => Math.round(x * 100) / 100) })), look: draft.look };
       if (editId) {
+        const target=draft;
+        if(!await sharePoster(ex,true) || panel.hidden || draft!==target)return;
         if (await send({ op: "put", id: editId, ex })) { markSeen(); focusId = editId; draft = null; mode = "board"; ctx.showToast("ポスターを差し替えました", 2200); render(); }
       } else {
         if ((data.list || []).length >= cols() * rows()) { ctx.showToast("掲示板がいっぱいです。空くまで待ってね", 2600); return; }
@@ -733,13 +886,15 @@ export function createExhibition(ctx) {
       const k = Number(el.dataset.crop), pts = new Map(); let start = null, pinch = null;
       const it = () => draft.items[k];
       el.addEventListener("pointerdown", (e) => {
-        try { el.setPointerCapture(e.pointerId); } catch { /* 追えなくても動かせる */ } pts.set(e.pointerId, [e.clientX, e.clientY]);
+        try { el.setPointerCapture(e.pointerId); } catch { /* 追えなくても動かせる */ } const point=localPoint(e);
+      pts.set(e.pointerId, point);
         start = { x: e.clientX, y: e.clientY, v: [...fixV(it().v)] };
         if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: fixV(it().v)[0] }; }
       });
       el.addEventListener("pointermove", (e) => {
         if (!pts.has(e.pointerId)) return;
-        pts.set(e.pointerId, [e.clientX, e.clientY]);
+        const point=localPoint(e);
+      pts.set(e.pointerId, point);
         const v = fixV(it().v);
         if (pts.size >= 2 && pinch) { const [a, b] = [...pts.values()]; v[0] = pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d; }
         else if (start) { v[1] = start.v[1] + (e.clientX - start.x) / el.clientWidth * 100; v[2] = start.v[2] + (e.clientY - start.y) / el.clientHeight * 100; }
@@ -767,6 +922,10 @@ export function createExhibition(ctx) {
   }
   function close(keepFree = false) {
     if (panel.hidden) return;
+    if (draft && (mode==="make" || place?.kind==="new")) return leaveEditor(()=>finishClose(keepFree),true);
+    finishClose(keepFree);
+  }
+  function finishClose(keepFree) {
     boardResize?.disconnect(); boardResize=null;
     opening++;
     panel.hidden = true;
@@ -796,5 +955,5 @@ export function createExhibition(ctx) {
     await load(true);
     return mine().length;
   }
-  return { open, close, back, checkNews, latest, myCount, get isOpen() { return !panel.hidden; } };
+  return { open, close, back, key, checkNews, latest, myCount, get isOpen() { return !panel.hidden; } };
 }

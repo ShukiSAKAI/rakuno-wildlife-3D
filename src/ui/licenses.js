@@ -1,6 +1,8 @@
 // 出典・ライセンスの一覧。下のバーの「出典・ライセンス」ボタンで開く。
 // 下のバーには全部が収まらないので、ここにまとめる。アイコンの一覧は icons.js から自動で作る。
-import { ICONS, icon } from "./icons.js";
+import { ICONS } from "./icons.js";
+import { illustration } from "./field-art.js";
+import { referenceDialog } from "./reference-dialog.js";
 
 const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
 const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY 4.0");
@@ -24,7 +26,8 @@ const ITEMS = [
   ["森の樹木モデル", `Forest Trees and Woodland Plants と Silver Fir Mature（${CC0}）。散策路の景色に合わせて、高さ・幅・色と季節ごとの表示を調整しています。`],
   ["森の樹木モデル", `${link("https://vinish.dev/free-3d-models/broadleaf-trees", "Elm Tree と Magnolia Tree")}、作者 vinish.dev（${CC_BY}）。高さ・幅・色を変え、季節に合わせて葉を切り替えています。描画に使わない幹の凹凸用の画像と接線データを省きました。`],
   ["動物・生き物の絵", `${link("https://icooon-mono.com/", "ICOOON MONO")}（© TopeconHeroes、${link("https://icooon-mono.com/license/", "利用規約")}）。小さな画像にして、色を変えて使っています（素材の再配布にならないよう、このページから元の素材は取り出せない形にしています）。`],
-  ["書体", `BIZ UDPゴシック（株式会社タイプバンク・株式会社モリサワ、${link("https://openfontlicense.org/", "SIL Open Font License 1.1")}）。${link("https://fonts.google.com/specimen/BIZ+UDPGothic", "Google Fonts")} から読み込み`],
+  ["書体", `Zen Maru Gothic（The Zen Maru Gothic Project Authors、2021年）　${link("./assets/fonts/ZenMaruGothic-OFL.txt","SIL Open Font License 1.1")}`],
+  ["書体", `Zen Kaku Gothic New（The Zen Kaku Gothic Project Authors、2022年）　${link("./assets/fonts/ZenKakuGothicNew-OFL.txt","SIL Open Font License 1.1")}`],
   ["3D の表示", `${link("https://threejs.org/", "three.js")}（MIT License）`],
 ];
 
@@ -36,32 +39,57 @@ const SETS = {
 const el = document.getElementById("licenses");
 const btn = document.getElementById("credits-btn");
 if (el && btn) {
-  const close = () => { el.hidden=true; btn.focus({preventScroll:true}); };
+  // 項目を省略せず、見出しから同じ巻物の該当箇所まで移動する。
+  const chapters=[
+    ["観察と地図","map",["観察データ・写真","分類群の名称","地図","全体図の背景","全体図の表示","標高","建物・道","木の高さ","学内の樹木","牧草地・畑・運動施設・駐車場"]],
+    ["風景と生き物","songbird",["森の樹木モデル","動物・生き物の絵","アイヌの衣服・小物の参考資料","3D の表示"]],
+    ["音楽と書体","book",["音楽","書体"]],
+    ["アイコン","palette",["アイコン"]],
+  ];
+  let open;
   function build(){
-    const icons = Object.entries(ICONS).map(([name, [w, h, body, src]]) => {
-    const [set, id] = src.split(":");
-    return `<li title="${src}"><svg class="ic" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg><span>${id}<small>${SETS[set] || set}</small></span></li>`;
-  }).join("");
-  el.innerHTML = `<div class="li-head"><button type="button" class="paper-prev">${icon("back")} 戻る</button><b>出典・ライセンス</b><button type="button" class="li-close" aria-label="閉じる">×</button></div>
-    <dl data-keep-original>${ITEMS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    <h3 data-keep-original>使っているアイコン（Streamline、${CC_BY}）</h3>
-    <ul class="li-icons">${icons}</ul>`;
-    el.querySelector(".li-close").onclick=close;
-    el.querySelector(".paper-prev").onclick=close;
-  }
-  btn.addEventListener("click", e=>{
-    e.stopPropagation();
-    if(!el.hidden)return close();
-    if(!el.firstElementChild)build();
-    el.hidden=false;
-    el.scrollTop=0;
-  });
-  // 画面の操作（歩く・見回す）に、この画面でのクリックやスクロールが伝わらないようにする
-  for (const t of ["click", "pointerdown", "mousedown", "touchstart", "wheel"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
-  addEventListener("keydown", e=>{
-    if (e.key==="Escape" && !el.hidden) {
-      e.preventDefault();e.stopImmediatePropagation();
-      if (!e.repeat) close();
+    const icons=Object.values(ICONS).map(([w,h,body,src])=>{
+      const [set,id]=src.split(":");
+      return `<li title="${src}"><svg class="ic" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg><span>${id}<small>${SETS[set]||set}</small></span></li>`;
+    }).join("");
+    const rows=chapters.map(()=>[]);
+    for(const [k,v] of ITEMS){
+      const i=chapters.findIndex(([, ,names])=>names.includes(k));
+      rows[Math.max(0,i)].push(`<dt>${k}</dt><dd>${v}</dd>`);
     }
-  },true);
+    const nav=chapters.map(([title,mark],i)=>`<button type="button" data-credit="${i}">${illustration(mark)}${title}</button>`).join("");
+    const sections=chapters.map(([title,mark],i)=>`<section>
+      <h3 id="credit-${i}" tabindex="-1">${illustration(mark)}${title}</h3>
+      <dl data-keep-original>${rows[i].join("")}</dl>
+    </section>`).join("");
+    open=referenceDialog(el,"li","出典・ライセンス","notes",`<nav aria-label="出典の見出し">${nav}</nav>
+      <div class="reference-body" tabindex="0">${sections}
+        <h3 data-keep-original>使っているアイコン（Streamline、${CC_BY}）</h3>
+        <ul class="li-icons" data-keep-original>${icons}</ul>
+      </div>`);
+    const scroller=el.querySelector(".reference-body");
+    const links=Array.from(el.querySelectorAll("[data-credit]"));
+    const titles=Array.from(el.querySelectorAll("[id^=credit-]"));
+    function update(){
+      const top=scroller.getBoundingClientRect().top+14;
+      const active=titles.findLastIndex(h=>h.getBoundingClientRect().top<=top);
+      links.forEach((b,i)=>b.setAttribute("aria-current",i===Math.max(0,active)?"location":"false"));
+    }
+    for(const [i,button] of links.entries()){
+      button.onclick=()=>{
+        const target=titles[i];
+        target.scrollIntoView({block:"start",behavior:"instant"});
+        target.focus({preventScroll:true});
+        update();
+      };
+    }
+    scroller.onscroll=update;
+    update();
+  }
+  btn.addEventListener("click",e=>{
+    e.stopPropagation();
+    if(!open)build();
+    open(btn);
+    el.querySelector(".reference-body").onscroll();
+  });
 }

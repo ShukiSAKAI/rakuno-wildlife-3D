@@ -1,3 +1,4 @@
+import { illustration } from "../ui/field-art.js";
 import { icon } from "../ui/icons.js";
 import {guideRibbon} from "../ui/walk-manual.js";
 import { scenePrint, photoMark, pictureSteps } from "../ui/trail-guide.js";
@@ -18,9 +19,16 @@ const tips={
   event:"三つのお題を選ぼう。あとの六つは開催場所に合わせるよ。",
 };
 const glyphs={shared:"star",race:"medal",duo:"photo",pair:"map",event:"together"};
-const glyph = key => ({bird:"bird",plant:"leaf",fungi:"mushroom",insect:"bug",spider:"spider",spring:"sakura",summer:"sun",autumn:"leaf",winter:"snow",
-  any:"heart",question:"info",research:"book",early:"clock",late:"clock",mid:"clock"})[key] || (key.startsWith("zone")?"here":"paw");
-const menu = () => button("mode","setup","遊び方を選ぶ");
+const themeArt=key=>({bird:"Aves",plant:"Plantae",insect:"Insecta",fungi:"Fungi",beast:"Mammalia",spider:"Arachnida",
+  spring:"bloom",any:"heart",question:"clue",research:"book",zone0:"central",zone1:"field",zone2:"forest",zone3:"map"})[key]||key;
+const menu=()=>`<button type="button" class="wx-btn bingo-menu" aria-label="遊び方を選ぶ" ${attr("mode","setup")}>${illustration("play")}<span>遊び方を選ぶ</span><span class="bingo-short">変更</span></button>`;
+function resume(which,title,r){
+  const isPair=r.mode==="pair";
+  const status=isPair?`${r.turn}枚発見`:`${r.card.photos.filter(Boolean).length} / 9 マス・${completed(r.card).length}列`;
+  const dots=isPair?illustration("map"):`<span class="bingo-mini" aria-hidden="true">${r.card.photos.map(id=>`<i class="${id?"ink":""}"></i>`).join("")}</span>`;
+  return `<button type="button" ${attr("mode",which)} class="bingo-continue">${dots}<span>
+    <b>${title}</b><small><span>${MODES[r.mode]}</span>　<span>${status}</span></small></span>${icon("play")}</button>`;
+}
 // 手順の図は盤の例。ユーザーの実際のカードや手持ちとは混ぜない。
 function miniBoard(mode) {
   const cells = mode==="race" ? [0,1,2,3,4,5,7] : mode==="event" ? [0,2,7] : mode==="duo" ? [3,4,5] : [1,3,4,5,7];
@@ -42,20 +50,21 @@ function setup(ctx) {
   const {state,live,play}=ctx;
   const solo=play.own(), team=live?.round, last=state.lastTeam;
   const choice=(mode,img,title,desc)=>`<button type="button" ${attr("go","bingo/new/"+mode)} class="bingo-mode">
-    ${scenePrint(img)}<b>${title}</b><small>${desc}</small></button>`;
+    ${scenePrint(img,`<i class="bingo-badge">${illustration(({shared:"photo",duo:"team",race:"medal"})[mode])}</i>`)}
+    <b>${title}</b><small>${desc}</small></button>`;
   return `<div class="wx-bingo-options">
-    ${team?row("mode","team","班の続きから",MODES[team.mode],"online"):""}
-    ${solo?row("mode","mine","ひとりで再開",MODES[solo.mode],"play"):""}
+    ${team?resume("team","班の続きから",team):""}
+    ${solo?resume("mine","ひとりで再開",solo):""}
     ${!team && last && !last.winners?.length?row("inherit","","班の続きからひとりで遊ぶ","この端末のひとり用に写します","together"):""}
     ${heading("写真ビンゴ","photo")}
     <div class="bingo-choices">
-      ${choice("shared","walk","ひとりで挑戦","写真を集めて一列に")}
+      ${choice("shared","walk","ひとりで挑戦","一枚で二列をねらう")}
       ${choice("duo","team","班で協力","写真係と地図係で探す")}
       ${choice("race","shiori","先輩と勝負","三列そろえたら勝ち")}
     </div>
+    <div class="wx-modes">${row("go","bingo/new/pair",MODES.pair,"盤を使わず一枚を探す","map")}
+      ${row("go","bingo/new/event",MODES.event,"場所とお題を選ぶ","together")}</div>
     ${guideRibbon("bingo",document.body.classList.contains("touch"))}
-    ${heading("ほかの遊び方","shuffle")}
-    <div class="wx-modes">${["pair","event"].map(id=>row("go","bingo/new/"+id,MODES[id],tips[id],glyphs[id])).join("")}</div>
     ${row("go","team","仲間を招待する","合言葉で班に集まろう","online")}</div>`;
 }
 
@@ -64,18 +73,29 @@ function newGame(ctx,mode) {
   const net=ctx.net(),host=!ctx.live || ctx.live.host===net?.myId,team=net?.supportsWalk && net.groupKey;
   const items=Object.entries(THEMES).map(([k,[v]])=>[k,v]);
   const event = mode==="event";
-  return `${back("go","遊び方を選ぶ","bingo/setup")}${heading(MODES[mode],glyphs[mode])}
-    ${playExample(mode)}
-    ${help(tips[mode])}
-    ${mode==="race"?help("ひとりならシオリさんと交互に一枚ずつ。班では誰かが次の写真を出すと前の一手が自動で決まります。同じ写真で三列そろえば引き分け。"):""}
-    ${isPaired(mode)?help("写真係は見た目を、地図係は探す場所を伝えよう。ひとりのときはシオリさんに聞けるよ。"):""}
-    ${mode==="shared"?help("一つのマスだけに合う写真は自動で置きます。迷ったら一枚だけ取り置いて、別の写真を探せるよ。"):""}
-    ${event?`${choose("開催場所","area",AREA_NAMES.map((s,i)=>[i,s]),0)}${["plant","bird","question"].map((v,i)=>choose("お題 "+(i+1),"fixed"+i,items,v)).join("")}
-      ${help("「これ、何？」は現地で分からなかったものを持ち寄ったときに押します。")}`:""}
-    ${ctx.state.mine?help("ひとりで始めると、前のひとり用の盤を入れ替えます。日記の切手と以前の記録は残ります。"):""}
-    ${team&&ctx.live?.round?help(host?"班で始めると、みんなの盤を新しくします。":"班の新しい盤は主催者が用意します。"):""}
-    ${actions(button("start",mode,mode==="race"?"シオリさんと対戦":isPaired(mode)?"シオリさんと協力":"ひとりで始める",team?"":"primary"),
-      team?(host?button("startTeam",mode,"班で始める","primary"):""):button("go","team","班をつくる"))}`;
+  const caption=mode==="race"?"同じ写真を配ります。先に三列そろえたら勝ち。":
+    mode==="duo"?"写真と地図を見比べて、一列ごとに役割を交代します。":
+    mode==="pair"?"盤を使わず一枚を探します。当たるたびに役割を交代します。":
+    event?"場所とお題を三つ選びます。残りの六マスは場所に合わせて決まります。":tips.shared;
+  const more=mode==="race"?"ひとりならシオリさんと交互に一枚ずつ。班では次の写真を出すと前の一手が自動で決まります。同じ写真で三列そろえば引き分けです。":
+    isPaired(mode)?"写真係は見た目を、地図係は探す場所を伝えよう。ひとりならシオリさんに聞けます。":
+    event?"「これ、何？」は現地で名前が分からなかったものを持ち寄ったときに押します。":
+    "一つのマスだけに合う写真は自動で置きます。迷ったら一枚だけ取り置いて、別の写真を探せます。";
+  const action=mode==="race"?"シオリさんと対戦":isPaired(mode)?"シオリさんと協力":"ひとりで始める";
+  const start=(cmd,label,art,main)=>`<button type="button" ${attr(cmd,mode)} class="wx-btn bingo-start ${main?"primary":""}">${illustration(art)}<span>${label}</span></button>`;
+  return `<div class="bingo-new" data-game="${mode}">${back("go","遊び方を選ぶ","bingo/setup")}</div>
+    <div class="bingo-part">
+      <div>${heading(MODES[mode],glyphs[mode])}${help(caption)}${playExample(mode)}
+        ${event?help(more):`<details class="bingo-instructions"><summary>詳しい遊び方</summary>${help(more)}</details>`}
+      </div>
+      <div>
+        ${event?`<div class="bingo-venue">${choose("開催場所","area",AREA_NAMES.map((s,i)=>[i,s]),0)}${["plant","bird","question"].map((v,i)=>choose("お題 "+(i+1),"fixed"+i,items,v)).join("")}</div>`:""}
+        ${ctx.state.mine?`<p class="bingo-alert">${icon("info")}<span>ひとりで始めると、今のひとり用の遊びと入れ替わります。</span></p>`:""}
+        ${team&&ctx.live?.round?help(host?"班で始めると、みんなの盤を新しくします。":"班の新しい盤は主催者が用意します。"):""}
+        <div class="bingo-starts">${start("start",action,mode==="race"?"medal":isPaired(mode)?"chat":"boot",!team||!host)}
+        ${team?(host?start("startTeam","班で始める","team",true):""):button("go","team","班をつくる")}</div>
+      </div>
+    </div>`;
 }
 
 function pairHint(ctx,r) {
@@ -87,20 +107,27 @@ function pairHint(ctx,r) {
   const partner=!ctx.play.team() || r.alone;
   const showHint=ctx.hint && partner;
   return `<section class="wx-pair">
-    <b>${p?"写真係":"地図係"} · ${r.turn}枚発見</b>
-    ${p||showHint ? goal ? `<div class="wx-crop">${photo(goal,{large:true,mask:true})}</div>${clueSource(goal,true)}` : empty("苦手な分類か、公開が終わった写真です。お題を替えられます。") : ""}
+    <div class="bingo-role">${illustration(p?"photo":"map")}<b>${p?"写真係":"地図係"}</b><small>${r.turn}枚発見</small></div>
+    ${p||showHint ? goal ? `<div class="wx-crop">${photo(goal,{large:true,mask:true,urgent:true})}</div>${clueSource(goal,true)}` : empty("苦手な分類か、公開が終わった写真です。お題を替えられます。") : ""}
     ${!p||showHint ? row("range","","地図で範囲を見る",AREA_NAMES[zone] || "候補エリア","map") : ""}
     ${partner ? (showHint ? help("シオリさん「二つの手がかりを重ねて探そう。」") : button("hint","","シオリさんに聞く")) :
       `<details><summary>仲間にヒントを送る</summary>${actions(...CLUES.map((label,i)=>button("clue",i,label)))}</details>
-       ${r.clues.map(([user,i])=>`<p>${esc(ctx.person(user))}「${esc(CLUES[i])}」</p>`).join("")}`}
+       ${r.clues.map(([user,i])=>`<p><bdi data-keep-original>${esc(ctx.person(user))}</bdi>「<span>${esc(CLUES[i])}</span>」</p>`).join("")}`}
     ${button("nextGoal","","お題を替える","quiet")}</section>`;
 }
 
 function raceInfo(ctx,r) {
   const last=savedPhoto(ctx.archive,r.recent,r.recentMedia);
   const result = r.winners.length>1 ? "引き分け！" : r.winners.length ? ctx.person(r.winners[0])+"の勝ち！" : "先に三列で勝ち";
-  return `<div class="wx-race"><b>${esc(result)}</b>
-    <div>${r.scores.map(([who,n])=>`<span>${esc(ctx.person(who))}　${n}列</span>`).join("")}</div>
+  const scores=r.scores.map(([who,n])=>`<div class="bingo-rival"><span data-keep-original>${esc(ctx.person(who))}</span>
+    <span aria-hidden="true">${[0,1,2].map(i=>`<i class="${i<n?"ink":""}"></i>`).join("")}</span><strong>${n}列</strong></div>`).join("");
+  const mine=r.scores.find(([who])=>who===ctx.play.user());
+  const lead=Math.max(0,...r.scores.map(([,n])=>n));
+  // 同点で並んでいるときも順位を決めつけず、進み具合を列数で示す。
+  const table=r.scores.length>3 ? `<div class="bingo-standing">${mine?`<b>自分 ${mine[1]}列</b>`:""}<b>先頭 ${lead}列</b></div>
+    <details class="bingo-scores"><summary>全員の点数</summary>${scores}</details>` : `<div>${scores}</div>`;
+  return `<div class="wx-race"><b>${illustration("medal")}<span data-keep-original>${esc(result)}</span></b>
+    ${table}
     ${r.waitMs!=null?"<small>三列目の一枚です。みんなが置いたら結果発表。20秒たつと残りは自動で置きます。</small>":""}
     ${!r.winners.length && last ? `<small>${r.turn}枚目 · ${letterLevel(ctx,last.id)<2?"発見の手紙":esc(last.name)}</small>` : ""}</div>`;
 }
@@ -124,11 +151,12 @@ function cardHTML(ctx,r) {
   const me=ctx.play.user();
   const filled=card.photos.map((id,i)=>savedPhoto(ctx.archive,id,card.media?.[i]));
   const pendingLevel=letterLevel(ctx,pick);
-  return `${r.mode==="race"?raceInfo(ctx,r):""}
-    ${options.length?`<div class="wx-chance"><span>${pendingLevel?photo(o,{urgent:true,mask:pendingLevel<2}):icon("chat")}</span><div>${pendingLevel<2?button("cardNote",pick,"手紙を見る"):"<b>"+esc(o.name)+"</b>"}<small>緑のマスから置き場所を選んでね</small></div>
+  return `<div class="bingo-paper">
+    ${options.length?`<div class="wx-chance"><span>${pendingLevel?photo(o,{urgent:true,mask:pendingLevel<2}):icon("chat")}</span><div>${pendingLevel<2?button("cardNote",pick,"手紙を見る"):"<b data-keep-original>"+esc(o.name)+"</b>"}<small>この写真を置くマスを選ぼう</small></div>
       ${!isPaired(r.mode) && r.mode!=="race"?button("hold","",holding?"取り替える":"取り置く"):""}</div>`:""}
-    <div class="wx-score"><span>${placed} / 9 マス</span><b>${icon("star")} ${hit.length}列</b></div>
-    <div class="bingo-chips" aria-hidden="true">${card.photos.map(id=>`<i class="${id?"full":""}"></i>`).join("")}</div>
+    <div class="wx-score"><span>${placed} / 9 マス</span>
+      <div class="bingo-chips" aria-hidden="true">${card.photos.map(id=>`<i class="${id?"full":""}"></i>`).join("")}</div>
+      <b>${illustration("star")} ${hit.length}列</b></div>
     <div class="wx-board">${card.cells.map((key,i)=>{
       const id=card.photos[i], rec=filled[i], title=THEMES[key][0];
       const marked=Object.entries(card.pencils).filter(([,v])=>v===i).map(([k])=>k===me?"自分":ctx.person(k));
@@ -138,21 +166,22 @@ function cardHTML(ctx,r) {
       const action=lines?lines+"列そろう":"置く";
       const level=rec?letterLevel(ctx,id):2;
       const label=level<2?"手紙を見る":id===-1?"持ち寄った":id?rec?.name||"記録あり":title;
-      return `<button type="button" ${level<2?attr("cardNote",id):attr(can?"place":"slot",i)} class="wx-tile ${good?"wx-line":""} ${can?"wx-can":""} ${id?"wx-filled":""}"
+      return `<button type="button" ${level<2?attr("cardNote",id):attr(can?"place":"slot",i)} class="wx-tile ${good?"wx-line":""} ${can?"wx-can":""} ${id?"wx-filled":""}${marked.length?" wx-marked":""}"
         data-theme="${key}"
-        aria-label="${i+1} ${esc(title)} ${id?esc(label):can?action:""}">
-        ${rec&&level?photo(rec,{urgent:true,mask:level<2}):`<span class="wx-symbol">${icon(!level?"chat":id?"check":glyph(key))}</span>`}${rec && level===2 ? `<span class="bingo-seal">${icon("check")}</span>` : ""}<b>${esc(label)}</b>${can?"<strong>"+action+"</strong>":""}
-        ${marked.length?`<small>${esc(marked[0])}${marked.length>1?" ほか":""}</small>`:""}
+        data-keep-original aria-label="${i+1} ${esc(title)} ${id?esc(label):can?action:""}${marked.length?"　担当 "+esc(marked.join("、")):""}${good?"　完成した列":""}">
+        ${rec&&level?photo(rec,{urgent:true,mask:level<2}):`<span class="wx-symbol">${illustration(!level?"chat":id?"stamp":themeArt(key))}</span>`}${rec && level===2 ? `<span class="bingo-seal">${icon(good?"star":"check")}</span>` : ""}<b>${esc(label)}</b>${can?"<strong>"+(lines?icon("star"):icon("plus"))+action+"</strong>":""}
+        ${marked.length?`<small>${illustration("flag")}<span>${esc(marked[0])}${marked.length>1?" ほか":""}</span></small>`:""}
       </button>`;
-    }).join("")}</div>
+    }).join("")}</div></div>
+    <div class="bingo-after">
     ${!o && holding?row("recall","",holding.name+"を置く","取り置き中","photo"):""}
     ${pick && r.mode!=="race"?button("discard","","この一枚は置かない","quiet"):""}
     ${ctx.play.collision?row("compareSlot","","同じマスに届いた二枚","仲間が先に置いた写真と見比べる","photo"):""}
     ${pick && !o && r.mode==="race"?button("autoPlace","","写真を伏せたままおまかせで置く"):""}
     ${!options.length && !blocked && placed<9 ? help(ctx.ui.touch?"マスを押すとヒントが出るよ。35m以内で名札の上の写真か、丸い目印をタップ。":"マスを押すとヒントが出るよ。35m以内で写真か丸い目印をクリック。"):""}
-    ${hit.length?row("go","souvenirs","一列の記念を見る","三枚の写真を日記に残したよ","gift"):""}
+    ${hit.length?row("go","souvenirs","記念切手を見る","日記に残した写真を見返そう","gift",hit.length+"列"):""}
     ${ctx.play.team() && ctx.live.host===ctx.net().myId && filled.some(Boolean) && r.mode!=="race" ? row("go","clubs/gallery","散歩の一枚展へ","班の一枚を選んで期間限定で展示","photo"):""}
-    ${visibleCredits(ctx,[...filled,o])}`;
+    ${visibleCredits(ctx,[...filled,o])}</div>`;
 }
 function placedPhoto(ctx,o) {
   return o && letterLevel(ctx,o.id)<2 ? row("cardNote",o.id,"発見の手紙","手がかりを見る","chat") : figure(o);
@@ -172,17 +201,20 @@ export function renderBingo(ctx,path) {
     const i=ctx.value,theme=r.card.cells[i],id=r.card.photos[i];
     const o=savedPhoto(ctx.archive,id,r.card.media?.[i]);
     const wanted=r.card.pencils[ctx.play.user()]===i;
-    return back("go","盤へ戻る","bingo")+heading(THEMES[theme][0],glyph(theme))+help(THEMES[theme][1])+
+    return back("go","盤へ戻る","bingo")+`<div class="bingo-theme">${illustration(themeArt(theme))}<div><b>${esc(THEMES[theme][0])}</b>${help(THEMES[theme][1])}</div></div>`+
       (id ? (o?placedPhoto(ctx,o)+help(ctx.person(r.card.placed[i])+"が置いた一枚"):empty(id===-1?"観察会で持ち寄った一マス":"この写真は表示できません。")) :
       theme==="question" ? button("question",i,"みんなで持ち寄った","primary"):
       actions(r.mode!=="race"?button("aim",i,wanted?"担当の印を外す":"このマス、行ってくる","primary"):"",button("close","","探しに行く"))) +
       (id || theme==="question" || isPaired(r.mode) || r.winners?.length ? "" : areaHints(ctx,r,i));
   }
   return `<div class="wx-lineup"><div><small>${ctx.play.team()?"班の散歩":r.mode==="race"||isPaired(r.mode)?"シオリさんと":"ひとりの散歩"}</small><b>${esc(MODES[r.mode])}</b></div>${menu()}</div>
-    ${isPaired(r.mode)?pairHint(ctx,r):""}
-    ${r.mode!=="pair"?cardHTML(ctx,r):""}
-    <details><summary>遊び方を見る</summary>${playExample(r.mode)}${help(tips[r.mode])}</details>
-    ${actions(button("close","","散歩に戻る","primary"),button("go","team","仲間・集合旗"))}`;
+    <div class="bingo-game" data-game="${r.mode}">
+      <div class="bingo-partner">${isPaired(r.mode)?pairHint(ctx,r):r.mode==="race"?raceInfo(ctx,r):""}</div>
+      ${r.mode!=="pair"?cardHTML(ctx,r):""}
+      <div class="bingo-options">
+        <details class="bingo-instructions"><summary>遊び方を見る</summary>${playExample(r.mode)}${help(tips[r.mode])}</details>
+        ${actions(button("close","","散歩に戻る","primary"),button("go","team","仲間・集合旗"))}
+      </div></div>`;
 }
 
 export function souvenirs(ctx) {
@@ -192,11 +224,11 @@ export function souvenirs(ctx) {
     (!list.length && !extra ? empty("ビンゴで一列そろえると、ここに三枚の写真が並びます。"):"")+
     list.map(s=>{
       const photos=s.photos.map((id,i)=>savedPhoto(ctx.archive,id,s.media?.[i]));
-      return `<article class="wx-postcard"><b>${dateLabel(s.date)}　${esc(MODES[s.mode])}</b>
+      return `<article class="wx-postcard"><b><span data-keep-original>${dateLabel(s.date)}</span>　<span>${esc(MODES[s.mode])}</span></b>
         <div>${photos.map((o,i)=>{
           if (!o) return empty(s.photos[i]===-1?"持ち寄り":"記録");
           const level=letterLevel(ctx,o.id);
-          return `<button type="button" ${attr(level<2?"cardNote":"zoom",o.id)} class="${o.id===s.cross?"wx-postmark":""}">${level?photo(o,{mask:level<2}):icon("chat")}<small>${level<2?"手紙を見る":esc(o.name)}</small></button>`;
+          return `<button type="button" ${attr(level<2?"cardNote":"zoom",o.id)} class="${o.id===s.cross?"wx-postmark":""}">${o.id===s.cross?illustration("stamp"):""}${level?photo(o,{mask:level<2}):icon("chat")}<small data-keep-original>${level<2?"手紙を見る":esc(o.name)}</small></button>`;
         }).join("")}</div>
         ${s.cross?help("交点の一枚で、二列以上がそろいました。"):""}${visibleCredits(ctx,photos)}</article>`;
     }).join("") + row("go","bingo","ビンゴを開く","","star");

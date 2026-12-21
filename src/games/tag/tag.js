@@ -39,6 +39,7 @@ export function createTag(ctx) {
   const { clear, hold, moveKey, mouse, aimWeb, readInput, afterMotion } = createTagInput(stick, ctx.touch);
   function say(text,life = 1.6) {
     game.findColor = null;
+    game.findName = "";
     game.notice = text;
     game.until = seconds()+life;
   }
@@ -82,9 +83,9 @@ export function createTag(ctx) {
   const ui = createTagUI({records:ctx.records,avoid:ctx.avoid,playTape:id=>{
     leave();ctx.roomTalk.playSaved(id);
   },renderer:ctx.renderer,entry,openCourses,listCourses, clear, switchMode:mode=>{huntMenu=mode==="hunt";menu();},
-    previousScreen:()=>{const dest=origin;leave();dest?.();}, talk:ctx.roomTalk, hall:ctx.hall && openHall,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,quit,back:()=>menu(),hold,action,
+    previousScreen:()=>{const dest=origin;leave();dest?.();}, talk:ctx.roomTalk, onTyping:ctx.onTyping, hall:ctx.hall && openHall,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,quit,back:()=>menu(),hold,action,
     terrain:ctx.terrain, depart:()=>room?.start(),
-    groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit});
+    groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit,openPhotoZoom:ctx.openPhotoZoom});
   const scenes = createScenes(ui.hud);
   const drawMap=createTagMap(ui.map,ctx.terrain,ctx.mapColors);
   const head = new THREE.Vector3();
@@ -111,10 +112,10 @@ export function createTag(ctx) {
     game=null;
     ctx.restore();
   }
-  function menu(error="") {
+  function menu(error="",focus) {
     stop();
     screen="menu"; ctx.panel();
-    ui.menu(error,undefined,huntMenu);
+    ui.menu(error,focus,huntMenu);
   }
   let desk;
   function openCourses(area,bird,shared=false,heat=null){
@@ -130,7 +131,7 @@ export function createTag(ctx) {
       join("solo","",optionsFor(course,area.id,bird,shared));
     },()=>{
       desk=null;
-      if(shared){ctx.roomTalk.watchHeat(null);leave();ctx.hall();}else menu();
+      if(shared){ctx.roomTalk.watchHeat(null);leave();ctx.hall();}else menu("","[data-courses]");
     },heat);
   }
   function endCourse(g,result,ms){
@@ -424,10 +425,12 @@ export function createTag(ctx) {
       if (gain) say(huntNotice(card,gain),gain.complete ? 2 : 1.65);
       else say(name+"　"+bonus+(card.special?" 大幅アップ！":"アップ"),card.special?2.6:1.6);
       g.findIcon=cardSymbol(card);
+      g.findName = card.masked ? "" : name;
       g.findColor = card.masked ? "#c6deae" : ctx.cardColor(card.record);
       if (p.run.jumps>jumps) {
         g.jumpNotice = (gain ? g.notice : name)+"\n"+p.run.jumps+"段ジャンプ解放！";
         g.jumpColor = g.findColor;
+        g.jumpName = g.findName;
         g.jumpUntil = seconds()+1.6;
       }
       if (!card.prize && !card.pulled) sound.play(p.run.jumps>jumps ? "unlock" : card.special || gain?.complete ? "special" : "collect");
@@ -769,6 +772,7 @@ export function createTag(ctx) {
         canSwoop:input.canSwoop && !me.inZone && !state.hooked,wingCards:g.run.wingCards,jumpCards:g.run.jumpCards,
         findIcon:g.findIcon,trainingIntro:g.training && secondsIn<3,
         findColor:showTip ? null : now<g.jumpUntil ? g.jumpColor : g.findColor,
+        findName:now<g.jumpUntil ? g.jumpName : g.findName,
         jumpNotice:now<g.jumpUntil ? g.jumpNotice : "",it:me.it,rule:g.rule,oniNames,pursuit:input.pursuit && !me.inZone,
         hunt:g.hunt && {topics:g.hunt.topics,score:me.score},
         remaining:g.round.members.length-onis.length,
@@ -810,7 +814,9 @@ export function createTag(ctx) {
         stop();screen="menu";ctx.panel();
         ui.collection(()=>{leave();returnTo?.();});
       }else menu();
-    }, leave, quit, key, mouse, step, placeMeter,
+    }, leave, quit, key, step, placeMeter,
+    get typing(){return ui.typing();}, closeTalk:ui.stopTyping,
+    mouse(...args){return !ui.typing() && mouse(...args);},
     get guideTargets(){
       if(screen!=="play")return [];
       if(game.trial?.zone){

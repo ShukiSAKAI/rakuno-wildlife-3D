@@ -420,8 +420,10 @@ body.touch #t-buttons button, body.touch > #pick-toggle, #side-buttons button { 
 }
 .lb-v-img { display:block; width:100%; height:100%; object-fit:contain; }
 .lb-v-enlarge span {position:absolute;right:5px;bottom:5px;background:var(--cover);color:#fff;padding:4px 8px;border-radius:5px;}
-.lb-v-enlarge.missing :is(img,span) {visibility:hidden;}
-.lb-v-enlarge.missing::before {content:"写真を読み込めませんでした";position:absolute;inset:0;display:grid;place-items:center;color:var(--ink);}
+.lb-v-enlarge:is(.missing,:disabled) img {visibility:hidden;}
+.lb-v-enlarge:is(.missing,:disabled) {cursor:pointer;background:var(--field-paper)}
+.lb-v-enlarge:is(.missing,:disabled) span {position:absolute;inset:0;width:fit-content;height:fit-content;margin:auto;padding:10px 14px}
+.lb-v-enlarge:disabled span {background:none;color:var(--ink)}
 .lb-v-credit { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; line-height:1.7; }
 .lb-v-buttons { display: flex; gap: 6px; }
 .lb-v-buttons button { min-height: 44px; padding: 0 10px; border-radius: 6px; border: 1px solid #c9c6b8; background: #fff; cursor: pointer; }

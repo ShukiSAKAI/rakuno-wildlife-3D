@@ -97,25 +97,95 @@
 #bm-trail:focus-visible { outline: 2px solid var(--pasture); outline-offset: 1px; }
 #bm-trail.on { background: var(--pasture); color: #fff; border-color: var(--pasture); font-weight: 700; }
 
-#fieldbook .fb-summary-row { margin: 8px 0 4px; }
-#fieldbook .fb-summary-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 0;
-  background: var(--pasture); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-#fieldbook .fb-summary-btn:hover { filter: brightness(1.06); }
-#fieldbook .fb-summary-btn .ic { width: 15px; height: 15px; }
+#fieldbook .fb-summary-row {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px 9px;margin:16px 0;padding:13px 0;border-block:var(--field-stitch);
+}
+#fieldbook .fb-summary-row .fb-summary-btn,#fieldbook .fb-summary-row p {grid-column:1/-1}
+#fieldbook .fb-summary-row p {margin:7px 0 0;color:var(--ink-soft);font:500 14px/1.5 var(--font-text)}
+#fieldbook .fb-summary-row button {
+  background:var(--meadow-tint);color:var(--cover);text-align:center;min-height:46px;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font:700 15px/1.45 var(--font-title);border:0;border-radius:10px;
+  padding:7px 12px;white-space:normal;overflow-wrap:anywhere;cursor:pointer;
+}
+#fieldbook .fb-summary-row button.fb-summary-btn {background:var(--pasture);color:var(--milk)}
+#fieldbook .fb-summary-row button .ic {width:19px;height:19px}
 
-#summary-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15;
-  width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
-  padding: 14px 16px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: var(--win-shadow); zoom: var(--ui-zoom, 1); }
-#summary-card[hidden] { display: none; }
-#summary-card .sc-head { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--cover); }
-#summary-card .sc-close { margin-left: auto; border: 0; background: none; font-size: 24px; cursor: pointer; color: inherit; padding: 2px 8px; }
-#summary-card .sc-note { font-size: 12px; color: var(--ink-soft); margin: 4px 0 8px; }
-#summary-card .sc-img { display: block; width: 100%; border-radius: 6px; border: 1px solid #d0dad2; }
-#summary-card .sc-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-#summary-card .sc-save, #summary-card .sc-close-btn { display: inline-flex; align-items: center; gap: 5px;
-  padding: 8px 14px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; }
-#summary-card .sc-save { background: var(--pasture); color: #fff; border: 0; }
-#summary-card .sc-close-btn { background: #fff; color: var(--cover); border: 1px solid #b9c6bd; }
+/* 画像を作る前に窓を開き、どの大きさでも保存前に拡大と取り消しを選べるようにする。 */
+body dialog#summary-card {
+  --card-h:calc((100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--ui-zoom,1));
+  position:fixed;inset:0;margin:auto;transform:none;zoom:var(--ui-zoom,1);
+  width:min(620px,calc((100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--ui-zoom,1)));
+  max-height:var(--card-h);height:fit-content;box-sizing:border-box;padding:0;
+  overflow:hidden;overscroll-behavior:contain;
+  color:var(--ink);background:var(--field-paper);font:500 15px/1.45 var(--font-text);
+  box-shadow:var(--win-shadow);border:0;border-radius:18px;
+}
+#summary-card[open]:not([hidden]) {display:flex;flex-direction:column}
+#summary-card::backdrop {background:#102a23c9}
+#summary-card :is(button,.sc-save,.sc-marks) {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;
+  min-height:44px;padding:6px 12px;border-radius:11px;box-sizing:border-box;text-decoration:none;
+  background:var(--meadow-tint);border:0;color:var(--cover);font:700 15px/1.35 var(--font-title);
+  touch-action:manipulation;white-space:normal;overflow-wrap:anywhere;
+}
+body.touch #summary-card :is(button,.sc-save,.sc-marks) {
+  min-width:var(--tap-size);min-height:var(--tap-size);
+}
+#summary-card :is([hidden],.sc-files:empty) {display:none}
+#summary-card .sc-head {
+  flex:none;display:flex;gap:6px;align-items:center;justify-content:space-between;
+  padding:6px 9px 6px 14px;color:var(--milk);background:var(--cover);
+}
+#summary-card .sc-head b {display:flex;align-items:center;gap:10px;font:700 18px/1.3 var(--font-title)}
+#summary-card .sc-head .gp-icon {width:39px;height:39px;flex:none}
+#summary-card .sc-close {width:44px;flex:none;color:inherit;background:#ffffff1a}
+#summary-card .sc-close .ic {height:22px;width:22px}
+#summary-card .sc-body {
+  position:relative;min-height:0;padding:9px 12px 12px;
+  text-align:center;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#summary-card .sc-note {margin:0 auto 6px;color:var(--ink-soft);font-size:14px;text-wrap:balance}
+#summary-card .sc-marks {
+  padding:5px 7px;margin:0 0 7px;border:var(--field-stitch);background:var(--milk);
+  text-align:left;font-size:14px;
+}
+#summary-card .sc-marks input {width:20px;height:20px;accent-color:var(--pasture);flex:none;margin:0}
+#summary-card .sc-loading {margin:9px 0;font:700 15px/1.45 var(--font-title);text-wrap:balance}
+#summary-card .sc-picture {overflow:auto;min-width:0;overscroll-behavior-x:contain;padding:3px}
+#summary-card .sc-img {
+  display:block;width:auto;max-width:100%;height:auto;max-height:max(152px,calc(var(--card-h) - 257px));margin:auto;
+  cursor:zoom-in;border-radius:6px;box-shadow:0 0 0 1px #74603642,0 2px 2px #74603625;
+}
+#summary-card .sc-picture.sc-large img {max-height:none;max-width:none;width:auto;cursor:zoom-out}
+#summary-card .sc-buttons {
+  flex:none;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  border-top:var(--field-stitch);padding:10px 9px;background:var(--paper);
+}
+#summary-card .sc-files {display:contents}
+#summary-card .sc-files .sc-save {background:var(--pasture);color:var(--milk)}
+#summary-card .sc-buttons .ic {flex:none;width:17px;height:17px}
+#summary-card :is(button,a):focus-visible {outline:3px solid var(--clay-ink);outline-offset:2px}
+#summary-card .sc-close:focus-visible {outline-color:var(--milk)}
+@media(hover:hover){
+  #summary-card :is(button,a):hover,#fieldbook .fb-summary-row button:hover {box-shadow:inset 0 0 0 2px currentColor}
+}
+@media(max-width:540px),(max-height:470px){
+  #summary-card .sc-head {padding:3px 6px}
+  #summary-card .sc-head b {gap:6px;font-size:16px}
+  #summary-card .sc-buttons {gap:5px;padding:6px}
+  #summary-card .sc-buttons :is(button,.sc-save) {padding:5px 7px;font-size:14px;gap:4px}
+  #summary-card .sc-buttons button .ic {display:none}
+  #summary-card .sc-note {font-size:13px}
+}
+@media(max-width:380px){
+  #summary-card .sc-head .gp-icon,#summary-card .sc-buttons .ic {display:none}
+  #summary-card .sc-buttons :is(button,.sc-save) {padding-inline:5px}
+  #summary-card .sc-buttons {gap:4px}
+  #summary-card .sc-buttons:has(.sc-share) {display:grid;grid-template-columns:1fr 1fr}
+
+}
 
 /* ---------- 現地散歩モード（GPS 連動・第3弾 G） ---------- */
 #bm-gps { border: 1px solid #b9c6bd; background: #fff; color: var(--cover); border-radius: 6px; padding: 3px 10px;
@@ -201,10 +271,22 @@ body.tour-mode #t-tour { display: none !important; }
 #shiori .sh-links button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 0; border-radius: 6px;
   background: var(--pasture); color: #fff; font-size: 13px; cursor: pointer; }
 #shiori .sh-links .ic { width: 13px; height: 13px; }
-#shiori .sh-help { margin: 6px 0; font-size: 13px; line-height: 1.55; }
-#shiori .sh-help dt { font-weight: 700; color: var(--cover); margin-top: 8px; }
-#shiori .sh-help dd { margin: 2px 0 0; }
-#shiori .sh-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#shiori .sh-help { margin: 10px 0; font-size: 15px; line-height: 1.6; }
+#shiori .sh-help details { border-bottom:var(--field-stitch); }
+#shiori .sh-help summary {
+  display:flex;gap:10px;align-items:center;min-height:52px;padding:5px 8px;
+  cursor:pointer;color:var(--cover);list-style:none;
+}
+#shiori .sh-help summary::-webkit-details-marker { display:none; }
+#shiori .sh-help summary::after {
+  content:"";flex:none;width:9px;height:9px;margin:0 6px 2px auto;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+#shiori .sh-help [open] summary::after { transform:rotate(-135deg) }
+#shiori .sh-help [open] { background:var(--meadow-tint); border-radius:12px; }
+#shiori .sh-help .gp-icon { width:38px; height:38px; flex:none; }
+#shiori .sh-help p { margin:0; padding:0 14px 14px; overflow-wrap:anywhere; }
+#shiori .sh-choices:not([hidden]) { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 #shiori .sh-choices button { padding: 10px 12px; border: 1px solid #b9c6bd; border-radius: 6px; background: #fff; color: var(--cover);
   font-size: 14px; text-align: left; cursor: pointer; }
 #shiori .sh-choices button:hover { background: var(--pasture-pale); }
@@ -303,16 +385,6 @@ body:not(.touch) #tour-quiz .tq-choice:hover:not(:disabled) { background: var(--
 #tour-quiz .tq-rev-title i.sci { font-size: 12px; color: var(--ink-soft); }
 #tour-quiz .tq-rev-yours { display: block; margin-top: 2px; font-size: 12px; color: #8c2a22; }
 
-/* ---------- クイズ写真の拡大ライトボックス ---------- */
-#quiz-zoom { position: fixed; inset: 0; z-index: 18; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  padding: 16px; background: rgba(16, 26, 20, .88); cursor: zoom-out; }
-#quiz-zoom[hidden] { display: none; }
-#quiz-zoom .qz-close { position: fixed; top: 12px; right: 14px; border: 0; border-radius: 50%; width: 38px; height: 38px;
-  background: rgba(255, 255, 255, .2); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
-#quiz-zoom img { max-width: min(94vw, 980px); max-height: 82vh; max-height: 82dvh; object-fit: contain; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
-#quiz-zoom .qz-credit { margin: 0; font-size: 12px; color: rgba(255, 255, 255, .86); text-align: center; }
-#quiz-zoom .qz-credit a { color:inherit; }
-
 /* ---------- ボタン・見出しの重なり防止 ---------- */
 #start .card h1 { position: static; }
 #fieldbook .fb-head { z-index: 3; }
@@ -332,12 +404,6 @@ body:not(.touch) #tour-quiz .tq-choice:hover:not(:disabled) { background: var(--
   font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .today-pick .tp-warp:hover { filter: brightness(1.06); }
 .today-pick .tp-warp .ic { width: 12px; height: 12px; }
-
-#fieldbook .fb-summary-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
-#fieldbook .fb-export-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px;
-  border: 1px solid #b9c6bd; background: #fff; color: var(--cover); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-#fieldbook .fb-export-btn:hover { background: var(--pasture-pale); }
-#fieldbook .fb-export-btn .ic { width: 14px; height: 14px; }
 
 /* ---------- 掲示板・解説看板・季節だより（ステップ2: 56・59・51） ---------- */
 #fieldbook .fb-season-banner { margin: 8px 0; padding: 10px 12px; border-radius: 6px; background: var(--pasture-pale); border: 1px solid var(--pasture); color: var(--ink); }
@@ -389,40 +455,82 @@ body:not(.touch) #tour-quiz .tq-choice:hover:not(:disabled) { background: var(--
 #riddle-hud p { margin: 4px 0 0; }
 
 /* ---------- 中央館の頂上からドローンカメラ HUD（ステップ3: 61） ---------- */
-#drone-hud { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 16;
-  max-width: calc(100vw - 24px); display: flex; flex-direction: column; align-items: center; gap: 5px;
-  padding: 6px 10px; border-radius: 6px; background: var(--float); color: #fff; font-size: 12px;
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
-#drone-hud[hidden] { display: none; }
-#drone-hud .dh-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-#drone-hud .dh-info .ic { width: 14px; height: 14px; color: #fff; }
-#drone-hud #dh-stat { font-size: 11px; color: rgba(255, 255, 255, .86); }
-#drone-hud .dh-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
-#drone-hud .dh-btns button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 1px solid rgba(255, 255, 255, .28);
-  border-radius: 6px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
-#drone-hud .dh-btns button:hover { background: rgba(255, 255, 255, .22); }
-#drone-hud .dh-btns button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#drone-hud .dh-btns #dh-exit { background: var(--pasture); border-color: var(--pasture); }
-#drone-hud .dh-btns .ic { width: 13px; height: 13px; }
-#drone-hud .dh-keys { margin: 0; font-size: 11px; color: rgba(255, 255, 255, .92); text-align: center; }
-#drone-hud .dh-panel { display: flex; flex-direction: column; align-items: center; gap: 5px; }
-#drone-hud #dh-toggle { display: none; }
+/* 中央館のドローン。高度を調べながらでも同じ位置から回収できる。 */
+#drone-hud {
+  position:fixed;inset:0;z-index:7;pointer-events:none;
+  display:flex;align-items:center;flex-direction:column;gap:5px;
+  padding-top:calc(12px + env(safe-area-inset-top));color:var(--milk);font:700 14px/1.3 var(--font-title)
+}
+#drone-hud[hidden]{display:none}
+#drone-hud :is(.dh-info,.dh-remote,.dh-panel,button) {display:flex;align-items:center;justify-content:center;gap:5px}
+#drone-hud .dh-info,#drone-hud .dh-remote {padding:5px 8px;background:#183e34f2;border-radius:13px;box-shadow:var(--shadow)}
+#drone-hud .dh-info {gap:9px}
+#drone-hud .dh-info .gp-icon {width:34px;height:34px}
+#drone-hud #dh-stat {font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#drone-hud .dh-keys {padding-left:10px;border-left:1px solid #fff5;font-size:13px}
+#drone-hud kbd {display:inline-block;border:1px solid #fff5;border-radius:4px;padding:3px 5px;
+  background:var(--linen);color:var(--cover);font-size:12px}
+#drone-hud button {
+  pointer-events:auto;min-height:44px;border:1px solid #fff5;border-radius:9px;
+  padding:5px 10px;background:#fff1;color:inherit;cursor:pointer;touch-action:none;font:inherit
+}
+#drone-hud button .ic {width:18px;height:18px;flex:none}
+#drone-hud button:active {background:var(--milk);color:var(--cover)}
+#drone-hud #dh-exit {background:var(--milk);color:var(--cover);border-color:var(--cover)}
+#drone-hud #dh-toggle,#drone-hud .dh-pinch {display:none}
+@media(hover:hover) {
+  #drone-hud button:hover {outline:2px solid var(--milk);outline-offset:1px}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.less-motion) #drone-hud .ic {transition:transform .15s var(--field-curve)}
+  html:not(.less-motion) #drone-hud #dh-up:active .ic {transform:translateY(-3px)}
+  html:not(.less-motion) #drone-hud #dh-down:active .ic {transform:translateY(3px)}
+}
+body.touch #drone-hud {display:block;padding:0}
+body.touch #drone-hud[hidden],body.touch #drone-hud kbd {display:none}
+body.touch #drone-hud .dh-info {
+  position:absolute;top:var(--wp-top);left:var(--wp-left);justify-content:start;
+  display:grid;grid-template-columns:34px minmax(0,1fr);gap:1px 6px;max-width:calc(100vw - var(--wp-map) - 36px);
+  padding:5px 8px
+}
+body.touch #drone-hud .gp-icon {grid-row:1/3}
+body.touch #drone-hud #dh-stat {font-size:13px;font-family:var(--font-text);white-space:normal}
+body.touch #drone-hud .dh-remote {
+  position:absolute;right:var(--wp-right);bottom:var(--wp-low);
+  max-height:calc(100dvh - var(--wp-low) - env(safe-area-inset-top) - 8px);
+  width:min(204px,100vw - var(--wp-stick) - var(--wp-left) - var(--wp-right) - 14px);
+  padding:6px;flex-direction:column;align-items:stretch;gap:6px
+}
+body.touch #drone-hud .dh-panel {display:grid;grid-template-columns:1fr 1fr;gap:6px;order:-1}
+body.touch #drone-hud:not(.dh-open) .dh-panel {display:none}
+body.touch #drone-hud #dh-toggle {display:flex}
+body.touch #drone-hud #dh-toggle::after {content:"";width:7px;height:7px;border-top:2px solid;border-left:2px solid;
+  transform:rotate(45deg);margin:4px 0 0 6px}
+body.touch #drone-hud #dh-toggle[aria-expanded=true]::after {transform:rotate(225deg);margin:-4px 0 0 6px}
+body.touch #drone-hud #dh-zoom {grid-column:1/-1}
+body.touch #drone-hud .dh-pinch {display:block;grid-column:1/-1;order:1;line-height:1.35;
+  font:500 13px/1.35 var(--font-text);text-align:center;color:var(--milk);text-wrap:balance}
+body.touch #drone-hud button {padding-inline:4px;font-size:15px;gap:4px}
+body.touch.drone-view :is(#t-pause,#t-info,#pick-toggle,#t-fixed,#t-buttons button:not(#t-book),#hud-bar) {visibility:hidden;pointer-events:none}
+body.touch.drone-view #t-buttons #t-book {position:fixed;inset:auto auto calc(var(--wp-low) + var(--wp-stick) + 12px) var(--wp-left)}
+/* 時刻の場所を飛行計に譲る。横画面で同じ行に並ぶ依頼にも幅を予約する。 */
+body.touch.drone-view #hud #hud-bar {flex:none;width:246px;height:52px}
+body.touch.drone-view #hud {padding-top:0}
+@media(orientation:landscape) and (max-height:545px) {
+  body.touch #drone-hud .dh-remote {width:295px;display:grid;grid-template-columns:1fr 1fr}
+  body.touch #drone-hud .dh-panel {grid-column:1/-1;grid-template-columns:repeat(3,1fr)}
+  body.touch #drone-hud #dh-zoom {grid-column:auto}
+  body.touch #drone-hud #dh-toggle .ic {display:none}
+  body.touch #drone-hud .dh-remote button {font-size:14px;gap:3px}
+}
+@media(orientation:portrait) and (max-width:365px) {
+  body.touch #drone-hud .dh-info {grid-template-columns:auto}
+  body.touch #drone-hud .gp-icon {display:none}
+  body.touch #drone-hud button {font-size:14px}
+}
 
-/* ---------- スマホ: 上部中央・画面中央の被り禁止（右上のメニューボタンの下にコンパクトにまとめる） ---------- */
-body.touch #drone-hud,
-body.touch #preview-return { top: calc(178px + env(safe-area-inset-top)) !important; bottom: auto; left: auto;
-  right: calc(8px + env(safe-area-inset-right)); transform: none; }
-body.touch #drone-hud { align-items: flex-end; max-width: 176px; padding: 0; background: none; box-shadow: none;
-  -webkit-backdrop-filter: none; backdrop-filter: none; }
-body.touch #drone-hud #dh-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 0;
-  border-radius: 6px; background: var(--float); color: #fff; font: inherit; font-size: 12px; font-weight: 700;
-  box-shadow: var(--shadow); cursor: pointer; touch-action: manipulation; }
-body.touch #drone-hud #dh-toggle .ic { width: 14px; height: 14px; }
-body.touch #drone-hud:not(.dh-open) .dh-panel { display: none; }
-body.touch #drone-hud.dh-open .dh-panel { margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--float);
-  box-shadow: var(--shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-body.touch #drone-hud .dh-btns { flex-direction: column; align-items: stretch; width: 100%; }
-body.touch #drone-hud .dh-btns button { justify-content: center; }
+body.touch #preview-return {top:calc(178px + env(safe-area-inset-top)) !important;bottom:auto;left:auto;
+  right:calc(8px + env(safe-area-inset-right));transform:none}
 body.touch #preview-return { max-width: 185px; flex-direction: column; align-items: flex-end; text-align: right; gap: 5px; padding: 6px 8px; }
 
 /* 共有野帳の種一覧と記録者ラベル */

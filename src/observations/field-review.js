@@ -1,8 +1,9 @@
-import { icon } from "../ui/icons.js";
-import { esc,photoSource,clueSource } from "../exploration/elements.js";
+import { icon,illustratedIcon } from "../ui/icons.js";
+import { esc,photoSource,clueSource,credits } from "../exploration/elements.js";
 import { AREA_NAMES,areaIndex,photoLicense,monthOf,validDay,dateInJapan,weekStart } from "../exploration/records.js";
 import { volumes,seasonIndex } from "../progress/field-index.js";
 import { leafLabels } from "./field-shelf.js";
+import { getLanguage, speciesName, t } from "../locale/i18n.js";
 
 function shuffled(items,random) {
   const a=[...items];
@@ -61,16 +62,48 @@ export function answer(j,session,result) {
   j.change();
   return true;
 }
-const prompt = (mode,title,n,ic) => `<button type="button" class="fl-link" data-drill="${mode}" ${!n?"disabled":""}>${icon(ic)} ${esc(title)}
+// 和名は採点・保存のキーとして保ち、選択肢と答え合わせでは同じ表示名を使う。
+function captionFor(o) {
+  if (getLanguage()==="ja") return o.name;
+  const label=speciesName(o);
+  return label===t("観察された生き物") ? o.name : label;
+}
+function choiceNames(j,o,names) {
+  if (!names.length || getLanguage()==="ja") return names;
+  const records=names.map(name=>name===o.name ? o : j.index.byName.get(name)?.[0] ?? {name});
+  const labels=records.map(captionFor);
+  // 別の種に同じ通称がある場合は、区別できる名前にそろえる。
+  if (new Set(labels).size===labels.length) return labels;
+  const scientific=records.map((r,i)=>r.sci||labels[i]);
+  return new Set(scientific).size===names.length ? scientific : names;
+}
+function questionLabels(j,o,q) {
+  const labels=choiceNames(j,o,q.options);
+  const shown=name=>labels[q.options.indexOf(name)] ?? (name===o.name ? captionFor(o) : name);
+  return {labels,shown};
+}
+const prompt = (mode,title,n,ic) => `<button type="button" class="fl-link" data-drill="${mode}" ${!n?"disabled":""}>${illustratedIcon(ic)}<span>${esc(title)}</span>
   <small>${n}枚</small></button>`;
 export function reviewPage(j,visible,s,group,ask) {
   if (!s?.queue.length) {
     const all=candidates(j,visible,"all");
     const selected=group?all.filter(o=>j.index.volumesByName.get(o.name)===group):all;
     const n=selected.length;
+    // 出題できる中から、違う種類の写真を三枚まで。ヒントに種名は含めない。
+    const examples=[];
+    for(const o of selected){
+      if(!examples.some(p=>p.name===o.name) && photoLicense(o))examples.push(o);
+      if(examples.length===3)break;
+    }
     return `<div class="fl-shelf fl-review">
-      <h3>どの子か覚えてる？</h3>
-      <p>集めた写真から、ひと息で遊べる5問まで。あとでシオリさんと振り返れます。</p>
+      <header class="fl-study-intro">
+        <div>
+          <h3>${illustratedIcon("telescope")}どの子か覚えてる？</h3>
+          ${n?`<p>シオリさんと復習。1回5問まで。</p>`:""}
+        </div>
+        ${examples.length?`<div class="fl-specimens" aria-hidden="true">${examples.map(o=>
+          `<span class="fl-recall-photo">${icon("photo")}<img src="${esc(o.photo)}" alt=""></span>`).join("")}</div>`:""}
+      </header>
       ${all.length?`<label>分類を選ぶ　<select data-review-group>
         <option value="">全分冊</option>${Object.entries(volumes)
           .filter(([k])=>all.some(o=>j.index.volumesByName.get(o.name)===k))
@@ -82,37 +115,42 @@ export function reviewPage(j,visible,s,group,ask) {
         ${prompt("review","もう一度練習する",candidates(j,visible,"review",group).length,"back")}
         <p>候補の名前が一つのときは、自分で答えを思い浮かべてね。一部を拡大するのは加工できる写真だけです。</p>`:
         `<p>まずは近くの写真を開いて、お願いを報告しよう。集めた一枚から練習できます。</p>`}
-        <button type="button" class="fl-link" data-ledger="study">${icon("telescope")} 二枚を並べて見比べる</button>
+        <button type="button" class="fl-link" data-ledger="study">${illustratedIcon("telescope")} 二枚を並べて見比べる</button>
+      ${credits(examples)}
     </div>`;
   }
   const q=s.queue[s.i];
   if (!q) {
     const taken=s.queue.filter(q=>q.done);
-    return `<section class="fl-shelf fl-review"><h3>きょう思い出した名前　${s.correct} / ${taken.length}</h3>
-      <p>迷った写真は「もう一度練習する」に残したよ。</p>
-      ${taken.map(item=>{const o=j.index.byId.get(item.id);return visible(o.name)&&j.available(o)?
-        `<button type="button" class="fb-card fl-link" data-name="${esc(o.name)}"><img src="${esc(o.photo)}" alt=""> ${esc(o.name)}
-          <small>${item.right?"できた":"もう一度"}</small></button>`:"";}).join("")}
+    const recalled=taken.map(item=>({item,o:j.index.byId.get(item.id)}))
+      .filter(({o})=>o&&visible(o.name)&&j.available(o));
+    return `<section class="fl-shelf fl-review"><h3>${illustratedIcon("medal")}${taken.length?`きょう思い出した名前　${s.correct} / ${taken.length}`:"写真を選び直そう"}</h3>
+      ${taken.some(item=>!item.right)?"<p>迷った写真は「もう一度練習する」に残したよ。</p>":""}
+      ${recalled.map(({o,item})=>`<button type="button" class="fb-card fl-link" data-name="${esc(o.name)}">
+        <span class="fl-recall-photo">${icon("photo")}<img src="${esc(o.photo)}" alt=""></span>
+        <b translate="no">${esc(questionLabels(j,o,item).shown(o.name))}</b><small>${item.right?"できた":"もう一度"}</small></button>`).join("")}
+      ${credits(recalled.map(({o})=>o))}
       <button type="button" data-drill="reset" class="fl-link">${icon("back")} 練習を選び直す</button></section>`;
   }
   const o=j.index.byId.get(q.id);
   if(!j.available(o)||!visible(o.name))return '<button type="button" class="fl-link" data-drill="reset">写真を選び直す</button>';
   const crop=s.mode==="crop"&&!q.whole&&!q.done;
   const self=!q.options.length;
+  const {labels,shown}=questionLabels(j,o,q);
   return `<section class="fl-shelf fl-review">
-    <p class="fl-question">第${s.i+1}問 / ${s.queue.length}　${q.done?(q.right?"思い出せたね":"復習の一枚に残したよ"):"この生き物の名前は？"}</p>
+    <p class="fl-question"><span>第${s.i+1}問 / ${s.queue.length}</span>　${q.done?(q.right?"思い出せたね":"復習の一枚に残したよ"):"この生き物の名前は？"}</p>
     <figure><div class="fl-image ${crop?"fl-crop":""}"><img src="${esc(o.photo)}" alt="学内の写真"></div>
       <figcaption>${q.shown||q.done ? photoSource(o) : clueSource(o,crop)}</figcaption></figure>
-    <p hidden data-unavailable>写真を読み込めませんでした。<button type="button" data-drill="retry">再読込</button></p>
+    <p hidden data-unavailable role="status">写真を読み込めませんでした。<button type="button" data-drill="retry">再読込</button></p>
     ${crop?`<button type="button" class="fl-link" data-drill="whole">${icon("photo")} 全体を見る</button>`:""}
-    ${q.shown||q.done?`<h3>${esc(o.name)}</h3><p>${esc(o.date)}　${AREA_NAMES[areaIndex(o)]}での記録　${leafLabels[j.state(o.name)]}</p>
-      ${q.wrong?`<p>選んだ名前　${esc(q.wrong)}</p>`:""}`:""}
+    ${q.shown||q.done?`<h3 translate="no">${esc(shown(o.name))}</h3><p>${esc(o.date)}　<span>${AREA_NAMES[areaIndex(o)]}の記録</span>　<span>${leafLabels[j.state(o.name)]}</span></p>
+      ${q.wrong?`<p>選んだ名前　<bdi translate="no">${esc(shown(q.wrong))}</bdi></p>`:""}`:""}
     ${q.done?`${ask?.(o,false)||""}
       <button type="button" class="fl-link fl-main" data-drill="next">${s.i+1===s.queue.length?"振り返る":"次の一枚へ"}</button>`:
       `<div class="fl-options">${self?q.shown?
       `<button type="button" data-drill="yes">思い出せた</button><button type="button" data-drill="no">もう一度練習</button>`:
       `<button type="button" data-drill="show">名前を見る</button>`:
-      q.options.map((n,i)=>`<button type="button" data-answer="${i}">${esc(n)}</button>`).join("")}</div>
+      labels.map((n,i)=>`<button type="button" data-answer="${i}" translate="no">${esc(n)}</button>`).join("")}</div>
       <button type="button" class="fl-pass" data-drill="next">この写真を飛ばす</button>`}
     </section>`;
 }

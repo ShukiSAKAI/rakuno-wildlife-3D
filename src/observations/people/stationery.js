@@ -1,4 +1,5 @@
 import {icon} from "../../ui/icons.js";
+import {illustration} from "../../ui/field-art.js";
 import {photo,credit,esc} from "../../exploration/elements.js";
 import {dateInJapan} from "../../exploration/records.js";
 import {clueImage,clueCredit} from "../request-pages.js";
@@ -20,7 +21,13 @@ export const button=(key,label,glyph,id="",primary=false)=>`<button type="button
 export const banner=(label,glyph)=>`<h3 class="pp-marker">${icon(glyph)}${esc(label)}</h3>`;
 export const intro=text=>`<p class="pp-help">${esc(text)}</p>`;
 const blank='草木の観察';
-const silence=`<span class="pp-unknown" aria-hidden="true"></span>`;
+// 会うまで名前も顔も伏せる。得意な分野を示す絵だけを手掛かりにする。
+const clueArt={bird:"songbird",eagle:"fly",leaf:"leaf",tree:"tree",pine:"tree",sakura:"season",flower:"season",
+  photo:"photo",cow:"buddy",grad:"notes",here:"sign",book:"book",telescope:"compare",chart:"chart",
+  medal:"medal",quest:"quest",search:"lens",run:"boot"};
+const mystery=n=>`<span class="pp-unknown" aria-hidden="true">
+  ${Object.hasOwn(clueArt,n.def.face)?illustration(clueArt[n.def.face]):sign(n)}
+</span>`;
 export function arrival(n,ctx){
   const here=ctx.here(n),report=ctx.state(n)==="found";
   return `<small class="pp-present${here?" pp-here":""}">${report?"報告できる":here?"今、会える":"留守"}</small>`;
@@ -28,18 +35,18 @@ export function arrival(n,ctx){
 export function personRow(n,ctx) {
   const d=n.def,known=ctx.known(n),r=ctx.relation(n),where=ctx.where(n);
   const first=known?d.name:profiles[d.id]?.focus||blank;
-  const second=known?profiles[d.id]?.focus:ctx.hint(n);
-  const active=ctx.state(n)==="active",hint=!known?second:active?"お願いを受けています":where;
+  const second=profiles[d.id]?.focus;
+  const active=ctx.state(n)==="active",hint=active?"お願いを受けています":where;
   return `<button type="button" class="pp-resident pp-row" ${action("profile",d.id)} data-hue="${hue(n)}">
-    ${known?portrait(n):silence}
-    <span><b>${esc(first)}</b><small>${esc(known?second:where)}</small><small>${esc(hint)}</small></span>
+    ${known?portrait(n):mystery(n)}
+    <span><b>${esc(first)}</b>${known&&second?`<small>${esc(second)}</small>`:""}<small>${esc(hint)}</small></span>
     <span class="pp-point">${arrival(n,ctx)}${known&&r.k?`<small>${icon("heart")} ${esc(r.label)}</small>`:""}</span>${arrow}</button>`;
 }
 
 export function heading(n,ctx,known=true){
   const d=n.def,r=ctx.relation(n),bio=profiles[d.id];
   return `<div class="pp-id" data-hue="${hue(n)}">
-      ${known?portrait(n):silence}
+      ${known?portrait(n):mystery(n)}
       <div><small>${sign(n)} ${esc(bio?.focus||blank)}</small><strong>${known?esc(d.name):"まだ会っていない人"}</strong>
       <small>${esc(known?d.role:"近くで名前の札を選んでみよう")}</small>
       ${known&&(!d.game||ctx.count(n))?`<span class="pp-heart">${icon("heart")} ${esc(r.label)} <small>報告 ${ctx.count(n)}回</small></span>`:""}</div></div>`;

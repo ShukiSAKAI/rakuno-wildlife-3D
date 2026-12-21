@@ -1,3 +1,6 @@
+import {askConfirm} from "../../ui/confirm.js";
+import {confirmCopy} from "../../ui/confirm-copy.js";
+import {illustration} from "../../ui/field-art.js";
 import * as THREE from "three";
 import {makePerson} from "../../characters/models.js";
 import {disposeModel} from "../../characters/model-resources.js";
@@ -61,6 +64,7 @@ function renderGroup(renderer,models,w,h,o,g){
 export function mountStudio(root,renderer,{rows,channel,local,attach}){
   const bots=rows.filter(p=>/^npc\d+$/.test(p.id));
   const settings={...defaults},bg=new Image();
+  const lifetime=new AbortController();
   let roster=[],cast=[],signature="",timer,frame,disposed=false;
   const choice=(id,name,items)=>'<label>'+name+'<select name="'+id+'">'+items.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join("")+'</select></label>';
   const range=(id,name,min,max)=>'<label>'+name+'<input name="'+id+'" type="range" min="'+min+'" max="'+max+'"></label>';
@@ -68,10 +72,13 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
   root.innerHTML=`
     <div class="team-top">
       <div class="team-preview"><canvas width="768" height="432" aria-label="集合写真の構図"></canvas></div>
-      <div class="team-actions"><small role="status"></small><button data-shoot>撮影する</button><span></span></div>
+      <div class="team-actions"><small role="status"></small>
+        <button type="button" data-shoot>${illustration("camera")}<b>撮影する</b></button>
+        <button type="button" data-retry-scene hidden>背景を再読み込み</button>
+        <span class="team-output"></span></div>
     </div>
     ${channel?'<div class="team-consent"><button data-opt>集合写真に入る</button><small>参加すると、同じ試合の選手と観戦者があなたの姿を写真に保存できます。次の試合まで有効です。</small></div>':""}
-    <div class="team-options">
+    <div class="team-controls"><div class="team-options">
       ${choice("cast","写す人",["人だけ","人＋入賞CPU","全員"])}
       ${choice("line","並び方",["ひな壇","半円","横一列"])}
       ${choice("pose","ポーズ",["自然体","おまかせ","手を振る","ばんざい"])}
@@ -81,8 +88,9 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
       ${channel?"":choice("time","光",["そのまま","夕暮れ","夜"])+choice("weather","天気",["そのまま","雪","雨"])}
       ${check("grid","三分割線")}${check("border","白い枠")}${check("hd","高画質")}
     </div>
-    <div class="team-actions"><button data-store>構図と設定を記憶</button><button data-default>初期設定に戻す</button></div>`;
-  const $=s=>root.querySelector(s),canvas=$("canvas"),shoot=$("[data-shoot]"),status=$('[role="status"]'),save=$(".team-actions span");
+    <div class="team-actions"><button data-store>設定を記憶</button><button data-default>初期設定に戻す</button></div>
+      <div class="team-memory" role="status"></div></div>`;
+  const $=s=>root.querySelector(s),canvas=$("canvas"),shoot=$("[data-shoot]"),status=$('[role="status"]'),save=$(".team-output"),retry=$("[data-retry-scene]");
   const fields=[...root.querySelectorAll("[name]")];
   function apply(o){
     for(const el of fields){
@@ -129,10 +137,12 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
   }
   function idle(){
     clearInterval(timer);timer=null;
-    shoot.textContent="撮影する";
+    shoot.querySelector("b").textContent="撮影する";
+    shoot.classList.remove("counting");
     status.textContent=cast.length?cast.length+"人":"写す人を選んでください";
     shoot.disabled=!cast.length||!bg.naturalWidth;
-    if(cast.some(actor=>actor.userData.dressing)){
+    if(!retry.hidden)status.textContent="背景を読み込めませんでした";
+    else if(cast.some(actor=>actor.userData.dressing)){
       status.textContent="服を用意しています…";shoot.disabled=true;
     }
   }
@@ -166,12 +176,18 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
     cancelAnimationFrame(frame);
     frame=requestAnimationFrame(()=>draw(canvas,768));
   }
-  fields.forEach(el=>el.oninput=update);
+  const memory=$(".team-memory");
+  fields.forEach(el=>el.oninput=()=>{memory.textContent="";update();});
   $("[data-store]").onclick=()=>{
-    status.textContent=writeProgress({[key]:JSON.stringify(settings)})?"設定を保存しました":
+    memory.textContent=writeProgress({[key]:JSON.stringify(settings)})?"設定を保存しました":
       "端末に保存できません。「散歩のデータ」から保存し直せます。";
+    memory.scrollIntoView({block:"nearest"});
   };
-  $("[data-default]").onclick=()=>apply(defaults);
+  $("[data-default]").onclick=()=>{
+    apply(defaults);
+    memory.textContent="初期設定を表示中です。記憶した設定は変わりません。";
+    memory.scrollIntoView({block:"nearest"});
+  };
   function capture(){
     idle();
     const output=document.createElement("canvas"),a=document.createElement("a");
@@ -183,18 +199,26 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
       pin.textContent="切手に貼る";
       pin.onclick=async()=>{
         pin.disabled=true;
-        try{await attach(a.href);pin.textContent="貼りました";}
+        try{
+          const ok=await attach(a.href,()=>askConfirm({...confirmCopy("replaceMatchPhoto"),signal:lifetime.signal}));
+          if(ok===false){pin.disabled=false;pin.focus({preventScroll:true});return;}
+          pin.textContent="貼りました";
+        }
         catch{pin.disabled=false;pin.textContent="保存失敗・再試行";}
       };
       save.append(pin);
     }
     status.textContent="撮影しました";
+    const top=$(".team-top");
+    if(top.offsetHeight<root.closest(".tag-page,.ol-body")?.clientHeight)top.scrollIntoView({block:"nearest"});
+    else save.scrollIntoView({block:"nearest"});
   }
   shoot.onclick=()=>{
     if(timer)return idle();
     let seconds=[0,3,5,10][settings.delay];
     if(!seconds)return capture();
-    shoot.textContent="中止";status.textContent="あと"+seconds+"秒";
+    shoot.querySelector("b").textContent="中止";shoot.classList.add("counting");
+    status.textContent="あと"+seconds+"秒";
     timer=setInterval(()=>{
       if(--seconds===0)capture();
       else status.textContent="あと"+seconds+"秒";
@@ -203,16 +227,34 @@ export function mountStudio(root,renderer,{rows,channel,local,attach}){
   let saved;
   try{saved=JSON.parse(readProgress(key));}catch{}
   apply(saved);
-  bg.onload=update;
-  bg.onerror=()=>{if(!disposed)status.textContent="背景を読み込めませんでした";};
-  bg.src="assets/ui/observer-meadow.webp";
-  const off=channel?.subscribe(({joined,styles,active})=>{
+  bg.onload=()=>{
+    if(disposed)return;
+    retry.hidden=true;shoot.hidden=false;update();
+  };
+  bg.onerror=()=>{
+    if(disposed)return;
+    retry.hidden=false;retry.disabled=false;shoot.hidden=true;idle();
+  };
+  const loadScene=()=>{
+    retry.disabled=true;status.textContent="背景を読み込み中…";
+    bg.src="assets/ui/observer-meadow.webp";
+  };
+  retry.onclick=loadScene;
+  loadScene();
+  const off=channel?.subscribe(({joined,styles,active,key:albumKey})=>{
     roster=styles;
     const opt=$("[data-opt]");
     opt.disabled=!active;opt.textContent=!active?"参加受付終了":joined?"参加を取り消す":"集合写真に入る";
-    opt.onclick=()=>channel.set(!joined);
+    opt.setAttribute("aria-pressed",String(joined));
+    const toggle=async()=>{
+      if(joined){channel.set(false,albumKey);return;}
+      if(!await askConfirm({...confirmCopy("joinTeamPhoto"),signal:lifetime.signal}))return;
+      // 確認している間に次の試合へ移ったときは、別の集合写真に参加しない。
+      if(!disposed&&opt.isConnected&&!opt.disabled&&opt.getAttribute("aria-pressed")==="false")channel.set(true,albumKey);
+    };
+    opt.onclick=toggle;
     update();
   });
   if(!channel){roster=[local];update();}
-  return ()=>{disposed=true;off?.();clearInterval(timer);cancelAnimationFrame(frame);clear();};
+  return ()=>{disposed=true;lifetime.abort();off?.();clearInterval(timer);cancelAnimationFrame(frame);clear();};
 }

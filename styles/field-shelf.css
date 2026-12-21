@@ -45,7 +45,7 @@
 #fieldbook .fl-count {
   width:100%; font:inherit; color:var(--ink); background:#ecf0e6; border:0; box-shadow:none;
   display:grid; padding:9px 12px; gap:4px 8px; grid-template-columns:1fr auto; align-items:center; text-align:left;
-  min-height:46px; border-radius:5px; font-size:14px; line-height:1.5; font-weight:700;
+  min-height:max(46px,var(--tap-size,44px)); border-radius:5px; font-size:14px; line-height:1.5; font-weight:700;
 }
 #fieldbook .fl-counts {display:grid; grid-template-columns:repeat(auto-fit,minmax(196px,1fr)); gap:8px;}
 #fieldbook .fl-count .fl-line {grid-column:1/-1}
@@ -62,10 +62,10 @@
 }
 #fieldbook .fl-volumes small {font-size:12px}
 #fieldbook .fl-path {display:flex; flex-wrap:wrap; align-items:center;gap:4px}
-#fieldbook :is(.fl-path button,.fl-breadcrumb,.fl-pass) {font-size:13px; padding:4px 8px; min-height:44px; box-shadow:none; background:#e1ebd9; color:var(--cover); border:0;}
+#fieldbook :is(.fl-path button,.fl-breadcrumb,.fl-pass) {font-size:13px; padding:4px 8px; min-height:var(--tap-size,44px); box-shadow:none; background:#e1ebd9; color:var(--cover); border:0;}
 #fieldbook .fl-path button:disabled {opacity:1; background:none; font-weight:700}
 #fieldbook :is(.fl-order,.fl-review label) {display:flex; align-items:center; font-size:14px; gap:10px; margin:8px 0;}
-#fieldbook :is(.fl-order,.fl-review) select {min-height:44px; font-size:16px; flex:1; min-width:0;}
+#fieldbook :is(.fl-order,.fl-review) select {min-height:var(--tap-size,44px); font-size:16px; flex:1; min-width:0;}
 #fieldbook .fb-card.fb-print.fl-complete {outline:2px solid #c3933b; outline-offset:-2px;}
 #fieldbook .fl-card-note {color:var(--pasture); font-size:12px; line-height:1.6; font-weight:700; display:block;}
 #fieldbook .reader-list .fl-card-note {grid-column:2}
@@ -76,7 +76,7 @@
 #fieldbook .fl-species { margin-block:14px; padding:14px; border:1px solid #d7dacc; background:#fffef9; border-radius:5px; }
 #fieldbook .fl-species.fl-complete {border:1px solid #c4943e; box-shadow:inset 0 0 0 3px #ece3c7;}
 #fieldbook .fl-species header {display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:15px; }
-#fieldbook :is(.fl-species,.fl-options,.fl-review) button {min-height:44px; font-size:14px; color:var(--cover);}
+#fieldbook :is(.fl-species,.fl-options,.fl-review) button {min-height:var(--tap-size,44px); font-size:14px; color:var(--cover);}
 #fieldbook .fl-species :is([data-favorite],[data-surface]) {padding:5px 9px; border:1px solid var(--rule); box-shadow:none; background:#eef1e7;}
 #fieldbook .fl-species button[aria-pressed=true], #fieldbook .fl-review .fl-main {background:var(--cover);color:var(--paper);}
 #fieldbook .fl-seasons {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; margin:10px 0; }
@@ -85,7 +85,7 @@
 #fieldbook .fl-seasons .filled {background:#dbe9cc; color:#264422;font-weight:700}
 #fieldbook .fl-seasons .ic {height:13px; width:13px; vertical-align:middle;}
 #fieldbook .fl-species .fl-seal {color:#764b13; font-weight:700; margin:8px 0;}
-#fieldbook .fl-species summary {cursor:pointer; min-height:44px; line-height:1.6; padding:10px 3px; border-top:1px dashed var(--rule); font-size:14px; font-weight:700;}
+#fieldbook .fl-species summary {cursor:pointer; min-height:var(--tap-size,44px); line-height:1.6; padding:10px 3px; border-top:1px dashed var(--rule); font-size:14px; font-weight:700;}
 #fieldbook .fl-photos {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(132px,46%),1fr)); gap:10px; margin-bottom:10px;}
 #fieldbook .fl-photos article {display:flex; flex-direction:column; min-width:0; gap:5px;}
 #fieldbook .fl-photos [data-album-photo] {display:grid; gap:2px; width:100%; font-size:12px; line-height:1.6; padding:0; background:transparent; border:0; box-shadow:none; text-align:left;}
@@ -112,7 +112,7 @@
   border-block-end:1px dashed #2548354d; font-size:14px; line-height:1.65; overflow-wrap:anywhere;
 }
 #fieldbook .fb-info :is(.fl-learning details,.fl-reference,.fl-timeline,.fl-related)>summary {
-  min-height:46px; padding:11px 0; font-weight:700; color:var(--cover); cursor:pointer;
+  min-height:max(46px,var(--tap-size,44px)); padding:11px 0; font-weight:700; color:var(--cover); cursor:pointer;
 }
 #fieldbook .fl-learning a {display:block;color:var(--cover);text-decoration:underline;padding-block:10px}
 #fieldbook .fl-learning .fl-skills summary>span {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:7px;}
@@ -121,13 +121,13 @@
 #fieldbook .fl-skills summary span .earned {background:#e4eddc;border-color:var(--cover);font-weight:700}
 #fieldbook .fl-skills ul {padding-left:18px;font-size:14px}
 #fieldbook .fl-question>div:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:6px;}
-#fieldbook .fl-question button {min-height:46px;padding:6px;line-height:1.45;background:#e3eadd;color:var(--cover);font-size:15px}
+#fieldbook .fl-question button {min-height:max(46px,var(--tap-size,44px));padding:6px;line-height:1.45;background:#e3eadd;color:var(--cover);font-size:15px}
 #fieldbook .fl-question output:not(:empty) {display:block;padding-block:10px;color:var(--cover);font-size:15px}
-#fieldbook :is(.fl-related,.fl-skills) .fl-link {min-height:46px;gap:6px;font-size:15px;white-space:normal}
+#fieldbook :is(.fl-related,.fl-skills) .fl-link {min-height:max(46px,var(--tap-size,44px));gap:6px;font-size:15px;white-space:normal}
 #fieldbook .fl-timeline small {display:block;margin-block:6px;font-size:13px}
 #fieldbook .fl-themes details {border-bottom:1px solid #25483530}
 #fieldbook .fl-themes summary {font-size:15px;font-weight:bold;min-height:48px;line-height:1.5;cursor:pointer;padding:13px 0;color:var(--cover)}
-#fieldbook .fl-themes a {display:block;min-height:44px;padding-block:9px;font-size:13px;color:var(--moss);text-decoration:underline}
+#fieldbook .fl-themes a {display:block;min-height:var(--tap-size,44px);padding-block:9px;font-size:13px;color:var(--moss);text-decoration:underline}
 #fieldbook .fl-themes .fl-link {min-height:48px;line-height:1.6}
 #fieldbook .fl-themes .fl-link small {max-width:55%;font-size:13px}
 #fieldbook .fl-cards,#fieldbook .fl-postage {display:grid;gap:10px;margin-block:12px}
@@ -141,7 +141,7 @@
 #fieldbook .fl-themes summary,.fl-themes a {line-height:1.55}
 @media (max-width:360px) {
   #fieldbook .reader-tabs.fl-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:auto}
-  #fieldbook .reader-tabs.fl-choices button {min-height:44px}
+  #fieldbook .reader-tabs.fl-choices button {min-height:var(--tap-size,44px)}
   #fieldbook .fl-themes .fl-link small {max-width:100%}
 }
 #fieldbook .fl-cards a {color:var(--cover);text-decoration:underline}
@@ -149,7 +149,7 @@
 #fieldbook .fl-postage button {display:flex;flex-direction:column;align-items:center;gap:8px;background:#fffefa;padding:10px 5px;line-height:1.5;
   border:2px dashed #25483560;min-height:94px;overflow-wrap:anywhere;color:var(--cover);font-size:14px}
 #fieldbook .fl-gift-menu .fl-link[aria-pressed=true]{background:#e1ecdf;font-weight:bold}
-#fieldbook .fl-gift-menu .fl-link{min-height:46px}
+#fieldbook .fl-gift-menu .fl-link{min-height:max(46px,var(--tap-size,44px))}
 @media (hover:hover) {
   #fieldbook :is(.fl-link:not(.fl-main),.fl-count,.fl-volumes button,.fl-options button,.fl-strip):hover {background:#dce8d0}
 }
@@ -200,7 +200,7 @@
 }
 #fieldbook :is(.fi-directory,.fi-intro,.fi-clues) :is(h3,h4) {margin:0 0 6px;padding:0;border:0;font-size:16px;color:var(--cover);}
 #fieldbook :is(.fi-directory,.fi-intro,.fi-clues) p {margin:4px 0;font-size:14px;}
-#fieldbook :is(.fi-intro,.fi-directory) summary {min-height:44px;padding-block:10px;cursor:pointer;font-weight:700;color:var(--cover);}
+#fieldbook :is(.fi-intro,.fi-directory) summary {min-height:var(--tap-size,44px);padding-block:10px;cursor:pointer;font-weight:700;color:var(--cover);}
 #fieldbook .fi-directory {padding:10px 12px;margin-top:20px;max-width:100%;}
 #fieldbook .fi-directory button {
   display:flex;align-items:center;gap:10px;padding:8px 0;min-height:52px;text-align:left;
@@ -231,7 +231,7 @@
 #fieldbook :is(.fi-tools,.fi-buttons) {display:flex;gap:7px;flex-wrap:wrap;}
 #fieldbook .fi-buttons {margin-top:10px;}
 #fieldbook :is(.fi-buttons,.fi-tools) button,#fieldbook .fi-item :is(.go-del,.go-add) {
-  border:1px solid var(--pasture);border-radius:5px;min-height:44px;padding:6px 10px;color:var(--cover);
+  border:1px solid var(--pasture);border-radius:5px;min-height:var(--tap-size,44px);padding:6px 10px;color:var(--cover);
   background:var(--paper);line-height:1.5;font-weight:700;font-size:14px;flex:0 0 auto;max-width:100%;
 }
 #fieldbook .fi-item .go-del {border-color:var(--rule);font-weight:400;font-size:12px;}
@@ -249,7 +249,7 @@
 
 #fieldbook .fb-page img[hidden] {display:none!important}
 #fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-sources {margin:4px 0;border:none;padding:0;font-size:12px}
-#fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-sources summary {display:list-item;color:#49614d;text-align:left;padding:12px 2px;min-height:44px;cursor:pointer}
+#fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-sources summary {display:list-item;color:#49614d;text-align:left;padding:12px 2px;min-height:var(--tap-size,44px);cursor:pointer}
 #fieldbook :is(.fl-recent,.fb-page-diary,.fb-page-season,.fb-page-zukan) .wx-credit {display:block;margin-top:5px;line-height:1.6;overflow-wrap:anywhere;font-size:12px}
 #fieldbook .fb-print .fb-photo-day {color:#555c51;font-size:12px;margin-top:6px}
 #fieldbook .fb-photo-day time {display:inline-block;color:#855330;border:1px solid #b58561;border-radius:4px;padding:1px 5px}
