@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHOTO, LIFT, photoAppearance, photoBlend, photoLift, photoLimit, photoEdgeDistance } from "../src/observations/marker-photo.js";
+import { PHOTO, LIFT, photoAppearance, photoBlend, photoLift, photoLimit, photoEdgeDistance, pickNearbyMarker } from "../src/observations/marker-photo.js";
+
+test("PCの照準を外したとき、手前の写真が遠い目印に負けない",()=>{
+  const far = pickNearbyMarker(null,"遠くの玉",27,false,false);
+  const near = pickNearbyMarker(far,"手前の写真",33,true,false);
+  assert.equal(near.marker,"手前の写真");
+  assert.equal(pickNearbyMarker(near,"別の遠い玉",27,false,false),near);
+  assert.equal(pickNearbyMarker(near,"さらに近い写真",22,true,false).marker,"さらに近い写真");
+  assert.equal(pickNearbyMarker(far,"範囲の外",42,true,false),far);
+  assert.equal(pickNearbyMarker(far,"別の玉",26,false,false).marker,"別の玉");
+});
+
+test("タッチでは指に近い順と従来の範囲を保つ",()=>{
+  const far = pickNearbyMarker(null,"指先の玉",9,false,true);
+  assert.equal(pickNearbyMarker(far,"手前の写真",14,true,true),far);
+  assert.equal(pickNearbyMarker(null,"範囲の外",28,true,true),null);
+});
 
 test("写真の下端から離れた上辺や角も、見えている縁までの距離で選ぶ", () => {
   assert.equal(photoEdgeDistance(0, 90, 100, .04, 0), 0);

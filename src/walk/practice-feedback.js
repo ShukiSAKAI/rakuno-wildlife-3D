@@ -5,6 +5,7 @@ import { playShiori } from "../audio/sounds.js";
 import { practiceClock } from "./practice-rhythm.js";
 import { rewardPage } from "./walk-rewards.js";
 import { boostText } from "../observations/growth.js";
+import { monthName, t } from "../locale/i18n.js";
 
 // 個々の操作への返事。章の追加時にも、専用の言葉がなくても同じ演出を使える。
 const replies = {
@@ -107,7 +108,7 @@ export function createPracticeMoment(api) {
     if (space) {
       const tip=document.createElement("p");
       tip.className="pm-another";
-      tip.textContent=`次は${space.missing}月の姿を探そう。同じ生き物の別の名札で写真を開くと、その一枚も野帳に残るよ。`;
+      tip.textContent=t("次は{month}の姿を探そう。同じ生き物の別の名札で写真を開くと、その一枚も野帳に残るよ。", {month:monthName(space.missing)});
       intro.after(tip);
     }
     if (!img.hidden) {
@@ -119,7 +120,7 @@ export function createPracticeMoment(api) {
     }
     if (gain?.trait) {
       const earned = document.createElement("small");
-      earned.textContent = `${name}を登録　${gain.trait.label} 計${boostText(gain.trait.id,gain.value)}`;
+      earned.textContent = t("{name}を登録　{trait} 計{value}", {name, trait:t(gain.trait.label), value:boostText(gain.trait.id,gain.value)});
       intro.querySelector("div").append(earned);
     }
     road.hidden = false;
@@ -148,7 +149,7 @@ export function createPracticeMoment(api) {
     first = !!report;
     get(".pm-speech span").textContent = report?.reply || endings[chapter.id] || "できたね！";
     const space=report?.space;
-    get(".pm-speech strong").textContent = space ? `${space.missing}月のシラカンバはどんな姿かな？`
+    get(".pm-speech strong").textContent = space ? t("{month}のシラカンバはどんな姿かな？", {month:monthName(space.missing)})
       : report?.diaryOnly ? "名前は分かるところまでで大丈夫。散歩日記で見返そう。"
       : first ? "野帳を埋めるほど、遊び方も増えるよ。"
       : invitations[next] || (next ? "次の練習に進もう。" : "また一緒に歩こうね。");
@@ -158,8 +159,8 @@ export function createPracticeMoment(api) {
     get(".pm-pair").hidden = !first;
     get(".pm-blank").hidden = !space;
     if (first) {
-      get(".pm-print b").textContent = space?`${report.name}・${space.month}月`:report.name;
-      if (space) get(".pm-blank b").textContent=space.missing+"月";
+      get(".pm-print b").textContent = space?`${report.name}・${monthName(space.month)}`:report.name;
+      if (space) get(".pm-blank b").textContent=monthName(space.missing);
       img.alt=report.name;
       img.hidden = !report.src;
       img.onerror = () => { img.hidden = true; };

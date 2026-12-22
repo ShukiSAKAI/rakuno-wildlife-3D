@@ -1,9 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AREA, TIMES, direction, makeField, newRun, playerNames, roundClock, touching } from "../src/games/tag/tag-rules.js";
+import { AREA, TIMES, boundaryHint, direction, makeField, newRun, playerNames, roundClock, touching } from "../src/games/tag/tag-rules.js";
 import { tagEndpoint } from "../src/games/tag/tag-session.js";
 
 const sample = (id, iconic = "Aves") => ({ id, name: "記録" + id, iconic, photo: "p", x: AREA.x, z: AREA.z });
+
+test("外周から中心へ戻る先に校舎があるときは壁沿いを案内し、屋上では方角を示す",()=>{
+  const area={x:5,z:3,radius:145}, me={x:5,z:148,y:0,yaw:0};
+  const wall=(x,z,y)=>x===5 && z<=146 && y<8;
+  assert.equal(boundaryHint(area,me,wall),"外周です　壁沿いに進もう");
+  assert.equal(boundaryHint(area,{...me,y:8},wall),"外周です　前へ戻ろう");
+  assert.equal(boundaryHint(area,{...me,yaw:Math.PI},()=>false),"外周です　後ろへ戻ろう");
+});
+
+test("外周から離れたら案内と壁の確認を終える",()=>{
+  assert.equal(boundaryHint({x:5,z:3,radius:145},{x:5,z:142},()=>assert.fail()),"");
+});
 
 test("鳥と昆虫の実際の取得枚数だけを数える。特別な札も1枚、同じ札は二重に数えない", () => {
   const r=newRun();

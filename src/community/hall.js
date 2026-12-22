@@ -9,7 +9,7 @@ import { drawWatchMap, tiedPlace } from "./watch-map.js";
 import { watchControls } from "./watch-controls.js";
 import { tagEndpoint } from "../games/tag/tag-session.js";
 import { AREAS } from "../games/tag/tag-areas.js";
-import { CALLS, RULES, ROOM_SPECIES, places, roomConfig, roomSettings, validRoomPassword } from "./room-rules.js";
+import { CALLS, RULES, ROOM_SPECIES, places, roomConfig, roomNumber, roomSettings, validRoomPassword } from "./room-rules.js";
 import { groupText } from "./group-text.js";
 import { photoSize } from "../walk/walk-photos.js";
 import { face } from "./portraits.js";
@@ -63,7 +63,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   function exitChoice(){
     return people[0]?.[0]===self && people.length>1 && ["open","check"].includes(current?.phase);
   }
-  let focusId, lastStyle, nextLook=0, nextCount=0, count=0;
+  let focusId, lastStyle, hallName, nextLook=0, nextCount=0, count=0;
   let resume, lostAt=0, retry, keep;
   let invitedGame="",invitation="",ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
   let deadline, timer, pendingPeople=[], messages=[], live=[], target, lastTarget, interested=false;
@@ -330,11 +330,12 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   }
   function connect(){
     if(ws) return;
+    clearTimeout(retry);
     error="";
     let s;
     try { s=ws=new WebSocket(tagEndpoint(ctx.relay,location.hostname)); }
     catch { error="部屋に接続できません。接続先を確認してください。"; return; }
-    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;send("hall",{v:11,name:ctx.myName(),style:lastStyle,resume});}};
+    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;hallName=ctx.myName();send("hall",{v:11,name:hallName,style:lastStyle,resume});}};
     s.onmessage=({data})=>{
       if(s!==ws || typeof data!=="string" || data.length>1024) return;
       let m;
@@ -367,6 +368,14 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if(m?.t==="endTraining"){clearHeat();ctx.stopTraining();return;}
       if(m?.t==="album"){changeAlbum(m);return;}
       if (m?.t==="hello") {
+        // 端末が先に切断に気づくと、前の接続がまだ席を使っている。
+        // 新しい接続の番号で上書きせず、元の席を数秒だけ探し直す。
+        if(lostAt && !m.restored && Date.now()-lostAt<5000){
+          ws=null;
+          s.close(1000);
+          retry=setTimeout(connect,2000);
+          return;
+        }
         self=m.id;resume=m.resume;
         if (lostAt && !m.restored) {reset();ctx.stopTraining();ctx.showToast("参加中の部屋に戻れませんでした。");}
         lostAt=0;ready=!!m.restored;
@@ -399,7 +408,12 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if (ready && page==="join" && joinId && (m.room?.id===joinId && m.t==="offer" || m.id===joinId && m.t==="remove")) {
         refresh();return;
       }
-      if (m?.t==="out") { const walk=returnToGroup;reset();ctx.stopTraining();if(walk)close(); }
+      if (m?.t==="out") {
+        const walk=returnToGroup;
+        reset();ctx.stopTraining();
+        if(walk)close();
+        else if(syncName()){refresh();return;}
+      }
       if (m?.t==="notice") {watchRoom="";error=m.message;roomWarning(error);return;}
       if (m?.t==="room") { if(m.room.phase!=="open")clearHeat(); pending={...m.room,revision:m.revision}; pendingPeople=[];deadline=Date.now()+m.left*1000;return; }
       if (m?.t==="seat" && current && m.i>=0 && m.i<=people.length){
@@ -523,6 +537,17 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       ctx.stopTraining();refresh();
     };
   }
+  function disconnect(){
+    const s=ws;
+    ws=null;resume=null;clearInterval(keep);s?.close(1000);reset();
+  }
+  // 対戦の表示名は接続時に決まる。試合や待機室を中断せず、退出後に更新する。
+  function syncName(){
+    if(current || !ws || ws.readyState!==1 || hallName===ctx.myName())return false;
+    disconnect();
+    connect();
+    return true;
+  }
   function reset(){
     cancelQuestion();returnToGroup=false;
     clearHeat();changeAlbum(null);finalRows=[];finalPath=null;
@@ -610,6 +635,11 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     const form=e.target.closest(".hr-form");
     if(!form)return;
     clearWarning(form);
+    // 一覧に届いている部屋は、番号だけで遊びを合わせる。非掲載の部屋は手動で選べる。
+    if(page==="join" && e.target.name==="number"){
+      const room=rooms.get(roomNumber(e.target.value));
+      if(room)form.elements.game.value=game(room.config.rule);
+    }
     const status=$("[data-room-status]");
     if(!status)return;
     const el=form.elements;
@@ -668,7 +698,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   });
   function directory(){
     const link=button("library","リプレイ","telescope","hr-talk");
-    if (!ws && !error) return {body:link+"<p>対戦部屋を開くと、表示名を使って対戦の中継に接続します。</p>",foot:main("retry","部屋をさがす","online")};
+    if (!ws && !error) return {body:link+"<p>「部屋をさがす」を押すと、表示名を使って接続します。部屋番号がある人もここから参加できます。</p>",foot:main("retry","部屋をさがす","online")};
     if (!ready) return {body:link+`<p>${error||"部屋をさがしています…"}</p>`,foot:error?main("retry","つなぎ直す"):""};
     if (page==="create") return {heading:"部屋を作る",body:createForm(),foot:saveRoom()};
     if (page==="join") {
@@ -676,7 +706,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if(r && r.total>=r.limit)return {heading:"満員です",body:"<p>空席がなくなりました。班のまま別の部屋で遊べます。</p>",foot:button("directory","ほかの部屋へ")+main("create","部屋を作る","online")};
       if(joinId && !r) return {heading:"部屋に参加",body:"<p>この部屋の募集は終了しました。</p>",foot:main("directory","部屋一覧へ")};
       return {heading:"部屋に参加",body:`<form class="hr-form" data-room="${esc(joinId)}">${r?`<div class="hr-card">${card(r)}</div>${spectatable(r)?`<div class="hr-spectate"><img alt="" src="${venueImage(r)}"><p>${icon("telescope")}選手の動きを上空から見て、気になる選手を追えます。</p></div>`:""}`:
-        `<label>部屋番号<input name="number" type="text" inputmode="numeric" maxlength="6" placeholder="6桁" value="${esc(invitation)}"></label>
+        `<label>部屋番号<input name="number" type="text" inputmode="numeric" autocomplete="off" placeholder="6桁" value="${esc(invitation)}"></label>
         ${select("game","遊び",[["tag","鬼ごっこ"],["hunt","生き物争奪戦"]],invitedGame||game(filter))}`}${!r||r.password?passField:""}</form>`,
         foot:spectatable(r)?button("joinRoom","次の試合を待つ")+main("joinWatch","観戦する","telescope"):main("joinRoom",r?.phase==="play"?"次の試合を待つ":"待機室に入る")};
     }
@@ -973,7 +1003,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     else if(op==="number" || op==="room"){invitedGame=invitation="";joinId=val||"";page="join";}
     else if((op==="save"||op==="applyRound")&&formData){
       const rule=get("rule"), areas=get("venue")?[get("venue")]:places.filter(id=>!formData.getAll("ban").includes(id));
-      if(op==="save"&&!["full","event"].includes(ctx.access(game(rule))))return warn("受付で野帳の解放条件を確認してください。");
+      if(op==="save"&&ctx.access(game(rule))==="locked")return warn("近くの写真を一枚開くと遊べます。");
       const input={rule,areas,capacity:+get("capacity"),duration:+get("minutes")*60,count:rule==="hunt"?0:+get("count"),
         fill:+get("fill"),level:+get("level"),listed:!!get("listed"),watch:!!get("watch"),call:+get("call")};
       if(op==="applyRound" && current){
@@ -991,10 +1021,9 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       const r=rooms.get(joinId);
       if(joinId && !r)return back();
       const mode=r?game(r.config.rule):get("game");
-      const id=joinId||get("number");
-      if(!/^\d{6}$/.test(id))return roomWarning("部屋番号を6桁で入力してください。","number");
-      const access=ctx.access(mode);
-      if(access==="locked" || access==="invite" && joinId && invitation!==id)return warn("受付で参加条件を確認してください。招待された場合は番号を入力してください。");
+      const id=roomNumber(joinId||get("number"));
+      if(!id)return roomWarning("部屋番号を6桁で入力してください。","number");
+      if(ctx.access(mode)==="locked")return warn("近くの写真を一枚開くと遊べます。");
       if(op==="joinWatch" && !spectatable(r))return warn("この試合は観戦できません。");
       watchRoom=op==="joinWatch"?id:"";
       return send("joinRoom",{id,game:mode,pass:password});
@@ -1032,7 +1061,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     else if(op==="walk")return close();
     else if(op==="train"||op==="drills"||op==="heat"){
       if(op==="heat"&&!heat)return warn("募集が終わりました。");
-      if(!["full","event"].includes(ctx.access(game(current.config.rule))))return warn("練習場は野帳がそろうと使えます。");
+      if(ctx.access(game(current.config.rule))==="locked")return warn("近くの写真を一枚開くと遊べます。");
       const key=op==="heat"?heat.key:null;
       close();ctx.train({...current.config,drills:op!=="train",heat:key},bird);return;
     }else if(op==="mute"){if(muted.has(val))muted.delete(val);else muted.add(val);}
@@ -1066,6 +1095,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     get outfit(){return ctx.net().publicStyle;},
     rememberRound(data){recentTape=data;},
     get count(){return count;},
+    syncName,
     get here(){return !!current;},get detail(){return !!page;},
     get tracking(){
       if(page!=="live" || root.hidden)return null;
@@ -1137,6 +1167,6 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
       if(invited&&!current){page="join";joinId="";}
       connect();
     },
-    disconnect(){const s=ws;ws=null;resume=null;clearInterval(keep);s?.close(1000);reset();}
+    disconnect
   };
 }

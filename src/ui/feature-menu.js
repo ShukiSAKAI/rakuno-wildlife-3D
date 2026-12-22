@@ -6,7 +6,7 @@ import { createToolPocket, toolAction } from "./walk-tools.js";
 
 import { moveFocus } from "./choice-focus.js";
 
-export function createFeatureMenu({ touch, available, sections, opened, closed, companion, autoTool, info }) {
+export function createFeatureMenu({ touch, available, sections, opened, closed, companion, autoTool, info, center }) {
   const trigger = document.getElementById(touch ? "t-pause" : "pc-features");
   const shade = document.createElement("div"), menu = document.createElement("section");
   shade.id = "feature-shade";
@@ -119,7 +119,10 @@ export function createFeatureMenu({ touch, available, sections, opened, closed, 
       choose(item,() => {
         open(index,id);
         menu.querySelector(".gp-rows").scrollTop = top;
-        menu.querySelector(`[data-item="${id}"]`)?.scrollIntoView({block:"nearest"});
+        const button=menu.querySelector(`[data-item="${id}"]`);
+        button?.scrollIntoView({block:"nearest"});
+        // 戻った直後に、選んだ項目とゲーム内カーソルの指す項目をそろえる。
+        if (button && !touch && document.pointerLockElement) center(button);
       });
     }
   };

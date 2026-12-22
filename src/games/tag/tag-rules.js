@@ -151,6 +151,17 @@ export function direction(dx, dz, yaw) {
   return ["前", "左前", "左", "左後ろ", "後ろ", "右後ろ", "右", "右前"][(i % 8 + 8) % 8];
 }
 
+export function boundaryHint(area, me, blockedAt) {
+  const dx=area.x-me.x, dz=area.z-me.z, distance=Math.hypot(dx,dz);
+  if (distance<=area.radius-6) return "";
+  // 中心方向がすぐ校舎の壁なら、行き止まりに誘導しない。屋上では足元の高さで判定する。
+  for (let step=1;step<=3;step++) {
+    if (blockedAt(me.x+dx*step/distance,me.z+dz*step/distance,me.y))
+      return "外周です　壁沿いに進もう";
+  }
+  return "外周です　"+direction(dx,dz,me.yaw)+"へ戻ろう";
+}
+
 // 近くの相手は隠密でも見える。姿、地図、方角表示、練習相手の判断をそろえる。
 export const canSpot = (hidden,d,sense=false,skill=1) => !hidden || d <= (sense ? 18*skill : 4);
 export const radarRange = (sense,skill,flying=false) => (sense ? (flying ? 280 : 115) : 26)*skill;

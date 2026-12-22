@@ -4,15 +4,30 @@ import { motionPreference } from "./motion.js";
 // 動かすのは transform と opacity だけ。動きを減らす設定のときは、すぐ消す。
 const CLOSE_MS = 150;
 
+// 依頼の下見など、開いてから増える子見出しは、外側の見出しの数に含めない。
+function eachSection(panel, visit) {
+  const paths = new Map(), counts = new Map();
+  for (const el of panel?.querySelectorAll("details") || []) {
+    const parent = paths.get(el.parentElement.closest("details")) || "";
+    const group = parent + "/" + (el.id || el.className);
+    const index = counts.get(group) || 0;
+    counts.set(group, index + 1);
+    const path = group + ":" + index;
+    paths.set(el, path);
+    visit(el, path);
+  }
+}
+
 // 見出しや内容は新しい状態で組み直し、読みかけの位置だけ復元する。
 // DOM 自体や押したボタンを保存しないので、報告・送信などを繰り返さない。
 export function readingPlace(panel) {
   const top = panel?.scrollTop || 0;
-  const folds = Array.from(panel?.querySelectorAll("details") || [], el => el.open);
+  const folds = new Map();
+  eachSection(panel, (el, path) => folds.set(path, el.open));
   return target => {
     if (!target) return;
-    target.querySelectorAll("details").forEach((el,i) => {
-      if (i < folds.length) el.open = folds[i];
+    eachSection(target, (el, path) => {
+      if (folds.has(path)) el.open = folds.get(path);
     });
     target.scrollTop = top;
   };

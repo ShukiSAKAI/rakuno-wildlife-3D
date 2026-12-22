@@ -401,6 +401,11 @@ body:not(.touch) .tag-stamina.overhead {
   body.touch #tag-hud[data-rule=hunt] :is(.tag-notice,.tag-radar) {
     max-width: clamp(96px, 26vw, 140px); text-wrap: balance; padding-inline: 5px; white-space: pre-line;
   }
+  /* 残った札の使い方が一行に収まる幅。短い方角の表示は内容の幅にとどめる。 */
+  body.touch #tag-hud[data-rule=hunt] .tag-radar { max-width: min(100%, 10em + 12px); }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  body.touch #tag-hud[data-rule=hunt] .tag-radar { white-space: normal; text-wrap: balance; }
 }
 @media (orientation: portrait) and (max-height: 805px) {
   body.touch #tag-hud[data-rule=hunt] .tag-power { padding-block: 4px; }

@@ -48,7 +48,8 @@ export function createTagInput(stick, touch = false) {
       // 固定できない環境で画面外で離された場合も、戻ったときに解除する。
       if (!(event.buttons & 1)) pressed.delete("mouseLeft");
       if (!(event.buttons & 2)) pressed.delete("mouseRight");
-      return pressed.has("mouseLeft") || pressed.has("mouseRight");
+      // 固定なしでも景色の上で向きを変えられる。ボタンに移っただけでは技を出さない。
+      return (canvas && event.target === canvas) || pressed.has("mouseLeft") || pressed.has("mouseRight");
     }
     if (event.button !== 0 && event.button !== 2) return false;
     const down = event.type === "mousedown";

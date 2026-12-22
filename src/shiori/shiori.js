@@ -178,7 +178,7 @@ export function createShiori(api) {
     const mark = reqMark(),cheer=salute.fresh();
     el.classList.add("sh-home");
     el.innerHTML = homePage({ pending, reportReady: !pending && mark === "?", reported: walk.reported,
-      story: story && birchLabel(story), desks: walk.freeStart || walk.seen, pick: api.todayPick(), mark: pending ? null : mark,
+      story: story && birchLabel(story), desks: walk.access("tag") !== "locked", pick: api.todayPick(), mark: pending ? null : mark,
       greeting: greeting(pending,cheer), cheer, api, esc });
 
     el.querySelector(".sh-top").insertAdjacentHTML("afterbegin",previousButton);

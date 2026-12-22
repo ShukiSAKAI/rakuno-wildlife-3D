@@ -14,7 +14,8 @@ export const volumeOf = o => o?.iconic==="Amphibia" || o?.iconic==="Reptilia" ? 
 export const searchWord = s => String(s??"").normalize("NFKC").trim().toLowerCase()
   .replace(/[ァ-ヶ]/g, c=>String.fromCharCode(c.charCodeAt(0)-96));
 export {weekStart};
-export const bookName=name=>typeof name==="string"&&jp.test(name)&&!unclassified.test(name);
+export const isGroupName=name=>typeof name==="string"&&unclassified.test(name);
+export const bookName=name=>typeof name==="string"&&jp.test(name)&&!isGroupName(name);
 export function canCollect(o, exclude) {
   return !!photoLicense(o) && Number.isFinite(o.x) && Number.isFinite(o.z)
     && bookName(o.name) && !exclude?.has(o.name);

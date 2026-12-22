@@ -452,7 +452,7 @@ export function createWalkGuide(api) {
       text=T ? "いったん指を離してから、試してみてね。" : "いったんキーやマウスのボタンを離してね。";
     }
     if (firstNote && id==="book" && i===0) {
-      text=(T?"右下の野帳で":"左の野帳を K で開いて、")+"「"+firstNote.name+"」を見返そう。";
+      text=t(T?"右下の野帳で「{name}」を見返そう。":"左の野帳を K で開いて、「{name}」を見返そう。", {name:firstNote.name});
     }
     const title=i===0 && firstNote ? firstNote.note || "野帳を開こう" : step.title;
     set(field("b"),reply ? "シオリさん" : title);

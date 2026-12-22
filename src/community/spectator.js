@@ -1,4 +1,4 @@
-import {liveTime,timeline,poseAt} from "./broadcast.js";
+import {liveTime,timeline,poseAt,labelSpot} from "./broadcast.js";
 import {sampleView} from "./replay.js";
 import {seatRider} from "../characters/companion-motion.js";
 import * as THREE from "three";
@@ -9,6 +9,7 @@ import { disposeModel } from "../characters/model-resources.js";
 export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare}) {
   const view=new THREE.PerspectiveCamera(54,1,.1,1400);
   const group=new THREE.Group(), people=new Map(), point=new THREE.Vector3();
+  let labelCanvas, controls;
   let looking, lift=0, distance=11;
   let tape,world,lastTime,clock;
   const pose={},localPose={},present=new Set(),near=[];
@@ -24,6 +25,7 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       }
     }
     if(!tracking){
+      labelCanvas=controls=null;
       if(people.size) {
         disposeModel(group);
         group.clear();
@@ -178,10 +180,20 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
       // 札どうしが重なる選手と、数の上限を超えた選手は丸印だけにする。
       const big=p=>p===focus || p[6]===camera.pair;
       const viewer=view.position;
-      const order=near.map(p=>({p,d:big(p)?-1:people.get(p[6]).body.position.distanceToSquared(viewer)})).sort((a,b)=>a.d-b.d);
+      const order=near.map(p=>({p,d:p===focus?-2:big(p)?-1:people.get(p[6]).body.position.distanceToSquared(viewer)})).sort((a,b)=>a.d-b.d);
       const placed=[], limit=rect.width<600?6:12;
+      // 名札は3Dの上、操作はその手前。名札を描く前にボタンなどの場所を除く。
+      if(labelCanvas!==canvas){
+        labelCanvas=canvas;
+        controls=canvas.closest("#online-list")?.querySelectorAll(
+          ".ol-head,footer,.cast-line,.cast-buttons,.cast-news,.cast-top,.cast-tip,.cast-flight,.cast-replay,.hr-rank"
+        ) || [];
+      }
+      for(const el of controls){
+        const b=el.getBoundingClientRect();
+        if(b.width && b.height)placed.push({x:b.left-rect.left+b.width/2,y:b.top-rect.top+b.height/2,w:b.width,h:b.height});
+      }
       let small=0;
-      const overlaps=(x,y,wd,ht)=>placed.some(r=>Math.abs(r.x-x)*2<r.w+wd+4 && Math.abs(r.y-y)*2<r.h+ht+2);
       for(const {p,d} of order){
         if(recorded && p===focus)continue;
         const loc=people.get(p[6]).body.position;
@@ -189,14 +201,17 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
         if(point.z>1 || point.z<0)continue;
         const x=(1+point.x*source.width/w)*rect.width/2;
         const y=(1-point.y*source.height/h)*rect.height/2;
-        camera.picks.push({x,y,id:p[6]});
+        if(x<0 || x>rect.width || y<0 || y>rect.height)continue;
+        const pick={x,y,id:p[6]};
+        camera.picks.push(pick);
         const rank=rankOf(p);
         if(!big(p)) {
           g.font="bold 12px sans-serif";
           const text=(rank?rank+"位 ":"")+p[0]+(p[12]?" 隠密":"");
           const wd=g.measureText(text).width+12, ht=20;
-          if(small<limit && d<120*120 && !overlaps(x,y-14,wd,ht)){
-            small++;placed.push({x,y:y-14,w:wd,h:ht});
+          const spot=small<limit && d<120*120 && labelSpot(rect,placed,x,y-14,wd,ht);
+          if(spot){
+            small++;placed.push(spot);
             g.globalAlpha=p[12]?.55:.9;
             g.fillStyle=p[3]?"#903d22":"#204738";g.fillRect(x-wd/2,y-24,wd,ht);
             g.fillStyle="#fff";g.fillText(text,x,y-14);
@@ -210,12 +225,16 @@ export function createSpectator({scene,renderer,heightAt,blockedAt,field,prepare
         g.font="bold 14px sans-serif";
         const text=(rank?rank+"位　":"")+(p[3]?"鬼　":"")+p[0]+(p[12]?"　隠密":"");
         const width=g.measureText(text).width+24;
-        placed.push({x,y,w:width,h:30});
-        g.fillStyle=p[3]?"#903d22":"#204738";g.fillRect(x-width/2,y-15,width,30);
-        g.fillStyle="#fff";g.fillText(text,x,y);
-        if(p===focus && p[13]){
-          g.fillStyle="#233429";g.fillRect(x-width/2,y+15,width,5);
-          g.fillStyle="#f5d679";g.fillRect(x-width/2,y+15,width*p[13][0]/100,4);
+        const bar=p===focus && p[13]?5:0;
+        const spot=labelSpot(rect,placed,x,y+bar/2,width,30+bar,true);
+        if(!spot)continue;
+        placed.push(spot);
+        pick.x=spot.x;pick.y=spot.y-bar/2;
+        g.fillStyle=p[3]?"#903d22":"#204738";g.fillRect(pick.x-width/2,pick.y-15,width,30);
+        g.fillStyle="#fff";g.fillText(text,pick.x,pick.y);
+        if(bar){
+          g.fillStyle="#233429";g.fillRect(pick.x-width/2,pick.y+15,width,5);
+          g.fillStyle="#f5d679";g.fillRect(pick.x-width/2,pick.y+15,width*p[13][0]/100,4);
         }
       }
     } finally {

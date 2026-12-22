@@ -1,11 +1,9 @@
 // ひとつの課題につき、いま試す操作はひとつ。判定に使う値は散歩中のものを受け取る。
-import { WALK_GOALS } from "../shiori/shiori-walk.js";
 
 export function lessonLock(id, s) {
   if (id === "basics") return "";
   if (id === "tag" || id === "hunt") {
-    if (s[id]) return "";
-    return s.event ? "写真を一枚見ると遊べます" : "野帳にあと" + Math.max(0, WALK_GOALS[id] - s.count) + "種類";
+    return s.event && !s[id] ? "写真を一枚見ると遊べます" : "";
   }
   if (["buddy","flight","tour"].includes(id) && !s.buddy) return "依頼を1件報告";
   if (id === "jump" && !s.multi) return "野帳に30種類";

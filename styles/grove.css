@@ -390,3 +390,13 @@ body.touch #tour-menu {border-radius:20px 20px 0 0;max-height:calc(88dvh - env(s
   #scene-recovery {padding-block:12px}
   #scene-recovery img {display:none}
 }
+/* タイトルから、名前と参加先を自分で選べる一覧へ。 */
+#startup-online:not([hidden]) {
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  width:min(100%,230px);min-height:46px;margin:12px auto 0;
+  border:1px solid var(--paper);border-radius:6px;background:var(--cover);color:var(--paper);
+  font:700 16px/1.4 var(--font-title);cursor:pointer;
+}
+#startup-online .gp-icon {width:32px;height:32px}
+#startup-online:is(:hover,:active) {background:var(--pasture)}
+#startup-online:focus-visible {outline:3px solid var(--paper);outline-offset:3px}

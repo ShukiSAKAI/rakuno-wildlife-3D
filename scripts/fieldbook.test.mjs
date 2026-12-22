@@ -1,7 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { journalDays, journalLength, registrationDay, registrationOrder, campusCalendar, seasonalEntries, fieldbookRecord } from "../src/observations/fieldbook.js";
+import { journalDays, journalLength, registrationDay, registrationOrder, campusCalendar, seasonalEntries, fieldbookRecord, sortCollection } from "../src/observations/fieldbook.js";
 import { createFieldbookPages } from "../src/observations/fieldbook-pages.js";
+
+test("未収集順は表示対象の写真を1回ずつ調べ、追加後には数え直す", () => {
+  const photos = {アカゲラ:[1,2], エゾリス:[3,4,5], シラカンバ:[6], 非表示:[7]};
+  const owned = new Set([1,5]);
+  const seen = [];
+  const leaves = {rows:n=>photos[n] || [], owns:o=>{seen.push(o);return owned.has(o);}};
+  const names = ["旧名","シラカンバ","エゾリス","アカゲラ"];
+  const sorted = () => sortCollection(names.slice(), "missing", {leaves});
+  assert.deepEqual(sorted(), ["エゾリス","アカゲラ","シラカンバ","旧名"]);
+  assert.deepEqual(seen.sort(), [1,2,3,4,5,6]);
+  owned.add(3);
+  owned.add(4);
+  assert.deepEqual(sorted(), ["アカゲラ","シラカンバ","エゾリス","旧名"]);
+  assert.equal(seen.length, 12);
+});
+
+test("図鑑の並び順は同点の五十音順と日付のない古い登録を保つ", () => {
+  const names = ["アサ","エゾリス","シラカンバ","イチイ"];
+  const leaves = {rows:n=>n==="エゾリス"?[1,2]:[3]};
+  const field = {level:n=>n==="シラカンバ"?3:2};
+  const book = {アサ:{t:0}, エゾリス:{t:2}, イチイ:{t:3}};
+  const sort = order => sortCollection(names.slice(),order,{leaves,field,book,recsByName:new Map()});
+  assert.deepEqual(sort("kana"), ["アサ","イチイ","エゾリス","シラカンバ"]);
+  assert.deepEqual(sort("many"), ["エゾリス","アサ","イチイ","シラカンバ"]);
+  assert.deepEqual(sort("level"), ["シラカンバ","アサ","イチイ","エゾリス"]);
+  assert.deepEqual(sort("latest"), ["イチイ","エゾリス","アサ","シラカンバ"]);
+  assert.deepEqual(sort("oldest"), ["エゾリス","イチイ","アサ","シラカンバ"]);
+});
 
 test("日本時間の初回登録日でまとめ、同じ日で最新の写真を先頭にする", () => {
   const t = Date.parse("2026-03-31T15:00:00Z");

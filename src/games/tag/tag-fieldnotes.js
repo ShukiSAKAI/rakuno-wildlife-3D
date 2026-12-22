@@ -3,6 +3,17 @@ import { icon } from "../../ui/icons.js";
 import { pictureCaption } from "../../exploration/records.js";
 import { photoSource } from "../../exploration/elements.js";
 import { observationDay } from "./tag-review.js";
+import { isGroupName } from "../../progress/field-index.js";
+
+const groupNote = "科や属など、種名がない記録は写真図鑑に登録できません。";
+
+// 完走しても、すでに持っている札と種名のない札では理由が違う。
+export function noNewSpecies(finds, journal) {
+  const fresh = finds.filter(f => !journal.inBook?.(f));
+  if (finds.length && !fresh.length) return "集めた生き物はすべて野帳に登録済みです。";
+  if (fresh.length && fresh.every(f => isGroupName(f.record.name))) return groupNote;
+  return "今回は野帳に新しく登録できる生き物がいません。";
+}
 
 // 姿のほか、足跡や食べ跡、巣の写真もある。写真の内容は観察データだけでは決められない。
 const lookFor = {
@@ -118,12 +129,13 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
     if (!journal) return "";
     if (journal.inBook?.(find)) return "登録済み";
     if (journal.selected()) return "";
-    return journal.eligible(find) ? "登録可" : "対象外";
+    return journal.eligible(find) ? "登録可" : isGroupName(find.record.name) ? "種名なし" : "対象外";
   }
   function list(focus = 0, scroll = 0) {
     const selected = journal?.selected();
     const intro = selected ? `${escape(selected)}を野帳に登録しました。` :
-      journal && finds.some(f => journal.eligible(f)) ? "気になる生き物の写真を開いてみよう。野帳に登録できるのは1種だけです。" : "気になる生き物を選んでみよう。";
+      !journal ? "気になる生き物を選んでみよう。" :
+      finds.some(f => journal.eligible(f)) ? "気になる生き物の写真を開いてみよう。野帳に登録できるのは1種だけです。" : noNewSpecies(finds, journal);
     showPage("finds", `<p role="status">${intro}</p>
       <div class="tag-index">${finds.map(({record:r, picks}, i) =>
         `<button type="button" class="tag-row tag-find" data-find="${i}">
@@ -162,7 +174,8 @@ export function openFieldnotes(finds, { showPage, page, groupName, observationLi
         <p class="tag-error" role="alert" hidden>リストに保存できませんでした。もう一度お試しください。</p>` : ""}
       ${canChoose ? '<button type="button" class="tag-join" data-choose>この生き物を野帳に登録</button>'
         : journal ? `<p>${journal.inBook?.(find) ? "すでに野帳に登録しています。"
-          : journal.selected() ? "この試合では" + escape(journal.selected()) + "を野帳に登録しました。" : "この記録は野帳に登録できません。"}</p>` : ""}
+          : journal.selected() ? "この試合では" + escape(journal.selected()) + "を野帳に登録しました。"
+          : isGroupName(find.record.name) ? groupNote : "この記録は野帳に登録できません。"}</p>` : ""}
       <p class="tag-look">${escape(question)}</p>
       ${calendar(months)}
       <a href="${escape(observationLink(r))}" target="_blank" rel="noopener noreferrer">${icon("link")} 元の観察記録を見る</a>

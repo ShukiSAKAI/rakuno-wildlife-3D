@@ -1,5 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { labelSpot } from "../src/community/broadcast.js";
+
+test("観戦の名札は操作ボタンや上位の表を避け、余白がなければ重ねない",()=>{
+  const screen={width:320,height:568};
+  const blocked=[{x:102,y:147,w:180,h:146},{x:254,y:176,w:108,h:204}];
+  const focus=labelSpot(screen,blocked,160,217,104,35,true);
+  assert.ok(focus && focus.y-17.5>=222 && focus.x+52<=198);
+  assert.ok(Math.abs(focus.y-217)<=24 && Math.abs(focus.x-160)<=24);
+  assert.equal(labelSpot(screen,blocked,160,217,104,35),null);
+  assert.equal(labelSpot(screen,[focus],focus.x,focus.y,104,35,true),null);
+  assert.equal(labelSpot(screen,[],11,120,78,20),null);
+  assert.deepEqual(labelSpot(screen,blocked,160,350,104,35,true),{x:160,y:350,w:104,h:35});
+});
 import { poseAt,liveTime,timeline,highlights,report } from "../src/community/broadcast.js";
 const actor=(id,x,it=0,at=0)=>[id,x,0,it,0,0,id,1,0,at,0];
 

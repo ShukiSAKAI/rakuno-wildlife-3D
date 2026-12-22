@@ -68,7 +68,16 @@ test("生き物当てはどの難しさでも、答えと写真を先に表示�
     const clue=clueFor(photo,mode,"riddle");
     assert.ok(clue.hidden && !clue.show && !clue.piece);
     assert.doesNotMatch(clue.title+clue.hint,/シラカンバ/);
+    assert.equal(clue.letters,5);
+    assert.equal(clue.last,mode==="expert"?"":"バ");
   }
+  const one=clueFor(o(18,"蛾"),"hard");
+  assert.equal(one.last,"");
+  assert.equal(one.letters,1);
+  const partial=clueFor(photo,"expert","piece");
+  assert.equal(partial.last,"");
+  assert.ok(partial.piece);
+  assert.equal(partial.letters,0);
 });
 test("difficulty bonuses cannot be increased retroactively",()=>{
   const s={active:"花エ",challenge:"expert"};assert.equal(bonus(s),5);

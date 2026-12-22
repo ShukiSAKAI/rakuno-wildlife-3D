@@ -2,9 +2,9 @@
 import { icon } from "../ui/icons.js";
 import { photoSource } from "../exploration/elements.js";
 import { photoLicense, pictureCaption } from "../exploration/records.js";
-import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
+import { getLanguage, monthName, placeName, speciesName, t } from "../locale/i18n.js";
 import { XP, boostText } from "../observations/growth.js";
-import { birchSpace, WALK_GOALS } from "./shiori-walk.js";
+import { birchSpace } from "./shiori-walk.js";
 
 const topics = [
   ["first", "tree", "野帳の一枚目"],
@@ -51,9 +51,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     return building ? t("{building}号館付近", {building:building[1]}) : placeName(label, "キャンパス");
   }
   function when(o) {
-    const month = Number(o.date?.slice(5,7));
-    if (!(month >= 1 && month <= 12)) return t("観察月不明");
-    return new Intl.DateTimeFormat(getLanguage(), {month:"long"}).format(new Date(2024, month-1, 1));
+    return monthName(Number(o.date?.slice(5,7)));
   }
   const nameOf = o => getLanguage() === "ja" ? o.name : speciesName(o);
   const show = o => photoLicense(o) && api.canShow?.(o)!==false;
@@ -92,25 +90,15 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     const npc = api.desk(mode);
     if (!npc) return "";
     const game = mode === "tag" ? "鬼ごっこ" : "争奪戦";
-    const invite = walk.access(mode) === "invite";
     const label = getLanguage() === "ja" ? game+"の"+npc.call+"へ" :
       t(mode === "tag" ? "鬼ごっこの受付へ" : "生き物争奪戦の受付へ");
-    return row("desk:"+mode, label, invite ? "招待で参加" : "矢印を出す", "here");
+    return row("desk:"+mode, label, "矢印を出す", "here");
   }
   function list() {
-    const n = api.bookCount();
     const pending = walk.pending();
     let html = pending.length ? row("report", "写真をまとめて報告する", t("{count}種類", {count:pending.length}), "book") : "";
     html += introduction();
-    const more = Object.entries(WALK_GOALS).find(([,goal]) => goal > n);
-    if (more && !walk.freeStart) {
-      const [game, goal] = more;
-      const hint = game === "tag" ? "鳥や草花、違う仲間も探してみよう。" : "今度は水辺にも寄ってみようか。";
-      html += line(`野帳は今${n}種類。あと${goal-n}種類で${game === "tag" ? "鬼ごっこ" : "生き物争奪戦"}も遊べるよ。${hint}`);
-    }
-    if (!walk.freeStart && n >= WALK_GOALS.tag) {
-      html += deskRow(n >= WALK_GOALS.hunt ? "hunt" : "tag");
-    }
+    if (!walk.freeStart) html += deskRow("tag") + deskRow("hunt");
     html += '<div class="sh-rows">' + topics.map(([id,mark,name]) => {
       const note = answer[id] ? "話した" : id === "return" && !answer.wish ? "一枚選んだら" :
         walk.photo(id) && (id !== "pond" || walk.photo("shore")) ? "写真あり" : "";
@@ -136,7 +124,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         line("近くの生き物の写真を一枚開いて、ここに戻ってきてね。") + guide("first","写真を探しに行く");
       html += row("exit","体験を終える","いつもの散歩へ","walk");
     } else if (id === "desks") {
-      html += line("案内してほしい人を選んでね。友達に招かれたら、受付で同じ合言葉を入れてみて。") +
+      html += line("案内してほしい人を選んでね。友達から部屋番号を聞いたら、「対戦の部屋」で「番号で参加」を選んでね。") +
         deskRow("tag") + deskRow("hunt");
     } else if (firstReport) {
       html += reportSummary(written) + pair(first) + line("さっきの一枚、散歩日記に残っているかな？　一緒に開いてみよう。") +
@@ -149,7 +137,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         guide("first", "一緒に探す");
     } else if (id === "first") {
       const tree = first.name === "シラカンバ";
-      if (!walk.reported) html += line(`おかえり！　最初の一枚は「${first.name}」なんだね。ちょっと見せて。`);
+      if (!walk.reported) html += line(t("おかえり！　最初の一枚は「{name}」なんだね。ちょっと見せて。", {name:nameOf(first)}));
       html += card(first) + (walk.reported ? pair(first) : "") +
         line(tree ? "あの白い幹、近くで見ると黒い模様があるね。きみには何に見えた？" : "この一枚の、どこが気になった？") +
         (tree ? answers(["face","顔みたい"],["line","横じまみたい"]) : answers(["shape","生き物の形"],["place","写っている場所"]));
@@ -199,17 +187,16 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         const response = arg === "face" ? "わたしも顔に見えたよ。今度は、どんな顔に会えるかな？" :
           reply[arg] || "一緒に見てくれてありがとう。";
         const after = api.bookCount();
-        const unlocked = walk.freeStart ? "" :
-          before < WALK_GOALS.hunt && after >= WALK_GOALS.hunt ? "これで生き物争奪戦にも参加できるよ！　そうだ、わたしの野帳の「あの日の鳥」も一緒に見てくれる？" :
-          before < WALK_GOALS.tag && after >= WALK_GOALS.tag ? "鬼ごっこで遊べるようになったよ！" : "";
+        const unlocked = !walk.freeStart && before < 10 && after >= 10 ?
+          "わたしの野帳の「あの日の鳥」も一緒に見てくれる？" : "";
         if (firstPage && walk.reported) {
           const src = show(first) ? document.querySelector("#shiori .sn-card img")?.currentSrc || first.photo : "";
           const diaryOnly=!!walk.firstNote&&!n;
-          const stamp = (diaryOnly?"散歩日記に最初の出会い":n > 1 ? `野帳に${n}種類を登録` : "野帳の一枚目") +
+          const stamp = t(diaryOnly?"散歩日記に最初の出会い":n > 1 ? "野帳に{n}種類を登録" : "野帳の一枚目", {n}) +
             (added[0]?.gain ? "　+"+XP*n+" XP" : "");
           const space=nextMonth(first);
           const guided = api.firstReport({
-            name:first?.name || "最初の一枚", src, source:src?pictureCaption(first):"",
+            name:first ? nameOf(first) : t("最初の一枚"), src, source:src?pictureCaption(first):"",
             reply:space && arg==="face" ? "ほんとだ。顔に見えてきたよ。" : response, stamp, diaryOnly,
             gain:added.find(item => item.photo.name === first?.name)?.gain,
             note:unlocked, space

@@ -4,7 +4,7 @@ import {volumes,volumeOf,searchWord} from "../progress/field-index.js";
 import {icon,illustratedIcon} from "../ui/icons.js";
 import {seasonStart} from "../exploration/annual-calendar.js";
 import {LINEAGE} from "../games/hunt/hunt-layout.js";
-import {photoClue,maskedTask,makeTrail,purpose,regularKinds,specialKinds,DIFFICULTIES} from "./assignments.js";
+import {photoClue,maskedTask,makeTrail,purpose,regularKinds,specialKinds} from "./assignments.js";
 
 export function clueFor(o,mode,kind="") {
   const partial=kind==="piece" || mode==="expert"&&kind!=="riddle";
@@ -15,10 +15,11 @@ export function clueFor(o,mode,kind="") {
   const show=!hidden && photoClue(mode);
   const chars=[...o.name];
   // 体色・生態を未確認のまま書かない。照合済みの分類、名前の形、記録上の共通点だけを手掛かりに。
+  const last=hidden && !piece && chars.length>1 && mode!=="expert" ? chars.at(-1) : "";
   const hint=piece ? group+"　写真の一部" :
-    hidden ? group+"　"+chars.length+"文字"+(chars.length>1&&mode!=="expert"?"・最後は「"+chars.at(-1)+"」":"") :
+    hidden ? group+"　"+chars.length+"文字"+(last?"・最後は「"+last+"」":"") :
     (mode==="normal" ? AREA_NAMES[areaIndex(o)]+"の記録" : "");
-  return {hidden,piece,show,hint,group,title:hidden ? group+"の一種" : o.name};
+  return {hidden,piece,show,hint,group,last,letters:hidden && !piece ? chars.length : 0,title:hidden ? group+"の一種" : o.name};
 }
 
 export const clueCredit=(o,clue)=>clue.piece?clueSource(o,true):clue.show?credit(o):"";
@@ -109,7 +110,8 @@ export function requestBenefit(hidden,records,registered,owned){
   return records.some(r=>!owned(r))?"新しい写真1件につき調査ポイント4点":"登録済みの写真。報告すると依頼主と仲よくなれます";
 }
 
-export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo,study,owned=()=>false,registered=()=>false}) {
+export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo,study,owned=()=>false,registered=()=>false,
+  t,speciesName,hiddenHint,difficultyName}) {
   const {cards,special,entries}=options();
   if(study===3)special.sort((a,b)=>Number(b.kind==="riddle")-Number(a.kind==="riddle"));
   if(!cards.length){panel.innerHTML="<p>この季節のお願いは、いまのところありません。</p>";return;}
@@ -119,15 +121,17 @@ export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo
     const records=plan.refs.map(ref=>byId.get(ref.id)),o=records[0],i=list.push(plan)-1;
     const clue=clueFor(o,free?"easy":mode,plan.kind);
     const special=specialKinds[plan.kind];
-    const description=purpose(plan,records);
-    const title=free?o.name:special?"特別なお願い ・ "+special:regularKinds[plan.kind];
+    const description=purpose(plan,records,t);
+    const title=free?speciesName(o):special?t("特別なお願い ・ {kind}",{kind:t(special)}):t(regularKinds[plan.kind]);
+    const subtitle=free?esc(t(AREA_NAMES[areaIndex(o)])):clue.hidden?hiddenHint(clue):esc(speciesName(o));
+    const steps=t("{difficulty}　目印を{count}か所で開いて報告",{difficulty:difficultyName(free?"easy":mode),count:records.length});
     return `<div class="rq-row">
       <button type="button" class="rq-check" data-offer="${i}" aria-expanded="false">
-      ${clueImage(o,clue)}<span><b>${esc(title)}</b><small>${esc(free ? AREA_NAMES[areaIndex(o)] : clue.hidden?clue.hint:clue.title)}</small></span>${icon("right")}</button>
+      ${clueImage(o,clue)}<span><b>${esc(title)}</b><small>${subtitle}</small></span>${icon("right")}</button>
       <div hidden>${description?`<p>${esc(description)}</p>`:""}${clueCredit(o,clue)}
-        <p class="rq-benefit">${esc(DIFFICULTIES[free?"easy":mode])}　目印を${records.length}か所で開いて報告<br>${requestBenefit(clue.hidden,records,registered,owned)}</p>
+        <p class="rq-benefit">${esc(steps)}<br>${esc(t(requestBenefit(clue.hidden,records,registered,owned)))}</p>
         ${canTake?`<button type="button" class="rq-start" data-take="${i}">このお願いを受ける</button>`:
-        `<button type="button" class="rq-next" data-visit="${i}">${icon("here")} ${esc(who)}に会いに行く</button>`}
+        `<button type="button" class="rq-next" data-visit="${i}">${icon("here")} ${esc(t("{name}に会いに行く",{name:who}))}</button>`}
       </div></div>`;
   }
   panel.innerHTML=`<p>${canTake?"一つ選んで、内容を確かめよう。":"今は下見ができるよ。受けるときは会いに来てね。"}</p>
@@ -143,7 +147,8 @@ export function wireOffers(panel,{options,choose,mode,specify,canTake,who,walkTo
     const initial=list.length;
     const draw=()=>{
       list.length=initial;
-      target.innerHTML=entries.filter(r=>searchWord(r.name).includes(searchWord(search.value)))
+      const word=searchWord(search.value);
+      target.innerHTML=entries.filter(r=>searchWord(r.name).includes(word)||searchWord(speciesName(r.records[0])).includes(word))
         .map(({records})=>row(makeTrail("free",[records[0]]),true))
         .join("")||"<p>この季節は見つかりません。別の名前を試してみてね。</p>";
     };

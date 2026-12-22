@@ -1,6 +1,7 @@
 import {areaIndex,AREA_NAMES,dateInJapan,monthOf,photoLicense,mediaOf} from "../exploration/records.js";
 import {volumes,volumeOf,seasonIndex,seasons} from "../progress/field-index.js";
 import {annualPicks} from "../exploration/annual-calendar.js";
+import {formatMessage} from "../locale/format-message.js";
 
 export const DIFFICULTIES = Object.freeze({
   first:"はじめて",easy:"やさしい",normal:"ふつう",hard:"むずかしい",expert:"調査員向け"
@@ -54,24 +55,24 @@ export const regularKinds=Object.freeze({
   special:"特別なお願い",free:"自由テーマ",held:"控えた一枚",name:"名前から探す"
 });
 
-export function purpose(plan,records) {
+export function purpose(plan,records,t=formatMessage) {
   const o=records[0];
   if(!o || !plan)return "";
   const next=records[1];
   const stage=next ? "（"+(plan.step===1?2:1)+"/2）":"";
   switch(plan.kind){
-    case "group": return volumes[volumeOf(o)]+"の仲間。目印を開いて分類を確かめよう。";
-    case "area": return AREA_NAMES[areaIndex(o)]+"で記録された一枚を探そう。";
-    case "season": return "学内の"+seasons[seasonIndex(monthOf(o))]+"の記録を探そう。写真の日付にも注目してね。";
-    case "compare": return "同じ生き物の別の記録を探して、写り方を比べよう。"+stage;
-    case "years": return next ? o.date.slice(0,4)+"年と"+next.date.slice(0,4)+"年。どんな景色の違いがあるかな？"+stage:"";
-    case "relay": return "別の場所で写った二枚。順番に訪ねよう。"+stage;
-    case "piece": return "写真の切れ端と同じ模様や色を探してね。";
-    case "riddle": return "仲間と名前の文字数から、どんな生き物か想像してみよう。予想したら写真の目印を探して、近くで答え合わせ。";
-    case "research": return "研究用になった記録を開こう。写真のどこに注目すると見分けやすいかな？";
-    case "extra":return "まだ野帳にない日付や場所の一枚を探そう。";
-    case "held":return "この一枚は確認済み。あとは担当の人に見せよう。";
-    case "free":return "自分で選んだ一種を探してみよう。";
+    case "group": return t("{group}の仲間。目印を開いて分類を確かめよう。",{group:t(volumes[volumeOf(o)])});
+    case "area": return t("{area}で記録された一枚を探そう。",{area:t(AREA_NAMES[areaIndex(o)])});
+    case "season": return t("学内の{season}の記録を探そう。写真の日付にも注目してね。",{season:t(seasons[seasonIndex(monthOf(o))])});
+    case "compare": return t("同じ生き物の別の記録を探して、写り方を比べよう。")+stage;
+    case "years": return next ? t("{a}年と{b}年。どんな景色の違いがあるかな？",{a:o.date.slice(0,4),b:next.date.slice(0,4)})+stage:"";
+    case "relay": return t("別の場所で写った二枚。順番に訪ねよう。")+stage;
+    case "piece": return t("写真の切れ端と同じ模様や色を探してね。");
+    case "riddle": return t("仲間と名前の文字数から、どんな生き物か想像してみよう。予想したら写真の目印を探して、近くで答え合わせ。");
+    case "research": return t("研究用になった記録を開こう。写真のどこに注目すると見分けやすいかな？");
+    case "extra":return t("まだ野帳にない日付や場所の一枚を探そう。");
+    case "held":return t("この一枚は確認済み。あとは担当の人に見せよう。");
+    case "free":return t("自分で選んだ一種を探してみよう。");
     default:return "";
   }
 }

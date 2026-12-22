@@ -652,6 +652,7 @@ body.touch #hud > #online .ol-count { white-space:nowrap; }
 #journal :is(.j-routes,.j-near) .gp-icon {width:36px}
 #journal .j-directions.j-near {grid-template-columns:38px minmax(0,1fr) auto}
 #journal .j-sort [aria-pressed=true] {font-weight:700;text-decoration:underline;text-underline-offset:4px}
+body.touch #journal .j-sort button {min-height:44px;padding:7px 14px;border-radius:6px;font-size:calc(14px * var(--read-size))}
 @media(max-width:370px){
   #journal .j-task {gap:4px 8px;padding:8px}
   #journal .j-task .j-action .rq-next>span {flex:1;min-width:0}

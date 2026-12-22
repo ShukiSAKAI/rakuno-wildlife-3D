@@ -44,10 +44,15 @@ body.touch #credits-btn::before {
 :root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#tag-panel) :is(small,.note,.desc,.fb-date) { font-size:calc(12px * var(--read-size)); }
 :root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#tag-panel) :is(h2,h3) { font-size:calc(17px * var(--read-size)); }
 body.touch :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) { font-size:max(16px,1em); }
+body.touch :is(.ui-prefs,.reading-prefs) input[type=range] { min-height:44px; margin:0; }
+body.touch :is(.ui-prefs,.reading-prefs) .pref-row button { min-width:44px; }
 @media(max-width:520px){
  .ui-prefs :is(label,.pref-row){grid-template-columns:minmax(0,1fr) auto!important;gap:3px 6px!important}
  .ui-prefs input[type=range],.ui-prefs .pref-row .env-row{grid-column:1/-1;grid-row:2;min-width:0;width:100%}
  .ui-prefs output{grid-column:2;grid-row:1}
+ /* 短い日本語のラベルは横に置き、指で動かせる高さを確保したまま一覧を見渡せるようにする。 */
+ :root:lang(ja):not([data-text-size]) body.touch .ui-prefs label {grid-template-columns:7em minmax(0,1fr) 3.4em!important}
+ :root:lang(ja):not([data-text-size]) body.touch .ui-prefs :is(input[type=range],output) {grid-area:auto}
 }
 #crosshair.choosing { will-change:transform; transition:none!important; animation:none!important; }
 /* 窓の倍率と座標系を切り離し、矢印の先を画面上のクリック位置に置く。 */

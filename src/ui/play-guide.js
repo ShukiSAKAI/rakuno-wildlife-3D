@@ -14,7 +14,7 @@ export const playCredit=`<small class="play-credit">写真札　<a translate="no
 export function playCards(access){
   const tile=(mode,src,badge,ic,title,desc)=>{
     const a=access(mode);
-    const note=a==="locked"?"最初の写真を撮ってシオリさんに報告":a==="invite"?"今は招待で参加できます":desc;
+    const note=a==="locked"?"近くの写真を一枚開くと遊べます":desc;
     return `<button type="button" data-ol="${mode}" class="play-tile">
       <span class="play-picture"><img src="${printed(src)}" alt=""><em>${icon(ic)}${badge}</em></span>
       <strong>${title}<i></i></strong><small>${note}</small></button>`;

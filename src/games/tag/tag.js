@@ -3,7 +3,7 @@ import { freeFlight } from "./tag-flight.js";
 import {reportFor} from "./tag-report.js";
 import {courseRun,optionsFor,clearStartYaw,courseGuide} from "./tag-courses.js";
 import * as THREE from "three";
-import { makeField, roundClock, direction, playerNames, canSpot, radarRange } from "./tag-rules.js";
+import { makeField, roundClock, direction, boundaryHint, playerNames, canSpot, radarRange } from "./tag-rules.js";
 import { getArea } from "./tag-areas.js";
 import { createTagMap } from "./tag-map.js";
 import { POINTS, netScale, swoopMark, drawStarts, matchTimes, specialAt, nearbyCards, canPick, canPursue, hunterSkills, pursuitAvailable, pickCount } from "./tag-match.js";
@@ -86,7 +86,7 @@ export function createTag(ctx) {
     previousScreen:()=>{const dest=origin;leave();dest?.();}, talk:ctx.roomTalk, onTyping:ctx.onTyping, hall:ctx.hall && openHall,touch:ctx.touch,canvas:ctx.canvas,turn:ctx.turn,tapScene,join,leave,quit,back:()=>menu(),hold,action,
     terrain:ctx.terrain, depart:()=>room?.start(),
     groupName:ctx.groupName,observationLink:ctx.observationLink,huntVisit:ctx.huntVisit,openPhotoZoom:ctx.openPhotoZoom});
-  const scenes = createScenes(ui.hud);
+  const scenes = createScenes(ui.hud, ctx.touch);
   const drawMap=createTagMap(ui.map,ctx.terrain,ctx.mapColors);
   const head = new THREE.Vector3();
   function placeMeter(camera, feet) {
@@ -176,9 +176,8 @@ export function createTag(ctx) {
   async function join(mode,pass,{rule,count,want,areaId,duration,bird,fill,level,ticket,v,candidates,ban,training=false,course}) {
     if (screen!=="menu" || loading || !getArea(areaId) || (rule==="hunt")!==huntMenu) return;
     const {access} = entry();
-    const invited = access === "invite";
     inHall=!!ticket;
-    if (access === "locked" || (invited && !ticket && (mode !== "private" || !pass?.trim()))) return menu();
+    if (access === "locked") return menu();
     // 入室のタップで音を準備し、通信待ちのあとも同じ音量で鳴らす。
     sound.ready();
     // 学内全域の札データは争奪戦に参加するときだけ読む。
@@ -215,8 +214,8 @@ export function createTag(ctx) {
     screen="lobby"; privateRoom=mode==="private";
     ui.lobby({names:[],areaId,duration,privateRoom,wait:null,rule,count,fill,level});
     try {
-      room=connectRoom({ticket,version:ticket?v:11,candidates,ban,trails:!huntMenu,relay:ctx.relay,invited,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
-    } catch { menu(invited ? "友達の部屋に接続できませんでした。" : "部屋に接続できません。ひとりで練習することもできます。"); }
+      room=connectRoom({ticket,version:ticket?v:11,candidates,ban,trails:!huntMenu,relay:ctx.relay,fill,level,pass:privateRoom?pass:"",name:ctx.myName(),areaId,duration,rule,count,want,onMessage,fail:menu});
+    } catch { menu("部屋に接続できません。ひとりで練習することもできます。"); }
   }
   function onMessage(m) {
     if (screen==="lobby") {
@@ -617,9 +616,8 @@ export function createTag(ctx) {
     }
     if (me.inZone) return me.it ? "安全地帯　タッチ禁止" : "安全地帯　タッチされません";
     if (!me.it && me.safeUntil>now) return "保護中　あと"+Math.ceil(me.safeUntil-now)+"秒";
-    const {area}=g;
-    if (Math.hypot(player.x-area.x,player.z-area.z)>area.radius-6)
-      return "外周です　"+direction(area.x-player.x,area.z-player.z,yaw)+"へ戻ろう";
+    const boundary=boundaryHint(g.area,me,ctx.blockedAt);
+    if (boundary) return boundary;
     if (sense && !radar) return "相手の気配なし";
     if (g.hunt) return guideHunt(g.cards,me,sense);
     if (sense) radar="";

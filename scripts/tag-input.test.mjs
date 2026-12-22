@@ -65,6 +65,15 @@ test("未固定の画面外、操作ボタン、中ボタン、タッチ由来�
   assert.deepEqual(active(), [true, false]);
 });
 
+test("固定できない対戦開始直後も景色の上だけマウスで曲がれる。技は出さない", () => {
+  const {mouse,active}=controls();
+  const move=(target,extra)=>mouse({type:"mousemove",target,buttons:0,...extra},canvas);
+  assert.equal(move(canvas),true);
+  assert.equal(move(ui),false);
+  assert.equal(move(canvas,{sourceCapabilities:{firesTouchEvents:true}}),false);
+  assert.deepEqual(active(),[false,false]);
+});
+
 test("マウス、左右のシフト、F、画面ボタンを別々に離せる", () => {
   const { down, up, key, hold, active } = controls();
   down(0); down(2); key("KeyF"); key("ShiftLeft"); key("ShiftRight");

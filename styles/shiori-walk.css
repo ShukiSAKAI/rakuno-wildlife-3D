@@ -47,6 +47,8 @@ body.shiori-speaking > :not(#scene, #shiori-intro, #si-preferences, #wardrobe, .
 .si-actions, .si-foot, #si-preferences header { display:flex; gap:10px; align-items:center; }
 .si-actions:not(:empty) { margin-top:12px; }
 .si-actions button { flex:auto; }
+/* 狭い縦画面では、操作名の途中で折る前にボタンを上下に並べる。 */
+#shiori-intro[data-step="controls"]:not(.si-wide) .si-actions { flex-wrap:wrap; gap:6px; }
 .si-guidance {display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;width:100%;font-size:14px}
 .si-guidance select {background:var(--paper);color:var(--cover);border-radius:6px;min-width:0;min-height:44px;flex:auto;font-size:16px;border:1px solid var(--cover);padding:4px;}
 .si-foot {

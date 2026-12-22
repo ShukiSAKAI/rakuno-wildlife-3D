@@ -20,8 +20,8 @@ test("一括登録でも最新の種類数から次の目標を一つだけ示�
     assert.equal(steps.filter(s => s.done).length, steps.indexOf(next));
     assert.equal(rewardPage({count}).match(/aria-current="step"/g)?.length, 1);
   }
-  assert.match(rewardEntry({count:1}), /あと4種で鬼ごっこ/);
-  assert.match(rewardEntry({count:7}), /あと3種で生き物争奪戦/);
+  assert.match(rewardEntry({count:1}), /あと4種で調査員バッジ/);
+  assert.match(rewardEntry({count:7}), /あと3種で白樺の表紙/);
   assert.doesNotMatch(rewardEntry({count:600}), /あと\d+種|次の目標/);
 });
 
@@ -55,7 +55,7 @@ test("以前から遊んでいる人と体験会の参加者に未達成の対�
   assert.equal(rewardProgress({...existing,count:9}).text,"あと1種で白樺の表紙");
   assert.equal(rewardProgress({...existing,count:10}).next.count,15);
   assert.equal(rewardProgress(existing).steps.filter(s => s.done).length, 1);
-  assert.match(rewardEntry(existing), /遊べるよ/);
+  assert.doesNotMatch(rewardEntry(existing), /あと\d+種で(鬼ごっこ|生き物争奪戦)/);
   assert.doesNotMatch(rewardEntry({...existing,event:true}), /あと\d+種|次の目標/);
   assert.match(rewardEntry({count:0,event:true}), /体験会/);
 });

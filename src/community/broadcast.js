@@ -1,6 +1,25 @@
 import {frameIndex} from "./replay.js";
 import {TIMES} from "../games/tag/tag-match.js";
 
+// 小さな名札は選手の真上だけに出す。追跡中は近くの空きも探す。
+// 順位表などで隠れるときに、離れた別の選手に名前が付かないようにする。
+const offsets=[0,-12,12,-24,24];
+export function labelSpot(rect, occupied, x, y, w, h, tracking=false) {
+  const fits=(cx,cy)=>cx-w/2>=2 && cy-h/2>=2 && cx+w/2<=rect.width-2 && cy+h/2<=rect.height-2 &&
+    !occupied.some(b=>Math.abs(b.x-cx)*2<b.w+w+4 && Math.abs(b.y-cy)*2<b.h+h+4);
+  if(fits(x,y))return {x,y,w,h};
+  if(!tracking)return null;
+  let spot=null,distance=Infinity;
+  for(const dy of offsets)for(const dx of offsets){
+    const d=dx*dx+dy*dy;
+    if(d<distance && fits(x+dx,y+dy)){
+      spot={x:x+dx,y:y+dy,w,h};
+      distance=d;
+    }
+  }
+  return spot;
+}
+
 // 受信時刻で位置を進めると100ms更新の選手が150msの配信ごとに加減速する。
 // 全員を同じ試合時計で描く。通信が遅れたときだけ短く予測し、長い途絶では止める。
 const BUFFER=220, COAST=85;

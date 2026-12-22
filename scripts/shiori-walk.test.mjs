@@ -76,9 +76,9 @@ test("授業用URLでは最初から遊べる。通常版の初回案内や報�
   for (const game of ["tag","hunt"]) assert.equal(w.access(game), "full");
   assert.equal(storage.getItem("tutorialDone"), null);
   const normal = make(storage);
-  assert.ok(normal.first && !normal.freeStart && !normal.map && !normal.buddy);
-  assert.equal(normal.access("tag"), "locked");
-  assert.equal(normal.access("hunt"), "locked");
+  assert.ok(normal.first && !normal.freeStart && normal.map && !normal.buddy);
+  assert.equal(normal.access("tag"), "full");
+  assert.equal(normal.access("hunt"), "full");
 });
 
 test("授業でも実際の写真を報告でき、練習途中の端末や体験会と区別する", () => {
@@ -90,7 +90,7 @@ test("授業でも実際の写真を報告でき、練習途中の端末や体�
   assert.equal(w.report(o => o === bird), 1);
   const normal = make(storage);
   assert.ok(normal.reported && !normal.freeStart && !normal.buddy);
-  assert.equal(normal.access("hunt"), "invite");
+  assert.equal(normal.access("hunt"), "full");
   const event = make(storage, { classroom:true, event:true });
   assert.ok(event.first && !event.classMode && !event.map);
   assert.equal(event.access("hunt"), "locked");
@@ -150,10 +150,12 @@ test("古い散歩の進捗と体験会を分離する。端末が保存を拒�
   a.observe(bird,[],2);
   assert.ok(a.seen);
 });
-test("最初の一枚で招待、5種類で鬼ごっこ、10種類で争奪戦。以前の人を制限しない",()=>{
-  assert.equal(walkAccess("tag",{}),"locked");
+test("通常の散歩は写真も招待も不要。体験会だけ一枚目を待つ",()=>{
+  const w=make(memory());
+  assert.ok(w.first && w.map && !w.seen && !w.reported && !w.buddy);
   for(const [mode,n] of [["tag",5],["hunt",10]]){
-    assert.equal(walkAccess(mode,{seen:true,count:n-1}),"invite");
+    assert.equal(w.access(mode),"full");
+    assert.equal(walkAccess(mode,{seen:true,count:n-1}),"full");
     assert.equal(walkAccess(mode,{seen:true,count:n}),"full");
     assert.equal(walkAccess(mode,{legacy:true}),"full");
     assert.equal(walkAccess(mode,{event:true,count:50}),"locked");
@@ -195,5 +197,5 @@ test("体験会では前の持ち主の保存を読み替えず、写真の閲�
   assert.equal(event.access("hunt"),"event");
   assert.equal(event.report(()=>assert.fail()),0);
   assert.equal(value,saved.getItem("shioriWalk1"));
-  assert.equal(make(saved).access("hunt"),"locked");
+  assert.equal(make(saved).access("hunt"),"full");
 });

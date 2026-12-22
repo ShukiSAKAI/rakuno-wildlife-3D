@@ -26,6 +26,15 @@ test("8分類の全項目に重複のない入口がある。絵は手元の配�
   }
 });
 
+test("仲間の設定で、名前を変える入口はボタンを見て分かる",()=>{
+  const rows=Array.from({length:8},(_,i)=>({title:i===7?"名前・オンライン設定":"項目"+i}));
+  for(const touch of [false,true]) {
+    const html=spread(5,rows,1,0,touch);
+    assert.match(html,/data-item="7" aria-label="名前・オンライン設定"/);
+    assert.match(html,/<span class="pg-label">名前・オンライン設定<\/span>/);
+  }
+});
+
 test("オンラインの電波はすべて同じ点を中心にした円弧",()=>{
   const svg=illustration("meet");
   const [,x,y]=svg.match(/<circle cx="(\d+)" cy="(\d+)"/).map(Number);

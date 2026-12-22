@@ -76,8 +76,9 @@ test("報告と登録数による段階を守る。旧版の人は相棒と対�
   assert.ok(lessonLock("web",{...s,multi:true}));
   assert.equal(lessonLock("jump",{...s,multi:true}),"");
   for(const [id,count] of [["tag",5],["hunt",10]]) {
-    const locked=walkAccess(id,{seen:true,count:count-1})==="full";
-    assert.match(lessonLock(id,{count:count-1,[id]:locked}),/あと1種類/);
+    assert.equal(lessonLock(id,{count:0}),"");
+    assert.match(lessonLock(id,{event:true}),/写真を一枚/);
+    assert.equal(lessonLock(id,{event:true,[id]:true}),"");
     for (const state of [{count},{legacy:true}]) {
       assert.equal(lessonLock(id,{[id]:walkAccess(id,state)==="full"}),"");
     }

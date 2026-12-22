@@ -16,7 +16,7 @@ const reasons = {
 };
 
 // 秒読みは練習と対戦の時計に従う。演出の長さや端末の描画速度で出発時刻をずらさない。
-export function createScenes(hud) {
+export function createScenes(hud, touch) {
   const scene = document.createElement("div");
   scene.className = "tag-scene";
   scene.hidden = true;
@@ -127,6 +127,7 @@ export function createScenes(hud) {
     tip.textContent = rule === "hunt" ? "鳥・昆虫・植物でひと組" :
       (rule === "grow" ? "増え鬼" : "通常戦") + "　目標の3種を集めよう";
     if(course){title.textContent=course.title;tip.textContent=course.goal;}
+    else tip.append(document.createElement("br"), touch ? "自動で前進。景色をなぞって曲がろう" : "Wで前進。マウスで向きを変えよう");
     setCue(Math.ceil(prep/1000));
     show("prep");
     showOpening(Math.ceil(prep/1000));

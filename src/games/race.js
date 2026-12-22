@@ -84,7 +84,8 @@ export function guideHunt(cards, p, sense) {
   if (first && (!first.active || sense || p.score.n ||
       (first.x-p.x)*Math.sin(p.yaw)+(first.z-p.z)*Math.cos(p.yaw)>0)) p.firstTarget=null;
   const c=p.firstTarget || nextCard(cards,p,sense);
-  if (!c) return "集められるお題の札はありません";
+  if (!c) return cards.some(r=>r.active && !r.prize && !r.unavailable && r.index<0)
+    ? "通常の得点札なし　ほかの札で能力アップ" : "通常の得点札は残っていません";
   const x=c.x-p.x, z=c.z-p.z, d=Math.round(Math.hypot(x,z));
   const label=c.masked ? "札" : groups[c.index];
   const bonus=c.remote && c.topic ? "遠征・お題" : c.remote ? "遠征" : c.topic ? "お題" : "";

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { roomSettings, validRoomPassword } from "../src/community/room-rules.js";
+import { roomNumber, roomSettings, validRoomPassword } from "../src/community/room-rules.js";
+
+test("部屋番号は全角と半角が混ざっても6桁。余分な数字や途中の記号を切り捨てない",()=>{
+  for(const value of ["123456","１２３４５６","　１2３4５6 "])assert.equal(roomNumber(value),"123456");
+  for(const value of ["12345","1234567","１２３４５６７","123-456","12 3456","",null])assert.equal(roomNumber(value),"");
+});
 
 const room={rule:"normal",areas:["central","campus"],capacity:0,fill:-1,count:0,level:1,duration:420,listed:true,watch:true,call:0};
 

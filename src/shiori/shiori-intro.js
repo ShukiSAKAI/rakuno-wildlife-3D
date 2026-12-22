@@ -299,18 +299,21 @@ export function createShioriIntro(api) {
     finish(accept, replay);
     if (!replay && accept) playShiori("leave");
   }
+  function proceedTo(i) {
+    if (!replay && pages[index].id === "gift") api.rename(nick.value.trim());
+    show(i);
+  }
   function advance() {
     if (index + 1 === pages.length) {
       const mode=actions.querySelector("select")?.value;
       if(!replay && mode) api.guideSetting({guidance:mode});
       return close(!replay && !["free","known"].includes(mode));
     }
-    if (pages[index].id === "gift") api.rename(nick.value.trim());
-    show(index + 1);
+    proceedTo(index + 1);
   }
   back.onclick = () => show(index - 1);
   next.onclick = advance;
-  skip.onclick = () => confirm.ask(()=>show(pages.length - 1),"intro");
+  skip.onclick = () => confirm.ask(()=>proceedTo(pages.length - 1),"intro");
   el.oncancel = e => {
     e.preventDefault();
     if (arrival.active) arrival.end();

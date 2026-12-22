@@ -57,6 +57,27 @@ test("最初の手紙と途中参加。返事済み・自分の一枚・通知�
   assert.match(sent[1],/手紙が届いた/);
 });
 
+test("退出後の手紙には今の人数と送り主の退出を示し、保存の選択は残す",()=>{
+  const net={myId:"me",groupKey:"g",groupSize:1,groupIds:["peer"]};
+  const notes=[{id:a.id,from:"me",replies:{}},{id:b.id,from:"peer",replies:{}}];
+  const ctx={archive,net:()=>net,live:{notes},ui:{position:()=>({x:0,z:0})},
+    person:id=>id,state:{filter:2,picks:[]},value:a.id,level:2};
+  const inbox=()=>teamPage(ctx,"inbox"), detail=()=>teamPage(ctx,"note");
+  assert.match(inbox(),/返事を待っています/);
+  assert.match(inbox(),/peerからのお誘い/);
+  net.groupSize=0; net.groupIds=[];
+  assert.doesNotMatch(inbox(),/返事を待っています|からのお誘い/);
+  assert.match(inbox(),/peer（退出済み）/);
+  assert.match(detail(),/今は班に自分だけです/);
+  ctx.value=b.id;
+  assert.match(detail(),/送り主は班を抜けました/);
+  assert.match(detail(),/あとで見る/);
+  assert.doesNotMatch(detail(),/手紙を返せます/);
+  net.groupSize=1; net.groupIds=["peer"]; notes[0].replies.peer=1;
+  assert.match(inbox(),/peer「あとで見る」/);
+  assert.match(detail(),/手紙を返せます/);
+});
+
 test("発見の手紙には北を上にした方角だけを出す。近くなら方向を決めつけない",()=>{
   const p={x:18,z:10};
   assert.equal(bearingHint(p,{x:19,z:16}),"すぐ近く");

@@ -1,11 +1,15 @@
 export { koEs } from "./i18n-ko-es.js";
 import { guideText } from "./guide-text.js";
 import { walkText } from "./walk-text.js";
+import { questPlaces } from "./quest-places.js";
+import { firstWalkText } from "./first-walk-text.js";
 
 // 左列の日本語を原文とする。韓国語とスペイン語の訳は別の表で管理する。
 // 各行の順序は英語、繁体字中国語、簡体字中国語、マレー語。
 export const messages = {
   ...walkText,
+  ...questPlaces,
+  ...firstWalkText,
   ...guideText,
   "シオリさんと練習": ["Practice with Shiori","和詩織練習","和诗织练习","Belajar bersama Shiori","시오리와 연습","Practicar con Shiori"],
   "目次・続きから": ["Lessons · Resume","目錄・繼續","目录・继续","Bab · Sambung","목차 · 이어서","Lecciones · Seguir"],

@@ -27,6 +27,15 @@ export function photoEdgeDistance(dx, dy, side, centerY, angle) {
     Math.max(0, -centerY * side - y, y - (1 - centerY) * side));
 }
 
+// 写真や玉を直接押したときは対象が確定済み。ここでは少し外れた候補だけを比べる。
+// PCの照準の余白に複数入ったら、今いる場所で観察できる写真を先にする。
+export function pickNearbyMarker(best, marker, pixels, nearPhoto, touch) {
+  if (!(pixels < (touch ? 28 : 42))) return best;
+  const prefer = !touch && nearPhoto;
+  if (best && (prefer === best.prefer ? pixels >= best.pixels : best.prefer)) return best;
+  return { marker, pixels, prefer };
+}
+
 // フレームの間隔に合わせて追従させる。復帰直後の長い空白は一気に進めない。
 export function photoBlend(dt, reducedMotion) {
   return reducedMotion ? 1 : 1 - Math.exp(-10 * Math.min(0.1, Math.max(0, dt)));

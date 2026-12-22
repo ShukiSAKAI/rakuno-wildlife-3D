@@ -5,6 +5,7 @@ import { playShiori } from "../audio/sounds.js";
 import { guideConfirm } from "./guide-confirm.js";
 import { practiceClock } from "./practice-rhythm.js";
 import { lessonPicture } from "../ui/trail-guide.js";
+import { t } from "../locale/i18n.js";
 const DONE_KEY = "tutorialDone";
 
 // api: { touch, pos() → [x, z], yaw(), sneaking(), detailOpen(), ctrlPicks()（Ctrl+クリックで詳細を開いた回数）, running(),
@@ -168,13 +169,13 @@ export function createTutorial(api) {
     }
     if (paired && (s.photo || s.id === "seek")) {
       if (s.photo && $(".tu-tip").hidden) {
-        const label = api.hasGuide() ? "開き方を聞く" : "先輩のところへ";
+        const label = t(api.hasGuide() ? "開き方を聞く" : "先輩のところへ");
         if ($(".tu-next").textContent !== label) $(".tu-next").textContent = label;
       }
       return api.photoHint(s.id === "seek");
     }
     if (paired && s.last) return api.returnHint();
-    return [s.text, s.textMore?.()].filter(Boolean).join(" ");
+    return [s.text && t(s.text), s.textMore?.()].filter(Boolean).join(" ");
   }
 
   function show(n) {
@@ -337,7 +338,8 @@ export function createTutorial(api) {
       { id: "photo", photo: true, title: "写真を開こう", done: () => api.sawPhoto(),
         help: T ? "8m以内なら景色をタップしても開けるよ。写真をもう一度タップすると大きくなるよ。" :
           "8m以内なら狙わずにクリックできるよ。ほかの印は、画面の真ん中に合わせるか、Ctrl を押しながら選んでね。",
-        answer: () => "「" + api.photoName() + "」だね！　" + (T ? "写真をタップして、模様や周りの景色も見てみて。" : "Ctrl を押しながら写真をクリックすると、大きく見られるよ。") },
+        answer: () => t(T ? "「{name}」だね！　写真をタップして、模様や周りの景色も見てみて。" :
+          "「{name}」だね！　Ctrl を押しながら写真をクリックすると、大きく見られるよ。", {name:api.photoName()}) },
       { id:"notice", title:"写真の手がかり", textMore:api.photoStory,
         help:"同じ場所に行っても、また会えるとは限らないの。もしあの枝に鳥がいたら、少し離れて見てね。餌はあげずに、鳥が自分で何を探すか見てみよう。" },
       { id:"return", title:"並木の入口へ", text: T ? "わたしのところまで戻ってみよう。「道具」から「並木に戻る」を選ぶと近道だよ。" :

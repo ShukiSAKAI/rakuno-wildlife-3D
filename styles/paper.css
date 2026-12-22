@@ -186,14 +186,25 @@ body.touch :is(#journal .j-close,#quest .q-close) {width:44px;height:44px;flex:n
 #shiori .sh-top .sh-prev {justify-self:start}
 #shiori .sh-top .sh-close {justify-self:end}
 @media(max-width:680px),(max-height:540px){
+  /* 横に長い「戻る」も名前に重ねず、閉じるボタンの幅を残す。 */
+  #quest.npc-talk {--npc-back-width:calc(68px * var(--read-size,1))}
   #quest.npc-talk .npc-speech {padding:9px 13px;top:max(54px,calc(env(safe-area-inset-top) + 50px));bottom:auto}
-  #quest.npc-talk .npc-speech p {max-height:max(44px,calc(24dvh - 72px - env(safe-area-inset-top)))}
-  #quest.npc-talk .npc-previous {top:max(6px,env(safe-area-inset-top))}
-  #quest.npc-talk .npc-name {top:-44px;left:65px;max-width:calc(100% - 116px)}
+  #quest.npc-talk .npc-speech p {max-height:max(44px,2lh,calc(24dvh - 72px - env(safe-area-inset-top)))}
+  #quest.npc-talk .npc-previous {top:max(6px,env(safe-area-inset-top));width:var(--npc-back-width);
+    box-sizing:border-box;padding:0 2px;flex-direction:column;gap:1px;line-height:1.2}
+  #quest.npc-talk .npc-name {top:-44px;left:calc(var(--npc-back-width) + 6px);
+    box-sizing:border-box;max-width:calc(100% - var(--npc-back-width) - 56px)}
+  #quest.npc-talk .npc-name small:empty {display:none}
+  #quest.npc-talk .npc-name b {overflow:hidden;text-overflow:ellipsis}
   #quest.npc-talk .npc-close {top:-48px;right:0;color:var(--paper);background:#203e33ed;border-radius:7px}
 }
 @media(max-height:510px) and (min-aspect-ratio:7/5){
-  #quest.npc-talk .npc-speech p{max-height:max(48px,calc(30dvh - 69px))}
+  #quest.npc-talk .npc-speech p{max-height:max(48px,2lh,calc(30dvh - 69px))}
+}
+@media(max-height:510px) and (min-aspect-ratio:7/5) and (max-width:760px),(max-width:350px){
+  /* 横向きは会話欄が左半分になる。肩書きが収まらなければ名前の下へ。 */
+  #quest.npc-talk .npc-name {top:-47px;min-height:36px;padding:2px 6px;flex-wrap:wrap;
+    justify-content:center;align-items:center;gap:0 7px;line-height:1.22}
 }
 @media(max-width:490px){
   #journal .j-head span,#shiori .sh-head::after {display:none}

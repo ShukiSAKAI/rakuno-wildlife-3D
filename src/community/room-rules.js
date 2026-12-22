@@ -75,6 +75,12 @@ export const allowedPlaces = (config, n) => config.areas.filter(id =>
   getArea(id,config.rule).limit >= Math.max(config.capacity || n, n, config.count+1, config.fill));
 export const capacity = config => config.capacity || Math.max(...config.areas.map(id=>getArea(id,config.rule).limit));
 const between = (v,min,max) => Number.isInteger(v) && v>=min && v<=max;
+// 貼り付けた番号を途中で切ると別の部屋になる。数字の幅と前後の空白だけを整える。
+export function roomNumber(value) {
+  if (typeof value!=="string") return "";
+  const digits=value.trim().replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-0xfee0));
+  return /^\d{6}$/.test(digits) ? digits : "";
+}
 export function validRoomPassword(value) {
   if (typeof value!=="string" || value.length>40) return false;
   if (!value) return true;

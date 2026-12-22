@@ -242,6 +242,7 @@ export function createSocial(ctx) {
     if (onlineListEl.hidden||onlineListEl.classList.contains("closing")) return;
     if (detail==="fields" && last && access.canKeep()) return;
     const conn=net(), mine=ctx.mood();
+    const nameRow=()=>btn("rename",`<span>自分の名前</span><b translate="no">${escapeHtml(ctx.myName())}</b><span>変更</span>`,"person","ol-rename");
     const moodButton=btn("mood",`${face(conn.style)}<span>気分札<b>${MOODS[mine]}</b></span><em>変更</em>`,"","ol-mood");
     const callText=id=>{
       const ad=conn.callOf(id);
@@ -256,7 +257,7 @@ export function createSocial(ctx) {
     const nav=tabs.map((s,i)=>`<button type="button" data-ol="tab${i}" aria-pressed="${i===tab}">
       ${illustration(["friends","heart","play","bell"][i])}<span>${s}</span>${counts[i]?`<b>${counts[i]}</b>`:""}</button>`).join("");
     let heading=detail==="mood"?"今日の気分は？":detail?"プロフィール":"オンライン";
-    let body="", foot=btn("photo","記念撮影","camera")+btn("tab2",hall.here?"待機室に戻る":"部屋をさがす","play","ol-main");
+    let body="", foot=btn("photo","記念撮影","camera")+btn("tab2",hall.here?"待機室に戻る":"対戦の部屋","play","ol-main");
     const peers=conn.roster().sort((a,b)=>Number(b[5])-Number(a[5]));
     const teamKeys=[...new Set(peers.map(p=>conn.groupOf(p[4])).filter(Boolean))];
     function row([x,z,name,style,id,mate]) {
@@ -268,9 +269,20 @@ export function createSocial(ctx) {
       return btn("peer:"+safe,face(style)+line,"","ol-person");
     }
     const callBtn=conn.online && mine!==2 ? btn("recruit",callText()||"仲間を募集","online","ol-recruit") : "";
-    if(detail.startsWith("card:")){
+    if(detail==="rename"){
+      heading="名前を変える";
+      body=`<form class="ol-edit-name">
+        <label for="ol-nick">自分の名前</label>
+        <input id="ol-nick" maxlength="16" autocomplete="off" enterkeyhint="done" aria-describedby="ol-name-help">
+        <p id="ol-name-help">オンラインでもこの名前を使います。空欄なら「ゲスト」と表示します。</p>
+        ${hall.here?"<p>対戦中の名前は、今の部屋を出たあとに変わります。</p>":""}
+        <div class="hr-row">${btn("back","戻る","back")}${btn("saveName","保存","check","ol-main")}</div>
+      </form>`;
+      foot="";
+    }else if(detail.startsWith("card:")){
       const [,id,sub=""]=detail.split(":");
       ({body,foot,heading}=card.view(id,sub,()=>peerActions(id),access.choices()));
+      if(id==="self"&&!sub)body=nameRow()+body;
     }else if(detail==="fields"){
       ({heading,body,foot}=access.view());
     }else if(detail==="recruit"){
@@ -289,7 +301,8 @@ export function createSocial(ctx) {
         ${illustration(art[n])}<span>${MOODS[n]}<small>${moods[n]}</small></span>${mine===n?icon("check"):""}</button>`).join("")}</div>`;
       foot="";
     }else{
-      if(!conn.online && tab!==2)body=`<div class="ol-note">${conn.enabled?"接続を待っています。散歩はそのまま続けられます。":"今はオフラインです。"}${!conn.enabled&&ctx.canConnect()?btn("enable","オンラインで歩く","online","ol-main"):""}</div>`;
+      if(tab===0)body=nameRow();
+      if(!conn.online && tab!==2)body+=`<div class="ol-note">${conn.enabled?"接続を待っています。散歩はそのまま続けられます。":"今はオフラインです。"}${!conn.enabled&&ctx.canConnect()?"<p>オンライン中は表示名、気分札、散歩中の位置を共有します。</p>"+btn("enable","オンラインで歩く","online","ol-main"):""}</div>`;
       if (tab===0 && pending.length) body+=invitationHTML(pending[0]);
       if (tab===3) body+=pending.map(call=>invitationHTML(call)).join("");
       if(record && (tab===0 || tab===3))body+=`<div class="ol-note ol-letter ol-record-call">${record}</div>`;
@@ -321,7 +334,7 @@ export function createSocial(ctx) {
         body=view.body;
         foot=view.foot;
         if (view.heading) heading=view.heading;
-        if(!hall.detail&&!hall.here)body+=playCards(ctx.access);
+        if(!hall.detail&&!hall.here)body=nameRow()+body+playCards(ctx.access);
       }
       if(tab===3){
         const places=meetingList();
@@ -340,13 +353,15 @@ export function createSocial(ctx) {
     if(html===last)return;
     // 人数などの更新で入力欄を作り直すと、合言葉や日本語の変換中の文字が消える。
     const join=onlineListEl.querySelector(".hr-form[data-room]");
-    if(last && !detail && join?.dataset.room && tab===2 && hall.detail){
+    if(last && !detail && join && tab===2 && hall.detail){
       const next=document.createElement("template");
       next.innerHTML=html;
       const form=next.content.querySelector(".hr-form[data-room]");
       if(form?.dataset.room===join.dataset.room){
-        join.querySelector(".hr-spectate")?.remove();
-        join.querySelector(".hr-card").replaceWith(...form.querySelectorAll(".hr-card,.hr-spectate"));
+        if(join.dataset.room){
+          join.querySelector(".hr-spectate")?.remove();
+          join.querySelector(".hr-card").replaceWith(...form.querySelectorAll(".hr-card,.hr-spectate"));
+        }
         const foot=onlineListEl.querySelector("footer"), updated=next.content.querySelector("footer");
         if(foot.innerHTML!==updated.innerHTML) foot.replaceWith(updated);
         last=html;
@@ -367,6 +382,11 @@ export function createSocial(ctx) {
     onlineListEl.dataset.detail=view;
     onlineListEl.classList.toggle("oc-open",detail.startsWith("card:"));
     onlineListEl.innerHTML=last=html;
+    if(detail==="rename"){
+      const input=onlineListEl.querySelector("#ol-nick");
+      input.value=ctx.displayName();
+      input.form.onsubmit=e=>{e.preventDefault();action("saveName");};
+    }
     const picture=onlineListEl.querySelector(".ol-record-call img");
     if(picture){
       picture.onerror=()=>picture.hidden=true;
@@ -381,7 +401,8 @@ export function createSocial(ctx) {
     onlineListEl.querySelector(".ol-body").scrollTop=scrolls.get(view)||0;
     const log=onlineListEl.querySelector(".hr-log");
     if(log)log.scrollTop=log.scrollHeight;
-    if(view===prev) restoreOption(focus);
+    if(detail==="rename")onlineListEl.querySelector("#ol-nick").select();
+    else if(view===prev) restoreOption(focus);
     else if(!typing){
       const target=roomFocus.get(view);
       roomFocus.delete(view);
@@ -461,6 +482,11 @@ export function createSocial(ctx) {
       return refresh();
     }
     if(a==="self")return step("card:self");
+    if(a==="rename")return step("rename");
+    if(a==="saveName" && detail==="rename"){
+      ctx.rename(onlineListEl.querySelector("#ol-nick").value);
+      return back();
+    }
     if(a==="titles")return ctx.book.chooseTitle(leaveList());
     if(a==="fields"){access.start();return step("fields");}
     if(a.startsWith("access:"))return access.act(a.slice(7),{

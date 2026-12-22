@@ -168,6 +168,9 @@
       "./src/ui/walk-information.js": "./src/ui/walk-information.js?v=202612211537",
       "./src/ui/walk-manual.js": "./src/ui/walk-manual.js?v=202612211537",
       "./src/locale/translations.js": "./src/locale/translations.js?v=202612211537",
+      "./src/locale/format-message.js": "./src/locale/format-message.js?v=202612211537",
+      "./src/locale/first-walk-text.js": "./src/locale/first-walk-text.js?v=202612211537",
+      "./src/locale/quest-places.js": "./src/locale/quest-places.js?v=202612211537",
       "./src/locale/walk-text.js": "./src/locale/walk-text.js?v=202612211537",
       "./src/characters/model-resources.js": "./src/characters/model-resources.js?v=202612211537",
       "./src/characters/stride.js": "./src/characters/stride.js?v=202612211537",
@@ -466,6 +469,7 @@
       <details id="startup-detail" hidden><summary>エラーの詳細</summary><p translate="no"></p></details>
       <div id="startup-audio" class="audio-mode"></div>
       <button type="button" id="startup-next" hidden>遊ぶ</button>
+      <button type="button" id="startup-online" hidden aria-haspopup="dialog"><i data-art="meet"></i>オンラインで遊ぶ</button>
       <p id="save-status" role="status" hidden></p>
       <div class="startup-links">
       <button type="button" id="startup-data" aria-haspopup="dialog">データ管理</button>
@@ -518,7 +522,7 @@
       </div>
       <button type="button" id="walk-data" aria-haspopup="dialog"><i data-art="save"></i>データ管理<small>書き出し・引き継ぎ</small></button>
       <details class="fold">
-      <summary><i data-art="meet"></i>みんなと一緒に歩く（オンライン）</summary>
+      <summary><i data-art="meet"></i>名前・オンライン設定</summary>
       <div class="online-row online-start">
         <label class="online-switch"><input type="checkbox" id="online-on" role="switch" /><span class="sw" aria-hidden="true"></span>
           <span class="online-label"><b>みんなと一緒に歩く（オンライン）</b><small>ほかの人の姿が見え、あいさつやグループで遊べます</small></span></label>

@@ -11,6 +11,7 @@ import { MOODS } from "../exploration/party.js";
 import { createContacts } from "./contacts.js";
 import { ACTIVITIES, AWAY, RECRUIT, PURPOSES, CALL_TIME, shareOptions,limitSharing,profileExtras as cleanExtras, receiveGesture } from "./activity.js";
 const SEND_HZ = 8;
+const LABEL_UNIT = 1 / 110;
 
 // 名前の札（アバターの頭の上）
 export function nameLabel(text, title = "", below = "") {
@@ -36,7 +37,7 @@ export function nameLabel(text, title = "", below = "") {
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  s.scale.set(w / 110, c.height / 110, 1);
+  s.scale.set(w * LABEL_UNIT, c.height * LABEL_UNIT, 1);
   s.position.y = 2.35 + (dy+by)/220;
   s.userData.nameTag = true; // 名前のタグ（写真で消せるように）
   return s;
@@ -535,8 +536,10 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
         lastActivity=value;send({t:"activity",value});
       }
     },
-    update(dt, showPeers = true, eye = null) {
+    update(dt, showPeers = true, camera = null) {
       const now = performance.now();
+      const eye = camera?.position;
+      const focal = camera ? innerHeight * camera.projectionMatrix.elements[5] / 2 : 0;
       walking=showPeers;
       if(showPeers)updateLabels(now);
       if (showPeers && ws?.readyState === 1 && myId && now - lastSend > 1000 / SEND_HZ) {
@@ -594,6 +597,17 @@ export function createNet({ url, scene, getMe, onCount, onStatus, onChat, onGrou
             (eye.x-c.x)**2 + (eye.z-c.z)**2 < (p.mount ? 1.6 : 1.15)**2) {
           p.mesh.visible = false;
           if (p.mount) p.mount.mesh.visible = false;
+        } else if (p.label.visible && p.band !== 3) {
+          // 並木で合流したときも、名前が画面幅を超えたり、道案内を隠したりしないようにする。
+          // 32px で描いた文字は画面上で最大 19px。遠景と撮影時は元の大きさを使う。
+          const {width, height} = p.label.material.map.image;
+          let unit = LABEL_UNIT;
+          if (focal > 0) {
+            top.copy(p.mesh.position).add(p.label.position).applyMatrix4(camera.matrixWorldInverse);
+            const limit = Math.min(19 / 32, Math.max(1, innerWidth - 28) / width);
+            unit = Math.min(unit, limit * Math.max(0, -top.z) / focal);
+          }
+          p.label.scale.set(width * unit, height * unit, 1);
         }
       }
     },

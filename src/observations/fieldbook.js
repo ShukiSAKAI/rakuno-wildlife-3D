@@ -22,6 +22,31 @@ export function registrationOrder(a, b, earliest = false) {
   return earliest ? x - y : y - x;
 }
 
+const compareKana = new Intl.Collator("ja").compare;
+export function sortCollection(names, order, {leaves, field, book, recsByName}) {
+  if (names.length < 2) return names;
+  if (order === "kana") return names.sort(compareKana);
+  if (order === "many") return names.sort((a,b) => leaves.rows(b).length - leaves.rows(a).length || compareKana(a,b));
+  if (order === "level") return names.sort((a,b) => field.level(b) - field.level(a) || compareKana(a,b));
+  if (order === "missing") {
+    // 絞り込んだ種だけを一度ずつ数える。写真が増えた次の表示には持ち越さない。
+    const missing = new Map();
+    for (const name of names) {
+      let count = 0;
+      for (const o of leaves.rows(name)) if (!leaves.owns(o)) count++;
+      missing.set(name, count);
+    }
+    return names.sort((a,b) => missing.get(b) - missing.get(a) || compareKana(a,b));
+  }
+  return names.sort((a,b) => {
+    const ba = book[a], bb = book[b];
+    if (ba && bb) return registrationOrder(ba, bb, order === "oldest");
+    if (ba) return -1;
+    if (bb) return 1;
+    return (recsByName.get(b)?.length || 0) - (recsByName.get(a)?.length || 0);
+  });
+}
+
 function groupByDay(book, visible = () => true) {
   const days = new Map();
   for (const [name, entry] of Object.entries(book)) {

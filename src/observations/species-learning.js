@@ -8,6 +8,7 @@ import {topics} from "../exploration/project-records.js";
 import {esc} from "../exploration/elements.js";
 import {icon} from "../ui/icons.js";
 import {lineage} from "./field-shelf.js";
+import {getLanguage,t} from "../locale/i18n.js";
 
 export function recordedRange(records) {
   let first="",last="";
@@ -47,7 +48,8 @@ export function recordQuestion(o) {
   if(answer<0)return null;
   return {id:o.id,answer,question:"このページの代表写真と同じ季節に学内を歩くなら、どの時期？",
     options:["春（3〜5月）","夏（6〜8月）","秋（9〜11月）","冬（12〜2月）"],
-    explanation:`この一枚は${day(o.date)}の記録。${seasons[answer]}の散歩で周りを見てみよう。ほかの季節にも出会えるかもしれません。`};
+    explanation:t("この一枚は{date}の記録。{season}の散歩で周りを見てみよう。ほかの季節にも出会えるかもしれません。",
+      {date:day(o.date),season:t(seasons[answer])})};
 }
 export function answerRecord(leaves,name,id,answer,now=Date.now()){
   const o=leaves.cover(name);
@@ -79,7 +81,7 @@ export function lessonPage(leaves,name,active=true,hidden) {
     <details class="fl-skills">
       <summary>${icon("leaf")} <b>習熟度　${got} / 4</b><span>${marks.map(([label,v])=>
         `<span class="${v?"earned":""}">${v?icon("check"):""}${label}</span>`).join("")}</span></summary>
-      <ul>${marks.map(([label,v,h])=>`<li><b>${label}${v?"済み":""}</b>　${h}</li>`).join("")}</ul>
+      <ul>${marks.map(([label,v,h])=>`<li><b>${v?t("{skill}済み",{skill:t(label)}):label}</b>　${h}</li>`).join("")}</ul>
       ${active?questionHtml(q,marks[2][1]):""}
       ${active&&photo?link(`data-recall="${photo.id}"`,"名前を隠して思い出す","search"):""}
     </details>
@@ -100,8 +102,11 @@ export function wireLesson(el,leaves,name,persist,active) {
     if(!el.contains(b))return;
     const result=answerRecord(leaves,name,q.id,Number(b.dataset.knowledge));
     const box=b.closest(".fl-question");
+    const output=box.querySelector("output");
     if(result!==true){
-      box.querySelector("output").textContent=result===false?"上にある写真の「学内での観察」の月を見て、もう一度考えてみよう。":"代表写真を確認し直そう。";
+      output.textContent=t(result===false?"上にある写真の「学内での観察」の月を見て、もう一度考えてみよう。":"代表写真を確認し直そう。");
+      // 画面の下端で答えたときも、指を動かさずにヒントを読める位置まで出す。
+      output.scrollIntoView({block:"nearest",inline:"nearest"});
       return;
     }
     persist();
@@ -111,8 +116,9 @@ export function wireLesson(el,leaves,name,persist,active) {
     summary.innerHTML=temp.querySelector("summary").innerHTML;
     skills.querySelector("ul").innerHTML=temp.querySelector("ul").innerHTML;
     box.querySelector("div").hidden=true;
-    box.querySelector("output").textContent="正解。"+q.explanation;
+    output.textContent=t("正解。")+(getLanguage()==="ja"?"":" ")+q.explanation;
     summary.focus({preventScroll:true});
+    output.scrollIntoView({block:"nearest",inline:"nearest"});
   };
 }
 

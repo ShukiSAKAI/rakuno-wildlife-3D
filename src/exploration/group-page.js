@@ -4,10 +4,10 @@ import {MOODS, PURPOSES, REPLIES, VISITS, targetNotice} from "./party.js";
 import {scenePrint, pictureSteps} from "../ui/trail-guide.js";
 import {icon} from "../ui/icons.js";
 import {illustration} from "../ui/field-art.js";
-import {t} from "../locale/i18n.js";
+import {getLanguage,speciesName,t} from "../locale/i18n.js";
 import {THEMES, MODES, completed, openCount} from "./bingo.js";
 import {FIELD_NAMES,fieldOf,monthOf,dateInJapan,savedPhoto} from "./records.js";
-import {esc,attr,heading,button,row,back,help,empty,actions,choose,photo,clueSource,figure,timeLabel,when} from "./elements.js";
+import {esc,attr,heading,button,row,back,help,empty,actions,choose,photo,clueSource,figure,dateLabel,timeLabel,when} from "./elements.js";
 
 const filters=["全部知らせる","依頼と狙う列だけ","散歩後にまとめて見る"];
 export function meetingTime(at,now=Date.now()){
@@ -17,6 +17,8 @@ export function meetingTime(at,now=Date.now()){
 }
 const flagName=f=>meetingTime(f.at)+" "+PURPOSES[f.purpose];
 const who=(ctx,id)=>ctx.person(id);
+const localName=o=>getLanguage()==="ja"?o.name:speciesName(o);
+const letterPhoto=o=>figure(o,localName(o),t("{date} 観察",{date:t(dateLabel(o.date))}));
 // 手紙の写真を同時に盤に置いても、受け取った人が選ぶまで答えを出さない。
 export function letterLevel(ctx,id) {
   if (!id || ctx.revealed?.has(id)) return 2;
@@ -35,16 +37,27 @@ export function bearingHint(from,to) {
   if(!from || !to)return "";
   const dx=to.x-from.x,dz=to.z-from.z;
   if(!Number.isFinite(dx) || !Number.isFinite(dz))return "";
-  if(Math.hypot(dx,dz)<10)return "すぐ近く";
+  if(Math.hypot(dx,dz)<10)return t("すぐ近く");
   const octant=Math.round(Math.atan2(dx,-dz)*4/Math.PI);
-  return "ここから"+["北","北東","東","南東","南","南西","西","北西"][(octant+8)%8]+"の方";
+  const direction=t(["北","北東","東","南東","南","南西","西","北西"][(octant+8)%8]);
+  return t("ここから{direction}の方",{direction});
 }
 const summary=(ctx,n)=>{
   const o=savedPhoto(ctx.archive,n.id,n.media);
   if (!o) return ctx.archive.item(n.id) ? "写真が差し替えられました" : "写真を伏せています";
-  return [FIELD_NAMES[fieldOf(o)],monthOf(o) ? monthOf(o)+"月の写真" : "",bearingHint(ctx.ui.position(),o)].filter(Boolean).join(" · ");
+  return [t(FIELD_NAMES[fieldOf(o)]),monthOf(o) ? t("{n}月の写真",{n:monthOf(o)}) : "",bearingHint(ctx.ui.position(),o)].filter(Boolean).join(" · ");
 };
-const replyLabel=(ctx,n)=>Object.entries(n.replies).map(([id,status])=>who(ctx,id)+"「"+REPLIES[status]+"」").join("　");
+function replyLabel(ctx,n) {
+  const net=ctx.net();
+  const replies=Object.entries(n.replies).map(([id,status])=>
+    t("{name}「{reply}」",{name:id===net?.myId?t("自分"):who(ctx,id),reply:t(REPLIES[status])})).join("　");
+  if(n.from!==net?.myId) return replies;
+  if(net?.groupKey && net.groupSize===0) return t("今は班に自分だけです");
+  return replies || t("返事を待っています");
+}
+function senderLeft(net,n) {
+  return net?.groupKey && n.from!==net.myId && net.groupIds && !net.groupIds.includes(n.from);
+}
 function teamIntro() {
   return pictureSteps([
     [scenePrint("team"), "仲間を誘う", "合言葉を渡す"],
@@ -101,17 +114,22 @@ function digest(ctx,other) {
     const o=savedPhoto(ctx.archive,id,media),label=o?FIELD_NAMES[fieldOf(o)]:"非表示";
     fields.set(label,(fields.get(label)||0)+1);
   }
-  const summary=[...fields].map(([k,n])=>k+" "+n+"枚").join("　");
+  const summary=[...fields].map(([k,n])=>t("{field} {n}枚",{field:t(k),n})).join("　");
   const count=i=>other.filter(n=>n.replies[mine]===i).length;
-  return `<section class="wx-brief"><b>この散歩で届いた ${other.length}枚</b>
-    <p>${esc(summary)}</p><small>向かう ${count(0)}枚 ・ あとで見る ${count(1)}枚 ・ 返事待ち ${count(undefined)}枚</small></section>`;
+  return `<section class="wx-brief"><b>${esc(t("この散歩で届いた {n}枚",{n:other.length}))}</b>
+    <p>${esc(summary)}</p><small>${esc(t("向かう {going}枚 ・ あとで見る {later}枚 ・ 未返信 {pending}枚",
+      {going:count(0),later:count(1),pending:count(undefined)}))}</small></section>`;
 }
 function inbox(ctx) {
   const net=ctx.net(),list=ctx.live?.notes||[],other=list.filter(n=>n.from!==net?.myId);
   const mine=list.filter(n=>n.from===net?.myId);
   const active=other.filter(n=>n.replies[net.myId]!==2);
   const saved=ctx.state.picks.filter(id=>!list.some(n=>n.id===id));
-  const render=n=>row("note",n.id,summary(ctx,n),n.from===net.myId?replyLabel(ctx,n)||"返事を待っています":who(ctx,n.from)+(n.parent?"から別の一枚":"からのお誘い"),"photo",REPLIES[n.replies[net.myId]]||"");
+  const render=n=>{
+    const label=n.from===net.myId ? replyLabel(ctx,n) :
+      t(senderLeft(net,n)?"{name}（退出済み）":n.parent?"{name}から別の一枚":"{name}からのお誘い",{name:who(ctx,n.from)});
+    return row("note",n.id,summary(ctx,n),label,"photo",REPLIES[n.replies[net.myId]]||"");
+  };
   return `${back("go","班のしおりへ","team")}${heading("発見の手紙","chat")}
     ${digest(ctx,other)}
     ${saved.length?heading("あとで見る","book")+saved.map(id=>row("note",id,summary(ctx,{id,media:ctx.state.pickMedia[id]}),"前の散歩で選んだ手紙","photo")).join(""):""}
@@ -129,6 +147,8 @@ function notePage(ctx) {
   if (!n) return top+empty("この手紙の班は解散しました。");
   const o=savedPhoto(ctx.archive,n.id,n.media);
   const mine=!!live && n.from===net.myId;
+  const replies=live && replyLabel(ctx,n);
+  const left=live && senderLeft(net,n);
   const level=mine ? 2 : ctx.level;
   // 手掛かりだけを読んだ段階で、図鑑に名前を漏らさない。
   if(!mine && level===2 && o)ctx.learnedFromGroup?.(o);
@@ -137,15 +157,16 @@ function notePage(ctx) {
     ${!o?help(ctx.archive.item(n.id)?"手紙を送ったときの一枚を確認できないので、今の写真は表示しません。":"公開状況や設定に合わせて、写真と名前を伏せています。"):!level?
       help("写真や名前を見る前に、ヒントだけで予想してみよう。") + actions(button("reveal",1,"写真まで見る","primary"),button("reveal",2,"名前と場所も見る")) :
       level===1?`<div class="wx-secret">${photo(o,{large:true,mask:true})}${clueSource(o)}</div>${button("reveal",2,"名前と場所も見る")}`:
-      `${figure(o)}${actions(button("map",n.id,"全体図に表示"),button("saveGo",n.id,"見に行くに追加"))}
-      ${original?row("compareNote",n.id,monthOf(original)!==monthOf(o)?"月違いの二枚を比べる":"背景の違いを探す",o.name,"photo"):""}
-      ${live&&!mine?help("近くで同じ種類の別の写真を開くと、手紙を返せます。"):""}`}
+      `${letterPhoto(o)}${actions(button("map",n.id,"全体図に表示"),button("saveGo",n.id,"見に行くに追加"))}
+      ${original?row("compareNote",n.id,monthOf(original)!==monthOf(o)?"月違いの二枚を比べる":"背景の違いを探す",localName(o),"photo"):""}
+      ${live&&!mine&&!left?help("近くで同じ種類の別の写真を開くと、手紙を返せます。"):""}`}
+    ${left?help("送り主は班を抜けました。"):""}
     ${!live ? button("forget",n.id,"あとで見るから外す") : !mine ? `<div class="wx-replies">${REPLIES.map((s,i)=>{
       const selected=n.replies[net.myId]===i;
       return `<button type="button" ${attr("reply",i)} class="wx-btn${selected?" primary":""}" aria-pressed="${selected}">${illustration(["boot","book","leaf"][i])}<span>${esc(s)}</span></button>`;
     }).join("")}</div>`:""}
     ${live&&!mine?help("「あとで見る」なら解散後もこの端末で開けます。ほかの返事を選ぶと端末から外れます。"):""}
-    ${replyLabel(ctx,n)?help(replyLabel(ctx,n)):""}`;
+    ${replies?`<p class="wx-help" translate="no">${esc(replies)}</p>`:""}`;
 }
 
 export function teamPage(ctx,path) {

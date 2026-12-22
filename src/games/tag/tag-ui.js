@@ -11,7 +11,7 @@ import { motionPreference } from "../../ui/motion.js";
 import { icon } from "../../ui/icons.js";
 import { closeSheet, resetSheet, swipeToClose } from "../../ui/sheet.js";
 import { bindTagControls, guardTagResults } from "./tag-controls.js";
-import { openFieldnotes, showHuntPhotos, addToAlbum } from "./tag-fieldnotes.js";
+import { openFieldnotes, showHuntPhotos, addToAlbum, noNewSpecies } from "./tag-fieldnotes.js";
 import { describeFinish, huntPoints } from "./tag-results.js";
 import { POINTS, GROW_BONUS, CATCH_RULE, scoreRow, defaultSeconds, pickCount,
   JUMP_CARDS, SWOOP_DISTANCE, SWOOP_WAIT, WOLF_DISCOUNT, NET_SCALE_V10, PURSUIT_RANGE, PURSUIT_BONUS, SWOOP_HOMING } from "./tag-match.js";
@@ -26,7 +26,6 @@ import { AREAS, getArea } from "./tag-areas.js";
 import { drawAreaPreview } from "./tag-map.js";
 import { gameGoal, firstPlay, mapKey } from "./tag-primer.js";
 import { notebookPath, scenePrint, photoMark } from "../../ui/trail-guide.js";
-import { WALK_GOALS } from "../../shiori/shiori-walk.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -595,7 +594,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     const fill=privateFill(area,hunt?"hunt":rule);
     const duration=durations.get((hunt?"hunt":"tag")+area.id) ?? defaultSeconds(area.id,hunt?7:9);
     const fly=canFly(area.id);
-    const { access, remaining } = entry();
+    const { access } = entry();
     const nav={title:"対戦の受付"};
     const tabs=`<div class="tag-desk-tabs" role="group" aria-label="遊びを選ぶ">
       <button type="button" data-game="tag" aria-label="生き物収集鬼ごっこ" aria-pressed="${!hunt}">${illustration("dash")}<span><span class="match-prefix">生き物</span>収集鬼ごっこ</span></button>
@@ -621,36 +620,6 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         </div>`, "[data-walk]", nav);
       bindTabs();
       page.querySelector("[data-walk]").onclick = leave;
-      return;
-    }
-    if (access === "invite") {
-      const total=WALK_GOALS[deskKind], registered=Math.max(0,total-remaining);
-      showPage("menu", `${tabs}
-        ${error ? `<p class="tag-error" role="alert">${escape(error)}</p>` : ""}
-        <div class="tag-access">
-          <button type="button" data-mode="private" class="ta-join" aria-describedby="ta-guest">
-            ${illustration("friends")}
-            <span><b>友達の部屋に参加</b><small>${hall?"部屋番号を入力":"合言葉を入力"}</small></span>
-          </button>
-          <small id="ta-guest">招待された試合は、野帳に残りません。</small>
-          ${hunt ? "" : `<label class="tag-want"><input type="checkbox" id="tag-want" ${want ? "checked" : ""}>最初の鬼を希望する</label>`}
-          <div class="ta-progress">
-            ${illustration("book")}
-            <div><b>野帳にあと${remaining}種</b><span>${registered} / ${total}種</span></div>
-            <progress aria-label="野帳の登録数" value="${registered}" max="${total}"></progress>
-            <small>そろうと、ひとりでの練習や部屋作りができるよ。</small>
-          </div>
-          <button type="button" class="ta-picture" data-guide>
-            ${scenePrint(deskKind)}<span><b>遊び方を見る</b><small>${hunt?"鳥・昆虫・植物で1組":"逃げながら札集め"}</small></span>
-          </button>
-          ${row("data-walk","walk","散歩に戻る","")}
-        </div>`,focus || "[data-mode=private]",nav);
-      if (!hunt) page.querySelector("#tag-want").onchange = e => { want = e.target.checked; };
-      page.querySelector("[data-guide]").onclick = () => guide(hunt,true,area);
-      bindTabs();
-      page.querySelector("[data-walk]").onclick = leave;
-      page.querySelector("[data-mode=private]").onclick = hall ? () => hall(hunt?"hunt":rule,!hunt && want,bird,true) : () => friends({ invited:true, rule:hunt?"hunt":rule,
-        areaId:area.id, duration, want:!hunt && want, count:0, fill:0, level:1, bird });
       return;
     }
     const solo=practiceFor(hunt?"hunt":rule,area);
@@ -719,11 +688,11 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       <div class="tag-guide">
         ${gamePreview(hunt,touch,fly)}
         ${gameGoal(hunt,entry().access==="full")}
-        ${firstPlay(hunt,touch,entry().access === "invite",!!hall)}
+        ${firstPlay(hunt,touch)}
         <details class="tag-fold"><summary>${icon("run")}${touch?"スマホ":"パソコン"}での走り方</summary>
         <p>${hunt?"鳥・昆虫・植物の写真札を1枚ずつ集めてひと組。":"最初の15秒はみんなで札集め。そのあと鬼ごっこが始まります。"}<b>札は近づくだけで取れます。</b></p>
         <dl>
-          ${instruction("person",touch?"なぞる":"W A S D",touch?"向いた方に自動で走ります。景色をなぞって方向転換。":"キーで移動。景色をクリックし、マウスで方向転換。")}
+          ${instruction("person",touch?"なぞる":"W A S D",touch?"向いた方に自動で走ります。景色をなぞって方向転換。":"キーで移動し、マウスで向きを変えます。")}
           ${instruction("run",touch?"ダッシュ":"右クリック<br>または Shift",touch?"長押しで加速。指を動かすと曲がれます。":"押している間は加速。離すと持久力が戻ります。")}
           ${instruction("spider",touch?"糸":"左クリック<br>または F",touch?"緑の「糸」で正面の枝や屋上へ。木や建物を直接タップしても掛けられます。「離す」か景色をタップすると離れます。":"建物や木に向き、糸が緑になったら長押し。離すと勢いで飛びます。")}
         </dl>
@@ -1062,7 +1031,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     }
     put(headline, chase ? label + "！" : "");
     let message = s.phase === "gather" ? "記録に近づいて集めよう"
-      : touch ? "自動で走ります。なぞって方向転換" : "画面をクリックして視点を操作";
+      : touch ? "自動で走ります。なぞって方向転換" : "Wで前進。マウスで向きを変えよう";
     const list = chase && names.length<=5 && (s.rule==="grow" || !s.it || names.length > 1);
     if (chase) message = s.rule==="grow" ? `逃走${s.remaining}人　`+(list ? "鬼は " : `鬼${names.length}人`)
       : list ? "鬼は " : names.length>5 ? `鬼${names.length}人　逃走${s.remaining}人` : "相手を追ってタッチ！";
@@ -1179,9 +1148,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
     hud.classList.toggle("training-intro",!!s.trainingIntro);
     special.classList.toggle("tag-hint",!s.news);
     line(special, s.special);
-    showNotice(hunt && s.phase==="prep"
-      ? (touch ? "自動で前進\nなぞって曲がる" : "Wで前進。画面をクリックして視点を操作")
-      : s.jumpNotice || s.notice, s.findColor, !!s.jumpNotice, s.findIcon, s.findName);
+    showNotice(s.jumpNotice || s.notice, s.findColor, !!s.jumpNotice, s.findIcon, s.findName);
     keys.jump.classList.toggle("tag-unlock",!!s.jumpNotice);
     if (!keys.flight.hidden) {
       const wait=Math.ceil(s.flightCooldown);
@@ -1249,7 +1216,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
       </section>`;
     };
     const note = journal ? (journal.selected() ? escape(journal.selected())+"を野帳に登録しました。"
-      : finds.some(f => journal.eligible(f)) ? "写真を開いて、野帳に登録する1種を選べます。" : "今回は野帳に新しく登録できる生き物がいません。")
+      : finds.some(f => journal.eligible(f)) ? "写真を開いて、野帳に登録する1種を選べます。" : noNewSpecies(finds, journal))
       : "写真を開くと、学内で見つかった時期が分かります。";
     const action=(key,pic,text,label)=>`<button type="button" data-${key} aria-label="${label}">${illustration(pic)}<b>${text}</b></button>`;
     const event=entry().access==="event";
@@ -1280,7 +1247,7 @@ export function createTagUI({ records,avoid,playTape,renderer,openCourses,listCo
         </section>
         ${data.album?row("data-add-records","photo","野帳に別の記録を残す",data.album.left()?"あと"+data.album.left()+"件":data.album.added.size+"件追加済み"):""}
         ${data.walkAfter ? row("data-after-match", "walk", "一種を選んで寄り道", "散歩へ戻る") : ""}`
-        : !me.n ? "<p>次は生き物の札に近づいて、能力を伸ばしてみよう。</p>" : ""}
+        : !me.n ? `<p>${hunt ? "「昆虫 右 20m」なら、右を向いて20m先へ。" : "右上の地図で近くの札を探してみよう。"}札に近づくと自動で拾えます。</p>` : ""}
       ${data.souvenir?row("data-stamp","gift","試合の記念切手","保存中…"):""}
       ${stopped?"":row("data-team-photo","camera","集合写真を撮る",data.inHall?"選手と観戦者で":"CPUと一緒に")}
       ${stopped?"":distinctions(rows,escape)+journey(data.path,"自分")}

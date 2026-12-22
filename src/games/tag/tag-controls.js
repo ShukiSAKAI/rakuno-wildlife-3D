@@ -5,10 +5,12 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action, tapSce
   function press(e, el) {
     if (e.button !== 0 || hud.hidden || el.classList.contains("pressed")) return;
     const key = el.dataset.skill;
-    if (!key && view !== null) return;
+    // 秒読み中はダッシュボタンの位置も景色。そこに置いた指で開始後の操作をふさがない。
+    if (!key && view !== null && !held.get(view).waiting) return;
     e.preventDefault();
     try { el.setPointerCapture(e.pointerId); } catch { /* 指がすでに離れている */ }
-    held.set(e.pointerId, { el, key, x: e.clientX, y: e.clientY, start:e.timeStamp, dragging: false });
+    held.set(e.pointerId, { el, key, x: e.clientX, y: e.clientY, start:e.timeStamp, dragging: false,
+      waiting: !key && hud.classList.contains("tag-waiting") });
     if (!key) view = e.pointerId;
     else {
       el.classList.add("pressed");
@@ -24,7 +26,14 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action, tapSce
     p.dragging = true;
     p.x = e.clientX;
     p.y = e.clientY;
-    if (view === null || view === e.pointerId) turn(dx, dy);
+    // 秒読みから静止している指は、ダッシュ側や先に置いたもう一方の指の旋回を妨げない。
+    const waiting = hud.classList.contains("tag-waiting");
+    if (view !== null && view !== e.pointerId && (waiting || !held.get(view).waiting)) return;
+    if (!p.key && !waiting) {
+      p.waiting = false;
+      view = e.pointerId;
+    }
+    turn(dx, dy);
   }
   function release(e) {
     const p = held.get(e.pointerId);
@@ -32,7 +41,7 @@ export function bindTagControls(hud, { touch, canvas, turn, hold, action, tapSce
     held.delete(e.pointerId);
     if (e.pointerId === view) {
       view = null;
-      if (!hud.hidden && !p.dragging && e.type === "pointerup" && e.timeStamp - p.start < 320 &&
+      if (!hud.hidden && !p.waiting && !p.dragging && e.type === "pointerup" && e.timeStamp - p.start < 320 &&
           Math.hypot(e.clientX-p.x,e.clientY-p.y)<7) tapScene?.(e.clientX,e.clientY);
     }
     if (p.key) {

@@ -25,7 +25,7 @@ const tiles=[
  [['クエスト','quest','guide-bulletin'],['シオリさん','talk','guide-shiori'],['出会った人','friends'],['掲示板','sign'],['今週の分野','leaf']],
  [['双眼鏡','watch','guide-forest'],['記念撮影','camera','guide-team'],['写真の目印','photo'],['呼び寄せる','whistle'],['実地メモ','notes'],['景色だけ','tree']],
  [['ビンゴ','play'],['クイズ','clue'],['収集鬼ごっこ','flag','play-run'],['争奪戦','medal','play-gold'],['写真で練習','lens'],['対戦の部屋','hall']],
- [['オンライン','meet','guide-campus'],['班','friends','guide-team'],['チャット','chat'],['しぐさ','glove','guide-walk'],['調査員証','card','paper'],['フレンド','heart'],['お知らせ','bell'],['交流の設定','settings']],
+ [['オンライン','meet','guide-campus'],['班','friends','guide-team'],['チャット','chat'],['しぐさ','glove','guide-walk'],['調査員証','card','paper'],['フレンド','heart'],['お知らせ','bell'],[null,'settings']],
  [['相棒を選ぶ','buddy','partner'],['呼ぶ','whistle'],['乗り方','boot'],['着替え','shirt','clothes'],['成長帳','medal']],
  [['遊び方','diary','guide-walk'],['ゲーム設定','settings','guide-autumn'],['表示と動き','monitor'],['カーソル','pointer'],['データ管理','save'],['一時停止','pause']]
 ];
@@ -40,11 +40,12 @@ const scene=(kind,logo,buddy)=>{
 export function card(g,i,row,wide,buddy,phone){
  const {title,lock,key}=row;
  const [short,picture,kind]=tiles[g][i];
- const name=title==='地上に戻る'?'地上へ':title==='遊覧飛行をやめる'?'飛行を終了':title==='目印を玉に戻す'?'玉の目印':short;
+ // 名前を変える入口など、短縮名のない項目は本編の表示名とそろえる。
+ const name=title==='地上に戻る'?'地上へ':title==='遊覧飛行をやめる'?'飛行を終了':title==='目印を玉に戻す'?'玉の目印':short??title;
  const image=wide?scene(kind,picture,buddy):illustration(picture);
  return `<button type="button" class="pg-action${wide?' pg-main':''}" data-item="${i}" aria-label="${esc(lock?t("{name}の条件を見る",{name:t(title)}):title)}" ${lock?'data-locked aria-description="'+esc(t(lock))+'"':''}>
  <span aria-hidden="true" class="pg-pic pg-${kind||"symbol"}">${image}${lock?'<span class="pg-lock">'+icon('lock')+'</span>':''}</span>
- <span class="pg-label">${name}${key&&!phone&&!lock?'<kbd>'+esc(key)+'</kbd>':''}</span></button>`;
+ <span class="pg-label">${esc(name)}${key&&!phone&&!lock?'<kbd>'+esc(key)+'</kbd>':''}</span></button>`;
 }
 export function spread(g,rows,sheet,buddy,phone){
  const options=pages[g];

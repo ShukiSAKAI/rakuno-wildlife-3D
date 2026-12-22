@@ -1,6 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTotal, limitActive } from "../src/observations/quest-limit.js";
+import { activeTotal, excludedQuestLabel, limitActive, QUEST_EXCLUSIONS, firstQuestHint } from "../src/observations/quest-limit.js";
+
+test("最初の写真を見る前と報告する前で案内を分け、解放済みの人は止めない",()=>{
+  assert.match(firstQuestHint({}),/メニュー.*依頼.*シオリさん.*探/);
+  assert.match(firstQuestHint({},true),/シオリさん.*一緒に探.*報告/);
+  for (const menu of [true,false]) {
+    assert.match(firstQuestHint({seen:true},menu),/シオリさん.*報告/);
+    assert.doesNotMatch(firstQuestHint({seen:true},menu),/探/);
+    for (const walk of [null,{reported:true},{freeStart:true}]) assert.equal(firstQuestHint(walk,menu),"");
+    for (const seen of [true,false]) assert.doesNotMatch(firstQuestHint({event:true,seen},menu),/報告/);
+  }
+});
+
+test("止めているお願いは、設定にある分類名で再開の方法を示す",()=>{
+  for (const [key,label] of QUEST_EXCLUSIONS) {
+    const avoid=new Set([key]);
+    assert.equal(excludedQuestLabel([{group:key},{iconic:key}],avoid),label);
+    assert.equal(excludedQuestLabel([{iconic:key}],new Set()),"");
+  }
+});
+
+test("候補なし、別の分類が混在、設定にない分類では解除する項目を決めつけない",()=>{
+  const avoid=new Set(["Insecta","Plantae"]);
+  for(const records of [undefined,[],[{group:"Insecta"},{iconic:"Aves"}],[{group:"Plantae"}]])
+    assert.equal(excludedQuestLabel(records,avoid),"");
+});
 
 const q = (active, at, found = false) => ({ done: [], active, found, at });
 

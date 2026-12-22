@@ -4,6 +4,7 @@ import {monthOf} from "../exploration/records.js";
 import {district,districts,habitats} from "../map/districts.js";
 import {seasonIndex,seasons} from "../progress/field-index.js";
 import {icon} from "../ui/icons.js";
+import {monthName,t} from "../locale/i18n.js";
 
 // 現地に向けた手がかりはゲームで選んだ季節や目印の移動先とは分ける。
 export const tripLocation=o=>!o.moved&&!o.obscured&&!o.photoRestricted&&!discreet(o.name);
@@ -42,10 +43,10 @@ export function neighbors(saved,records,atlas,month,allowed) {
   }
   return found;
 }
-const monthText=months=>months.length===12?"すべての月":months.map(m=>m+"月").join("・");
-const placeText=zones=>zones.slice(0,3).map(d=>district(d.id)?.short).filter(Boolean).join("・");
+const monthText=months=>months.length===12?t("すべての月"):months.map(monthName).join("・");
+const placeText=zones=>zones.slice(0,3).map(d=>district(d.id)?.short).filter(Boolean).map(name=>t(name)).join("・");
 function seasonLabel(months){
-  return [...new Set(months.map(seasonIndex))].sort().map(i=>seasons[i]).join("・");
+  return [...new Set(months.map(seasonIndex))].sort().map(i=>t(seasons[i])).join("・");
 }
 export function fieldHints({name,record,trip,remaining,registered,asked,mayOpen,known,take,desk,mayMap,canSee,done}) {
   const months=monthText(trip.months);
@@ -53,10 +54,10 @@ export function fieldHints({name,record,trip,remaining,registered,asked,mayOpen,
   const clues=[seasonLabel(trip.months),...(broad?[]:trip.places.slice(0,2))].filter(Boolean);
   return `<section class="fi-clues">
     <h4>${icon("compass")} ${registered?remaining?"次の一枚へ":"集めた一枚をたどる":"探す手がかり"}</h4>
-    <p>${clues.join("　")}${remaining?`　未収集 <b>${remaining}件</b>`:""}</p>
-    ${months?`<small>過去の観察月　${months}</small>`:""}
+    <p>${clues.map(clue=>t(clue)).join("　")}${remaining?`　${t("未収集")} <b>${remaining}件</b>`:""}</p>
+    ${months?`<small>${t("過去の観察月　{months}",{months})}</small>`:""}
     ${broad?"<p>詳しい場所は案内していません。道からそっと観察しよう。</p>":location?`<p>${location}</p>`:""}
-    ${desk?`<small>${asked?"依頼人":"相談先"}　${esc(desk)}</small>`:""}
+    ${desk?`<small>${t(asked?"依頼人":"相談先")}　${esc(desk)}</small>`:""}
     ${registered?"":`<p>${done?"報告すると図鑑に登録できます。":asked?"クエストを開くと、手がかりを読み返せます。":take?"見つけた一枚を使ってお願いを受けられます。":"近くで写真を開き、お願いを受けて報告しよう。"}</p>`}
     <div class="fi-buttons">
       ${location?`<button type="button" class="fb-map" data-trip-map="${esc(name)}">${icon("map")} ${registered?"学内の分布を見る":"探しに行く"}</button>`:

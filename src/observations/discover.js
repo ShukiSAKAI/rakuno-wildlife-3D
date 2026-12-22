@@ -63,8 +63,7 @@ export function createDiscovery({ photoOf, bookCount, prefs={}, progress:status,
     const {record,label}=data;
     const rights=photoLicense(record);
     const show=!!rights&&!quiet;
-    const prize=unlocked.map(s=>s.playable&&s.gift?`${t(s.gift)}が届いたよ`:s.mode?`「${t(s.short||s.label)}」で遊べるよ`:
-      s.keepsake?`${t(s.label)}が届いたよ`:`${t(s.label)}を覚えたよ`).join("　");
+    const prize=unlocked.map(s=>s.keepsake?`${t(s.label)}が届いたよ`:`${t(s.label)}を覚えたよ`).join("　");
     playing=true;
     holdToast?.(true);
     card=document.createElement("aside");

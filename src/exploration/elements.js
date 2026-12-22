@@ -4,7 +4,7 @@ export const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":
 export const attr = (cmd,val="")=>'data-wx="'+esc(cmd)+'" data-v="'+esc(val)+'"';
 export const button = (cmd,val,label,cls="",props="") => `<button type="button" ${attr(cmd,val)} class="wx-btn ${cls}" ${props}>${esc(label)}</button>`;
 export const row = (cmd,val,label,note="",glyph="book",meta="") =>
-  `<button type="button" class="wx-row" ${attr(cmd,val)}>${illustratedIcon(glyph)}<span><b${cmd==="recall"?" data-keep-original":""}>${esc(label)}</b>${note?`<small${cmd==="areaHint"?" data-keep-original":""}>${esc(note)}</small>`:""}</span>${meta?`<em>${esc(meta)}</em>`:""}<i aria-hidden="true"></i></button>`;
+  `<button type="button" class="wx-row" ${attr(cmd,val)}>${illustratedIcon(glyph)}<span><b${cmd==="recall"?" data-keep-original":""}>${esc(label)}</b>${note?`<small${cmd==="areaHint"||cmd==="note"?" data-keep-original":""}>${esc(note)}</small>`:""}</span>${meta?`<em>${esc(meta)}</em>`:""}<i aria-hidden="true"></i></button>`;
 export const heading = (label,glyph="leaf")=>`<h3 class="wx-heading">${illustratedIcon(glyph)}${esc(label)}</h3>`;
 export const back = (key,label="戻る",v="")=>`<button type="button" ${attr(key,v)} class="wx-back">${icon("back")}${esc(label)}</button>`;
 export const help = label=>`<p class="wx-help">${esc(label)}</p>`;
@@ -84,7 +84,8 @@ export function setWhen(box) {
   fit(day,...dayLimits(year.value+"-"+month.value,min,max));
   field.value=list.map(s=>s.value).join("-");
 }
-export function figure(o,desc="") {
+export function figure(o,desc="",translatedDate="") {
   if (!o) return empty("この写真は現在表示できません。");
-  return `<figure class="wx-figure"><button type="button" ${attr("zoom",o.id)}>${photo(o,{large:true})}</button><figcaption><b>${esc(desc||o.name)}</b><small>${dateLabel(o.date)} 観察</small>${credit(o)}</figcaption></figure>`;
+  const translated=translatedDate?' data-keep-original':"";
+  return `<figure class="wx-figure"><button type="button" ${attr("zoom",o.id)}>${photo(o,{large:true})}</button><figcaption><b${translated}>${esc(desc||o.name)}</b><small${translated}>${esc(translatedDate||dateLabel(o.date)+" 観察")}</small>${credit(o)}</figcaption></figure>`;
 }

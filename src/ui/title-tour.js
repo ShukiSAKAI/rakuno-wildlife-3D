@@ -16,8 +16,8 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
   });
   const reduced = motionPreference;
   let paused = reduced.matches, shot = 0, time = 0, last = 0, restoreLabels;
-  let dirty = true;
-  const refresh = () => { dirty = true; last = 0; };
+  let dirty = true, slowFrames = 0, chosen = false;
+  const refresh = () => { dirty = true; last = 0; slowFrames = 0; };
   window.addEventListener("resize", refresh);
   document.addEventListener("visibilitychange", refresh);
   // 一時停止中も、描画の復帰で消えた背景だけは一度描き直す。
@@ -45,17 +45,24 @@ export function createTitleTour({ camera, scene, renderer, env, lamps, followSun
     syncButton();
   }
   const onMotionChange = () => setPaused(reduced.matches);
-  button.onclick = () => setPaused(!paused);
+  button.onclick = () => { chosen = true; setPaused(!paused); };
   reduced.addEventListener("change", onMotionChange);
   document.addEventListener("languagechange", syncButton);
   syncButton();
 
   function render(dt, ready) {
-    if (ready && paused && !dirty) return;
+    if (ready && (document.hidden || (paused && !dirty))) return;
     dirty = false;
     restoreLabels ??= hideLabels();
     const now = performance.now();
-    if (ready && !paused && last) time += Math.min((now - last) / 1000, .5);
+    if (ready && !paused && last) {
+      const elapsed = now - last;
+      // 表紙が毎秒4枚も描けない状態が続いたら、操作を優先する。
+      // 読み込み中の遅れは除き、利用者が再開した後は止めない。
+      slowFrames = elapsed > 250 ? slowFrames + 1 : 0;
+      if (!chosen && slowFrames >= 3) return setPaused(true);
+      time += Math.min(elapsed / 1000, .5);
+    }
     last = ready && !document.hidden ? now : 0;
     const { x, y, z, from, to } = shots[shot];
     const progress = .5 - .5 * Math.cos(Math.PI * Math.min(1, time / seconds));

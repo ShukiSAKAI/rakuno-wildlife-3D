@@ -1,4 +1,5 @@
 import {writeProgress} from "../progress/write.js";
+import {formatMessage} from "./format-message.js";
 const languages = ["en", "zh-Hant", "zh-Hans", "ms", "ko", "es"];
 const preferenceKey = "rakuno-language";
 let language = "ja";
@@ -25,7 +26,7 @@ export function t(source = "", values = {}) {
   const entry = messages[source];
   const index = languages.indexOf(language);
   const template = (index >= 0 ? (index < 4 ? entry?.[index] : koEs[source]?.[index - 4] ?? entry?.[index]) ?? entry?.[0] : undefined) ?? source;
-  const text = template.replace(/\{(\w+)\}/g, (match, key) => Object.hasOwn(values, key) ? values[key] : match);
+  const text = formatMessage(template,values);
   if (template !== source && language.startsWith("zh-") &&
       Object.values(values).every((value) => (String(value).match(hanWords) || []).every((word) => allowedHan.has(word)))) {
     allowLocalizedHan(text);
@@ -33,6 +34,18 @@ export function t(source = "", values = {}) {
   return text;
 }
 export const getLanguage = () => language;
+// 案内は移動中も更新するため、同じ月を何度も日付から組み立てない。
+const monthNames = new Map();
+export function monthName(month) {
+  if (!Number.isInteger(month) || month < 1 || month > 12) return t("観察月不明");
+  if (language === "ja") return month + "月";
+  const key = language + month;
+  if (!monthNames.has(key)) {
+    const format = new Intl.DateTimeFormat(language, {month:"long"});
+    monthNames.set(key, format.format(new Date(2024, month - 1, 1)));
+  }
+  return allowLocalizedHan(monthNames.get(key));
+}
 let taxonNames = {};
 export function setTaxonNames(names) { taxonNames = names; }
 const japaneseScript = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
@@ -63,7 +76,15 @@ export function speciesName(observation, fallback = "") {
 export function placeName(source, fallback = "キャンパスの施設") {
   if (!source) return t(fallback);
   if (language === "ja" || !japaneseScript.test(source)) return source;
-  return allowLocalizedHan(Object.hasOwn(messages, source) ? t(source) : t(fallback));
+  if (Object.hasOwn(messages, source)) return allowLocalizedHan(t(source));
+  if (source.endsWith("付近")) return t("{name}付近", {name:placeName(source.slice(0,-2),fallback)});
+  // 依頼主の場所は、目印となる建物と周辺の地形を組み合わせている。
+  const near = /^(.+?)(の近く|近くの(?:道|林|畑|牧草地|池))$/.exec(source);
+  const name = near ? near[1] : source;
+  const building = /^([A-Z]\d+)号館$/.exec(name);
+  const place = building ? t("{code}号館", {code:building[1]}) :
+    Object.hasOwn(messages, name) ? t(name) : t(fallback);
+  return allowLocalizedHan(near ? t("{place}" + near[2], {place}) : place);
 }
 export function optionName(source, kind, number) {
   if (language === "ja" || !japaneseScript.test(source) || Object.hasOwn(messages, source) || Object.hasOwn(koEs, source)) return t(source);

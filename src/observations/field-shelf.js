@@ -189,14 +189,14 @@ function folio(name,leaves,s,list,photo) {
 export function speciesShelf(name,leaves,dates,page=0) {
   const s=leaves.summary(name),photo=leaves.cover(name);
   const favorite=!!leaves.data.favorites[name];
-  const lineageText=lineage(leaves.rows(name)[0]).join(" › ");
+  const lineageText=lineage(leaves.rows(name)[0]).map(rank=>t(rank)).join(" › ");
   const list=leaves.collected(name).sort((a,b)=>byTime(leaves.data.photos[a.id],leaves.data.photos[b.id]));
   const {rows,pager}=pageOf(list,page,8);
   return `<section class="fl-species ${s.stamp?"fl-complete":""}">
     <header><b>観察記録　${s.got} / ${s.total}件</b><button type="button" data-favorite aria-pressed="${favorite}">${icon("heart")} ${favorite?"お気に入り済み":"お気に入り"}</button></header>
-    ${lineageText?`<p>${esc(lineageText)}</p>`:""}
+    ${lineageText?`<p data-keep-original>${esc(lineageText)}</p>`:""}
     <div class="fl-seasons">${s.season.map(({got,total},i)=>
-      `<span class="${!total?"none":got===total?"filled":""}">${seasons[i]}　${total?got+"/"+total:"—"}${total&&got===total?icon("check"):""}</span>`).join("")}</div>
+      `<span class="${!total?"none":got===total?"filled":""}">${t(seasons[i])}　${total?got+"/"+total:"—"}${total&&got===total?icon("check"):""}</span>`).join("")}</div>
 
     ${s.stamp?`<p class="fl-seal">${icon("medal")} ${s.stamp.t?day(s.stamp.t)+"に":""}全${s.stamp.n}件を完成${s.added?`　新着 ${s.added}件`:""}</p>`:""}
     ${folio(name,leaves,s,list,photo)}
@@ -204,9 +204,10 @@ export function speciesShelf(name,leaves,dates,page=0) {
     ${rows.length?`<details class="fl-album" ${rows.length<=2?"open":""}><summary>集めた写真と表紙　${list.length}件</summary>
       ${pager}<div class="fl-photos">${rows.map(o=>{
         const r=leaves.data.photos[o.id];
-        return `<article><button type="button" data-album-photo="${o.id}">${thumb(o,name)}<b>観察　${esc(o.date||"日付不明")}</b>
-        <small>登録　${esc(dateInJapan(r.t)||"日付不明")}</small><small>${!o.moved&&districtAt(o.x,o.z)?.short||"学内"}${r.first?"・最初の一枚":""}</small></button>
-        <small translate="no">${photoSource(o,"写真")}</small>
+        const area=!o.moved&&districtAt(o.x,o.z)?.short;
+        return `<article><button type="button" data-album-photo="${o.id}">${thumb(o,speciesName(o,name))}<b>${esc(t("観察　{date}",{date:o.date||t("日付不明")}))}</b>
+        <small>${esc(t("登録　{date}",{date:dateInJapan(r.t)||t("日付不明")}))}</small><small>${area?t(area):getLanguage()==="ja"?"学内":t("キャンパス")}${r.first?"・"+t("最初の一枚"):""}</small></button>
+        <small translate="no">${photoSource(o,t("写真"))}</small>
         <button type="button" data-surface="${o.id}" aria-pressed="${photo?.id===o.id}">${photo?.id===o.id?"この種の表紙":"表紙にする"}</button>
         ${Object.keys(leaves.data.albums).length<albumLimit?`<button type="button" data-make-album="${o.id}">この一枚で冊子を作る</button>`:""}</article>`;
       }).join("")}</div></details>`:""}

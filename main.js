@@ -11,9 +11,9 @@ import { createWayside } from "./src/world/wayside.js";
 import { createSurfaces } from "./src/world/surfaces.js";
 import { TOUCH, setInputMode } from "./src/ui/device.js";
 import { createTitleTour } from "./src/ui/title-tour.js";
-import { getLanguage, observationNames, placeName, setTaxonNames, speciesName, t } from "./src/locale/i18n.js";
+import { getLanguage, monthName, observationNames, placeName, setTaxonNames, speciesName, t } from "./src/locale/i18n.js";
 import * as THREE from "three";
-import { installRimLight, addLeafSway, updateLook, treeSight } from "./src/world/look.js";
+import { installRimLight, addLeafSway, updateLook, treeSight, preparePhotoTrees } from "./src/world/look.js";
 import { createShioriGuide, loadGuideEntries } from "./src/shiori/shiori-guide-ui.js";
 installRimLight();
 import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
@@ -68,12 +68,13 @@ import { createTreeHooks } from "./src/games/tag/tag-motion.js";
 import { createWalkMotion } from "./src/walk/walk-motion.js";
 import { walkJumpSpeed,walkFall,scanDirection } from "./src/walk/air-tricks.js";
 import { createPhoto } from "./src/observations/photo.js";
+import { QUEST_EXCLUSIONS, firstQuestHint } from "./src/observations/quest-limit.js";
 import { fieldPrint, walkCard, speciesCard } from "./src/observations/field-print.js";
 import { createQuiz } from "./src/observations/quiz.js";
 import { createShiori } from "./src/shiori/shiori.js";
 import { createBirchSky } from "./src/shiori/birch-sky.js";
 import { createShioriIntro } from "./src/shiori/shiori-intro.js";
-import { createShioriWalk, guidePhoto, NEAR_RADIUS, WALK_GOALS, recallQuestion } from "./src/shiori/shiori-walk.js";
+import { createShioriWalk, guidePhoto, NEAR_RADIUS, recallQuestion } from "./src/shiori/shiori-walk.js";
 import { createStamps } from "./src/observations/stamps.js";
 import { createCampusSpots, SEASON_BULLETINS } from "./src/map/campus-spots.js";
 import { campusWeek, dailyPhoto } from "./src/community/campus-week.js";
@@ -97,7 +98,7 @@ import { binoculars, LENS_UNLOCK } from "./src/walk/binoculars.js";
 import { photoSource } from "./src/exploration/elements.js";
 import { pictureRights } from "./src/exploration/records.js";
 import { markerNameRect, markerRank, describePins } from "./src/observations/marker-plan.js";
-import { photoEdgeDistance } from "./src/observations/marker-photo.js";
+import { photoEdgeDistance, pickNearbyMarker } from "./src/observations/marker-photo.js";
 import { createBundleSheet } from "./src/observations/bundle-sheet.js";
 import { createMinimap } from "./src/map/minimap.js";
 import { createSpectator } from "./src/community/spectator.js";
@@ -1107,7 +1108,7 @@ function requestWalkLock() {
     document.body.requestPointerLock()?.catch(failed);
   } catch { failed(); }
 }
-let exhibitNewsChecked = false;
+let exhibitNewsChecked = false, startedOnline = false;
 function previousPause(){
   const back=pauseOrigin;
   if(!back)return playBtn.click();
@@ -1126,7 +1127,7 @@ playBtn.onclick = () => {
   clearPauseDetail();
   pauseOrigin=null;
   startSound();
-  if (!walkAutoChoice.checked && firstWalk.first && !tutorial.running) {
+  if (!walkAutoChoice.checked && firstWalk.first && !startedOnline && !tutorial.running) {
     startEl.classList.add("hidden");
     intro.start();
     bgm.update(env.settings.season, env.weather, env.hour, true, bgmChoice.value, true);
@@ -1980,6 +1981,7 @@ function photoPrepare(o) {
     avatar.add(tag);
     undo.push(() => { avatar.remove(tag); tag.material.map?.dispose(); tag.material.dispose(); });
   }
+  if (o.soloPhoto && treeSight.value>0) undo.push(preparePhotoTrees(avatar.visible ? avatar.position : null));
   return () => undo.forEach((f) => f());
 }
 let scenery=false;
@@ -2016,7 +2018,8 @@ const photo = createPhoto({ renderer, scene, camera, heightAt,
     social.renderOnlineBtn();renderOnlineList();
     return !!social.listEl.querySelector(".ol-camera-call")?.getClientRects().length;
   },
-  place:pos=>whereIs(pos.x,pos.z).near, net: () => net, avatar: () => avatar, prepare: (o) => photoPrepare(o),
+  place:pos=>whereIs(pos.x,pos.z).near, net: () => net, avatar: () => avatar,
+  prepare: o => photoPrepare({...o,soloPhoto:!o.ids}),
   taken:()=>quests.stampAction("camera"),
   otherPanel:()=>readingPanel()||tag?.busy||lens.active||drone.active||scenery||!startEl.classList.contains("hidden"),
     extraPoses:()=>canListen()?[...shiori.rewards().gestures,3]:shiori.rewards().gestures,
@@ -2107,7 +2110,7 @@ function timeOfDayName() {
 const discovery = createDiscovery({
   prefs:uiPrefs,
   holdToast,
-  progress:()=>({collection:quests.collectionProgress(),tag:firstWalk.freeStart,hunt:firstWalk.freeStart}),
+  progress:()=>({collection:quests.collectionProgress()}),
   photoOf: (name,id) => quests.registrationPhoto(name,id),
   bookCount: () => { try { return quests.bookCount(); } catch { return 0; } }, // クエストの準備ができる前は 0
 });
@@ -2205,7 +2208,7 @@ const quests = createQuests({
       }
       if (Math.hypot(p.x-player.x, p.z-player.z) <= 3) {
         walkGoal = null;
-        return showToast(`すぐそばだよ。${label}`);
+        return showToast(t("すぐそばだよ。{name}",{name:label}));
       }
       beginGuidance({npc:id,label,fromJournal:true});
     },
@@ -2279,7 +2282,6 @@ function deferWalkNotice(text,ms){
 const toastPrio = (ms) => (ms >= 4000 ? 2 : 1);
 
 // 苦手な生き物（クエストに出さない分類）。スタート画面で選び、ブラウザに覚えておく
-const AVOID_GROUPS = [["Insecta", `${icon("bug")} 昆虫`], ["Arachnida", `${icon("spider")} クモ`], ["Reptilia", `${icon("snake")} ヘビ・トカゲ`], ["Amphibia", `${icon("frog")} カエル`], ["Mollusca", `${icon("snail")} カタツムリ・ナメクジ`], ["Fungi", `${icon("mushroom")} きのこ`]];
 const avoidButtons = [];
 function applyAvoidGroups() {
   for (const button of avoidButtons) {
@@ -2292,10 +2294,10 @@ function applyAvoidGroups() {
 }
 for (const id of ["avoid-groups", "startup-avoid-groups"]) {
   const row = document.getElementById(id);
-  for (const [group, label] of AVOID_GROUPS) {
+  for (const [group, label, glyph] of QUEST_EXCLUSIONS) {
     const button = document.createElement("button");
     button.type = "button";
-    button.innerHTML = label;
+    button.innerHTML = `${icon(glyph)} ${label}`;
     button.dataset.group = group;
     button.onclick = () => {
       avoidGroups = avoidGroups.includes(group) ? avoidGroups.filter((x) => x !== group) : [...avoidGroups, group];
@@ -2508,6 +2510,8 @@ const social = createSocial({
   offline:()=>{onlineChk.checked=false;onlineChk.onchange();},
   enable:()=>{if(!onlineChk.disabled){onlineChk.checked=true;onlineChk.onchange();}},
   canConnect:()=>!onlineChk.disabled,
+  displayName:()=>nameInput.value.trim(),
+  rename(value){ nameInput.value=value.trim(); nameInput.onchange(); },
   touch:TOUCH,
   groupChat:back=>toggleChat(true,back),
   meetingFlag:()=>quests.notebook.flag,
@@ -2573,8 +2577,19 @@ onlineChk.disabled = !RELAY_URL;
 const myName = () => nameInput.value.trim().slice(0, 16) || "ゲスト";
 function saveOnline() { try { localStorage.setItem("online", JSON.stringify({ name: nameInput.value.trim().slice(0, 16), on: onlineChk.checked })); } catch { /* 保存できなくても続ける */ } }
 onlineChk.onchange = () => { saveOnline(); net.setProfile(myName(), avatar.userData.style); net.setEnabled(onlineChk.checked); };
-nameInput.onchange = () => { startupName.value = nameInput.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
-startupName.oninput = () => { nameInput.value = startupName.value; saveOnline(); net.setProfile(myName(), avatar.userData.style); };
+nameInput.onchange = () => {
+  startupName.value = nameInput.value;
+  saveOnline();
+  net.setProfile(myName(), avatar.userData.style);
+  social.hall.syncName();
+};
+// 変換中の文字や、書き直す途中の空欄をほかの人に送らない。
+function applyStartupName() {
+  if (nameInput.value === startupName.value) return;
+  nameInput.value = startupName.value;
+  nameInput.onchange();
+}
+startupName.onchange = applyStartupName;
 net.setProfile(myName(), avatar.userData.style);
 quests.notebook.outfit.apply();
 social.init();
@@ -3170,7 +3185,7 @@ function beginGuidance(goal) {
   }
   walkGoal=goal;
   pickGuideTarget(true);
-  if(walkGoal===goal)showToast(goal.label+"へ案内します。地図で切り替え・一時停止ができます。",3300);
+  if(walkGoal===goal)showToast(t("{name}へ案内します。地図で切り替え・一時停止ができます。",{name:goal.label}),3300);
 }
 function walkCandidate(key, rows = markers.visible) {
   if (key === "first") return guidePhoto(rows, player, o => quests.canKeepHunt(o.name) && !avoidGroups.includes(o.group));
@@ -3212,7 +3227,7 @@ const shiori = createShiori({
     const practice = key === "first" && !firstWalk.seen;
     walkGoal = key ? { key, target, practice } : { npc: target.id, label: target.call };
     if (practice) tutorial.start(false, true);
-    showToast(`矢印の先へ。 ${key ? target.name : target.call}`);
+    showToast(t("矢印の先へ。 {name}",{name:key ? speciesName(target) : target.call}));
   },
   filters() {
     if (TOUCH && document.body.classList.contains("hud-min")) $id("hud-toggle")?.click();
@@ -3330,7 +3345,7 @@ function markBasemap(button,active) {
   button.setAttribute("aria-pressed",String(active));
   if(active){
     bmStyle.querySelector("span").textContent=button.textContent;
-    bmStyle.setAttribute("aria-label","背景の地図を選ぶ。現在は"+button.textContent);
+    bmStyle.setAttribute("aria-label",t("背景の地図を選ぶ。現在は{name}",{name:t(button.textContent)}));
   }
 }
 function syncMapLanguage() {
@@ -3562,6 +3577,8 @@ addEventListener("keydown", (e) => {
   }
   if(lens.handle(e)||stackPanel.handle(e))return;
   if (tag?.busy) {
+    if (tag.playing && !tag.typing && !confirming() && !e.repeat && !e.isComposing &&
+        !e.ctrlKey && !e.metaKey && !e.altKey && /^(Key[WASD]|Arrow(Up|Left|Down|Right))$/.test(e.code)) requestWalkLock();
     if (e.code === "Escape" && tag.playing && !e.repeat && !e.isComposing) {
       if (tag.typing && controls.isLocked) talkEscapeAt = performance.now();
       else if (!controls.isLocked && performance.now() - talkEscapeAt < 250) return;
@@ -3871,7 +3888,7 @@ addEventListener("pointercancel", (e) => { if (!TOUCH && tag?.playing) tag.mouse
 addEventListener("mousemove", (e) => {
   if (TOUCH || controls.isLocked || featureMenu?.active) return;
   if (tag?.busy) {
-    if (!tag.playing || !tag.mouse(e)) return;
+    if (!tag.playing || confirming() || !tag.mouse(e, renderer.domElement)) return;
   } else if (!(e.buttons & 2) || !isActive()) return;
   euler.setFromQuaternion(head.quaternion);
   euler.y -= e.movementX * 0.004/lens.power;
@@ -4288,7 +4305,7 @@ function pickAt(px, py) {
   const peer=net.peerAt(camera,px,py,TOUCH);
   if(peer){social.openPerson(peer);return true;}
   // 直接押したものを優先。PCでは、写真の下の支点だけでなく四辺にも余白をとる。
-  let best = null, bd = TOUCH ? 28 : 42;
+  let best = null;
   for (const o of markers.pins) {
     proj.set(o.x, o.y + markers.markerTop(o), o.z);
     if (proj.distanceToSquared(camera.position) > ray.far ** 2) continue;
@@ -4301,14 +4318,15 @@ function pickAt(px, py) {
     const dy = (1 - proj.y) * innerHeight / 2 - py;
     let d = Math.hypot(dx, dy);
     const card = markers.activePhotos.get(o.id);
-    if (card?.visible && card.material.opacity > .2) {
+    const visiblePhoto = card?.visible && card.material.opacity > .2;
+    if (visiblePhoto) {
       const side = card.scale.x * innerHeight * camera.projectionMatrix.elements[5] / (2 * depth);
       const edge = photoEdgeDistance(dx, dy, side, card.center.y, card.material.rotation);
       if (edge < (TOUCH ? 10 : 22)) d = Math.min(d, edge);
     }
-    if (d < bd) { bd = d; best = o; }
+    best = pickNearbyMarker(best, o, d, !!visiblePhoto && inPhotoReach(o), TOUCH);
   }
-  if (best) { openMarker(best); return true; }
+  if (best) { openMarker(best.marker); return true; }
   return false;
 }
 
@@ -4429,6 +4447,9 @@ function showMeeting(o, first, found, history, collected) {
   if (history) return;
   if(!found&&!registered)quests.photoActions(box,o);
   if (found || first || collected) playShiori(found || collected ? "found" : "hello");
+}
+
+function animateMeeting(o, first, found) {
   if (reduceMotion.matches) return;
   const photo = detail.querySelector(".detail-photo");
   if (photo.hidden) return;
@@ -4513,7 +4534,7 @@ function showDetail(o, history = false, back = null) {
   detail.scrollTop = 0;
   if (reader) {
     clearPanelInput();
-    if (controls.isLocked) { uiFree = true; beginAim(); pointer.centerOn(document.getElementById("close")); }
+    if (controls.isLocked) { uiFree = true; beginAim(); }
     document.getElementById("close").focus({preventScroll:true});
   }
   if (fullScreen) {
@@ -4521,15 +4542,21 @@ function showDetail(o, history = false, back = null) {
     document.getElementById("close").focus({ preventScroll: true });
   }
   // 野帳の過去の写真を見返しても、今いる場所での観察には数えない。
-  if (history) { showMeeting(o, false, false, true); return; }
-  if (quests.bookOpen) return;
-  if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
-  const {found,collected} = firstWalk.event ? {} : quests.onDetail(o, player.x, player.z, walking && !!o.photo);
-  if (walking && !firstWalk.event && o.name && o.photo) {
-    const near = Math.hypot(o.x-player.x, o.z-player.z) <= NEAR_RADIUS;
-    const first = (near || found) && !quests.inBook(o.name) && quests.remember(o);
-    showMeeting(o, first, found, false,collected);
+  let animate;
+  if (history) showMeeting(o, false, false, true);
+  else if (!quests.bookOpen) {
+    if (!walkSpots.some((s) => Math.hypot(s.x - o.x, s.z - o.z) < 5)) walkSpots.push({ x: o.x, z: o.z, name: o.name });
+    const {found,collected} = firstWalk.event ? {} : quests.onDetail(o, player.x, player.z, walking && !!o.photo);
+    if (walking && !firstWalk.event && o.name && o.photo) {
+      const near = Math.hypot(o.x-player.x, o.z-player.z) <= NEAR_RADIUS;
+      const first = (near || found) && !quests.inBook(o.name) && quests.remember(o);
+      showMeeting(o, first, found, false, collected);
+      animate = () => animateMeeting(o, first, found);
+    }
   }
+  // 依頼の説明や操作で窓の高さが変わる。中身がそろい、写真を動かし始める前の位置に合わせる。
+  if (reader && controls.isLocked) pointer.centerOn(document.getElementById("close"));
+  animate?.();
 }
 
 function observationLink(o) {
@@ -4563,7 +4590,7 @@ function updateDetailLanguage(o) {
   if (!o.moved && !o.obscured && !o.private && !o.masked && (!o.geoprivacy || o.geoprivacy==="open")
       && Number.isFinite(o.x) && Number.isFinite(o.z)) {
     const near = whereIs(o.x,o.z).near;
-    if (near!==OUTSKIRT) document.getElementById("d-meta").append(document.createElement("br"), t(near));
+    if (near!==OUTSKIRT) document.getElementById("d-meta").append(document.createElement("br"), placeName(near));
   }
 }
 
@@ -4789,13 +4816,13 @@ function pickGuideTarget(force=false) {
     }
     if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p;
     else if (walkGoal.npc) walkGoal = null;
-    if (guideTarget) guideLabel = walkGoal.label || (walkGoal.npc ? "シオリさん" : speciesName(p));
+    if (guideTarget) guideLabel = walkGoal.label || (walkGoal.npc ? t("シオリさん") : speciesName(p));
     return;
   }
   const returning = tutorial.step === "shiori" || tutorial.step === "return";
   if (returning || ((tutorial.step === "photo" || tutorial.step === "seek") && (repeatPractice || !firstWalk.seen))) {
     const p = returning ? quests.npcPosById("shiori") : firstPhoto();
-    if (p) guideLabel = returning ? "シオリさん" : speciesName(p);
+    if (p) guideLabel = returning ? t("シオリさん") : speciesName(p);
     if (p && Math.hypot(p.x - player.x, p.z - player.z) > 3) guideTarget = p;
   }
 }
@@ -5376,12 +5403,13 @@ function walkTargets() {
   for (const g of quests.reportTargets()) {
     const selected=walkGoal?.fromJournal&&quests.npcPosById(walkGoal.npc);
     if(selected&&Math.hypot(g.x-selected.x,g.z-selected.z)<1)continue;
-    list.push({ key: "q" + g.name, x: g.x, z: g.z, label: `報告：${g.name}`, kind: "report" });
+    list.push({ key: "q" + g.name, x: g.x, z: g.z, label: t("報告：{name}",{name:g.name}), kind: "report" });
   }
   for (const c of wildlife.legends()) if (!c.seen) list.push({ key: "w" + c.kind, x: c.x, z: c.z, label: c.t.name, kind: "legend" });
   return list;
 }
 const guideDistance = d => d < 1000 ? Math.round(d) + "m" : (d / 1000).toFixed(1) + "km";
+const remainingText = (name,d) => t("{name}　あと{distance}",{name,distance:guideDistance(d)});
 function updateEdgeArrows(list, match = false) {
   if (!list.length && !edgeItems.size) return;
   const keep = new Set();
@@ -5438,7 +5466,7 @@ function updateEdgeArrows(list, match = false) {
     keep.add(t.key);
     const ax = cx + Math.cos(ang) * R, ay = cy + Math.sin(ang) * R;
     e.firstChild.style.transform = `rotate(${ang}rad)`;
-    const text = t.remaining!=null?`${t.label}　あと${guideDistance(t.remaining)}`:`${t.label} ${guideDistance(dist)}`;
+    const text = t.remaining!=null?remainingText(t.label,t.remaining):`${t.label} ${guideDistance(dist)}`;
     if (e.lastChild.textContent !== text) e.lastChild.textContent = text;
     if (match || TOUCH) {
       const box = guideBox(bounds, avoid, cx, cy, ang, e.offsetWidth, e.offsetHeight, e.classList.contains("left"));
@@ -5544,7 +5572,7 @@ tag = createTag({
   prepareFinds: finds => {
     for (const f of finds.slice(0,3)) warmPhoto(f.record.photo,"small",true);
   },
-  entry: mode => ({ access: firstWalk.access(mode), remaining: WALK_GOALS[mode] - quests.bookCount() }),
+  entry: mode => ({ access: firstWalk.access(mode) }),
   finishEvent: finishCampusEvent,
   inBook: quests.inBook, canKeepHunt: quests.canKeepHunt,
   huntVisit: {
@@ -5570,8 +5598,11 @@ tag = createTag({
   },
   enter(spawn) {
     lens.close();
-    uiFree = false;
+    uiFree = ctrlFree = photoCursor = false;
+    ctrlHint.hidden = true;
     stopAim();
+    // 通信待ちの後はブラウザが固定を拒むこともある。移動キーとクリックでも再試行する。
+    requestWalkLock();
     tagSaved = {
       position: player.clone(), look: head.quaternion.clone(), zoom, viewMode: gestureViewBack ?? viewMode,
       vy, onGround, walk: { x: player.x, y: feetY(), z: player.z, yaw: bodyYaw, sp: 0, ride: null },
@@ -6028,7 +6059,7 @@ function tick() {
   }
   photo.resumePreview();
   quests.updatePhotoNotice();
-  net.update(dt, !tag.playing, !photo.panelOpen && !isBird() ? camera.position : null);
+  net.update(dt, !tag.playing, !photo.panelOpen && !isBird() ? camera : null);
   if (!drone.active) drone.update(dt, keys, stick, yawOf, elapsed);
   if (now - lastClock > 1000) { updateClock(); net.activity(tag.activity||social.hall.status||""); social.hall.tick(now); social.refreshCard(); renderOnlineList(); lastClock = now; }
   treeSight.value = !drone.active && (viewMode === 1 || viewMode === 2) ? camera.position.distanceTo(camTarget) : 0;
@@ -6569,6 +6600,7 @@ function openWalkPanel() {
 }
 featureMenu = createFeatureMenu({
   touch:TOUCH,
+  center:element=>pointer.centerOn(element),
   companion:() => Math.max(0,MOUNT_KEYS.indexOf(buddy.kind)),
   autoTool:() => ({
     run:() => setAutoMove(autoMove ? 0 : 1),
@@ -6598,8 +6630,7 @@ function walkFeatures() {
     const access = firstWalk.access(mode);
     const lock = access === "locked" ? "近くの写真を一枚開こう" :
       riding ? "相棒から降りて受付へ" : autoWalk ? "自動散歩を終えて受付へ" : "";
-    const note = access === "invite" ? `野帳${WALK_GOALS[mode]}種か招待で参加` : "受付を開く";
-    return item(symbol, title, where + "　" + note, back => tag.open(mode, back), "", lock && where + "　" + lock);
+    return item(symbol, title, where + "　受付を開く", back => tag.open(mode, back), "", lock && where + "　" + lock);
   }
   return [
     {symbol:"map", title:"散歩と地図", hint:"地図で行き先を探したり、白樺並木や森を巡るコースを選んだりできます。", items:[
@@ -6626,7 +6657,7 @@ function walkFeatures() {
     ]},
     {symbol:"quest",title:"クエスト",hint:"頼まれた生き物を探して、お願いをした人に見つけた写真を見せよう。",items:[
       item("quest","クエスト一覧","お願いの内容と報告先を確かめる",back => quests.openJournal(back),"J",
-        !firstWalk.reported && !firstWalk.freeStart && "並木のシオリさんに最初の写真を報告しよう"),
+        firstQuestHint(firstWalk, true)),
       item("talk","シオリさん","お願いを聞く・散歩の相談をする",speakWithShiori),
       item("person","出会った人たち","居場所や届いた手紙を見る",back => quests.people(back)),
       item("info","生き物掲示板","新着や観察会のお知らせを見る",back => exhibition.open(back)),
@@ -6657,7 +6688,7 @@ function walkFeatures() {
       item("person","調査員証","自分のカードを確かめる",online(0,"card:self")),
       item("heart","フレンド","仲間や届いた申請を見る",online(1)),
       item("info","お知らせ","集合や遊びの誘いを確かめる",online(3)),
-      item("settings","オンライン設定","表示名や散歩の気分を変える",back => openPauseDetail("online",back)),
+      item("settings","名前・オンライン設定","表示名や散歩の気分を変える",back => openPauseDetail("online",back)),
     ]},
     {symbol:"paw",title:"相棒と着替え",hint:"相棒と出かける準備をしたり、散歩に着ていく服を選んだりできます。",items:[
       item("paw","相棒を選ぶ","動物や自転車を見て選ぶ",desk("mount")),
@@ -6709,34 +6740,36 @@ const tutorial = createTutorial({
   atHome: () => distanceToShiori() <= 6,
   distanceHome() {
     const d = distanceToShiori();
-    return Number.isFinite(d) ? `あと約${guideDistance(d)}。` : "";
+    return Number.isFinite(d) ? t("あと約{distance}。", {distance:guideDistance(d)}) : "";
   },
   photoStory() {
     const first = repeatedPhoto || firstWalk.photo("first");
-    if (!first) return "どこが気になったか、あとで聞かせてね。";
+    if (!first) return t("どこが気になったか、あとで聞かせてね。");
     const month = Number(first.date?.slice(5,7));
-    const when = month ? `${month}月に` : "";
-    return `「${speciesName(first)}」は${when}学内で見つかったんだよ。` +
-      (month && month !== gameMonth() ? `今の散歩は${gameMonth()}月。写真と今の景色、どこか違うかな？` :
-        "また探すとしたら、何を目印にする？　写真の中にヒントがあるかも。");
+    const name = speciesName(first);
+    const found = month ? t("「{name}」は{month}に学内で見つかったんだよ。", {name,month:monthName(month)}) :
+      t("「{name}」は学内で見つかったんだよ。", {name});
+    const question = month && month !== gameMonth() ?
+      t("今の散歩は{month}。写真と今の景色、どこか違うかな？", {month:monthName(gameMonth())}) :
+      t("また探すとしたら、何を目印にする？　写真の中にヒントがあるかも。");
+    return found + (getLanguage() === "ja" ? "" : " ") + question;
   },
   photoName() {
     const first = repeatedPhoto || firstWalk.photo("first");
-    return first ? speciesName(first) : "最初の一枚";
+    return first ? speciesName(first) : t("最初の一枚");
   },
   photoHint(seeking) {
     const o = firstPhoto();
-    if (!o) return "近くに印がないね。「分類で絞りこむ」を見直すか、並木の入口でわたしに相談してね。";
-    const action = TOUCH ? "タップ" : "クリック";
-    if (inPhotoReach(o)) return `もう届くよ。景色を${action}してみて。`;
+    if (!o) return t("近くに印がないね。「分類で絞りこむ」を見直すか、並木の入口でわたしに相談してね。");
+    if (inPhotoReach(o)) return t(TOUCH ? "もう届くよ。景色をタップしてみて。" : "もう届くよ。景色をクリックしてみて。");
     const d = Math.ceil(Math.hypot(o.x - player.x, o.z - player.z));
-    const hint = seeking ? "黄色い矢印をたどって" : "黄色い矢印の方に戻って";
-    return `${hint}、${photoReach}m以内で止まろう。「${speciesName(o)}」まで約${d}m。`;
+    return t(seeking ? "黄色い矢印をたどって、{reach}m以内で止まろう。「{name}」まで約{d}m。" :
+      "黄色い矢印の方に戻って、{reach}m以内で止まろう。「{name}」まで約{d}m。", {reach:photoReach,name:speciesName(o),d});
   },
-  returnHint: () => (!firstWalk.seen ? "どの写真を探すか、並木の入口で相談しよう。" :
+  returnHint: () => t(!firstWalk.seen ? "どの写真を探すか、並木の入口で相談しよう。" :
     firstWalk.event ? "並木に戻ったら、遊びたいゲームを教えてね。" :
     "並木の入口で待ってるね。きみの一枚、わたしにも見せて！") +
-    (TOUCH ? " 近くで「話す」を押してね。" : " 近くで E キーを押してね。"),
+    " " + t(TOUCH ? "近くで「話す」を押してね。" : "近くで E キーを押してね。"),
   nearest: () => nearestObs[0] ? { name: speciesName(nearestObs[0].o), d: Math.max(1, Math.round(nearestObs[0].d)) } : null,
 });
 const intro = createShioriIntro({
@@ -6759,7 +6792,7 @@ const intro = createShioriIntro({
   name: () => nameInput.value,
   rename(value) {
     startupName.value = value;
-    startupName.oninput();
+    applyStartupName();
   },
   style: () => avatar.userData.style,
   outfit: () => OUTFITS[decodeLook(avatar.userData.style).look.outfit].name,
@@ -6952,6 +6985,7 @@ tutorialAgain.onclick = () => practice.openIndex();
 const loadingEl = document.getElementById("loading");
 const startupEl = document.getElementById("startup");
 const startupNext = document.getElementById("startup-next");
+const startupOnline = document.getElementById("startup-online");
 const startupAvoid = document.getElementById("startup-avoid");
 const titleTour = createTitleTour({
   camera, scene, renderer, env, lamps, followSun, heightAt, toXZ, updateLook,
@@ -7035,6 +7069,16 @@ startupNext.onclick = () => {
   leaveTitle();
   playBtn.click();
 };
+// この回だけ案内を飛ばす。初回の会話・練習を済ませたことにはしない。
+startupOnline.onclick = () => {
+  startSound();
+  titleTour.stop();
+  leaveTitle();
+  startedOnline = true;
+  if (TOUCH) touchPlaying = true;
+  else uiFree = true;
+  toggleOnlineList(true, 0);
+};
 function previousSetup() {
   if (startupStep > 0) return showStartupStep(startupStep - 1);
   soundStarted=false;
@@ -7057,6 +7101,7 @@ document.addEventListener("keydown", (e) => {
 });
 startupAvoid.onsubmit = (event) => {
   event.preventDefault();
+  if (startupStep === 0) applyStartupName();
   const mode = startupAvoid.elements.controls.value;
   if (startupStep === 0 && (mode === "touch") !== TOUCH) {
     try { sessionStorage.setItem("resumeAfterControlChoice", mode); } catch { /* 再読み込み後に再確認する */ }
@@ -7079,6 +7124,7 @@ function finishStartup() {
 }
 function leaveTitle() {
   startupNext.hidden = true;
+  startupOnline.hidden = true;
   startupEl.hidden = true;
   syncWalkEscape();
   startEl.inert = false;
@@ -7134,6 +7180,7 @@ function checkStartupFrame() {
     return;
   }
   startupNext.hidden = false;
+  startupOnline.hidden = firstWalk.event;
   document.getElementById("title-motion").hidden = false;
 }
 

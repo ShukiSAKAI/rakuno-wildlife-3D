@@ -129,6 +129,18 @@ export function updateLook(elapsed) { windTime.value = elapsed; }
 
 // カメラから主人公までの距離。通常の描画と影の深度を保ち、手前の枝葉だけを間引く。
 export const treeSight = { value: 0 };
+// 一人の記念写真では点状の透けを残さず、カメラと人物の間に幹がある木を丸ごと隠す。
+// xy は人物の平面位置、z は視線からの幅。撮影後は散歩中の描き方に戻す。
+const portraitPath = {value:new THREE.Vector3()};
+export function preparePhotoTrees(subject) {
+  const reach=treeSight.value;
+  treeSight.value=0;
+  if (subject) portraitPath.value.set(subject.x,subject.z,1);
+  return ()=>{
+    portraitPath.value.set(0,0,0);
+    treeSight.value=reach;
+  };
+}
 export function softenTrees(mat) {
   const previous = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   const leaf = mat.map && mat.alphaTest > 0 && mat.vertexColors && mat.side === THREE.DoubleSide;
@@ -136,8 +148,18 @@ export function softenTrees(mat) {
   mat.onBeforeCompile = shader => {
     previous.call(mat, shader);
     shader.uniforms.treeSight = treeSight;
-    shader.vertexShader = "varying float treeDepth;\n" + shader.vertexShader.replace(
-      "#include <project_vertex>", "#include <project_vertex>\ntreeDepth = -mvPosition.z;");
+    shader.uniforms.portraitPath = portraitPath;
+    shader.vertexShader = "uniform vec3 portraitPath;\nvarying float treeDepth;\n" + shader.vertexShader.replace(
+      "#include <project_vertex>", `#include <project_vertex>
+      treeDepth = -mvPosition.z;
+      #ifdef USE_INSTANCING
+        if (portraitPath.z > 0.) {
+          vec2 path = portraitPath.xy - cameraPosition.xz;
+          vec2 root = (modelMatrix * instanceMatrix[3]).xz - cameraPosition.xz;
+          float along = clamp(dot(root,path) / max(dot(path,path),.001),0.,1.);
+          if (distance(root,along*path) < portraitPath.z) gl_Position = vec4(2.,2.,2.,1.);
+        }
+      #endif`);
     shader.fragmentShader = "uniform float treeSight; varying float treeDepth;\n" + shader.fragmentShader.replace(
       "#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
       if (treeSight > 0. && treeDepth < treeSight + .6) {

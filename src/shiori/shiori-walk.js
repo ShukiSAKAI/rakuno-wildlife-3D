@@ -3,7 +3,7 @@ import {monthOf,photoLicense,mediaOf,approvedPhoto} from "../exploration/records
 // 気づいた写真と、報告して野帳に登録した写真を分ける。古い15件の順番には触れない。
 const KEY = "shioriWalk1";
 export const NEAR_RADIUS = 30;
-export const WALK_GOALS = { tag: 5, hunt: 10 };
+const FIRST_REPORT_LIMIT = 10;
 
 // 自分の一枚で出題。同じ種類の別の記録がある場所を、はずれの選択肢にはしない。
 export function recallQuestion(owned,records,locate,day) {
@@ -42,10 +42,9 @@ export function birchSpace(first,leaves,allowed=()=>true) {
   return {month,missing};
 }
 
-export function walkAccess(mode, { legacy, seen, count = 0, event }) {
-  if (event) return seen ? "event" : "locked";
-  if (legacy || count >= WALK_GOALS[mode]) return "full";
-  return seen ? "invite" : "locked";
+export function walkAccess(mode, { seen, event }) {
+  if (mode !== "tag" && mode !== "hunt") return "locked";
+  return event ? (seen ? "event" : "locked") : "full";
 }
 
 export function guidePhoto(rows, player, accepts = () => true) {
@@ -126,9 +125,9 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     get reported() { return state.reported; },
     get firstNote() { return firstNote(); },
     get answers() { return state.answers; },
-    get map() { return freeStart || preview() || this.seen; },
+    get map() { return !event || preview() || this.seen; },
     get buddy() { return freeStart || preview() || (!event && helped()); },
-    access(mode) { return walkAccess(mode, { event, seen: this.seen, legacy: freeStart || preview(), count: count() }); },
+    access(mode) { return walkAccess(mode, { event, seen: this.seen }); },
     begin(active) {
       state.intro = true;
       state.active ||= active;
@@ -151,7 +150,7 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
         // シオリさんの同行は最初の10種類まで。図鑑への登録は報告したときだけ。
         const waiting = pending();
         state.pending = waiting.map(p => p.id);
-        if (eligible && !known(o.name) && count() + waiting.length < WALK_GOALS.hunt && !waiting.some(p => p.name === o.name)) {
+        if (eligible && !known(o.name) && count() + waiting.length < FIRST_REPORT_LIMIT && !waiting.some(p => p.name === o.name)) {
           state.pending.push(o.id);
         }
       }

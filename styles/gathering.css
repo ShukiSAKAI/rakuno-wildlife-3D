@@ -608,3 +608,20 @@ body:has(#invite:not([hidden])) #toast {
   #online-list.sheet .ol-empty-letter ul {margin-top:7px;padding-top:8px}
   #online-list.sheet .ol-empty-letter .gp-icon {width:40px}
 }
+/* 気分札と区別し、長い表示名でも「変更」を押せるようにする。 */
+#online-list.sheet button.ol-rename {
+  display:flex;align-items:center;gap:8px;width:100%;min-height:48px;
+  padding:8px 10px;margin:0 0 10px;border-radius:6px;background:var(--paper);
+  border:1px solid #879f91;color:var(--cover);font-size:14px;
+}
+#online-list.sheet .ol-rename b {flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
+#online-list.sheet .ol-rename span:last-child {color:var(--pasture);text-decoration:underline;text-underline-offset:3px}
+#online-list.sheet button.ol-rename:is(:hover,:active) {background:var(--pasture-pale)}
+#online-list.sheet .ol-edit-name label {font-weight:700}
+#online-list.sheet .ol-edit-name .hr-row {margin-top:16px}
+#online-list.sheet .ol-edit-name .hr-row button {flex:1}
+#online-list.sheet .ol-edit-name input {
+  display:block;box-sizing:border-box;margin:8px 0;width:100%;min-height:46px;
+  font:inherit;font-size:16px;padding:8px 10px;border:1px solid #879f91;border-radius:6px;color:var(--ink);background:white;
+}
+#online-list.sheet :is(.ol-rename,.ol-edit-name input):focus-visible {outline:3px solid var(--pasture);outline-offset:2px}

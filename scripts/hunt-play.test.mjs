@@ -1,8 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { selectionFor, nextCard, attachRecords, faceFirstCard, guideHunt } from "../src/games/race.js";
+import { isGroupName, bookName } from "../src/progress/field-index.js";
+import { noNewSpecies } from "../src/games/tag/tag-fieldnotes.js";
 import { createPractice } from "../src/games/tag/tag-practice.js";
 import { newRun } from "../src/games/tag/tag-rules.js";
+
+test("写真図鑑に入らない科や属の札と、種名のある札を区別する",()=>{
+  for (const name of ["タンポポ属","バッタ科","昆虫綱","ハエ目"]) {
+    assert.equal(isGroupName(name),true);
+    assert.equal(bookName(name),false);
+  }
+  assert.equal(isGroupName("コミスジ"),false);
+  assert.equal(bookName("コミスジ"),true);
+  assert.equal(isGroupName(undefined),false);
+  const journal={inBook: f=>f.record.name==="コミスジ"};
+  const known={record:{name:"コミスジ"}},group={record:{name:"バッタ科"}};
+  assert.match(noNewSpecies([known],journal),/登録済み/);
+  assert.match(noNewSpecies([known,group],journal),/種名/);
+  assert.doesNotMatch(noNewSpecies([{record:{name:"除外名"}}],journal),/種名|登録済み/);
+});
+
+test("得点札がなくなったら、拾える0点の札が残っているときだけ能力を案内する",()=>{
+  const p={x:0,z:0,yaw:0,score:{slots:[0,0,0]}};
+  const card={active:true,index:-1};
+  assert.match(guideHunt([card],p,false),/能力/);
+  for(const extra of [{prize:5},{unavailable:true},{active:false}]) {
+    assert.equal(guideHunt([{...card,...extra}],p,false),"通常の得点札は残っていません");
+  }
+});
 
 test("ハヤトは拾った後に少し見回し、先に取られた札から次の札へ向かい直す",()=>{
   const ctx = {eye:1.6,groundAt:()=>0,blockedAt:()=>false,buildingFootprints:[]};

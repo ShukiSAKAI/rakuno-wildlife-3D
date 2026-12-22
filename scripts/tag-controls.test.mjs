@@ -18,7 +18,8 @@ function setup() {
   const canvas = surface(), boost = surface("boost"), web = surface("web"), turns = [];
   const doc = new EventTarget();
   doc.defaultView = new EventTarget();
-  const hud = {ownerDocument:doc, hidden:false, querySelectorAll:()=>[boost,web]};
+  const hud = {ownerDocument:doc, hidden:false, classList:new Set(), querySelectorAll:()=>[boost,web]};
+  hud.classList.contains = hud.classList.has;
   const input = createTagInput({}, true);
   const clear = bindTagControls(hud, { touch:true, canvas, hold:input.hold, tapScene:(x,y)=>input.aimWeb({x,y}), turn:(x,y)=>turns.push([x,y]) });
   return {hud, doc, canvas, boost, web, turns, clear, read:()=>input.readInput(0,0)};
@@ -98,6 +99,66 @@ test("景色をなぞる指が優先され、離したときにダッシュ側�
   assert.ok(read().boost);
   boost.send("lostpointercapture", 1);
   assert.ok(!read().boost);
+});
+
+test("抽選中に置いた指を離さずに、開始後にもう一方の指で左右に曲がれる", () => {
+  const {hud,canvas,turns,read}=setup();
+  hud.classList.add("tag-waiting");
+  canvas.send("pointerdown",1,58,727);
+  hud.classList.delete("tag-waiting");
+  canvas.send("pointerdown",2,181,400);
+  canvas.send("pointermove",2,221,400);
+  canvas.send("pointermove",2,96,400);
+  canvas.send("pointerup",1,58,727);
+  canvas.send("pointerup",2,96,400);
+  assert.deepEqual(turns,[[40,0],[-125,0]]);
+  assert.equal(read().web,false);
+});
+
+test("秒読み中から景色をなぞれば、同じ指でそのまま曲がれる", () => {
+  const {hud,canvas,turns}=setup();
+  hud.classList.add("tag-waiting");
+  canvas.send("pointerdown",1,180,400);
+  canvas.send("pointermove",1,210,400);
+  hud.classList.delete("tag-waiting");
+  canvas.send("pointermove",1,188,400);
+  canvas.send("pointerup",1,188,400);
+  assert.deepEqual(turns,[[30,0],[-22,0]]);
+});
+
+test("秒読み中に景色へ置いた指を動かさず、開始後にダッシュをなぞって左右に曲がれる", () => {
+  const {hud,canvas,boost,turns,read}=setup();
+  hud.classList.add("tag-waiting");
+  canvas.send("pointerdown",1,155,697);
+  hud.classList.delete("tag-waiting");
+  boost.send("pointerdown",2,59,729);
+  boost.send("pointermove",2,150,729);
+  boost.send("pointermove",2,23,729);
+  assert.ok(read().boost);
+  assert.deepEqual(turns,[[91,0],[-127,0]]);
+  // 景色を動かし始めたらそちらを優先し、離せばボタンの指に戻る。
+  canvas.send("pointermove",1,191,697);
+  boost.send("pointermove",2,80,729);
+  canvas.send("pointerup",1,191,697);
+  boost.send("pointermove",2,89,729);
+  boost.send("pointerup",2,89,729);
+  assert.deepEqual(turns,[[91,0],[-127,0],[36,0],[9,0]]);
+  assert.ok(!read().boost);
+});
+
+test("秒読み中から両手を置いたとき、開始後に先に動かした方で曲がれる", () => {
+  const {hud,canvas,turns,read}=setup();
+  hud.classList.add("tag-waiting");
+  canvas.send("pointerdown",1,170,400);
+  canvas.send("pointerdown",2,60,730);
+  hud.classList.delete("tag-waiting");
+  canvas.send("pointermove",1,212,400);
+  canvas.send("pointermove",2,83,730);
+  canvas.send("pointerup",2,83,730);
+  canvas.send("pointermove",1,135,400);
+  canvas.send("pointerup",1,135,400);
+  assert.deepEqual(turns,[[42,0],[-77,0]]);
+  assert.equal(read().web,false);
 });
 
 test("画面切り替えとフォーカス喪失で押下と指の追跡を両方解除する", () => {
