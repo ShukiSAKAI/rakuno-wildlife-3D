@@ -359,6 +359,8 @@ export function createMarkers(ctx) {
     get pins(){return groups.pins;},
     all: allObs, hiddenCount, balls, poles, activePhotos, backs, markerTop, inSeason, decorate,
     get visible() { return visibleObs; },
+    // 練習を始める前に、地図の条件を休んだときの候補を調べる。
+    practiceCandidates() { return allObs.filter(o=>enabled.has(o.group) && inSeason(o)); },
     get photoMode() { return photoMode; },
     rebuild: rebuildMarkers, updatePhotos, setPhotoMode,
     resetGroups(){for(const key of Object.keys(GROUPS))enabled.add(key);},

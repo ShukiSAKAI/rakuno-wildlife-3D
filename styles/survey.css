@@ -152,6 +152,10 @@ body:not(.touch) #pin-stack.sheet { width:min(476px,100vw - 24px); border-radius
   font:inherit;font-size:14px;color:white;border:none;background:var(--cover);cursor:pointer;padding:9px;min-height:44px;border-radius:5px; }
 #bigmap .bm-scope { margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--ink-soft); }
 #bm-atlas { display:flex;gap:5px;margin-bottom:6px; }
+#bm-atlas:has(#bm-filter-pause:not([hidden])) { flex-wrap:wrap; }
+#bm-filter-pause { flex-basis:100%; }
+.at-pause { color:var(--cover);font:700 13px/1.5 var(--font-text);text-wrap:pretty;overflow-wrap:anywhere; }
+#bm-notes .at-pause { text-align:center; }
 #bm-atlas button,#bm-notes button,#bm-notes select{ font:inherit;line-height:1.45;cursor:pointer;min-height:44px;min-width:0;
   color:var(--ink);border-radius:5px;border:1px solid #adc0ae;background:#fffef9;font-size:14px;font-weight:700;padding:6px; }
 #bm-atlas button { display:flex;flex:1;align-items:center;justify-content:center;gap:5px;white-space:nowrap; }

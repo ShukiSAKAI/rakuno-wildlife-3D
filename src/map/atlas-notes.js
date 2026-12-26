@@ -109,7 +109,24 @@ export function atlasNotes(ctx){
   const stack=[];
   const snapshot=()=>ctx.survey();
   const find=s=>panel.querySelector(s);
-  let page=null,options=null;
+  let page=null,options=null,pause="";
+  function updateFormPause() {
+    const message=Object.keys(page.form).length ? pause : "";
+    const notice=find(".at-pause");
+    notice.hidden=!message;
+    notice.textContent=message;
+    find("[data-apply]").textContent=message ? "再開後に反映" : "地図に反映";
+  }
+  function setPause(message,hasFilter) {
+    pause=message;
+    const notice=ctx.root.querySelector("#bm-filter-pause");
+    const shown=hasFilter ? message : "";
+    const resized=!notice.hidden || !!shown;
+    notice.hidden=!shown;
+    notice.textContent=shown;
+    if (page?.kind==="filters") updateFormPause();
+    return resized;
+  }
   const active=()=>!panel.hidden;
   function clear(){
     page=null;options=null;stack.length=0;
@@ -172,8 +189,9 @@ export function atlasNotes(ctx){
       </div>
       <details class="at-guide"><summary>探しにくさと写真の縁</summary>
         <p>探しにくさはゲーム内の目印の数で決まります。写真の縁は1が白、2～3が緑、4～5が二重です。</p></details>
-      <p class="at-guide">景色の季節は変わりません。班で遊ぶ間は条件を休み、名前を伏せた依頼は絞り込みから外します。</p>
-      <div class="at-form-actions"><div role="status" class="at-count"></div>
+      <p class="at-guide">景色の季節は変わりません。班で遊ぶ間と練習中は条件を休み、名前を伏せた依頼は絞り込みから外します。</p>
+      <div class="at-form-actions"><div class="at-pause" role="status" hidden></div>
+        <div role="status" class="at-count"></div>
         <div class="at-actions">
           <button type="button" data-clear>解除</button>
           <button type="button" data-save>保存</button>
@@ -187,6 +205,7 @@ export function atlasNotes(ctx){
     const enabled=!!Object.keys(f).length;
     find("[data-save]").disabled=!enabled||!n;
     find("[data-apply]").disabled=enabled&&!n;
+    updateFormPause();
     find(".at-count").textContent=message||(n?"全季節の対象　"+n+"件":"該当する記録がありません");
   }
   function render(message=""){
@@ -266,5 +285,5 @@ export function atlasNotes(ctx){
     }
   };
   for(const b of ctx.root.querySelectorAll("[data-atlas]"))b.onclick=()=>open(b.dataset.atlas);
-  return {open,clear,back,active};
+  return {open,clear,back,active,setPause};
 }

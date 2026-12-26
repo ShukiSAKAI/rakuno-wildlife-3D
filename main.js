@@ -87,7 +87,7 @@ import { openWalkSave } from "./src/ui/save-panel.js";
 import { icon, iconsReady } from "./src/ui/icons.js";
 import { BASEMAPS } from "./src/map/bigmap-gl.js";
 import {walkMap} from "./src/map/walk-map.js";
-import {precisePin,distribution,mapReveal} from "./src/map/survey.js";
+import {precisePin,distribution,mapReveal,canApplyAtlasFilter,atlasPauseMessage} from "./src/map/survey.js";
 import {chooseMini,district} from "./src/map/districts.js";
 import {trailRoute} from "./src/map/trail-route.js";
 import {atlasNotes} from "./src/map/atlas-notes.js";
@@ -2649,7 +2649,7 @@ const bigmap = walkMap({
     route:roadGuide.current?.line,
     obs: mapObs(),
     distribution:mapDistribution(bmMonth),
-    visits:quests.atlas.data.visits,filtered:quests.atlas.active||bmMonth>0,
+    visits:quests.atlas.data.visits,filtered:pinFiltering||bmMonth>0,
     selected:chosenDistrict,
     trail: walkTrailOn ? walkTrail : [],
     gps: gpsPos,
@@ -2664,7 +2664,7 @@ const bigmap = walkMap({
 const mapKey = setupMapKey(bigmapEl,bigmap,{
   current:()=>bmMonth, byMonth:()=>mapDistribution().months, stop:stopCalPlay, choose:setMapMonth,
 });
-const {open:openAtlas,back:priorAtlas,clear:clearAtlas,active:atlasOpen}=atlasNotes({
+const {open:openAtlas,back:priorAtlas,clear:clearAtlas,active:atlasOpen,setPause:setAtlasPause}=atlasNotes({
   root:bigmapEl,survey:()=>quests.survey(),state:markers.state,
   changed:applySurvey,
   miniChanged(mode) { if (TOUCH) syncMiniSize(mode==="off"); },
@@ -3222,7 +3222,8 @@ const shiori = createShiori({
   record: (o,firstPage) => quests.recordWithShiori(o, whereIs(o.x, o.z).near, firstPage),
   addGo: name => quests.addToGoList(name, true),
   nextPerson: () => quests.nearestNpc(true),
-  candidate: walkCandidate, alternate: key => walkCandidate(key, allObs),
+  candidate: key => key==="first" && !firstWalk.seen ? practicePhoto() : walkCandidate(key),
+  alternate: key => walkCandidate(key, allObs),
   guide(target, key) {
     const practice = key === "first" && !firstWalk.seen;
     walkGoal = key ? { key, target, practice } : { npc: target.id, label: target.call };
@@ -4664,21 +4665,28 @@ const tagSizes = new ResizeObserver(entries => {
   }
 });
 let pinRevision=-1, pinDay=-1;
-let pinNames="near",pinTasks=0,pinFilter=null,pinSolo=false;
+let pinNames="near",pinTasks=0,pinFilter=null,pinFiltering=false,pinPause="";
 function syncPins(){
   const day=Math.floor((Date.now()+32400000)/86400000);
-  const atlas=quests.atlas,solo=!inGroup()&&(firstWalk.freeStart||firstWalk.reported);
+  const atlas=quests.atlas,team=inGroup();
+  const context={team,practicing:tutorial.running || practice.running};
+  const filtering=atlas.active && canApplyAtlasFilter(firstWalk,uiPrefs.guidance,context);
+  const pause=atlasPauseMessage(firstWalk,uiPrefs.guidance,context);
+  if (pause!==pinPause || pinFilter!==atlas.data.filter) {
+    pinPause=pause;
+    if (setAtlasPause(pause,atlas.active) && !bigmapEl.hidden) sizeBigMap();
+  }
   pinNames=atlas.data.names;
-  minimap.setMode(chooseMini(atlas.data.mini,{team:inGroup(),tasks:pinTasks,search:solo&&atlas.active}));
-  if(pinRevision===quests.revision&&pinDay===day&&pinFilter===atlas.data.filter&&pinSolo===solo)return;
-  pinFilter=atlas.data.filter;pinSolo=solo;
+  minimap.setMode(chooseMini(atlas.data.mini,{team,tasks:pinTasks,search:filtering}));
+  if(pinRevision===quests.revision&&pinDay===day&&pinFilter===atlas.data.filter&&pinFiltering===filtering)return;
+  pinFilter=atlas.data.filter;pinFiltering=filtering;
   pinRevision=quests.revision;pinDay=day;
   const {leaves,tasks}=quests.survey();
   atlas.review();
   pinTasks=tasks.length;
-  $id("bm-atlas").querySelector("[data-atlas=filters]").classList.toggle("on",atlas.active);
+  $id("bm-atlas").querySelector("[data-atlas=filters]").classList.toggle("on",filtering);
   markers.applyPins(describePins(allObs,leaves,tasks),
-    (o,s)=>recommendObservation(o)&&(!solo||!atlas.active||atlas.passes(o,s)));
+    (o,s)=>recommendObservation(o)&&(!filtering||atlas.passes(o,s)));
 }
 function markerStatus(o) {
   const state=markers.state(o);
@@ -4788,6 +4796,9 @@ let repeatPractice = false, repeatedPhoto = null;
 function firstPhoto() {
   return walkCandidate("first");
 }
+function practicePhoto() {
+  return pinFiltering ? walkCandidate("first",markers.practiceCandidates()) : firstPhoto();
+}
 function distanceToShiori() {
   const p = quests.npcPosById("shiori");
   return p ? Math.hypot(p.x-player.x, p.z-player.z) : Infinity;
@@ -4833,6 +4844,9 @@ function updateHud() {
   if(lens.active && (readingPanel()||intro.open))lens.close();
   document.body.classList.toggle("shiori-first", !firstWalk.map);
   document.body.classList.toggle("shiori-no-buddy", !firstWalk.buddy);
+  const wasFiltering=pinFiltering;
+  syncPins();
+  if (wasFiltering!==pinFiltering && !bigmapEl.hidden) bigmap.refresh();
   pickGuideTarget();
   tagExclusions = [];
   if (practice.obstacle) tagExclusions.push(practice.obstacle.getBoundingClientRect());
@@ -4842,7 +4856,6 @@ function updateHud() {
   }
   // 近くの5件だけを距離順に残す。遠い観察記録には一時オブジェクトを作らない。
   nearestObs.length = 0;
-  syncPins();
   for (const o of markers.pins) {
     const dx = o.x-player.x, dz = o.z-player.z, d2 = dx*dx+dz*dz;
     if (!(d2 <= NEAR_RADIUS*NEAR_RADIUS)) continue;
@@ -6940,7 +6953,7 @@ const practice = createWalkGuide({
   first(step) {
     repeatPractice = firstWalk.freeStart || firstWalk.reported;
     repeatedPhoto = null;
-    if (repeatPractice || (!firstWalk.seen && !firstPhoto())) goHome();
+    if (repeatPractice || (!firstWalk.seen && !practicePhoto())) goHome();
     if (!repeatPractice) firstWalk.begin(true);
     tutorial.start(false,true,step);
   },

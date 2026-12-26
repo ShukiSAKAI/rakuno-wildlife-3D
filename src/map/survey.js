@@ -10,6 +10,17 @@ export const newMatch=(o,place,zone=districtAt(o.x,o.z)?.id)=>{
   return {group:volumeOf(o),order,family,genus,place,zone,
     season:String(seasonIndex(month)),month:String(month),year:o.date?.slice(0,4)};
 };
+// 案内の選択で変えるのは地図と散歩の絞り込みだけ。報告や依頼の進み具合は変えない。
+export function canApplyAtlasFilter(walk, guidance, {team, practicing}) {
+  if (team || practicing || walk.event) return false;
+  return walk.freeStart || walk.reported || guidance === "free";
+}
+export function atlasPauseMessage(walk, guidance, {team, practicing}) {
+  if (walk.event || (!team && !practicing)) return "";
+  if (!canApplyAtlasFilter(walk,guidance,{})) return "班や練習の間は絞り込みを休みます。再開には最初の報告も必要です。";
+  if (team && practicing) return "班と練習の両方が終わるまで、絞り込みを休みます。";
+  return team ? "班では絞り込みを休み、班を抜けると自動で再開します。" : "練習中は絞り込みを休み、終わると自動で再開します。";
+}
 export function passesFilter(filter,record,info){
   if(!filter||!Object.keys(filter).length)return true;
   // 探している名前を伏せたときは、条件の掛け合わせから場所や分類を逆算させない。

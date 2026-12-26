@@ -582,6 +582,7 @@ export function createWalkGuide(api) {
     },
     rememberFirst(i) { ledger.at.basics=i; save(); },
     get active() { return !!current || !!suggestion; },
+    get running() { return !!current; },
     get goal() { return target; },
     get obstacle() { return notes.hidden ? null : notes; },
     get mounting() { return !pending && (current?.steps[i]?.goal==="buddy" || (current?.id==="flight" && i>=2 && i<=6)); },

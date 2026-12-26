@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {chartFrame} from "../src/map/chart-paint.js";
 import {chooseMini,defaultAtlas,district,districtAt,districts,validAtlas} from "../src/map/districts.js";
-import {createAtlas,distribution,mapReveal,passesFilter,precisePin} from "../src/map/survey.js";
+import {atlasPauseMessage,canApplyAtlasFilter,createAtlas,distribution,mapReveal,passesFilter,precisePin} from "../src/map/survey.js";
 import {tripInfo,neighbors,fieldHints,tripLocation} from "../src/observations/field-itinerary.js";
 
 const records=[
@@ -21,6 +21,50 @@ function sample() {
   const atlas=createAtlas(leaves,()=>"forest",defaultAtlas(),values=>writes.push(structuredClone(values)));
   return {writes,have,state,atlas};
 }
+
+test("自由散歩は報告前から春の未登録の鳥に絞れ、班と練習がともに終わると元に戻る",()=>{
+  const {atlas,state,writes}=sample();
+  const walk=Object.freeze({freeStart:false,reported:false,event:false});
+  const filter={progress:"new",season:"0",group:"Aves"};
+  assert.ok(atlas.set({filter}));
+  const visible=(team,practicing)=>{
+    const apply=canApplyAtlasFilter(walk,"free",{team,practicing});
+    return records.filter(o=>!apply||atlas.passes(o,state(o)));
+  };
+  assert.deepEqual(visible(false,false),[e]);
+  assert.deepEqual(visible(false,true),records);
+  assert.deepEqual(visible(true,true),records);
+  assert.deepEqual(visible(true,false),records);
+  assert.deepEqual(visible(false,false),[e]);
+  assert.deepEqual(atlas.data.filter,filter);
+  assert.equal(writes.length,1);
+  assert.ok(atlas.set({filter:{}}));
+  assert.deepEqual(visible(false,false),records);
+});
+
+test("初回案内・授業・旧版・報告済み・体験会の地図条件を区別する",()=>{
+  const fresh={freeStart:false,reported:false,event:false};
+  for(const guidance of ["auto","full","known","free"]){
+    assert.equal(canApplyAtlasFilter(fresh,guidance,{}),guidance==="free");
+    assert.equal(canApplyAtlasFilter({...fresh,event:true},guidance,{}),false);
+    for(const ready of [{...fresh,freeStart:true},{...fresh,reported:true}]){
+      assert.equal(canApplyAtlasFilter(ready,guidance,{}),true);
+      assert.equal(canApplyAtlasFilter(ready,guidance,{team:true}),false);
+      assert.equal(canApplyAtlasFilter(ready,guidance,{practicing:true}),false);
+    }
+  }
+});
+
+test("条件を休む理由と再開の案内は、練習と班の両方を終えたときだけ消える",()=>{
+  const walk={freeStart:false,reported:false,event:false};
+  const note=(team,practicing)=>atlasPauseMessage(walk,"free",{team,practicing});
+  assert.equal(note(false,false),"");
+  assert.match(note(true,false),/班を抜けると/);
+  assert.match(note(true,true),/両方/);
+  assert.match(note(false,true),/練習中.*再開/);
+  assert.match(atlasPauseMessage(walk,"auto",{practicing:true}),/最初の報告/);
+  assert.equal(atlasPauseMessage({...walk,event:true},"free",{practicing:true}),"");
+});
 
 test("学内地図は拡大・回転・平行移動後に同じ地点を指し、表示外には出過ぎない",()=>{
   const {frame,view,project,inverse,anchor,limit}=chartFrame([[-1000,-600],[500,800]]);

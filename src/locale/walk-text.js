@@ -1,5 +1,11 @@
 // 野帳とオンラインの見出し。英語・繁体字・簡体字・マレー語・韓国語・スペイン語の順。
 export const walkText = {
+  "練習中は絞り込みを休み、終わると自動で再開します。":["Filters pause during practice and resume automatically afterward.","練習時暫停篩選，結束後自動恢復。","练习时暂停筛选，结束后自动恢复。","Penapis dijeda semasa latihan dan disambung semula secara automatik selepasnya.","연습 중에는 필터가 일시 중지되고 끝나면 자동으로 다시 적용됩니다.","Los filtros se pausan durante la práctica y se reactivan al terminar."],
+  "班では絞り込みを休み、班を抜けると自動で再開します。":["Filters pause in a team and resume automatically when you leave.","組隊時暫停篩選，離隊後自動恢復。","组队时暂停筛选，离队后自动恢复。","Penapis dijeda dalam pasukan dan disambung semula apabila anda keluar.","팀에서는 필터가 일시 중지되고 팀을 떠나면 자동으로 다시 적용됩니다.","Los filtros se pausan en equipo y se reactivan al salir."],
+  "班と練習の両方が終わるまで、絞り込みを休みます。":["Filters resume when you finish practice and leave the team.","結束練習並離隊後才恢復篩選。","结束练习并离队后才恢复筛选。","Penapis disambung semula selepas latihan tamat dan anda keluar daripada pasukan.","연습을 마치고 팀을 떠나면 필터가 다시 적용됩니다.","Los filtros se reactivan al terminar la práctica y salir del equipo."],
+  "班や練習の間は絞り込みを休みます。再開には最初の報告も必要です。":["Filters pause in teams and during practice. You also need to make your first report.","組隊和練習時暫停篩選。也需要完成首次回報才能恢復。","组队和练习时暂停筛选。也需要完成首次报告才能恢复。","Penapis dijeda dalam pasukan dan semasa latihan. Laporan pertama juga diperlukan.","팀 활동과 연습 중에는 필터가 중지됩니다. 첫 보고도 마쳐야 합니다.","Los filtros se pausan en equipo y durante la práctica. También debes hacer tu primer informe."],
+  "再開後に反映":["Apply on resume","恢復後套用","恢复后应用","Guna apabila disambung","재개 시 적용","Aplicar al reanudar"],
+  "景色の季節は変わりません。班で遊ぶ間と練習中は条件を休み、名前を伏せた依頼は絞り込みから外します。":["The scenery stays in the same season. Filters pause in teams and during practice. Requests with hidden names are excluded from filtering.","景色的季節不變。組隊和練習時暫停篩選，隱藏名稱的委託不列入篩選。","景色的季节不变。组队和练习时暂停筛选，隐藏名称的委托不列入筛选。","Musim pemandangan tidak berubah. Penapis dijeda dalam pasukan dan semasa latihan. Permintaan dengan nama tersembunyi tidak ditapis.","풍경의 계절은 바뀌지 않습니다. 팀 활동과 연습 중에는 필터가 중지되고 이름을 숨긴 의뢰는 필터에서 제외됩니다.","La estación del paisaje no cambia. Los filtros se pausan en equipo y durante la práctica. Los encargos con nombres ocultos se excluyen del filtrado."],
   "道案内":["Directions","路線指引","路线指引","Panduan arah","길 안내","Indicaciones"],
   "道沿い":["Follow roads","沿路","沿路","Ikut jalan","길 따라","Por vías"],
   "直線":["Direct","直線","直线","Terus","직선","Directa"],
