@@ -657,3 +657,52 @@ body.touch #journal .j-sort button {min-height:44px;padding:7px 14px;border-radi
   #journal .j-task {gap:4px 8px;padding:8px}
   #journal .j-task .j-action .rq-next>span {flex:1;min-width:0}
 }
+
+/* 「クエスト」で探索中、報告待ち、物語、中断した依頼を選ぶ。 */
+#journal :is([data-quest-state],.j-sort)[hidden] {display:none!important}
+#journal .j-records {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:10px 0 0;border-bottom:2px solid var(--cover)}
+#journal :is(.j-records,.j-record-note,.j-stopped) button,
+#journal .j-switch>summary,#journal [data-hold-request] {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;
+  padding:6px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--milk);
+  color:var(--cover);font:700 calc(14px * var(--read-size,1))/1.4 var(--font-title);cursor:pointer;
+  white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;
+}
+#journal .j-records button {flex-wrap:wrap;gap:0 5px;padding:6px 3px;border-radius:6px 6px 0 0;border-bottom:0;background:var(--pasture-pale)}
+#journal .j-records button[aria-pressed=true] {background:var(--cover);color:var(--milk)}
+#journal .j-records button:disabled {cursor:default;background:var(--field-paper);color:var(--ink-soft)}
+#journal .j-records b {font-variant-numeric:tabular-nums}
+#journal .j-record-note {display:flex;align-items:center;gap:10px;margin:6px 0 10px;color:var(--ink-soft);font-size:calc(13px * var(--read-size,1));line-height:1.5}
+#journal .j-record-note span {flex:1;overflow-wrap:anywhere}
+#journal .j-record-note button {max-width:45%;font-size:calc(13px * var(--read-size,1))}
+#journal [data-hold-request] {align-self:flex-end;margin-top:5px}
+#journal .j-stopped li {padding:12px;background:var(--milk);border:1px solid var(--rule);gap:5px;color:var(--ink);overflow-wrap:anywhere}
+#journal .j-stopped li b {font-size:calc(15px * var(--read-size,1))}
+#journal .j-stopped li small {color:var(--ink-soft);font-size:calc(13px * var(--read-size,1))}
+#journal .j-stopped li p {flex-basis:100%;margin:2px 0 5px;line-height:1.6;font-size:calc(14px * var(--read-size,1))}
+#journal .j-stopped li>div {display:flex;flex-wrap:wrap;gap:8px;width:100%;justify-content:space-between}
+#journal .j-stopped [data-drop-paused] {margin-inline-start:auto;border-color:transparent;color:var(--ink-soft);text-decoration:underline;text-underline-offset:3px;font-weight:400}
+#journal .j-stopped [data-restart-quest],#journal .j-switch>summary {background:var(--pasture);color:var(--milk);padding-inline:16px}
+#journal .j-switch {width:100%;margin:0;padding:0;background:none;border:0}
+#journal .j-switch>summary::-webkit-details-marker {display:none}
+#journal .j-switch[open]>summary {background:var(--cover)}
+#journal .j-switch button {width:100%;justify-content:flex-start;text-align:start;border-width:0 0 1px;border-radius:0}
+#journal .j-switch button span {flex:1;min-width:0}
+#journal .j-switch button small {display:block;font-weight:400}
+#journal :is(.j-record-note,.j-stopped,[data-hold-request]) .ic {flex:none;width:16px;height:16px;color:inherit}
+#journal :is([data-quest-person],.j-records button,.j-record-note button,.j-stopped button,.j-switch summary,[data-hold-request]):focus-visible {outline:3px solid var(--pasture);outline-offset:2px}
+#journal :is(.j-records button,.j-record-note button,.j-stopped button,.j-switch summary,[data-hold-request]):active {box-shadow:inset 0 0 0 2px currentColor}
+@media(hover:hover) {
+  #journal :is(.j-records button,.j-record-note button,.j-stopped button,.j-switch summary,[data-hold-request]):not(:disabled):hover {text-decoration:underline;text-underline-offset:3px}
+}
+@media(max-width:520px) {
+  #journal .j-records button {flex-direction:column;font-size:calc(13px * var(--read-size,1))}
+  #journal .j-records button b {font-size:calc(15px * var(--read-size,1))}
+}
+
+/* 会話の「中断する」と「取り消す」は別の操作。狭い画面でも文字と押す場所を分ける。 */
+@media(max-width:560px) {
+  #quest .q-buttons:has(.j-talk-hold) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #quest .q-buttons:has(.j-talk-hold) button {min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px}
+  #quest .q-buttons:has(.j-talk-hold):not(:has(button:nth-child(4))) button.primary {grid-column:1/-1}
+}

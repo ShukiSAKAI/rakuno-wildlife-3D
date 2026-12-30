@@ -3,9 +3,26 @@ import { reduceGameMotion } from "./motion.js";
 import { askConfirm } from "./confirm.js";
 import { confirmCopy } from "./confirm-copy.js";
 
+import { directions } from "../world/walk-weather.js";
+
+const cameraNotes = {
+  steady:"坂道で視点の上下の揺れを抑えます。",
+  standard:"上下も左右も見回しやすい設定です。",
+  slow:"少し高い位置から、ゆっくり歩きます。",
+  quick:"小さな動きでもすばやく振り向けます。",
+  overhead:"後ろから見るときは斜め上から見下ろし、左右だけを向きます。",
+};
+const inputNotes = {
+  drag:"右ボタンを押したままマウスを動かすと、まわりを見回せます。",
+  move:"景色の上でマウスを動かすと見回せます。",
+  lock:"散歩中はマウスを固定します。Esc キーで解除できます。",
+};
 const defaults = {
-  bgm: 100, sfx: 100, bright: 100, text: 1, scale: 1, gfx: "auto",
+  bgm: 100, sfx: 100, ambientVolume: 0, quietSteps: false, animalTaps: true,
+  weatherPower: 70, windPower: 40, windTo: "E", shallowSnow: false, gentleWeather: false,
+  bright: 100, text: 1, scale: 1, gfx: "auto",
   cursor: "arrow", cursorSpeed: 100, cursorSize: 100, reduceMotion: false,
+  cameraStyle: "steady", cameraInput: "drag", lookSpeedX: 100, lookSpeedY: 100, reverseLook: false,
   showNames: true, walkPerf: true, walkDisplay: "normal", miniSize: "normal", wideLabels: true, matchPerf: false, alwaysCover: false,
   shortCelebration:false,quietCelebration:false, guidance:"auto", hideWalkInfo:false,
 };
@@ -18,19 +35,26 @@ export function readPreferences(touch=false) {
     if (!saved?.walkDisplay) prefs.walkPerf=false;
     if (!saved?.miniSize) prefs.wideLabels=false;
   }
+  if (typeof prefs.windTo !== "string" || !Object.hasOwn(directions,prefs.windTo)) prefs.windTo=defaults.windTo;
   if (!["small","normal","large","off"].includes(prefs.miniSize)) prefs.miniSize="normal";
   if (!["simple","normal","full"].includes(prefs.walkDisplay)) prefs.walkDisplay="normal";
   if (!["full","auto","free","known"].includes(prefs.guidance)) prefs.guidance="auto";
   if (!["arrow","circle"].includes(prefs.cursor)) prefs.cursor=defaults.cursor;
+  if (typeof prefs.cameraStyle !== "string" || !Object.hasOwn(cameraNotes, prefs.cameraStyle)) prefs.cameraStyle = defaults.cameraStyle;
+  if (typeof prefs.cameraInput !== "string" || !Object.hasOwn(inputNotes, prefs.cameraInput)) prefs.cameraInput = defaults.cameraInput;
+  for (const [key,min,max] of [["lookSpeedX",45,180],["lookSpeedY",15,140]]) {
+    const value = prefs[key];
+    if (!Number.isFinite(value) || value < min || value > max || value % 5 !== 0) prefs[key] = defaults[key];
+  }
   for (const [key,v] of Object.entries(defaults)) if (typeof v==="boolean" && typeof prefs[key]!=="boolean") prefs[key]=v;
-  for (const [key, min, max] of [["bgm",0,100],["sfx",0,100],["bright",60,160],["scale",.9,1.2],["text",.9,1.3],["cursorSpeed",50,250],["cursorSize",75,175]]) {
+  for (const [key, min, max] of [["bgm",0,100],["sfx",0,100],["ambientVolume",0,100],["weatherPower",5,100],["windPower",0,100],["bright",60,160],["scale",.9,1.2],["text",.9,1.3],["cursorSpeed",50,250],["cursorSize",75,175]]) {
     if (!Number.isFinite(prefs[key]) || prefs[key]<min || prefs[key]>max) prefs[key]=defaults[key];
   }
   return prefs;
 }
 
 // 散歩の支度・設定・最初の案内が同じ要素を使う。リセットしても野帳や通信設定は変えない。
-export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSizeChanged }) {
+export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSizeChanged, noPointerLock = false }) {
   const byId = id => document.getElementById(id);
   const root = document.documentElement;
   // 読み込めない一枚でレイアウトがずれたり、壊れた画像の印が残ったりしないようにする。
@@ -77,6 +101,11 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
     root.toggleAttribute("data-small-panels", prefs.scale < 1);
     root.style.setProperty("--read-size", prefs.text);
     root.dataset.cursor = prefs.cursor;
+    const cameraInput = noPointerLock && prefs.cameraInput === "lock" ? "drag" : prefs.cameraInput;
+    root.dataset.cameraInput = cameraInput;
+    root.dataset.cameraStyle = prefs.cameraStyle;
+    byId("walk-view-note").textContent = cameraNotes[prefs.cameraStyle];
+    byId("walk-input-note").textContent = inputNotes[cameraInput];
     root.dataset.walkDisplay = prefs.walkDisplay;
     root.dataset.guidance = prefs.guidance;
     root.toggleAttribute("data-info-away",prefs.hideWalkInfo);
@@ -92,7 +121,8 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
     }
     for (const el of inputs) {
       const key = el.dataset.reading;
-      const n = prefs[key];
+      const n = key === "cameraInput" ? cameraInput : prefs[key];
+      if (key === "cameraInput" && el.value === "lock") el.disabled = noPointerLock;
       if (el.type === "checkbox") el.checked = n;
       else if (el.tagName === "BUTTON") el.setAttribute("aria-pressed",String(el.value===n));
       else {

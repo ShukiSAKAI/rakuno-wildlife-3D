@@ -530,7 +530,7 @@ export function createForest({ scene, osm, toXZ, heightAt, pointInPoly, insideBu
 // 2. 白樺並木とライラック（大学のシンボル）
 // ===============================================================
 // 幹の際は暗く低く、風下には裾の長い雪の盛り上がりを作る。並木全体を一度に描く。
-function birchDrifts(spots, heightAt, walks, nearRoad) {
+function birchDrifts(spots, heightAt, walks, nearRoad, birchCount) {
   const positions = [], colors = [], indices = [];
   const rand = seeded(129);
   // 風下に細長く伸ばし、裾では地表の陰や雪の筋を透かす。
@@ -540,14 +540,15 @@ function birchDrifts(spots, heightAt, walks, nearRoad) {
   for (const [x,z] of spots) {
     const base = positions.length / 3;
     const size = .73 + rand()*.53, phase = rand()*6.28;
+    const rootScale = base < birchCount * sides * rings.length ? .58 : 1;
     for (const [j,[radius,rise,shade,alpha]] of rings.entries()) {
       for (let i=0; i<sides; i++) {
         const t = i * 2 * Math.PI/sides;
         const wind = Math.cos(t-.45);
         const r = radius * (1+.28*wind+.13*Math.sin(3*t+phase)+.052*Math.sin(5*t-phase)) * size;
         const px = x+r*Math.cos(t), pz = z+r*Math.sin(t);
-        positions.push(px,heightAt(px,pz)+rise*(1+.5*wind+.19*Math.sin(2*t+phase))*size,pz);
-        colors.push(.8*shade,.88*shade,.98*shade,alpha);
+        positions.push(px,heightAt(px,pz)+rootScale*rise*(1+.5*wind+.19*Math.sin(2*t+phase))*size,pz);
+        colors.push(.8*shade,.88*shade,.98*shade,alpha*(rootScale<1 ? .64:1));
         if (!j) continue;
         const a=base+j*sides+i, b=base+j*sides+(i+1)%sides;
         indices.push(a-sides,b-sides,a,b-sides,b,a);
@@ -560,6 +561,7 @@ function birchDrifts(spots, heightAt, walks, nearRoad) {
   const span = profile.length;
   for (const [walk, start] of walks) for (const side of [-1,1]) {
     const rows = [];
+    const footpath = walk === walks[0][0];
     for (let d=start; d<walk.length-5; d+=.87) {
       const {x,z} = walk.at(d,side*3.32);
       rows.push(nearRoad(x,z,.86,2.4) ? 0 : .33+.09*Math.sin(d*.41)+.13*rand());
@@ -574,8 +576,8 @@ function birchDrifts(spots, heightAt, walks, nearRoad) {
       for (const [k,[r,rise,shade,alpha]] of profile.entries()) {
         const {x,z} = walk.at(d,side*(r+off));
         const a = positions.length/3;
-        positions.push(x,heightAt(x,z)+.014+h*rise*(.9+.23*rand()),z);
-        colors.push(.8*shade,.89*shade,.97*shade,alpha*Math.min(1,h*7));
+        positions.push(x,heightAt(x,z)+.014+(footpath ? .084:1)*h*rise*(.9+.23*rand()),z);
+        colors.push(.8*shade,.89*shade,.97*shade,alpha*Math.min(1,h*7)*(footpath ? .21:1));
         if (k && (previous || (j && h))) {
           if (side === 1) indices.push(a-span-1,a-span,a-1, a-1,a-span,a);
           else indices.push(a-span-1,a-1,a-span, a-1,a,a-span);
@@ -591,6 +593,7 @@ function birchDrifts(spots, heightAt, walks, nearRoad) {
   geo.computeVertexNormals();
   const drift = new THREE.Mesh(geo,new THREE.MeshLambertMaterial({ vertexColors:true, transparent:true, depthWrite:false }));
   drift.name = "avenue:snow";
+  drift.userData.nightSnow = { rings: spots.length * rings.length * sides, sides, span };
   drift.renderOrder = -2;
   drift.userData.shadowSet = true;
   drift.receiveShadow = true;
@@ -683,6 +686,20 @@ export function createBirchAvenue({ scene, avenue, nearRoad, toXZ, heightAt, ins
   const hooks = [], offset = seeded(716);
   const free=(x,z,margin=.9)=>!insideBuilding(x,z) && !nearRoad(x,z,margin,3.5);
   const {spots,saplings}=birchRows(road,free,offset,!!models?.youngBirch);
+  // 根元は同じ場所に残す。幹の傾きを枝・止まり木・近景と遠景で共有する。
+  const origin=road.at(road.length), step=road.at(road.length-1);
+  const ux=step.x-origin.x, uz=step.z-origin.z;
+  for(const p of spots){
+    const dx=p[0]-origin.x, dz=p[1]-origin.z;
+    const along=dx*ux+dz*uz, side=dz*ux-dx*uz;
+    if(along>104)continue;
+    const inward=side<0 && Math.abs(along-57)<1.5 ? .174:
+      side<0 && Math.abs(along-64)<1.5 ? .096:
+      side<0 && Math.abs(along-51)<1.5 ? .123:
+      -.027*Math.sign(side)+.046*Math.sin(1.85*along);
+    const sweep=.039*Math.cos(.42*along);
+    p.lean=[ux*sweep-uz*inward,uz*sweep+ux*inward];
+  }
   const updateYoung=plantSaplings(scene,models?.youngBirch,saplings,heightAt);
   const lilacs=lilacRow(toXZ,free);
   const planes = [], second = alongWalk(planeWalk,toXZ);
@@ -694,7 +711,7 @@ export function createBirchAvenue({ scene, avenue, nearRoad, toXZ, heightAt, ins
   const plantBirches = createBirchPlanter(seeded);
   const seats = [];
   const birchTrees = plantBirches(scene, spots, heightAt, "avenue", hooks, seats);
-  const drifts = birchDrifts([...spots,...planes],heightAt,[[road,19],[second,2]],nearRoad);
+  const drifts = birchDrifts([...spots,...planes],heightAt,[[road,19],[second,2]],nearRoad,spots.length);
   scene.add(drifts);
   const updateLilacs=plantLilacs(scene,models?.lilacWood,lilacs,heightAt);
   function update(season, weather) {
@@ -719,7 +736,7 @@ export function createBirchAvenue({ scene, avenue, nearRoad, toXZ, heightAt, ins
 // ===============================================================
 // 3. 街灯（白樺並木と学内の主要歩道沿い。朝夕・夜に温かく灯る）
 // ===============================================================
-export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, heightAt, inCampus, insideBuilding, nearRoad, trees }) {
+export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, heightAt, inCampus, insideBuilding, nearRoad, trees, survey=false }) {
   const spots = [];
   const MIN_DIST = 34;
   const MAX_LAMPS = 85;
@@ -730,7 +747,7 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
     spots.push([x, z]);
   };
 
-  // 白樺並木の道沿い（道の片側ずつ交互に）
+  // 構内のほかの灯りの間隔と総数を保つため、元の並木位置でいったん割り当てる。
   const av = avenue.map(([lon, lat]) => toXZ(lon, lat));
   let avSide = 1;
   for (let i = 0; i < av.length - 1; i++) {
@@ -741,6 +758,7 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
       avSide = -avSide;
     }
   }
+  const originalRow = new Set(spots);
   // 構内の主な道（service / residential / footway）沿い
   for (const r of osm.roads) {
     if (spots.length >= MAX_LAMPS) break;
@@ -759,7 +777,17 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
       acc = Math.max(8, 44 - (len % 44));
     }
   }
-  if (!spots.length) return { update() {}, spots };
+  if (survey) {
+    // 並木の専用の灯具と重なる柱や、玄関と車寄せの前に残る柱を除く。
+    const moved = [[-417.88,104.57,.4],[-379.10,100.54,.4],[-483.05,103.21,.18],
+      [-410.7,17.12,.18],[-444.84,44.89,.18]];
+    for (let i=spots.length-1; i>=0; --i) {
+      const [x,z]=spots[i];
+      if (originalRow.has(spots[i]) || moved.some(([a,b,r])=>Math.hypot(x-a,z-b)<r)) spots.splice(i,1);
+    }
+  }
+  const birchGlow = { value:0, winter:false };
+  if (!spots.length) return { update() {}, spots, birchGlow };
 
   // 街灯本体（ダークグリーンの柱＋台座＋笠）
   const baseGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.5, 6); baseGeo.translate(0, 0.25, 0);
@@ -815,11 +843,15 @@ export function createStreetLamps({ scene, osm, avenue, roadWidths, toXZ, height
     const evening = Math.max(0, Math.min(1, (hour - 16.75) / 1.4));
     const morning = Math.max(0, Math.min(1, (6.4 - hour) / 1.3));
     const lit = Math.max(evening, morning);
+    // 冬の並木だけ早めに灯す。ほかの道の点灯時刻と強さは保つ。
+    birchGlow.value = birchGlow.winter
+      ? Math.max(lit,Math.min(1,Math.max((hour-15.85)/.78,(7.58-hour)/.88))) : lit;
+    birchGlow.onLevel?.(birchGlow.value);
     if (Math.abs(lit - lastGlow) < 0.02) return;
     lastGlow = lit;
     bulbMat.color.copy(dayBulb).lerp(nightBulb, lit);
     glowMat.opacity = lit * 0.85;
     glows.visible = lit > 0.03;
   }
-  return { update, count: spots.length, spots, get light() { return lastGlow; } };
+  return { update, get count() { return spots.length; }, spots, birchGlow, get light() { return lastGlow; } };
 }

@@ -1,5 +1,5 @@
 // 地図は学内の地形・道・水域の輪郭をそのまま使う。単位は散歩と同じメートル。
-const parchment="#f7f3e6";
+import {printMap} from "./campus-print.js";
 function path(points,closed=true,p=new Path2D()){
   if(points.length){
     p.moveTo(...points[0]);
@@ -7,18 +7,6 @@ function path(points,closed=true,p=new Path2D()){
     if(closed)p.closePath();
   }
   return p;
-}
-function hatch(g,color,w){
-  const tile=document.createElement("canvas");
-  tile.width=tile.height=w;
-  const ink=tile.getContext("2d");
-  ink.strokeStyle=color;ink.lineWidth=1.4;
-  ink.beginPath();
-  for(let i=-1;i<=1;i++){
-    ink.moveTo(-1,i*w-1);ink.lineTo(w+1,(1+i)*w+1);
-  }
-  ink.stroke();
-  return g.createPattern(tile,"repeat");
 }
 function grove(seed,n,p,span) {
   let v=seed;
@@ -33,7 +21,7 @@ export function chartPaint(g,options) {
   const {campus,land,osm,footprints,avenue,toXZ,water,roadWidths}=options;
   const features=new Map(),outline=new Path2D(),woods=new Path2D();
   const roads=new Map(),toWorld=line=>line.map(([a,b])=>toXZ(a,b));
-  const strokes=hatch(g,"#a5925042",9),field=hatch(g,"#49725b2c",12);
+  const print=printMap(g,campus),{crop:strokes,field}=print;
   const shapes=[];
   const feature=k=>{
     if(!features.has(k))features.set(k,new Path2D());
@@ -63,17 +51,25 @@ export function chartPaint(g,options) {
   for(const b of footprints)if(b.campus){
     const p=path(b.pts);
     if(b.name)shapes.push({p,name:b.name});
-    path(b.pts,true,feature("campus-house"));
+    path(b.paperReverse?[...b.pts].reverse():b.pts,true,feature("campus-house"));
   }
   const [a,b]=[avenue[0],avenue.at(-1)],nx=b[0]-a[0],nz=b[1]-a[1],len=Math.hypot(nx,nz);
-  const row=new Path2D();
+  const row=new Path2D(),birches=[];
   for(let i=0;i<=20;i++)for(const sign of [-1,1]){
     const x=a[0]+nx*i/20+sign*nz*8/len,y=a[1]+nz*i/20-sign*nx*8/len;
+    birches.push([x,y]);
     row.moveTo(x+4,y);row.arc(x,y,4,0,Math.PI*2);
+  }
+  let under=null;
+  const crossing=osm.roads[103]?.pts.slice(9,11);
+  if(crossing?.length===2 && footprints.some(b=>b.paperReverse)){
+    const [a0,a1]=toWorld(crossing).reverse();
+    const span=Math.hypot(a1[0]-a0[0],a1[1]-a0[1]);
+    if(span>0)under=path([7.55,12.9].map(t=>a0.map((q,j)=>q+t*(a1[j]-q)/span)),false);
   }
   function paint({x,z,w,h,scale,angle}){
     g.save();
-    g.fillStyle=parchment;g.fillRect(0,0,w,h);
+    print.ground(x,z,w,h,scale,angle);
     g.translate(w/2,h/2);g.rotate(angle);g.scale(scale,scale);g.translate(-x,-z);
     const stroke=(p,color,width)=>{
       g.lineWidth=width;g.strokeStyle=color;g.stroke(p);
@@ -83,32 +79,41 @@ export function chartPaint(g,options) {
       if(p){g.fillStyle=color;g.fill(p);}
     };
     g.lineJoin=g.lineCap="round";
-    stroke(outline,"#d4cfbc",6/scale);
-    stroke(outline,"#fffdf7",4/scale);
+    stroke(outline,"#80a78a",7/scale);
+    stroke(outline,"#fffef5",5/scale);
     g.save();g.clip(outline);
-    fill(outline,"#d9e4b9");
-    fill("pasture","#bdd495");fill("pasture",field);
+    fill(outline,"#d6e8b0");
+    fill("pasture",scale>.42?field:"#bad98f");
     for(const type of ["corn","field","weeds"]){
-      fill(type,type==="weeds"?"#c3d4a6":"#e7d698");fill(type,strokes);
+      fill(type,type==="weeds"?"#c3d4a6":scale>.42?strokes:"#f0d797");
     }
-    fill(woods,"#8eb494");
+    fill(woods,"#78ad83");
     g.save();g.clip(woods);
-    fill(specks,"#78a080");
-    stroke(specks,"#54866877",.65/scale);
+    fill(specks,scale>.58?print.woods:"#5f9977");
+    stroke(specks,"#38745470",.65/scale);
     g.restore();
-    for(const [width,p] of roads)stroke(p,"#8c886b9a",width+1.9/scale);
+    for(const [width,p] of roads)stroke(p,"#756749b3",width+1.9/scale);
     fill("terrace","#fcf4dc");
-    for(const [width,p] of roads)stroke(p,width>3?"#fffbea":"#fcf4dc",Math.max(width,.95/scale));
-    fill("ponds","#80bdc8");
+    for(const [width,p] of roads)stroke(p,width>3?"#fffef5":"#fcf4dc",Math.max(width,.95/scale));
+    fill("ponds",scale>.58?print.lake:"#57b7c3");
     if(features.has("ponds"))stroke(features.get("ponds"),"#f1fcff",1.5/scale);
-    fill(row,"#48755b");stroke(row,"#f9fae9",.7/scale);
+    if(scale>1.05)print.avenue(birches,angle,scale,x,z,w,h);
+    else {fill(row,"#417351");stroke(row,"#f9fae9",.7/scale);}
     const houses=features.get("campus-house");
     if(houses){
       g.save();g.translate(1.6/scale,2/scale);fill(houses,"#53423862");g.restore();
-      fill(houses,"#c18c73");stroke(houses,"#865747",.72/scale);
+      fill(houses,scale>.58?print.roof:"#d88965");
+      stroke(houses,"#784c3d",.72/scale);
+      // 道のうち建物に隠れる4m弱だけ、拡大時に破線で通り抜けを示す。
+      if(under&&scale>1.1){
+        g.save();g.lineCap="butt";
+        stroke(under,"#786446",2.92);stroke(under,"#fffbea",2.57);
+        g.setLineDash([.69,.60]);g.lineDashOffset=.12;stroke(under,"#8d7253",.51);
+        g.restore();
+      }
     }
     g.restore();
-    g.setLineDash([5/scale,3/scale]);stroke(outline,"#776e5b",1/scale);
+    g.setLineDash([5/scale,3/scale]);stroke(outline,"#486d5a",1/scale);
     g.restore();
   }
   return {paint,building(x,z){

@@ -1,3 +1,4 @@
+import { HUNT_EDITION, huntVersion } from "../hunt/hunt-match.js";
 import { RALLY, SET_REWARD, PRIZE, OLD_PRIZE, SHARE_MIN } from "./tag-prize.js";
 import { getArea } from "./tag-areas.js";
 import { defaultSeconds, matchTimes, validDuration } from "./tag-match.js";
@@ -21,6 +22,7 @@ export function connectRoom({ relay, ticket, version, candidates, ban, pass, inv
   const endpoint=tagEndpoint(relay,location.hostname);
   let socket=new WebSocket(endpoint), returnKey, retry, disconnected=0;
   const hunt = rule === "hunt";
+  const deck = hunt ? HUNT_EDITION : undefined;
   const bytes = new TextEncoder();
   // 鬼ごっこの第9版で出発地点と役割別の札、試合時間を更新。第10版でタッチの点と金札の山分け。争奪戦は従来のまま。
   const v = trails && !hunt ? (version===11?11:10) : fill !== undefined ? (oniPowers ? (hunt ? 7 : 8) : 6) :
@@ -80,8 +82,8 @@ export function connectRoom({ relay, ticket, version, candidates, ban, pass, inv
     return true;
   }
   socket.onopen = () => {
-    if (ticket) return void send({t:"ticket",ticket,intro:1,podium:1});
-    send({t:invited ? "visit" : "join", v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
+    if (ticket) return void send({t:"ticket",ticket,intro:1,podium:1,deck});
+    send({t:invited ? "visit" : "join", v:hunt ? huntVersion(v) : v, areaId, duration, name, pass, rule, count:hunt?0:count, want:hunt?false:want,fill,level});
     pass = "";
   };
   function interrupted(){
@@ -94,7 +96,7 @@ export function connectRoom({ relay, ticket, version, candidates, ban, pass, inv
     retry=setTimeout(()=>{
       if(closed)return;
       try { socket=new WebSocket(endpoint); }catch{return interrupted();}
-      socket.onopen=()=>send({t:"return",key:returnKey});
+      socket.onopen=()=>send({t:"return",key:returnKey,deck});
       socket.onmessage=receive;
       socket.onclose=interrupted;
     },Math.min(4000,750+(Date.now()-disconnected)/4));
@@ -134,7 +136,7 @@ export function connectRoom({ relay, ticket, version, candidates, ban, pass, inv
       partial = null;
     }
     if (m.t === "lobby" || m.t === "start") {
-      if (m.v !== v) return lost("update");
+      if (m.v !== v || (hunt && m.deck !== deck)) return lost("update");
       const area = v >= 3 && getArea(m.areaId,m.rule,v);
       if (!ticket && invited && m.t === "lobby" && m.players?.[0]?.id === m.self) return lost("missing");
       if (members || (v >= 3 && (!area || (!privateRoom && (areaId !== m.areaId || m.rule !== rule)))) ||

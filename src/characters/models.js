@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { sunHat, daypack, guideCape } from "./field-clothes.js";
+import { GUIDE_DETAIL, guideCap, guideFringe, guideSeam, fitGuide } from "./shiori-detail.js";
 import { classics } from "./designs.js";
 import { headwear, hairPieces, footPieces, wearSlots, overlapSlot } from "./field-gear.js";
 import { readOutfit, packOutfit, blankSlots } from "./dress-code.js";
@@ -428,11 +429,12 @@ export function outfitArrived(actor){
   return actor.userData.dressing&&allPatterns();
 }
 
-export function makePerson(style = "junkan") {
+export function makePerson(style = "junkan", guide = null) {
+  const isGuide = guide === GUIDE_DETAIL;
   const { base, look } = decodeLook(style);
   // 装いを準備中でも参加者の位置や名前はすぐに示す。元の服の記号は書き換えない。
   if(fromTrunk(look)){
-    const model=makePerson(base);
+    const model=makePerson(base, guide);
     model.userData.style=encodeLook(base,look);
     model.userData.dressing=openTrunk();
     return model;
@@ -514,7 +516,8 @@ export function makePerson(style = "junkan") {
     m.position.y = y; m.scale.set(1.03, 1.02, 1.0); return m;
   };
   const makeHairCap = (underHat = false) => {
-    const cap = new THREE.Mesh(hairCapGeometry(underHat), hair.clone());
+    const source = hairCapGeometry(underHat);
+    const cap = new THREE.Mesh(isGuide && !underHat ? guideCap(source) : source, hair.clone());
     cap.material.vertexColors = true;
     cap.position.y = 1.652;
     cap.scale.set(1.03, 1.04, 1.0);
@@ -527,6 +530,7 @@ export function makePerson(style = "junkan") {
 
   // ---- 髪型 ----
   sewHair(p,hairStyle,hatId,colors);
+  if (isGuide) guideFringe(p);
   if(cut.ears&&hatId==="none")sew(p,cut.ears,colors,1,fabric).position.y=1.652;
   if (["crown", "ufo", "headdress", "ribbon-red", "ribbon-black"].includes(hatId)) {
     p.add(makeHairCap(false));
@@ -1025,6 +1029,8 @@ export function makePerson(style = "junkan") {
   p.userData.base = base;
   // 全身 → 上半身 → 頭 の入れ子にする（お辞儀や寝転がるため）。ドローンは体の動きと関係なく浮かせておく
   const rig = rigPerson(p, legs, arms, drone ? [drone] : [], faceMesh,look.face);
+  rig.shoes = shoes;
+  if (isGuide) fitGuide(rig, faceMesh, faceTexture, look.face);
   for (const joint of [rig.upper, rig.head, ...arms, ...legs]) {
     const panel = joint.userData.elbow?.userData.hangingSleeve;
     if (panel) stitchParts(panel);
@@ -1210,7 +1216,8 @@ export function makePerson(style = "junkan") {
 
     // ジェスチャーは基本の姿勢の上に重ねる。終わったら消す
     if (p.userData.gesture && gestureDone(p.userData.gesture, now)) p.userData.gesture = null;
-    applyGesture(rig, p.userData.gesture, now, !!rideHalfWidth);
+    // 静止した人物を、偶然まばたきの途中で止めない。
+    applyGesture(rig, p.userData.gesture, now, !!rideHalfWidth, !!extra?.still);
     for(const item of heldItems)item.visible=!rideHalfWidth;
     // 観察中のしゃがみ方やベンチでの座り方も、裾を合わせる前に決める。
     extra?.pose?.(p,extra);
@@ -1235,13 +1242,14 @@ const SHIORI_LOOK = encodeLook("kankyo", {
   top: 1, pants: 2, shoes: 2, hairC: 1, skin: 0, boots: 0,
 });
 export function makeShiori({ bagInFront = false } = {}) {
-  const p = makePerson(SHIORI_LOOK);
+  const p = makePerson(SHIORI_LOOK, GUIDE_DETAIL);
   const upper = p.userData.rig?.upper || p;
   const oy = p.userData.rig ? -0.86 : 0; // upper の基準高さ(HIP=0.86)に合わせる
   const gear = new THREE.Group();
   const brown = lambert("#714f36"), gold = lambert("#e5b659");
 
   guideCape(gear, oy);
+  guideSeam(gear, oy);
   const clasp=sew(gear,"birchClasp",tint("#296a52",brown.color,gold.color,"#f3cead","#493427"));
   clasp.position.set(0,1.393+oy,-.239);
   clasp.rotation.x=.24;

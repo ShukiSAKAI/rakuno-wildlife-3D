@@ -1,0 +1,167 @@
+/* 見出しの絵と、本物の観察写真を置く紙面を分ける。 */
+#fieldbook:has(> .fb-head) > .fb-head:has(.fb-scene) {
+  color:var(--cover);
+  background:linear-gradient(108deg,#e5efda,#fff9e9);
+  border-bottom:1px solid var(--edge);
+  padding-block:3px;
+  border-radius:10px 10px 0 0;
+}
+#fieldbook > .fb-head .fb-scene {
+  display:block; flex:0 1 clamp(60px,19vw,184px); min-width:0; height:clamp(49px,9dvh,76px);
+  align-self:center; background-size:cover; background-repeat:no-repeat;
+  mask-image:linear-gradient(to right,transparent 0%,black 13% 81%,transparent 100%);
+  pointer-events:none;
+}
+#fieldbook .fb-scene-cover {background-image:url("../assets/illustrations/pond-stamp.webp");background-position:50% 54%}
+#fieldbook .fb-scene-zukan {background-image:url("../assets/illustrations/owl.webp");background-position:23% 31%}
+#fieldbook > .fb-head:has(.fb-scene) :is(.fb-title-book,.fb-title-sec,button) {color:var(--cover)}
+#fieldbook > .fb-head:has(.fb-scene) button {background:transparent}
+#fieldbook > .fb-head:has(.fb-scene) button:is(:focus-visible,:hover,.aim-over,[aria-expanded="true"]) {
+  background:var(--meadow-tint); outline-color:var(--cover)
+}
+#fieldbook > .fb-head:has(.fb-scene) button:active {background:var(--linen)}
+#fieldbook > .fb-head:has(.fb-scene) .fb-title-sec {font-size:calc(18px * var(--read-size,1))}
+body #fieldbook.toc-open nav.fb-sections .fb-chapter .fb-sec {white-space:normal;overflow-wrap:anywhere}
+body #fieldbook.toc-open nav.fb-sections .fb-chapter .fb-sec .fb-sec-name {white-space:normal;overflow-wrap:anywhere}
+#fieldbook .fb-ribbons button {white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#fieldbook .fb-ribbons button .gp-icon {flex:none}
+
+/* 表紙の一枚と、自分で選んだ装丁は残す。写真を動かす設定画面には当てない。 */
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover {min-width:0;box-sizing:border-box}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover > h3 {gap:5px;letter-spacing:.03em;overflow-wrap:anywhere}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover[data-fabric="linen"] :is(h3,figcaption) {color:var(--binding-ink)}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:6px;justify-items:center;
+  width:100%;min-width:0;padding:0;margin:0;
+}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure > .fb-cover-photo {
+  grid-column:1;position:relative;margin:0;width:min(100%,44dvh);min-width:0;
+  aspect-ratio:1.52;overflow:hidden;transform:none;
+}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure > .fb-cover-photo img {
+  position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;
+}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure figcaption {
+  grid-column:1;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;
+  min-width:0;max-width:100%;gap:2px 9px;text-align:center;line-height:1.4;
+  font:700 calc(16px * var(--read-size,1))/1.4 var(--font-title);overflow-wrap:anywhere;
+}
+#fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure figcaption small {font-size:calc(12px * var(--read-size,1))}
+#fieldbook .fl-open .fb-cover-actions {display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+#fieldbook .fl-open .fb-cover-actions .fb-open-cover {
+  flex:1;min-width:0;min-height:max(44px,var(--tap-size,44px));font-weight:700;white-space:normal;overflow-wrap:anywhere;
+}
+#fieldbook .fl-open .fb-cover-actions .fb-cover-info {margin:0}
+#fieldbook .fl-open .fb-cover-actions :is(.fb-settings-open:not([hidden]),.fb-cover-info summary) {
+  display:grid;place-items:center;min-width:max(44px,var(--tap-size,44px));min-height:max(44px,var(--tap-size,44px));
+}
+#fieldbook .fb-own-records {display:grid;gap:4px;min-width:0}
+#fieldbook .fb-own-records h3 {
+  margin:0;padding:0 0 4px;color:var(--cover);font:700 calc(16px * var(--read-size,1))/1.4 var(--font-title);
+}
+#fieldbook .fb-own-records h3::after {content:none}
+#fieldbook .fb-own-records button {
+  display:grid;grid-template-columns:32px minmax(0,auto) minmax(0,1fr) 8px;align-items:center;gap:8px;
+  width:100%;min-width:0;min-height:max(49px,var(--tap-size,44px));box-sizing:border-box;
+  margin:0;padding:6px 12px 6px 7px;border:1px solid var(--edge);border-radius:6px;
+  text-align:left;color:var(--cover);background:var(--milk);font:inherit;cursor:pointer;
+  white-space:normal;overflow-wrap:anywhere;
+}
+#fieldbook .fb-own-records button .gp-icon {width:32px;height:32px}
+#fieldbook .fb-own-records button b {font:700 calc(15px * var(--read-size,1))/1.4 var(--font-title)}
+#fieldbook .fb-own-records button span {display:grid;justify-items:end;text-align:right;min-width:0;font-size:calc(14px * var(--read-size,1))}
+#fieldbook .fb-own-records button small {font-size:calc(12px * var(--read-size,1));line-height:1.5;font-variant-numeric:tabular-nums}
+#fieldbook .fb-own-records button::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+#fieldbook .fb-own-records [data-book-investigation="first"] {background:var(--linen)}
+#fieldbook .fb-own-records [data-book-investigation="first"]::before {
+  content:"";justify-self:center;width:13px;height:23px;background:#bc5e43;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 73%,0 100%);
+}
+#fieldbook .fb-own-records button:is(:focus-visible,:hover,.aim-over) {background:var(--meadow-tint)}
+#fieldbook .fb-own-records button:active {background:var(--paper)}
+#fieldbook .fb-results .fb-own-records {max-width:440px;margin:0 auto 14px}
+#fieldbook .fb-results .fb-own-records .fb-kept-photo {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;
+  min-width:0;background:var(--milk);border-radius:6px;padding:7px 7px 10px;gap:7px;
+}
+#fieldbook .fb-results .fb-own-records .fb-kept-photo:is(:focus-visible,:hover,.aim-over) {border-color:var(--pasture)}
+#fieldbook .fb-results .fb-own-records .fb-kept-photo:active {background:var(--meadow-tint)}
+#fieldbook .fb-own-records .fb-kept-photo::before,#fieldbook .fb-own-records .fb-kept-photo::after {content:none}
+#fieldbook .fb-own-records .fb-kept-photo .fb-frame {
+  display:grid;place-items:center;aspect-ratio:1.62;max-height:32dvh;border-radius:3px;
+  width:100%;overflow:hidden;background:var(--meadow-tint);
+}
+#fieldbook .fb-own-records .fb-kept-photo .fb-frame img {height:100%;width:100%;object-fit:contain}
+#fieldbook .fb-own-records .fb-kept-photo b {text-align:center}
+#fieldbook .fb-own-records .fb-kept-photo b span {display:inline;font-size:inherit}
+#fieldbook .fb-own-records .wx-sources {margin-block:0}
+#fieldbook .fb-own-records .wx-sources summary {min-height:44px;display:flex;align-items:center}
+
+/* 写真は広く、一覧・分類・ヒントは従来どおり。写真の縁にある手掛かりを切り取らない。 */
+#fieldbook > .fb-page-zukan > .gp-toolbar button {min-width:0;min-height:max(44px,var(--tap-size,44px));overflow-wrap:anywhere}
+#fieldbook > .fb-page-zukan #gp-options :is(select,input) {min-width:0;max-width:100%}
+body.touch #fieldbook > .fb-page-zukan #gp-options :is(select,input) {font-size:max(16px,1em)}
+#fieldbook > .fb-page-zukan #gp-options :is(button,summary,select,input) {min-height:max(44px,var(--tap-size,44px))}
+#fieldbook > .fb-page-zukan .fb-results > .fb-grid.reader-album {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;
+  max-width:760px;margin-inline:auto;
+}
+#fieldbook > .fb-page-zukan .fb-results > .fb-grid.reader-album:has(> .fb-card:only-child) {
+  grid-template-columns:minmax(0,1fr);width:min(100%,490px);
+}
+#fieldbook > .fb-page-zukan .reader-album .fb-card.fb-print {
+  padding:7px 7px 9px;gap:4px;display:flex;flex-direction:column;align-items:center;
+  min-width:0;border-radius:6px;white-space:normal;overflow-wrap:anywhere;
+}
+#fieldbook > .fb-page-zukan .fb-results > .reader-album .fb-card.fb-print .fb-frame,
+#fieldbook > .fb-page-diary .fb-card.fb-lead .fb-frame {
+  width:100%;aspect-ratio:1.48;max-height:41dvh;background:var(--meadow-tint);
+  border-radius:3px;overflow:hidden;
+}
+#fieldbook > .fb-page-zukan .fb-results > .reader-album .fb-card.fb-print .fb-frame img,
+#fieldbook > .fb-page-diary .fb-card.fb-lead .fb-frame img {width:100%;height:100%;object-fit:contain}
+#fieldbook > .fb-page-zukan .reader-album .fb-card.fb-print > b {font:700 calc(16px * var(--read-size,1))/1.35 var(--font-title)}
+#fieldbook > .fb-page-zukan .reader-album .fb-card.fb-print :is(small,.fl-card-note) {overflow-wrap:anywhere;text-wrap:balance}
+#fieldbook > .fb-page-zukan .reader-album .fb-card.fb-print:is(:hover,:focus-visible,.aim-over) {border-color:var(--pasture)}
+#fieldbook > .fb-page-zukan .reader-album .fb-card.fb-print:active {background:var(--meadow-tint)}
+#fieldbook > .fb-page-diary .fb-card.fb-lead {
+  width:min(100%,490px);margin:20px auto 14px;transform:none;flex-direction:column;
+  overflow-wrap:anywhere;
+}
+#fieldbook > .fb-page-diary .fb-pager > * {min-width:0;overflow-wrap:anywhere}
+#fieldbook > .fb-page-diary .fb-grid .fb-card {overflow-wrap:anywhere}
+#fieldbook > .fb-page-detail .fb-species figcaption a {min-height:max(44px,var(--tap-size,44px))}
+#fieldbook :is(.fb-page-cover,.fb-page-zukan,.fb-page-diary,.fb-ribbons,.fb-head,.fb-sections)
+  :is(button,summary,select,input,a):focus-visible {outline:3px solid var(--pasture);outline-offset:-3px}
+#fieldbook .fb-cover :is(button,summary):focus-visible {outline:3px solid currentColor;outline-offset:-4px}
+
+@media(max-width:700px) {
+  #fieldbook .fb-ribbons:has([data-book-investigation]) {gap:3px;padding:4px}
+  #fieldbook .fb-ribbons:has([data-book-investigation]) button {flex-direction:column;gap:1px;min-width:0;padding:3px 2px}
+  #fieldbook .fb-ribbons:has([data-book-investigation]) button .gp-icon {width:23px;height:23px}
+  #fieldbook > .fb-head:has(.fb-scene) .fb-title-sec {font-size:calc(16px * var(--read-size,1))}
+  #fieldbook > .fb-head .fb-scene {height:clamp(49px,7dvh,63px)}
+  #fieldbook .fb-own-records button {gap:6px}
+  #fieldbook > .fb-page-zukan .fb-results > .fb-grid.reader-album {gap:10px}
+  #fieldbook > .fb-page-zukan .reader-guide .fb-card {white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:520px) {
+  #fieldbook > .fb-page-zukan .fb-results > .fb-grid.reader-album {grid-template-columns:minmax(0,1fr)}
+  #fieldbook > .fb-page-zukan .fb-results > .reader-album .fb-card.fb-print .fb-frame {max-height:32dvh}
+  #fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure > .fb-cover-photo {width:min(100%,35dvh)}
+  #fieldbook > .fb-page-cover > .fl-open > .fb-cover {padding-block:13px;row-gap:4px}
+}
+@media(max-width:365px) {
+  #fieldbook > .fb-head .fb-scene {flex-basis:15vw}
+  #fieldbook > .fb-page-zukan .fb-results > .fb-grid.reader-guide {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #fieldbook > .fb-page-cover > .fl-open > .fb-cover .fb-open-cover .ic {display:none}
+}
+@media(max-height:510px) {
+  #fieldbook > .fb-head .fb-scene {height:42px}
+  #fieldbook .fb-ribbons:has([data-book-investigation]) button {flex-direction:row;min-height:max(44px,var(--tap-size,44px))}
+  #fieldbook .fb-ribbons:has([data-book-investigation]) button .gp-icon {display:none}
+  #fieldbook > .fb-page-cover > .fl-open > .fb-cover > figure > .fb-cover-photo {width:min(100%,39dvh)}
+}
+@media(forced-colors:active) {
+  #fieldbook .fb-own-records [data-book-investigation="first"]::before {background:CanvasText}
+}

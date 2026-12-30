@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
 import { localRelay } from "./local-relay.mjs";
 import { arenaSlots } from "../src/games/tag/tag-match.js";
-import { makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { huntVersion, makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
 
 const relay = localRelay();
 const sockets = [];
@@ -49,7 +49,9 @@ async function expect(p, type, timeout = 5000) {
 
 async function join(name, pass, options = {}) {
   const p = await connect("/tag");
-  p.send({ t: "join", v: 2, name, pass, rule: "normal", count: 0, want: false, ...options });
+  const request = { t: "join", v: 2, name, pass, rule: "normal", count: 0, want: false, ...options };
+  if (request.rule === "hunt") request.v = huntVersion(request.v);
+  p.send(request);
   return p;
 }
 function run(p, x, options) {

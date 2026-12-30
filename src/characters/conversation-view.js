@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { makePerson, makeDog, makeShiori } from "./models.js";
 import { disposeModel } from "./model-resources.js";
 import { greet } from "./conversation-gesture.js";
+import { replyFace, welcomeInset, menuInset } from "./portrait-eyes.js";
 
 // 散歩のカメラや人を動かさず、同じ描画先に会話の間だけ別の構図を映す。
 export function createConversationView({ renderer, world, player, getAvatar, insideBuilding, markers }) {
@@ -64,7 +65,7 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     }
     const hidden = [markers.balls, markers.poles].filter(o => o.visible);
     world.traverseVisible(o => {
-      if (o.isSprite || o.userData.rig || o.userData.npcIndex != null) hidden.push(o);
+      if (o.isSprite || o.userData.rig || o.userData.walkPet || o.userData.npcIndex != null) hidden.push(o);
     });
     try {
       for (const o of hidden) o.visible = false;
@@ -135,16 +136,15 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     const cycle = replies % 3;
     const delay = replies ? 0 : .37;
     const nod = still ? 0 : Math.sin(Math.PI * smooth(t, delay, delay + .68));
-    const smile = cycle !== 1 && t > delay + .12 && t < delay + (replies ? 1.38 : 1.86);
+    const expression = replyFace(t, replies, still);
     if (!still) actor.userData.animate(0, 0, 0, { lookYaw:0 });
     else if (!cast.still) actor.userData.animate(0, 0);
     cast.still = still;
     actor.rotation.y = Math.PI + .15 - .78 * (1 - turn);
-    const tilt = cycle === 1 ? .16 : -.08;
+    const tilt = cycle === 1 ? .104 : -.062;
     rig.head.rotation.set(.085 * (1-look) - .115 * nod,
       .65 * (look-turn) - .13 * look, -.035 + tilt * nod + (still ? 0 : .026 * Math.sin(age * 1.45)));
-    if (still) rig.setFace(replies % 2 ? "normal" : "happy");
-    else if (smile) rig.setFace("happy");
+    if (expression) rig.setFace(expression);
     if (!still) {
       // 返事が早くても、挨拶で出した手は途中で戻さない。
       if (age < 1.97) greet(rig, age - .37, true, true);
@@ -153,7 +153,7 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     const short = screenHeight <= 510;
     const height = Math.max(1.08 / aspect, short ? 2.04 : 2.12);
     camera.position.z = height / (2 * Math.tan(camera.fov*Math.PI/360));
-    const inset = Math.max(.18, Math.min(.235, 122 / screenHeight));
+    const inset = menuInset(screenHeight, aspect);
     actor.position.set(0, height * (.5 - inset) - top, 0);
     renderer.render(scene, camera);
   }
@@ -186,7 +186,8 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     actor.rotation.y = THREE.MathUtils.lerp(pair ? .87 : 2.14, pair ? 2.43 : 3.04, turn);
     rig.head.rotation.set(sky * (1-look) - .14*nod - .27*glance, .8*(look-turn) + (pair ? -.03 : .055)*look, -.065*nod + .043*look);
     const smiling = report || beat === "reply" || familiar;
-    if (smiling && t > .27 && (report || t < 1.35)) rig.setFace("happy");
+    const smileEnd = speaker.style === "shiori" && beat === "welcome" ? 1.03 : 1.35;
+    if (smiling && t > .27 && (t < smileEnd || (report && speaker.style !== "shiori"))) rig.setFace("happy");
     else if (look < .25) rig.setFace("focus");
     else if (still) rig.setFace("normal");
     if (report) rig.body.position.y += .045 * Math.sin(Math.PI * smooth(t, .05, .58));
@@ -198,7 +199,10 @@ export function createConversationView({ renderer, world, player, getAvatar, ins
     const height = dog ? top / (short ? .32 : .365) : Math.max((pair ? 1.26 : 1) / aspect, pair ? 2.13 : 1.69);
     const span = Math.min(dog ? 1.92 : 1.42, height * aspect);
     const z = camera.position.z = height / (2 * Math.tan(camera.fov*Math.PI/360));
-    const ground = height*(short ? .155 : .187) - top;
+    const level = speaker.style === "shiori" && beat === "welcome" && sideways
+      ? .5 - welcomeInset(canvas.clientHeight, sideways)
+      : short ? .155 : .187;
+    const ground = height * level - top;
     actor.position.set(pair ? .183*span : dog ? .10*span : 0, ground, 0);
     if (self) {
       if (!still) self.userData.animate(0, 0);

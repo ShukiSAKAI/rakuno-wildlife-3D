@@ -113,10 +113,15 @@ export function lessonPicture(id, touch) {
     default: return "";
   }
 }
+export function lookControl(mode = globalThis.document?.documentElement?.dataset?.cameraInput) {
+  if (mode === "move") return "マウス移動";
+  if (mode === "lock") return "マウスを動かす";
+  return "右ドラッグ";
+}
 export function movementGuide(touch) {
   return pictureSteps([
     [movePicture(touch), "歩く", touch ? "左下を倒す" : "W A S D"],
-    [lookPicture(touch), "見回す", touch ? "景色をなぞる" : "マウスを動かす"],
+    [lookPicture(touch), "見回す", touch ? "景色をなぞる" : lookControl()],
     [scenePrint("walk", photoMark()), "写真を見る", touch ? "印をタップ" : "印をクリック"],
   ], "trail-move");
 }

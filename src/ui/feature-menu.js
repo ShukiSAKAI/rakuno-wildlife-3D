@@ -1,12 +1,12 @@
 import { icon } from "./icons.js";
 import { closeSheet, resetSheet } from "./sheet.js";
 import { groups, pages, spread, esc } from "./feature-pages.js";
-import { illustration, landscape } from "./field-art.js";
+import { menuArtwork, menuFront, menuFooter } from "./walk-menu-art.js";
 import { createToolPocket, toolAction } from "./walk-tools.js";
 
 import { moveFocus } from "./choice-focus.js";
 
-export function createFeatureMenu({ touch, available, sections, opened, closed, companion, autoTool, info, center }) {
+export function createFeatureMenu({ touch, available, sections, opened, closed, companion, autoTool, info, center, menuSuggestion }) {
   const trigger = document.getElementById(touch ? "t-pause" : "pc-features");
   const shade = document.createElement("div"), menu = document.createElement("section");
   shade.id = "feature-shade";
@@ -18,7 +18,7 @@ export function createFeatureMenu({ touch, available, sections, opened, closed, 
   trigger.setAttribute("aria-controls",menu.id);
   menu.hidden = shade.hidden = true;
   document.body.append(shade,menu);
-  let panel = null, origin = null, current = -1, group, last = 1;
+  let panel = null, origin = null, current = -1, group, last = 1, suggestion;
   const pocket = createToolPocket({
     touch, available, enter, choose, close,
     action: id => id === "info" ? {run:info} : toolAction(id, sections(), autoTool),
@@ -56,23 +56,22 @@ export function createFeatureMenu({ touch, available, sections, opened, closed, 
     let content;
     if (index < 0) {
       group = null;
-      const buttons = groups.map(([art,name,i]) =>
-        `<button type="button" data-group="${i}" class="gp-object">${illustration(art)}<b>${name}</b></button>`);
-      content = `<div class="gp-top">${landscape}<h2 id="gp-title">散歩メニュー</h2></div>
-        <div class="gp-buttons">${buttons.join("")}</div>`;
+      const next = menuSuggestion?.();
+      suggestion = next?.title && next.label && typeof next.run === "function" ? next : null;
+      content = menuFront(groups, suggestion, esc);
     } else {
       last = index;
       group = sections()[index];
       const symbol = groups.find(g => g[2] === index)[0];
       const leaf = Math.max(0,pages[index].findIndex(([,ids]) => ids.includes(target)));
       content = `<div class="gp-name"><button type="button" data-home aria-label="メニューに戻る">${icon("back")}</button>
-        ${illustration(symbol)}<h2 id="gp-title">${esc(group.title)}</h2></div>
+        ${menuArtwork(symbol)}<h2 id="gp-title">${esc(group.title)}</h2></div>
         ${spread(index,group.items,leaf,companion(),touch)}`;
     }
     menu.classList.toggle("gp-sub",index >= 0);
     menu.innerHTML = `<div class="gp-content ${animate ? index < 0 ? "gp-back" : "gp-in" : ""}">${content}</div>
       <button type="button" class="gp-x" data-exit aria-label="閉じて散歩に戻る">${icon("close")}</button>
-      <div class="gp-bottom"><button type="button" class="gp-resume" data-exit>${icon("walk")}散歩をつづける</button></div>`;
+      ${menuFooter(touch,index >= 0)}`;
     const selector = index < 0 ? `[data-group="${last}"]` : target != null ?
       `[data-item="${target}"]` : "[data-part]:not([hidden]) [data-item]:not([data-locked])";
     const focus = menu.querySelector(selector) || menu.querySelector("[data-home]");
@@ -104,6 +103,14 @@ export function createFeatureMenu({ touch, available, sections, opened, closed, 
     if (!b || b.disabled || menu.classList.contains("closing")) return;
     if (b.hasAttribute("data-exit")) return close();
     if (b.hasAttribute("data-home")) return back();
+    if (b.hasAttribute("data-continue") && suggestion) {
+      return choose(suggestion,() => {
+        open();
+        const bookmark = menu.querySelector("[data-continue]");
+        bookmark?.focus({preventScroll:true});
+        if (bookmark && !touch && document.pointerLockElement) center(bookmark);
+      });
+    }
     if (b.dataset.group != null) return draw(Number(b.dataset.group));
     if (b.dataset.leaf != null) {
       for (const tab of menu.querySelectorAll("[data-leaf]")) tab.setAttribute("aria-pressed",String(tab === b));

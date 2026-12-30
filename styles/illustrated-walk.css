@@ -1,0 +1,499 @@
+/* ひだまりの散歩メニュー。リスのいる森の下で、次の一歩と八つの入口を選ぶ。 */
+#feature-menu.grove-panel {
+  --panel:min(976px,calc(100vw - 40px));
+  --rule:#a5ad8561;
+  --page-text:var(--read-size,1);
+  height:min(650px,88dvh);
+  background:var(--grain),linear-gradient(115deg,#fff8e8,#fff9eb 52%,#fff6e0);
+  border-color:#fff0c9;
+  color:#22493c;
+}
+body.touch #feature-menu.grove-panel:not([hidden]) {
+  max-width:976px;
+  max-height:88dvh;
+  padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
+}
+#feature-menu.grove-panel .gp-content,
+body.touch #feature-menu.grove-panel.gp-sub .gp-content {
+  height:auto;
+  flex:1;
+  touch-action:pan-y pinch-zoom;
+}
+#feature-menu.grove-panel .gp-top {
+  height:min(16.67cqw,21dvh);
+  min-height:88px;
+  background:#e9efd9 url("../assets/illustrations/forest-menu.webp") 24% 36%/cover no-repeat;
+}
+#feature-menu.grove-panel .gp-top #gp-title {
+  top:50%;left:50%;right:auto;
+  width:max-content;max-width:calc(100% - 100px);
+  transform:translate(-50%,-50%);
+  padding:.13em .62em .17em;
+  color:#1c4031;
+  background:#fff9e9f2;
+  clip-path:polygon(1% 3%,36% 1%,62% 4%,92% 2%,99% 3%,98.5% 19%,100% 41%,99% 68%,99.7% 96%,85% 95%,70% 98%,18% 97%,.6% 100%,1.1% 72%,0% 20%);
+  font-size:clamp(24px,4.1cqw,39px);
+  line-height:1.28;
+  letter-spacing:.035em;
+  text-shadow:none;
+  text-wrap:balance;
+}
+body.touch #feature-menu.grove-panel .gp-x {right:max(6px,env(safe-area-inset-right))}
+#feature-menu.grove-panel button:focus-visible {outline:3px solid #306583;outline-offset:-3px}
+#feature-menu.grove-panel .gp-resume:focus-visible,
+#feature-menu.grove-panel .pg-tabs [aria-pressed=true]:focus-visible {outline-color:#f3ac7a}
+#feature-menu.grove-panel .gp-spread {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  flex:1 0 auto;
+}
+#feature-menu .gp-spread:has(.gp-bookmark) {grid-template-columns:32% minmax(0,1fr)}
+#feature-menu.grove-panel .gp-bookmark {
+  min-width:0;
+  flex-direction:column;
+  gap:2.25cqw;
+  padding:2cqw 2.5cqw;
+  border-radius:0;
+  border-right:1px solid var(--rule);
+  background:repeating-linear-gradient(to bottom,transparent 0 27px,#b1b68730 27px 28px),
+    linear-gradient(to left,#9e774d22,transparent 5%);
+  box-shadow:4px 0 6px #84561e0c;
+}
+#feature-menu .gp-print {
+  position:relative;
+  display:block;
+  flex:none;
+  width:94%;
+  aspect-ratio:5 / 3;
+  transform:rotate(-3deg);
+  border:5px solid #fffdf5;
+  background:#e0e9cf;
+  border-radius:4px;
+  box-shadow:0 1px 2px #8868376b,0 4px 9px #865d322b;
+}
+#feature-menu .gp-print::before {
+  content:"";
+  position:absolute;
+  top:-11%;left:32%;
+  width:36%;height:17%;
+  transform:rotate(8deg);
+  background:repeating-linear-gradient(110deg,#b2bc8bd9 0 6px,#e2e3b5ec 6px 12px);
+}
+#feature-menu .gp-print img {display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#feature-menu .gp-next {display:grid;gap:5px;max-width:100%;min-width:0;text-wrap:balance;overflow-wrap:anywhere}
+#feature-menu .gp-next small {font:700 calc(14px * var(--page-text))/1.45 var(--font-text);color:#4c6755}
+#feature-menu .gp-next b {font:700 calc(19px * var(--page-text))/1.35 var(--font-title)}
+#feature-menu .gp-next b::after {
+  content:"";display:inline-block;width:.36em;height:.36em;
+  margin:0 .22em .12em .8em;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);
+}
+#feature-menu .gp-buttons {
+  min-width:0;
+  align-content:space-evenly;
+  padding:1.15cqw 1.7cqw;
+  gap:.9cqw .25cqw;
+}
+#feature-menu.grove-panel .gp-object {
+  gap:5px;
+  padding:8px 2px;
+  border-radius:16px;
+  text-align:center;
+  overflow-wrap:anywhere;
+  touch-action:pan-y pinch-zoom;
+}
+#feature-menu .gp-object .gp-icon {width:clamp(63px,min(10.3cqw,13.3dvh),101px);min-width:0;object-fit:contain}
+#feature-menu .gp-object:nth-child(n+5) .gp-icon {width:clamp(57px,min(9.15cqw,11.5dvh),90px)}
+#feature-menu .gp-object .gp-words {display:grid;gap:3px;max-width:100%}
+#feature-menu.grove-panel .gp-object b {
+  font:700 calc(clamp(15px,1.85cqw,18px) * var(--page-text))/1.4 var(--font-title);
+  letter-spacing:0;white-space:normal;text-wrap:balance;
+}
+#feature-menu .gp-object small {
+  font:500 calc(clamp(12px,1.4cqw,14px) * var(--page-text))/1.45 var(--font-text);
+  color:#4b6252;letter-spacing:0;text-wrap:balance;
+}
+#feature-menu .gp-short {display:none}
+#feature-menu .gp-pack {position:relative;display:grid}
+#feature-menu .gp-object .gp-pack .gp-icon + .gp-icon {
+  position:absolute;bottom:1%;right:0;width:46%;
+  border:1.5px solid #315441;border-radius:50%;background:#fff9e7;
+}
+#feature-menu .gp-name .gp-icon, #feature-menu .pg-pic .gp-icon {object-fit:contain}
+#feature-menu .pg-pic .pg-seal .gp-icon {height:84%}
+/* 牧草地の白い柵を中心に、左端の建物と牛は枠の外へ。 */
+#feature-menu .pg-pic.pg-guide-bulletin > img {left:auto;right:0;width:136%;max-width:none;object-position:right center}
+#feature-menu.grove-panel .pg-action.gp-pets {
+  width:min(410px,100%);align-self:center;
+  flex-flow:row;justify-content:start;gap:9px;
+  padding:5px 12px;border-radius:10px;
+  background:#e2edd2;box-shadow:inset 0 0 0 1px #a1b696,inset 0 -2px #9db79a;
+  text-align:left;overflow-wrap:anywhere;
+}
+#feature-menu.grove-panel .gp-pets .gp-icon {width:34px;flex:none}
+#feature-menu .gp-pets span {margin-left:auto;font:500 calc(13px * var(--page-text))/1.33 var(--font-text);color:#426148}
+#feature-menu .gp-pets::after {
+  content:"";flex:none;width:7px;height:7px;
+  border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);
+}
+#feature-menu.grove-panel .gp-pets:is(:active,:focus-visible,.aim-over) {background:#cbe2bd}
+#feature-menu .pg-leaf:has(.gp-pets) {gap:clamp(6px,1.2dvh,13px)}
+#feature-menu .pg-leaf:has(.gp-pets) .pg-minor {padding-top:6px}
+#feature-menu .gp-bottom {padding:9px 0 18px;margin-inline:4.3cqw}
+#feature-menu.grove-panel .gp-resume {
+  min-width:min(342px,52%);
+  font-size:calc(clamp(16px,2.2cqw,21px) * var(--page-text));
+  min-height:clamp(48px,7.2dvh,56px);
+}
+body:not(.touch) #feature-menu.grove-panel .gp-bottom.gp-keys {
+  display:grid;
+  grid-template-columns:1fr minmax(240px,39%) 1fr;
+  border-top:1px dashed var(--rule);
+  gap:2.5cqw;padding-block:13px 18px;
+}
+#feature-menu .gp-keys::before,#feature-menu .gp-keys::after {display:none}
+#feature-menu .gp-keys > span {font:700 14px/1.4 var(--font-text);color:#4c6755;justify-self:center}
+#feature-menu .gp-keys kbd {
+  display:inline-block;padding:3px 8px;border-radius:6px;background:#f5ecd6;
+  border:1px solid #d8d1b7;box-shadow:0 1px #b8b396;font:700 14px/1.25 var(--font-text);margin-right:3px;
+}
+
+/* スマホではしおりと上の四つの絵を大きく。次の一歩が空なら八つの絵だけを広げる。 */
+@media(max-width:754px) and (min-height:481px) {
+  #feature-menu.grove-panel {--panel:min(550px,calc(100vw - 20px));height:min(735px,88dvh)}
+  body.touch #feature-menu.grove-panel:not([hidden]) {max-width:568px}
+  #feature-menu.grove-panel .gp-top {
+    min-height:0;
+    height:min(26.39cqw,136px);
+    background-image:url("../assets/illustrations/forest-narrow.webp");
+  }
+  #feature-menu.grove-panel .gp-top #gp-title {
+    left:55%;max-width:calc(85cqw - 130px);
+    font-size:clamp(16px,4.85cqw,23px);
+    letter-spacing:.02em;padding-inline:.41em;
+  }
+  #feature-menu.grove-panel .gp-spread {display:flex;flex-direction:column}
+  #feature-menu.grove-panel .gp-bookmark {
+    flex:none;flex-direction:row;gap:5cqw;
+    padding:14px 5cqw 12px 4cqw;
+    justify-content:start;
+    background:linear-gradient(#e4ead360,#e7ead249);
+    border-right:0;border-bottom:1px dashed var(--rule);
+    box-shadow:none;
+  }
+  #feature-menu .gp-print {width:clamp(67px,25cqw,122px);aspect-ratio:1.12;border-width:4px}
+  #feature-menu .gp-next {text-align:left;gap:3px}
+  #feature-menu .gp-next small {font-size:calc(clamp(12px,3.5cqw,15px) * var(--page-text))}
+  #feature-menu .gp-next b {font-size:calc(clamp(15px,4.2cqw,18px) * var(--page-text))}
+  #feature-menu .gp-buttons {flex:1 0 auto;gap:5px .75cqw;padding:7px 2.5cqw}
+  #feature-menu.grove-panel .gp-object {gap:2px;padding:5px 0;letter-spacing:0}
+  #feature-menu .gp-object:nth-child(-n+4) {grid-column:span 2}
+  #feature-menu .gp-object:nth-child(n+5) .gp-words {display:none}
+  #feature-menu .gp-object:nth-child(n+5) .gp-short {display:block;max-width:100%;font-size:calc(clamp(14px,3.85cqw,17px) * var(--page-text))}
+  #feature-menu .gp-object .gp-icon {width:clamp(48px,min(21cqw,9.5dvh),95px)}
+  #feature-menu .gp-object:nth-child(n+5) .gp-icon {width:clamp(42px,min(14.75cqw,6.9dvh),68px)}
+  #feature-menu .gp-object .gp-words {gap:0}
+  #feature-menu.grove-panel .gp-object b {font-size:calc(clamp(15px,4.4cqw,18px) * var(--page-text))}
+  #feature-menu .gp-object small {font-size:calc(clamp(12px,3.5cqw,15px) * var(--page-text))}
+  #feature-menu.grove-panel .gp-resume {min-width:min(90%,max(64%,12em));min-height:48px;gap:9px}
+  body.touch #feature-menu.grove-panel:not([hidden]) .gp-bottom {padding-block:3px 17px}
+}
+@media(max-width:754px) and (min-height:691px) {
+  #feature-menu.grove-panel .pg-main .pg-pic {height:clamp(84px,min(31cqw,14.4dvh),134px)}
+  #feature-menu.grove-panel .pg-minor .pg-pic {height:clamp(42px,min(18cqw,8.9dvh),87px)}
+  #feature-menu.grove-panel .pg-action.gp-pets {min-height:52px}
+}
+@media(max-width:754px) and (max-height:690px) {
+  #feature-menu.grove-panel .gp-bookmark {padding-block:9px}
+  #feature-menu .gp-print {aspect-ratio:1.38;width:min(24cqw,12dvh)}
+  #feature-menu .gp-buttons {row-gap:2px;padding-block:3px}
+  #feature-menu.grove-panel .gp-object {gap:1px;padding-block:2px}
+  #feature-menu .gp-object .gp-icon {width:clamp(42px,8.55dvh,59px)}
+  #feature-menu .gp-object:nth-child(n+5) .gp-icon {width:clamp(36px,6.9dvh,47px)}
+  body.touch #feature-menu.grove-panel:not([hidden]) .gp-bottom {padding-block:2px 10px}
+  #feature-menu.grove-panel .gp-resume {min-height:44px}
+}
+@media(max-height:480px) {
+  #feature-menu .pg-leaf:has(.gp-pets) {display:grid;grid-template-columns:45% minmax(0,1fr)}
+  #feature-menu .pg-leaf:has(.gp-pets) .pg-lead {grid-row:1/3;width:auto}
+  #feature-menu.grove-panel .pg-action.gp-pets {width:100%;font-size:13px}
+  #feature-menu.grove-panel:not(.gp-sub),
+  body.touch #feature-menu.grove-panel:not(.gp-sub):not([hidden]) {
+    width:min(96vw,844px);max-width:96vw;max-height:88dvh;inset:0;margin:auto;
+  }
+  #feature-menu.grove-panel .gp-top {min-height:0;height:clamp(48px,15dvh,69px)}
+  #feature-menu.grove-panel .gp-top #gp-title {font-size:18px}
+  #feature-menu .gp-spread:has(.gp-bookmark) {grid-template-columns:27% minmax(0,1fr)}
+  #feature-menu .gp-print {width:min(90%,34dvh);aspect-ratio:5/3}
+  #feature-menu .gp-next :is(small,b) {font-size:13px}
+  #feature-menu.grove-panel .gp-bookmark {gap:8px;padding:6px}
+  #feature-menu.grove-panel .gp-object .gp-words {display:none}
+  #feature-menu.grove-panel .gp-object .gp-short {display:block;font-size:14px;max-width:100%}
+  #feature-menu.grove-panel .gp-buttons {padding:3px 1.6cqw;gap:1px}
+  #feature-menu.grove-panel .gp-object {padding:1px;gap:1px}
+  #feature-menu.grove-panel .gp-object .gp-icon {width:clamp(34px,12dvh,60px)}
+  #feature-menu.grove-panel .gp-object .gp-pack .gp-icon + .gp-icon {width:46%}
+  #feature-menu.grove-panel .gp-resume {min-height:44px;font-size:15px}
+  body:not(.touch) #feature-menu.grove-panel .gp-bottom.gp-keys {padding-block:2px 9px}
+}
+@media(max-width:626px) {
+  body:not(.touch) #feature-menu.grove-panel .gp-bottom.gp-keys {display:flex;gap:0}
+  #feature-menu .gp-keys > span {display:none}
+}
+@media(hover:hover) {
+  #feature-menu.grove-panel .gp-bookmark:hover {background-color:#f2ebd2}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) #feature-menu .pg-action:is(:focus-visible,.aim-over,:hover):not(:active) .pg-pic {
+    transform:translateY(-3px);
+  }
+  html:not(.less-motion) #feature-menu .gp-object:is(:hover,:focus-visible,.aim-over,:active) .gp-icon {
+    transform:translateY(-2px) rotate(-3deg) scale(1.04);
+  }
+  html:not(.less-motion) #feature-menu .gp-print {transition:transform .21s var(--field-curve)}
+  html:not(.less-motion) #feature-menu .gp-bookmark:is(:hover,:focus-visible,.aim-over) .gp-print {transform:rotate(1deg) translateY(-3px)}
+}
+
+/* 散歩の近道。大きい紙の面には中身を読み取れる絵を、動く景色には濃い緑を使う。 */
+body.walk-illustrated {
+  --walk-sheet:linear-gradient(165deg,#fffff8,#fff7e3);
+  --walk-fern:linear-gradient(165deg,#35785c,#1f5243 86%);
+  --walk-pine:linear-gradient(#2d5c4b,#1b4137);
+  --walk-frame:inset 0 1px #ffffffc9,inset 0 -2px #8f734636,inset 0 0 0 1px #735e3426;
+  --walk-deep:inset 0 1px #ffffff4a,inset 0 -2px #09291d66;
+  --walk-ink:#1d4437;
+}
+body.walk-illustrated :is(#pc-grove-tools,#t-more) {--walk-art:url("../assets/illustrations/hud-gear.svg")}
+body.walk-illustrated :is(#pc-book,#t-book) {--walk-art:url("../assets/illustrations/hud-book.svg")}
+body.walk-illustrated :is(#pc-chat,#t-chat) {--walk-art:url("../assets/illustrations/hud-chat.svg")}
+body.walk-illustrated :is(#t-photo,#walk-picture) {--walk-art:url("../assets/illustrations/hud-camera.svg")}
+body.walk-illustrated #walk-keys {--walk-art:url("../assets/illustrations/hud-keys.svg")}
+body.walk-illustrated #pc-home {--walk-art:url("../assets/illustrations/hud-avenue.svg")}
+body.walk-illustrated #pc-settings {--walk-art:url("../assets/illustrations/hud-rest.svg")}
+body.walk-illustrated :is(#pc-info,#t-info) {--walk-art:url("../assets/illustrations/hud-help.svg")}
+body.walk-illustrated #pc-features {--walk-art:url("../assets/illustrations/hud-pasture.svg")}
+body.walk-illustrated #t-pause {--walk-art:url("../assets/illustrations/hud-menu.svg")}
+/* OSが配色を指定する場合は、背景画像の代わりに元の輪郭を残す。 */
+@media(forced-colors:none) {
+  body.walk-illustrated :is(#side-buttons,#t-buttons,#walk-shortcuts,#keyhint)
+    :is(#pc-features,#pc-grove-tools,#pc-book,#pc-chat,#pc-info,#pc-home,#pc-settings,#t-book,#t-more,#t-chat,#t-photo,#walk-picture,#walk-keys) > :is(.gp-icon,.ic),
+  body.walk-illustrated.touch :is(#t-info,#t-pause) > .ic {
+    background:var(--walk-art) no-repeat center/contain;
+    padding:0;border-radius:0;filter:none;
+  }
+  body.walk-illustrated :is(#side-buttons,#t-buttons,#walk-shortcuts,#keyhint)
+    :is(#pc-features,#pc-grove-tools,#pc-book,#pc-chat,#pc-info,#pc-home,#pc-settings,#t-book,#t-more,#t-chat,#t-photo,#walk-picture,#walk-keys) > :is(.gp-icon,.ic) > *,
+  body.walk-illustrated.touch :is(#t-info,#t-pause) > .ic > * {display:none}
+}
+body.walk-illustrated :is(#walk-fold,#walk-shortcuts button,#keyhint button) {
+  font:700 12px/1.35 var(--font-text);letter-spacing:0;cursor:pointer;box-sizing:border-box;
+  touch-action:manipulation;pointer-events:auto;border:0;
+}
+body.walk-illustrated #walk-fold::after {
+  content:"";display:block;width:10px;height:10px;margin:3px 0;
+  border:solid currentColor;border-width:0 3px 3px 0;border-radius:0 0 3px;
+  transform:rotate(-135deg);
+}
+body.walk-illustrated:not(.touch) #side-buttons,body.walk-illustrated.touch #hud #walk-shortcuts {
+  display:grid;
+  gap:3px;
+  width:max-content;
+  box-sizing:border-box;
+  border:1px solid #ffffffbf;
+  border-radius:10px;
+  background:linear-gradient(140deg,#f9edce,#d6d8b8);
+  box-shadow:var(--shadow),inset 0 0 0 1px #fffbe2,inset 0 -3px #bfaf81;
+}
+
+/* 左下の八つの近道。固定した道具が増えた場合は、上に一行だけ足す。 */
+body.walk-illustrated:not(.touch) #side-buttons {
+  grid-template-columns:repeat(2,93px);padding:5px;max-width:none;
+  bottom:calc(36px + env(safe-area-inset-bottom));
+}
+body.walk-illustrated:not(.touch) #side-buttons .gp-kit-row {display:contents}
+body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-grove-tools,#pc-features,#walk-fold) {
+  display:grid;grid-template-columns:auto auto;grid-template-rows:30px auto;
+  width:100%;height:auto;min-height:58px;min-width:0;box-sizing:border-box;
+  align-content:center;justify-content:center;justify-items:center;align-items:center;
+  gap:1px 3px;padding:4px 2px;border:0;border-radius:7px;
+  color:var(--walk-ink);font-size:12px;line-height:1.3;letter-spacing:0;text-align:center;
+  background:var(--walk-sheet);box-shadow:var(--walk-frame);
+}
+body.walk-illustrated:not(.touch) #side-buttons #pc-features {
+  order:-4;color:white;background:var(--walk-fern);box-shadow:var(--walk-deep);
+}
+body.walk-illustrated:not(.touch) #side-buttons #pc-grove-tools {order:-3;grid-template-columns:auto}
+body.walk-illustrated:not(.touch) #side-buttons #pc-book {order:-2}
+body.walk-illustrated:not(.touch) #side-buttons #pc-chat {order:-1}
+body.walk-illustrated #side-buttons #pc-chat[data-unread]::after {right:2px;top:2px}
+body.walk-illustrated:not(.touch) #side-buttons #walk-fold {
+  order:3;background:linear-gradient(#e5f0dd,#caddc5);
+}
+body.walk-illustrated:not(.touch) #walk-fold::after {grid-row:1;grid-column:1/-1}
+body.walk-illustrated:not(.touch) #walk-fold[aria-expanded=true]::after {transform:rotate(45deg);margin-top:-4px}
+body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-features,#pc-grove-tools) .gp-icon {
+  display:block;width:30px;height:30px;grid-column:1/-1;
+}
+body.walk-illustrated:not(.touch) #side-buttons #pc-features > .gp-icon {width:81px}
+body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-features) span:not(.t-count) {
+  display:inline;min-width:0;max-width:100%;font-size:12px;white-space:normal;overflow-wrap:anywhere;
+}
+body.walk-illustrated:not(.touch) #side-buttons #pc-book .t-count {top:2px;left:3px;padding-inline:3px}
+body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-features) kbd {
+  display:inline;justify-self:center;font-size:11px;line-height:1.35;min-width:13px;padding:0 2px;
+  color:#254937;background:#f5f9ed;border:1px solid #aec2ad;box-shadow:inset 0 -1px #cbd6ba;
+}
+body.walk-illustrated:not(.touch) #side-buttons #t-fixed {
+  position:static;transform:none;grid-column:1/-1;display:flex;gap:3px;order:-5;
+}
+body.walk-illustrated:not(.touch) #side-buttons #t-fixed:empty {display:none}
+body.walk-illustrated:not(.touch) #side-buttons #t-fixed button {
+  flex:1 1 0;grid-template-columns:minmax(0,1fr);background:#e0eddc;
+}
+body.walk-illustrated:not(.touch) #side-buttons #t-fixed small {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+body.walk-illustrated:not(.touch) #side-buttons #t-fixed button.stopping {background:#ffdec5}
+body.walk-illustrated:not(.touch).shortcuts-folded #side-buttons
+  :is(#pc-chat,#pc-info,#pc-home,#pc-settings,#pc-book,#pc-grove-tools,#t-fixed button:not(.stopping)),
+body.walk-illustrated:not(.touch).shortcuts-folded #side-buttons #t-fixed:not(:has(.stopping)) {display:none}
+body.walk-illustrated:not(.touch) #hud :is(#online:not(:empty),#journal-btn) {min-height:44px}
+body.walk-illustrated:not(.touch) #hud :is(#filters-toggle:not(.filtered),#online:not(:empty)),
+body.walk-illustrated.touch #hud-bar #hud-toggle {
+  background:var(--walk-sheet);color:var(--walk-ink);box-shadow:var(--walk-frame);
+}
+body.walk-illustrated:not(.touch) #hud #journal-btn,body.walk-illustrated.touch #hud #t-quest.has-request {
+  background:linear-gradient(#ffe697,#efc861);color:var(--walk-ink);
+  box-shadow:var(--shadow),inset 0 1px #fff0b1,inset 0 -2px #a05d2361;
+}
+body.walk-illustrated.touch #hud #t-quest.has-request :is(.ic,i) {color:inherit}
+
+/* 画面下の操作一覧は近道を畳んでも残す。ボタン以外は景色の操作を妨げない。 */
+body.walk-illustrated:not(.touch) #bottom-hud {
+  inset-inline:calc(228px + env(safe-area-inset-left)) max(18px,env(safe-area-inset-right));
+  bottom:calc(37px + env(safe-area-inset-bottom));
+}
+@media(min-width:1200px) {
+  body.walk-illustrated:not(.touch) #bottom-hud {right:calc(228px + env(safe-area-inset-right))}
+}
+body.walk-illustrated:not(.touch) #keyhint {
+  align-items:center;
+  gap:4px 12px;
+  padding:3px 5px 3px 12px;
+  box-sizing:border-box;
+  color:#fffbee;
+  background:var(--walk-pine);
+  border-radius:8px;
+  box-shadow:var(--shadow),var(--walk-deep);
+  font-size:12px;line-height:1.35;
+}
+body.walk-illustrated:not(.touch) #keyhint > span {display:none}
+body.walk-illustrated:not(.touch) #keyhint > :is(.walk-move-key,.walk-talk-key,.walk-photo-key,button),
+body.walk-illustrated:not(.touch) #keyhint > #walk-look {
+  display:flex;align-items:center;gap:5px;white-space:nowrap;
+}
+body.walk-illustrated:not(.touch) #keyhint kbd {
+  font-size:12px;font-weight:700;padding:2px 5px;box-shadow:inset 0 -2px #ded2ad;
+}
+body.walk-illustrated:not(.touch) #keyhint :is(#walk-picture,#walk-keys) {
+  min-height:44px;border-radius:6px;padding:3px 7px;
+  background:var(--walk-sheet);color:var(--walk-ink);box-shadow:var(--walk-frame);
+}
+body.walk-illustrated:not(.touch) #keyhint button :is(.gp-icon,.ic) {width:23px;height:23px}
+body.walk-illustrated:not(.touch) #keyhint button kbd {background:#e5eddd;box-shadow:inset 0 -2px #adbea4,inset 0 0 0 1px #bfd1b8}
+@media(max-width:1100px) {
+  body.walk-illustrated:not(.touch) #keyhint > .walk-talk-key {display:none}
+}
+@media(max-width:850px),(max-height:570px) {
+  body.walk-illustrated:not(.touch) #side-buttons {grid-template-columns:repeat(2,72px)}
+  body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-features) kbd {display:none}
+  body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-grove-tools,#pc-features,#walk-fold) {
+    min-height:44px;grid-template-rows:24px auto;grid-template-columns:minmax(0,1fr);padding:1px 2px;
+  }
+  body.walk-illustrated:not(.touch) #side-buttons :is(button,#pc-book,#pc-features,#pc-grove-tools) .gp-icon {width:23px;height:23px}
+  body.walk-illustrated:not(.touch) #side-buttons #pc-features > .gp-icon {width:63px}
+  body.walk-illustrated:not(.touch) #bottom-hud {inset-inline:calc(180px + env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+  body.walk-illustrated:not(.touch) #keyhint > .walk-photo-key {display:none}
+}
+@media(max-width:680px) {
+  body.walk-illustrated:not(.touch) #keyhint {padding:3px;gap:3px}
+  body.walk-illustrated:not(.touch) #keyhint > :is(.walk-move-key,#walk-look) {display:none}
+  body.walk-illustrated:not(.touch) #keyhint button :is(.gp-icon,.ic) {display:none}
+}
+
+/* スマホは位置・依頼・オンラインのすぐ下。文字入力、地図、双眼鏡などの表示条件は従来どおり。 */
+body.walk-illustrated.touch #hud #walk-shortcuts {
+  --walk-key:clamp(44px,14vw,58px);
+  order:-1;
+  grid-template-columns:repeat(3,minmax(var(--walk-key),max-content));
+  max-width:100%;padding:4px;
+}
+body.walk-illustrated.touch #hud #walk-shortcuts button {
+  position:relative;inset:auto;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  width:100%;min-width:44px;min-height:44px;height:auto;
+  margin:0;padding:2px 0;
+  color:var(--walk-ink);background:var(--walk-sheet);box-shadow:var(--walk-frame);
+  font-size:11px;line-height:1.16;border-radius:6px;overflow-wrap:anywhere;
+}
+body.walk-illustrated.touch #hud #walk-shortcuts .t-lab {
+  display:block;max-width:100%;white-space:normal;font-size:11px;line-height:1.15;color:inherit;
+}
+body.walk-illustrated.touch #walk-shortcuts .ic {display:block;width:25px;height:25px;margin:0}
+body.walk-illustrated.touch #hud #walk-shortcuts #walk-fold {background:linear-gradient(#e5f0dd,#caddc5)}
+body.walk-illustrated.touch #walk-fold::after {order:-1;transform:rotate(45deg);margin:3px 0 7px}
+body.walk-illustrated.touch #walk-fold[aria-expanded=true]::after {transform:rotate(-135deg);margin:6px 0 4px}
+body.walk-illustrated:not(.touch) #side-buttons #pc-chat.has-group,
+body.walk-illustrated.touch #hud #walk-shortcuts #t-chat.has-group {
+  color:white;background:var(--walk-fern);box-shadow:var(--walk-deep);
+}
+body.walk-illustrated.touch #walk-shortcuts #t-chat[data-unread]::after {
+  right:0;top:0;min-width:17px;padding:1px 3px;line-height:15px;font-size:11px;
+  box-shadow:0 0 0 1px var(--paper);
+}
+body.walk-illustrated.touch #walk-shortcuts #t-chat[data-unread] .ic {margin-right:16px;background-size:20px}
+body.walk-illustrated.touch #walk-coach-line {
+  grid-column:1/-1;
+  padding:5px 1px;
+  font:700 clamp(11px,3vw,12px)/1.35 var(--font-text);
+  text-align:center;text-wrap:balance;overflow-wrap:anywhere;
+  color:#fffbee;background:var(--walk-pine);border-radius:0 0 6px 6px;
+}
+body.walk-illustrated.touch #hud #walk-shortcuts button[hidden],
+body.walk-illustrated.touch.shortcuts-folded #hud #walk-shortcuts :is(#t-chat,#t-photo,#walk-coach-line),
+body.walk-illustrated.touch:not(.hud-min) #hud #walk-shortcuts,
+body.walk-illustrated.touch:is(.drone-view,.walk-auto-active,.pick-open,:has(#chat:not([hidden]))) #hud #walk-shortcuts {
+  display:none;
+}
+body.walk-illustrated.touch.shortcuts-folded #hud #walk-shortcuts {grid-template-columns:48px}
+body.walk-illustrated.touch #t-info,
+body.walk-illustrated.touch #t-buttons #t-more {
+  color:var(--walk-ink);background:var(--walk-sheet);border-color:#fffce7;box-shadow:var(--shadow),var(--walk-frame);
+}
+body.walk-illustrated.touch :is(#t-info,#t-pause) {padding:0}
+body.walk-illustrated.touch #t-info > .ic {width:30px;height:30px}
+body.walk-illustrated.touch #t-pause,body.walk-illustrated.touch #t-buttons #t-book {
+  color:white;background:var(--walk-fern);border-color:#fffbe7;
+  box-shadow:var(--shadow),var(--walk-deep),inset 0 0 0 1px #ffffff61;
+}
+body.walk-illustrated.touch #t-pause > .ic {width:36px;height:36px}
+body.walk-illustrated.touch #t-buttons #t-book > .gp-icon {background-color:#fff9e3;border-radius:50%;padding:1px}
+body.walk-illustrated.touch #t-buttons #t-book .t-count {left:-6px;top:1px;padding-inline:2px}
+body.walk-illustrated.touch #t-buttons #t-book:has(.t-count:not([hidden])) > .gp-icon {
+  position:relative;left:8px;width:24px;height:24px;
+}
+@media(max-width:365px) {
+  body.walk-illustrated.touch #hud #walk-shortcuts {--walk-key:44px}
+}
+@media(orientation:landscape) and (max-height:540px) {
+  body.walk-illustrated.touch #walk-coach-line {display:none}
+  body.walk-illustrated.touch.hud-min #hud {row-gap:4px}
+  body.walk-illustrated.touch #hud #walk-shortcuts {--walk-key:48px;padding:2px}
+}
+@media(hover:hover) {
+  body.walk-illustrated :is(#keyhint button,#walk-shortcuts button,#side-buttons button):enabled:hover {filter:brightness(1.06)}
+}
+body.walk-illustrated :is(#side-buttons button,#walk-shortcuts button,#keyhint button,#t-pause,#t-info,#t-more,#t-book):is(:focus-visible,.aim-over) {
+  outline:3px solid #306583;outline-offset:1px;
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.less-motion) body.walk-illustrated :is(#walk-shortcuts button,#keyhint button,#side-buttons button) {transition:transform .1s ease-out}
+  html:not(.less-motion) body.walk-illustrated :is(#walk-shortcuts button,#keyhint button,#side-buttons button):enabled:active {transform:scale(.96)}
+}

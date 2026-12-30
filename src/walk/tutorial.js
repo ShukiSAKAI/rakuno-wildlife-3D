@@ -12,6 +12,7 @@ const DONE_KEY = "tutorialDone";
 //        calls()（相棒を呼んだ回数）, riding(), autoMove(), shioriTalks()（シオリさんに話しかけた回数）, nearest() }
 export function createTutorial(api) {
   const T = api.touch;
+  const dragLook = () => document.documentElement.dataset.cameraInput === "drag";
   const clock = practiceClock();
   const steps = [
     {
@@ -31,7 +32,8 @@ export function createTutorial(api) {
     {
       core: true,
       title: "見回してみよう",
-      text: T ? "画面を指でなぞると、まわりを見回せます。" : "マウスを動かすと、まわりを見回せます。",
+      get text() { return T ? "画面を指でなぞると、まわりを見回せます。" :
+        dragLook() ? "右ボタンを押したままマウスを動かすと、まわりを見回せます。" : "マウスを動かすと、まわりを見回せます。"; },
       start: () => ({ y: api.yaw(), turned: 0, last: api.yaw() }),
       done: (s) => {
         const y = api.yaw();
@@ -62,7 +64,7 @@ export function createTutorial(api) {
     },
     {
       title: "忍び足",
-      text: T ? "画面を長押ししている間、忍び足でゆっくり進みます。生き物に近づくときに。" : "右クリックを押している間、忍び足でゆっくり進みます。生き物に近づくときに。",
+      text: T ? "画面を長押ししている間、忍び足でゆっくり進みます。生き物に近づくときに。" : "マウスを動かさずに右ボタンを長押しすると、忍び足で進みます。生き物にそっと近づいてみよう。",
       done: () => api.sneaking(),
     },
     {
@@ -70,7 +72,7 @@ export function createTutorial(api) {
       photo: true, title: "生き物を見てみよう",
       // 166: いちばん近い生き物の名前と距離を出して、最初の1種へ迷わず行けるようにする
       text: T ? "生き物の写真や色の付いた目印をタップしてみよう。写真と名前が出たら「見た」になります。"
-        : "生き物の印から8m以内でクリックしてみよう。写真を開いたまま見回せます。もう一度クリックすると閉じます。",
+        : "生き物の印から8m以内でクリックしてみよう。写真を閉じるときは、もう一度クリックしてね。",
       textMore: () => { const n = api.nearest?.(); return n ? `いちばん近いのは「${n.name}」（約${n.d} m）です。` : "近くに名札がなければ、少し歩いてみましょう。"; },
       done: () => api.detailOpen(),
     },
@@ -78,7 +80,7 @@ export function createTutorial(api) {
     {
       pcOnly: true,
       title: "マウスで目印を選ぶ",
-      text: "Ctrl を押したまま、気になる印をクリックしてみよう。全画面では白い輪を動かして選べます。Ctrl を離すと見回せます。カーソルが残ったら、景色をクリックしてください。",
+      text: "Ctrl を押したまま、気になる印をクリックしてみよう。マウスを固定しているときは白い輪を動かして選んでね。",
       start: () => ({ n: api.ctrlPicks() }),
       done: (s) => api.ctrlPicks() > s.n,
     },
@@ -165,6 +167,7 @@ export function createTutorial(api) {
   function instruction(s) {
     if (paired && s.id === "look" && api.sawPhoto()) {
       return T ? "写真を見つけたね。景色を指でなぞって、まわりも見てみよう。" :
+        dragLook() ? "写真を見つけたね。右ドラッグで、まわりも見てみよう。" :
         "写真を見つけたね。マウスを動かして、まわりも見てみよう。";
     }
     if (paired && (s.photo || s.id === "seek")) {
@@ -327,8 +330,10 @@ export function createTutorial(api) {
         text: T ? "左下の丸を上にすべらせてね。" : "W か上矢印を押して、白い木のほうに少し歩いてみてね。",
         answer: () => "うん、いい調子！　そのまま一度立ち止まってみよう。" },
       { ...look, id: "look", title: "枝を見上げてみよう",
-        text: T ? "景色を指でなぞって、幹から枝をたどってみて。" : "マウスを動かしてみて。白い幹から枝をたどれるかな？",
-        help: T ? "左下の丸から指を離して、景色の上で指を左右や上下に滑らせてね。" : "歩くキーから手を離して、マウスを左右や上下に動かしてね。",
+        get text() { return T ? "景色を指でなぞって、幹から枝をたどってみて。" :
+          dragLook() ? "右ボタンを押したままマウスを動かしてみて。白い幹から枝をたどれるかな？" : "マウスを動かしてみて。白い幹から枝をたどれるかな？"; },
+        get help() { return T ? "左下の丸から指を離して、景色の上で指を左右や上下に滑らせてね。" :
+          dragLook() ? "歩くキーから手を離して、マウスの右ボタンを押しながら上下に動かしてね。" : "歩くキーから手を離して、マウスを左右や上下に動かしてね。"; },
         start: () => ({ yaw: api.yaw(), pitch: api.pitch() }),
         done: s => Math.abs(api.pitch() - s.pitch) > .23 || 1 - Math.cos(api.yaw() - s.yaw) > .065,
         answer: () => api.sawPhoto() ? "見回せたね。さっきの一枚、覚えてる？" : "見回せたね。今度は、気になる写真を一枚見てみよう。" },
@@ -337,7 +342,7 @@ export function createTutorial(api) {
         answer: () => "いったん止まろう。印には、ここで見つかった生き物の写真がついているよ。" },
       { id: "photo", photo: true, title: "写真を開こう", done: () => api.sawPhoto(),
         help: T ? "8m以内なら景色をタップしても開けるよ。写真をもう一度タップすると大きくなるよ。" :
-          "8m以内なら狙わずにクリックできるよ。ほかの印は、画面の真ん中に合わせるか、Ctrl を押しながら選んでね。",
+          "8m以内なら景色をクリックしても開けるよ。ほかの印は Ctrl を押しながら選んでね。",
         answer: () => t(T ? "「{name}」だね！　写真をタップして、模様や周りの景色も見てみて。" :
           "「{name}」だね！　Ctrl を押しながら写真をクリックすると、大きく見られるよ。", {name:api.photoName()}) },
       { id:"notice", title:"写真の手がかり", textMore:api.photoStory,

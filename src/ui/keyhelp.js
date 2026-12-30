@@ -1,13 +1,13 @@
 // PC の操作説明（スタート画面の「操作の一覧」と、H キーで出す早見表に同じものを出す）。main.js から分けたもの
-import { movementGuide, buddyGuide, notebookPath, signposts } from "./trail-guide.js";
+import { movementGuide, buddyGuide, notebookPath, signposts, lookControl } from "./trail-guide.js";
 import { TOUCH, setInputMode } from "./device.js";
 const K = (...ks) => ks.map((k) => `<kbd>${k}</kbd>`).join("");
-const KEY_HELP = [
+const KEY_HELP = () => [
   ["歩く・見る", [
     [`${K("W", "A", "S", "D")} / ${K("↑", "↓", "←", "→")}`, "歩く"],
-    [K("マウス"), "見回す"],
+    [K(lookControl()), "見回す"],
     [K("Shift"), "移動中に走る。2回で速さを固定、もう2回で解除"],
-    [K("右クリック"), "押している間、忍び足でゆっくり進む"],
+    [K("右クリック"), "マウスを動かさずに長押しすると、忍び足で進む"],
     [K("Space"), "軽く押すとジャンプ。野帳に30・75・150種類登録すると二段・三段・四段に。長押しでクイックコマンド"],
     [K("F"), "野帳に100種類登録したら、木や校舎に向かって長押し。離すと糸が外れる"],
     [K("V"), "視点を切り替え（1人称→3人称→引き→上空）"],
@@ -17,8 +17,8 @@ const KEY_HELP = [
     [K("L"), "白樺並木の前（はじめの場所）に戻る"],
   ]],
   ["生き物を見る", [
-    [K("クリック"), "正面の印か、8m以内で一番近い印の写真を開く。もう一度押すと閉じる"],
-    [K("Ctrl"), "押しながら印を選ぶ。全画面では白い輪を動かし、放すと見回せる"],
+    [K("クリック"), "選んだ印か、8m以内で一番近い印の写真を開く。もう一度押すと閉じる"],
+    [K("Ctrl"), "押しながら印を選ぶ。マウス固定中は白い輪を動かして選ぶ"],
     [K("0"), "景色だけを見る／散歩に戻る"],
     [K("P"), "目印を写真で表示／玉に戻す"],
     [K("B"), "15種で双眼鏡。ホイールで2〜10倍に調節し、Bでしまう"],
@@ -67,11 +67,19 @@ document.getElementById("finger-guide").innerHTML = movementGuide(true)+
     <p>100種で「糸」を押すと木や校舎に掛かります。もう一度押すと離れます。250種から次の木を向くと続けてもう一度掛かります。</p>
   </details>`;
 document.getElementById("buddy-guide").innerHTML = buddyGuide(true);
-const keyHelpHtml = KEY_HELP.map(([title, rows]) => {
+const keyHelpHtml = () => KEY_HELP().map(([title, rows]) => {
   const figures = title === "歩く・見る" ? movementGuide(false) : title === "動物と遊ぶ" ? buddyGuide(false) : "";
   return `<section class="kh-group"><h3>${title}</h3>${figures}${rows.map(([k, d]) => `<div><span class="k">${k}</span><span class="d">${d}</span></div>`).join("")}</section>`;
 }).join("");
-document.getElementById("pc-keys").innerHTML = keyHelpHtml;
+let lastLookControl;
+function showKeys() {
+  const current = lookControl();
+  if (current === lastLookControl) return;
+  lastLookControl = current;
+  document.getElementById("pc-keys").innerHTML = keyHelpHtml();
+}
+document.addEventListener("reading-settings", showKeys);
+showKeys();
 
 // 操作の一覧は見比べるだけで散歩が途切れないようにする。
 // 切り替えを確定したときだけ、設定を保存してページを読み直す。

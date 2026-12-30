@@ -1,3 +1,4 @@
+import { HUNT_EDITION } from "../games/hunt/hunt-layout.js";
 import {makeStamp,keepStamp} from "../games/tag/match-stamps.js";
 import {mountStudio,studioRoot} from "../games/tag/team-photo.js";
 import {podium,distinctions,journey} from "../games/tag/podium.js";
@@ -65,6 +66,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   }
   let focusId, lastStyle, hallName, nextLook=0, nextCount=0, count=0;
   let resume, lostAt=0, retry, keep;
+  let huntReady=false;
   let invitedGame="",invitation="",ws, self, current, people=[], pending, ready=false, error="", page="", filter="", joinId="", bird=1;
   let deadline, timer, pendingPeople=[], messages=[], live=[], target, lastTarget, interested=false;
   const finale=createTagSounds(getSfxOutput);
@@ -254,13 +256,13 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
     if(!practiceWatch||page!=="live"||current?.phase!=="open"||current.id!==m.id)return;
     if(m.t==="warmEnd"){
       back();
-      ctx.showToast(m.busy?"練習の観戦席は満員です。":m.ms?"練習終了　"+(m.ms/1000).toFixed(2)+"秒":"練習が終わりました。");
+      ctx.showToast(m.update?"争奪戦の札が異なります。ページを再読み込みしてください。":m.busy?"練習の観戦席は満員です。":m.ms?"練習終了　"+(m.ms/1000).toFixed(2)+"秒":"練習が終わりました。");
       return;
     }
     const w=practiceWatch;
     if(!tape){
       const area=current.config.areas[0],rule=m.key?(m.key.endsWith("-hunt")?"hunt":"normal"):current.config.rule;
-      tape={area,rule,practice:true,partial:true,seed:m.key?17331:Number(current.id)||1,duration:m.key?120:900,frames:[],picks:[]};
+      tape={area,rule,deck:rule==="hunt" && huntReady ? HUNT_EDITION : undefined,practice:true,partial:true,seed:m.key?17331:Number(current.id)||1,duration:m.key?120:900,frames:[],picks:[]};
       w.key=m.key;
       w.label=m.key?drillNames[m.key.slice(2)]+(m.key[0]==="2"?"・実戦":"・基本"):"自由練習";
       refresh();
@@ -303,6 +305,10 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   }
   const send=(t,data={})=>{
     if (ws?.readyState!==1) return;
+    if (!huntReady && ((t==="create" && data.config.rule==="hunt") || (t==="joinRoom" && data.game==="hunt"))) {
+      watchRoom="";
+      return roomWarning("争奪戦の札を更新中です。少し待ってページを再読み込みしてください。");
+    }
     const raw=JSON.stringify({t,id:current?.id,...data});
     if (new TextEncoder().encode(raw).length<=1024) ws.send(raw);
   };
@@ -330,12 +336,13 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
   }
   function connect(){
     if(ws) return;
+    huntReady=false;
     clearTimeout(retry);
     error="";
     let s;
     try { s=ws=new WebSocket(tagEndpoint(ctx.relay,location.hostname)); }
     catch { error="部屋に接続できません。接続先を確認してください。"; return; }
-    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;hallName=ctx.myName();send("hall",{v:11,name:hallName,style:lastStyle,resume});}};
+    s.onopen=()=>{if(s===ws){lastStyle=ctx.net().publicStyle;hallName=ctx.myName();send("hall",{v:11,name:hallName,style:lastStyle,resume,deck:HUNT_EDITION});}};
     s.onmessage=({data})=>{
       if(s!==ws || typeof data!=="string" || data.length>1024) return;
       let m;
@@ -376,6 +383,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
           retry=setTimeout(connect,2000);
           return;
         }
+        huntReady=m.deck===HUNT_EDITION;
         self=m.id;resume=m.resume;
         if (lostAt && !m.restored) {reset();ctx.stopTraining();ctx.showToast("参加中の部屋に戻れませんでした。");}
         lostAt=0;ready=!!m.restored;
@@ -507,7 +515,7 @@ export function createHall({ctx,btn,invitedRecently=()=>false,esc,refresh,root,o
         live.push(...m.rows);
         if(m.last){
           const {rule,duration}=current.config;
-          tape??={id:Date.now(),area:current.area,rule,duration,seed:m.seed,size:m.size,picks,frames:[]};
+          tape??={id:Date.now(),area:current.area,rule,duration,seed:m.seed,size:m.size,deck:rule==="hunt" && huntReady ? HUNT_EDITION : undefined,picks,frames:[]};
           frame=addFrame(tape,m,live,performance.now());
           present(frame,live);live=[];
         }

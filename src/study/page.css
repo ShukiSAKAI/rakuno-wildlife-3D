@@ -1,0 +1,168 @@
+/* 観察の記録。野帳の本文と、散歩中の一枚から開く窓で同じ紙面を使う。 */
+#walk-study {
+  position:fixed; inset:0; margin:0; padding:0; border:0; width:100%; height:100%;
+  max-width:none; max-height:none; overflow:hidden; background:transparent; font:inherit; color:var(--ink);
+}
+#walk-study::backdrop {background:rgba(10,25,15,.78)}
+#walk-study .sheet:not([hidden]) {
+  display:flex; flex-direction:column; overflow:hidden; background:var(--paper); color:var(--ink);
+  padding:0 0 env(safe-area-inset-bottom); box-shadow:var(--win-shadow);
+}
+body:not(.touch) #walk-study .sheet {
+  inset-block:calc(6dvh / var(--ui-zoom,1)) auto; margin-block:0; width:min(820px,calc(100vw / var(--ui-zoom,1) - 32px));
+  border-radius:10px;
+}
+#walk-study header {
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px; color:white;
+  background:var(--cover); padding:5px max(9px,env(safe-area-inset-right)) 5px max(9px,env(safe-area-inset-left));
+}
+#walk-study h2 {margin:0; font-size:18px; line-height:1.4; text-align:center; overflow-wrap:anywhere}
+#walk-study header button {
+  display:grid; place-items:center; width:44px; height:44px; padding:0; flex:none; border:0;
+  border-radius:6px; background:#ffffff17; color:inherit; cursor:pointer;
+}
+#walk-study header button:is(:hover,:focus-visible) {background:#ffffff36}
+#walk-study header button:focus-visible {outline:2px solid white}
+#walk-study header .ic {width:22px; height:22px}
+#walk-study .ws-body {
+  min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  padding:12px max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left));
+  background-image:var(--note-grid); background-size:20px 20px;
+}
+
+.walk-study {
+  container:study / inline-size; font-size:14px; line-height:1.55; color:var(--ink); overflow-wrap:anywhere;
+  --ws-rule:#bdccbc; --ws-quiet:#495f50; --ws-plain:#fffef9; --ws-wash:#e6eee3;
+}
+.walk-study:focus {outline:0}
+.walk-study [hidden] {display:none!important}
+.walk-study :is(figure,p,h3) {margin:0}
+.walk-study p {margin-block:6px 9px}
+.walk-study h3 {font-size:18px; color:var(--cover); line-height:1.4; margin:12px 0 8px}
+.walk-study .ic {flex:none; width:18px; height:18px; vertical-align:middle}
+.walk-study :is(small,figcaption,.ws-count,.ws-note) {font-size:12px; color:var(--ws-quiet); font-weight:400}
+.walk-study .ws-count {font-variant-numeric:tabular-nums; white-space:nowrap}
+.walk-study figcaption {margin:5px 0; line-height:1.55}
+.walk-study a {color:var(--cover); text-decoration:underline; text-underline-offset:2px}
+.walk-study .wx-credit {display:inline; font-size:11px; color:var(--ws-quiet)}
+.walk-study .wx-sources {margin-top:12px; font-size:12px}
+.walk-study .wx-sources .wx-credit {display:block; margin-block:6px}
+.walk-study :is(.wx-sources,.ws-more) summary {min-height:44px; padding-block:10px; cursor:pointer; color:var(--cover)}
+.walk-study button[data-ws] {
+  display:flex; align-items:center; justify-content:center; gap:5px; min-width:0; min-height:44px;
+  padding:7px 10px; cursor:pointer; border:1px solid var(--ws-rule); border-radius:6px;
+  background:var(--ws-plain); color:var(--cover); font:inherit; font-weight:700; line-height:1.35;
+  white-space:normal; overflow-wrap:anywhere; touch-action:manipulation;
+}
+.walk-study button[data-ws]:disabled {cursor:default; opacity:.62}
+.walk-study button[data-ws]:enabled:hover {border-color:var(--pasture); background-color:var(--ws-wash)}
+.walk-study button[data-ws]:enabled:active {box-shadow:inset 0 0 0 2px var(--cover)}
+.walk-study :is(button[data-ws],a,summary):focus-visible {outline:3px solid var(--pasture); outline-offset:1px}
+.walk-study .ws-tabs {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-bottom:10px;
+  border-bottom:1px solid var(--ws-rule);
+}
+.walk-study .ws-tabs button {
+  flex-direction:column; gap:1px; padding:6px 3px; background:var(--ws-wash); border-radius:6px 6px 0 0;
+  border-bottom:none;
+}
+.walk-study .ws-tabs button[aria-pressed=true] {background:var(--ws-plain); box-shadow:inset 0 3px var(--pasture)}
+.walk-study .ws-tabs button[aria-pressed=true] .ws-count {font-weight:bold; color:var(--cover)}
+.walk-study .ws-intro {display:flex; align-items:center; gap:12px; margin:8px auto 12px; max-width:40em}
+.walk-study .ws-intro .gp-icon {flex:none; width:clamp(60px,21%,100px); height:auto}
+.walk-study .ws-intro :is(h3,p) {margin:4px 0}
+.walk-study .ws-avenue {display:block; margin:10px auto 0; width:100%; max-height:24dvh; object-fit:cover; border-radius:6px}
+.walk-study .ws-pager,.walk-study .ws-heading,.walk-study .ws-actions {
+  display:flex; align-items:center; gap:12px; justify-content:space-between; margin-bottom:10px;
+}
+.walk-study .ws-heading {justify-content:flex-start}
+.walk-study .ws-search {display:flex; align-items:center; gap:7px; margin:8px 0}
+.walk-study .ws-search input,.walk-study .ws-pager select {
+  min-width:0; min-height:44px; padding:6px 9px; font:inherit; font-size:16px; border-radius:6px;
+  border:1px solid var(--ws-rule); background:var(--ws-plain); color:var(--ink);
+}
+.walk-study .ws-search input {flex:1}
+.walk-study .ws-search button {min-width:44px}
+.walk-study .ws-pager {gap:5px}
+.walk-study .ws-pager button {padding-inline:7px}
+.walk-study :is(input,select):focus-visible {outline:2px solid var(--pasture); outline-offset:1px}
+.walk-study .ws-heading button {flex:none; max-width:45%}
+.walk-study .ws-heading h3 {margin:0}
+.walk-study .ws-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.walk-study .ws-tile[data-ws],.walk-study .ws-withheld {
+  flex-direction:column; align-items:stretch; justify-content:flex-start; gap:4px; padding:5px 5px 8px;
+  text-align:start; min-width:0; font-size:14px;
+}
+.walk-study .ws-withheld {display:flex; text-align:center; align-items:center; font-size:12px}
+.walk-study .ws-tile :is(small,b,.ws-cue) {margin-inline:3px}
+.walk-study .ws-frame {
+  position:relative; display:grid; place-items:center; width:100%; aspect-ratio:4/3; border-radius:4px;
+  background:var(--ws-wash); overflow:hidden;
+}
+.walk-study .ws-frame img {position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:var(--ws-wash)}
+.walk-study .ws-missing {display:grid; place-items:center; color:var(--ws-quiet)}
+.walk-study .ws-missing .ic {width:32px; height:32px}
+.walk-study .ws-cue,.walk-study .ws-picked {font-size:12px; font-weight:700; color:var(--pasture)}
+.walk-study .ws-picked {display:flex; align-items:center; gap:3px; margin-block:2px 4px}
+.walk-study .ws-picked .ic {width:16px; height:16px}
+.walk-study .ws-spread {display:grid; gap:6px; grid-template-columns:minmax(0,1fr)}
+.walk-study .ws-spread > * {min-width:0}
+.walk-study .ws-photo[data-ws] {
+  width:100%; display:flex; flex-direction:column; gap:0; font-size:12px; padding:0;
+  background:var(--ws-wash); overflow:hidden;
+}
+.walk-study .ws-photo[data-ws]:disabled {opacity:1}
+.walk-study .ws-photo img {display:block; width:100%; height:clamp(138px,29dvh,310px); object-fit:contain}
+.walk-study .ws-photo span {padding:5px 10px}
+.walk-study .ws-photo.ws-failed {min-height:110px}
+.walk-study .ws-task h3 {margin-top:0}
+.walk-study .ws-options {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
+.walk-study .ws-options button[aria-pressed=true] {background:var(--ws-wash); box-shadow:inset 0 0 0 2px var(--pasture)}
+.walk-study .ws-options button[data-ws-group] {border-color:var(--pasture)}
+.walk-study .ws-chosen {display:flex; align-items:baseline; flex-wrap:wrap; gap:3px; margin:7px 0; font-size:12px}
+.walk-study .ws-chosen b {font-size:14px; color:var(--cover)}
+.walk-study .ws-more summary {font-size:14px; font-weight:700}
+.walk-study .ws-kept {font-size:18px; font-weight:700; color:var(--pasture)}
+.walk-study .ws-task .ws-receipt {font-weight:700; color:var(--pasture)}
+.walk-study .ws-alert {padding:10px; border:1px solid var(--ws-rule); background:var(--ws-plain); font-weight:bold}
+.walk-study button.ws-again {width:100%; margin-top:6px}
+.walk-study button.ws-go[data-ws] {width:100%; font-size:14px; color:white; background:var(--pasture); border-color:var(--pasture)}
+.walk-study button.ws-go[data-ws]:enabled:hover {background:var(--cover)}
+.walk-study .ws-actions {margin-top:12px; flex-wrap:wrap}
+.walk-study .ws-actions button {flex:1 1 100px}
+@container study (min-width:470px) {
+  .walk-study .ws-grid:not(.ws-pair) {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .walk-study .ws-tabs button {flex-direction:row; gap:10px; padding-inline:8px}
+}
+@container study (min-width:570px) {
+  .walk-study .ws-spread {grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:18px}
+  .walk-study .ws-photo img {height:clamp(155px,42dvh,360px)}
+}
+@container study (min-width:740px) {
+  .walk-study .ws-grid:not(.ws-pair,.ws-hold) {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-height:460px) and (orientation:landscape) {
+  #walk-study header {padding-block:2px}
+  #walk-study .ws-body {padding-block:6px}
+  @container study (min-width:465px) {
+    .walk-study .ws-spread {grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px}
+    .walk-study .ws-photo img {height:41dvh}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #walk-study .sheet {transition:none}
+}
+
+#detail #d-study:not([hidden]) {
+  display:flex; align-items:center; justify-content:center; gap:7px; width:100%; min-height:44px;
+  margin:7px 0; padding:8px 10px; border:1px solid var(--pasture); border-radius:10px;
+  background:var(--pasture-pale); color:var(--cover); font:inherit; font-size:14px;
+  font-weight:700; line-height:1.4; overflow-wrap:anywhere; cursor:pointer;
+}
+#detail #d-study .ic { width:19px; height:19px; flex:none; }
+#detail #d-study:focus-visible { outline:3px solid var(--pasture); outline-offset:2px; }
+
+body.touch #detail.walk-detail #d-study:not([hidden]) {
+  width:auto; margin:0 var(--record-right) 10px var(--record-left);
+}
+.walk-study .photo-advice, .walk-study .ws-more {scroll-margin-block:8px}

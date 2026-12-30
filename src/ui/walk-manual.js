@@ -1,12 +1,12 @@
 import {writeProgress} from "../progress/write.js";
 // 初めての場面と「遊び方と設定」で、同じ場所・道具の絵を使う。
 import {icon} from "./icons.js";
-import {scenePrint, photoMark} from "./trail-guide.js";
+import {scenePrint, photoMark, lookControl} from "./trail-guide.js";
 
 export const chapters = {
   walk:["歩く","並木道を歩いてみよう",[
     ["walk","歩き出す","W A S D","左のスティック","walk","木の間を進んでみよう。周りをゆっくり見たいときは、立ち止まっても大丈夫。"],
-    ["field","見回す","マウスを動かす","景色をなぞる","view","道ばたの草や枝に、小さな写真の印が立っています。近づいてみよう。"],
+    ["field","見回す","右ドラッグ","景色をなぞる","view","道ばたの草や枝に、小さな写真の印が立っています。近づいてみよう。"],
     ["birches","並木に戻る","L キー","「道具」から戻る","here","迷ったら白樺並木の入口へ。並木のそばでシオリさんが待っています。"]]],
   book:["野帳","野帳に最初の一枚を残そう",[
     ["shiori","お願いを聞く","近くで E","話すをタップ","talk","シオリさんや学内の人に話しかけ、探してほしい生き物を聞こう。"],
@@ -39,9 +39,11 @@ const mark = (glyph,keys,touch) => glyph==="photo"?photoMark():
 export function illustratedSteps(id,touch,large=false) {
   const [,title,steps]=chapters[id];
   return `<ol class="manual-steps${large?" manual-large":""}" aria-label="${title}">
-    ${steps.map(([image,name,key,tap,glyph,why],i)=>`<li>
+    ${steps.map(([image,name,normal,tap,glyph,why],i)=>{
+      const key=glyph==="view" ? lookControl() : normal;
+      return `<li>
       ${scenePrint(image,mark(glyph,key,touch)+(large&&glyph==="view"?photoMark():""))}
-      <div><b><i>${i+1}</i> ${name}</b><strong>${touch?tap:key}</strong>${large?`<p>${why}</p>`:""}</div></li>`).join("")}</ol>`;
+      <div><b><i>${i+1}</i> ${name}</b><strong>${touch?tap:key}</strong>${large?`<p>${why}</p>`:""}</div></li>`;}).join("")}</ol>`;
 }
 export function guideRibbon(id,touch,token=id){
   const storageKey="walkHelp1."+token;

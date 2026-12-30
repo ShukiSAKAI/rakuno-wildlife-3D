@@ -138,6 +138,12 @@ export function createParking({ scene, terrain, toXZ, surfaceAt, keepClear, shad
   const material = new THREE.MeshLambertMaterial({ map: carPaint(), vertexColors: true });
   const group = new THREE.Group();
   group.name = "parking";
+  // A1号館前。列と枠ごとに追加分の車高、車体色、向きを指定する。
+  const extraA1 = [
+    {8:[false,1,1]}, {},
+    {0:[true,0,1], 1:[false,2,-1], 3:[false,1,-1], 7:[true,3,1]},
+    {0:[false,2,-1]}
+  ];
   let state = 424;
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (const { pts, rows } of parkingLots) {
@@ -153,13 +159,15 @@ export function createParking({ scene, terrain, toXZ, surfaceAt, keepClear, shad
         g.save();
         g.translate(x, z); g.rotate(yaw);
         for (let i = 0; i < count; i++) {
-          if (rand() > 0.154) continue;
+          const parked = rand() <= 0.154;
+          const extra = !parked && rows === parkingLots[2].rows && extraA1[row]?.[i];
+          if (!parked && !extra) continue;
           const offset = (i + 0.5) * pitch;
           const cx = x + c * offset, cz = z + s * offset;
           if (keepClear.some(([mx, mz]) => (mx - cx) ** 2 + (mz - cz) ** 2 < 3 ** 2)) continue;
-          const tall = rand() < 0.35;
-          const tint = paintColors[Math.floor(rand() * paintColors.length)];
-          const sign = rand() > 0.5 ? 1 : -1;
+          const tall = extra ? extra[0] : rand() < 0.35;
+          const tint = paintColors[extra ? extra[1] : Math.floor(rand() * paintColors.length)];
+          const sign = extra ? extra[2] : rand() > 0.5 ? 1 : -1;
           // 区画全体が水平なので向きと中心の高さだけで接地する。
           const key = tint + tall;
           if (!models.has(key)) models.set(key, carModel(tall, tint));

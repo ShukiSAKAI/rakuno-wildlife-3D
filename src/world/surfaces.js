@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { enhanceGround } from "./ground.js";
 import { sampleTerrain, terrainNormals } from "./terrain.js";
-import { roadSurface, ROAD_W } from "./road-surface.js";
+import { roadSurface, ROAD_W, junctions } from "./road-surface.js";
 import { createSports } from "./sports.js";
 import { makeGroundMicro, makeRoadTex } from "./ground-textures.js";
 import { createMapPainter } from "./map-paint.js";
@@ -65,7 +65,25 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     bumpScale: initWinter ? 0.045 : 0.06,
   });
   const crops = new THREE.Vector3();
+  const mainTrail=osm.roads[143], sideTrail=osm.roads[157];
+  const fork=sideTrail?.pts[0];
+  const meeting=mainTrail?.pts.findIndex(p=>fork && p[0]===fork[0] && p[1]===fork[1])??-1;
+  const isWoodJunction=mainTrail?.kind==="path" && mainTrail.surface==="unpaved" &&
+    sideTrail?.kind==="path" && !sideTrail.surface && (mainTrail.width??2.2)===2.2 &&
+    (sideTrail.width??2.2)===2.2 && meeting>0 && mainTrail.pts[meeting+1] && sideTrail.pts[1];
+  const woodlandTrail={
+    summer:{value:false}, join:{value:new THREE.Vector4()}, arms:{value:new THREE.Vector4()},
+    floor:{value:groundTex}, uv:{value:new THREE.Vector4(terrain.x0,terrain.z1,
+      1/(terrain.x1-terrain.x0),1/(terrain.z0-terrain.z1))},
+  };
+  if(isWoodJunction){
+    const [x,z]=toXZ(...fork);
+    const axis=p=>{const [a,b]=toXZ(...p), d=Math.hypot(a-x,b-z)||1;return [(a-x)/d,(b-z)/d];};
+    woodlandTrail.join.value.set(x,z,...axis(mainTrail.pts[meeting-1]));
+    woodlandTrail.arms.value.set(...axis(mainTrail.pts[meeting+1]),...axis(sideTrail.pts[1]));
+  }
   function setCrop(season) {
+    woodlandTrail.summer.value = !!isWoodJunction && season==="summer";
     crops.x = season === "summer" ? 1 : season === "spring" ? .51 : 0;
     crops.y = season === "summer" ? 1 : season === "autumn" ? -1 : 0;
   }
@@ -79,10 +97,29 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
   const fields = createSports({ scene, terrain: groundGeo, toXZ, surfaceAt });
   fields.setWinter(initWinter);
 
+  let birchCorners, snowy = true;
+  function setBirchCorners(winter) {
+    if (snowy === winter || !birchCorners?.length) return;
+    const uv = roadMesh.geometry.attributes.uv;
+    // 道路全体の座標を送り直さず、入口周りの近接した範囲ごとに更新する。
+    let first=birchCorners[0][0], last=first;
+    for (const [j,x,y,u,v] of birchCorners) {
+      if (j-last>32) {
+        uv.addUpdateRange(2*first,2*(last-first+1));
+        first=j;
+      }
+      uv.setXY(j,winter?x:u,winter?y:v);
+      last=j;
+    }
+    uv.addUpdateRange(2*first,2*(last-first+1));
+    uv.needsUpdate = true;
+    snowy = winter;
+  }
   function buildRoadRibbons(paved, marking = false) {
-    const { positions, uvs, indices, snow, finishes } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved,
+    const { positions, uvs, indices, snow, finishes, corners } = roadSurface(terrain, osm.roads, ROAD_W, toXZ, paved,
       marking, osm.buildings, osm.waterways, pts=>THREE.ShapeUtils.triangulateShape(pts.map(([x,z])=>new THREE.Vector2(x,z)),[]));
     // 分割線を挟んでも明るさが連続するよう、地面と同じ向きの法線を使う。
+    if (corners.length) birchCorners = corners;
     const normals = new Float32Array(positions.length);
     for (let i = 0; i < positions.length; i += 3) {
       for (let k = 0; k < 3; k++) {
@@ -112,6 +149,23 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   const roadMesh = new THREE.Mesh(buildRoadRibbons(true), roadMat);
+  setBirchCorners(initWinter);
+  function hallFork(T,roads,toXZ){
+    const main=roads[103],spur=roads[149],start=spur?.pts[0]
+    const i=main?.pts.findIndex(p=>start&&p[0]===start[0]&&p[1]===start[1])??-1
+    const m=new T.Matrix3().multiplyScalar(0)
+    if(i<1||!main.pts[i+1]||!spur?.pts[1]||main.kind!=='service'||spur.kind!=='service'||
+       (main.width??4.5)!==4.5||spur.width!==3.1)return m
+    const [x,z]=toXZ(...start)
+    function axis(from,to){
+      const [a,b]=toXZ(...from),[c,d]=toXZ(...to),len=Math.hypot(c-a,d-b)||1
+      return [(c-a)/len,(d-b)/len]
+    }
+    const [u,v]=axis(start,spur.pts[1]),[a,b]=axis(main.pts[i+1],main.pts[i-1])
+    const sign=u*b-v*a>0?1:-1
+    return m.set(u,v,-u*x-v*z, -v,u,v*x-u*z, sign*b,-sign*a,sign*(a*z-b*x))
+  }
+  roadMesh.userData.hallFork=hallFork(THREE,osm.roads,toXZ);
   const pathMesh = new THREE.Mesh(buildRoadRibbons(false), pathMat);
   const ink = document.createElement("canvas");
   ink.width = ink.height = 64;
@@ -140,6 +194,7 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     groundWinter.value = winter;
     crossings.visible = !winter;
     fields.setWinter(winter);
+    setBirchCorners(winter);
     drawMapCanvas(groundSize, { season, surface: true, canvas: groundTex.image });
     groundTex.needsUpdate = true;
     const micro = winter ? groundMicro.winter : groundMicro.normal;
@@ -150,8 +205,8 @@ export function createSurfaces({ terrain, scene, renderer, toXZ, land, osm, land
     roadMat.map = winter ? roadTextures.paved.winter : roadTextures.paved.normal;
     pathMat.map = winter ? roadTextures.path.winter : roadTextures.path.normal;
   }
-  return { groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, crossings, drawMapCanvas, setSeason,
-    pitches: fields.surfaces,
+  return { woodlandTrail, groundGeo, groundTex, groundWinter, groundMesh, roadMesh, pathMesh, crossings, drawMapCanvas, setSeason,
+    pitches: fields.surfaces, crossingPoints:()=>junctions(osm.roads,ROAD_W,toXZ).values(),
     setFlatCrops(flat) { crops.z = flat ? 1 : 0; },
   };
 }

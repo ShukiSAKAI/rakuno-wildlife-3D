@@ -36,6 +36,9 @@ import { motionPreference } from "../ui/motion.js";
 // 進み具合（見つけた種・受けているクエスト）は季節ごとにブラウザへ保存する（オンラインの他の人とは共有しない）。
 import * as THREE from "three";
 import { figureAnchor, residents, neighbours, posture, positionBenches } from "./people/actors.js";
+import { passBy, resident } from "./people/presence.js";
+import { residentGround, talkDistance, facePlayer } from "./people/ground.js";
+import { createNameplates, measureWalkControls } from "./people/nameplates.js";
 import { reachesAnchor, roadsideSpot } from "../world/approach.js";
 import {appearance} from "./people/wardrobe.js";
 import { getLanguage, placeName, speciesName, t } from "../locale/i18n.js";
@@ -59,6 +62,8 @@ import { campusCalendar, currentMonth, fieldbookRecord, journalLength, registrat
 import { weekPeriod, weekPreview, weekPhotos, weekTabs, weekGuide } from "../community/campus-week.js";
 import { collectionCounts, createReader, pageOf, reportEntries, wirePager } from "./book-reader.js";
 import { createFieldbookPages, dayLabel, monthLabel } from "./fieldbook-pages.js";
+import { createBookLinks } from "./book-links.js";
+import { menuArtwork as bookArt } from "../ui/walk-menu-art.js";
 import { rewardEntry,rewardProgress } from "../walk/walk-rewards.js";
 import { openPhotoZoom } from "./photo-zoom.js";
 import { createNotebook } from "../exploration/notebook.js";
@@ -68,7 +73,8 @@ import { createProgress, stories, readable, storyStatus, creditStories } from ".
 import { storyMenu } from "./stories/conversation.js";
 import { birchAccess, createBirchNotebook } from "./stories/birch.js";
 import { encounters } from "./encounters.js";
-import { activeTotal, excludedQuestLabel, firstQuestHint, limitActive } from "./quest-limit.js";
+import { dailyRequest, shioriFilter, ordinaryTotal, excludedQuestLabel, firstQuestHint, limitActive, isManualPause, reservedNames, pauseQuest, resumeQuest, resumeBlock } from "./quest-limit.js";
+import { questJournal, matchingDiscovery } from "./quest-journal.js";
 import { firstMeeting, greetings, questLine, reception, conversationPhoto } from "./npc-dialogue.js";
 import { createNpcConversation } from "./npc-conversation.js";
 import { inPageBack, bingoEntryPoint } from "../exploration/back-route.js";
@@ -97,7 +103,10 @@ function labelSprite(text, bg) {
   const w = Math.ceil(g.measureText(text).width) + 28;
   c.width = w; c.height = 48;
   g.font = "bold 32px system-ui, sans-serif";
-  g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, 48, 14); g.fill();
+  g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, 48, 11); g.fill();
+  g.fillStyle = "rgba(13,40,29,.20)"; g.fill();
+  g.beginPath(); g.roundRect(1.25, 1.25, w-2.5, 45.5, 10);
+  g.lineWidth = 2.2; g.strokeStyle = "#fff8e5"; g.stroke();
   g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(text, 14, 26);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
@@ -162,7 +171,7 @@ const callName = (n) => n.def.call || (n.def.name.endsWith("先生") ? n.def.nam
 //   questsChanged(list)（受けているクエストが変わった。グループに知らせる）, teamQuests() → [{ id, name, list: [{ n, r }] }], sendFound(生き物, x, z) }
 // areas: { forest, field, pasture, water } → 多角形（[x, z] の点の列）の配列。inArea(x, z): NPC を置いてよい範囲（大学の敷地）
 // roads: 道（[x, z] の点の列）の配列。toXZ(経度, 緯度) → [x, z]。home: 白樺並木の前（はじめの場所）
-export function createQuests({ scene, makePerson, makeDog, initialSeason, heightAt, obs, fetched, buildings, isFree, blocked, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null, clearPath = () => true }) {
+export function createQuests({ scene, makePerson, makeDog, initialSeason, heightAt, siteSurvey, playerFeetY, obs, fetched, buildings, isFree, blocked, occupied = [], inSeason, config, ui, dev = false, areas = {}, inArea = () => true, roads = [], toXZ = null, homeXZ = null, clearPath = () => true }) {
   const storage=progressStorage();
   const storyProgress = createProgress(storage, text => ui.showToast(text, 3000));
   const birch = createBirchNotebook(storage);
@@ -221,7 +230,9 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
 
   // ---- NPC を置く。建物のまわりで、ほかの NPC や動物と 4m 以上離れた所を探す ----
   const taken = occupied.map((p) => [...p]);
-  const canStand = (x,z)=>isFree(x,z) && inArea(x,z) && clearPath(x,z) && !areas.water?.some(p=>pip(x,z,p));
+  const { footAt, solidAt, walkable } = residentGround(heightAt, siteSurvey);
+  const onMap = (x,z)=>isFree(x,z) && inArea(x,z) && clearPath(x,z) && !areas.water?.some(p=>pip(x,z,p));
+  const canStand = (x,z)=>onMap(x,z) && !solidAt(x,z);
   function placeNear(f) {
     for (const dist of [5, 8, 11, 14]) {
       const cands = [[f.cx, f.maxZ + dist], [f.cx, f.minZ - dist], [f.maxX + dist, f.cz], [f.minX - dist, f.cz],
@@ -302,20 +313,21 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     return null;
   }
   // 散歩の道のり: いまの場所から walk m 先までの、建物にぶつからない向きを探す（行ったり来たりする）
-  function walkPath(sx, sz, dist, rand, school) {
+  function walkPath(sx, sz, dist, rand, school, anchor) {
     // 見つからなければ、距離を短くして探し直す
     for (let t = 0; t < 72; t++) {
       const L = dist * [1, 0.7, 0.45][Math.floor(t / 24)];
       const a = school ? Math.atan2(sx-school.cx,sz-school.cz)+(rand()-.5)*1.86 : rand()*Math.PI*2;
       const ex = sx + Math.sin(a) * L, ez = sz + Math.cos(a) * L;
+      if (anchor && !near(ex, ez, anchor)) continue;
       let ok = true;
       const steps = Math.max(10,Math.ceil(L));
       for (let k = 1; k <= steps && ok; k++) {
         const x = sx + (ex - sx) * k / steps, z = sz + (ez - sz) * k / steps;
-        ok = canStand(x,z) &&
+        ok = onMap(x,z) &&
           (!school||!taken.some(([a,b])=>(a!==sx||b!==sz)&&Math.hypot(a-x,b-z)<3.3));
       }
-      if (ok) return [[sx, sz], [ex, ez]];
+      if (ok && walkable(sx, sz, ex, ez, onMap)) return [[sx, sz], [ex, ez]];
     }
     return null;
   }
@@ -347,7 +359,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       for (const h of [...homes, buildings[(i * 7) % buildings.length]]) { spot = placeNear(h); if (spot) { home = h; break; } }
     }
     spot ||= [0, 0];
-    const safeSpot = roadsideSpot(spot,canStand,taken);
+    const safeSpot = roadsideSpot(spot, A ? (x,z)=>near(x,z,A) && canStand(x,z) : canStand, taken);
     if (safeSpot !== spot) {
       const i = taken.findIndex(([x,z])=>x===spot[0] && z===spot[1]);
       if (i>=0) taken[i]=safeSpot;
@@ -356,7 +368,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     // 犬からの依頼（kind: "dog"）: 話しかける相手は犬。飼い主（style）がそばについて歩く
     const isDog = def.kind === "dog";
     const mesh = isDog ? makeDog(def.breed) : figureAnchor(i);
-    mesh.position.set(spot[0], heightAt(spot[0], spot[1]), spot[1]);
+    mesh.position.set(spot[0], footAt(spot[0], spot[1]), spot[1]);
     const labelColor = def.color || (def.chance !== undefined ? "rgba(176,124,8,.95)" : def.unlockAfter ? "rgba(110,40,140,.9)" : isDog ? "rgba(150,60,40,.88)" : "rgba(120,70,10,.85)");
     const label = labelSprite(npcDisplayName(def), labelColor);
     if (isDog) label.position.y = 0.95;
@@ -364,12 +376,12 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     // 連れ: 人には散歩中の犬（def.dog）、犬には飼い主
     const buddy = isDog ? figureAnchor(i) : def.dog ? makeDog(def.dog) : null;
     if (buddy) {
-      buddy.position.set(spot[0] + 1.2, heightAt(spot[0] + 1.2, spot[1]), spot[1]);
+      buddy.position.set(spot[0] + 1.2, footAt(spot[0] + 1.2, spot[1], mesh.position.y), spot[1]);
       scene.add(buddy);
       buddy.traverse((o) => { o.userData.npcIndex = i; });
     }
     const school=home&&["hotaru","haruto","yuki","hibari"].includes(def.id)?home:null;
-    const path = def.walk||school ? walkPath(spot[0],spot[1],def.walk||10,rand,school) : null;
+    const path = def.walk||school ? walkPath(spot[0],spot[1],def.walk||10,rand,school,A) : null;
     const marks = { "!": markSprite("!", "#ffd23a"), "?": markSprite("?", "#9be36b"), ...(def.game === "quiz" ? { g: markSprite("Q", "#c7b0ff") } : def.game === "guide" ? { g: markSprite("i", "#9be36b") } : def.game ?{ g: markSprite("★", "#7fd8ff") } : {}) };
     for (const m of Object.values(marks)) { m.visible = false; mesh.add(m); }
     // 見つけたあと、報告しに行く人の上に立つ緑の光の柱（遠くからでも見える）
@@ -386,10 +398,11 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       lucky: dev || def.chance === undefined || Math.random() < def.chance, style };
   });
 
-  neighbours(npcs,canStand,heightAt);
+  neighbours(npcs,canStand,footAt);
+  const npcNameplates = createNameplates(npcs);
   const cast=residents(npcs,makePerson);
   cast.season(initialSeason,ui.weather?.());
-  positionBenches(npcs,blocked,occupied,heightAt);
+  positionBenches(npcs,blocked && ((x,z)=>blocked(x,z) || !canStand(x,z)),occupied,footAt);
   let nextHello=0;
   // 画面外でも散歩や依頼の進行は続ける。体・名札・連れが視野に入る前に描画へ戻す。
   const personBounds = new THREE.Sphere(new THREE.Vector3(), 10);
@@ -520,14 +533,15 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   // 控え、物語、以前の版から引き継いだ依頼も、進行中は別の人の候補に出さない。
   let assignedNames = new Set();
   const persist = () => {
-    assignedNames = new Set(Object.values(save[season]||{}).map(s=>s?.active).filter(Boolean));
+    assignedNames = reservedNames(save[season]);
     if (progressBeforePreview || ui.walk?.event) return;
     bookRevision++;
     const changes={[SAVE_KEY]:JSON.stringify(save),[BOOK_KEY]:JSON.stringify(book)};
     if(leaves.dirty)changes[LEAVES_KEY]=JSON.stringify(leaves.data);
-    writeProgress(changes);
+    const saved=writeProgress(changes);
     leaves.saved();
     requestAwards();
+    return saved;
   };
   // その人に報告した回数（レベル）。多いほど難しいクエストになる
   // ヒント（地図・自動で簡単になった）を使って報告した分は、2回で1つと数える
@@ -547,6 +561,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     return n._assigned;
   }
   function canResume(n, s, name) {
+    if (!matchingDiscovery(s,name,field,leaves.data,avoid)) return false;
     if(s.trail?.name===name)return !!assigned(n,s,name);
     // 人の追加で担当の配分が変わっても、引き受けた約束は元の相手が覚えている。
     // 今も写真があり、苦手な分類から外れている間だけ再開できる。
@@ -558,7 +573,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     const s = st(n);
     if(s.active && s.trail?.name===s.active)return assigned(n,s,s.active);
     if (s.active && canResume(n,s,s.active)) return quest(s.active);
-    if (!n.cands.length) return null;
+    if (s.paused || !n.cands.length) return null;
     if (n._names !== assignedNames || n._choices !== n.cands || n._after !== s.done.length) {
       n._names=assignedNames; n._choices=n.cands; n._after=s.done.length;
       n._free=n.cands.filter(k=>!assignedNames.has(k));
@@ -719,17 +734,23 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   // いまキャンパスにいる人。クエストを受けている途中の人は、条件に合わないときも残す（報告できるように）
   const unlocked = (n) => !!progressBeforePreview || (revealed(n) && present(n)) ||
     !!(st(n).active && current(n)?.name === st(n).active);
-  const activeCount = () => activeTotal(save[season]);
+  const activeCount = () => ordinaryTotal(save[season]);
   const canRequest=()=>!ui.walk?.event && (!ui.walk || ui.walk.freeStart || ui.walk.reported);
-  const busy=()=>activeCount()>=MAX_ACTIVE || (ui.walk && !ui.walk.buddy && activeCount()>0);
-  const sameActive=name=>npcs.some(n=>st(n).active===name);
+  const busy=()=>activeCount()>=MAX_ACTIVE;
+  const sameActive=name=>assignedNames.has(name);
   const visibleRecord=o=>o && field.byId.get(o.id)===o && visibleName(o.name) && !avoid.has(o.iconic);
   const deposited=name=>leaves.rows(name).find(o=>leaves.entry("held",o)&&visibleRecord(o));
   const requestContext={
     get touch(){return ui.touch;},
-    desk:o=>deskFor(o,npcs.filter(n=>unlocked(n)&&(!secret(n)||met.has(n.def.id)||st(n).active)),st,ui.playerXZ?.()),
+    desk(o) {
+      const n=npcs.find(n=>st(n).paused===o.name);
+      if(n)return {person:n,busy:true,active:false,paused:true};
+      return deskFor(o,npcs.filter(n=>unlocked(n)&&(!secret(n)||met.has(n.def.id)||st(n).active)),st,ui.playerXZ?.());
+    },
     who:callName,where:n=>n.def.game==="guide"?"白樺並木":n.where,
-    found:n=>!!st(n).found,full:busy,
+    found:n=>!!st(n).found,
+    // 自分で開いた写真はそのまま報告待ちになる。共有された写真は現地で開くまで対象外。
+    full:o=>busy()&&!(visibleRecord(o)&&leaves.entry("seen",o)),
     held:o=>leaves.entry("held",o),
     hold(o) { if(canRequest()&&visibleRecord(o)&&leaves.hold(o))persistLeaves(); },
     list(key) {
@@ -739,10 +760,10 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         .sort((a,b)=>leaves.data[key][b.id].t-leaves.data[key][a.id].t);
     },
     take(o) {
-      if(!canRequest()||!visibleRecord(o)||!leaves.entry("seen",o)||book[o.name])return;
+      if(!canRequest()||!visibleRecord(o)||!leaves.entry("seen",o)||book[o.name]||sameActive(o.name))return;
       this.hold(o);
       const dest=this.desk(o);
-      if(!dest.person||dest.active||dest.busy||busy())return;
+      if(!dest.person||dest.active||dest.busy||!this.held(o))return;
       acceptQuest(st(dest.person),o.name,false,makeTrail("held",[o]));
       if(!journalEl.hidden)renderJournal();
       renderLog();
@@ -980,7 +1001,8 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
           caption:clue.hidden?clue.hint:HABITAT_LABEL[habitatOfPoint(q.sample.x,q.sample.z)]+"　"+monthNames(q.months)};
       }
     } else if(!page.line)page.line=`${name}を見つけたね。いっしょに野帳に残しておこう。`;
-    if(now==="none"&&!s.paused&&!busy()){
+    const atLimit=now==="none"&&busy()&&!deposited(q.name);
+    if(now==="none"&&!s.paused&&!atLimit){
       if(q.plan)page.line=purpose(q.plan,q.itinerary);
       page.benefit=requestBenefit(clueOf(q,n).hidden,q.itinerary||[q.sample],leaves.registered,leaves.owns);
     }
@@ -989,26 +1011,28 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     if (report && record) {
       page.extra = `<small class="npc-credit" translate="no">${photoSource(record,t("写真"))}　${esc(record.date || "")}</small>`;
     }
-    if (now === "none" && activeCount() >= MAX_ACTIVE) {
+    if (atLimit) {
       page.warning = `<p class="q-warn">${esc(questLimitHint())}</p>`;
     }
     return page;
   }
   const noticeSlot=n=>"quest-"+n.def.id;
   function acceptQuest(s,name,story=false,plan=null) {
-    if(s.active || s.paused || busy() || sameActive(name))return false;
+    if(s.active || s.paused || sameActive(name))return false;
     const held=!story && (!plan || plan.kind==="held" || plan.kind==="free") &&
       (plan?.kind==="held"?field.byId.get(plan.refs[0].id):deposited(name));
+    if(!held && !story && busy())return false;
     if(held && !leaves.entry("held",held))return false;
     if(held)plan=makeTrail("held",[held]);
     if(plan && !assignedRecords({trail:plan},name,field,visibleRecord,o=>inSeason(o,season)))return false;
+    delete s.manualPause; delete s.foundMedia;
     delete s.trail; delete s.fo; delete s.story; delete s.eased; delete s.sh; delete s.inSaid;
     if(plan)s.trail=plan;
     const owner=npcs.find(n=>st(n)===s);
     s.active=name; s.found=!!held; s.hint=false;
     delete s.hintStart;
     s.at=owner?post.nextReference(owner.def.id,season):Date.now(); s.challenge=diff();
-    if(held)s.fo=held.id;
+    if(held){s.fo=held.id;s.foundMedia=mediaOf(held);}
     if(story)s.story=name;
     const masked=!story && !held && maskedTask(s.challenge,plan?.kind);
     if(!masked)leaves.identify(name);
@@ -1016,7 +1040,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     if(owner)post.request(owner.def.id,season,s,masked);
     const target=masked?"手がかりをもとに探そう":name+"を探そう";
     ui.showToast(held ? "控えた"+name+"を報告しよう。緑の矢印の先で待っているよ。" :
-      `お願いを受けました。${target}（${activeCount()}/${MAX_ACTIVE}）`,2400,owner&&noticeSlot(owner));
+      story ? `物語のお願いを受けました。${target}` : `お願いを受けました。${target}（${activeCount()}/${MAX_ACTIVE}）`,2400,owner&&noticeSlot(owner));
     return true;
   }
   const storyRecords = () => field.list.filter(visibleRecord);
@@ -1027,7 +1051,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     return { title:story.title, label:status, run() {
       offeringQuest = false;
       const s = st(n);
-      const reserved = new Set(npcs.filter(x => x !== n).map(x => st(x).active).filter(Boolean));
+      const reserved = reservedNames(save[season]);
       storyMenu({
         id, progress:storyProgress, reports:friendCount(n), close,
         onFinish:()=>{
@@ -1043,7 +1067,6 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         accept(o) {
           if (s.active === o.name) return;
           if (s.active || s.paused) return "前のお願いが残っているよ。先にそちらを終わらせよう。";
-          if (activeTotal(save[season]) >= MAX_ACTIVE) return "お願いがいっぱいだね。ひとつ報告したら、またここから始めよう。";
           if(!acceptQuest(s, o.name, true))return "別の人から同じお願いを受けていないか、先に確かめよう。";
         },
         show(content,buttons) {
@@ -1060,12 +1083,16 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   }
   function open(n, face = null, remote=false) {
     if (n.def.game && state(n)!=="found") { ui.openGame?.(n); return; }
-    if (ui.walk && !ui.walk.buddy) {
-      if (!ui.walk.reported) { ui.showToast("まずは白樺並木のシオリさんに、見つけた写真を見せよう"); return; }
-      const other = npcs.find(x => x !== n && !x.def.game && unlocked(x) && st(x).active);
-      if (other) { ui.showToast(`まずは${withSan(callName(other))}の頼みをかなえよう`); return; }
+    if (ui.walk && !ui.walk.buddy && !ui.walk.reported) {
+      ui.showToast("まずは白樺並木のシオリさんに、見つけた写真を見せよう"); return;
     }
     if (!journalEl.hidden) closeJournal(true);
+    if(st(n).paused && canManage()) {
+      remember(n);
+      openJournal();
+      journal.focus(n.def.id);
+      return;
+    }
     if (state(n) === "none" && el.hidden) {
       const due=recall.due(n);
       if (due) { talking=n; recall.show(n,due); return; }
@@ -1103,7 +1130,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       buttons = [["閉じる", close]];
       ui.showBubble(n.mesh, "こんにちは！");
     } else if (now === "none") {
-      const full = busy() || !!s.paused;
+      const full = !!s.paused || (busy() && !deposited(q.name));
       const again = isRepeat(n, q) ? `<p class="q-again">前に見つけてくれた${esc(q.name)}、もう一度見てきてくれないかな？</p>` : "";
       const eventTag = n.eventSp === q.name ? `<p class="q-event">${icon("leaf")} 季節のお題：${esc(q.name)}は、この大学では${SEASON_LABEL[season] || ""}にしか記録されていない生き物だよ。今の季節のうちに探してみよう。</p>` : "";
       const subst = n.subst ? `<p class="q-again">いつも頼んでいる生き物は、きみの苦手なものだから、今は代わりに${esc(q.name)}を頼むね。</p>` : "";
@@ -1111,32 +1138,25 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       const lenTag = len === "short" ? `<p class="q-len short">${icon("clock")} 短いクエスト：今いる所から近くに記録があるよ</p>` : len === "long" ? `<p class="q-len long">${icon("star")} 長いクエスト：大学内の記録が少ない、めずらしい生き物だよ</p>` : "";
       const link = n._link && !again ? `<p class="q-link">${icon("leaf")} 前に見つけてくれた${esc(n._link)}と同じあたり${q.where ? `（「${esc(placeName(q.where))}」）` : ""}で記録されている生き物だよ。同じ場所で、どんなふうに暮らしているのかな？</p>` : "";
       const request = face ? "" : again || `<p>${esc(fill(d.ask, q.name))}</p>`;
-      body = `${face ? "" : `<p>${esc(d.hello)}</p>`}${subst}${eventTag}${request}${link}${lenTag}${targetCard(q, false, lv, face && n)}${full && !face ? `<p class="q-warn">受けられるクエストは ${MAX_ACTIVE} つまで。ほかのクエストを報告してから、また来てね。</p>` : ""}`;
+      body = `${face ? "" : `<p>${esc(d.hello)}</p>`}${subst}${eventTag}${request}${link}${lenTag}${targetCard(q, false, lv, face && n)}${full && !face ? `<p class="q-warn">${esc(questLimitHint())}</p>` : ""}`;
       if(clueOf(q,n).hidden)body=targetCard(q,false,lv,face&&n);
-      if(s.paused)body='<p class="q-warn">前のお願いをお休み中だよ。クエストの「止めているクエスト」から確認してね。</p>';
-      if(!full)body=`<section class="rq-choices"><b>ほかのお願いから選ぶ</b><div class="rq-options"></div></section>`+body;
-      buttons = full ? [["わかった", close]] : [[preferred?"このお願いを受ける":deposited(q.name)?"控えた写真で受ける":"引き受ける", () => { if(acceptQuest(s,q.name,false,preferred?plan:null))close();else ui.showToast("今の条件で受けられるお願いを選び直そう。"); }], ["あとで", close]];
+      if(!full&&!busy())body=`<section class="rq-choices"><b>ほかのお願いから選ぶ</b><div class="rq-options"></div></section>`+body;
+      buttons = full ? [[esc(t("依頼一覧を開く")), () => {
+        const period=season, back=talkOrigin;
+        openJournal(()=>{
+          if(period!==season || st(n)!==s || s.active || s.paused || !canRequest() || state(n)!=="none")return;
+          open(n,face);
+          if(!el.hidden)talkOrigin=back;
+        });
+      }],["あとで",close]] : [[preferred?"このお願いを受ける":deposited(q.name)?"控えた写真で受ける":"引き受ける", () => { if(acceptQuest(s,q.name,false,preferred?plan:null))close();else ui.showToast("今の条件で受けられるお願いを選び直そう。"); }], ["あとで", close]];
       if (!ui.touch) ui.showBubble(n.mesh, "ちょっといいかな？");
     } else if (now === "active") {
       const question = face ? "" : `<p>${esc(requestLabel(q,n))}、見つかった？${s.hint ? "" : "<br>見つからなかったら、ヒントをあげるよ。"}</p>`;
       body = question + targetCard(q, s.hint, lv, face && n);
       buttons = [["探してくる", close],
         ...(s.hint ? [] : [[`${icon("map")} ヒントをもらう`, () => { useMapHint(n); open(n, face); }]]),
-        ["取り消す", async () => {
-          const at=s.at;
-          if(!await askConfirm({title:"このお願いを取り消す？",
-            body:"このお願いの途中までの進み具合が消えます。野帳の記録と、控えた写真は残ります。",
-            ok:"取り消す",cancel:"続ける",danger:true}))return;
-          if(st(n)!==s||s.at!==at||s.active!==q.name||s.found||talking!==n)return;
-          if (!progressBeforePreview && !ui.walk?.event) storyProgress.cancel(d.id,season,q.name);
-          if (s.story === q.name) delete s.story;
-          s.active = null; s.found = false; s.hint = false;
-          if(course?.stops.some(stop=>stop.npc===d.id))course=null;
-          delete s.trail; delete s.challenge;
-          delete s.fo; delete s.at; delete s.hintStart; delete s.eased; delete s.sh; delete s.inSaid;
-          ui.dismissToast?.(noticeSlot(n));
-          persist(); close();
-        }]];
+        ...(canHold(n)?[['<span class="j-talk-hold">'+esc(t("中断する"))+'</span>', () => journal.change(n,"hold",el)]]:[]),
+        ...(canManage()?[[esc(t("取り消す")), () => journal.change(n,"drop",el)]]:[])];
       ui.showBubble(n.mesh, "どうだった？");
     } else {
       const first = !book[q.name] || Boolean(book[q.name].shown); // 見せてもらっただけの種は、自分の初めての発見として扱う
@@ -1159,6 +1179,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       const b = (book[q.name] ||= { t: Date.now(), npc: d.id, n: 0 }); b.n++;
       if (b.shown) { delete b.shown; delete b.by; b.npc = d.id; b.t = Date.now(); } // 見せてもらった種を自分で報告したら、自分の発見にする
       if (Number.isInteger(s.fo)) { b.o = s.fo; delete s.fo; } // 見せてと頼まれたときに見せる記録
+      delete s.foundMedia;
       const entries=q.itinerary?.length>1?q.itinerary:[src];
       for(const [i,o] of entries.entries()){
         const result=leaves.register(q.name,o,"report",first&&b.n===1&&i===0);
@@ -1297,7 +1318,8 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     allow:showPersonName,visibleRecord,byId:id=>field.byId.get(id),
     reported:(n,key,name)=>!!(book[name]&&!book[name].shown&&save[key]?.[n.def.id]?.done?.includes(name)),
     visible:n=>current(n)&&!clueOf(current(n),n).hidden,
-    label:n=>state(n)==="found"?st(n).active:current(n)?requestLabel(current(n),n):"お願い",
+    label:n=>st(n).paused?t(isManualPause(st(n))?"自分で中断":"自動休止"):
+      state(n)==="found"?st(n).active:current(n)?requestLabel(current(n),n):"お願い",
     like(n){
       const name=profiles[n.def.id]?.favourite;
       if(!name||!showPersonName(name)||leaves.state(name)==="unknown")return null;
@@ -1324,7 +1346,10 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       talkOrigin=back;
       entry.run();
     },
-    journal:openJournal,
+    journal(back,n){
+      openJournal(back);
+      if(n&&!journalEl.hidden)journal.focus(n.def.id);
+    },
     map(n,back){
       const {x,z}=n.mesh.position;
       close();ui.openMap?.({x,z,r:14},back);
@@ -1345,8 +1370,12 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   const parkedTitle = (s,name)=>hidesParkedName(s) ? t("名前を伏せたお願い") :
     getLanguage()==="ja" ? name : speciesName(all.get(name)?.[0],name);
   function questLimitHint() {
-    return t("同時に受けられるのは{n}件までです。ひとつ報告すると、次のお願いを受けられます。",{n:MAX_ACTIVE});
+    return t("探索中の依頼は{n}件までです。生き物を見つけるか、依頼を中断すると次の依頼を受けられます。",{n:MAX_ACTIVE});
   }
+  const canManage=()=>canRequest()&&!progressBeforePreview;
+  const canHold=n=>canManage()&&!!st(n).active&&!st(n).paused&&st(n).story!==st(n).active;
+  const resumeOptions=n=>({eligible:canManage()&&!!st(n).paused&&canResume(n,st(n),st(n).paused),manual:true});
+  const resumeReason=n=>resumeBlock(save[season],st(n),MAX_ACTIVE,resumeOptions(n));
   function pauseHint(n) {
     const s=st(n);
     const label=excludedQuestLabel(all.get(s.paused),avoid);
@@ -1354,9 +1383,16 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       if (hidesParkedName(s)) return t("「ゲーム設定」の「クエスト」で「苦手な生き物」を確認してください。");
       return t("続けたいときは「ゲーム設定」の「クエスト」で、「苦手な生き物」の「{group}」を外してください。",{group:t(label)});
     }
-    return activeCount()>=MAX_ACTIVE ? questLimitHint() : t("条件を戻すと続けられます。");
+    const reason=resumeReason(n);
+    if(reason==="full")return questLimitHint();
+    if(reason==="same")return t("同じ生き物の依頼を報告すると再開できます。");
+    if(reason)return t("今は対象の写真を確認できません。進み具合は残ります。");
+    return s.found?t("もう見つけています。再開すると報告できます。"):t("写真と回答を残したまま、続きから探せます。");
   }
-  const activeList=()=>npcs.filter(shareable).map(n=>({n:current(n).name,r:n.def.name,lv:level(n),h:!!st(n).hint}));
+  // 班へのお知らせは従来どおり5件まで。物語の依頼より、通常の探索を優先する。
+  const activeList=()=>npcs.filter(shareable)
+    .sort((a,b)=>Number(st(a).active===st(a).story)-Number(st(b).active===st(b).story))
+    .slice(0,MAX_ACTIVE).map(n=>({n:current(n).name,r:n.def.name,lv:level(n),h:!!st(n).hint}));
   function shareActive() {
     const list = activeList();
     const key = JSON.stringify(list);
@@ -1514,6 +1550,8 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       current(n).records.some(o=>o.x===stop.x && o.z===stop.z))))course=null;
     shareActive();
     const requests = npcs.filter(n => unlocked(n) && ["active","found"].includes(state(n)));
+    requests.sort((a,b)=>Number(!!st(b).found)-Number(!!st(a).found));
+    const ready=requests.filter(n=>st(n).found).length;
     if (ui.touch) {
       const n=requests[0], found=n && state(n)==="found", q=n && current(n);
       const picture=q && (found || clueOf(q,n).show) && !q.sample?.photoRestricted && q.sample?.photo;
@@ -1537,7 +1575,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         img.remove();
       };
     }
-    logEl.innerHTML = `<div class="ql-buttons"><button type="button" id="journal-btn">${icon("quest")} ${esc(t("クエスト"))} ${activeCount()}/${MAX_ACTIVE}<kbd>J</kbd></button><button type="button" id="book-btn">${icon("book")} 野帳を開く<kbd>K</kbd></button></div>` + requests.map((n) => {
+    logEl.innerHTML = `<div class="ql-buttons"><button type="button" id="journal-btn">${icon("quest")} ${esc(t("クエスト"))} ${activeCount()}/${MAX_ACTIVE}${ready?" · "+esc(t("報告待ち"))+" "+ready:""}<kbd>J</kbd></button><button type="button" id="book-btn">${icon("book")} 野帳を開く<kbd>K</kbd></button></div>` + requests.slice(0,MAX_ACTIVE).map((n) => {
       const q = current(n), found = state(n) === "found";
       const label = t(found ? "{name}を見つけた。{person}に報告しよう" : "探す：{name}（依頼：{person}）", {
         name: found ? speciesName(q.sample,q.name) : requestLabel(q,n), person: getLanguage() === "ja" ? callName(n) : npcDisplayName(n.def),
@@ -1559,6 +1597,23 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   const nearestDist = (q) => { const p = ui.playerXZ?.(); if (!p) return null; return Math.round(Math.min(...q.records.map((o) => Math.hypot(o.x - p.x, o.z - p.z)))); };
   let journalSort = "near"; // near: 近い順 / taken: 受けた順
   const SEASON_LABEL = { spring: "春", summer: "夏", autumn: "秋", winter: "冬", all: "季節を決めない" };
+  const journal=questJournal(journalEl,{
+    people:npcs,st,esc,t,icon,max:MAX_ACTIVE,total:activeCount,season:()=>season,
+    name:n=>parkedTitle(st(n),st(n).active||st(n).paused),who:n=>npcDisplayName(n.def),
+    canHold,blocked:resumeReason,hint:pauseHint,limitHint:questLimitHint,manage:canManage,
+    confirm:askConfirm,persist,close,talking:n=>talking===n&&!el.hidden&&!el.classList.contains("closing"),
+    resume(n){
+      const s=st(n);
+      if(!resumeQuest(save[season],s,MAX_ACTIVE,resumeOptions(n)))return false;
+      lowerDifficulty(s,diff());
+      s.hintStart=Date.now();
+      return true;
+    },
+    cancel:(n,period,name)=>storyProgress.cancel(n.def.id,period,name),
+    clearNotice:n=>{ui.dismissToast?.(noticeSlot(n));inCircle.delete(n.def.id);},
+    refresh(){renderLog();renderJournal();},
+    notify:message=>ui.showToast(message,3800,"quest-activity"),
+  });
   const agoText = (ts) => { const m = Math.floor((Date.now() - ts) / 60000); return m < 1 ? "今" : `${m}分前`; };
   // 依頼者を探す道案内。生き物の位置や、まだ会っていない人の名前はここでは明かさない。
   function journalDirections(waiting, empty) {
@@ -1581,7 +1636,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     };
     const closest = list.filter(n=>!st(n).paused && current(n)).sort((a,b)=>distance(a)-distance(b))[0];
     const line=(symbol,label,note)=>`${illustratedIcon(symbol)}<span><b>${esc(label)}</b><small>${esc(note)}</small></span>${icon("right")}`;
-    return `<h3>${empty?"次の依頼を選ぶ":"ほかの依頼"}</h3>
+    return `<h3 data-j-more tabindex="-1">${empty?"次の依頼を選ぶ":"ほかの依頼"}</h3>
       ${empty && closest ? row(closest,true) : ""}
       <div class="j-routes">
         <button type="button" class="j-directions" data-j-main>${line("talk","メイン","シオリさんと歩く八つの章")}</button>
@@ -1602,10 +1657,11 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         <div class="j-hosts">${npcs.filter(n=>n.def.game).map(n=>row(n)).join("")}</div></details>`;
   }
   function resumeJournal() {
-    const restore=readingPlace(journalEl), origin=journalOrigin;
+    const restore=readingPlace(journalEl), origin=journalOrigin, restoreGroup=journal.remember();
     const weekly=journalEl.querySelector(".rq-days")?.open;
     return () => {
       openJournal(origin);
+      restoreGroup();
       if(weekly) {
         const pane=journalEl.querySelector(".rq-days");
         if(pane){pane.open=true;openPicks(pane);}
@@ -1645,25 +1701,26 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     if (journalSort === "near") mine = [...mine].sort((a, b) => (distOf.get(a) ?? Infinity) - (distOf.get(b) ?? Infinity));
     else mine = [...mine].sort((a, b) => (st(a).at || 0) - (st(b).at || 0));
     // ほかの季節で受けているクエスト（その季節に戻ると続けられる）と、今の条件で止めているクエスト
-    const otherSeason = Object.entries(save).filter(([k]) => k !== season).flatMap(([k, by]) => npcs.filter((n) => by[n.def.id]?.active)
-      .map((n) => ({ k, n, name:parkedTitle(by[n.def.id],by[n.def.id].active) })));
+    const otherSeason = Object.entries(save).filter(([k]) => k !== season).flatMap(([k, by]) => npcs.filter((n) => by[n.def.id]?.active||by[n.def.id]?.paused)
+      .map((n) => ({ k, n, name:parkedTitle(by[n.def.id],by[n.def.id].active||by[n.def.id].paused) })));
     const paused = npcs.filter((n) => st(n).paused).map((n) => ({ n, name: parkedTitle(st(n),st(n).paused) }));
-    const waiting = npcs.filter((n) => unlocked(n) && state(n) === "none");
+    const waiting = npcs.filter((n) => !st(n).paused && unlocked(n) && state(n) === "none");
     const topic = notebook.study.focus();
     if (topic) waiting.sort((a,b)=>Number(current(b)?.sample?.iconic===topic)-Number(current(a)?.sample?.iconic===topic));
     const rare = npcs.filter((n) => n.def.unlockAfter && !revealed(n));
     const total = doneCount();
     journalEl.innerHTML = `<div class="j-head">${prevButton("j-back","<span>戻る</span>")}<b>${illustration("quest")} クエスト</b><span>${icon("medal")} ${esc(t("見つけた生き物 {count}種類", { count: speciesCount() }))}</span><button type="button" data-how aria-label="クエストの使い方">${icon("info")}</button><button type="button" class="j-close" aria-label="閉じる">${icon("close")}</button></div>
-      ${!mine.length ? guideRibbon("quest", ui.touch) : ""}
+      ${journal.navigation(mine,paused)}
+      ${!mine.length&&!paused.length ? guideRibbon("quest", ui.touch) : ""}
       ${parkedPhotos(requestContext)}
-      ${mine.length?`<h3>${esc(t("受けているクエスト"))} (${mine.length}/${MAX_ACTIVE})</h3>`:""}
+      ${journal.parked()}
       ${mine.length > 1 ? `<div class="j-sort" role="group" aria-label="並べ方"><button type="button" data-sort="near" class="${journalSort === "near" ? "on" : ""}" aria-pressed="${journalSort === "near"}">近い順</button><button type="button" data-sort="taken" class="${journalSort === "taken" ? "on" : ""}" aria-pressed="${journalSort === "taken"}">受けた順</button></div>` : ""}
       ${mine.length ? mine.map((n) => {
         const q = current(n), found = state(n) === "found", dist = distOf.get(n);
         const ts = shareable(n) && teamSpots.get(q.name);
         const clue=clueOf(q,n);
         const last=found && field.byId.get(st(n).fo) || q.sample;
-        return `<div class="j-card j-task ${found ? "found" : ""}">${clueImage(last,found?{show:true}:clue)}<div>
+        return `<div class="j-card j-task ${found ? "found" : ""}" data-quest-state="${journal.stage(n)}" data-quest-person="${esc(n.def.id)}" tabindex="-1">${clueImage(last,found?{show:true}:clue)}<div>
           <b>${found ? icon("check") : icon("search")} ${esc(found?speciesName(last,q.name):requestLabel(q,n))}</b>${found||!clue.hidden?`<i class="sci">${esc(q.sci||"")}</i>`:""}
           <p>${esc(t(found ? "見つけた！「{place}」のそばの{name}に報告しよう" : "依頼：{name}（「{place}」のそば）", {
             name: found && getLanguage() === "ja" ? callName(n) : npcDisplayName(n.def), place: placeName(n.where),
@@ -1676,6 +1733,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
             `<button type="button" class="rq-next j-area" data-j-area="${esc(n.def.id)}">${icon("map")}<span>地図で黄色い円を見る${dist!=null?`<small>最寄りの目印まで 約${dist}m</small>`:""}</span></button>` :
             !found && dist!=null ? `<p class="j-dist">${icon("here")} いちばん近い目印まで 約${dist}m</p>` : ""}
           ${found||clue.show?ui.askShiori?.(last,true)||"":""}
+          ${canHold(n)?`<button type="button" data-hold-request="${esc(n.def.id)}">${icon("pause")} ${esc(t("中断する"))}</button>`:""}
           ${!found && ts ? `<p class="j-teamspot">${icon("online")} ${esc(withSan(ts.by))}が見つけてくれた場所（${agoText(ts.t)}）が、地図に黄色い小さな円で出ています。そこへ行って、近くで観察しよう</p>` : ""}
           ${!found && st(n).eased && diffMode === "auto" ? `<p class="j-eased">${icon("star")} なかなか見つからないので、ヒントを増やしたよ（いまの難しさ「${esc(difficultyName(diffFor(n)))}」）</p>` : ""}
           ${found ? "" : `<details class="j-clues"${mine.length===1?" open":""}><summary>手がかり<small>${esc(difficultyName(diffFor(n)))}</small>${findTag(q.name)}</summary>${hintPips(q, n)}<ul>${hints(q, st(n).hint, level(n), diffFor(n), n)}</ul></details>${st(n).hint || diffFor(n) === "first" ? "" : `<button type="button" class="j-hint" data-npc="${esc(n.def.id)}">${icon("map")} ヒント：地図に場所を出す<small>使うと、この人のむずかしさの上がり方がゆっくりになります</small></button>`}`}</div></div>`;
@@ -1689,10 +1747,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       })()}
       ${coop ? `<h3>${icon("online")} 協力クエスト（${esc(withSan(coop.by))}が開始）</h3><ul class="j-coop">${coop.ns.map((k) => `<li class="${coop.found[k] ? "done" : ""}">${coop.found[k] ? icon("check") : icon("search")} ${esc(k)}${coop.found[k] ? `<small>${esc(coop.found[k] === "あなた" ? "あなた" : withSan(coop.found[k]))}が見つけた</small>` : ""}</li>`).join("")}</ul>`
         : ui.inGroup?.() ? `<button type="button" class="j-course-btn" data-coop="1">${icon("online")} グループで協力クエストを始める（近くの3種を、だれかが見つければOK）</button>` : ""}
-      ${paused.length || otherSeason.length ? `<h3>止めているクエスト</h3><ul class="j-paused">
-        ${paused.map(({ n, name }) => `<li>${icon("clock")} ${esc(name)} <small>${esc(t("（{name}の依頼）",{name:npcDisplayName(n.def)}))}</small>
-          <small>${esc(pauseHint(n))}</small>
-          <button type="button" class="rq-next" data-drop-paused="${esc(n.def.id)}">お願いを取り消す</button></li>`).join("")}
+      ${otherSeason.length ? `<h3>${esc(t("ほかの季節の依頼"))}</h3><ul class="j-paused">
         ${otherSeason.map(({ k, n, name }) => `<li>${icon("clock")} ${esc(name)} <small>（${esc(n.def.name)}の依頼）「${esc(SEASON_LABEL[k] || k)}」で受けたクエスト。季節を「${esc(SEASON_LABEL[k] || k)}」にすると続けられます</small></li>`).join("")}
       </ul>` : ""}
       ${(() => {
@@ -1764,19 +1819,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     };
     journalEl.querySelector("[data-j-advice]")?.addEventListener("click",e=>{e.stopPropagation();from(resumeJournal(),()=>notebook.show("study/week"));});
     journalEl.querySelector("[data-letter]")?.addEventListener("click",e=>{e.stopPropagation();from(resumeJournal(),()=>notebook.show("letters"));});
-    journalEl.querySelectorAll("[data-drop-paused]").forEach(b=>b.onclick=async e=>{
-      e.stopPropagation();
-      const n=npcs.find(n=>n.def.id===b.dataset.dropPaused);
-      if(!n || !st(n).paused)return;
-      const s=st(n),name=s.paused;
-      if(!await askConfirm({title:"お休み中のお願いを取り消す？",body:"控えた写真は残ります。",ok:"取り消す",cancel:"残す"}))return;
-      if(st(n)!==s || s.active || s.paused!==name)return;
-      if(!progressBeforePreview&&!ui.walk?.event)storyProgress.cancel(n.def.id,season,name);
-      ui.dismissToast?.(noticeSlot(n));
-      for(const key of ["paused","at","hintStart","trail","challenge","story","fo","sh","eased","inSaid"])delete s[key];
-      s.found=false; s.hint=false;
-      persist(); renderLog(); renderJournal();
-    });
+    journal.connect();
     journalEl.querySelectorAll("[data-course]").forEach((b) => (b.onclick = async (e) => {
       e.stopPropagation();
       if (b.dataset.course === "make") {
@@ -1839,8 +1882,8 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   }, true);
   bookEl.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && bookEl.classList.contains("toc-open")) { e.stopPropagation(); e.preventDefault(); setToc(false); }
-    if (!e.target.matches(".fb-sec[data-sec]")) return;
-    const tabs = [...bookEl.querySelectorAll(".fb-sec[data-sec]")];
+    if (!e.target.matches(".fb-sec[data-sec], .fb-sec[data-book-investigation]")) return;
+    const tabs = [...bookEl.querySelectorAll(".fb-sec[data-sec], .fb-sec[data-book-investigation]")];
     const i = tabs.indexOf(e.target);
     const next = { ArrowUp:i-1, ArrowDown:i+1, ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:tabs.length-1 }[e.key];
     if (!Number.isInteger(next)) return;
@@ -2137,7 +2180,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   const visibleName = name => !avoid.has(groupOf(name));
   const pages = createFieldbookPages({
     walk: ui.walk,
-    esc, photoAttrs, record: bookRecord, visible: visibleName, calendar, saved: name => goList.includes(name),canKeep:o=>canWritePost()&&visibleRecord(o),
+    esc, photoAttrs, record: bookRecord, visible: visibleName, canShowFirst:o=>visibleName(o.name)&&!avoid.has(o.iconic)&&!maskedNames().has(o.name), calendar, saved: name => goList.includes(name),canKeep:o=>canWritePost()&&visibleRecord(o),
   });
   const coverKey = "rakuno-fieldbook-cover";
   function resumeSection() {
@@ -2535,6 +2578,11 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       saveFraming();
     };
   }
+  const bookLinks = createBookLinks({
+    ui, esc, local:canWritePost, putBookAside, setToc, photoAttrs, art:bookArt,
+    visible:o=>(visibleRecord(o) || firstNoteEntry()?.o===o) && !maskedNames().has(o.name),
+    registered:o=>!!book[o.name] && leaves.available(o) || !!ui.walk?.reported && firstNoteEntry()?.o===o,
+  });
   const bookChapters = [
     { id:"photos", name:"わたしの野帳", pages:[
       ["cover", "book", "表紙"], ["diary", "clock", "散歩日記"], ["zukan", "photo", "写真図鑑"],
@@ -2569,15 +2617,15 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   function sectionTabsHtml() {
     const tab = ([id, ic, name]) => {
       const n = sectionCount(id);
-      return `<button type="button" role="tab" aria-selected="${bookSec === id}" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${illustration(chapterArt[id])}<span class="fb-sec-name">${name}</span>${n !== "" ? `<small>${n}</small>` : ""}</button>`;
+      return `<button type="button" role="tab" aria-selected="${bookSec === id}" data-sec="${id}" class="fb-sec fb-sec-${id} ${bookSec === id ? "on" : ""}">${bookArt(chapterArt[id])}<span class="fb-sec-name">${name}</span>${n !== "" ? `<small>${n}</small>` : ""}</button>`;
     };
     const previous = lastPage && lastPage!==bookSec && SECTIONS.find(p=>p[0]===lastPage && showSection(p));
-    const resume = previous ? `<button type="button" class="fb-continue" data-last-page>${illustration(chapterArt[lastPage])} 続きから　${previous[2]}</button>` : "";
+    const resume = previous ? `<button type="button" class="fb-continue" data-last-page>${bookArt(chapterArt[lastPage])} 続きから　${previous[2]}</button>` : "";
     // タブは一続き。見出しは押さなくても、矢印キーで別の章に進める。
     return `<nav class="fb-sections" role="tablist" aria-orientation="vertical" aria-label="野帳の目次" data-title="${t("目次")}">${resume}${bookChapters.map(chapter =>
       `<div class="fb-chapter" role="presentation" data-chapter="${chapter.id}">
         <span class="fb-chapter-title" aria-hidden="true">${t(chapter.name)}</span>
-        ${chapter.pages.filter(showSection).map(tab).join("")}
+        ${chapter.pages.filter(showSection).map(p=>tab(p)+(p[0]==="zukan"?bookLinks.index():"")).join("")}
       </div>`).join("")}</nav>`;
   }
   // 紙面と操作処理は共用。相談、掲示板、班の窓には個人の野帳の目次を出さない。
@@ -2608,7 +2656,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     })[notebook.route] : null;
     const title = `<b class="fb-title-book">${icon("book")} ${getLanguage()==="ja" ? esc(ui.bookOwner?.() || "わたし") + "の野帳" : t("野帳")}</b><b class="fb-title-sec">${bookPage ? "生き物の記録" : pageName || cur[2]}</b>`;
     return `<div class="fb-head">${backButton()}<button type="button" class="fb-menu" aria-label="目次を開く" aria-expanded="false">${icon("menu")}<b>${t("目次")}</b></button>
-      ${title}
+      ${!bookPage && (bookSec==="cover" || bookSec==="zukan") ? `<i class="fb-scene fb-scene-${bookSec}" aria-hidden="true"></i>` : ""}${title}
       <button type="button" class="fb-saved-link">${icon("walk")} 見に行く <span>${sectionCount("go")}</span></button>
       <button type="button" data-how aria-label="野帳の使い方">${icon("info")}</button>
       <button type="button" class="fb-close" aria-label="閉じる">${icon("close")}</button></div>${sectionTabsHtml()}`;
@@ -2711,10 +2759,11 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       const links=[["zukan","写真図鑑"],["diary","散歩日記"],["go","見に行く"]];
       bookEl.insertAdjacentHTML("beforeend",`<nav class="fb-ribbons" aria-label="野帳のよく使うページ">${links.map(([id,label])=>
         `<button type="button" data-ribbon="${id}" ${id===bookSec?'aria-current="page"':""}>
-          ${illustration(chapterArt[id])}${label}${id==="go"&&sectionCount(id)?`<span>${sectionCount(id)}</span>`:""}
-        </button>`).join("")}</nav>`);
+          ${bookArt(chapterArt[id])}${label}${id==="go"&&sectionCount(id)?`<span>${sectionCount(id)}</span>`:""}
+        </button>`).join("")}${bookLinks.ribbon()}</nav>`);
       for(const b of bookEl.querySelectorAll("[data-ribbon]")) b.onclick=()=>changeBookSection(b.dataset.ribbon);
     }
+    bookLinks.wire(bookEl);
     if (menu) menu.onclick = (e) => { e.stopPropagation(); setToc(!bookEl.classList.contains("toc-open")); };
     bookEl.querySelectorAll(".fb-sec[data-sec]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); changeBookSection(b.dataset.sec); }));
     bookEl.querySelector(".fb-saved-link")?.addEventListener("click", () => changeBookSection("go"));
@@ -2890,7 +2939,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         const note=b.shown ? "見せてもらった" : reader.view==="album" ? "" :
           reader.view==="guide" ? [ui.groupName?.(o),o?.sci].filter(Boolean).join(" · ") :
           b.t ? dayLabel(registrationDay(b.t))+" 登録" : "";
-        return pages.card(name,{note,textOnly,photo:o,status:leaves.summary(name),favorite:leaves.data.favorites[name],
+        return pages.card(name,{note,textOnly,large:reader.view==="album",photo:o,status:leaves.summary(name),favorite:leaves.data.favorites[name],
           physical:!!notebook.fieldDates[name]?.length,fresh:b.t>Date.now()-7*864e5 && !reader.seen.has(name)});
       }
       const hab=habitatsOfName.get(name);
@@ -2915,12 +2964,14 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       [...groupOfName].every(([name,group])=>book[name] || (bookTab!=="all" && group!==bookTab));
     const emptyMsg = complete ? (bookTab==="all" ? "野帳の全種類がそろいました！" : "この分類は全部そろいました！") : refined ? "条件にあう生き物は見つかりませんでした。検索や絞りこみを変えてみてね。"
       : esc(t("この分類は、まだ見つけていません。"));
+    const kept = !filtered.length && !refined && !foundAll ? bookLinks.records(true) : "";
     resEl.innerHTML = filtered.length && reader.view==="family"?taxonomy(filtered,leaves,treePath,cardFor):filtered.length
       ? `<div class="reader-total"><span>${t("{count}種類", {count:filtered.length})}</span>${pager}</div><div class="fb-grid reader-${reader.view}${reader.view==="missing" && reader.hint?" reader-list":""}">${cards}</div>${pager}`
-      : !refined && !foundAll ? pages.firstPage(ui.walk?.reported && firstNoteEntry()?.o.name) : `<p class="fb-empty">${emptyMsg}</p>`;
+      : !refined && !foundAll ? kept + pages.firstPage(ui.walk?.reported && firstNoteEntry()?.o.name, !!kept) : `<p class="fb-empty">${emptyMsg}</p>`;
     if (reader.view === "album" && !refined && filtered.length === 1 && foundAll === 1 && ui.walk?.reported && !doneCount()) {
       resEl.insertAdjacentHTML("beforeend", `<button type="button" class="fb-next-step" data-first-desk="journal">${illustration("quest")}次の依頼を選ぶ</button>`);
     }
+    if (kept) bookLinks.wire(bookEl);
     if(shownPictures.length)resEl.insertAdjacentHTML("beforeend",credits(shownPictures));
     for(const b of resEl.querySelectorAll("[data-branch],[data-ancestor]")) b.onclick=()=>{
       rememberPage();
@@ -3098,9 +3149,10 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       const roadmap=rewardProgress({count:speciesCount(),collection:collectionProgress(),event:ui.walk?.event,reported:ui.walk?.reported});
       bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-cover">
         <div class="fl-open">${bookCoverHtml(latest)}<div class="fl-paper">
+          ${bookLinks.records()}
           <div class="fb-show-actions">
             <button type="button" data-bind>${illustration("stamp")}装丁を変える</button>
-            <button type="button" data-present>${illustration("friends")}人に見せる</button>
+            <button type="button" data-present>${bookArt("friends")}人に見せる</button>
           </div>
           ${legacyAward(awards)}
           ${ledgerStrip(leaves,rankOf().name,roadmap.text,speciesCount(),ui.walk?.event)}
@@ -3174,7 +3226,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       </div>` : "";
     bookEl.innerHTML = `${bookHead()}<div class="fb-page fb-page-zukan">
       <div class="gp-toolbar">
-        <button type="button" data-ledger="cover">${illustration("book")}表紙</button>
+        <button type="button" data-ledger="cover">${bookArt("book")}表紙</button>
         <button type="button" data-ledger="tally" aria-label="集めた記録 ${foundAll}種">${illustration("chart")}${foundAll}種</button>
         <button type="button" data-gp-filter aria-controls="gp-options" aria-expanded="${filtersOpen}">${illustration("lens")}検索・表示</button>
       </div>
@@ -3650,7 +3702,12 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     };
   }
   // 未確認の記録は地図の一区画まで。依頼で伏せた名前や場所が検索結果から分からないようにする。
-  const maskedNames=()=>new Set(npcs.filter(n=>state(n)==="active"&&clueOf(current(n),n).hidden).map(n=>st(n).active));
+  const maskedNames=()=>new Set(npcs.flatMap(n=>{
+    const s=st(n);
+    if(s.paused && hidesParkedName(s))return [s.paused];
+    return state(n)==="active"&&clueOf(current(n),n).hidden?[s.active]:[];
+  }));
+  const shioriRecords=()=>shioriFilter(avoid,maskedNames());
   const tripRows=name=>leaves.rows(name).filter(visibleRecord);
   const tripKnown=o=>leaves.available(o)||leaves.entry("seen",o);
   function searching(name) {
@@ -3684,7 +3741,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       callName(person)+"（"+requestContext.where(person)+"）" :
       npcDisplayName(person.def)+" ("+placeName(requestContext.where(person))+")") : "";
     const canSee=!registered&&(tripKnown(record)||leaves.entry("shared",record));
-    const take=!registered&&!active&&person&&!busy&&mayOpen&&!requestContext.full()&&leaves.entry("seen",record);
+    const take=!registered&&!active&&person&&!busy&&mayOpen&&!requestContext.full(record)&&leaves.entry("seen",record);
     return fieldHints({name,record,registered,mayMap,known,canSee,desk,take,asked:active,remaining:rows.length,
       trip:tripInfo(rows.length?rows:available,atlas,currentMonth()),mayOpen,done:active&&requestContext.found(person)});
   }
@@ -4113,7 +4170,9 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     if(readingGroup())renderGroupBook();
   }
   function markFound(n, q, o, inline) {
-    st(n).found = true; if (o) st(n).fo = o.id; persist();
+    st(n).found = true;
+    if (o) { st(n).fo = o.id; st(n).foundMedia = mediaOf(o); }
+    persist();
     const k = o ? addSpot(q.name, o) : 0;
     const where = k >= 2 ? `（${k}か所めで見つけた！）` : "";
     const quick = friendTier(n) >= QUICK_REPORT_TIER ? "に「手紙で報告」できるよ" : "に報告しよう。緑の矢印と光の柱が目印だよ";
@@ -4134,21 +4193,26 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         state.found = false;
       }
     }
-    // 受けていたクエストが今の条件で出せなくなったら、受けていないことにする
+    // 先に全員の条件を見直し、枠が空いたら自動休止した依頼だけを戻す。
     for (const n of npcs) {
       const s = st(n);
       if (s.active && !canResume(n,s,s.active)) {
         ui.showToast(t("「{name}」はお休み中。続け方は「クエスト」で確認してね。",{name:parkedTitle(s,s.active)}),3800,noticeSlot(n));
-        s.paused = s.active; s.active = null;
-      } else if (!s.active && s.paused && canResume(n,s,s.paused) && activeTotal(save[season]) < MAX_ACTIVE) { // 会える人かどうかに関係なく、受けている数で上限を守る
+        pauseQuest(s);
+      }
+    }
+    for (const n of npcs) {
+      const s=st(n);
+      if (s.paused && !isManualPause(s) && canManage() &&
+          resumeQuest(save[season],s,MAX_ACTIVE,{eligible:canResume(n,s,s.paused)})) {
         // s.at は手紙と依頼を結ぶ受付番号。再開時にはヒントの時計だけを戻す。
-        s.active = s.paused; delete s.paused; s.hintStart = Date.now();
+        lowerDifficulty(s,diff()); s.hintStart = Date.now();
         ui.showToast(t("「{name}」を再開したよ。",{name:parkedTitle(s,s.active)}),3200,noticeSlot(n));
       }
     }
-    // 上限を超えて受けていたら（前の版の不具合などで）、見つけ済みと新しいものを残し、残りは止めておく
+    // 旧データで上限を超えた通常依頼のうち、古いものから休止する。
     const over = limitActive(save[season], MAX_ACTIVE);
-    if (over.length) ui.showToast(`受けられるクエストは ${MAX_ACTIVE} つまでなので、${over.length} 件を止めておくね。報告して空きができたら、次に遊ぶときにまた続けられるよ`, 4200);
+    if (over.length) ui.showToast(t("依頼を{count}件、自動で休止しました。空きができたら「クエスト」から再開できます。",{count:over.length}),4200,"quest-limit");
     persist();
     if (talking) close();
     renderLog();
@@ -4240,7 +4304,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
   awards=makeAwards(restoredAwards);
   assess();
   return {
-    notebook,stampAction,bindery,maskedNames,
+    notebook,stampAction,bindery,maskedNames,shioriRecords,
     get honours(){if(pendingAwards)assess();return awards;},
     get localProgress(){return !progressBeforePreview&&!ui.walk?.event;},
     get leaves(){return leaves;},
@@ -4310,16 +4374,17 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       rebuild();
     },
     nearby(px, pz) {
+      const feet = playerFeetY?.();
       let best = null, bd = TALK_DIST;
       const returning = ui.returningToShiori?.();
       for (const n of npcs) {
         if (!unlocked(n)) continue;
-        const d = Math.hypot(n.mesh.position.x - px, n.mesh.position.z - pz);
+        const d = talkDistance(n.mesh.position, px, pz, feet);
         // 最初の報告だけ、並木の入口に戻った位置（先輩から約5m）から呼びかけられる。
         if (returning && n.def.game === "guide" && d <= 6) { best = n; break; }
         if (d < bd) { bd = d; best = n; }
       }
-      return best && { x: best.mesh.position.x, z: best.mesh.position.z, name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => visit(best) };
+      return best && { x: best.mesh.position.x, y: best.mesh.position.y, z: best.mesh.position.z, name: npcDisplayName(best.def), call: getLanguage() === "ja" ? best.def.call : undefined, talk: () => visit(best) };
     },
     get open() { return !el.hidden || !journalEl.hidden || !bookEl.hidden; },
     get bookOpen() { return !bookEl.hidden; },
@@ -4396,7 +4461,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     },
     canTalk(id,x,z) {
       const n=npcs.find(n=>n.def.id===id);
-      return !!n && unlocked(n) && Math.hypot(n.mesh.position.x-x,n.mesh.position.z-z)<=CLICK_TALK_DIST;
+      return !!n && unlocked(n) && talkDistance(n.mesh.position, x, z, playerFeetY?.()) <= CLICK_TALK_DIST;
     },
     // 目次にも常に「戻る」があるため、練習には表示中のページそのものを返す。
     firstLeaf() {
@@ -4496,10 +4561,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     // 今日のおすすめ: 季節のお題があればそれ、なければ今の季節に記録の多い、まだ野帳にない種
     todayPick() {
       const ev = npcs.find((n) => n.eventSp && !book[n.eventSp] && unlocked(n));
-      if (ev) return { name: ev.eventSp, rec: all.get(ev.eventSp)?.[0] || null, event: true };
-      const best = [...all.entries()].filter(([k]) => !book[k] && JP.test(k) && !NOT_SPECIES.test(k))
-        .sort((a, b) => b[1].length - a[1].length || nameHash(a[0]) - nameHash(b[0]))[0];
-      return best ? { name: best[0], rec: best[1][0], event: false } : null;
+      return dailyRequest(all,book,ev?.eventSp,shioriRecords(),nameHash);
     },
     // 報告と進行中の相談を優先。新たに紹介する人は、実際に会いに行ける近さで選ぶ。
     nextStep(preferred) {
@@ -4522,7 +4584,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     },
     recordWithShiori(o, place, firstReport=false) {
       const name = o.name;
-      if (ui.walk?.event || !groupOfName.has(name) || book[name]) return false;
+      if (ui.walk?.event || !visibleRecord(o) || !shioriRecords()(o) || book[name]) return false;
       book[name] = { t: Date.now(), npc: "shiori", n: 1, o: o.id };
       leaves.register(name,o,"shiori",true);
       addSpot(name, o);
@@ -4555,7 +4617,13 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       return true;
     },
     // 季節に合わせて、人の服装を変える
-    setWear:cast.season,
+    setWear(season, weather) {
+      cast.season(season, weather);
+      if (siteSurvey) for (const n of npcs) {
+        const p = n.mesh.position;
+        p.y = footAt(p.x, p.z, p.y);
+      }
+    },
     // グループの人が、自分の探している生き物を見つけた（受けた本人がそこへ行って観察すると完了）
     teamFound(name, x, z, by) {
       const n = npcs.find((n) => shareable(n) && current(n).name === name);
@@ -4572,7 +4640,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
       const hit = ray.intersectObjects(meshes, true).find((h) => h.object.userData.npcIndex !== undefined);
       if (!hit) return false;
       const n = npcs[hit.object.userData.npcIndex];
-      const d = Math.hypot(n.mesh.position.x - px, n.mesh.position.z - pz);
+      const d = talkDistance(n.mesh.position, px, pz, playerFeetY?.());
       if (d <= CLICK_TALK_DIST) visit(n);
       else ui.showToast(`${callName(n)}に話しかけるには、もう少し近づこう（あと${Math.ceil(d - CLICK_TALK_DIST)}m）`, 2200);
       return true;
@@ -4626,7 +4694,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     resumeJob() {
       if (!canRequest()) return;
       // 報告できる写真を先に案内し、名前が伏せられた依頼では手がかりだけを表示する。
-      const jobs=npcs.filter(n=>!n.def.game && st(n).active && unlocked(n));
+      const jobs=npcs.filter(n=>st(n).active && unlocked(n));
       const n=jobs.find(n=>state(n)==="found") || jobs.find(n=>state(n)==="active");
       if (n) {
         const who=getLanguage()==="ja" ? callName(n) : npcDisplayName(n.def);
@@ -4635,6 +4703,8 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
           t("{name}に写真を報告",{name:who}) :
           t("{who}の依頼　「{what}」を探す",{who,what:requestLabel(item,n)})};
       }
+      const paused=npcs.find(n=>isManualPause(st(n)));
+      if(paused)return {place:"journal",text:t("中断した依頼を確認する")};
       const hidden=maskedNames();
       const choices=goList.filter(name=>!hidden.has(name) && showPersonName(name));
       const month=currentMonth();
@@ -4775,11 +4845,14 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
     // 毎フレーム: 近くに来た人の方を向き、頭の上の印を出す。記録の場所に近づいたら「見つけた」
     get fewTabs() { return fewTabs; },
     setFewTabs(v) { fewTabs = !!v; writeProgress({fewTabs:v?"1":"0"}); if(!bookEl.hidden)renderBook(); },
+    npcNameplates,
+    measureWalkControls,
     get beep() { return beepOn; },
     setBeep(v) { beepOn = !!v; writeProgress({[BEEP_KEY]:v ? "1" : "0"}); },
     update(dt, px, pz, t, frustum, shadowCenter, shadowRadius=0, throughLens=false, eye=null) {
       hintTick(px, pz, t);
       cast.prepare(eye?.x??px,eye?.z??pz,throughLens,unlocked);
+      const feet = playerFeetY?.();
       for (const n of npcs) {
         const shown = unlocked(n);
         const s = shown && state(n);
@@ -4793,7 +4866,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         if (n.buddy) n.buddy.visible = shown;
         if (!shown) continue;
         const q = current(n);
-        let dx = px - n.mesh.position.x, dz = pz - n.mesh.position.z, d = Math.hypot(dx, dz);
+        let dx = px - n.mesh.position.x, dz = pz - n.mesh.position.z, d = talkDistance(n.mesh.position, px, pz, feet);
         // 散歩: 道のりを行ったり来たりする。近くに人がいるときや話しているときは立ち止まる
         let mv = 0;
         if (n.path && s!=="found" && d >= 9 && talking !== n && Math.abs(dx) < 300 && Math.abs(dz) < 300) {
@@ -4803,12 +4876,13 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
           else {
             mv = Math.min(e, (n.isDog ? 1.2 : 1.0) * dt);
             n.mesh.position.x += (ex / e) * mv; n.mesh.position.z += (ez / e) * mv;
-            n.mesh.position.y = heightAt(n.mesh.position.x, n.mesh.position.z);
+            n.mesh.position.y = footAt(n.mesh.position.x, n.mesh.position.z, n.mesh.position.y);
             n.yaw = Math.atan2(-ex, -ez);
-            dx = px - n.mesh.position.x; dz = pz - n.mesh.position.z; d = Math.hypot(dx, dz);
+            dx = px - n.mesh.position.x; dz = pz - n.mesh.position.z; d = talkDistance(n.mesh.position, px, pz, feet);
           }
         }
-        const want = d < 9 && !n.idle.seated ? Math.atan2(-dx, -dz) : n.yaw;
+        const facing = facePlayer(dx, dz, n.mesh.rotation.y);
+        const want = (d < 9 || talking === n) && !n.idle.seated ? facing : n.yaw;
         let dy = want - n.mesh.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         n.mesh.rotation.y += dy * Math.min(1, dt * 4);
         const quiet = ui.touch && (throughLens || eye && eye.y - n.mesh.position.y > 12);
@@ -4840,14 +4914,19 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
         n.phase += mv * (n.isDog ? 9 : 2.2);
         // 画面の外でも移動と近くの依頼は続ける。手足や表情だけを休ませる。
         if (draw) {
-          const toPlayer = Math.atan2(-dx, -dz);
+          const toPlayer = facing;
           let relYaw = toPlayer - n.mesh.rotation.y;
           relYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
           if (n.isDog) n.mesh.userData.animate(n.phase, mv > 0 ? 0.45 : 0, t);
           else if(n.figure) {
+            const rise = Number.isFinite(feet) ? feet - n.mesh.position.y : 0;
+            n.idle.lookPitch = d < 9 && !n.idle.seated ? Math.atan2(rise, Math.max(1, Math.hypot(dx, dz))) : 0;
             posture(n,t,dt,d,relYaw,mv>0,talking===n);
+            if (resident(n.def.id) && d < 74) {
+              passBy(n, dt, d, throughLens || quiet || mv || talking || motionPreference.matches, ui, met.has(n.def.id));
+            }
             if (n.greetAt != null) {
-              if (t-n.greetAt > 1.6 || mv || talking === n) n.greetAt = null;
+              if (t-n.greetAt > 1.6 || mv || talking === n || motionPreference.matches) n.greetAt = null;
               else greet(n.figure.userData.rig, t-n.greetAt, n.style === "shiori");
             }
           }
@@ -4867,7 +4946,7 @@ export function createQuests({ scene, makePerson, makeDog, initialSeason, height
             let a = yaw - b.rotation.y;
             b.rotation.y += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 2);
           }
-          b.position.y = heightAt(b.position.x, b.position.z);
+          b.position.y = footAt(b.position.x, b.position.z, b.position.y);
           n.bphase += bm * (n.isDog ? 2.2 : 9);
           if (draw && n.isDog) {
             let bRel = Math.atan2(-(px - b.position.x), -(pz - b.position.z)) - b.rotation.y;

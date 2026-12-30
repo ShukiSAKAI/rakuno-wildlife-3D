@@ -1,5 +1,5 @@
 import { t } from "../locale/i18n.js";
-import { illustration } from "./field-art.js";
+import { menuArtwork as illustration, menuScene } from "./walk-menu-art.js";
 import { icon } from "./icons.js";
 
 export const groups = [
@@ -35,7 +35,7 @@ const scene=(kind,logo,buddy)=>{
  if(kind==='partner')return ui('mount-'+buddy,'pg-animal');
  if(kind==='clothes')return ['kankyo','joho','jui'].map(k=>ui('outfit-'+k,'pg-wear')).join('');
  if(['cover','paper','map','album','animal'].includes(kind)) return illustration(logo);
- return ui(kind)+`<span class="pg-seal">${illustration(logo)}</span>`;
+ return (menuScene(kind)||ui(kind))+`<span class="pg-seal">${illustration(logo)}</span>`;
 };
 export function card(g,i,row,wide,buddy,phone){
  const {title,lock,key}=row;
@@ -52,9 +52,13 @@ export function spread(g,rows,sheet,buddy,phone){
  const tabs=options.length>1?`<nav class="pg-tabs" aria-label="ページ">${options.map(([name],j)=>`<button type="button" data-leaf="${j}" aria-pressed="${j===sheet}">${icon(g===1?(j?'medal':'photo'):(j?'person':'together'))}${name}</button>`).join('')}</nav>`:'';
  const blocks=options.map(([,order],j)=>{
    const action=(i,k)=>card(g,i,rows[i],k<2,buddy,phone);
+   const pet = g === 6 ? rows.findIndex(item => item.pets) : -1;
+   const companion = pet < 0 ? "" : `<button type="button" class="pg-action gp-pets" data-item="${pet}">
+     ${illustration("Animalia")}<b>${esc(rows[pet].title)}</b><span>${esc(rows[pet].note)}</span>
+   </button>`;
    return `<div class="pg-leaf" data-part="${j}" ${j===sheet?'':'hidden'}>
    <div class="pg-lead">${order.slice(0,2).map(action).join('')}</div>
-   <div class="pg-minor" style="--cols:${order.length-2}">${order.slice(2).map((i,k)=>action(i,k+2)).join('')}</div>
+   ${companion}<div class="pg-minor" style="--cols:${order.length-2}">${order.slice(2).map((i,k)=>action(i,k+2)).join('')}</div>
    </div>`;
  }).join('');
  return tabs+'<div class="gp-rows">'+blocks+'</div><div class="pg-tip" role="status"></div>';

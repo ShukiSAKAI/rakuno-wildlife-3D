@@ -1,7 +1,14 @@
 // 中継、練習、対戦画面で、同じ種と取得順から同じ札と得点を再現する。
 import { randomSource, shuffle } from "../tag/tag-match.js";
 import { AREAS, getArea } from "../tag/tag-areas.js";
-import { LINEAGE, RECORDS } from "./hunt-layout.js";
+import { LINEAGE, RECORDS, HUNT_EDITION } from "./hunt-layout.js";
+export { HUNT_EDITION };
+
+// 入室時だけルールと札の版を組にする。旧中継は数値以外の版を入室前に断る。
+// 試合の処理には従来どおりルールの番号を渡す。
+export const huntVersion = v => v + "/" + HUNT_EDITION;
+export const huntRule = wire => [2,3,4,5,6,7].find(v => huntVersion(v) === wire);
+export const sameHuntDeck = tape => tape.rule !== "hunt" || tape.deck === HUNT_EDITION;
 
 // 会場を指定しない旧版の端末だけが使う外周。
 export const HUNT_AREA = {x:0,z:0,radius:1500};

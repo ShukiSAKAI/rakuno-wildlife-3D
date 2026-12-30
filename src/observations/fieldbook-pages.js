@@ -32,8 +32,8 @@ const shiori = line => `<div class="fb-letter"><img src="assets/shiori-guide.png
 const pageButton = (delta, label, disabled = false) =>
   `<button type="button" data-turn="${delta}" ${disabled ? "disabled" : ""}>${label}</button>`;
 
-export function createFieldbookPages({ esc, photoAttrs, record, visible, calendar, saved, walk,canKeep }) {
-  function card(name, {lead = false, note = "", fresh = false, month, status, favorite, physical, textOnly, photo,showPhoto=false} = {}) {
+export function createFieldbookPages({ esc, photoAttrs, record, visible, calendar, saved, walk,canKeep,canShowFirst }) {
+  function card(name, {lead = false, large = false, note = "", fresh = false, month, status, favorite, physical, textOnly, photo,showPhoto=false} = {}) {
     const o = photo || (month ? monthPhoto(calendar.get(name),month) : record(name));
     const displayName = speciesName(o, name);
     const tally=status?`${favorite?icon("heart"):""}${physical?"実地メモ・":""}${status.total?`${status.got} / ${status.total}件`:"記録を保管中"}`:"";
@@ -45,11 +45,11 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
         <span class="fl-row-count">${tally}${marks.length?`<small>${[...new Set(marks)].join("・")}</small>`:""}</span>
       </button>`;
     }
-    const sizes = lead ? "(max-width: 460px) 86vw, 380px" : "(max-width: 460px) 44vw, 184px";
+    const sizes = lead ? "(max-width: 520px) 86vw, 472px" : large ? "(max-width: 520px) 88vw, 360px" : "(max-width: 460px) 44vw, 184px";
     const picture = !!photoLicense(o);
     const target=showPhoto&&picture?`data-record="${o.id}"`:`data-name="${esc(name)}"`;
     return `<button type="button" class="fb-card fb-print${lead ? " fb-lead" : ""}${status?.stamp?" fl-complete":""}" ${target}>
-      <span class="fb-frame">${icon("photo")}${picture ? `<img decoding="async" data-preview="${esc(o.photo)}" ${photoAttrs(o.photo, sizes, lead ? "large" : "medium")} alt="" ${lead ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>
+      <span class="fb-frame">${icon("photo")}${picture ? `<img decoding="async" data-preview="${esc(o.photo)}" ${photoAttrs(o.photo, sizes, lead || large ? "large" : "medium")} alt="" ${lead ? 'fetchpriority="high"' : 'loading="lazy"'} />` : ""}</span>
       ${fresh?`<span class="fb-fresh">新着</span>`:""}
       ${saved(name) ? `<span class="fb-saved" role="img" aria-label="見に行くリストに登録済み">${icon("check")}</span>` : ""}
       <b>${esc(displayName)}</b>${lead && o?.sci && o.sci !== displayName ? `<i lang="la">${esc(o.sci)}</i>` : ""}
@@ -59,13 +59,14 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
   }
 
   const days = book => journalDays(book, visible, name => !!record(name)?.photo);
-  function firstPage(diaryName) {
+  function firstPage(diaryName, kept=false) {
     if (diaryName) return `<div class="fb-begin">
       ${illustration("diary")}<h3>最初の一枚は散歩日記に</h3>
       <p>「${esc(diaryName)}」との出会いを日記に残しました。写真図鑑の登録種数には含めません。</p>
       <button type="button" class="fb-first-next" data-first-desk="diary">散歩日記を開く</button></div>`;
     const welcome = !walk?.freeStart && !walk?.reported;
-    const first = welcome && !walk?.event && walk?.photo?.("first");
+    const candidate = welcome && !walk?.event && walk?.photo?.("first");
+    const first = candidate && canShowFirst?.(candidate)!==false ? candidate : null;
     const path = first ? pictureSteps([
       [scenePrint("walk",photoMark()), "写真を開いた", esc(speciesName(first,first.name))],
       [scenePrint("shiori"), "写真を見せる", "気づいたことを話す"],
@@ -74,7 +75,7 @@ export function createFieldbookPages({ esc, photoAttrs, record, visible, calenda
     const prompt = first ? "この一枚、どこが気になった？ 一緒に野帳を開こう。" :
       welcome ? "白樺並木で待ってるよ。見つけた写真を私に見せてね。" : "お願いを受けて、見つけた一枚を頼んだ人に見せよう。";
     return `<div class="fb-begin">
-      <h3>最初の一枚を、ここに。</h3>
+      <h3>${t(kept?"写真図鑑に残すには":"最初の一枚を、ここに。")}</h3>
       ${shiori(prompt)}
       ${walk?.event ? "" : path}
       <button type="button" class="fb-first-next" data-first-desk="${welcome?"shiori":"journal"}">

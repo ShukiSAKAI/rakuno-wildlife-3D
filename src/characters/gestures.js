@@ -3,6 +3,7 @@
 // いずれ複数人で同時につなぐときは、この 2 つを送れば相手の画面でも同じジェスチャーを再生できる。
 import * as THREE from "three";
 import { sharedPart } from "./model-resources.js";
+import { drawWalkFace } from "./portrait-eyes.js";
 
 // dur: 長さ（秒）。Infinity は止めるまで続く。key: PC でパレットを開いたときの数字キー
 export const GESTURES = {
@@ -73,6 +74,10 @@ export function faceTexture(expr = "normal",style=0) {
     g.clearRect(0, 0, 256, 256);
     g.lineCap = "round";
     g.lineJoin = "round";
+
+    if (style === 0 && (expr === "normal" || expr === "blink" || expr === "happy")) {
+      return drawWalkFace(g, expr);
+    }
 
     // やわらかな桃色のチーク（両頬の外寄りにふんわり大きく）
     const blush = (alpha = 0.38, r = 42) => {
@@ -246,7 +251,7 @@ const GESTURE_FACE = {
 };
 
 // 毎フレーム、歩きや乗るときの基本の姿勢を付けたあとに呼ぶ。g: { id, t0 }、now: 秒、riding: 動物に乗っているか
-export function applyGesture(rig, g, now, riding) {
+export function applyGesture(rig, g, now, riding, still = false) {
   const { body, upper, head, legs, arms, fx, setFace, blinkSeed } = rig;
   for (const s of fx.notes) s.visible=false;
   for (const s of fx.tears) s.visible=false;
@@ -255,7 +260,7 @@ export function applyGesture(rig, g, now, riding) {
     // 平常時: 約 4.5 秒おきに一瞬だけ自然なまばたきをする
     if (setFace) {
       const cycle = (now + (blinkSeed || 0)) % 4.6;
-      setFace(cycle < 0.14 ? "blink" : "normal");
+      setFace(!still && cycle < 0.14 ? "blink" : "normal");
     }
     return;
   }

@@ -77,7 +77,7 @@ function recordPage({leaves,atlas,desk,who,where,requests,canRequest},o){
   const registered=leaves.registered(o.name);
   const {person,active,busy}=desk(o);
   const personText=person?esc(who(person))+"（"+esc(where(person))+"）":"シオリさん";
-  const take=!registered&&person&&!active&&!busy&&canRequest()&&!requests.full()&&leaves.entry("seen",o);
+  const take=!registered&&person&&!active&&!busy&&canRequest()&&!requests.full(o)&&leaves.entry("seen",o);
   return `<div class="at-page">
     <figure class="at-photo">${photo(o,{large:true})}<figcaption>${credit(o)}</figcaption></figure>
     <h3>${esc(o.name)}</h3>

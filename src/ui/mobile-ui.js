@@ -54,7 +54,7 @@ if (TOUCH) {
   // 2本目の指で click を補うのは、景色を見たまま使う操作だけ。野帳の写真や窓の中で
   // 指を広げたときに、タブを切り替えたり次のページを開いたりしない。
   const simultaneous = [
-    "#t-buttons button","#t-more-menu button","#flight-manual","#pick-toggle","#walk-scope button","#drone-hud button",
+    "#t-buttons button","#walk-shortcuts button","#t-more-menu button","#flight-manual","#pick-toggle","#walk-scope button","#drone-hud button",
     "#tag-hud [data-skill]","#tag-hud .tag-top",".cast-buttons button",".cast-replay button",
     '[data-ol="hall:next"]','[data-ol="hall:prev"]',
   ].join(",");

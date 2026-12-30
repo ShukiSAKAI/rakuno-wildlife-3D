@@ -75,7 +75,7 @@ export function terrainFaces(poly, nx, nz, face) {
 }
 
 // 地図の同じ点に集まる進行方向と道幅。地図上で重なるだけの立体交差はつながない。
-function junctions(roads, widths, toXZ) {
+export function junctions(roads, widths, toXZ) {
   const nodes = new Map();
   for (const r of roads) {
     const half = roadWidth(r,widths) * .52;
@@ -136,6 +136,11 @@ export function roadSurface(grid, roads, widths, toXZ, paved, marking = false, b
   // 道同士の交差で模様がちらつかないよう、車道を歩道より数mm上に置く。
   let lift = marking ? 0.023 : paved ? 0.012 : 0.006;
   const nodes = paved ? junctions(roads, widths, toXZ) : null;
+  // 白樺入口で交わる車道だけが対象。地図の接続が変われば通常の処理に戻す。
+  const corners = [];
+  const gate = snow && roads[620]?.pts[0]?.join(",");
+  const birch = gate && roads[124]?.pts[7]?.join(",") === gate &&
+    roads[668]?.pts[1]?.join(",") === gate && nodes.get(gate)?.arms;
   function face(poly) {
     if (poly.length < 3) return;
     // split が両側に渡した同じ点だけを共有する。交差点のように位置が
@@ -232,6 +237,12 @@ export function roadSurface(grid, roads, widths, toXZ, paved, marking = false, b
           const start = openings(turns[i-1], u, v, width*.52);
           const end = openings(turns[i], -u, -v, width*.52).reverse();
           const cuts = [0, len];
+          const firstVertex = uvs.length / 2;
+          const inFront = road === roads[667] && points.length===2 && finish===GROUND.stone && paved;
+          const east = inFront ? Math.max(...start)+.4 : 0;
+          const west = inFront ? len-Math.max(...end)-.4 : len;
+          if(inFront && east<west)cuts.push(east,west);
+          let prevD=0;
           for (const d of start) if (d > 0 && d < len) cuts.push(d, Math.min(len,d+.4));
           for (const d of end) if (d > 0 && d < len) cuts.push(len-d, Math.max(0,len-d-.4));
           cuts.sort((a,b) => a-b);
@@ -245,8 +256,37 @@ export function roadSurface(grid, roads, widths, toXZ, paved, marking = false, b
               const margin = .215 * Math.min(1, Math.max(0, 1-clear/.4));
               return [p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t, side ? 1-margin : margin, p[3]+(q[3]-p[3])*t];
             });
-            if (last) strip([last[0], line[0], line[1], last[1]]);
+            if(inFront && east<west){
+              // 両素材の境目で頂点を共有しない。どの三角形にも材質を一つだけ渡す。
+              const mid=(prevD+d)*.5;
+              finish=mid<east||mid>west ? GROUND.ordinary : GROUND.stone;
+              if (last) strip([last[0], line[0], line[1], last[1]].map(t=>t.slice(0,4)));
+              finish=GROUND.stone; prevD=d;
+            }else if (last) strip([last[0], line[0], line[1], last[1]]);
             last = line;
+          }
+          if (birch?.length === 4 && (turns[i-1] === birch || turns[i] === birch)) {
+            // 道路の形と冬の雪は変えず、無雪期の縁石を角まで延ばす。
+            // 左右の余白が違うので、地形で分割された点も元の道幅に対する割合に戻す。
+            const forward = turns[i-1] === birch, gaps = forward ? start : end;
+            const dir = forward ? 1 : -1, origin = (forward ? distance-len : distance)/step;
+            const near = Math.min(...gaps), far = Math.max(...gaps);
+            if (near > 0) {
+              // 路面画像の格子が角で途切れる2か所だけ、角には石と舗装の部分を使う。
+              const skip = road === roads[668] ? .34 : road === roads[124] && forward ? .28 : 0;
+              const taper = skip*step*2.2;
+              const margin = d => .215*Math.min(1,Math.max(0,1-d/.4));
+              for (let j=firstVertex; j<uvs.length/2; j++) {
+                const x=uvs[2*j], y=uvs[2*j+1], d=(y-origin)*dir*step;
+                if (d > far+.4 && d > near+taper) continue;
+                const left=margin(d-gaps[0]), right=margin(d-gaps[1]);
+                const across=(x-left)/(1-left-right);
+                const edge = g => .34*Math.max(0,1-d/g);
+                const u=edge(gaps[0])*(1-across)+(1-edge(gaps[1]))*across;
+                const shift=skip ? dir*skip*Math.max(0,Math.min(1,d/near,1-(d-near)/taper)) : 0;
+                if (Math.abs(x-u)+Math.abs(shift)>1e-8) corners.push([j,x,y,u,y+shift]);
+              }
+            }
           }
         } else strip([previous[0], current[0], current[1], previous[1]]);
       }
@@ -270,5 +310,5 @@ export function roadSurface(grid, roads, widths, toXZ, paved, marking = false, b
       strip([corner(from,lo),corner(from,hi),corner(to,hi),corner(to,lo)]);
     }
   }
-  return { positions, uvs, indices, snow, finishes };
+  return { positions, uvs, indices, snow, finishes, corners };
 }

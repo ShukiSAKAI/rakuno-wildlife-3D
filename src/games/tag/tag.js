@@ -333,7 +333,7 @@ export function createTag(ctx) {
       if(m.course.practical)game.trial.guide=courseGuide(m.course.id,cards,ctx);
     }
     if(!m.course && !m.training && (solo || inHall && ctx.roomTalk?.watchAllowed)){
-      game.replay={id:Date.now(),self:m.self,rule:m.rule,duration:m.duration,seed:m.seed,size:cards.length,
+      game.replay={id:Date.now(),self:m.self,rule:m.rule,duration:m.duration,seed:m.seed,size:cards.length,deck:hunt ? huntRules.HUNT_EDITION : undefined,
         area:m.areaId,v:m.v,frames:[],picks:[],partial:!solo&&!hunt,outfit:ctx.roomTalk?.outfit||null};
     }
     screen="play"; clear(); ui.play(area.id,eagle,m.training,m.course);

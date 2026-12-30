@@ -1,3 +1,4 @@
+import { STUDY_KEY, validStudy } from "../study/records.js";
 import { LEAVES_KEY, validLedger } from "./field-ledger.js";
 import { mapsKey,validAtlas } from "../map/districts.js";
 import { HONOURS_KEY,validHonours } from "./honours.js";
@@ -6,12 +7,13 @@ import { validBinding } from "./paper-stock.js";
 import { validProjects } from "../exploration/project-records.js";
 import { postKey, validPost } from "./postbag.js";
 import { validRequestSave } from "../shiori/request-log.js";
+import {petKey,validPet} from "../pets/choice.js";
 
 // 通信の識別子や別のアプリの記録を含めない。追加する保存先はここで型も指定する。
 const types = new Map();
 for (const [kind, keys] of Object.entries({
   object: [
-    LEAVES_KEY,mapsKey,HONOURS_KEY,closetKey,postKey,
+    LEAVES_KEY,mapsKey,HONOURS_KEY,closetKey,postKey,STUDY_KEY,
     "fieldbook1","quests3","shiori","shioriWalk1","campusStories1","birchNotebook1","spots1","notice1",
     "recall1","bingo1","bingoSeen1","stamps","quizStats1","showMeDay","riddleWalk1","boardPhotoPick",
     "walk-notes-v1","rakuno-reader-v1","rakuno-fieldbook-cover","rakuno-badge-best","walk-observer-card",
@@ -22,7 +24,7 @@ for (const [kind, keys] of Object.entries({
   names:["questMet","goList","playDays","avoidGroups","triviaRead"],
   flag:["tutorialDone","playDaysFilled","wildRaccoon","questBeep","fewTabs"],
   count:["shioriTalks","seenTips"],
-  token:["avatarStyle","walkAbilities","questDiff","markerMode","walk-audio-mode","rakuno-language","rakuno-bgm-choice","rakuno-bgm-before"],
+  token:[petKey,"avatarStyle","walkAbilities","questDiff","markerMode","walk-audio-mode","rakuno-language","rakuno-bgm-choice","rakuno-bgm-before"],
 })) for(const key of keys) types.set(key,kind);
 
 export function saveKind(key) {
@@ -59,6 +61,7 @@ function safeTree(v,free,depth=0) {
 }
 function validateValue(key,v) {
   switch(key) {
+    case STUDY_KEY: return validStudy(v);
     case LEAVES_KEY: return validLedger(v);
     case mapsKey: return validAtlas(v);
     case HONOURS_KEY: return validHonours(v);
@@ -72,6 +75,8 @@ function validateValue(key,v) {
     case "quests3":
       return Object.values(v).every(s=>obj(s) && Object.values(s).every(q=>obj(q) && names(q.done) &&
         [q.active,q.paused,q.story].every(n=>n==null || typeof n==="string") &&
+        (q.manualPause==null || typeof q.manualPause==="string" && !!q.manualPause && q.manualPause===q.paused && !q.active) &&
+        (q.foundMedia==null || count(q.foundMedia) && q.foundMedia>0) &&
         (q.sh==null || Array.isArray(q.sh)&&q.sh.length===3&&q.sh.every(Number.isFinite)) &&
         (q.trail==null || obj(q.trail) && typeof q.trail.kind==="string" && typeof q.trail.name==="string" &&
           Array.isArray(q.trail.refs) && q.trail.refs.length>=1 && q.trail.refs.length<=2 && count(q.trail.step) &&
@@ -95,6 +100,7 @@ function validateValue(key,v) {
   }
 }
 export function checkSection(key,text) {
+  if(key===petKey)return validPet(text);
   if (typeof text!=="string" || text.length>MAX_BYTES) return false;
   const kind=saveKind(key);
   if (!kind) return false;

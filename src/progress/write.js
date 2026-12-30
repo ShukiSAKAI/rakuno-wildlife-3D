@@ -36,7 +36,9 @@ export function writeProgress(entries, storage) {
         old.set(key,before);
       }
     } catch(error) {
-      for(const [key,value] of old) {
+      // 先に小さくした記録を先頭から戻すと、途中で再び容量を超える。
+      // 書き込めていた順番を逆にたどって元の状態に戻す。
+      for(const [key,value] of [...old].reverse()) {
         if(value===null) store.removeItem(key);
         else store.setItem(key,value);
       }

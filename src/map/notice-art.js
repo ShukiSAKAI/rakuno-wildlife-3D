@@ -1,19 +1,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// 手描きの紙面は看板の地の絵。投稿や観察データを複製せず、通信も発生させない。
-function print(id) {
-  const large = id === "board";
-  const c = document.createElement("canvas");
-  c.width = large ? 896 : 448;
-  c.height = large ? 512 : 256;
-  const g = c.getContext("2d");
-  g.scale(c.width / 896, c.height / 512);
+import { paintNotice } from "./notice-paper.js";
+
+// 挿絵を取得できない枠には、従来の手描きの鳥、花、チョウを残す。
+function drawFallback(g, index) {
   const ink = "#293837", paper = "#fff5da", moss = "#507648";
-  function rect(x,y,w,h,col) {
-    g.fillStyle = col;
-    g.fillRect(x,y,w,h);
-  }
   function oval(x,y,rx,ry,a,col) {
     g.fillStyle = col;
     g.beginPath(); g.ellipse(x,y,rx,ry,a,0,Math.PI*2); g.fill();
@@ -66,42 +58,18 @@ function print(id) {
     oval(0,5,7,42,0,ink);
     g.restore();
   }
-  function picture(x,y,k,draw,bg) {
-    g.save();
-    g.translate(x,y); g.scale(k,k);
-    g.beginPath(); g.rect(0,0,186,184); g.clip();
-    rect(0,0,186,184,bg);
-    draw();
-    g.restore();
-  }
-  const art = [[bird,"#b6d6da"],[flowers,"#dce5ba"],[butterfly,"#f1c87e"]];
-  if (large) {
-    rect(0,0,896,512,"#305242");
-    for (let k=1;k<6;k++) line(0,k*86,896,k*86,3,"#254333");
-    for (let i=0;i<3;i++) {
-      g.save();
-      g.translate(170+i*278,252+(i===1?12:0));
-      g.rotate([-.069,.045,-.022][i]);
-      rect(-114,-173,242,370,"#21392c");
-      rect(-121,-181,242,370,paper);
-      picture(-100,-131,1.075,...art[i]);
-      rect(-97,95,111,11,ink);
-      rect(-97,125,182,6,"#9c926f"); rect(-97,148,144,6,"#9c926f");
-      oval(2,-151,12,12,0,"#8c7455");
-      oval(0,-156,12,12,0,i===1 ? "#e59d46" : "#bf5036");
-      oval(-3,-159,4,4,0,paper);
-      g.restore();
-    }
-  } else {
-    rect(0,0,896,512,paper);
-    const i = id === "sign-barn" ? 1 : id === "sign-pond" ? 2 : 0;
-    picture(36,40,2.33,...art[i]);
-    rect(520,62,245,42,"#395e40");
-    for (let i=0;i<8;i++) rect(520,164+36*i,i%4===3 ? 190 : 323,11,"#9c926f");
-  }
+  [bird, flowers, butterfly][index]();
+}
+
+function print(id, large) {
+  const c = document.createElement("canvas");
+  c.width = large ? 896 : 448;
+  c.height = large ? 512 : 256;
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  paintNotice(map, id, large, drawFallback);
+  map.addEventListener("dispose", () => { if (prints.get(id)?.map === map) prints.delete(id); });
   return new THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: "#666258" });
 }
 
@@ -121,10 +89,10 @@ export function makeNoticeBoard(id, large) {
     part.setAttribute("color",new THREE.BufferAttribute(colors,3));
     frame.push(part);
   }
-  const center = large ? 1.55 : 1.22;
-  const w = large ? 1.79 : .86, h = large ? 1.025 : .495;
-  const key = large ? "board" : id;
-  if (!prints.has(key)) prints.set(key,print(key));
+  const gate = id === "sign-birches";
+  const center = large ? 1.55 : gate ? 1.38 : 1.22;
+  const w = large ? 1.79 : gate ? 1.49 : .86, h = large ? 1.025 : gate ? .852 : .495;
+  if (!prints.has(id)) prints.set(id, print(id,large));
   if (large) {
     box(0,center,0,2,1.17,.12,"#33503e");
     for (const x of [-.97,.97]) {
@@ -140,6 +108,15 @@ export function makeNoticeBoard(id, large) {
     }
     box(0,2.407,0,2.425,.069,.105,"#598173");
     box(0,.912,0,2.17,.055,.22,edge);
+  } else if (gate) {
+    const steel = "#355345";
+    for (const x of [-.81,.81]) {
+      box(x,.944,-.024,.074,2.11,.084,steel);
+      box(x,1.986,-.024,.086,.034,.097,"#65836d");
+    }
+    box(0,center,0,1.616,1.08,.091,steel);
+    box(0,center+.492,0,1.64,.031,.104,"#66856e");
+    box(0,center-.496,0,1.64,.032,.104,"#223d35");
   } else {
     box(0,.391,.118,.127,1.08,.117,oak);
     box(0,.16,.118,.14,.06,.14,brass);
@@ -149,9 +126,9 @@ export function makeNoticeBoard(id, large) {
   const body = new THREE.Mesh(mergeGeometries(frame),wood);
   const paper = new THREE.PlaneGeometry(w,h).translate(0,0,large ? .062 : .055);
   const sides = mergeGeometries([paper,paper.clone().rotateY(Math.PI)]);
-  if (!large) sides.rotateX(-.38);
+  if (!large && !gate) sides.rotateX(-.38);
   sides.translate(0,center,0);
-  const pages = new THREE.Mesh(sides,prints.get(key));
+  const pages = new THREE.Mesh(sides,prints.get(id));
   group.add(body,pages);
   return group;
 }

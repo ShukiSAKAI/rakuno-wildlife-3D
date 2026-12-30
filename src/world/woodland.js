@@ -341,6 +341,10 @@ export async function createWoodland({ forestAssets, scene, osm, toXZ, heightAt,
   }
 
   const extra = campusTrees({ canopy, toXZ, inCampus, blocked, avenue, fields, pointInPoly, trail: spots, noise, density, crown });
+  for(const [a,b,x,z] of [[-485.13,90.9,-489.67,98.43],[-476.07,98.86,-485.43,104.03],[-469.48,106.33,-486,115.25],[-399.54,14.25,-397.8,17.46],[-355.3,22.27,-356.71,26.42],[-463.26,20.43,-459.7,18.88]]){
+    const source=extra.filter(v=>Math.hypot(v.x-a,v.z-b)<.15);
+    if(source.length===1){source[0].x=x;source[0].z=z;}
+  }
   const replaces = (x, z) => regions.some(r => covered(r,x,z)) || (extra.length > 0 && inCampus(x, z));
   const count = spots.length + extra.length;
   const conifers = [], broadleaves = [];
@@ -424,13 +428,13 @@ export async function createWoodland({ forestAssets, scene, osm, toXZ, heightAt,
       }
       softenTrees(material);
       const distant = conifer ? distantNeedles(geometry) : rebuild ? geometry :
-        simplifyGeometry(geometry, leaves || blossom ? .25 : .14, .029);
+        simplifyGeometry(geometry, leaves || blossom ? .25 : joinForks ? .19 : .14, .029);
       const draw = groveBatches({ parent, label:`woodland:${profile.id}:${name}`, geometry, distant, material,
         count:points.length, receiveShadow:!conifer, twigs, twigMaterial });
       stands.push({ draw, castsShadow:!blossom && profile.id !== "plumYew" });
       for (const tile of tiles.values()) {
         const plant = draw.region();
-        for (const {x,z,i,j,cover,approx,campus} of tile) {
+        for (const point of tile) { const {x,z,i,j,cover,approx,campus}=point;
           const grown = THREE.MathUtils.lerp(...profile.height, noise(i, j, 4)) * (.87 + .2*cover);
           // 低木は低いままにし、高木だけを樹冠の高低に合わせる。
           const tall = approx && profile.height[1]>6 ? .31*grown + .69*Math.min(approx,23) : grown;
@@ -443,6 +447,7 @@ export async function createWoodland({ forestAssets, scene, osm, toXZ, heightAt,
           yaw.setFromAxisAngle(up, noise(i, j, 7) * Math.PI * 2);
           placement.compose(center, yaw, scale);
           // 背の低い幼木や低木は除き、同じ木の幹と葉を二重に数えない。
+          if(joinForks && hook && x>-380 && x<-317 && z>-5 && z<52) point.canopyFrame={matrix:placement.clone(),geometry};
           if (hook && height * h >= 5) hooks.push(hook.clone().applyMatrix4(placement));
           if (!rebuild && !joinForks) placement.multiply(part.matrixWorld);
           plant(x,z,placement,.85 + .18*noise(i,j,8));
@@ -560,7 +565,7 @@ export async function createWoodland({ forestAssets, scene, osm, toXZ, heightAt,
   assets.clear();
   return { replaces, sasaAt, update, updateView, cull, hooks, count, coniferCount: conifers.length,
     forEachTree(fn) {
-      for (const p of broadleaves) fn(p.x, p.z, true);
+      for (const p of broadleaves) fn(p.x,p.z,true,p.canopyFrame);
       for (const p of conifers) fn(p.x, p.z, false);
     },
     birchCount: birchSpots.length, trailCount: spots.length, extraCount: extra.length };

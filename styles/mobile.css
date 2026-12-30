@@ -204,6 +204,10 @@ body.touch #hud #clock { display: none; }
 
 /* 目印の上の名札: 近づくと浮かび上がる（濃さは main.js の updateNameTags が距離で決める） */
 #name-tags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+/* 建物名からも、下の散歩画面へタッチを通す。 */
+#name-tags .roof-label { position:absolute; left:0; top:0; pointer-events:none; white-space:nowrap; text-align:center;
+  font-family:var(--font-text); font-weight:500; letter-spacing:0; color:var(--paper,#f6f7f3);
+  background:rgba(35,57,42,.76); border-radius:6px; }
 .name-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 3px 8px;
   border-radius: 6px; background: var(--float, rgba(35, 57, 42, .8)); color: #fff; font-size: 12px; white-space: nowrap;
   box-shadow: var(--shadow); opacity: 0; will-change: transform, opacity; }

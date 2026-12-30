@@ -178,7 +178,7 @@ export function createPhoto(ctx) {
         preview.height=Math.round((layout.h+layout.band)*scale);
         const g=preview.getContext("2d");
         g.scale(scale,scale);
-        drawPrint(g,canvas,{...d,frame,date:opts.d,place:opts.d?ctx.place(cam.position):""},layout);
+        drawPrint(g,canvas,{...d,frame,date:opts.d,place:opts.d?ctx.place(cam.position,!opts.ids):""},layout);
       });
     });
   }
@@ -393,7 +393,7 @@ export function createPhoto(ctx) {
     return capture(cam,withMe,opts,(canvas,names)=>({
       names,
       url:canvas.toDataURL("image/jpeg",.94),...crop(canvas.width,canvas.height,shape),date:opts.d,frame:border,
-      place:opts.d ? ctx.place(cam.position) : ""
+      place:opts.d ? ctx.place(cam.position,!withMe && !opts.ids) : ""
     }));
   }
   function sendShot(cam, opts) {

@@ -16,4 +16,5 @@ export function greet(rig, seconds, cape = false, presenting = false) {
   arm.rotation.z += side * (cape ? .045 : .22) * lift;
   elbow.rotation.x += (presenting ? 1.03 : .73) * bend;
   elbow.rotation.z += side * (presenting ? .05 : .23) * bend;
+  if (cape) rig.answer?.(seconds, presenting);
 }

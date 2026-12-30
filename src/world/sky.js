@@ -31,6 +31,7 @@ export function makeSky(mist, shared) {
       uMoon: { value: new THREE.Vector4(0,1,0,0) },
       uSun: { value: 0 }, uDusk: { value: 0 }, uDay: { value: 1 },
       uOvercast: { value: 0 }, uTime: { value: 0 },
+      uSnowVeil: { value: new THREE.Vector3() },
       uDrop: { value: 0 },
       uMist: { value: mist },
       uCloud: { value: clouds }, uRanges: { value: shared?.uRanges.value ?? distantRidges() },
@@ -43,6 +44,7 @@ export function makeSky(mist, shared) {
       }`,
     fragmentShader: `
       varying vec3 vDir;
+      uniform vec3 uSnowVeil;
       uniform vec3 uHorizon, uZenith, uSunDir, uSunColor, uMist;
       uniform vec4 uMoon;
       uniform float uSun, uDusk, uDay, uOvercast, uTime, uDrop;
@@ -113,6 +115,14 @@ export function makeSky(mist, shared) {
         float trees = above+depth*(.206+.77*hills.g+4.*profile.a);
         vec3 valley = mix(col,mix(mist,cedar,.56),flight*smoothstep(-.014,.043,-foothill));
         col = mix(valley,mix(mist,cedar,.8),(1.-uOvercast)*flight*(1.-smoothstep(belt-.002,belt+.003,trees)));
+        // 吹雪の雲は風とともに流し、雲の下を地平の霞につなげる。
+        if (uSnowVeil.x>.002) {
+          vec2 veil = vec2(bearing+uSnowVeil.y,alt*1.82+uSnowVeil.z);
+          float torn = textureGrad(uCloud,veil,vec2(dx.x,dx.y*1.82),vec2(dy.x,dy.y*1.82)).g;
+          float ceiling = 1.-exp(-5.6*h);
+          vec3 laden = mix(uHorizon,uZenith*(.78+.34*torn+.18*layer.g),ceiling);
+          col = mix(col,laden,uSnowVeil.x);
+        }
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
         // 和らげた遠景の色を、地面や木を描き終える距離で霧と一致させる。

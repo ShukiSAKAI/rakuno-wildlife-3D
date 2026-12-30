@@ -41,11 +41,11 @@ export function photoRequest(root,o,ctx) {
   function draw() {
     const {person,busy,active}=ctx.desk(o);
     const held=ctx.held(o);
-    const full=ctx.full();
+    const full=ctx.full(o);
     const report=active && ctx.found(person);
     const call=person ? ctx.who(person)+"　"+ctx.where(person) : "";
     const text=report?"報告できるよ。" : active?"このお願いは受けています。":
-      full?"いまは5件受けています。":busy?"いまは担当の人が別の依頼を出しています。":"";
+      full?"いまは5件を探索中です。":busy?"いまは担当の人が別の依頼を出しています。":"";
     section.innerHTML=`<small>${icon("person")} ${esc(call)}</small>
       ${text ? `<p role="status">${text}${!active?"空いたらここから始められるよ。":""}</p>`:""}
       <div>${full||busy||active?"":`<button type="button" class="rq-start">この一枚で受ける</button>`}
@@ -80,9 +80,9 @@ export function connectParked(root,ctx,preview) {
     const draw=()=>{
       const list=ctx.list(pane.dataset.saved);
       body.innerHTML=list.slice(0,limit).map(o=>{
-        const {person,busy,active}=ctx.desk(o);
+        const {person,busy,active,paused}=ctx.desk(o);
         const who=person?ctx.who(person)+"　"+ctx.where(person):"";
-        const status=active?(ctx.found(person)?"報告へ":"受注中"):busy?"担当が依頼中":ctx.full()?"5件受注中":"";
+        const status=active?(ctx.found(person)?"報告へ":"受注中"):paused?"中断・休止":busy?"担当が依頼中":ctx.full(o)?"5件探索中":"";
         const accept=!shared&&!status;
         return `<div class="rq-row" data-oid="${o.id}">
           <button type="button" class="rq-check">${photo(o)}<span><b>${esc(o.name)}</b>

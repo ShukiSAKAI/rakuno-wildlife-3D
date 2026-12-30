@@ -1,4 +1,5 @@
 export { koEs } from "./i18n-ko-es.js";
+import { weatherText } from "./weather-text.js";
 import { guideText } from "./guide-text.js";
 import { walkText } from "./walk-text.js";
 import { questPlaces } from "./quest-places.js";
@@ -10,6 +11,7 @@ export const messages = {
   ...walkText,
   ...questPlaces,
   ...firstWalkText,
+  ...weatherText,
   ...guideText,
   "シオリさんと練習": ["Practice with Shiori","和詩織練習","和诗织练习","Belajar bersama Shiori","시오리와 연습","Practicar con Shiori"],
   "目次・続きから": ["Lessons · Resume","目錄・繼續","目录・继续","Bab · Sambung","목차 · 이어서","Lecciones · Seguir"],

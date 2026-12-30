@@ -26,6 +26,23 @@ body.touch #credits-btn::before {
   #credits-btn .compact-source { display:inline; }
 }
 :root { --read-size:1; --aim-size:1; --notice:#684d36; --games:#32556b; --preparation:#306458; }
+/* 季節と時間、環境音。文が長い言語でも設定内で折り返す。 */
+.weather-time:not([hidden]) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.weather-time[hidden] { display:none !important; }
+.weather-time input { min-height:44px; max-width:100%; padding:0 8px; border:1px solid var(--rule); border-radius:6px; font:inherit; font-size:16px; color:var(--ink); background:white; }
+#env-time [data-val=custom] { grid-column:1/-1; }
+#env-weather .env-items[data-tab=fixed]:not([hidden]), .weather-details .wind-to { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr)); gap:5px; width:100%; }
+:lang(ja) #env-weather .env-items[data-tab=fixed]:not([hidden]), :lang(ja) .weather-details .wind-to { grid-template-columns:repeat(4,minmax(0,1fr)); }
+:is(#start,#startup,#si-preferences) :is(#env-weather .env-items,.weather-details .wind-to) button { min-width:0; min-height:44px; padding:5px 2px; border-radius:6px; overflow-wrap:anywhere; white-space:normal; line-height:1.4; }
+#env-weather .env-items button[aria-disabled=true] { opacity:.58; }
+.weather-winter, #ambient-note { line-height:1.6; color:var(--ink-soft,#52645a); overflow-wrap:anywhere; }
+.weather-details { min-width:0; color:var(--cover); font-size:14px; }
+.weather-details > summary { min-height:44px; padding:10px 2px; cursor:pointer; font-weight:700; border-top:1px solid var(--rule); }
+.weather-details summary:hover { color:var(--pasture); }
+.weather-details summary:focus-visible, .weather-time input:focus-visible { outline:2px solid var(--pasture); outline-offset:2px; }
+.weather-details .wind-to { margin-top:6px; }
+.weather-details .wind-to button[aria-pressed=true] { background:var(--pasture); border-color:var(--pasture); color:white; font-weight:700; }
+.weather-details .reading-prefs label { display:flex; overflow-wrap:anywhere; }
 .reading-prefs { display:grid; gap:4px; margin:6px 0 14px; accent-color:var(--pasture); }
 .reading-prefs label { display:flex; gap:10px; align-items:center; min-height:44px; color:var(--cover); font-weight:700; }
 .reading-prefs input[type=checkbox] { width:20px; height:20px; flex:none; }
@@ -37,6 +54,15 @@ body.touch #credits-btn::before {
 .reading-switch button[aria-pressed=true] { background:var(--cover); color:white; }
 .reading-switch button[aria-pressed=true]::before { content:""; display:inline-block; border:solid currentColor; border-width:0 2px 2px 0; width:5px; height:10px; transform:rotate(45deg); margin-right:9px; }
 #reset-reading { margin-top:16px; width:100%; }
+/* 見回しの選択肢は、文字を大きくしたときも行を折り返す。 */
+#walk-view-settings .reading-switch { flex-wrap:wrap; }
+#walk-view-settings .reading-switch button { flex:1 1 7.6em; white-space:normal; overflow-wrap:anywhere; }
+#walk-view-settings .reading-switch button:focus-visible { outline:2px solid var(--pasture); outline-offset:2px; }
+#walk-view-settings .reading-switch button:disabled { opacity:.58; cursor:default; }
+#walk-view-settings small { display:block; min-height:3.2em; margin-block:4px; }
+#walk-view-settings label { overflow-wrap:anywhere; }
+#walk-view-settings input[type=range] { min-height:44px; }
+body.touch #walk-view-settings .pc-only { display:none; }
 #perf-readout[hidden] { display:none!important; }
 :root[data-text-size] :is(.sheet,dialog,#start .card,#keyhelp,#fieldbook,#journal,#online-list,#detail,#picker,#tag-panel,#toast) :is(p,li,button,label,summary,.row,.fb-name,.ol-nick,.q-text,.wx-desc,.j-name,.fb-row) {
   font-size:calc(14px * var(--read-size)); overflow-wrap:anywhere;

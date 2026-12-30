@@ -39,11 +39,13 @@ export function smallTalk(n,ctx){
 }
 
 // 受けたときの季節と番号も見る。同名の次のお願いとは別の封筒として扱う。
-export const stillOpen=(l,s,season)=>l.kind==="notice"&&season===l.season&&!!s.active&&s.at===l.reference&&
-  (!l.name||s.active===l.name);
+const sameRequest=(l,s,season,name)=>l.kind==="notice"&&season===l.season&&!!name&&s.at===l.reference&&
+  (!l.name||name===l.name);
+export const stillOpen=(l,s,season)=>sameRequest(l,s,season,s.active);
 
 export function readLetter(l,n,ctx) {
   const s=ctx.st(n),season=ctx.season(),open=stillOpen(l,s,season);
+  const paused=!open&&sameRequest(l,s,season,s.paused);
   const reported=l.kind==="reply"||l.kind==="thanks";
   const saved=reported&&ctx.reported(n,l.season,l.name);
   const peer=l.kind==="introduce"&&l.recipient===profiles[n.def.id]?.friend?ctx.get(l.recipient):null;
@@ -58,5 +60,5 @@ export function readLetter(l,n,ctx) {
   const lines=message(l,{species,available,relation,gift:item?.item,
     subject:peer&&ctx.known(peer)?ctx.call(peer):null,where:peer?ctx.where(peer):null,
     focus:peer&&profiles[peer.def.id]?.focus});
-  return {open,available,lines,picture,peer,study,item};
+  return {open,paused,available,lines,picture,peer,study,item};
 }

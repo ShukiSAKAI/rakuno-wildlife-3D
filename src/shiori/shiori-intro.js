@@ -7,7 +7,7 @@ import { scenePrint, movementGuide, photoMark } from "../ui/trail-guide.js";
 import { photoLicense } from "../exploration/records.js";
 import { credit, photo, esc } from "../exploration/elements.js";
 import { warmPhoto } from "../walk/walk-photos.js";
-import { speciesName } from "../locale/i18n.js";
+import { getLanguage, speciesName, t } from "../locale/i18n.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { makePerson, makeShiori } from "../characters/models.js";
 import { disposeModel } from "../characters/model-resources.js";
@@ -82,7 +82,8 @@ export function createShioriIntro(api) {
       <small id="si-name-purpose">オンラインでもこの名前を使います</small></div>
     <div class="si-foot">
       <span class="si-count"></span><button class="si-next"></button>
-      <button class="si-skip">支度をとばす</button></div>`;
+      <button class="si-skip">支度をとばす</button>
+      <button class="si-free" hidden>案内なしで歩く</button></div>`;
   document.body.append(el);
   const $ = sel => el.querySelector(sel);
   const talk = $(".si-talk"), text = $("p"), actions = $(".si-actions");
@@ -129,6 +130,8 @@ export function createShioriIntro(api) {
   }
   const confirm = guideConfirm($(".si-foot"),api.mode==="touch");
   const leaveAlone = () => confirm.ask(()=>close(false),"alone");
+  const free = $(".si-free");
+  free.onclick = leaveAlone;
   const arrival = createArrival(api, el, () => {
     person.visible = guest.visible = true;
     show(0);
@@ -245,6 +248,9 @@ export function createShioriIntro(api) {
     next.hidden = !!page.reply || id === "controls";
     back.hidden = !i;
     skip.hidden = replay || id === "walk";
+    skip.textContent = id === "hello" ? "歩く練習へ" : "支度をとばす";
+    free.hidden = replay || id !== "hello";
+    if (!free.hidden) free.textContent = "案内なしで歩く";
     next.className = "si-next si-primary";
     next.textContent = "次へ";
     $(".si-count").textContent = (i + 1) + " / " + pages.length;
@@ -254,12 +260,13 @@ export function createShioriIntro(api) {
       next.textContent = replay ? "散歩に戻る" : "野帳を受け取る";
       if (replay) line = "ほら、これはきみの野帳。あの日、一緒に最初のページを開いたね。";
     } else if (id === "controls") {
-      line = (name ? name + "さん、" : "") + "よろしくね。\n歩き方から、一つずつ試してみよう。";
+      line = name ? t("{name}さん、よろしくね。\n歩き方から、一つずつ試してみよう。", {name}) :
+        "よろしくね。\n歩き方から、一つずつ試してみよう。";
       for (const [mode,label] of [["touch","タッチ"],["pc","キーボードとマウス"]]) {
         button(label, () => { if (api.useControls(mode)) advance(); }, api.mode === mode, mode==="touch"?"point":"controls");
       }
     } else if (id === "clothes") {
-      line = outfit ? outfit + "、似合ってるね。\nこれで並木を歩いてみようか。" :
+      line = outfit ? t("{outfit}、似合ってるね。\nこれで並木を歩いてみようか。", {outfit:t(outfit)}) :
         "野帳がすっぽり入るから、このかばん、気に入ってるの。\nきみも散歩の服、選んでみる？";
       button(outfit ? "もう一度着替える" : "着替えてみる", dress, !outfit, "hanger");
       if (!outfit) { next.textContent = "このまま行く"; next.classList.remove("si-primary"); }
@@ -272,14 +279,24 @@ export function createShioriIntro(api) {
       line = "あの白い木まで行ってみよう。\n近くで見ると、どんな模様があるかな？";
       const label=document.createElement("label"), mode=document.createElement("select");
       label.className="si-guidance";
-      for(const [id,[name]] of Object.entries(guidanceModes)) mode.add(new Option(name,id));
+      for (const [id,[name]] of Object.entries(guidanceModes)) {
+        const label = id === "auto" && getLanguage() !== "ja" ? t("案内はおまかせ") : name;
+        mode.add(new Option(label, id));
+      }
       mode.value=api.guidance();
       label.append("案内の詳しさ",mode);
       actions.append(label);
-      const update=()=>{ next.textContent=["free","known"].includes(mode.value)?"自分で歩く":"一緒に歩く"; };
+      const update = () => {
+        const solo = ["free","known"].includes(mode.value);
+        next.textContent = solo ? "自分で歩く" : "一緒に歩く";
+        free.hidden = solo;
+        free.textContent = "練習をとばす";
+      };
       mode.onchange=update;
       update();
     }
+    // 入力した名前や服の名前を含む訳文は、自動翻訳で再度置き換えない。
+    text.translate = !(id === "controls" && name || id === "clothes" && outfit);
     text.textContent = line;
     talk.classList.toggle("si-turning", i === 0 && !reduced.matches);
     if (!arrival.active && !i && !returning && reduced.matches) playShiori("hello");

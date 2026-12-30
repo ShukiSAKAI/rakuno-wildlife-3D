@@ -1,4 +1,5 @@
 // 全体の見た目の仕上げ。アバターも景色も同じ Lambert の材質なので、同じ光の足し方をして作風をそろえる。
+import { windShader } from "./gust.js";
 import * as THREE from "three";
 
 // 縁どりの光: 物の輪郭に、空の色（霧の色＝そのときの空の色）を薄くのせる。
@@ -58,9 +59,11 @@ export function addLeafSway(material, amount = 0.08) {
           #endif
           float ph = swayBase.x * 0.13 + swayBase.z * 0.17;
           float h = max( position.y, 0.0 );
-          transformed.x += sin( uWindTime * 1.7 + ph + position.z * 0.6 ) * ${amount.toFixed(3)} * h * 0.25;
-          transformed.z += cos( uWindTime * 1.3 + ph + position.x * 0.6 ) * ${amount.toFixed(3)} * h * 0.18;
+          float gustPhase = uWindTime*1.75 + ph + position.z*.22;
+          float pull = .58 + .34*sin(gustPhase) + .12*cos(gustPhase*1.65);
+          transformed.xz += gGust.xy * pull * gGust.z * ${amount.toFixed(3)} * min(h,9.);
         }`);
+    windShader(shader);
   };
   material.customProgramCacheKey = () => `leafSway_${amount.toFixed(3)}`;
 }
@@ -82,8 +85,8 @@ export function addGrassSway(material, amount = 0.14) {
           float gust = sin( uWindTime * 1.45 + base.x * 0.16 + base.z * 0.11 );
           float flutter = sin( uWindTime * 3.1 + base.x * 0.65 - base.z * 0.55 ) * 0.28;
           float sway = ( gust + flutter ) * ${amount.toFixed(3)} * bend;
-          transformed.x += sway;
-          transformed.z += sway * 0.55;
+          sway = gGust.z * (.105*bend + sway);
+          transformed.xz += gGust.xy * sway;
           transformed.y -= abs( sway ) * 0.14;
         }`)
       // 板を交差させた草は、高い所から見下ろすと「×」の星形に見える。カメラが地面から高いときだけ、
@@ -103,6 +106,7 @@ export function addGrassSway(material, amount = 0.14) {
     // 逆にすると裏から見える板だけ下向きになって暗く沈む。草は両面とも同じ向きの法線で光を当てる
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>",
       THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
+    windShader(shader);
   };
   material.customProgramCacheKey = () => `grassSway2_${amount.toFixed(3)}`;
 }

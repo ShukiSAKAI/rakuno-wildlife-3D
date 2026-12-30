@@ -1,0 +1,26 @@
+// 英語、繁体字、簡体字、マレー語、韓国語、スペイン語の順。ほかの画面と同じ辞書で切り替える。
+export const petText = {
+  "今はひとり":["Walking alone","獨自散步中","独自散步中","Sendirian","지금은 혼자","A solas"],
+  "むぎと一緒":["With Mugi","和 Mugi 一起","和 Mugi 一起","Bersama Mugi","무기와 함께","Con Mugi"],
+  "すずと一緒":["With Suzu","和 Suzu 一起","和 Suzu 一起","Bersama Suzu","스즈와 함께","Con Suzu"],
+  "犬猫と歩く":["Walk a pet","與貓狗散步","和猫狗散步","Teman jalan","반려동물 산책","Pasear juntos"],
+  "だれと歩く？":["Who will you walk with?","要跟誰散步？","要和谁散步？","Nak berjalan dengan siapa?","누구와 걸을까요?","¿Con quién paseas?"],
+  "柴犬のむぎ":["Mugi the Shiba","柴犬 Mugi","柴犬 Mugi","Mugi si Shiba","시바견 무기","Mugi, el shiba"],
+  "猫のすず":["Suzu the cat","貓咪 Suzu","小猫 Suzu","Suzu si kucing","고양이 스즈","Suzu, la gata"],
+  "ひとりで歩く":["Walk alone","獨自散步","独自散步","Berjalan sendiri","혼자 걷기","Pasear por tu cuenta"],
+  "むぎと歩く":["Walk with Mugi","和 Mugi 散步","和 Mugi 散步","Jalan bersama Mugi","무기와 걷기","Pasear con Mugi"],
+  "すずと歩く":["Walk with Suzu","和 Suzu 散步","和 Suzu 散步","Jalan bersama Suzu","스즈와 걷기","Pasear con Suzu"],
+  "並木道を小走りに。":["Trots along the avenue.","沿著林蔭道小跑。","沿着林荫道小跑。","Berlari anak di jalan berpokok.","가로수길을 종종걸음으로 달려요.","Trota por la avenida."],
+  "立ち止まって、耳をぴくり。":["Stops and twitches an ear.","停下來，耳朵動了動。","停下来，耳朵动了动。","Berhenti dan menggerakkan telinga.","멈춰 서서 귀를 쫑긋해요.","Se para y mueve las orejas."],
+  "自分のペースで。":["At your own pace.","照自己的步調。","按自己的节奏。","Ikut rentak sendiri.","내 속도에 맞춰 걸어요.","A tu ritmo."],
+  "むぎが手に鼻を寄せました。ハーネスにリードをつないで、出発しよう。":["Mugi nudges your hand. Clip the leash to the harness and head out.","Mugi 用鼻子碰了碰你的手。把牽繩扣在胸背帶上，出發吧。","Mugi 用鼻子碰了碰你的手。把牵引绳扣在胸背带上，出发吧。","Mugi menyentuh tanganmu dengan hidung. Pasang tali pada abah-abah dan mari berjalan.","무기가 손에 코를 대요. 하네스에 줄을 연결하고 출발해요.","Mugi acerca el hocico a tu mano. Engancha la correa al arnés y sal a pasear."],
+  "立ち止まると、むぎも足を止めます。ふと見上げる顔にご注目。":["Mugi stops when you do. Watch for a glance up at you.","你停下來時，Mugi 也會停下來。看看牠抬頭望你的表情。","你停下时，Mugi 也会停下来。看看它抬头望你的表情。","Mugi berhenti apabila kamu berhenti. Lihat wajahnya apabila ia mendongak.","멈춰 서면 무기도 멈춰요. 고개를 들어 바라보는 표정을 보세요.","Si te paras, Mugi también se detiene. Fíjate en su cara cuando te mira."],
+  "すずはハーネスに慣れた猫。そばに来るのを待って、リードをつなごう。":["Suzu is used to a harness. Wait for Suzu to come close, then clip on the leash.","Suzu 習慣穿胸背帶。等牠靠近，再扣上牽繩。","Suzu 习惯穿胸背带。等它靠近，再扣上牵引绳。","Suzu sudah biasa memakai abah-abah. Tunggu Suzu mendekat sebelum memasang tali.","스즈는 하네스에 익숙해요. 가까이 올 때까지 기다렸다가 줄을 연결해요.","Suzu ya se ha acostumbrado al arnés. Espera a que se acerque y engancha la correa."],
+  "すずの歩幅は小さめ。少し立ち止まって、耳としっぽを見てみよう。":["Suzu takes short steps. Pause and watch those ears and tail.","Suzu 的步子比較小。停下來看看牠的耳朵和尾巴。","Suzu 的步子比较小。停下来看看它的耳朵和尾巴。","Langkah Suzu kecil. Berhenti sebentar dan perhatikan telinga serta ekornya.","스즈는 보폭이 작아요. 잠시 멈춰 귀와 꼬리를 살펴보세요.","Suzu da pasos cortos. Detente y mira sus orejas y su cola."],
+  "いっしょに歩く相手は散歩メニューの「身じたく」でいつでも選べます。":["Choose a walking partner anytime under Gear in the walk menu.","隨時可在散步選單的「裝備」中選擇同伴。","随时可在散步菜单的“装备”中选择同伴。","Pilih teman berjalan bila-bila masa di Gaya dalam menu berjalan.","산책 메뉴의 ‘꾸미기’에서 언제든 같이 걸을 친구를 고를 수 있어요.","Elige compañía en cualquier momento en Equipo, en el menú de paseo."],
+  "走るときや乗り物に乗るときは、犬も猫もひと休み。また歩き始めると、隣に戻ります。":["Your pet rests while you run or ride and returns when you walk again.","你跑步或騎乘時，牠會休息。你再走路時，牠就會回到身旁。","你跑步或骑行时，它会休息。你再走路时，它就会回到身旁。","Haiwan berehat semasa kamu berlari atau menunggang dan kembali apabila kamu berjalan semula.","달리거나 탈것을 타는 동안은 쉬어요. 다시 걸으면 곁으로 돌아와요.","Tu mascota descansa mientras corres o vas en montura y vuelve cuando caminas."],
+  "散歩に戻ってから選んでね。":["Return to your walk to choose.","回到散步後再選擇。","回到散步后再选择。","Kembali berjalan sebelum memilih.","산책으로 돌아가서 골라 주세요.","Vuelve al paseo para elegir."],
+  "視点を後ろに切り替えると、隣を歩く姿が見えるよ。":["Switch to the rear view to see your pet beside you.","切換到後方視角，就能看見牠走在身旁。","切换到后方视角，就能看见它走在身旁。","Tukar ke pandangan dari belakang untuk melihat teman di sisi.","뒤에서 보는 시점으로 바꾸면 옆에서 걷는 모습이 보여요.","Cambia a la vista desde atrás para ver a tu mascota a tu lado."],
+  "相棒から降りると、隣を歩いてくれるよ。":["Dismount to walk with your pet.","下來步行，牠就會走在你身旁。","下来步行，它就会走在你身旁。","Turun untuk berjalan bersama haiwanmu.","탈것에서 내리면 옆에서 같이 걸어요.","Baja de tu montura para pasear con tu mascota."],
+  "並んで歩ける場所に出ると、隣に戻ってくるよ。":["Your pet will return where there is room to walk side by side.","到了可以並肩走的地方，牠就會回來。","到了可以并肩走的地方，它就会回来。","Temanmu kembali apabila ada ruang untuk berjalan beriringan.","나란히 걸을 수 있는 곳에서 다시 곁으로 돌아와요.","Tu mascota volverá cuando haya espacio para pasear a tu lado."]
+}

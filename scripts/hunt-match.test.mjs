@@ -130,3 +130,14 @@ test("得点、組数の順に比較し、枚数が違っても同時優勝。�
     [[2,1,true],[3,1,true],[1,3,false],[4,4,false]]);
   assert.ok(rankHunt(rows,"alone").every(r=>!r.winner && !r.rank));
 });
+
+test("版の違う録画には現在の争奪戦の札を重ねない", async ()=>{
+  const {HUNT_EDITION,sameHuntDeck,huntRule,huntVersion}=await import("../src/games/hunt/hunt-match.js");
+  assert.match(HUNT_EDITION,/^[a-f0-9]{16}$/);
+  assert.ok(sameHuntDeck({rule:"normal"}));
+  assert.ok(!sameHuntDeck({rule:"hunt"}));
+  assert.ok(!sameHuntDeck({rule:"hunt",deck:"old"}));
+  assert.ok(sameHuntDeck({rule:"hunt",deck:HUNT_EDITION}));
+  assert.equal(huntRule(huntVersion(7)),7);
+  assert.equal(huntRule(huntVersion(8)),undefined);
+});

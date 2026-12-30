@@ -1,7 +1,9 @@
+import { credits } from "../exploration/elements.js";
+import { photoLicense } from "../exploration/records.js";
 import {writeProgress} from "../progress/write.js";
-// キャンパスの3D設置物: 学内の掲示板（4か所・それぞれ別内容）、ミニ解説看板（4か所）、季節の「開花・渡り鳥だより」。
+// キャンパスの3D設置物: 学内の掲示板（企画展を含む5か所）、ミニ解説看板（4か所）、季節の「開花・渡り鳥だより」。
 // 近づいて E キー（スマホは下の案内タップ）または 14m 以内で直接タップすると解説・掲示板の窓を開く。
-import * as THREE from "three";
+import { firstSign, placeSketch } from "./notice-paper.js";
 import { makeNoticeBoard } from "./notice-art.js";
 import { closeSheet, resetSheet, swipeToClose } from "../ui/sheet.js";
 import { icon } from "../ui/icons.js";
@@ -39,42 +41,6 @@ export const SEASON_BULLETINS = {
     months: [12, 1, 2],
   },
 };
-
-function labelSprite(text, bg) {
-  const c = document.createElement("canvas");
-  const g = c.getContext("2d");
-  g.font = "bold 28px sans-serif";
-  const w = Math.ceil(g.measureText(text).width) + 24;
-  c.width = w; c.height = 42;
-  g.font = "bold 28px sans-serif";
-  g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, 42, 10); g.fill();
-  g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(text, 12, 22);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  s.scale.set(w / 120, 42 / 120, 1);
-  // 看板のそばでも文字が画面を覆わないよう、縦・横の両方で上限を決める。
-  const view = new THREE.Vector3();
-  s.onBeforeRender = (_renderer, _scene, camera) => {
-    const depth = -view.setFromMatrixPosition(s.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
-    const projection = camera.projectionMatrix.elements;
-    const k = Math.min(1 / 120, 1.48 * depth / (projection[0] * w), .114 * depth / (projection[5] * 42));
-    if (k > 0 && s.scale.x !== k * w) {
-      s.scale.set(k * w, k * 42, 1);
-      s.updateMatrixWorld();
-    }
-  };
-  return s;
-}
-
-// 3D の掲示板（屋根つき）またはミニ解説看板
-function makeSpotMesh({ id, kind, short }) {
-  const large = kind === "board";
-  const g = makeNoticeBoard(id, large);
-  const sp = labelSprite(short, large ? "rgba(35,57,42,.92)" : "rgba(61,107,53,.92)");
-  sp.position.y = large ? 2.75 : 1.9;
-  g.add(sp);
-  return g;
-}
 
 // ctx: { scene, buildings, waterPolys, heightAt, insideBuilding, isFree, occupied, home, obs, seasonNow, photoAttrs, showDetail, warpToObs, panelOpened, panelClosed }
 export function createCampusSpots(ctx) {
@@ -120,7 +86,7 @@ export function createCampusSpots(ctx) {
     if (!pt) return;
     const [x, z] = pt;
     const y = ctx.heightAt(x, z);
-    const mesh = makeSpotMesh(def);
+    const mesh = makeNoticeBoard(def.id, def.kind === "board");
     mesh.position.set(x, y, z);
     if (Number.isFinite(def.rot)) mesh.rotation.y = def.rot; // 向きを決めた掲示板（企画展は道路と平行）
     const idx = spots.length;
@@ -138,10 +104,11 @@ export function createCampusSpots(ctx) {
   placeSpot({ id: "board-info2", kind: "board", short: "掲示板（マナー）", title: "案内所（牧場側） 掲示板：観察マナーと農場の生き物" }, findNearBuilding(infoOffices[1] || infoOffices[0], 5));
 
   // ---- ミニ解説看板（56）× 4か所 ----
+  const gate = ctx.walkGate && firstSign(ctx.walkGate, isClear);
   placeSpot({
-    id: "sign-birches", kind: "sign", short: "解説：白樺並木", title: "白樺並木の解説看板",
+    id: "sign-birches", kind: "sign", rot: gate?.rot, short: "解説：白樺並木", title: "白樺並木の解説看板",
     body: "酪農学園大学の象徴である白樺並木です。春は新緑、夏は木陰、秋は黄葉、冬は白い幹と雪景色と、四季の変化を間近に感じられます。並木沿いの木々ではシジュウカラやハシブトガラなどの小鳥がよく観察されています。",
-  }, findClearNear(ctx.home.x + 5, ctx.home.z - 2));
+  }, gate?.pt ?? findClearNear(ctx.home.x + 5, ctx.home.z - 2));
 
   placeSpot({
     id: "sign-barn", kind: "sign", rot: -0.84, short: "解説：牛舎と牧草地", title: "牛舎・牧草地の解説看板",
@@ -181,14 +148,15 @@ export function createCampusSpots(ctx) {
   swipeToClose(panel, ".sp-head", close);
 
   function renderSpotContent(spot) {
-    const recommended = ctx.obs.filter((o) => ctx.recommendObservation?.(o) !== false);
+    const hidden = ctx.hiddenNames?.() || new Set();
+    const recommended = ctx.obs.filter(o => !hidden.has(o.name) && ctx.recommendObservation?.(o) !== false && photoLicense(o));
     let inner = "";
     let pickList = [];
     const records = (items, caption) => items.length ? `<p class="sp-invite">${icon("here")} 写真を選ぶと、記録された場所へ移動します。</p>
       <ul class="sp-list">${items.map((o, i) => `<li><button type="button" class="sp-rec" data-i="${i}">
         <span class="sp-thumb">${icon("photo")}<img ${ctx.photoAttrs(o.photo, "64px", "medium")} alt="" /></span>
         <span><b>${esc(o.name)}</b><small translate="no">${esc(caption(o))}</small></span>
-      </button></li>`).join("")}</ul>` : "<p>今は表示できる記録がありません。</p>";
+      </button></li>`).join("")}</ul><div class="wx">${credits(items)}</div>` : "<p>今は表示できる記録がありません。</p>";
     if (spot.id === "board-hall") {
       // 登録の新しい順。今週だけとは限らない。
       const recent = recommended.filter((o) => o.photo && o.added).sort((a, b) => (b.added > a.added ? 1 : -1)).slice(0, 5);
@@ -228,19 +196,15 @@ export function createCampusSpots(ctx) {
       inner = `<p class="sp-text">${esc(spot.body)}</p>${spot.caution ? `<p class="sp-caution">${icon("info")} <b>注意</b> ${esc(spot.caution)}</p>` : ""}`;
     }
 
-    const mark={
-      "board-hall":"photo","board-kurosawa":"season","board-info1":"sign","board-info2":"boot",
-      "sign-birches":"tree","sign-barn":"buddy","sign-wildlife":"songbird","sign-pond":"Insecta",
-    }[spot.id];
     const [place, topic] = spot.title.split("：");
     const title = topic || place.replace(/(の| )?解説看板$/, "");
     panel.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>
       <div class="sp-head"><button type="button" class="paper-prev" aria-label="戻る">${icon("back")}<span>戻る</span></button>
         <div><b>${esc(title)}</b></div>
         <button type="button" class="sp-close" aria-label="閉じる">×</button></div>
-      <div class="sp-body"><p class="sp-location">${illustration(mark || "info")}${esc(topic ? place : "キャンパスの解説看板")}</p>${inner}<p class="draft-notice">この案内文は仮のものです。公開までに内容を見直します。</p></div>`;
+      <div class="sp-body"><p class="sp-location">${placeSketch(spot.id)}${esc(topic ? place : "キャンパスの解説看板")}</p>${inner}<p class="draft-notice">この案内文は仮のものです。公開までに内容を見直します。</p></div>`;
     panel.querySelector(".paper-prev").onclick = panel.querySelector(".sp-close").onclick = close;
-    panel.querySelectorAll(".sp-thumb img").forEach(img => { img.onerror = () => { img.hidden = true; }; });
+    panel.querySelectorAll(".sp-thumb img, .sp-location img").forEach(img => { img.onerror = () => { img.hidden = true; }; });
     panel.querySelectorAll(".sp-rec").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       const o = pickList[Number(b.dataset.i)];

@@ -6,6 +6,8 @@ import {createTagWorld} from "../games/tag/tag-world.js";
 export function watchField(opts,tape,rows,huntRules){
   const {area:areaId,seed,rule,duration,size}=tape;
   const hunt=rule==="hunt", v=tape.v??(hunt?7:9);
+  // 過去の再生記録は選手の動きを残し、別の札だけを重ねない。
+  if(hunt && !huntRules.sameHuntDeck(tape))return null;
   const field=hunt?huntRules.makeHunt(seed,areaId):makeField({...opts,seed,areaId,v,avoid:opts.avoid()});
   const {cards}=field;
   if((!tape.practice&&cards.length!==size) || (!hunt&&!field.complete))return null;

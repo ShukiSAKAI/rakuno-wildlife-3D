@@ -92,7 +92,8 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     return lookup.get(id);
   }
   for (const [key, id] of Object.entries(state.photos)) {
-    if (find(id)) continue;
+    // 報告後の一枚は、掲載が一時止まっても番号だけ残す。閲覧は現在の条件で確かめる。
+    if (find(id) || key === "first" && state.reported && Number.isSafeInteger(id) && id > 0) continue;
     delete state.photos[key];
     delete state.answers[key];
     if (key === "first") delete state.answers.month;
@@ -102,7 +103,13 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     delete state.answers.wish;
     delete state.answers.return;
   }
-  const photo = k => find(state.photos[k]);
+  // 設定の変更で元の番号まで失わないよう、表示のたびに判定する。
+  let visibility = () => () => true;
+  function visible(id) {
+    const o=find(id);
+    return o && visibility()(o) ? o : null;
+  }
+  const photo = k => visible(state.photos[k]);
   // 属や科など、写真図鑑の種数には入らない最初の出会いは散歩日記で見返す。
   const firstNote=()=>{
     const o=photo("first"), note=state.firstNote;
@@ -113,15 +120,27 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     if(id===state.photos.first && typeof name==="string" && Number.isSafeInteger(media)&&media>0)
       state.firstNote={id,name,media};
   }
-  const pending = () => state.pending.map(find).filter(o => o && !known(o.name));
+  const waiting = () => state.pending.map(find).filter(o => o && !known(o.name));
+  function pending() {
+    const kept=waiting(), records=kept.filter(visibility());
+    // 非表示の控えを含めて十枠が埋まっていても、選び直した一枚から始められる。
+    if(!state.reported && kept.length===FIRST_REPORT_LIMIT) {
+      const first=photo("first");
+      if(first && !state.firstNote && !known(first.name) && !kept.some(o=>o.name===first.name))
+        records.unshift(first);
+    }
+    return records.slice(0,Math.max(0,FIRST_REPORT_LIMIT-count()));
+  }
   if (!saved) persist();
 
   return {
-    legacy, event, classMode, freeStart, photo, pending, find,
-    recent: () => state.recent.map(find).filter(Boolean),
+    legacy, event, classMode, freeStart, photo, pending, find:visible,
+    setVisibility(filter) { visibility=filter; },
+    recent: () => state.recent.map(find).filter(Boolean).filter(visibility()),
     get first() { return !freeStart && !state.intro && !preview(); },
     get active() { return state.active; },
-    get seen() { return !!state.photos.first || state.reported; },
+    get seen() { return state.reported || !!photo("first"); },
+    get firstHidden() { return !!state.photos.first && !photo("first"); },
     get reported() { return state.reported; },
     get firstNote() { return firstNote(); },
     get answers() { return state.answers; },
@@ -135,9 +154,9 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     },
     observe(o, places, distance, eligible = true) {
       if (preview() || !o?.photo || !o.name || !Number.isFinite(distance) || distance > NEAR_RADIUS ||
-        (legacy && !state.active)) return;
+        (legacy && !state.active) || !visibility()(o)) return;
       state.active = true;
-      if (!photo("first")) {
+      if (!photo("first") && !(state.reported && state.photos.first)) {
         state.photos.first = o.id; // 別の写真を続けて見ても、一枚目は変えない。
         delete state.firstNote;
         if(!event&&!eligible&&photoLicense(o))state.firstNote={id:o.id,name:o.name,media:mediaOf(o)};
@@ -148,9 +167,9 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
         if (places.includes("pond") && o.id !== state.photos.shore) state.photos.pond ??= o.id;
         if (places.includes("shore") && o.id !== state.photos.pond) state.photos.shore ??= o.id;
         // シオリさんの同行は最初の10種類まで。図鑑への登録は報告したときだけ。
-        const waiting = pending();
-        state.pending = waiting.map(p => p.id);
-        if (eligible && !known(o.name) && count() + waiting.length < FIRST_REPORT_LIMIT && !waiting.some(p => p.name === o.name)) {
+        const kept = waiting();
+        state.pending = kept.map(p => p.id);
+        if (eligible && !known(o.name) && count() + kept.length < FIRST_REPORT_LIMIT && !kept.some(p => p.name === o.name)) {
           state.pending.push(o.id);
         }
       }
@@ -160,7 +179,7 @@ export function createShioriWalk({ storage, obs, event = false, classroom = fals
     report(record) {
       if (event || preview() || !this.seen) return 0;
       const records = pending();
-      state.pending = [];
+      state.pending = waiting().filter(o=>!records.includes(o)).map(o=>o.id);
       state.reported = true;
       let added = 0;
       for (const o of records) if (record(o)) added++;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTotal, excludedQuestLabel, limitActive, QUEST_EXCLUSIONS, firstQuestHint } from "../src/observations/quest-limit.js";
+import { activeTotal, ordinaryTotal, excludedQuestLabel, limitActive, QUEST_EXCLUSIONS, firstQuestHint } from "../src/observations/quest-limit.js";
 
 test("最初の写真を見る前と報告する前で案内を分け、解放済みの人は止めない",()=>{
   assert.match(firstQuestHint({}),/メニュー.*依頼.*シオリさん.*探/);
@@ -41,14 +41,16 @@ test("上限を超えていなければ、何も変えない", () => {
   assert.equal(root.a.active, "ツグミ");
 });
 
-test("上限を超えていたら、見つけ済みと新しいものを残し、残りは止めておく（消さない）", () => {
+test("上限を超えたら新しい通常依頼を残し、発見済みは報告待ちにする", () => {
   const root = { a: q("ツグミ", 1), b: q("エゾリス", 5), c: q("ウバユリ", 3, true), d: q("ヒバリ", 4) };
   const moved = limitActive(root, 2);
-  assert.deepEqual(moved.sort(), ["ツグミ", "ヒバリ"]);
+  assert.deepEqual(moved, ["ツグミ"]);
   assert.equal(root.c.active, "ウバユリ"); // 見つけ済みは残す
   assert.equal(root.b.active, "エゾリス"); // いちばん新しいものを残す
   assert.equal(root.a.active, null);
   assert.equal(root.a.paused, "ツグミ"); // あとで続けられるよう、止めておく
   assert.equal(root.d.found, false);
-  assert.equal(activeTotal(root), 2);
+  assert.equal(root.d.active, "ヒバリ");
+  assert.equal(ordinaryTotal(root), 2);
+  assert.equal(activeTotal(root), 3);
 });

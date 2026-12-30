@@ -1,3 +1,4 @@
+import { HUNT_EDITION } from "../../src/games/hunt/hunt-layout.js";
 import { cleanStyle } from "../../src/community/activity.js";
 import { ROOM_SPECIES, allowedPlaces, roomConfig, roomSettings, validRoomPassword, choose, capacity, drawRoom } from "../../src/community/room-rules.js";
 import { CHAT_INTERVAL, GROUP_TEXT_MAX, chatWait, groupText } from "../../src/community/group-text.js";
@@ -96,7 +97,10 @@ export class CampusHall {
     return count;
   }
   open(p,m) {
-    const old=this.sleeping.get(m.resume);
+    const previous=this.sleeping.get(m.resume);
+    p.huntReady=m.deck===HUNT_EDITION;
+    // 札が異なる接続には、再入室の鍵も観戦席も渡さない。
+    const old=previous?.waiting?.config.rule==="hunt" && !p.huntReady ? null : previous;
     if (!old && this.visitors.size+this.sleeping.size>=this.games.options.maxPeers || typeof m.name!=="string") return false;
     if(old){
       clearTimeout(old.dropTimer);
@@ -115,7 +119,7 @@ export class CampusHall {
     p.style=cleanStyle(m.style);
     p.name??=this.games.options.cleanName(m.name).replace(/[\ud800-\udfff]/gu,"") || "ゲスト";
     p.resume=token();
-    tell(p,{t:"hello",id:p.id,resume:p.resume,restored:!!p.waiting});
+    tell(p,{t:"hello",id:p.id,resume:p.resume,restored:!!p.waiting,deck:HUNT_EDITION});
     if(p.waiting){
       this.update(p.waiting,p.style!==old?.style);
       if(p.waiting.heat?.at>Date.now())signal(p.waiting,Date.now(),[p]);
@@ -249,6 +253,9 @@ export class CampusHall {
       if(!r||r.id!==m.id||r.phase!=="open"||!r.config.watch||p.training||p.selected)return;
       if(m.to===null){p.practiceView=null;return;}
       const runner=r.people.find(q=>q.id===m.to&&q.training&&!q.expires);
+        if(runner?.drill?.endsWith("-hunt") && (!p.huntReady || !runner.huntReady)){
+          tell(p,{t:"warmEnd",id:r.id,update:true});return;
+        }
       if(!runner||r.people.filter(q=>q!==p&&q.practiceView).length>=8){
         tell(p,{t:"warmEnd",id:r.id,busy:!!runner});return;
       }
@@ -368,6 +375,7 @@ export class CampusHall {
       if (!create && (typeof id!=="string" || !/^\d{6}$/.test(id))) return error(p,"部屋番号は6桁です。");
       if (create) do { id=String(100000+Math.floor(random()*900000)); } while (this.rooms.has(id));
       const config=create && roomConfig(m.config);
+      if ((create ? config?.rule : m.game)==="hunt" && !p.huntReady) return error(p,"争奪戦の札が更新されました。ページを再読み込みしてください。");
       if (create && !config) return error(p,"会場、人数、時間を確認してください。");
       p.checking=true;
       let secret;
@@ -497,7 +505,7 @@ export class CampusHall {
     const entry=this.tickets.get(m.ticket);
     if (!entry) return false;
     const {q,match}=entry, r=q.waiting;
-    if (!r || r.match!==match || match.endAt) return false;
+    if (!r || r.match!==match || match.endAt || (match.rule==="hunt" && m.deck!==HUNT_EDITION)) return false;
     this.tickets.delete(m.ticket);
     clearTimeout(p.joinTimer);
     p.intro=m.intro===1;

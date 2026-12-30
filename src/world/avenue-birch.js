@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { addLeafSway, softenTrees } from "./look.js";
 import { treeBatch } from "./grove-batches.js";
+import { softenBirchTwigs } from "./birch-coverage.js";
 
 function texture(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -126,6 +127,7 @@ function woodPath(data, path, radii, sides, colors, offset = 0) {
       const k = positions.length / 3;
       positions.push(v.x, v.y, v.z);
       normals.push(n.x, n.y, n.z);
+      data.radii?.push(radii[i]);
       shades.push(color.r, color.g, color.b);
       uvs.push(offset + j / sides, p.y / path.at(-1).y);
       if (i && j) indices.push(k - sides - 2, k - sides - 1, k, k - sides - 2, k, k - 1);
@@ -150,6 +152,7 @@ function geometry({ positions, uvs, normals, shades, indices }) {
 function makeBirch(rand, variant, distant) {
   const trunk = buffers(), limbs = buffers(), leaves = buffers();
   const winterTwigs = [];
+  limbs.radii = [];
   const between = (a, b) => a + rand() * (b - a);
   const height = 13.8 + variant * 0.55, lean = between(-0.65, 0.65);
   const sweep = between(-0.32, 0.32), phase = rand() * 6.28;
@@ -247,7 +250,11 @@ function makeBirch(rand, variant, distant) {
     else woodPath(limbs, twig, [0.007, 0.004, 0.0008], 3, ["#574637", "#44352c", "#392c26"]);
   }
   const branches = geometry(limbs);
+  branches.setAttribute("birchRadius", new THREE.Float32BufferAttribute(limbs.radii,1));
   branches.userData.leafyCount = leafyCount;
+  // 並木に足す細枝は、元の枝の同じ節から伸ばす。
+  if(!distant)branches.userData.birchEnds=winterTwigs.filter((twig,i)=>i%11===3 && twig[0].y>4.9)
+    .map(twig=>[twig[0],twig[1]]);
   // 低い枝は、鳥が飛び移る木にだけ後で伸ばす。
   branches.userData.spur = stem[4].clone().lerp(stem[5],.31);
   // 幹の曲がりに合わせ、上の方の枝の付け根を記録しておく。
@@ -288,8 +295,10 @@ export function createBirchPlanter(seeded) {
     new THREE.MeshLambertMaterial({ vertexColors: true }),
     new THREE.MeshLambertMaterial({ map: birchLeaves(rand), alphaTest: 0.38, side: THREE.DoubleSide, vertexColors: true }),
   ];
+  addLeafSway(materials[1], 0.008);
   addLeafSway(materials[2], 0.024);
   materials.forEach(softenTrees);
+  softenBirchTwigs(materials[1]);
   const shapes = Array.from({ length: 4 }, (_, i) => [false, true].map((distant) =>
     makeBirch(seeded(923 + i), i, distant)));
   // 並木と散策路で同じ形・樹皮・葉を使い、配置と色のばらつきだけを別々に持つ。
@@ -313,8 +322,14 @@ function plantBirches(scene, spots, heightAt, name, shapes, materials, rand, hoo
         const k = relative*(0.85 + 0.26 * rand());
         position.set(x, heightAt(x, z) - 0.16, z);
         rotation.setFromAxisAngle(up, rand() * 2 * Math.PI);
+        if(name === "avenue" && section[i].lean){
+          const [lx,lz] = section[i].lean;
+          rotation.premultiply(new THREE.Quaternion().setFromUnitVectors(up,new THREE.Vector3(lx,1,lz).normalize()));
+        }
         scale.set(k, k * (0.94 + 0.12 * rand()), k * (0.91 + 0.18 * rand()));
         matrix.compose(position, rotation, scale);
+        if(name==="avenue")section[i].sprays=shape[0][1].userData.birchEnds.map(pair=>
+          pair.map(point=>point.clone().applyMatrix4(matrix)));
         hooks?.push(shape[0][1].userData.hook.clone().applyMatrix4(matrix));
         seats?.push(shape[0][1].userData.spur.clone().applyMatrix4(matrix));
         const sphere = new THREE.Sphere(new THREE.Vector3(0,8,0),10).applyMatrix4(matrix);

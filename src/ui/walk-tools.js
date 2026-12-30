@@ -1,6 +1,7 @@
 import { t } from "../locale/i18n.js";
 import { icon } from "./icons.js";
 import { illustration, pinArt } from "./field-art.js";
+import { menuArtwork } from "./walk-menu-art.js";
 
 export const tools = [
   ["lens","双眼鏡","binoculars"], ["view","視点","view"], ["auto","自動歩行","walk"],
@@ -67,12 +68,12 @@ export function createToolPocket({ touch, available, action, enter, choose, clos
   root.id = "t-more-menu";
   root.hidden = true;
   root.innerHTML = `<section aria-labelledby="tool-title" role="dialog" aria-modal="true">
-    <header><h2 id="tool-title">${illustration("gear")}散歩の道具</h2>
+    <header><h2 id="tool-title">${menuArtwork("gear")}散歩の道具</h2>
       <button type="button" id="tool-pin" aria-pressed="false">${pinArt}<span>固定する</span></button>
       <button type="button" aria-label="閉じて散歩に戻る" id="tool-close">${icon("close")}</button>
     </header>
     <div id="tool-grid">${tools.map(([id,name]) => `<button type="button" id="tool-${id}" data-tool="${id}">
-      <i>${illustration(signs[id])}</i><span>${name}</span><small></small>
+      <i>${menuArtwork(signs[id])}</i><span>${name}</span><small></small>
     </button>`).join("")}</div>
     <div id="tool-note" role="status"></div>
     <button type="button" id="tool-info" aria-haspopup="dialog">${icon("info")}インフォメーション</button>

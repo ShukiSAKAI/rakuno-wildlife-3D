@@ -1,3 +1,5 @@
+import { summerBendHead, summerBendSoil } from "./trail-shading.js";
+import { crossingMask } from "./crossing-mask.js";
 import { motionPreference } from "../ui/motion.js";
 import * as THREE from "three";
 import { rippleMap } from "./ground-textures.js";
@@ -59,7 +61,7 @@ function makeShadeMap(campus, footprints, forest, birches, woodland, lamps, smal
       for (let j = 0; j < steps; j++) mark(x + j * dx / steps, z + j * dz / steps, 5.3, 222, 202, 51);
     }
   }
-  for (const [x,z] of lamps.spots) mark(x,z,6.6,0,0,255);
+  for (const [x,z] of lamps.spots) { mark(x,z,6.6,0,0,255); mark(x,z,1.5,175,0); }
   const lampMap = new THREE.DataTexture(lights,w,h,THREE.RedFormat);
   lampMap.minFilter = lampMap.magFilter = THREE.LinearFilter;
   lampMap.needsUpdate = true;
@@ -93,7 +95,7 @@ const wetRoad = `
 // 元の道路と同じ描画で済ませる。遠くは目地を弱め、細い線のちらつきを抑える。
 function surfacePaint(wide) {
   return `
-  if (vFinish == ${GROUND.ditch}.) {
+  ${wide ? "" : summerBendHead}if (vFinish == ${GROUND.ditch}.) {
     // 圃場の端の細い排水路。中央の湿った底、暗い片岸、草の残る土手。
     // 雨の日は中央を広く、積雪時は雪のへこみだけにする。
     vec2 soil = texture2D(uRipple,vEarth.xz*.12).rg;
@@ -107,16 +109,16 @@ function surfacePaint(wide) {
     vec3 channel = mix(bottom,edge*shade,smoothstep(low-ripple,low+ripple,d));
     vec3 snow = mix(vec3(.38,.45,.54),vec3(.72,.78,.84),smoothstep(.03,.49,d));
     diffuseColor.rgb = uRoadSnow ? snow : channel*(.83+.33*soil.x);
-  } else if (vFinish > .5 && (!uRoadSnow || vFinish == ${GROUND.porch}.)) {
+  } else if (${wide ? "vFinish > .5" : "(vFinish > .5 || summerBend)"} && (!uRoadSnow || vFinish == ${GROUND.porch}.)) {
     vec2 grain = texture2D(uRipple,vEarth.xz*.44).rg;
     float dist = min(vMapUv.x, 1.-vMapUv.x);
     float center = smoothstep(.016,.096,dist);
     float grit = .76 + .3*grain.x + .17*grain.y;
-    if (vFinish == ${GROUND.dirt}.) {
+    if (vFinish == ${GROUND.dirt}.${wide ? "" : " || summerBend"}) {${wide ? "" : " vec3 trailBase=diffuseColor.rgb;"}
       vec2 soil = texture2D(uRipple,vEarth.xz*.025).rg;
       float rut = 1.-smoothstep(.035,.12,abs(dist-.3+.042*(soil.x-.5)));
       vec3 sand = mix(vec3(.216,.164,.096),vec3(.48,.394,.274),soil.y);
-      diffuseColor.rgb = sand*grit*(.75+.25*center-.15*rut);
+      diffuseColor.rgb = sand*grit*(.75+.25*center-.15*rut);${wide ? "" : summerBendSoil}
     } else if (vFinish == ${GROUND.asphalt}.) {
       diffuseColor.rgb = vec3(.202,.215,.218)*grit*(.74+.26*center);
     } else {
@@ -160,6 +162,11 @@ function parkingPaint(bays) {
 
 export function addGroundLight({ surfaces, campus, footprints, forest, birches, woodland, lamps, small, seats = [], shrubs = [] }) {
   const { map, bounds, lampMap, underLeaves } = makeShadeMap(campus, footprints, forest, birches, woodland, lamps, small, seats, shrubs);
+  const field = crossingMask(surfaces.crossingPoints(),bounds);
+  const junctionMap = new THREE.DataTexture(field.pixels,field.w,field.h,THREE.RedFormat);
+  junctionMap.name="分岐と交差点の雪"; junctionMap.minFilter=junctionMap.magFilter=THREE.LinearFilter;
+  junctionMap.needsUpdate=true;
+  surfaces.roadMesh.material.addEventListener("dispose",()=>junctionMap.dispose());
   const weather = new THREE.Vector2(), noise = rippleMap();
   const cast = new THREE.Vector4(), sunDir = new THREE.Vector3(), drift = new THREE.Vector3();
   const reduced = motionPreference;
@@ -170,6 +177,7 @@ export function addGroundLight({ surfaces, campus, footprints, forest, birches, 
     material.customProgramCacheKey = () => key + "-light-" + finish;
     material.onBeforeCompile = (shader) => {
       previous.call(material, shader);
+      if(finish==="road")shader.uniforms.uJunctionMap = { value:junctionMap };
       shader.uniforms.uShadeMap = { value: map };
       shader.uniforms.uShadeBounds = { value: bounds };
       shader.uniforms.uCast = { value: cast };
@@ -184,6 +192,15 @@ export function addGroundLight({ surfaces, campus, footprints, forest, birches, 
       }
       shader.vertexShader = "varying vec3 vEarth;\n" + shader.vertexShader.replace(
         "#include <begin_vertex>", "#include <begin_vertex>\nvEarth = position;");
+      if(finish==="path"){
+        const trail=surfaces.woodlandTrail;
+        shader.uniforms.uTrailSummer=trail.summer;
+        shader.uniforms.uTrailJoin=trail.join;
+        shader.uniforms.uTrailArms=trail.arms;
+        shader.uniforms.uTrailGround=trail.floor;
+        shader.uniforms.uTrailUV=trail.uv;
+        shader.fragmentShader="uniform bool uTrailSummer; uniform vec4 uTrailJoin, uTrailArms, uTrailUV; uniform sampler2D uTrailGround;\n"+shader.fragmentShader;
+      }
       if (finish === "road" || finish === "path") {
         shader.uniforms.uRoadSnow = surfaces.groundWinter;
         shader.vertexShader = "attribute float roadFinish; flat varying float vFinish;\n" +

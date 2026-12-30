@@ -1,0 +1,206 @@
+/* 若葉の白い題字と、牧草地の牛。支度の三画面は従来の大きさを保つ。 */
+#startup:has(.title-departure) {
+  --title-green:#163c32;
+  --title-paper:#fff9e9;
+  font-family:"BIZ UDPGothic","BIZ UDPゴシック",var(--font-text,sans-serif);
+  touch-action:pan-y pinch-zoom;
+  overscroll-behavior:contain;
+}
+#startup:not([hidden]):has(#startup-avoid[hidden]) {
+  display:flex;
+  align-items:flex-start;
+  padding:max(64px,calc(env(safe-area-inset-top) + 56px)) max(7vw,env(safe-area-inset-right))
+    max(5.5dvh,calc(env(safe-area-inset-bottom) + 14px)) max(7vw,env(safe-area-inset-left));
+  background:linear-gradient(157deg,#518670,#15372f);
+}
+#startup:not([hidden]):has(#startup-next:not([hidden])) {
+  background:linear-gradient(to top,#0e2825f2 0%,#102c2bb8 24%,#10282b44 55%,#0c281c09 80%);
+}
+body:has(#startup .title-departure #startup-next:not([hidden])) :is(#scene,.title-dissolve) {filter:none;transform:none}
+#startup:has(.title-departure #startup-next:not([hidden]))::before,
+#startup .startup-content:has(#startup-avoid[hidden])::before {content:none}
+#startup .startup-content:has(#startup-avoid[hidden]) {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(344px,31vw,412px);
+  width:min(100%,1520px);min-width:0;gap:4vw;align-items:end;justify-items:stretch;
+  padding:0;margin:auto auto 0;border:0;border-radius:0;text-align:left;
+  background:none;box-shadow:none;backdrop-filter:none;text-shadow:none;
+}
+#startup .title-greeting {
+  padding-bottom:2.4dvh;min-width:0;overflow-wrap:anywhere;
+  text-shadow:0 2px 5px #0f291fd9,0 0 20px #142b2499;color:white;
+}
+#startup .title-greeting #startup-title {
+  margin:0 0 14px;padding:0;border:0;letter-spacing:.05em;
+  font:700 clamp(40px,4.7vw,72px)/1.25 var(--font-title);
+  text-wrap:balance;
+}
+#startup .title-greeting #startup-title span {
+  display:inline-block;color:inherit;font-size:18px;line-height:1.5;
+  letter-spacing:.1em;vertical-align:middle;
+}
+#startup .title-greeting .startup-lead {font-size:16px;font-weight:700;line-height:1.6;text-wrap:pretty}
+#startup .title-source {font-size:14px;line-height:1.6;margin:6px 0 0;color:#f7fff1}
+#startup .title-departure:not([hidden]) {
+  --edge:16px;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-items:center;min-width:0;
+  background:#12372ff2;color:var(--title-paper);border-radius:10px;
+  padding:0 var(--edge) 5px;border:1px solid #ffffff60;
+  overflow-wrap:anywhere;
+}
+#startup .title-departure [hidden] {display:none !important}
+#startup .title-pasture {
+  margin:0 calc(-1 * var(--edge)) 7px;border-radius:9px 9px 0 0;
+  background:#cce4de url("../assets/illustrations/cow-title.webp") center 44% / cover no-repeat;
+  aspect-ratio:10 / 3;
+}
+#startup .title-departure :is(button,summary) {cursor:pointer;touch-action:manipulation}
+#startup .title-departure :is(#startup-online,#startup-next):not([hidden]) {
+  display:grid;grid-template-columns:46px minmax(0,1fr) 14px;gap:12px;align-items:center;
+  width:100%;min-width:0;min-height:66px;margin:0;border:1px solid transparent;border-radius:6px;
+  padding:8px 16px 8px 12px;box-shadow:none;font:inherit;letter-spacing:normal;text-align:left;
+  white-space:normal;overflow-wrap:anywhere;animation:none;
+  background:var(--title-paper);color:var(--title-green);
+}
+#startup .title-departure #startup-online:not([hidden]) ~ #startup-next:not([hidden]) {
+  background:transparent;color:var(--title-paper);
+}
+#startup .title-departure :is(#startup-online,#startup-next)::after,
+#startup .title-preferences>summary::after {
+  content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;
+  transform:rotate(45deg);justify-self:end;
+}
+#startup .title-departure :is(#startup-online,#startup-next) .gp-icon {display:block;width:100%;height:auto}
+#startup .title-departure strong {display:block;font-size:18px;line-height:1.45}
+#startup .title-departure button small {display:block;font-size:13px;font-weight:400;line-height:1.5}
+#startup .title-preferences {
+  min-width:0;max-width:none;margin:0;padding:0;border:solid #fafce557;
+  border-width:1px 0;background:none;color:inherit;
+}
+#startup .title-preferences>summary {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;
+  min-height:46px;margin:0;padding:6px 14px 6px 5px;font-size:14px;line-height:1.6;
+}
+#startup .title-preferences>summary::-webkit-details-marker {display:none}
+#startup .title-preferences>summary::after {transform:rotate(135deg)}
+#startup .title-preferences[open]>summary::after {transform:rotate(-45deg)}
+#startup .title-preferences #startup-language {justify-content:space-between;margin:6px 0 12px}
+#startup .title-preferences #language-choice {font-size:16px}
+#startup .title-preferences #startup-audio {max-width:none;margin:4px 0}
+#startup .title-preferences #startup-audio>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+#startup .title-preferences #startup-audio button {min-width:0;min-height:44px;overflow-wrap:anywhere}
+#startup .title-departure .startup-links {
+  min-width:0;display:flex;justify-content:space-between;gap:0 8px;flex-wrap:wrap;
+  margin:0;font-size:12px;line-height:1.4;
+}
+#startup .title-departure .startup-links :is(button,.ver-pill) {
+  margin:0;min-width:44px;max-width:100%;min-height:44px;
+  font-size:12px;color:inherit;overflow-wrap:anywhere;
+}
+#startup .title-departure #startup-progress {width:100%;margin:2px 0;height:8px}
+#startup .title-departure #startup-phase {margin:5px auto 10px;color:white}
+#startup .title-departure #startup-retry {
+  width:100%;min-width:0;margin:0 auto 10px;color:var(--title-green);background:var(--title-paper);box-shadow:none;
+}
+#startup .title-departure #startup-detail p {overflow-wrap:anywhere}
+#startup .title-departure :is(button,summary,select):focus-visible {outline:3px solid white;outline-offset:1px}
+#startup .title-departure :is(#startup-online,#startup-retry):focus-visible,
+#startup .title-departure #startup-online[hidden] ~ #startup-next:focus-visible,
+#startup .title-departure #startup-audio button:focus-visible {outline:3px solid #226681;outline-offset:-4px}
+#startup .title-departure #startup-audio button[aria-pressed=true]:focus-visible {outline-color:white}
+@media (hover:hover) {
+  #startup .title-departure #startup-online:enabled:hover,
+  #startup .title-departure #startup-online ~ #startup-next:enabled:hover {
+    background:#e3efdb;color:var(--title-green);
+  }
+  #startup .title-preferences>summary:hover,
+  #startup .title-departure .startup-links button:hover {background:#ffffff18}
+}
+#startup .title-departure #startup-online:enabled:active,
+#startup .title-departure #startup-online ~ #startup-next:enabled:active {
+  background:#cee4c4;color:var(--title-green);
+}
+@media (max-width:835px) and (min-height:521px), (max-width:559px) {
+  #startup:not([hidden]):has(#startup-avoid[hidden]) {
+    padding:max(60px,calc(env(safe-area-inset-top) + 56px)) max(14px,env(safe-area-inset-right))
+      max(14px,calc(env(safe-area-inset-bottom) + 8px)) max(14px,env(safe-area-inset-left));
+  }
+  #startup .startup-content:has(#startup-avoid[hidden]) {
+    grid-template-columns:minmax(0,1fr);width:min(100%,414px);gap:14px;
+  }
+  #startup .title-greeting {padding:0 10px}
+  #startup .title-greeting #startup-title {font-size:clamp(32px,9vw,44px);margin-bottom:9px}
+  #startup .title-greeting #startup-title span {font-size:15px}
+  #startup .title-greeting .startup-lead {font-size:14px}
+  #startup .title-source {font-size:12px;margin-top:5px}
+  #startup .title-departure:not([hidden]) {--edge:13px}
+  #startup:not([hidden]):has(#startup-next:not([hidden])) {
+    background:linear-gradient(to top,#102f2cf5 0%,#0e302ed9 44%,#16322daa 63%,#12362c16 84%);
+  }
+}
+@media (max-width:400px), (max-height:520px) {
+  #startup .title-departure :is(#startup-online,#startup-next):not([hidden]) {
+    gap:8px;padding:6px 12px 6px 8px;grid-template-columns:40px minmax(0,1fr) 12px;
+  }
+  #startup .title-departure strong {font-size:16px}
+  #startup .title-departure button small {font-size:12px}
+}
+@media (max-height:660px) {
+  #startup .title-departure:not([hidden]) {gap:3px;--edge:12px}
+  /* 画面の高さだけで絵を縮めると、横長の端末で牛の頭と足が切れる。 */
+  #startup .title-pasture {aspect-ratio:4 / 1;margin-bottom:5px}
+  #startup .title-greeting #startup-title {margin-bottom:5px}
+}
+@media (max-height:520px) and (min-width:560px) {
+  #startup:not([hidden]):has(#startup-avoid[hidden]) {
+    padding:max(54px,calc(env(safe-area-inset-top) + 50px)) max(16px,env(safe-area-inset-right))
+      max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  }
+  #startup .startup-content:has(#startup-avoid[hidden]) {
+    grid-template-columns:minmax(0,1fr) clamp(284px,42%,388px);gap:3vw;
+  }
+  #startup .title-greeting #startup-title {font-size:clamp(26px,4.7vw,40px)}
+  #startup .title-greeting #startup-title span {font-size:14px}
+  #startup .title-greeting {padding:0 0 14px}
+  #startup .title-greeting .startup-lead {font-size:14px}
+  #startup .title-source {font-size:12px}
+  #startup .title-departure :is(#startup-online,#startup-next):not([hidden]) {
+    min-height:54px;padding-block:4px;grid-template-columns:36px minmax(0,1fr) 10px;
+  }
+  #startup .title-preferences>summary {min-height:44px}
+}
+/* 初対面の返事と、支度や歩く練習をとばす選択を離す。 */
+#shiori-intro .si-foot .si-free {
+  min-height:44px;background:transparent;color:var(--cover);font-size:13px;
+  border:1px solid #8da591;white-space:normal;overflow-wrap:anywhere;
+}
+#shiori-intro[data-step=hello] .si-foot:has(.si-free:not([hidden])) {
+  width:min(440px,calc(100% - 24px));gap:6px;
+}
+#shiori-intro:is([data-step=hello],[data-step=walk]) .si-foot button {
+  min-width:0;white-space:normal;overflow-wrap:anywhere;
+}
+#shiori-intro[data-step=hello] .si-foot .si-skip {margin-left:auto}
+#shiori-intro .si-foot .si-free:hover {background:var(--pasture-pale)}
+#shiori-intro .si-foot .si-free:focus-visible {outline:3px solid var(--cover);outline-offset:1px}
+#shiori-intro:not(:lang(ja)) :is(.si-foot,.si-actions) button {
+  min-width:0;white-space:normal;overflow-wrap:anywhere;
+}
+#shiori-intro:not(:lang(ja)) .si-guidance select {max-width:100%}
+#shiori-intro:not(:lang(ja)):not(.si-wide) .si-talk p {
+  font-size:calc(clamp(15px,4.2vw,18px) * var(--ui-zoom,1));line-height:1.42;
+}
+@media (max-width:370px), (max-height:520px) and (max-width:700px) {
+  #shiori-intro:is([data-step=hello],[data-step=walk]) .si-foot:has(.si-free:not([hidden])) .si-count {display:none}
+  #shiori-intro[data-step=hello] .si-foot .si-skip {margin-left:0;flex:auto}
+}
+@media (prefers-reduced-motion:reduce) {
+  #startup .title-departure :is(button,summary) {transition:none;transform:none}
+}
+/* 項目を開いて題名が空の上まで移動しても文字を読めるようにする。 */
+#startup:not([hidden]):has(#startup-next:not([hidden])):has(.title-preferences[open]) {
+  background:linear-gradient(to top,#102f2cf5,#12362c99);
+}
+@media (forced-colors:active) {
+  #startup .title-departure :is(button,summary) {border:1px solid ButtonText}
+  #startup .title-departure #startup-online:focus-visible {outline-color:Highlight}
+}

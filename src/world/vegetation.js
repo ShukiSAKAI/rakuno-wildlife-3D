@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGrassSway, fadePlants } from "./look.js";
 import { queueRange } from "./buffer-range.js";
+import { rememberPlants } from "./plant-view.js";
 import { tintPatch, patchAt } from "./ground.js";
 import { fieldFrame, spacing, visitPlot } from "./field-layout.js";
 import { detailPlant } from "./field-plants.js";
@@ -539,6 +540,7 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     lawnMesh.castShadow = false; lawnMesh.userData.shadowSet = true;
     scene.add(lawnMesh);
   }
+  const sameView=rememberPlants([...Object.values(meshes),...Object.values(nearPlants),flowerMesh,lawnMesh]);
   const lawnRgb = [0, 0, 0];
   function rebuildLawn(px, pz) {
     lawnCx = px; lawnCz = pz;
@@ -695,20 +697,30 @@ export function createVegetation({ scene, polys, heightAt, blocked = () => false
     meadowAt(x,z) {
       return meadows.some(a => nearby(a,x,z,0) && inPoly(x,z,a.pts)) && !blocked(x,z);
     },
-    cull(frustum, camera) {
+    cull(frustum, camera, limitLawn=false) {
       if (!lawnOn) return;
+      // 元の軽量条件だけで使う。対戦・写真・双眼鏡に切り替えた回は必ず計算する。
+      const reuse=limitLawn;
+      if (reuse && sameView.enter(frustum,camera)) return;
+      sameView.reset();
       // 観戦や撮影では、自分の位置と映す場所が違う。描画直前の視点を使う。
       const { x, z } = camera;
       if (Math.hypot(x-cx,z-cz) > MOVE) rebuild(x,z);
       if (Math.hypot(x-detailX,z-detailZ) > 5) rebuildDetail(x,z);
-      if (lawnMesh && Math.hypot(x-lawnCx,z-lawnCz) > L.move) rebuildLawn(x,z);
-      lawnCull?.(frustum, camera);
+      if (lawnMesh&&limitLawn)lawnMesh.visible=false;
+      else {
+        if (lawnMesh && Math.hypot(x-lawnCx,z-lawnCz) > L.move) rebuildLawn(x,z);
+        if (lawnMesh)lawnMesh.visible=lawnMesh.count>0;
+        lawnCull?.(frustum, camera);
+      }
       for (const update of batches) update(frustum, camera);
       for (const update of detailBatches) update(frustum, camera);
+      if (reuse) sameView.save(frustum,camera);
     },
-    setSeason(l) { look = l; cx = cz = detailX = detailZ = lawnCx = lawnCz = Infinity; },
+    setSeason(l) { sameView.reset(); look = l; cx = cz = detailX = detailZ = lawnCx = lawnCz = Infinity; },
     setVisible(v) {
       if (lawnOn === v) return;
+      sameView.reset();
       lawnOn = v;
       if (lawnMesh) lawnMesh.visible = v && lawnMesh.count > 0;
       for (const mesh of Object.values(meshes)) mesh.visible = v && mesh.count > 0;

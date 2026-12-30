@@ -1,3 +1,4 @@
+import { HUNT_EDITION } from "../src/games/hunt/hunt-layout.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {TagRooms} from "./src/tag-rooms.js";
@@ -24,10 +25,10 @@ function setup(t) {
     get room(){return this.last("room")?.room;}
     get id(){return this.last("hello").id;}
     post(t,data={}){this.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({t,id:this.room?.id,...data})}));}
-    constructor(name){super();games.connect(this);if(name)this.post("hall",{name});}
+    constructor(name){super();games.connect(this);if(name)this.post("hall",{name,deck:HUNT_EDITION});}
     async create(config={},pass=""){this.post("create",{config:{...options,...config},pass});await Promise.resolve();}
     async join(p,pass=""){this.post("joinRoom",{id:p.room.id,game:p.room.config.rule==="hunt"?"hunt":"tag",pass});await Promise.resolve();}
-    play(intro,podium){const p=new Peer();p.post("ticket",{ticket:this.last("ticket").ticket,intro,podium});return p;}
+    play(intro,podium){const p=new Peer();p.post("ticket",{ticket:this.last("ticket").ticket,intro,podium,deck:this.room.config.rule==="hunt"?HUNT_EDITION:undefined});return p;}
   }
   return {games,tick,Peer};
 }
@@ -78,7 +79,12 @@ for(const rule of ["normal","grow","hunt"]) test(rule+" 対戦中の切断・CPU
   const match=[...games.rooms][0],player=match.members[0];
   first.drop();assert.equal(match.bots.length,3);
   tick(2000);assert.ok(player.pos);
-  const b=new Peer();b.post("return",{key});
+  if(rule==="hunt"){
+    const other=new Peer();other.post("return",{key,deck:"former"});
+    assert.equal(other.last("resumed"),undefined);
+    assert.ok(games.returning.has(key));
+  }
+  const b=new Peer();b.post("return",{key,deck:rule==="hunt"?HUNT_EDITION:undefined});
   assert.equal(b.last("resumed").x,player.pos.x);
   assert.equal(match.members[0].id,player.id);assert.equal(match.bots.length,2);
   const wrong=new Peer();wrong.post("return",{key});assert.equal(wrong.last("error").reason,"missing");
@@ -506,4 +512,53 @@ test("譲る相手が退出した後の古い確認では主催も部屋も変�
   assert.ok(!b.last("out"));
   assert.equal(a.room.host,"主催");
   assert.equal(a.room.total,2);
+});
+
+test("札の版が異なる待機者は争奪戦の作成・参加・観戦ができない。鬼ごっこは利用可能",async t=>{
+  const {games,Peer,tick}=setup(t),host=new Peer("新"),old=new Peer();
+  const settings={rule:"hunt",areas:["central"],capacity:3};
+  old.post("hall",{name:"旧",v:11});
+  assert.equal(host.last("hello").deck,HUNT_EDITION);
+  await old.create(settings);
+  assert.equal(games.hall.rooms.size,0);
+  assert.match(old.last("notice").message,/再読み込み/);
+  await host.create(settings);
+  tick();await old.join(host);
+  assert.equal(old.room,undefined);
+  assert.equal(host.room.total,1);
+  tick();host.post("check");
+  const ticket=host.last("ticket").ticket;
+  const foreign=new Peer();
+  foreign.post("ticket",{ticket,deck:"former"});
+  assert.equal(foreign.last("start"),undefined);
+  assert.ok(games.hall.tickets.has(ticket));
+  const active=host.play();
+  assert.equal(active.last("start").deck,HUNT_EDITION);
+  tick();await old.join(host);
+  assert.equal(old.room,undefined);
+  tick();await old.create({rule:"normal"});
+  assert.equal(old.room.config.rule,"normal");
+});
+test("鬼ごっこの部屋でも、争奪戦の練習を見る人と選手の札を照合する",async t=>{
+  const {Peer,tick}=setup(t),player=new Peer("選手"),viewer=new Peer("観戦者"),old=new Peer();
+  old.post("hall",{name:"前の版"});
+  await player.create();await old.join(player);await viewer.join(player);tick();
+  player.post("drill",{key:"2-hunt",team:false});
+  old.post("watchPractice",{to:player.id});viewer.post("watchPractice",{to:player.id});
+  assert.equal(old.last("warmEnd").update,true);
+  tick(3200);player.post("warm",{x:-435,y:45,z:108,yaw:0,f:0});
+  assert.equal(old.last("warmView"),undefined);
+  assert.equal(viewer.last("warmView")?.key,"2-hunt");
+});
+test("札の版が違う接続は待機室に戻る鍵を使い切らない",async t=>{
+  const {games,Peer,tick}=setup(t),a=new Peer("A"),b=new Peer("B");
+  await a.create({rule:"hunt",areas:["central"],capacity:3});
+  await b.join(a);
+  const first=a.last("hello");a.drop();tick(500);
+  const stale=new Peer();stale.post("hall",{name:"旧",resume:first.resume,deck:"former"});
+  assert.equal(stale.last("hello").restored,false);
+  assert.ok(games.hall.sleeping.has(first.resume));
+  const next=new Peer();next.post("hall",{name:"新",resume:first.resume,deck:HUNT_EDITION});
+  assert.equal(next.id,first.id);
+  assert.ok(next.last("hello").restored);
 });

@@ -377,3 +377,24 @@ body #exhibit .ex-world .ex-slot :is(.ex-by>button,.ex-report,.ex-own>button,but
   #exhibit:has(> .ex-stage) .ex-offline {grid-area:3/2}
   #exhibit .ex-stage {grid-area:4/2}
 }
+
+/* 写真を見ながら任意で聞く。開閉は標準の details、紙の本文と一緒にスクロールする。 */
+details.photo-advice {
+  grid-column:1 / -1; min-width:0; max-width:100%; box-sizing:border-box; margin:6px 0;
+  text-align:left; white-space:normal; overflow-wrap:anywhere; color:var(--ink); background:var(--paper);
+  font-size:14px; line-height:1.65; border-block:1px dashed var(--rule);
+}
+details.photo-advice > summary {
+  box-sizing:border-box; display:list-item; min-height:44px; padding:11px 6px; list-style-position:inside;
+  color:var(--cover); font-size:14px; font-weight:700; line-height:1.55; cursor:pointer;
+  white-space:normal; overflow-wrap:anywhere;
+}
+details.photo-advice > summary .ic {width:1.18em; height:1.18em; vertical-align:-.2em; margin-inline-end:6px}
+details.photo-advice > summary small {display:inline-block; margin-inline-start:8px; font-size:12px; font-weight:500; color:var(--ink-soft)}
+details.photo-advice > summary:focus-visible {outline:2px solid var(--cover); outline-offset:-2px}
+details.photo-advice > summary:active {background:var(--meadow-tint)}
+@media (hover:hover) {details.photo-advice > summary:hover {background:var(--meadow-tint)}}
+details.photo-advice > .pa-observation {padding:0 8px 3px; color:var(--ink-soft); font-size:12px}
+details.photo-advice > .pa-speech {padding:0 8px 11px; font-size:14px; line-height:1.65}
+/* 調査で画像の読込みに失敗したときは、同じ写真を読み直せるまで相談も伏せる。 */
+.ws-spread:has([data-ws-photo][hidden]) details.photo-advice {display:none}

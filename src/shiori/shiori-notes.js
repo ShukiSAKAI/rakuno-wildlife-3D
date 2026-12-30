@@ -107,7 +107,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     return html;
   }
   function page(id, message = "", written = [], firstReport = false) {
-    const first = walk.photo("first") || walk.recent()[0];
+    const first = walk.photo("first");
     const answers = (...options) => '<div class="sh-rows">' +
       [...options,["unsure","まだわからない"]].map(([k,v]) =>
         row("say:"+k, v, answer[id] === k ? "選んだ答え" : id === "first" && !walk.reported ? "報告" : "", "talk")).join("") + "</div>";
@@ -132,9 +132,10 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
     } else if (id === "list") {
       if (answer.return === "found") html += row("record", "実際に見つけたときの記録のしかた", "シオリさんに聞く", "camera");
       html += reportSummary(written) + list();
-    } else if (!first) {
-      html += line("白い幹の黒い模様、見つけられそう？　ほかに気になるものがあったら、その写真を見せてね。") +
-        guide("first", "一緒に探す");
+    } else if (!first && (id === "first" || id === "month")) {
+      html += walk.firstHidden ? line(t("公開状況や設定に合わせて、写真と名前を伏せています。")) :
+        line("白い幹の黒い模様、見つけられそう？　ほかに気になるものがあったら、その写真を見せてね。");
+      if (!walk.reported) html += guide("first", "一緒に探す");
     } else if (id === "first") {
       const tree = first.name === "シラカンバ";
       if (!walk.reported) html += line(t("おかえり！　最初の一枚は「{name}」なんだね。ちょっと見せて。", {name:nameOf(first)}));
@@ -157,7 +158,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         line("成池の近くと、少し離れた道ばた。二枚の写真を見比べてみたいな。") +
         (pond ? "" : guide("pond","池の近くへ")) + (shore ? "" : guide("shore","池から少し離れた場所へ"));
     } else if (id === "wish") {
-      const choices = [...new Map([first, ...walk.recent()].map(o => [o.name, o])).values()];
+      const choices = [...new Map([first, ...walk.recent()].filter(show).map(o => [o.name, o])).values()];
       html += line("いつもの道を通るとき、何を探してみたい？　一枚選んで「見に行くリスト」に残そう。") +
         choices.map(o => card(o) + row("wish:"+o.id, o.name+"を見に行く", answer.wish === o.id ? "選んだ一枚" : "", "map")).join("");
     } else if (id === "return") {
@@ -177,6 +178,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
       e.stopPropagation();
       const [act,arg] = button.dataset.note.split(":");
       if (act === "say" || act === "report") {
+        if (id === "first" && (!first || first !== walk.photo("first"))) return page(id);
         if (act === "say") walk.answer(id, arg);
         const before = api.bookCount();
         const firstPage = id === "first" && !walk.reported;
@@ -208,7 +210,7 @@ export function createShioriNotes({ api, paint, esc, close, wire, report, back, 
         elsewhere(back=>api.openBook("diary",back));
       } else if (act === "wish" && arg) {
         const o = walk.find(Number(arg));
-        if (!o || !api.addGo(o.name)) return page(id, "保存できなかったよ。あとでもう一度試してね。");
+        if (!show(o) || !api.addGo(o.name)) return page(id, "保存できなかったよ。あとでもう一度試してね。");
         if (answer.wish !== o.id) walk.answer("return", null);
         walk.answer("wish", o.id);
         page("list", `${when(o)}に${place(o)}で記録された${o.name}をリストに入れたよ。今度会ったとき、聞かせてね。`);

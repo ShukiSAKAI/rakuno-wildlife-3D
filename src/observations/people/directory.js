@@ -95,8 +95,9 @@ export function peopleDirectory(ctx){
       if(open){
         const canSend=ctx.canReport(n);
         if(canSend)body+=`<div class="pp-send">${button("report","手紙で報告する","mail",id,true)}</div>`;
-        body+=row("journal","",ctx.label(n),"クエストで確認する","quest");
-      }else if(l.season!==ctx.season())body+=intro(`記録の設定が「${timeName[l.season]}」のときに受けたお願いです。`);
+      }
+      if(open||content.paused)body+=row("journal",id,ctx.label(n),"クエストで確認する","quest");
+      else if(l.season!==ctx.season())body+=intro(`記録の設定が「${timeName[l.season]}」のときに受けたお願いです。`);
     }else if(peer){
       body+=personRow(peer,ctx);
     }else if(study&&available){
@@ -140,7 +141,7 @@ export function peopleDirectory(ctx){
         return;
       }
       if(pp==="read")return read(Number(who),back);
-      if(pp==="journal")return ctx.journal(back);
+      if(pp==="journal")return ctx.journal(back,n);
       if(!n)return;
       if(pp==="profile")return profile(n,back,null,face&&ctx.present(n));
       if(pp==="inbox")return inbox(n,back);

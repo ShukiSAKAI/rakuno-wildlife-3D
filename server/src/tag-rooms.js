@@ -3,7 +3,7 @@ import { catchValue, netScale } from "../../src/games/tag/tag-match.js";
 import { AREA, TIMES, pickCount, chooseOni, scoreRow, rankRows, arenaSlots, specialAt, canPick, pursuitAvailable,
   drawStarts, matchTimes, defaultSeconds, validDuration, returnLock, updateReturnLock } from "../../src/games/tag/tag-match.js";
 import { FLIGHT_SECONDS, FLIGHT_WAIT, OLD_FLIGHT_WAIT, canFly, freeFlight } from "../../src/games/tag/tag-flight.js";
-import { HUNT_AREA, HUNT_TIMES, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
+import { HUNT_AREA, HUNT_TIMES, HUNT_EDITION, huntRule, makeHunt, newHuntScore, takeHunt, rankHunt } from "../../src/games/hunt/hunt-match.js";
 import { getArea } from "../../src/games/tag/tag-areas.js";
 import { planPrizes, prizeNow, drawReward, activePrizes, nearestPrize, rallyReward, splitPrize, markTarget, RALLY, PRIZE, OLD_PRIZE } from "../../src/games/tag/tag-prize.js";
 import { botRoster, protectZone, publicFill, fillLimit, validFill, GRACE_SECONDS } from "../../src/games/tag/tag-npc.js";
@@ -323,7 +323,7 @@ function broadcast(room, msg, except) {
 function roster(room, msg) {
   const players = room.members.map(({ id, name, want, bot }) => ({ id, name, want, bot }));
   for (const p of room.members) if (!p.bot) send(p, { ...msg, v:room.v, areaId:room.areaId, duration:room.duration,
-    fill:room.fill, level:room.level, rule:room.rule, self:p.id, players });
+    fill:room.fill, level:room.level, rule:room.rule, deck:room.rule==="hunt" ? HUNT_EDITION : undefined, self:p.id, players });
 }
 
 // 7人以上またはNPCがいる試合では、描画用の最新位置を100ミリ秒ごとに最大16人ずつまとめる。
@@ -378,7 +378,7 @@ export class TagRooms {
         return;
       }
       if (m?.t==="return") {
-        if (!this.resume(p,m.key)) this.leave(p,"missing");
+        if (!this.resume(p,m.key,m.deck)) this.leave(p,"missing");
         return;
       }
       if (m?.t==="ticket") {
@@ -387,6 +387,11 @@ export class TagRooms {
       }
       // 旧版の中継で招待だけの参加者が誤って部屋を作らないように、入室の合図を分ける。
       const invited = m?.t === "visit";
+      if (m?.rule === "hunt") {
+        const v=huntRule(m.v);
+        if (v===undefined) return this.leave(p,"update");
+        m.v=v;
+      }
       if (invited && (![7,8,9,10,11].includes(m.v) || !m.pass)) return this.leave(p, "invalid");
       if ((!invited && m?.t !== "join") || typeof m.name !== "string" || typeof m.pass !== "string") return this.leave(p, "invalid");
       if (![2,3,4,5,6,7,8,9,10,11].includes(m.v) || (m.v>=8 && m.rule==="hunt")) return this.leave(p, "update");
@@ -689,9 +694,9 @@ export class TagRooms {
     this.returning.set(p.returnKey,p);
   }
 
-  resume(p,key) {
+  resume(p,key,deck) {
     const old=this.returning.get(key);
-    if(!old || old.rejoin.until<=Date.now() || Date.now()>=old.room.endAt) return false;
+    if(!old || (old.room.rule==="hunt" && deck!==HUNT_EDITION) || old.rejoin.until<=Date.now() || Date.now()>=old.room.endAt) return false;
     const {room,rejoin}=old;
     this.returning.delete(key);
     clearTimeout(p.joinTimer);clearTimeout(rejoin.timer);

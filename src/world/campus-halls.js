@@ -103,7 +103,7 @@ function shelter(site, b, pts) {
     return { top:base+3.39, gable:peak(site,0,0,5.02,2.14) };
   }
   if (model === "memorialHall") {
-    if (pts.length===5) return { top:base+9.32, gable:peak(site,.352,-11.43,1.04,6.96,[1.04,1.04]) };
+    if (pts.length===5) return { top:base+9.1, gable:peak(site,.32,-11.97,1.12,9.68,[1.12,1.12]) };
     return { top:base+(pts.length>30 ? 7.02 : 9.11) };
   }
   if (model === "studentCenter") {
@@ -177,9 +177,9 @@ function heritageRoofs(site,caps) {
   caps.push(raised(site,-5.25,-5.1,1.94,3.21,3.7,peak(along,-5.1,5.25,2.15,1.38)));
 }
 
-function towerRoofs(site,caps) {
+function towerRoofs(site,caps,survey) {
   // 中央の発着台と正面の銘板下の通り抜けを空ける。
-  caps.push(raised(site,-7.91,14.05,3.8,4.19,7.2));
+  if(!survey) caps.push(raised(site,-7.91,14.05,3.8,4.19,7.2));
   for (const z of [-10.9,-4.5]) caps.push(raised(site,9.29,z,1.96,1.1,1.485));
   for (const side of [-1,1]) {
     caps.push(raised(site,side*8.4,-18.1,3.55,.45,3.2));
@@ -187,7 +187,7 @@ function towerRoofs(site,caps) {
   }
 }
 
-export function campusHalls(buildings, toXZ, heightAt, models) {
+export function campusHalls(buildings, toXZ, heightAt, models, {survey=false}={}) {
   const parts = [], custom = new Map(), areas = new Map(), sites = [], caps = [];
   const floors = new Map();
   for (const b of buildings) {
@@ -228,7 +228,7 @@ export function campusHalls(buildings, toXZ, heightAt, models) {
     sites.push(site);
     if (plan.model==="centralRoof") {
       site.base+=buildingHeight(b).h;
-      towerRoofs(site,caps);
+      const firstCap=caps.length; towerRoofs(site,caps,survey); if(survey) for(let j=firstCap;j<caps.length;j++)caps[j].paperReverse=true;
       custom.set(b,{labelY:site.base+plan.top});
       continue;
     }

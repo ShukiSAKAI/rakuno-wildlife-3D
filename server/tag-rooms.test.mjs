@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { TagRooms } from "./src/tag-rooms.js";
 import { arenaSlots, SPECIAL_AT, pickCount } from "../src/games/tag/tag-match.js";
-import { HUNT_AREA, makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
+import { HUNT_EDITION, huntVersion, HUNT_AREA, makeHunt, newHuntScore, takeHunt } from "../src/games/hunt/hunt-match.js";
 import { connectRoom } from "../src/games/tag/tag-session.js";
 import { planPrizes, prizeNow } from "../src/games/tag/tag-prize.js";
 
@@ -30,7 +30,9 @@ function setup(t) {
   }
   const join = async (pass = "", name = "参加者", options = {}) => {
     const p = new Peer();
-    p.say({ t: "join", v: 2, pass, name, rule: "normal", count: 0, want: false, ...options });
+    const request = { t: "join", v: 2, pass, name, rule: "normal", count: 0, want: false, ...options };
+    if (request.rule === "hunt") request.v = huntVersion(request.v);
+    p.say(request);
     await Promise.resolve();
     return p;
   };
@@ -1197,14 +1199,14 @@ test("争奪戦の入室時は鬼の希望を送らない。鬼なしで始め�
   };
   t.after(() => { globalThis.WebSocket = previous; delete globalThis.location; });
   const players = [{ id: "1", name: "甲" }, { id: "2", name: "乙" }];
-  const start = { t: "start", rule: "hunt", v: 2, self: "1", players, onis: [] };
-  for (const msg of [start, { ...start, onis: ["2"] }, { ...start, rule: "grow", onis: ["1"] },
+  const start = { t: "start", rule: "hunt", v: 2, deck: HUNT_EDITION, self: "1", players, onis: [] };
+  for (const msg of [start, { ...start, deck: undefined }, { ...start, deck: "former" }, { ...start, onis: ["2"] }, { ...start, rule: "grow", onis: ["1"] },
     { ...start, pad: "あ".repeat(310) }]) {
     let received, error;
     const connection = connectRoom({ relay: "ws://localhost/ws", rule: "hunt", count: 1, want: true,
       name: "甲", pass: "", onMessage: m => { received = m; }, fail: e => { error = e; } });
     socket.onopen();
-    assert.deepEqual(socket.join, { t: "join", v: 2, rule: "hunt", count: 0, want: false, name: "甲", pass: "" });
+    assert.deepEqual(socket.join, { t: "join", v: huntVersion(2), rule: "hunt", count: 0, want: false, name: "甲", pass: "" });
     socket.onmessage({ data: JSON.stringify(msg) });
     assert.equal(!!error, msg !== start);
     assert.deepEqual(received, msg === start ? start : undefined);
@@ -1585,4 +1587,22 @@ test("学内全域の32人分の中間発表を通信上限内で分割し、全
   assert.equal(new Set(rows.map(r=>r.id)).size,32);
   assert.deepEqual(rows,games.results(room,"live").map(({id,points,n})=>({id,points,n})));
   games.finish(room,"time");
+});
+
+test("争奪戦で異なる札の版を使う端末には、部屋や選手の席を作らない", async t => {
+  const {games,Peer,join}=setup(t);
+  const valid={...mixed,v:7,rule:"hunt",fill:0,count:0,want:false};
+  const host=await join("並木と池","新",valid);
+  assert.equal(host.last("lobby").deck,HUNT_EDITION);
+  const room=[...games.rooms][0];
+  for(const op of ["join","visit"]) for (const v of [7,2,"7/old",huntVersion(7)+" ",null,{},[huntVersion(7)]]){
+    const peer=new Peer();
+    peer.say({...valid,t:op,v,pass:"並木と池",name:"旧"});
+    assert.equal(peer.last("error")?.reason,"update");
+    assert.equal(peer.last("lobby"),undefined);
+    assert.equal(room.members.length,1);
+    assert.equal(games.rooms.size,1);
+  }
+  const next=await join("並木と池","新しい参加者",{...valid,t:"visit"});
+  assert.equal(next.last("lobby").players.length,2);
 });
