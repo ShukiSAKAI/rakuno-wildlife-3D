@@ -22,14 +22,16 @@ const defaults = {
   weatherPower: 70, windPower: 40, windTo: "E", shallowSnow: false, gentleWeather: false,
   bright: 100, text: 1, scale: 1, gfx: "auto",
   cursor: "arrow", cursorSpeed: 100, cursorSize: 100, reduceMotion: false,
-  cameraStyle: "steady", cameraInput: "drag", lookSpeedX: 100, lookSpeedY: 100, reverseLook: false,
+  cameraStyle: "steady", cameraInput: "lock", lookSpeedX: 100, lookSpeedY: 100, reverseLook: false,
   showNames: true, walkPerf: true, walkDisplay: "normal", miniSize: "normal", wideLabels: true, matchPerf: false, alwaysCover: false,
   shortCelebration:false,quietCelebration:false, guidance:"auto", hideWalkInfo:false,
 };
+const touchDefaults = { ...defaults, cameraInput: "drag" };
 export function readPreferences(touch=false) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem("uiPrefs")); } catch { /* 初期値 */ }
-  const prefs = { ...defaults, ...saved };
+  const initial = touch ? touchDefaults : defaults;
+  const prefs = { ...initial, ...saved };
   if (touch) {
     // 従来の設定にはスマホ専用の初期値がない。初回だけ静かな表示で始める。
     if (!saved?.walkDisplay) prefs.walkPerf=false;
@@ -41,7 +43,7 @@ export function readPreferences(touch=false) {
   if (!["full","auto","free","known"].includes(prefs.guidance)) prefs.guidance="auto";
   if (!["arrow","circle"].includes(prefs.cursor)) prefs.cursor=defaults.cursor;
   if (typeof prefs.cameraStyle !== "string" || !Object.hasOwn(cameraNotes, prefs.cameraStyle)) prefs.cameraStyle = defaults.cameraStyle;
-  if (typeof prefs.cameraInput !== "string" || !Object.hasOwn(inputNotes, prefs.cameraInput)) prefs.cameraInput = defaults.cameraInput;
+  if (typeof prefs.cameraInput !== "string" || !Object.hasOwn(inputNotes, prefs.cameraInput)) prefs.cameraInput = initial.cameraInput;
   for (const [key,min,max] of [["lookSpeedX",45,180],["lookSpeedY",15,140]]) {
     const value = prefs[key];
     if (!Number.isFinite(value) || value < min || value > max || value % 5 !== 0) prefs[key] = defaults[key];
@@ -152,8 +154,9 @@ export function setupReadingSettings(prefs, { save, sound, resetGraphics, miniSi
   }
   byId("reset-reading").onclick = async () => {
     if (!await askConfirm(confirmCopy("resetReading"))) return;
-    Object.assign(prefs,defaults);
-    if (document.body.classList.contains("touch")) prefs.walkPerf=prefs.wideLabels=false;
+    const touch = document.body.classList.contains("touch");
+    Object.assign(prefs, touch ? touchDefaults : defaults);
+    if (touch) prefs.walkPerf=prefs.wideLabels=false;
     delete prefs.customGraphics;
     byId("bgm-choice").value = "auto";
     byId("bgm-choice").dispatchEvent(new Event("change"));

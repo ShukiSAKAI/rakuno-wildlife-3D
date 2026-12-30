@@ -1161,7 +1161,7 @@ function walkLockFailed() {
 }
 function requestWalkLock() {
   if (TOUCH || document.pointerLockElement || lockTimer !== null) return;
-  // 通常は右ドラッグで見回す。固定は設定で明示的に選んだときだけ試す。
+  // PCの初期値はマウス固定。固定しない設定と自動試遊ではブラウザに固定を求めない。
   if (freeWalkPointer()) {
     startEl.classList.add("hidden");
     photoCursor = !uiFree && !ctrlFree;

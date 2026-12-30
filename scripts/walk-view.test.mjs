@@ -13,16 +13,25 @@ function view(style="steady", touch=false) {
   return createWalkView({cameraStyle:style, lookSpeedX:100, lookSpeedY:100}, touch, () => false);
 }
 
-test("以前の設定を引き継ぎ、固定は本人が選択した場合だけ使う", () => {
+test("PCはマウス固定で始め、保存済みの見回し方とタッチ用の初期値を保つ", () => {
   const old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   let saved;
   Object.defineProperty(globalThis, "localStorage", {configurable:true, value:{
     getItem: key => key === "uiPrefs" ? JSON.stringify(saved) : null,
   }});
   try {
-    assert.equal(readPreferences().cameraInput, "drag");
+    assert.equal(readPreferences().cameraInput, "lock");
+    assert.equal(readPreferences().cameraStyle, "steady");
+    assert.equal(readPreferences(true).cameraInput, "drag");
+    saved = { bgm:35 };
+    assert.equal(readPreferences().cameraInput, "lock");
+    for (const cameraInput of ["drag", "move", "lock"]) {
+      saved = { cameraInput };
+      assert.equal(readPreferences().cameraInput, cameraInput);
+    }
     saved = { bgm:35, text:1.2, miniSize:"small", cameraInput:["lock"], cameraStyle:"bad",
       lookSpeedX:182, lookSpeedY:16, reverseLook:"false" };
+    assert.equal(readPreferences().cameraInput, "lock");
     const p = readPreferences(true);
     assert.deepEqual([p.bgm, p.text, p.miniSize], [35, 1.2, "small"]);
     assert.deepEqual([p.cameraInput, p.cameraStyle, p.lookSpeedX, p.lookSpeedY, p.reverseLook],
