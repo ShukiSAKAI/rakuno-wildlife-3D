@@ -9,8 +9,7 @@ const CC_BY = link("https://creativecommons.org/licenses/by/4.0/deed.ja", "CC BY
 const CC0 = link("https://creativecommons.org/publicdomain/zero/1.0/deed.ja", "CC0 1.0");
 
 const ITEMS = [
-  ["音楽", `${link("https://bgmer.net/", "BGMer")}（陽気な週末、ひよこの冒険、遠くの景色、何年経っても、母なる海へ、るんるんしたごしらえ、きみだけのぼうけん）`],
-  ["音楽", `${link("https://opentracks.com/", "OpenTracks")}。蒲鉾さちこ（2つの世界、2つの夏、静かな夜長に、秋雨と共に、Calming seaside）、こばっと（小鳥たちの遊び時間）、マニーラ（霧雨の森）、Yu Hayashi（Snowflake Chocolates）。<span>音源を取り出して、ゲームとは別の用途で使うことは禁止されています。</span>`],
+  ["音楽", "「北の並木道」「空の向こうの白樺」ほか、いきもの散歩のために生成・制作した曲を使用しています。別演奏を含む133音源から選べます。"],
   ["観察データ・写真", `${link("https://www.inaturalist.org/projects/biodiversity-of-rakuno-gakuen-university-hokkaido-japan", "iNaturalist 酪農学園大学の生き物マップ")}。<span>写真の著作権は各撮影者にあります。CC ライセンス付きの写真のみ表示し、撮影者とライセンスは観察の詳細に記載します。</span>`],
   ["分類群の名称", `${link("https://www.inaturalist.org/pages/developers", "iNaturalist API")}。<span>各言語の名称は iNaturalist に登録されたものを使用しています。</span>`],
   ["地図", `© ${link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors")}（ODbL）`],

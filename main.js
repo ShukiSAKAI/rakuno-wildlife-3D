@@ -35,7 +35,9 @@ import { makeCow, makeHorse, makeBear, makeDeer, makeDog, makePerson, makeShiori
 import { disposeModel } from "./src/characters/model-resources.js";
 import { prepareOutfit, outfitArrived } from "./src/characters/models.js";
 import { enableGameAudio, activateAudio, audioPaused, playWhistle, playRururu, setSfxVolume, playBell, playShiori } from "./src/audio/sounds.js";
-import { BGM_TITLES, createBgm } from "./src/audio/bgm.js";
+import { setupMusicPicker } from "./src/ui/music-picker.js";
+import { validChoice } from "./src/audio/music-library.js";
+import { createBgm } from "./src/audio/bgm.js";
 import { grassMask } from "./src/world/ground.js";
 import { createSnowprints } from "./src/world/snowprints.js";
 import { createWalkAmbience } from "./src/audio/ambience.js";
@@ -959,7 +961,7 @@ controls.maxPolarAngle = Math.PI - 0.15;
 const startEl = document.getElementById("start");
 const playBtn = document.getElementById("play");
 const bgm = createBgm();
-const bgmChoice = document.getElementById("bgm-choice");
+const musicPicker = setupMusicPicker(saveBgmChoice);
 let personalMusic = false, soundStarted = false;
 try { personalMusic = localStorage.getItem("walk-audio-mode")==="personal"; } catch {}
 const audioModes = [...document.querySelectorAll(".audio-mode")];
@@ -970,7 +972,8 @@ function syncAudioMode() {
     }
     box.querySelector("small").textContent=personalMusic?"BGMはオフ。効果音は設定で調整できます":"BGMと効果音は設定どおり";
   }
-  for (const el of [bgmChoice,document.getElementById("pref-bgm")]) el.disabled=personalMusic;
+  musicPicker.disable(personalMusic);
+  document.getElementById("pref-bgm").disabled=personalMusic;
 }
 function startSound() {
   soundStarted=true;
@@ -997,7 +1000,7 @@ syncAudioMode();
 const audioResume = document.getElementById("audio-resume");
 audioResume.onclick = startSound;
 function checkAudio() {
-  const audible = uiPrefs.sfx > 0 || (!personalMusic && uiPrefs.bgm > 0 && bgmChoice.value !== "off");
+  const audible = uiPrefs.sfx > 0 || (!personalMusic && uiPrefs.bgm > 0 && musicPicker.value !== "off");
   const show = soundStarted && audible && audioPaused() && startupEl.hidden;
   if (show) {
     const layer = document.querySelector("#shiori-intro[open]") || document.body;
@@ -1021,17 +1024,13 @@ const syncMiniSize = setupReadingSettings(uiPrefs, {
     applyGraphics();
   },
 });
-for (const [track, title] of Object.entries(BGM_TITLES)) bgmChoice.add(new Option(title, track));
-try {
-  const saved = localStorage.getItem("rakuno-bgm-choice");
-  if (Object.hasOwn(BGM_TITLES, saved) || saved === "off") bgmChoice.value = saved;
-} catch {}
 // BGM のオン・オフのボタン（スマホの「…」の中）。オフにする前の選び方を覚えておき、オンに戻すとそれに戻す
 const bgmBtn = document.getElementById("t-bgm");
 let bgmBefore = "auto";
-try { bgmBefore = localStorage.getItem("rakuno-bgm-before") || "auto"; } catch {}
+try { bgmBefore = validChoice(localStorage.getItem("rakuno-bgm-before")); } catch {}
+if (bgmBefore === "off") bgmBefore = "auto";
 function showBgmState() {
-  const off = personalMusic || bgmChoice.value === "off";
+  const off = personalMusic || musicPicker.value === "off";
   if (!bgmBtn) return;
   bgmBtn.disabled=personalMusic;
   setHTML(bgmBtn, icon(off ? "mute" : "sound"));
@@ -1040,17 +1039,16 @@ function showBgmState() {
   if (label) label.textContent = off ? "BGM オフ" : "BGM";
 }
 function saveBgmChoice() {
-  const choice = {"rakuno-bgm-choice":bgmChoice.value};
-  if (bgmChoice.value !== "off") choice["rakuno-bgm-before"] = bgmBefore = bgmChoice.value;
+  const choice = {"rakuno-bgm-choice":musicPicker.value};
+  if (musicPicker.value !== "off") choice["rakuno-bgm-before"] = bgmBefore = musicPicker.value;
   writeProgress(choice);
 
   showBgmState();
 }
-bgmChoice.addEventListener("change", saveBgmChoice);
 if (bgmBtn) bgmBtn.onclick = () => {
-  bgmChoice.value = bgmChoice.value === "off" ? bgmBefore : "off";
+  musicPicker.select(musicPicker.value === "off" ? bgmBefore : "off");
   saveBgmChoice();
-  showToast(bgmChoice.value === "off" ? "BGM を止めました" : "BGM を鳴らします", 1600);
+  showToast(musicPicker.value === "off" ? "BGM を止めました" : "BGM を鳴らします", 1600);
 };
 setTimeout(showBgmState, 0);
 let touchPlaying = false;
@@ -1198,7 +1196,7 @@ playBtn.onclick = () => {
   if (!walkAutoChoice.checked && firstWalk.first && !startedOnline && !tutorial.running) {
     startEl.classList.add("hidden");
     intro.start();
-    bgm.update(env.settings.season, env.weather, env.hour, true, bgmChoice.value, true);
+    bgm.update(env.settings.season, env.weather, env.hour, true, musicPicker.value, true);
     return;
   }
   if (TOUCH) { touchPlaying = true; startEl.classList.add("hidden"); }
@@ -4878,6 +4876,20 @@ function pauseWalkMeasurement() {
   renderSampleStart = renderSampleFrames = 0;
 }
 
+let lastMusic = -Infinity;
+function musicActivity() {
+  if (tag.playing) return tag.musicScene;
+  if (quiz.isOpen) return "quiz";
+  if (birchSky.active) return "stars";
+  if (flying()) return "flight";
+  if (chapelSeats.some(([[x,z]]) => Math.hypot(player.x-x,player.z-z) < 19)) return "chapel";
+  if (["rain","snow","blizzard","sleet","fog"].includes(env.weather) || env.hour >= 20 || env.hour < 6) return "";
+  const places = shioriPlaces(player);
+  if (places.includes("pond")) return "pond";
+  if (places.includes("forest")) return "forest";
+  if (places.includes("swf")) return "field";
+  return "";
+}
 let lastHud = 0, lastMap = -Infinity;
 let mapX, mapZ, mapYaw;
 const clock = new THREE.Clock();
@@ -5968,6 +5980,13 @@ function tick() {
     return;
   }
   checkAudio();
+  if (performance.now() - lastMusic > 200) {
+    lastMusic = performance.now();
+    const talking = intro.open || conversation.active || quests.offeringQuest || shiori.isOpen;
+    bgm.update(env.settings.season, env.weather, env.hour, talking, musicPicker.value,
+      intro.open && intro.firstMeeting, shiori.ending, musicActivity());
+    musicPicker.status(bgm.playing, bgm.fallback);
+  }
   if (birchSky.active) {
     pauseWalkMeasurement();
     treeSight.value = 0;
@@ -5985,7 +6004,6 @@ function tick() {
     pauseWalkMeasurement();
     treeSight.value = 0;
     elapsed += dt;
-    bgm.update(env.settings.season, env.weather, env.hour, true, bgmChoice.value, intro.firstMeeting);
     intro.render(dt);
     scheduleWalkFrame();
     return;
@@ -6276,7 +6294,6 @@ function tick() {
   if (tag.playing) tag.captureView(camera, bodyYaw, walkPhase, avatar.userData.walkPose, isAir, swoopPose, viewMode);
   const now = performance.now();
   if (!tag.playing && now - lastHud > 250) {
-    bgm.update(env.settings.season, env.weather, env.hour, quests.offeringQuest, bgmChoice.value, false, shiori.ending);
     updateHud(); updateWalkCourse(); updatePhotos(); placeChatLog(); campusSpots.update(player.x, player.z);
     if (!firstWalk.event) stamps.check(player.x, player.z);
     if (walkNotices.size && !social.inviteVisible && !toastNow && !toastHeld && !toastQueue.length && !discovery.pending &&
@@ -7232,7 +7249,7 @@ const intro = createShioriIntro({
     return () => { camera.position.copy(savedPosition); for (const o of hidden) o.visible = true; restore(); };
   },
   finish(accept, replay) {
-    bgm.update(env.settings.season, env.weather, env.hour, false, bgmChoice.value);
+    bgm.update(env.settings.season, env.weather, env.hour, false, musicPicker.value);
     if (!replay) {
       firstWalk.begin(accept);
       if (!savedStyle && !firstWalk.event) {

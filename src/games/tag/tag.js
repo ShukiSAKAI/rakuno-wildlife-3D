@@ -790,6 +790,15 @@ export function createTag(ctx) {
   window.addEventListener("pagehide",()=>{if(screen) leave();});
   return {
     get training(){return !!(game?.training||desk?.shared);},
+    get musicScene(){
+      if (game?.training || game?.trial) {
+        const course = game.trial?.course?.id;
+        if (course === "flight" || course === "swoop") return "flight";
+        if (course === "parkour" || course === "web") return course;
+        return "training";
+      }
+      return game?.hunt ? "hunt" : game?.rule === "grow" ? "grow" : "tag";
+    },
     get activity(){return game?.training ? "練習場" : game ? game.hunt?"争奪戦中":game.rule==="grow"?"増え鬼中":"通常鬼中" : "";},
     train(config,bird){
       if(screen)return;
